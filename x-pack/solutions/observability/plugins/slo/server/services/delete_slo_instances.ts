@@ -24,11 +24,22 @@ export class DeleteSLOInstances {
       throw new IllegalArgumentError("Cannot delete an SLO instance '*'");
     }
 
+    // A bool query without any clause matches every document
+    if (params.list.length === 0) {
+      return;
+    }
+
     await Promise.all([this.deleteRollupData(params.list), this.deleteSummaryData(params.list)]);
   }
 
   // Delete rollup data when excluding rollup data is not explicitly requested
   private async deleteRollupData(list: List): Promise<void> {
+    const rollupList = list.filter((item) => item.excludeRollup !== true);
+    // A bool query without any clause matches every document
+    if (rollupList.length === 0) {
+      return;
+    }
+
     await this.esClient.deleteByQuery({
       index: SLI_DESTINATION_INDEX_PATTERN,
       wait_for_completion: false,
@@ -36,16 +47,14 @@ export class DeleteSLOInstances {
       slices: 'auto',
       query: {
         bool: {
-          should: list
-            .filter((item) => item.excludeRollup !== true)
-            .map((item) => ({
-              bool: {
-                must: [
-                  { term: { 'slo.id': item.sloId } },
-                  { term: { 'slo.instanceId': item.instanceId } },
-                ],
-              },
-            })),
+          should: rollupList.map((item) => ({
+            bool: {
+              must: [
+                { term: { 'slo.id': item.sloId } },
+                { term: { 'slo.instanceId': item.instanceId } },
+              ],
+            },
+          })),
         },
       },
     });

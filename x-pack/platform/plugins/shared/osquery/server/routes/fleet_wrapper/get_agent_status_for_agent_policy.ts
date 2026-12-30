@@ -7,6 +7,7 @@
 
 import type { GetAgentStatusResponse } from '@kbn/fleet-plugin/common';
 import type { IRouter } from '@kbn/core/server';
+import { AgentRequestInvalidError } from '@kbn/fleet-plugin/server';
 import type {
   GetAgentStatusForAgentPolicyRequestParamsSchema,
   GetAgentStatusForAgentPolicyRequestQuerySchema,
@@ -51,10 +52,19 @@ export const getAgentStatusForAgentPolicyRoute = (
         },
       },
       async (context, request, response) => {
-        const results = await osqueryContext.service
-          .getAgentService()
-          ?.asScoped(request)
-          .getAgentStatusForAgentPolicy(request.query.policyId, request.query.kuery);
+        let results: GetAgentStatusResponse['results'] | undefined;
+        try {
+          results = await osqueryContext.service
+            .getAgentService()
+            ?.asScoped(request)
+            .getAgentStatusForAgentPolicy(request.query.policyId, request.query.kuery);
+        } catch (error) {
+          if (error instanceof AgentRequestInvalidError) {
+            return response.badRequest({ body: { message: error.message } });
+          }
+
+          throw error;
+        }
 
         if (!results) {
           return response.ok({ body: {} });

@@ -279,9 +279,33 @@ describe('PackageInstaller', () => {
       expect(productDocClient.setUninstalled).toHaveBeenCalledTimes(1);
       expect(productDocClient.setUninstalled).toHaveBeenCalledWith('kibana', undefined);
     });
+
+    it('does not delete any index when the inference id would expand to multiple indices', async () => {
+      await expect(
+        packageInstaller.uninstallPackage({
+          productName: 'kibana',
+          inferenceId: `${defaultInferenceEndpoints.MULTILINGUAL_E5_SMALL},.kibana_9.6.0_001`,
+        })
+      ).rejects.toThrow('inferenceId must be');
+
+      expect(esClient.indices.delete).not.toHaveBeenCalled();
+      expect(productDocClient.setUninstalled).not.toHaveBeenCalled();
+    });
   });
 
   describe('uninstallAll', () => {
+    it('rejects an invalid inference id before marking any product as uninstalling', async () => {
+      await expect(
+        packageInstaller.uninstallAll({
+          inferenceId: `${defaultInferenceEndpoints.MULTILINGUAL_E5_SMALL},.kibana_8.19.0_001`,
+        })
+      ).rejects.toThrow('inferenceId must be');
+
+      expect(productDocClient.setUninstallationStarted).not.toHaveBeenCalled();
+      expect(esClient.indices.delete).not.toHaveBeenCalled();
+      expect(productDocClient.setUninstalled).not.toHaveBeenCalled();
+    });
+
     it('calls uninstall for all packages', async () => {
       jest.spyOn(packageInstaller, 'uninstallPackage');
       const totalProducts = Object.keys(DocumentationProduct).length;

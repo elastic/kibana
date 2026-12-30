@@ -16,7 +16,7 @@ import { inputsFormat } from '../../../common/constants';
 
 import { HTTPAuthorizationHeader } from '../../../common/http_authorization_header';
 
-import { fullAgentPolicyToYaml } from '../../../common/services';
+import { fullAgentPolicyToYaml, overridesRequireSettingsPrivilege } from '../../../common/services';
 import { appContextService, agentPolicyService, licenseService } from '../../services';
 import { UNPRIVILEGED_AGENT_KUERY } from '../../constants';
 import { type AgentClient } from '../../services/agents';
@@ -332,6 +332,22 @@ export const getAutoUpgradeAgentsStatusHandler: FleetRequestHandler<
   });
 };
 
+/**
+ * The outputs/fleet/agent.download override keys correspond to settings-managed configuration, so
+ * over REST they require Settings: All on top of Agent policies: All. Enforced here only when one of
+ * those override keys is set. Preconfiguration uses a different schema and is unaffected.
+ */
+function assertCanSetGatedOverrides(
+  authz: { fleet: { allSettings: boolean } },
+  overrides?: Record<string, unknown> | null
+) {
+  if (overridesRequireSettingsPrivilege(overrides) && !authz.fleet.allSettings) {
+    throw new FleetUnauthorizedError(
+      'Setting outputs, fleet, or agent.download agent policy overrides requires Settings All privilege'
+    );
+  }
+}
+
 export const createAgentPolicyHandler: FleetRequestHandler<
   undefined,
   TypeOf<typeof CreateAgentPolicyRequestSchema.query>,
@@ -354,6 +370,8 @@ export const createAgentPolicyHandler: FleetRequestHandler<
   const authorizationHeader = HTTPAuthorizationHeader.parseFromRequest(request, user?.username);
 
   try {
+    assertCanSetGatedOverrides(fleetContext.authz, request.body.overrides);
+
     let authorizedSpaces: string[] | undefined;
     if (spaceIds?.length) {
       authorizedSpaces = await checkAgentPoliciesAllPrivilegesForSpaces(request, context, spaceIds);
@@ -435,6 +453,8 @@ export const updateAgentPolicyHandler: FleetRequestHandler<
   let spaceId = fleetContext.spaceId;
 
   try {
+    assertCanSetGatedOverrides(fleetContext.authz, data.overrides);
+
     if (spaceIds?.length) {
       const authorizedSpaces = await checkAgentPoliciesAllPrivilegesForSpaces(
         request,

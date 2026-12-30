@@ -77,7 +77,7 @@ const saveApmServerSchemaRoute = createApmServerRoute({
   endpoint: 'POST /api/apm/fleet/apm_server_schema 2023-10-31',
   security: {
     authz: {
-      requiredPrivileges: ['apm', 'apm_write'],
+      requiredPrivileges: ['apm', 'apm_settings_write'],
     },
   },
   params: t.type({

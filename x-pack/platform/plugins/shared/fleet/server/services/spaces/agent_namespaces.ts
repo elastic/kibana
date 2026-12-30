@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import { DEFAULT_NAMESPACE_STRING } from '@kbn/core-saved-objects-utils-server';
 
 import type { Agent } from '../../types';
@@ -39,6 +40,32 @@ export async function agentsKueryNamespaceFilter(namespace?: string) {
   return namespace === DEFAULT_NAMESPACE_STRING
     ? `namespaces:(${DEFAULT_NAMESPACE_STRING}) or not namespaces:*`
     : `namespaces:(${namespace})`;
+}
+
+/**
+ * The agents of a namespace, as the query that {@link agentsKueryNamespaceFilter} stands for, for a
+ * request that is not a search by kuery. It is built from the namespace itself: reading a space id
+ * as KQL would take one like `null`, or one with a colon, for something else than a name.
+ */
+export async function agentsNamespaceQuery(
+  namespace?: string
+): Promise<QueryDslQueryContainer | undefined> {
+  const useSpaceAwareness = await isSpaceAwarenessEnabled();
+  if (!useSpaceAwareness || !namespace) {
+    return;
+  }
+  return namespace === DEFAULT_NAMESPACE_STRING
+    ? {
+        bool: {
+          should: [
+            { term: { namespaces: DEFAULT_NAMESPACE_STRING } },
+            // an agent that is in no space is in the default one
+            { bool: { must_not: { exists: { field: 'namespaces' } } } },
+          ],
+          minimum_should_match: 1,
+        },
+      }
+    : { term: { namespaces: namespace } };
 }
 
 /**

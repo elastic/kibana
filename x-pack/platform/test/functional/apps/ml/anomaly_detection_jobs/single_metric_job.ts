@@ -15,6 +15,8 @@ export default function ({ getService }: FtrProviderContext) {
     : getService('esArchiver');
   const ml = getService('ml');
   const browser = getService('browser');
+  const esVersion = getService('esVersion');
+  const testSubjects = getService('testSubjects');
 
   const jobId = `fq_single_1_${Date.now()}`;
   const jobIdClone = `${jobId}_clone`;
@@ -427,14 +429,26 @@ export default function ({ getService }: FtrProviderContext) {
       await ml.jobWizardCommon.assertJobIdInputExists();
       await ml.jobWizardCommon.setJobId(`${jobIdClone}-again`);
       await ml.jobWizardCommon.advanceToValidationSection();
-      await ml.jobWizardCommon.assertValidationCallouts([
-        'mlValidationCallout warning',
-        'mlValidationCallout error',
-      ]);
+      await ml.jobWizardCommon.assertValidationCallouts(['mlValidationCallout warning']);
       await ml.jobWizardCommon.assertCalloutText(
         'mlValidationCallout warning',
         /Time range\s*The selected or available time range might be too short/
       );
+
+      // ES 9.7 returns an empty preview when the range contains no complete aggregation bucket.
+      // https://github.com/elastic/elasticsearch/pull/161706
+      if (esVersion.matchRange('>=9.7.0')) {
+        await ml.jobWizardCommon.assertCalloutText(
+          'mlValidationCallout warning',
+          /Datafeed preview\s*Running the datafeed preview over the current job configuration produces no results/
+        );
+        await testSubjects.missingOrFail('mlValidationCallout error');
+      } else {
+        await ml.jobWizardCommon.assertCalloutText(
+          'mlValidationCallout error',
+          /The datafeed preview failed/
+        );
+      }
 
       await ml.jobWizardCommon.goToTimeRangeStep();
       await ml.jobWizardCommon.clickUseFullDataButton(
@@ -447,6 +461,8 @@ export default function ({ getService }: FtrProviderContext) {
         'mlValidationCallout success',
         /Time range\s*Valid and long enough to model patterns in the data/
       );
+      await testSubjects.missingOrFail('mlValidationCallout warning');
+      await testSubjects.missingOrFail('mlValidationCallout error');
     });
 
     it('job creation and toggling model change annotation triggers enable annotation recommendation callout', async () => {

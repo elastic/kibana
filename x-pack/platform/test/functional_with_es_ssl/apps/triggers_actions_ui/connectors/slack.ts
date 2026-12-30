@@ -13,6 +13,8 @@ import { createSlackConnectorAndObjectRemover, getConnectorByName } from './util
 
 export default ({ getPageObjects, getService }: FtrProviderContext) => {
   const testSubjects = getService('testSubjects');
+  const browser = getService('browser');
+  const comboBox = getService('comboBox');
   const pageObjects = getPageObjects(['common', 'triggersActionsUI', 'header']);
   const find = getService('find');
   const retry = getService('retry');
@@ -20,6 +22,7 @@ export default ({ getPageObjects, getService }: FtrProviderContext) => {
   const actions = getService('actions');
   const rules = getService('rules');
   const toasts = getService('toasts');
+  const channel = { id: 'C0123456789', name: 'general' };
   let objectRemover: ObjectRemover;
 
   describe('Slack', () => {
@@ -37,11 +40,7 @@ export default ({ getPageObjects, getService }: FtrProviderContext) => {
       });
 
       it('should only show one slack connector', async () => {
-        if (await testSubjects.exists('createConnectorButton')) {
-          await testSubjects.click('createConnectorButton');
-        } else {
-          await testSubjects.click('createFirstActionButton');
-        }
+        await testSubjects.click('createConnectorButton');
         await testSubjects.existOrFail('.slack-card');
         const slackApiCardExists = await testSubjects.exists('.slack_api-card');
         expect(slackApiCardExists).to.be(false);
@@ -70,17 +69,26 @@ export default ({ getPageObjects, getService }: FtrProviderContext) => {
         objectRemover.add(connector.id, 'action', 'actions');
       });
 
-      /* FUTURE ENGINEER
-      /* With this https://github.com/elastic/kibana/pull/167150, we added an allowed list of channel IDs
-      /* we can not have this test running anymore because this allowed list is required
-      /* we will have to figure out how to simulate the slack API through functional/API integration testing
-      */
-      it.skip('should create the web api connector', async () => {
+      it('should create the web api connector', async () => {
         const connectorName = generateUniqueKey();
-        await actions.slack.createNewWebAPI({
-          name: connectorName,
-          token: 'supersecrettoken',
-        });
+        await browser.interceptRequest(
+          '*_slack_api/channels/_valid',
+          (response) =>
+            response.fulfill({
+              responseCode: 200,
+              responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
+              body: Buffer.from(
+                JSON.stringify({ validChannels: [channel], invalidChannels: [] })
+              ).toString('base64'),
+            }),
+          async () => {
+            await actions.slack.createNewWebAPI({
+              name: connectorName,
+              token: 'test-token',
+              channel,
+            });
+          }
+        );
 
         const toastTitle = await toasts.getTitleAndDismiss();
         expect(toastTitle).to.eql(`Created '${connectorName}'`);
@@ -96,6 +104,7 @@ export default ({ getPageObjects, getService }: FtrProviderContext) => {
         ]);
         const connector = await getConnectorByName(connectorName, supertest);
         objectRemover.add(connector.id, 'action', 'actions');
+        expect(connector.config.allowedChannels).to.eql([channel]);
       });
     });
 
@@ -133,8 +142,8 @@ export default ({ getPageObjects, getService }: FtrProviderContext) => {
       before(async () => {
         webApiAction = await actions.api.createConnector({
           name: webApiConnectorName,
-          config: {},
-          secrets: { token: 'supersecrettoken' },
+          config: { allowedChannels: [channel] },
+          secrets: { token: 'test-token' },
           connectorTypeId: '.slack_api',
         });
 
@@ -168,9 +177,8 @@ export default ({ getPageObjects, getService }: FtrProviderContext) => {
         objectRemover.add(ruleId, 'rule', 'alerting');
 
         const searchResults = await pageObjects.triggersActionsUI.getAlertsList();
-        expect(searchResults).to.eql([
+        expect(searchResults.map(({ interval, name, tags }) => ({ interval, name, tags }))).to.eql([
           {
-            duration: '00:00',
             interval: '1 min',
             name: `${ruleName}Index threshold`,
             tags: '',
@@ -178,48 +186,29 @@ export default ({ getPageObjects, getService }: FtrProviderContext) => {
         ]);
       });
 
-      /* FUTURE ENGINEER
-      /* With this https://github.com/elastic/kibana/pull/167150, we added an allowed list of channel IDs
-      /* we can not have this test running anymore because this allowed list is required
-      /* we will have to figure out how to simulate the slack API through functional/API integration testing
-      */
-      it.skip('should save webapi type slack connectors', async () => {
-        await setupRule();
+      it('should save a rule with a Slack Web API action', async () => {
+        const ruleName = await setupRule();
         await selectSlackConnectorInRuleAction({
-          connectorName: webhookConnectorName,
+          connectorName: webApiConnectorName,
         });
 
-        await testSubjects.click('saveRuleButton');
+        await comboBox.set('slackChannelsComboBox', `${channel.id} - ${channel.name}`);
+        const message = 'Test alert message';
+        await testSubjects.setValue('webApiTextTextArea', message);
+        await testSubjects.click('rulePageFooterSaveButton');
 
         const toastTitle = await toasts.getTitleAndDismiss();
-        expect(toastTitle).to.eql('Failed to retrieve Slack channels list');
+        expect(toastTitle).to.eql(`Created rule "${ruleName}"`);
 
-        // We are not saving the rule yet as we currently have no way
-        // to mock the internal request that loads the channels list
-        // uncomment once we have a way to mock the request
-
-        // const ruleName = await setupRule();
-        // await selectSlackConnectorInRuleAction({
-        //   connectorId: webApiAction.id,
-        // });
-
-        // await testSubjects.click('saveRuleButton');
-        // await pageObjects.triggersActionsUI.searchAlerts(ruleName);
-
-        // const ruleId = await getRuleIdByName(ruleName);
-        // objectRemover.add(ruleId, 'rule', 'alerting');
-
-        // const searchResults = await pageObjects.triggersActionsUI.getAlertsList();
-        // expect(searchResults).to.eql([
-        //   {
-        //     duration: '00:00',
-        //     interval: '1 min',
-        //     name: `${ruleName}Index threshold`,
-        //     tags: '',
-        //   },
-        // ]);
-        // const toastTitle = await toasts.getTitleAndDismiss();
-        // expect(toastTitle).to.eql(`Created rule "${ruleName}"`);
+        const ruleId = await getRuleIdByName(ruleName);
+        objectRemover.add(ruleId, 'rule', 'alerting');
+        const { body: rule } = await supertest.get(`/api/alerting/rule/${ruleId}`).expect(200);
+        expect(rule.actions).to.have.length(1);
+        expect(rule.actions[0].id).to.eql(webApiAction.id);
+        expect(rule.actions[0].params).to.eql({
+          subAction: 'postMessage',
+          subActionParams: { channels: [], channelIds: [channel.id], text: message },
+        });
       });
     });
   });

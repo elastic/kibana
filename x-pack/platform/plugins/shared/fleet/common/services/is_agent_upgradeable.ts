@@ -10,6 +10,8 @@ import semverLt from 'semver/functions/lt';
 import semverGt from 'semver/functions/gt';
 import semverGte from 'semver/functions/gte';
 import semverEq from 'semver/functions/eq';
+import semverParse from 'semver/functions/parse';
+import semverCompareBuild from 'semver/functions/compare-build';
 import moment from 'moment';
 
 import type { Agent } from '../types';
@@ -204,10 +206,13 @@ export const differsOnlyInPatch = (
   versionB: string,
   allowEqualPatch: boolean = true
 ): boolean => {
-  const [majorA, minorA, patchA] = versionA.split('.');
-  const [majorB, minorB, patchB] = versionB.split('.');
+  const a = semverParse(versionA);
+  const b = semverParse(versionB);
+  if (!a || !b || a.major !== b.major || a.minor !== b.minor) {
+    return false;
+  }
 
-  return (
-    majorA === majorB && minorA === minorB && (allowEqualPatch ? patchA >= patchB : patchA > patchB)
-  );
+  // compareBuild also orders build metadata, so 9.4.1+build1 is newer than 9.4.1
+  const diff = semverCompareBuild(a, b);
+  return allowEqualPatch ? diff >= 0 : diff > 0;
 };

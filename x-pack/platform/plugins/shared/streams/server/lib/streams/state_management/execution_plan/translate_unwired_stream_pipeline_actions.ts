@@ -5,10 +5,7 @@
  * 2.0.
  */
 
-import type {
-  IndicesGetIndexTemplateIndexTemplateItem,
-  IngestPipeline,
-} from '@elastic/elasticsearch/lib/api/types';
+import type { IngestPipeline } from '@elastic/elasticsearch/lib/api/types';
 import type { IScopedClusterClient } from '@kbn/core/server';
 import { isNotFoundError } from '@kbn/es-errors';
 import { castArray, groupBy, omit, uniq } from 'lodash';
@@ -362,12 +359,19 @@ async function getIndexTemplate(name: string, scopedClusterClient: IScopedCluste
   const indexTemplates = await scopedClusterClient.asCurrentUser.indices.getIndexTemplate({
     name,
   });
-  const template = omit(indexTemplates.index_templates[0], [
-    'created_date_millis',
-    'modified_date_millis',
-  ]);
+  const { name: templateName, index_template: indexTemplate } = indexTemplates.index_templates[0];
 
-  return template as IndicesGetIndexTemplateIndexTemplateItem;
+  return {
+    name: templateName,
+    // some keys on the index template are set by Elasticsearch and can't be sent back
+    // in the PUT request, so we need to clean them up to avoid errors when updating it
+    index_template: omit(indexTemplate, [
+      'created_date_millis',
+      'created_date',
+      'modified_date_millis',
+      'modified_date',
+    ]),
+  };
 }
 
 function assertOnlyAppendActions(

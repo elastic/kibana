@@ -8,6 +8,7 @@
 import expect from '@kbn/expect';
 import {
   GeminiSimulator,
+  GEMINI_TEST_TOKEN_PATH,
   geminiSuccessResponse,
 } from '@kbn/actions-simulators-plugin/server/gemini_simulation';
 import { TaskErrorSource } from '@kbn/task-manager-plugin/common';
@@ -332,21 +333,29 @@ export default function geminiTest({ getService }: FtrProviderContext) {
               config: configService.get('kbnTestServer.serverArgs'),
             },
           });
-          let apiUrl: string;
           let geminiActionId: string;
 
           before(async () => {
-            apiUrl = await simulator.start();
+            const apiUrl = await simulator.start();
             geminiActionId = await createConnector(apiUrl);
+            await supertest
+              .post(GEMINI_TEST_TOKEN_PATH)
+              .set('kbn-xsrf', 'foo')
+              .send({ connectorId: geminiActionId })
+              .expect(204);
           });
 
-          after(() => {
+          after(async () => {
             simulator.close();
+            if (geminiActionId) {
+              await supertest
+                .delete(`/api/actions/connector/${geminiActionId}`)
+                .set('kbn-xsrf', 'foo')
+                .expect(204);
+            }
           });
 
-          // TODO to fix, we need to figure out how to mock the gcp oauth token
-          // https://github.com/elastic/kibana/issues/195437
-          it.skip('should invoke AI with assistant AI body argument formatted to gemini expectations', async () => {
+          it('formats the conversation for Gemini and returns its response', async () => {
             const { body } = await supertest
               .post(`/api/actions/connector/${geminiActionId}/_execute`)
               .set('kbn-xsrf', 'foo')
@@ -355,49 +364,34 @@ export default function geminiTest({ getService }: FtrProviderContext) {
                   subAction: 'invokeAI',
                   subActionParams: {
                     messages: [
-                      {
-                        role: 'user',
-                        parts: [
-                          {
-                            text: 'Hello',
-                          },
-                        ],
-                      },
-                      {
-                        role: 'model',
-                        parts: [
-                          {
-                            text: 'Hi there, how can I help you today?',
-                          },
-                        ],
-                      },
-                      {
-                        role: 'user',
-                        parts: [
-                          {
-                            text: 'Hello world!',
-                          },
-                        ],
-                      },
+                      { role: 'user', content: 'Hello' },
+                      { role: 'assistant', content: 'How can I help?' },
+                      { role: 'user', content: 'Hello world!' },
                     ],
+                    maxOutputTokens: 8192,
                   },
                 },
               })
               .expect(200);
 
-            expect(simulator.requestData).to.eql({
-              contents: [
-                {
-                  role: 'user',
-                  parts: [{ text: 'Hello world!' }],
-                },
-              ],
-              generation_config: { temperature: 0, maxOutputTokens: 8192 },
-            });
             expect(body).to.eql({
               status: 'ok',
               connector_id: geminiActionId,
-              data: { completion: geminiSuccessResponse },
+              data: {
+                message: geminiSuccessResponse.candidates[0].content.parts[0].text,
+                usageMetadata: geminiSuccessResponse.usageMetadata,
+              },
+            });
+            expect(simulator.requestData).to.eql({
+              contents: [
+                { role: 'user', parts: [{ text: 'Hello' }] },
+                { role: 'model', parts: [{ text: 'How can I help?' }] },
+                { role: 'user', parts: [{ text: 'Hello world!' }] },
+              ],
+              generation_config: { temperature: 0, maxOutputTokens: 8192 },
+              safety_settings: [
+                { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_ONLY_HIGH' },
+              ],
             });
           });
         });

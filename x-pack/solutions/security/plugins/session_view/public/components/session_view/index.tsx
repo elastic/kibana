@@ -494,6 +494,7 @@ export const SessionView = ({
                 onClick={onToggleTTY}
                 size="m"
                 aria-label={TOGGLE_TTY_PLAYER}
+                aria-disabled={!hasTTYOutput}
                 data-test-subj="sessionView:TTYPlayerToggle"
                 css={!hasTTYOutput && styles.fakeDisabled}
               />

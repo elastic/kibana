@@ -7,7 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { BuildkiteClient, BuildkiteGroupStep, BuildkiteStep } from '../../buildkite/index.ts';
+import type {
+  BuildkiteClient,
+  BuildkiteGroupStep,
+  BuildkiteStep,
+  BuildkiteWaitStep,
+} from '../../buildkite/index.ts';
 import {
   AGENT_DISK_GIB,
   RETRIES,
@@ -133,10 +138,10 @@ export function sortFunctionalGroups(groups: FunctionalGroup[]): FunctionalGroup
     typeof a.sortBy === 'number' && typeof b.sortBy === 'number'
       ? a.sortBy - b.sortBy
       : typeof a.sortBy === 'string' && typeof b.sortBy === 'string'
-      ? a.sortBy.localeCompare(b.sortBy)
-      : typeof a.sortBy === 'number'
-      ? 1
-      : -1
+        ? a.sortBy.localeCompare(b.sortBy)
+        : typeof a.sortBy === 'number'
+          ? 1
+          : -1
   );
 }
 

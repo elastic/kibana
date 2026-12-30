@@ -986,6 +986,18 @@ describe('send_email module', () => {
 
     expect(connectorTokenClient.deleteConnectorTokens).not.toHaveBeenCalled();
   });
+
+  test('links bare domains and URLs with credentials in the HTML body', async () => {
+    const sendEmailOptions = getSendEmailOptions();
+    sendEmailOptions.content.message = 'Visit www.elastic.co or https://user:pass@example.com/path';
+
+    await sendEmail(mockLogger, sendEmailOptions, connectorTokenClient, connectorUsageCollector);
+
+    const [{ html }] = sendMailMock.mock.calls[0];
+    expect(html).toBe(
+      '<p>Visit <a href="http://www.elastic.co">www.elastic.co</a> or <a href="https://user:pass@example.com/path">https://user:pass@example.com/path</a></p>\n'
+    );
+  });
 });
 
 function getSendEmailOptions(

@@ -1050,7 +1050,7 @@ describe('Task Runner', () => {
       State extends AlertInstanceState = never,
       Context extends AlertInstanceContext = never,
       ActionGroupIds extends string = 'default',
-      RecoveryActionGroupId extends string = 'recovered'
+      RecoveryActionGroupId extends string = 'recovered',
     >({
       alertsClientToUse,
       alertsClientNotToUse,
@@ -1080,6 +1080,7 @@ describe('Task Runner', () => {
         maxAlerts: 1000,
         recoveredAlertsFromState: {},
         ruleLabel: "test:1: 'rule-name'",
+        shouldUntrackOrphanedAlerts: true,
         startedAt: new Date(DATE_1970),
       });
       expect(alertsClientNotToUse.initializeExecution).not.toHaveBeenCalled();

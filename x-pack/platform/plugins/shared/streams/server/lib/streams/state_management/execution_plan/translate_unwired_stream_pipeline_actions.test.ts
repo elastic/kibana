@@ -107,6 +107,65 @@ describe('translateUnwiredStreamPipelineActions', () => {
       } as ActionsByType);
     });
 
+    it('strips the Elasticsearch managed date fields from the index template', async () => {
+      const actionsByType = emptyActionsByType();
+      actionsByType.append_processor_to_ingest_pipeline.push({
+        type: 'append_processor_to_ingest_pipeline',
+        pipeline: 'my-template-pipeline',
+        template: 'my-template',
+        dataStream: 'my-datastream',
+        referencePipeline: 'my-datastream@stream.processing',
+        processor: {
+          pipeline: {
+            name: 'my-datastream@stream.processing',
+            if: `ctx._index == 'my-datastream'`,
+            ignore_missing_pipeline: true,
+            description:
+              "Call the stream's managed pipeline - do not change this manually but instead use the streams UI or API",
+          },
+        },
+      });
+
+      const clusterClient = elasticsearchServiceMock.createScopedClusterClient();
+      // Elasticsearch returns these on GET _index_template but rejects them on PUT
+      clusterClient.asCurrentUser.indices.getIndexTemplate.mockImplementationOnce(async () => ({
+        index_templates: [
+          {
+            name: 'my-template',
+            index_template: {
+              composed_of: [],
+              index_patterns: 'my-*',
+              created_date: '2026-12-04T05:47:35.370Z',
+              created_date_millis: 1796363255370,
+              modified_date: '2026-12-04T05:47:35.370Z',
+              modified_date_millis: 1796363255370,
+            },
+          },
+        ],
+      }));
+
+      await translateUnwiredStreamPipelineActions(actionsByType, clusterClient);
+
+      expect(actionsByType.upsert_index_template).toEqual([
+        {
+          type: 'upsert_index_template',
+          request: {
+            name: 'my-template',
+            composed_of: [],
+            index_patterns: 'my-*',
+            ignore_missing_component_templates: [],
+            template: {
+              settings: {
+                index: {
+                  default_pipeline: 'my-template-pipeline',
+                },
+              },
+            },
+          },
+        },
+      ]);
+    });
+
     it('translates multiple append actions for the same pipeline to a single upsert action', async () => {
       const actionsByType = emptyActionsByType();
       actionsByType.append_processor_to_ingest_pipeline.push({

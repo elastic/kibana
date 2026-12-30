@@ -977,6 +977,12 @@ export class TaskStore {
   }
 
   private async _msearch(opts: SearchOpts[] = []): Promise<FetchResult> {
+    // Elasticsearch rejects an _msearch request without searches, which can occur when all
+    // task types are excluded.
+    if (opts.length === 0) {
+      return { docs: [], versionMap: this.createVersionMap([]) };
+    }
+
     const queries = opts.map(({ sort = [{ 'task.runAt': 'asc' }], ...opt }) =>
       ensureQueryOnlyReturnsTaskObjects({ sort, ...opt })
     );
@@ -1006,9 +1012,8 @@ export class TaskStore {
     }
 
     const allSortedTasks = claimSort(this.definitions, allTasks);
-    const tasksWithDecryptedApiKeys = await this.bulkGetAndMergeTasksWithDecryptedApiKey(
-      allSortedTasks
-    );
+    const tasksWithDecryptedApiKeys =
+      await this.bulkGetAndMergeTasksWithDecryptedApiKey(allSortedTasks);
     return { docs: tasksWithDecryptedApiKeys, versionMap };
   }
 
@@ -1038,9 +1043,8 @@ export class TaskStore {
 
       const versionMap = this.createVersionMap(tasks);
       const concreteTasks = this.filterTasks(tasks);
-      const tasksWithDecryptedApiKeys = await this.bulkGetAndMergeTasksWithDecryptedApiKey(
-        concreteTasks
-      );
+      const tasksWithDecryptedApiKeys =
+        await this.bulkGetAndMergeTasksWithDecryptedApiKey(concreteTasks);
 
       return {
         docs: tasksWithDecryptedApiKeys,

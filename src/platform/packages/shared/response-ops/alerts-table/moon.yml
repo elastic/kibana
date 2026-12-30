@@ -49,6 +49,7 @@ dependsOn:
   - '@kbn/utility-types'
   - '@kbn/zod'
   - '@kbn/react-query'
+  - '@kbn/es-query'
 tags:
   - shared-browser
   - package

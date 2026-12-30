@@ -16,5 +16,6 @@ export default function loadTests({ loadTestFile }) {
     loadTestFile(require.resolve('./create_standalone_api_key'));
     loadTestFile(require.resolve('./cleanup_agent_policy_revisions'));
     loadTestFile(require.resolve('./agent_policy_overrides'));
+    loadTestFile(require.resolve('./agent_policy_override_privileges'));
   });
 }

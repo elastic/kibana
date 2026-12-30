@@ -68,10 +68,12 @@ const apiRequestsToInterceptWithComparison = [
   },
 ];
 
-const aliasNamesNoComparison = apiRequestsToIntercept.map(({ aliasName }) => `@${aliasName}`);
+const aliasNamesNoComparison = apiRequestsToIntercept.map(
+  ({ aliasName }) => `@${aliasName}` as const
+);
 
 const aliasNamesWithComparison = apiRequestsToInterceptWithComparison.map(
-  ({ aliasName }) => `@${aliasName}`
+  ({ aliasName }) => `@${aliasName}` as const
 );
 
 const aliasNames = [...aliasNamesNoComparison, ...aliasNamesWithComparison];

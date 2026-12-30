@@ -7,8 +7,9 @@
 
 import React from 'react';
 import { createMockStore, mockGlobalState, TestProviders } from '../../mock';
-import { render, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, fireEvent, waitFor } from '@testing-library/react';
 import { SearchBarComponent } from '.';
+import { formatDate } from '../super_date_picker';
 import type { SavedQuery } from '@kbn/data-plugin/public';
 import { FilterManager } from '@kbn/data-plugin/public';
 import { coreMock } from '@kbn/core/public/mocks';
@@ -18,6 +19,15 @@ import { InputsModelId } from '../../store/inputs/constants';
 const mockSetAppFilters = jest.fn();
 const mockFilterManager = new FilterManager(coreMock.createStart().uiSettings);
 mockFilterManager.setAppFilters = mockSetAppFilters;
+const mockSearchBar = jest.fn().mockImplementation((props) => (
+  <button
+    data-test-subj="querySubmitButton"
+    onClick={() => props.onQuerySubmit({ dateRange: { from: 'now', to: 'now' } })}
+    type="button"
+  >
+    {'Hello world'}
+  </button>
+));
 jest.mock('../../lib/kibana', () => {
   const original = jest.requireActual('../../lib/kibana');
   return {
@@ -33,15 +43,7 @@ jest.mock('../../lib/kibana', () => {
         },
         unifiedSearch: {
           ui: {
-            SearchBar: jest.fn().mockImplementation((props) => (
-              <button
-                data-test-subj="querySubmitButton"
-                onClick={() => props.onQuerySubmit({ dateRange: { from: 'now', to: 'now' } })}
-                type="button"
-              >
-                {'Hello world'}
-              </button>
-            )),
+            SearchBar: mockSearchBar,
           },
         },
       },
@@ -359,6 +361,87 @@ describe('SearchBarComponent', () => {
           },
         },
       ]);
+    });
+  });
+
+  describe('Auto-refresh', () => {
+    // The date picker calls `onRefresh` on every auto-refresh tick. Updating the global time is
+    // enough to re-run the queries only when the resolved range moves; a rounded range such as
+    // "Today" (`now/d` - `now/d`) resolves to the same bounds, so the queries must be refetched.
+    const query = (refetch: jest.Mock) => ({
+      id: 'alerts',
+      inspect: null,
+      isInspected: false,
+      loading: false,
+      selectedInspectIndex: 0,
+      refetch,
+    });
+
+    const getOnRefresh = () => {
+      const { calls } = mockSearchBar.mock;
+      return calls[calls.length - 1][0].onRefresh as (payload: {
+        dateRange: { from: string; to: string };
+      }) => void;
+    };
+
+    it('refetches the queries on a tick when the range resolves to the same bounds', () => {
+      const refetch = jest.fn();
+      render(
+        <TestProviders>
+          <SearchBarComponent
+            {...props}
+            fromStr="now/d"
+            toStr="now/d"
+            start={formatDate('now/d')}
+            end={formatDate('now/d', { roundUp: true })}
+            queries={[query(refetch)]}
+          />
+        </TestProviders>
+      );
+
+      act(() => getOnRefresh()({ dateRange: { from: 'now/d', to: 'now/d' } }));
+
+      expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('updates the global time without refetching when the range has moved', () => {
+      const refetch = jest.fn();
+      render(
+        <TestProviders>
+          <SearchBarComponent
+            {...props}
+            fromStr="now-24h"
+            toStr="now"
+            start="2020-01-01T00:00:00.000Z"
+            end="2020-01-02T00:00:00.000Z"
+            queries={[query(refetch)]}
+          />
+        </TestProviders>
+      );
+
+      act(() => getOnRefresh()({ dateRange: { from: 'now-24h', to: 'now' } }));
+
+      expect(props.updateSearch).toHaveBeenCalledWith(
+        expect.objectContaining({ start: 'now-24h', end: 'now', updateTime: true })
+      );
+      expect(refetch).not.toHaveBeenCalled();
+    });
+
+    it('refetches the queries on an absolute range', () => {
+      const refetch = jest.fn();
+      render(
+        <TestProviders>
+          <SearchBarComponent {...props} queries={[query(refetch)]} />
+        </TestProviders>
+      );
+
+      act(() =>
+        getOnRefresh()({
+          dateRange: { from: '2020-07-07T08:20:18.966Z', to: '2020-07-08T08:20:18.966Z' },
+        })
+      );
+
+      expect(refetch).toHaveBeenCalledTimes(1);
     });
   });
 });

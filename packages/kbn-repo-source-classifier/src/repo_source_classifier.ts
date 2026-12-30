@@ -121,10 +121,6 @@ export class RepoSourceClassifier {
       return 'common package';
     }
 
-    if (root === 'shareable_runtime') {
-      return 'non-package';
-    }
-
     if (root === 'tasks') {
       return 'tests or mocks';
     }
@@ -174,6 +170,12 @@ export class RepoSourceClassifier {
       pkgId === '@kbn/test-saml-auth' ||
       pkgId === '@kbn/test-subj-selector'
     ) {
+      return 'common package';
+    }
+
+    // '@kbn/cache-cli' is a library used by scripts and CLIs, not a CLI itself, so the '-cli'
+    // suffix rule below must not classify it as tooling.
+    if (pkgId === '@kbn/cache-cli') {
       return 'common package';
     }
 

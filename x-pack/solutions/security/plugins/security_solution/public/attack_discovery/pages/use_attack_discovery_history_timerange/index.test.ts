@@ -25,13 +25,13 @@ describe('useAttackDiscoveryHistoryTimerange', () => {
     });
 
     it('returns the default historyStart value', () => {
-      const { result } = renderHook(() => useAttackDiscoveryHistoryTimerange());
+      const { result } = renderHook(() => useAttackDiscoveryHistoryTimerange('default'));
 
       expect(result.current.historyStart).toBe(defaultStart);
     });
 
     it('returns the default historyEnd value', () => {
-      const { result } = renderHook(() => useAttackDiscoveryHistoryTimerange());
+      const { result } = renderHook(() => useAttackDiscoveryHistoryTimerange('default'));
 
       expect(result.current.historyEnd).toBe(defaultEnd);
     });
@@ -43,7 +43,7 @@ describe('useAttackDiscoveryHistoryTimerange', () => {
       .mockReturnValueOnce([customStart, jest.fn(), jest.fn()])
       .mockReturnValueOnce([undefined, jest.fn(), jest.fn()]);
 
-    const { result } = renderHook(() => useAttackDiscoveryHistoryTimerange());
+    const { result } = renderHook(() => useAttackDiscoveryHistoryTimerange('default'));
 
     expect(result.current.historyStart).toBe(customStart);
   });
@@ -54,7 +54,7 @@ describe('useAttackDiscoveryHistoryTimerange', () => {
       .mockReturnValueOnce([undefined, jest.fn(), jest.fn()])
       .mockReturnValueOnce([customEnd, jest.fn(), jest.fn()]);
 
-    const { result } = renderHook(() => useAttackDiscoveryHistoryTimerange());
+    const { result } = renderHook(() => useAttackDiscoveryHistoryTimerange('default'));
 
     expect(result.current.historyEnd).toBe(customEnd);
   });
@@ -66,7 +66,7 @@ describe('useAttackDiscoveryHistoryTimerange', () => {
       .mockReturnValueOnce([customStart, setHistoryStart, jest.fn()])
       .mockReturnValueOnce([customEnd, jest.fn(), jest.fn()]);
 
-    const { result } = renderHook(() => useAttackDiscoveryHistoryTimerange());
+    const { result } = renderHook(() => useAttackDiscoveryHistoryTimerange('default'));
 
     act(() => {
       result.current.setHistoryStart('new-start');
@@ -82,12 +82,45 @@ describe('useAttackDiscoveryHistoryTimerange', () => {
       .mockReturnValueOnce([customStart, jest.fn(), jest.fn()])
       .mockReturnValueOnce([customEnd, setHistoryEnd, jest.fn()]);
 
-    const { result } = renderHook(() => useAttackDiscoveryHistoryTimerange());
+    const { result } = renderHook(() => useAttackDiscoveryHistoryTimerange('default'));
 
     act(() => {
       result.current.setHistoryEnd('new-end');
     });
 
     expect(setHistoryEnd).toHaveBeenCalledWith('new-end');
+  });
+
+  describe('space isolation', () => {
+    beforeEach(() => {
+      jest.restoreAllMocks();
+      localStorage.clear();
+    });
+
+    it('does not show a history time range saved in one space when viewing another space', () => {
+      const defaultSpace = renderHook(() => useAttackDiscoveryHistoryTimerange('default'));
+      act(() => {
+        defaultSpace.result.current.setHistoryStart(customStart);
+        defaultSpace.result.current.setHistoryEnd(customEnd);
+      });
+      defaultSpace.unmount();
+
+      const customSpace = renderHook(() => useAttackDiscoveryHistoryTimerange('custom-space'));
+
+      expect(customSpace.result.current.historyStart).toBe(defaultStart);
+      expect(customSpace.result.current.historyEnd).toBe(defaultEnd);
+    });
+
+    it('restores the history time range saved in the same space', () => {
+      const first = renderHook(() => useAttackDiscoveryHistoryTimerange('custom-space'));
+      act(() => {
+        first.result.current.setHistoryStart(customStart);
+      });
+      first.unmount();
+
+      const second = renderHook(() => useAttackDiscoveryHistoryTimerange('custom-space'));
+
+      expect(second.result.current.historyStart).toBe(customStart);
+    });
   });
 });

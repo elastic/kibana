@@ -19,13 +19,17 @@ interface TestDataTableActionLogPatternAnalysis {
   };
 }
 
-interface TestDataExpectedWithSampleProbability {
+interface TestDataExpectedPrompt {
+  prompt: 'empty' | 'change-point';
+  promptFromEs96?: 'empty' | 'change-point';
+}
+
+interface TestDataExpectedWithSampleProbability extends TestDataExpectedPrompt {
   totalDocCountFormatted: string;
   globalState: object;
   appState: object;
   sampleProbabilityFormatted: string;
   fieldSelectorPopover: string[];
-  prompt: 'empty' | 'change-point';
 }
 
 export function isTestDataExpectedWithSampleProbability(
@@ -34,7 +38,7 @@ export function isTestDataExpectedWithSampleProbability(
   return isPopulatedObject(arg, ['sampleProbabilityFormatted']);
 }
 
-interface TestDataExpectedWithoutSampleProbability {
+interface TestDataExpectedWithoutSampleProbability extends TestDataExpectedPrompt {
   totalDocCountFormatted: string;
   globalState: object;
   appState: object;
@@ -49,13 +53,13 @@ interface TestDataExpectedWithoutSampleProbability {
   }>;
   columnSelectorPopover: string[];
   fieldSelectorPopover: string[];
-  prompt: 'empty' | 'change-point';
 }
 
 export interface TestData {
   suiteTitle: string;
   analysisType: LogRateAnalysisType;
   autoRun: boolean;
+  autoRunFromEs96?: boolean;
   dataGenerator: LogRateAnalysisDataGenerator;
   isSavedSearch?: boolean;
   sourceIndexOrSavedSearch: string;

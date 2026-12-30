@@ -17,6 +17,7 @@ import useLocalStorage from 'react-use/lib/useLocalStorage';
 import { TestProviders } from '../../common/mock';
 import { ATTACK_DISCOVERY_PATH } from '../../../common/constants';
 import { mockHistory } from '../../common/utils/route/mocks';
+import { useSpaceId } from '../../common/hooks/use_space_id';
 import { AttackDiscoveryPage } from '.';
 import { mockTimelines } from '../../common/mock/mock_timelines_plugin';
 import { UpsellingProvider } from '../../common/components/upselling_provider';
@@ -58,6 +59,9 @@ jest.mock('react-use/lib/useLocalStorage', () =>
     return [defaultValue || 'test-id', jest.fn()];
   })
 );
+jest.mock('../../common/hooks/use_space_id', () => ({
+  useSpaceId: jest.fn(),
+}));
 jest.mock('react-use/lib/useSessionStorage', () =>
   jest.fn().mockReturnValue([undefined, jest.fn()])
 );
@@ -558,6 +562,132 @@ describe('AttackDiscovery', () => {
 
     it('does NOT render the upgrade call to action', () => {
       expect(screen.queryByTestId('upgrade')).toBeNull();
+    });
+  });
+
+  describe('space isolation', () => {
+    const renderPage = () =>
+      render(
+        <TestProviders>
+          <Router history={historyMock}>
+            <UpsellingProvider upsellingService={mockUpselling}>
+              <AttackDiscoveryPage />
+            </UpsellingProvider>
+          </Router>
+        </TestProviders>
+      );
+
+    const getStorageKeys = () =>
+      (useLocalStorage as jest.Mock).mock.calls
+        .map(([key]: [string]) => key)
+        .filter((key: string) => key.startsWith('elasticAssistantDefault.attackDiscovery.'));
+
+    it('scopes every persisted setting to the current space so other spaces do not see it', () => {
+      (useSpaceId as jest.Mock).mockReturnValue('custom-space');
+
+      renderPage();
+
+      const keys = getStorageKeys();
+      expect(new Set(keys).size).toBe(6);
+      expect(keys.every((key: string) => key.endsWith('.custom-space'))).toBe(true);
+    });
+
+    it('uses different storage keys in different spaces', () => {
+      (useSpaceId as jest.Mock).mockReturnValue('default');
+      renderPage();
+      const defaultSpaceKeys = getStorageKeys();
+
+      (useLocalStorage as jest.Mock).mockClear();
+      (useSpaceId as jest.Mock).mockReturnValue('custom-space');
+      renderPage();
+      const customSpaceKeys = getStorageKeys();
+
+      expect(customSpaceKeys.filter((key: string) => defaultSpaceKeys.includes(key))).toEqual([]);
+    });
+
+    it('uses the default space keys until the space id has resolved', () => {
+      (useSpaceId as jest.Mock).mockReturnValue(undefined);
+
+      renderPage();
+
+      expect(getStorageKeys().every((key: string) => key.endsWith('.default'))).toBe(true);
+    });
+
+    it('selects the connector saved for the new space when the space id resolves', () => {
+      (useSpaceId as jest.Mock).mockReturnValue(undefined);
+      (useLocalStorage as jest.Mock).mockImplementation((key: string) => {
+        if (key.includes('connectorId')) {
+          return [
+            key.endsWith('.custom-space') ? 'custom-connector' : 'default-connector',
+            jest.fn(),
+          ];
+        }
+        return [undefined, jest.fn()];
+      });
+      (useLoadConnectors as jest.Mock).mockReturnValue({
+        isFetched: true,
+        data: [
+          { id: 'default-connector', name: 'A', actionTypeId: '.inference' },
+          { id: 'custom-connector', name: 'B', actionTypeId: '.inference' },
+        ],
+      });
+
+      const { rerender } = renderPage();
+      expect(useAttackDiscovery).toHaveBeenLastCalledWith(
+        expect.objectContaining({ connectorId: 'default-connector' })
+      );
+
+      (useSpaceId as jest.Mock).mockReturnValue('custom-space');
+      rerender(
+        <TestProviders>
+          <Router history={historyMock}>
+            <UpsellingProvider upsellingService={mockUpselling}>
+              <AttackDiscoveryPage />
+            </UpsellingProvider>
+          </Router>
+        </TestProviders>
+      );
+
+      expect(useAttackDiscovery).toHaveBeenLastCalledWith(
+        expect.objectContaining({ connectorId: 'custom-connector' })
+      );
+    });
+
+    it('falls back to the highest-priority connector when the new space has no saved connector', () => {
+      (useSpaceId as jest.Mock).mockReturnValue(undefined);
+      (useLocalStorage as jest.Mock).mockImplementation((key: string) => {
+        if (key.includes('connectorId')) {
+          return [key.endsWith('.custom-space') ? undefined : 'mock-connector-2', jest.fn()];
+        }
+        return [undefined, jest.fn()];
+      });
+      (useLoadConnectors as jest.Mock).mockReturnValue({
+        isFetched: true,
+        data: [
+          { id: 'mock-connector-1', name: 'A', actionTypeId: '.inference' },
+          { id: 'mock-connector-2', name: 'B', actionTypeId: '.inference' },
+        ],
+      });
+
+      const { rerender } = renderPage();
+      expect(useAttackDiscovery).toHaveBeenLastCalledWith(
+        expect.objectContaining({ connectorId: 'mock-connector-2' })
+      );
+
+      (useSpaceId as jest.Mock).mockReturnValue('custom-space');
+      rerender(
+        <TestProviders>
+          <Router history={historyMock}>
+            <UpsellingProvider upsellingService={mockUpselling}>
+              <AttackDiscoveryPage />
+            </UpsellingProvider>
+          </Router>
+        </TestProviders>
+      );
+
+      expect(useAttackDiscovery).toHaveBeenLastCalledWith(
+        expect.objectContaining({ connectorId: 'mock-connector-1' })
+      );
     });
   });
 

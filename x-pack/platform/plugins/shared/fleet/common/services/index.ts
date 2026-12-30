@@ -97,7 +97,9 @@ export {
 
 export {
   DENIED_AGENT_POLICY_OVERRIDE_KEYS,
+  SETTINGS_GATED_AGENT_POLICY_OVERRIDE_KEYS,
   getDeniedAgentPolicyOverrideKey,
+  overridesRequireSettingsPrivilege,
   sanitizeAgentPolicyOverrides,
 } from './agent_policy_overrides';
 
