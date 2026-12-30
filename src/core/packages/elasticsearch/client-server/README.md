@@ -12,4 +12,4 @@ For a user's search in a route handler, use `(await context.core).elasticsearch.
 
 The [transport](src/create_transport.ts) adds execution context and runs request handlers before sending the request. If the identity is correct but results come from the wrong project, check [Cross-Project Search routing](src/cps_request_handler/README.md). Scoping to a user doesn't automatically select the active space's projects.
 
-The [package root](index.ts) exports nothing. Core uses [`@kbn/core-elasticsearch-client-server/internal`](internal.ts). Tests can import `elasticsearchClientMock` and `createAgentStatsProviderMock` from [`@kbn/core-elasticsearch-client-server/mocks`](mocks.ts).
+The [package root](index.ts) exports nothing. Core and platform tools such as the Kibana setup CLI use [`@kbn/core-elasticsearch-client-server/internal`](internal.ts). Tests can import `elasticsearchClientMock` and `createAgentStatsProviderMock` from [`@kbn/core-elasticsearch-client-server/mocks`](mocks.ts).

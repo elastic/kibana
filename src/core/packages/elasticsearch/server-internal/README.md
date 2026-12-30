@@ -2,6 +2,10 @@
 
 The [Kibana server](/src/core/packages/root/server-internal/src/server.ts) creates [ElasticsearchService](src/elasticsearch_service.ts) to connect to the configured cluster. The service owns the default `data` client and monitors compatibility. The [client implementation](/src/core/packages/elasticsearch/client-server/README.md) determines whose identity and routing each request uses.
 
+## Why this package is separate
+
+The Elasticsearch service creates clients through `client-server`, which depends on the public `server` contract. Moving the service into `server` would create a TypeScript project cycle between the service and its client.
+
 ## What happens before Kibana serves requests?
 
 1. **Preboot** exposes `elasticsearch.hosts`, whether credentials were supplied (`username`, `password` or `serviceAccountToken`) and a client factory. Preboot clients don't use Cross-Project Search.
@@ -12,4 +16,4 @@ The [node version poll](src/version_check/nodes_version.ts) runs from setup unti
 
 Use the [start contract](/src/core/packages/elasticsearch/server/src/contracts.ts) to access the shared client. If a plugin needs `createClient` for custom settings, it owns that client's `close()` call. Stopping the service closes the default client.
 
-The [package root](index.ts) is private to Core. Tests can import `elasticsearchServiceMock` from [`@kbn/core-elasticsearch-server-internal/mocks`](mocks.ts).
+The [package root](index.ts) is private to Core and platform tools such as the Kibana setup CLI. Tests can import `elasticsearchServiceMock` from [`@kbn/core-elasticsearch-server-internal/mocks`](mocks.ts).
