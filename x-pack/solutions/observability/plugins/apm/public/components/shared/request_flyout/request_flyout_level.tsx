@@ -69,8 +69,6 @@ export function RequestFlyoutLevel({
         onClose={onClose}
         ownFocus={false}
         size={size}
-        // Pixel-locked width: it re-clamps under a nested session="start".
-        minWidth={size === 'm' ? 660 : undefined}
         session={session}
         historyKey={historyKey}
         flyoutMenuProps={flyoutMenuProps}

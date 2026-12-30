@@ -377,8 +377,7 @@ export const config: PluginConfigDescriptor = {
        *
        * @example
        * xpack.fleet.experimentalFeatures:
-       *   enableAgentStatusAlerting: false # Disable agent status alerting (enabled by default)
-       *   enableAgentPrivilegeLevelChange: true # Enable agent privilege level change (disabled by default)
+       *   showExperimentalShipperOptions: true # Show experimental shipper options (disabled by default)
        */
       experimentalFeatures: schema.recordOf(schema.string(), schema.boolean(), {
         defaultValue: {},

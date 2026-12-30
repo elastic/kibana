@@ -8,8 +8,19 @@
 import type { StepScript } from '../review_harness';
 import { GAP_PROCESS_NAME } from './seed';
 
+// Type aliases, not interfaces, so the answers fit the scripted model's `Record<string, unknown>`.
+export type VerdictAnswer = Readonly<{
+  verdict: string;
+  rule_id: string;
+  rule_name: string;
+  prebuilt_version: number;
+  rationale: string;
+  rationale_summary: string;
+  technique_matches: boolean;
+}>;
+
 /** The `coverage_check` answer: no rule covers the gap, so the review drafts one. */
-export const NO_COVERAGE_VERDICT = {
+export const NO_COVERAGE_VERDICT: VerdictAnswer = {
   verdict: 'no_coverage',
   rule_id: '',
   rule_name: '',
@@ -38,6 +49,25 @@ export const draftedRule = ({
   name: `${name}-drafted-rule`,
   description: `Detects ${GAP_PROCESS_NAME} processes.`,
   query: `FROM ${eventsIndex} METADATA _id,_index,_version\n| WHERE process.name == "${GAP_PROCESS_NAME}"`,
+});
+
+/** The `coverage_check` answer that names the rule `ruleId`, with any verdict. */
+export const coveredVerdict = ({
+  verdict,
+  ruleId,
+  ruleName,
+}: {
+  verdict: string;
+  ruleId: string;
+  ruleName: string;
+}): VerdictAnswer => ({
+  verdict,
+  rule_id: ruleId,
+  rule_name: ruleName,
+  prebuilt_version: 0,
+  rationale: `- Rule ${ruleName} matches ${GAP_PROCESS_NAME} processes.\n- It detects the gap.`,
+  rationale_summary: `Rule ${ruleName} detects ${GAP_PROCESS_NAME} reverse shells.`,
+  technique_matches: true,
 });
 
 /** What the scripted model answers to the draft step: the index it picks, the query and metadata. */

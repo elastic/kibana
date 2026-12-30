@@ -5,10 +5,16 @@
  * 2.0.
  */
 
-export { readCreationOutcome, readGapStatus, readReviewProposals } from './results';
-export { invalidDraftScript, noDataDraftScript, uncopyableDraftScript } from './answers';
+export { readGapStatus, readReviewOutcome, readReviewProposals } from './results';
+export {
+  coveredVerdict,
+  invalidDraftScript,
+  noDataDraftScript,
+  uncopyableDraftScript,
+} from './answers';
 export {
   COVERAGE_TEST_TIMEOUT_MS,
   runScriptedCoverageCase,
   type CoverageCaseResult,
 } from './review_case';
+export { deleteCoveringRule, editCoveringRule, type CoveringRule } from './seed';

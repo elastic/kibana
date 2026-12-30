@@ -14,8 +14,8 @@ import {
   getPlaywrightTagsFor,
   invalidDraftScript,
   noDataDraftScript,
-  readCreationOutcome,
   readGapStatus,
+  readReviewOutcome,
   readReviewProposals,
   runScriptedCoverageCase,
   startReviewHarness,
@@ -120,9 +120,9 @@ apiTest.describe(
           },
           async ({ review, rules, indicatorId }) => {
             expect(rules).toStrictEqual([]);
-            expect(readCreationOutcome(review)).toStrictEqual({
-              skipReason: 'No index holds the data this rule needs.',
-              error: '',
+            expect(readReviewOutcome(review)).toMatchObject({
+              creationSkipReason: 'No index holds the data this rule needs.',
+              creationError: '',
             });
             expect(await readGapStatus(esClient, indicatorId)).toBe('processed');
           }
@@ -145,9 +145,9 @@ apiTest.describe(
           },
           async ({ review, rules, indicatorId }) => {
             expect(rules).toStrictEqual([]);
-            expect(readCreationOutcome(review)).toStrictEqual({
-              skipReason: 'The drafted rule failed validation.',
-              error: '',
+            expect(readReviewOutcome(review)).toMatchObject({
+              creationSkipReason: 'The drafted rule failed validation.',
+              creationError: '',
             });
             expect(await readGapStatus(esClient, indicatorId)).toBe('pending');
           }
@@ -170,7 +170,7 @@ apiTest.describe(
           },
           async ({ review, rules, indicatorId }) => {
             expect(rules).toStrictEqual([]);
-            expect(readCreationOutcome(review).skipReason).toContain(
+            expect(readReviewOutcome(review).creationSkipReason).toContain(
               'The draft could not be attached to the investigation'
             );
             expect(await readGapStatus(esClient, indicatorId)).toBe('pending');

@@ -7,14 +7,10 @@
 
 import {
   EXECUTED_BY_FILTER_FIELD,
+  EXECUTOR_FILTER_FIELDS,
   LEGACY_EXECUTED_BY_FILTER_FIELD,
 } from './workflow_executions_page_constants';
 import type { FilterControlConfig } from '../../shared/ui/filter_controls';
-
-const EXECUTOR_FILTER_FIELDS = new Set<string>([
-  LEGACY_EXECUTED_BY_FILTER_FIELD,
-  EXECUTED_BY_FILTER_FIELD,
-]);
 
 /** Points a saved Triggered by control at the display name, or removes it when identities are hidden. */
 export const migrateExecutionFilterControls = (

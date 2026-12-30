@@ -18,7 +18,7 @@
  * - Download attachment content as base64
  * - Inbound incident, journal, and change-approval events
  *
- * Requires OAuth2 client credentials authentication.
+ * Supports OAuth 2.0 and basic authentication.
  */
 
 import { i18n } from '@kbn/i18n';
@@ -125,6 +125,7 @@ export const ServicenowSearch: ConnectorSpec = {
           },
         },
       },
+      'basic',
     ],
   },
 

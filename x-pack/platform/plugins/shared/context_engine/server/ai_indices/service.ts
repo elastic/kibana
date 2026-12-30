@@ -86,7 +86,7 @@ const toAiIndexDocument = (
   space: source.space ?? DEFAULT_SPACE_ID,
 });
 
-const toAiIndexItem = (document: AiIndexDocument): AiIndexItem => ({
+const toAiIndexItem = (document: AiIndexDocument, dest: AiIndexDest): AiIndexItem => ({
   id: document.id,
   ...(document.description !== undefined && { description: document.description }),
   ...(document.feedback_analysis !== undefined && {
@@ -95,7 +95,7 @@ const toAiIndexItem = (document: AiIndexDocument): AiIndexItem => ({
   ...(document.dreaming !== undefined && { dreaming: document.dreaming }),
   ...(document.run_automations !== undefined && { run_automations: document.run_automations }),
   managed: document.managed ?? false,
-  dest: document.dest,
+  dest,
   automations: document.automations,
   sources: document.sources,
   traces: buildTraceQueries(document.traces ?? [], document.space),
@@ -103,14 +103,7 @@ const toAiIndexItem = (document: AiIndexDocument): AiIndexItem => ({
   date_modified: document.date_modified,
 });
 
-/** Some fields need to be read from config (registration object), and some from storage. */
-const mergeManagedAiIndex = (
-  registration: AiIndexProperties,
-  document: AiIndexDocument
-): AiIndexDocument => ({
-  ...document,
-  dest: registration.dest,
-});
+export type AiIndexSearchTarget = Pick<AiIndexItem, 'id' | 'dest'>;
 
 /** Orders ids as Elasticsearch orders keywords: by their UTF-8 bytes, not UTF-16 code units. */
 const compareKeywords = (a: string, b: string): number =>
@@ -827,18 +820,45 @@ export class AiIndexService {
     );
   }
 
-  async list(spaceId: string): Promise<AiIndexItem[]> {
+  async list(
+    spaceId: string,
+    { size = MAX_AI_INDICES }: { size?: number } = {}
+  ): Promise<AiIndexItem[]> {
+    return this.listWithManaged(spaceId, size, (query) => this.searchRegistry(query, size));
+  }
+
+  /** Reads only the identity and effective destination needed for lifecycle checks and recall. */
+  async listSearchTargets(
+    spaceId: string,
+    { size }: { size: number }
+  ): Promise<AiIndexSearchTarget[]> {
+    return this.listWithManaged(spaceId, size, (query) =>
+      this.readRegistry(query, size, {
+        _source: ['id', 'managed', 'dest'],
+        map: (source, docId) => {
+          const id = source.id ?? docId;
+          return { id, dest: this.effectiveDest(id, source) };
+        },
+      })
+    );
+  }
+
+  private async listWithManaged<T extends AiIndexSearchTarget>(
+    spaceId: string,
+    size: number,
+    read: (query: estypes.QueryDslQueryContainer) => Promise<T[]>
+  ): Promise<T[]> {
     const query = createSpaceDslFilter(spaceId);
-    const items = await this.searchRegistry(query, MAX_AI_INDICES);
+    const items = await read(query);
     const managedIds = this.managedBootstrap?.getManagedIds() ?? [];
     if (managedIds.length === 0) {
       return items;
     }
 
-    // A full window means `searchRegistry` may have cut off managed ids that sort past the cap, so
+    // A full window may have cut off managed ids that sort past the cap, so
     // their absence from it says nothing about whether they exist.
     const presentIds =
-      items.length < MAX_AI_INDICES
+      items.length < size
         ? new Set(items.map(({ id }) => id))
         : await this.findExistingManagedIds(managedIds, spaceId);
     const missingManagedIds = managedIds.filter((id) => !presentIds.has(id));
@@ -847,7 +867,7 @@ export class AiIndexService {
     }
 
     await this.bootstrapManaged(missingManagedIds, spaceId);
-    return this.searchRegistry(query, MAX_AI_INDICES);
+    return read(query);
   }
 
   /**
@@ -921,11 +941,28 @@ export class AiIndexService {
     query: estypes.QueryDslQueryContainer,
     size: number
   ): Promise<AiIndexItem[]> {
+    return this.readRegistry(query, size, {
+      map: (source, docId) => this.toItem(toAiIndexDocument(source, docId)),
+    });
+  }
+
+  private async readRegistry<T, K extends keyof StoredAiIndexDocument>(
+    query: estypes.QueryDslQueryContainer,
+    size: number,
+    {
+      _source,
+      map,
+    }: {
+      _source?: K[];
+      map: (source: Pick<StoredAiIndexDocument, K>, docId: string) => T;
+    }
+  ): Promise<T[]> {
     await this.ensureLegacyMigrated();
     const response = await this.storageClient.search({
       size,
       track_total_hits: false,
       query,
+      ...(_source && { _source }),
       // Pre-upgrade documents have no `id` to sort on and land at the end, where `_doc` keeps
       // their order stable rather than leaving it undefined under the `size` cap.
       sort: [{ id: { order: 'asc', missing: '_last' } }, { _doc: { order: 'asc' } }],
@@ -934,7 +971,7 @@ export class AiIndexService {
       if (!hit._source || hit._id === undefined) {
         return [];
       }
-      return [this.toItem(toAiIndexDocument(hit._source, hit._id))];
+      return [map(hit._source, hit._id)];
     });
   }
 
@@ -968,12 +1005,15 @@ export class AiIndexService {
     }
   }
 
-  /** Managed documents are resolved against their registration on read; user-owned ones are returned as stored. */
+  private effectiveDest(
+    id: string,
+    { managed, dest }: Pick<StoredAiIndexDocument, 'managed' | 'dest'>
+  ): AiIndexDest {
+    return managed ? (this.managedBootstrap?.getRegistration(id)?.dest ?? dest) : dest;
+  }
+
   private toItem(document: AiIndexDocument): AiIndexItem {
-    const registration = document.managed
-      ? this.managedBootstrap?.getRegistration(document.id)
-      : undefined;
-    return toAiIndexItem(registration ? mergeManagedAiIndex(registration, document) : document);
+    return toAiIndexItem(document, this.effectiveDest(document.id, document));
   }
 
   private async findDocument(
