@@ -2,6 +2,10 @@
 
 [CoreUsageDataService](src/core_usage_data_service.ts) combines API usage counts with configuration, [process memory samples](/src/core/packages/metrics/server-internal/README.md) and Saved Objects index statistics. The [Kibana usage collection plugin](/src/platform/plugins/private/kibana_usage_collection/server/plugin.ts) registers counter and deprecated API usage callbacks during setup. Its [Core collector](/src/platform/plugins/private/kibana_usage_collection/server/collectors/core/core_usage_collector.ts) reads the result at collection time.
 
+## Why this package is separate
+
+This service depends on `base-server-internal`, which itself depends on the public `server` contract. Moving the implementation into `server` would make those two TypeScript projects depend on each other.
+
 ## Where does a count come from?
 
 The [stats client](src/core_usage_stats_client.ts) batches aggregate counts in a hidden, namespace-agnostic [saved object](src/saved_objects/core_usage_stats.ts). The client exists during setup but its repository waits for Saved Objects to start. A timer, the buffer limit or `getUsageStats()` triggers a flush. Neither an increment nor a stats read waits for the batch write to finish.
