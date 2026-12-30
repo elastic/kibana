@@ -73,6 +73,8 @@ out of the baseline checkpoint and the SLO freshness gate.
 - Migrating from the earlier unaligned cadence can leave a partial interval
   at the transition. Claims and APM hosts may take a minute to produce their
   first bucket when they start or swap.
+- DataForge emits 107 fake-stack startup records on each launch. They can
+  raise the restart bucket's count alongside its regular traffic.
 - The checkpoint is an event timestamp. A partially accepted bulk or several
   streams indexing at different speeds can leave missing events below the
   newest indexed timestamp. Elasticsearch time-series streams also reject
