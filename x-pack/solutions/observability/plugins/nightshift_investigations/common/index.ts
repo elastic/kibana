@@ -16,12 +16,18 @@ export type { AlertSourceMode } from './automation_limits';
 export {
   MAX_RULE_NAMES,
   MAX_ALERT_SOURCES,
+  MAX_RULE_TYPE_IDS,
+  MAX_ACTION_GROUPS,
+  MAX_MESSAGE_FILTER_LENGTH,
   MAX_ALERT_SOURCE_LENGTH,
+  MESSAGE_FILTER_RULE_TYPE_IDS,
+  supportsMessageFilter,
   CLASSIC_ALERT_SOURCE,
   UNIVERSAL_ALERT_SOURCE,
   EXTERNAL_ALERT_SOURCE,
   MAX_AUTOMATION_INSTRUCTIONS_LENGTH,
 } from './automation_limits';
+export { INVESTIGABLE_RULE_TYPE_IDS } from './investigable_rule_types';
 export { isSlackChannelId, parseSlackChannelInput } from './slack_channel';
 export { isScheduleOnlyAutomation } from './automation_run';
 export { parsePresetSchedule, presetScheduleSchema } from './automation_schedule';

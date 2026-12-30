@@ -9,7 +9,6 @@ const _allowedExperimentalValues = {
   showExperimentalShipperOptions: false,
   useSpaceAwareness: true,
   enablePackageRollback: true,
-  enableAgentPrivilegeLevelChange: true,
   installIntegrationsKnowledge: true,
   enableEsqlViewInstall: false,
   enableOpAMP: true, // When enabled, OpAMP features will be available in the API and UI.

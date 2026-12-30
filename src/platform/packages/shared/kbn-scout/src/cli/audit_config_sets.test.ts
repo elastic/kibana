@@ -66,6 +66,15 @@ describe('config sets audit', () => {
 
       expect([...findSetsRunInCi()].sort()).toEqual(['mixed', 'runs']);
     });
+
+    it('drops upgrade configs, which the upgrade runner starts and no Scout lane runs', () => {
+      setConfigs(
+        { path: 'plugins/a/test/scout_runs/api/playwright.config.ts', configSet: 'runs' },
+        { path: 'plugins/a/test/scout_upgrade/api/playwright.config.ts', configSet: 'upgrade' }
+      );
+
+      expect([...findSetsRunInCi()]).toEqual(['runs']);
+    });
   });
 
   describe('auditConfigSets', () => {
