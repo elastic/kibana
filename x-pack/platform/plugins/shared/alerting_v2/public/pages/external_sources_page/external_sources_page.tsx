@@ -60,7 +60,7 @@ const EXTERNAL_SOURCES_LABELS = {
     defaultMessage: 'external sources',
   }),
   searchPlaceholder: i18n.translate('xpack.alertingV2.externalSources.list.searchPlaceholder', {
-    defaultMessage: 'Search by name',
+    defaultMessage: 'Search sources',
   }),
 };
 

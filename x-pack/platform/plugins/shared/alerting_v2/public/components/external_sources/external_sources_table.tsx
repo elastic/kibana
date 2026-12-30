@@ -21,6 +21,7 @@ import {
 import { getExternalSourceWebhookUrl } from '../../lib/external_sources/get_external_source_webhook_url';
 import { UserCapabilities } from '../../services/user_capabilities';
 import { ExternalSourceFlyout } from '../external_source_form/external_source_flyout';
+import { RuleKindBadge } from '../rule_details/rule_summary_header';
 import { DeleteExternalSourceConfirmModal } from './delete_external_source_confirm_modal';
 import { ExternalSourceActionsMenu } from './external_source_actions_menu';
 
@@ -38,6 +39,10 @@ const TABLE_CAPTION = i18n.translate('xpack.alertingV2.externalSources.list.tabl
 
 const NAME_COLUMN_LABEL = i18n.translate('xpack.alertingV2.externalSources.list.column.name', {
   defaultMessage: 'Name',
+});
+
+const KIND_COLUMN_LABEL = i18n.translate('xpack.alertingV2.externalSources.list.column.kind', {
+  defaultMessage: 'Kind',
 });
 
 const ACTIONS_COLUMN_LABEL = i18n.translate(
@@ -94,6 +99,11 @@ export const ExternalSourcesTable = () => {
     return source ? <NameCell source={source} /> : null;
   };
 
+  const renderKind = (item: ContentListItem) => {
+    const source = getSource(item);
+    return source ? <RuleKindBadge kind={source.kind} /> : null;
+  };
+
   const renderActions = (item: ContentListItem) => {
     const source = getSource(item);
     if (!source) {
@@ -124,8 +134,9 @@ export const ExternalSourcesTable = () => {
         noItemsMessage={NO_MATCHES_MESSAGE}
         data-test-subj="externalSourcesTable"
       >
-        <Column id="name" name={NAME_COLUMN_LABEL} width="40em" render={renderName} />
-        <Column id="actions" name={ACTIONS_COLUMN_LABEL} width="6em" render={renderActions} />
+        <Column id="name" name={NAME_COLUMN_LABEL} render={renderName} />
+        <Column id="kind" name={KIND_COLUMN_LABEL} width="120px" render={renderKind} />
+        <Column id="actions" name={ACTIONS_COLUMN_LABEL} width="80px" render={renderActions} />
       </ContentListTable>
       {sourceToEdit && (
         <ExternalSourceFlyout

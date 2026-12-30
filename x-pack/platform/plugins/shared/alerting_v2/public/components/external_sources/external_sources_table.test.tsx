@@ -140,6 +140,19 @@ describe('ExternalSourcesTable', () => {
     expect(screen.getByTestId('externalSourceType-source').textContent?.trim()).toBeTruthy();
   });
 
+  it('shows the kind of each external source', async () => {
+    await renderTable([
+      listItem({ id: 'source-1', name: 'Production Datadog', kind: 'alert' }),
+      listItem({ id: 'source-2', name: 'Datadog events', kind: 'signal' }),
+    ]);
+
+    expect(screen.getByRole('columnheader', { name: 'Kind' })).toBeInTheDocument();
+    expect(screen.getAllByTestId('kindBadge').map(({ textContent }) => textContent)).toEqual([
+      'Alerts',
+      'Events',
+    ]);
+  });
+
   it('offers one three-dot actions button per external source', async () => {
     await renderTable();
 
