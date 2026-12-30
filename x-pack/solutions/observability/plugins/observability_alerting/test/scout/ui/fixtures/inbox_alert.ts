@@ -9,9 +9,9 @@ import { randomUUID } from 'crypto';
 import { ALERT_EVENTS_DATA_STREAM, ALERTING_V2_RULE_API_PATH } from '@kbn/alerting-v2-constants';
 import type { EsClient, KbnClient } from '@kbn/scout-oblt';
 
-export interface SeededInboxEpisode {
+export interface SeededInboxAlert {
   ruleId: string;
-  episodeId: string;
+  alertId: string;
 }
 
 const RULE_API_HEADERS = {
@@ -20,16 +20,16 @@ const RULE_API_HEADERS = {
 } as const;
 
 /**
- * Creates a disabled alerting v2 rule and one matching `.rule-events` episode
+ * Creates a disabled alerting v2 rule and one matching `.rule-events` alert
  * so the observability inbox has a row whose flyout can load rule details.
  * Deletes only this suite's rule and documents on cleanup.
  */
-export const seedInboxEpisode = async (
+export const seedInboxAlert = async (
   esClient: EsClient,
   kbnClient: KbnClient
-): Promise<SeededInboxEpisode> => {
+): Promise<SeededInboxAlert> => {
   const name = `obs-alerting-view-details-${randomUUID()}`;
-  const episodeId = `obs-alerting-view-details-ep-${randomUUID()}`;
+  const alertId = `obs-alerting-view-details-alert-${randomUUID()}`;
 
   const { data: rule } = await kbnClient.request<{ id: string }>({
     description: 'create alerting v2 rule for inbox host-aware URL tests',
@@ -70,7 +70,7 @@ export const seedInboxEpisode = async (
           source: 'scout-test',
           type: 'alert',
           space_id: 'default',
-          alert: { id: episodeId, status: 'active' },
+          alert: { id: alertId, status: 'active' },
         },
       ],
       refresh: true,
@@ -80,13 +80,13 @@ export const seedInboxEpisode = async (
     throw error;
   }
 
-  return { ruleId, episodeId };
+  return { ruleId, alertId };
 };
 
-export const deleteInboxEpisode = async (
+export const deleteInboxAlert = async (
   esClient: EsClient,
   kbnClient: KbnClient,
-  { ruleId }: Pick<SeededInboxEpisode, 'ruleId'>
+  { ruleId }: Pick<SeededInboxAlert, 'ruleId'>
 ): Promise<void> => {
   await esClient.deleteByQuery(
     {
