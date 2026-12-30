@@ -182,6 +182,20 @@ describe('Centreon read actions', () => {
         downtimes: [downtime, { ...downtime, id: 10 }],
       });
     });
+
+    it('leaves out the check command of the host of a service', async () => {
+      const parent = { id: 3, name: 'web02', type: 'host' };
+      const detail = {
+        ...HOST_DETAIL,
+        parent: {
+          ...parent,
+          command_line: '/usr/lib/nagios/plugins/check_http -a monitoring:secret',
+        },
+      };
+      await expect(run(get, responding(200, detail), { hostId: 3, serviceId: 5 })).resolves.toEqual(
+        { ...HOST_DETAIL, parent }
+      );
+    });
   });
 
   describe('getTimeline', () => {

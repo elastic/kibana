@@ -104,9 +104,16 @@ export const readActions: ConnectorSpec['actions'] = {
         path: `/monitoring/resources${targetPath(input)}`,
       });
       return {
-        // The arguments of the check command can hold a password. In Centreon 26.10, the ID of a
-        // monitoring server can be above the largest integer that JavaScript keeps exact.
-        ...omit(resource, ['links', 'icon', 'command_line', 'acknowledgement.poller_id']),
+        // The arguments of a check command can hold a password. The specification also has one in the
+        // host of a service. In Centreon 26.10, the ID of a monitoring server can be above the largest
+        // integer that JavaScript keeps exact.
+        ...omit(resource, [
+          'links',
+          'icon',
+          'command_line',
+          'parent.command_line',
+          'acknowledgement.poller_id',
+        ]),
         downtimes: downtimes.map((downtime) => omit(downtime, 'poller_id')),
       };
     },
