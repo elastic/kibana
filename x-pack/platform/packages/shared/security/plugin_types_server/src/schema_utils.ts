@@ -22,13 +22,14 @@ export const jsonFromString = <Schema extends z.ZodType>(schema: Schema) =>
   }, schema);
 
 /**
- * Preserves config-schema's coercion of the strings `'true'` and `'false'` (case-insensitive) to
- * booleans. Any other value reaches `schema` unchanged, so it is rejected as before.
+ * Preserves config-schema's coercion of the strings `'true'` and `'false'` (case-insensitive,
+ * surrounding whitespace ignored) to booleans. Any other value reaches `schema` unchanged, so it is
+ * rejected as before.
  */
 export const booleanFromString = (schema: z.ZodBoolean = z.boolean()) =>
   z.preprocess((value) => {
     if (typeof value === 'string') {
-      const normalized = value.toLowerCase();
+      const normalized = value.trim().toLowerCase();
       if (normalized === 'true') {
         return true;
       }

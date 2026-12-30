@@ -13,9 +13,9 @@ export { jsonFromString } from '@kbn/security-plugin-types-server';
 export const booleanSchema = BooleanFromString.or(
   z
     .string()
-    .max(5)
-    .regex(/^(?:true|false)$/i)
-    .transform((value) => value.toLowerCase() === 'true')
+    .max(64)
+    .regex(/^\s*(?:true|false)\s*$/i)
+    .transform((value) => value.trim().toLowerCase() === 'true')
 ).meta({ type: 'boolean', anyOf: undefined });
 
 export const numberSchema = (min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAFE_INTEGER) =>

@@ -158,10 +158,12 @@ describe('elasticsearchRoleSchema', () => {
       ['true', true],
       ['FALSE', false],
       ['True', true],
+      [' true ', true],
+      ['\tfalse\n', false],
     ]) {
       expect(elasticsearchRoleSchema.parse(role(input))).toEqual(role(expected));
     }
-    for (const input of ['yes', '1', '', ' true', 1, null]) {
+    for (const input of ['yes', '1', '', ' ', 'tr ue', 1, null]) {
       expect(() => elasticsearchRoleSchema.parse(role(input))).toThrow();
     }
   });

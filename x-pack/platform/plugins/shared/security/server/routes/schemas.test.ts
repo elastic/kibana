@@ -16,6 +16,14 @@ describe('route schemas', () => {
     expect(() => booleanSchema.parse('1')).toThrow();
   });
 
+  it('ignores whitespace around boolean strings like config-schema', () => {
+    expect(booleanSchema.parse(' true ')).toBe(true);
+    expect(booleanSchema.parse('\tFALSE\n')).toBe(false);
+    for (const value of ['tr ue', ' ', '']) {
+      expect(() => booleanSchema.parse(value)).toThrow();
+    }
+  });
+
   it('coerces only valid numeric strings and rejects unsafe values', () => {
     const schema = numberSchema();
     expect(schema.parse(' 1e2 ')).toBe(100);
@@ -26,6 +34,8 @@ describe('route schemas', () => {
 
   it('rejects strings over the boolean and number limits', () => {
     expect(booleanSchema.safeParse('FALSEF').success).toBe(false);
+    expect(booleanSchema.parse(`${' '.repeat(60)}true`)).toBe(true);
+    expect(booleanSchema.safeParse(`${' '.repeat(61)}true`).success).toBe(false);
     const schema = numberSchema();
     expect(schema.parse('0'.repeat(64))).toBe(0);
     expect(schema.safeParse('0'.repeat(65)).success).toBe(false);
