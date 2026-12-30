@@ -8,6 +8,40 @@
 import { ManualInstructions } from '.';
 
 describe('ManualInstructions', () => {
+  describe('With an IPv6 Fleet Server URL', () => {
+    const result = ManualInstructions({
+      apiKey: 'APIKEY',
+      fleetServerHost: 'https://[::1]:8220',
+      agentVersion: '9.0.0',
+    });
+    const quotedArgs = '--url="https://[::1]:8220" --enrollment-token=APIKEY';
+
+    it.each([
+      'linux_aarch64',
+      'linux_x86_64',
+      'deb_aarch64',
+      'deb_x86_64',
+      'rpm_aarch64',
+      'rpm_x86_64',
+      'mac_aarch64',
+      'mac_x86_64',
+      'windows',
+      'windows_arm64',
+    ] as const)('should quote the URL for %s', (platform) => {
+      expect(result[platform]).toContain(quotedArgs);
+    });
+
+    it('should not nest quotes inside the windows msi INSTALLARGS quotes', () => {
+      expect(result.windows_msi).toContain(
+        'INSTALLARGS="--url=https://[::1]:8220 --enrollment-token=APIKEY"'
+      );
+    });
+
+    it('should quote the URL for google cloud shell', () => {
+      expect(result.googleCloudShell).toContain('FLEET_URL="https://[::1]:8220" ENROLLMENT_TOKEN=');
+    });
+  });
+
   describe('With basic parameters', () => {
     const result = ManualInstructions({
       apiKey: 'APIKEY',
