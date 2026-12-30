@@ -13,6 +13,11 @@ export type { OutputColumn } from './columns';
 export { resolveIdentityPlan, ENTITY_ID_COLUMN } from './identity';
 export type { IdentityPlan } from './identity';
 export { generateListQueries } from './list_query';
+export {
+  buildEntityEventsPlan,
+  buildEntityEventsQuery,
+  ENTITY_EVENTS_INDEX_PATTERN,
+} from './entity_events_query';
 export { generateDetailsQueries, BUCKET_COLUMN, DETAILS_ROW_LIMIT } from './details_query';
 export { hasComputableMetrics } from './utils';
 export type { EntityIdentity } from './details_entity_identity_filter';

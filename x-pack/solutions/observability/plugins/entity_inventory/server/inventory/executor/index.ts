@@ -7,6 +7,7 @@
 
 export { applyValueLabels } from './value_labels';
 export { mergeRows } from './merge';
+export { alignEntityEvents } from './align_entity_events';
 export {
   orderRows,
   applyLimit,

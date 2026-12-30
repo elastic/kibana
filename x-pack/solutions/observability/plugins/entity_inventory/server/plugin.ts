@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Subscription } from 'rxjs';
 import type {
   CoreSetup,
   CoreStart,
@@ -15,6 +16,7 @@ import type {
 } from '@kbn/core/server';
 import type { EntityStoreSetupContract, EntityStoreStartContract } from '@kbn/entity-store/server';
 import { registerRoutes } from '@kbn/server-route-repository';
+import { ENTITY_EVENTS_ENABLED_FLAG } from '../common';
 import { InventoryService } from './service/inventory_service';
 import { createListAlertingV2Rules } from './service/list_alerting_v2_rules';
 import { entityInventoryRouteRepository } from './routes';
@@ -37,6 +39,8 @@ export class EntityInventoryPlugin implements Plugin<
 > {
   private readonly logger: Logger;
   private readonly isDev: boolean;
+  private entityEventsEnabled = false;
+  private entityEventsFlagSubscription?: Subscription;
 
   constructor(initializerContext: PluginInitializerContext<EntityInventoryConfig>) {
     this.logger = initializerContext.logger.get();
@@ -59,14 +63,21 @@ export class EntityInventoryPlugin implements Plugin<
   }
 
   public start(
-    _core: CoreStart,
+    core: CoreStart,
     { entityStore }: EntityInventoryStartDependencies
   ): EntityInventoryPluginStart {
+    this.entityEventsFlagSubscription = core.featureFlags
+      .getBooleanValue$(ENTITY_EVENTS_ENABLED_FLAG, false)
+      .subscribe((enabled) => {
+        this.entityEventsEnabled = enabled;
+      });
     // Not awaited: an async start lifecycle is deprecated in core and would hold up Kibana startup.
     void this.logRegisteredEntityDefinitions(entityStore);
   }
 
-  public stop(): void {}
+  public stop(): void {
+    this.entityEventsFlagSubscription?.unsubscribe();
+  }
 
   /**
    * Builds an `InventoryService` over the request-scoped entity definitions client, which resolves
@@ -85,7 +96,8 @@ export class EntityInventoryPlugin implements Plugin<
         coreStart.elasticsearch.client.asScoped(request).asCurrentUser,
         this.logger,
         spaceId,
-        listAlertingV2Rules
+        listAlertingV2Rules,
+        { entityEventsEnabled: this.entityEventsEnabled }
       );
     };
 
