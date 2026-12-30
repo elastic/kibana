@@ -468,7 +468,10 @@ const identifyComputedFeaturesRoute = createServerRoute({
         return { computedFeatures: [], computedFeaturesCount: 0, errors: [] };
       }
       if (isFeatureIdentificationCanceled(error, signal)) {
-        routeLogger.debug(`Computed feature identification canceled for source [${sourceId}]`);
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        routeLogger.debug(
+          `Computed feature identification canceled for source [${sourceId}]: ${errorMessage}`
+        );
       } else {
         logIdentificationFailure(routeLogger, 'Computed', sourceId, error);
       }

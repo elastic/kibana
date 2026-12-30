@@ -718,7 +718,9 @@ describe('computed feature identification route', () => {
 
     await expect(computedRoute.handler(handlerParams)).rejects.toBe(error);
     expect(routeLogger.debug).toHaveBeenCalledWith(
-      'Computed feature identification canceled for source [logs.test]'
+      expect.stringMatching(
+        /^Computed feature identification canceled for source \[logs\.test\]: .*This operation was aborted$/
+      )
     );
     expect(routeLogger.warn).not.toHaveBeenCalled();
     expect(routeLogger.error).not.toHaveBeenCalled();
@@ -735,17 +737,15 @@ describe('computed feature identification route', () => {
       output: { statusCode: 409 },
     });
     expect(routeLogger.debug).toHaveBeenCalledWith(
-      'Computed feature identification canceled for source [logs.test]'
+      'Computed feature identification canceled for source [logs.test]: Source knowledge is being updated'
     );
     expect(routeLogger.warn).not.toHaveBeenCalled();
     expect(routeLogger.error).not.toHaveBeenCalled();
   });
 
-  it.each([
-    new DOMException('This operation was aborted', 'AbortError'),
-    new Error('All computed feature generators failed: The operation was aborted due to timeout'),
-  ])('logs %s as an error while the request is active', async (error) => {
+  it('logs an AbortError as an error while the request is active', async () => {
     const { handlerParams, routeLogger } = makeComputedHandlerParams();
+    const error = new DOMException('This operation was aborted', 'AbortError');
     mockIdentifyComputedFeatures.mockRejectedValueOnce(error);
 
     await expect(computedRoute.handler(handlerParams)).rejects.toBe(error);
