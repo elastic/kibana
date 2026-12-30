@@ -218,25 +218,28 @@ describe('runTool', () => {
     );
   });
 
-  it('does not cap oversized results for MCP-initiated calls', async () => {
-    const bigData = { text: 'x'.repeat(3 * 1024 * 1024) };
-    toolHandler.mockReturnValue({
-      results: [{ type: ToolResultType.other, data: bigData }],
-    });
+  it.each(['mcp', 'user'] as const)(
+    'does not cap oversized results for %s calls',
+    async (source) => {
+      const bigData = { text: 'x'.repeat(3 * 1024 * 1024) };
+      toolHandler.mockReturnValue({
+        results: [{ type: ToolResultType.other, data: bigData }],
+      });
 
-    const result = await runInternalTool({
-      toolExecutionParams: {
-        tool,
-        toolParams: { foo: 'bar' },
-        source: 'mcp',
-      } as ScopedRunnerRunInternalToolParams,
-      parentManager: runnerManager,
-    });
+      const result = await runInternalTool({
+        toolExecutionParams: {
+          tool,
+          toolParams: { foo: 'bar' },
+          source,
+        } as ScopedRunnerRunInternalToolParams,
+        parentManager: runnerManager,
+      });
 
-    // MCP is exempt: the original oversized result passes through unchanged.
-    expect(result.results).toHaveLength(1);
-    expect(result.results![0].data).toEqual(bigData);
-  });
+      // The caller gets the results directly: the oversized result passes through unchanged.
+      expect(result.results).toHaveLength(1);
+      expect(result.results![0].data).toEqual(bigData);
+    }
+  );
 
   describe('tracing', () => {
     let spanExporter: InMemorySpanExporter;
@@ -974,13 +977,13 @@ describe('runInternalTool - telemetry', () => {
     expect(report.resultBytes).toBeGreaterThan(originalLength);
   });
 
-  it('reports no size for MCP-initiated calls, whose results are not stored', async () => {
+  it.each(['mcp', 'user'] as const)('reports no size for %s calls', async (source) => {
     await runInternalTool({
       toolExecutionParams: {
         tool,
         toolParams: { foo: 'bar' },
         toolCallId: 'call-1',
-        source: 'mcp',
+        source,
       },
       parentManager: runnerManager,
     });

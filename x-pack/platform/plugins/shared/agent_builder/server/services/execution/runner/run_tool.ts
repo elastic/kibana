@@ -221,8 +221,8 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
           tool_result_id: result.tool_result_id ?? getToolResultId(),
         }) as ToolResult
     );
-    // Storage guardrail: cap the total persisted size for non-MCP calls
-    const limited = source === 'mcp' ? undefined : enforceResultSizeLimit(resultsWithIds);
+    // Storage guardrail: cap the total persisted size, except for direct calls, which store nothing
+    const limited = isDirectCall(source) ? undefined : enforceResultSizeLimit(resultsWithIds);
     const guardedResults = limited?.results ?? resultsWithIds;
     runToolReturn = { results: guardedResults };
 
@@ -390,7 +390,7 @@ const reportToolCallTelemetry = ({
   toolCallId: string;
   source: string;
   results: ToolResult[];
-  /** Size of the results before the storage limit; not measured for MCP calls. */
+  /** Size of the results before the storage limit; not measured for direct calls. */
   resultBytes?: number;
   resultTruncated?: boolean;
   duration: number;
@@ -443,6 +443,10 @@ const reportToolCallTelemetry = ({
     parentManager.deps.logger.warn(`Failed to report tool call telemetry: ${e}`);
   }
 };
+
+/** Whether the results go straight to an MCP or HTTP API client, instead of into a conversation. */
+const isDirectCall = (source: ToolHandlerExecutionParams['source']): boolean =>
+  source === 'mcp' || source === 'user';
 
 const hasOnlyErrorResults = (results: Array<{ type: string }>): boolean =>
   results.length > 0 && results.every((r) => r.type === ToolResultType.error);
