@@ -19,7 +19,7 @@ export const createConversationListItemStyles = (euiTheme: EuiThemeComputed) => 
   background: none;
   border: none;
   width: 100%;
-  text-align: left;
+  text-align: start;
   &:hover {
     background-color: ${euiTheme.colors.backgroundLightPrimary};
     color: ${euiTheme.colors.textPrimary};
