@@ -57,6 +57,11 @@ export const visualizationEmbeddableStyles = (height: number) =>
     height,
   });
 
+export const visualizationNoHeaderStyles = ({ euiTheme }: UseEuiTheme) =>
+  css({
+    paddingBlockStart: euiTheme.size.base,
+  });
+
 export const actionsContainerStyles = ({ euiTheme }: UseEuiTheme) =>
   css({
     position: 'absolute',

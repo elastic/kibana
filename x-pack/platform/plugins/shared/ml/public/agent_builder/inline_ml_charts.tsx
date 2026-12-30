@@ -282,8 +282,7 @@ function InlineMlChart<
   return (
     <>
       <VisualizationPreviewShell
-        unifiedSearch={unifiedSearch}
-        searchBarProps={searchBarProps}
+        searchBar={{ unifiedSearch, searchBarProps }}
         actionButtons={actionButtons}
         registerActionButtons={registerActionButtons}
         height={ML_CHART_PREVIEW_HEIGHT}
