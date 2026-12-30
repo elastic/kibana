@@ -379,10 +379,9 @@ export const performBulkCreate = async <T>(
           }
           existingOriginId = existingDocument?._source?.originId;
           accessControl = existingDocument?._source?.accessControl;
-          // An overwrite keeps the stored ACL. Callers cannot set an ACL through bulk create. The
-          // preflight reads only multi-namespace objects, so an overwrite of any other object (the
-          // branch below) carries no ACL: a type that stores ACLs has to be multi-namespace until
-          // those overwrites read the existing document.
+          // An overwrite keeps the stored ACL. The preflight reads only multi-namespace objects, so
+          // an overwrite of any other object (the branch below) carries no ACL: a type that stores
+          // ACLs has to be multi-namespace until those overwrites read the existing document.
           existingAcl = readAclFromRawSource(existingDocument?._source);
         } else {
           if (registry.isSingleNamespace(object.type)) {

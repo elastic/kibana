@@ -15,6 +15,7 @@ import type {
   SavedObjectsChangeAclResponse,
 } from '@kbn/core-saved-objects-api-server';
 import { createStaleWriteConflictError, rawDocExistsInNamespace } from './utils';
+import { DEFAULT_REFRESH_SETTING } from '../constants';
 import type { RepositoryAuditScope } from './helpers';
 import type { ApiExecutionContext } from './types';
 
@@ -124,7 +125,7 @@ export const performChangeAcl = async (
         index: commonHelper.getIndexForType(type),
         document: { ...source, [ACL_FIELD]: toAclSource(next) },
         ...versionProperties,
-        refresh: options.refresh ?? 'wait_for',
+        refresh: options.refresh ?? DEFAULT_REFRESH_SETTING,
         require_alias: true,
       },
       // A retry would send the same sequence number. If the first attempt was stored, the retry
