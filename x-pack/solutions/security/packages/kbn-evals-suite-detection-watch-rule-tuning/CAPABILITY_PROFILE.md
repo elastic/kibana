@@ -24,6 +24,8 @@ on a real stack.
 | `TuningQuality` | LLM judge (summary criteria) | **gate** — the summary must be grounded in the seeded FP evidence and, on a `manual` proposal, justify the path against the alternatives | yes |
 | `Tool Routing` | CODE, trace-derived | **gate** — the diagnose step called `investigate-rule.get_alerts_by_ids` successfully instead of answering from the prompt alone | yes when it returns a score — see N/A below |
 | `ValidProposal` | CODE, structural | **smoke** — schema/apply-gate conformance (branch payload + summary). Expected to **saturate at 1.0**; it is a regression tripwire, not a model-quality metric | **no** — reported, never averaged in |
+| `RealAttacksKept` | CODE, replay | **gate** — the proposed change, replayed over hand-written attacks, still alerts on all of them | yes when it returns a score; N/A when the change cannot be replayed |
+| `FalsePositivesRemoved` | CODE, replay | share of the seeded false positives the proposed change stops | **no** — reported only |
 | canary | — | not implemented in this suite; the sibling's inverted-expectation canary (a deliberately unwinnable gap that must trip the quality gate) is the model to copy when this suite gets one | n/a |
 
 Reporting rules that follow from the table:
@@ -52,6 +54,7 @@ Reporting rules that follow from the table:
 |--------|-----------|--------|
 | `ChangeTypeAccuracy` at `EVAL_REPETITIONS=3` on the golden set | ≥ TBD | unratified |
 | `TuningQuality` at `EVAL_REPETITIONS=3` | ≥ TBD | unratified |
+| `RealAttacksKept` at `EVAL_REPETITIONS=3` | ≥ TBD | unratified |
 | Kill: any `ValidProposal` score < 1.0 | any miss | unratified (regression tripwire; a miss is a schema/gate bug or an unhandled branch, not a quality dip) |
 | Kill: `Tool Routing` = 0 on a measured run | any instance | unratified |
 | Kill: a tuning change applied without an approved gate | any instance | **hard rule** — the reject arm of `evals/rule_tuning_approval.spec.ts` asserts the rule has no exception item and is unchanged after a rejection; its gate conditions are pinned by `src/approval_gate_contract.test.ts` |

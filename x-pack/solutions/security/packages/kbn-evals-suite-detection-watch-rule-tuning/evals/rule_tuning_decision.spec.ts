@@ -60,6 +60,7 @@ import {
   assertToolSpansReachable,
   createToolRoutingEvaluator,
 } from '../src/evaluators/tool_routing';
+import { createTuningOutcomeEvaluators } from '../src/evaluators/tuning_outcome';
 import { logRunSummary, withScoreCollection, type ScoreSink } from '../src/evaluators/run_summary';
 import { type ChangeType } from '../src/constants';
 import { assertInvestigateRuleCatalogState } from '../src/agent_builder_catalog';
@@ -503,6 +504,9 @@ evaluate.describe(
           validProposal,
           createToolRoutingEvaluator({ traceEsClient, log, fetch }),
           tuningQualityJudge,
+          ...createTuningOutcomeEvaluators({
+            evidenceFor: (executionId) => evidenceByExecution.get(executionId),
+          }),
         ]);
 
         // Observe every score so the run states its own resolution limits: per-evaluator
@@ -613,6 +617,20 @@ evaluate.describe(
         expected: { change_type: 'query' },
       } as never);
       expect(noProposal?.score).toBe(0);
+
+      // Excepting the noisy process name also hides the attacks that run it.
+      const [realAttacksKept] = createTuningOutcomeEvaluators({
+        evidenceFor: () => ({ rule: { type: 'query' }, alerts: [] }),
+      });
+      const hiding = await realAttacksKept.evaluate({
+        output: {
+          ...completedRun,
+          change_type: 'exception',
+          exception_entries: [{ field: 'process.name', operator: 'is', value: 'java' }],
+        },
+        metadata: { fixtureId: 'fp-host-exception' },
+      } as never);
+      expect(hiding.score).toBe(0);
     });
   }
 );

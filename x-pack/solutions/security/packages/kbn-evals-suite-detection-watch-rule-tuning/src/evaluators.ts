@@ -84,7 +84,7 @@ export const unmeasuredResult = (output: unknown) => {
 const missingCause = (output: unknown): string | undefined =>
   (output as { missingProposal?: string } | undefined)?.missingProposal;
 
-const withCause = (explanation: string, output: unknown): string => {
+export const withCause = (explanation: string, output: unknown): string => {
   const cause = missingCause(output);
   return cause ? `${explanation}; ${cause}` : explanation;
 };

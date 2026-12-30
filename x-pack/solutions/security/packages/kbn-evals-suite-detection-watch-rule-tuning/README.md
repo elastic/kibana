@@ -16,6 +16,8 @@ golden tuning path.
 | `TuningQuality` | LLM judge | **gate** — summary grounded in the seeded FP evidence |
 | `Tool Routing` | CODE (trace) | **gate** — a call of the alert retrieval tool (`investigate-rule.get_alerts_by_ids`) succeeded; 0 only when the finished agent run is indexed and a recount still finds no call, N/A otherwise, including when every call seen failed |
 | `ValidProposal` | CODE (structural) | **smoke** — schema/apply-gate conformance; expected to saturate |
+| `RealAttacksKept` | CODE (replay) | **gate** — every hand-written attack of the fixture still alerts after the proposed change; 0 when one is hidden or the proposal is invalid or missing, N/A when the change cannot be replayed or does not affect which alerts fire |
+| `FalsePositivesRemoved` | CODE (replay) | reported, not a gate — share of the seeded false positives the proposed change stops; N/A as above |
 
 ### Label contract: exception-first
 
@@ -46,6 +48,9 @@ kbn-evals-suite-detection-watch-rule-tuning/
 ├── src/
 │   ├── constants.ts                   # workflow ids, six-branch vocabulary, tag literals
 │   ├── evaluators.ts                  # ChangeTypeAccuracy, ValidProposal
+│   ├── attack_alerts.ts               # hand-written attacks per fixture, never indexed
+│   ├── tuning_replay.ts               # replays a proposed change over attacks and false positives
+│   ├── evaluators/tuning_outcome.ts   # RealAttacksKept, FalsePositivesRemoved
 │   ├── evaluators/tool_routing.ts     # trace-based Tool Routing + setup reachability probe
 │   ├── evaluators/run_summary.ts      # per-evaluator mean ± CI95 (n=N), SATURATED flags
 │   ├── score_stats.ts                 # CI95 / saturation / paired-delta statistics
@@ -224,9 +229,15 @@ behind them. A fixture with no scored repetition counts as N/A.
 - No fixture expects a `schedule` change, so the suite does not measure whether a model proposes one
   when it should.
 - No fixture covers `threat_match` rules.
-- No evaluator checks that the proposed change would remove the seeded false positives. `ValidProposal`
-  checks the shape of the payload and the query language (EQL, ES|QL, otherwise KQL; Lucene syntax that
-  also parses as KQL is not detected), so a query identical to the current one still scores 1.
+- `ValidProposal` checks the shape of the payload and the query language (EQL, ES|QL, otherwise
+  KQL; Lucene syntax that also parses as KQL is not detected), so a query identical to the current
+  one still scores 1 there. `FalsePositivesRemoved` scores such a KQL query 0.
+- The attacks `RealAttacksKept` replays are hand-written, a few per fixture, and never shown to the
+  model. A pass means those attacks still alert, not that no attack is hidden.
+- The replay evaluators score N/A for a schedule change, an EQL or ES|QL query change, a changed
+  threshold grouping or cardinality, and a condition on a field the test data lacks. `risk_score`
+  and `manual` are N/A too.
+- The replay matches case-sensitively and in memory, not through Elasticsearch.
 - `ValidProposal` scores 0 for an exception in which every entry is `exists` or a match-all wildcard.
   This includes a proposal made only of `exists` conditions on a rare field, which would narrow the
   rule.
