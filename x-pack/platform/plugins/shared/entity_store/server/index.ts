@@ -14,7 +14,7 @@ export const featureFlags: FeatureFlagDefinitions = [
     key: FF_MIGRATE_LEGACY_SECURITY_ASSETS,
     name: 'Migrate Entity Store legacy Security-scoped indices',
     description:
-      'When enabled, existing `.entities.v2.*.security_{space}` assets may be migrated to solution-neutral names. Reads and writes stay on the old concrete index until that index is deleted. Keep this off until the upgrade path is verified on a large environment.',
+      'When enabled, existing `.entities.v2.*.security_{space}` assets may be migrated to solution-neutral names. Reads and writes stay on the old concrete index until that index is deleted. Deployments that cannot reach LaunchDarkly, including self-managed, fall back to enabled.',
     tags: ['entity-store', 'security-entity-analytics'],
     variationType: 'boolean',
     variations: [

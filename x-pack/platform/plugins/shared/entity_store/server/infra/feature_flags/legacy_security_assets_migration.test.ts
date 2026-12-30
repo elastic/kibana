@@ -20,7 +20,7 @@ describe('getLegacySecurityAssetsMigrationFlag', () => {
     const featureFlags = { getBooleanValue$ } as unknown as FeatureFlagsStart;
 
     await expect(getLegacySecurityAssetsMigrationFlag(featureFlags)).resolves.toBe(false);
-    expect(getBooleanValue$).toHaveBeenCalledWith(FF_MIGRATE_LEGACY_SECURITY_ASSETS, false);
+    expect(getBooleanValue$).toHaveBeenCalledWith(FF_MIGRATE_LEGACY_SECURITY_ASSETS, true);
   });
 
   it('resolves true when the feature flag is enabled', async () => {
@@ -35,13 +35,14 @@ describe('subscribeToLegacySecurityAssetsMigrationFlag', () => {
   let flag$: Subject<boolean>;
   let stop$: Subject<void>;
   let scheduleMigration: jest.Mock<Promise<void>, []>;
+  let getBooleanValue$: jest.Mock;
   let logger: ReturnType<typeof loggerMock.create>;
 
   const subscribe = () =>
     subscribeToLegacySecurityAssetsMigrationFlag({
       coreStart: {
         featureFlags: {
-          getBooleanValue$: jest.fn().mockReturnValue(flag$.asObservable()),
+          getBooleanValue$,
         },
       } as unknown as CoreStart,
       logger,
@@ -53,6 +54,7 @@ describe('subscribeToLegacySecurityAssetsMigrationFlag', () => {
     flag$ = new Subject<boolean>();
     stop$ = new Subject<void>();
     scheduleMigration = jest.fn().mockResolvedValue(undefined);
+    getBooleanValue$ = jest.fn().mockReturnValue(flag$.asObservable());
     logger = loggerMock.create();
   });
 
@@ -63,6 +65,7 @@ describe('subscribeToLegacySecurityAssetsMigrationFlag', () => {
 
   it('schedules the migration when the flag becomes enabled', async () => {
     subscribe();
+    expect(getBooleanValue$).toHaveBeenCalledWith(FF_MIGRATE_LEGACY_SECURITY_ASSETS, true);
 
     flag$.next(false);
     flag$.next(true);
