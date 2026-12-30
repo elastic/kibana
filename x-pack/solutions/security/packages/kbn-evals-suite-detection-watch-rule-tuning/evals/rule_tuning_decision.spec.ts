@@ -394,7 +394,7 @@ evaluate.describe(
     // report a pass. Drive one real fixture through the workflow here and assert that the
     // resulting review trace exposes TOOL spans, using the SAME join clauses the Tool Routing
     // evaluator scores with (a probe that proved reachability on a different key would arm the
-    // evaluators dishonestly). Costs one fixture run (~233s measured) per repetition; that is
+    // evaluators dishonestly). Costs one fixture run (~233s measured); that is
     // cheap next to an hours-long run that N/A-s every trace evaluator and calls it green.
     evaluate.beforeAll(
       async ({
@@ -529,9 +529,9 @@ evaluate.describe(
                 description:
                   'Runs the managed system-security-rule-tuning-worker/review workflows ' +
                   'end-to-end against ' +
-                  `${selectedFixtures.length} seeded false-positive clusters (one per tuning path: ` +
-                  'exception, query, risk_score, manual) and grades the diagnose_rule ' +
-                  "step's change_type against the golden label.",
+                  `${selectedFixtures.length} seeded false-positive clusters, each labelled with one ` +
+                  'tuning path (exception, query, risk_score, threshold or manual), and grades the ' +
+                  "diagnose_rule step's change_type against that label.",
                 examples,
               } satisfies EvaluationDataset,
             ],

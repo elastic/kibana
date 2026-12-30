@@ -151,13 +151,13 @@ into a later run. Cleanup removes the seeded documents, not the data stream that
 create.
 
 ```bash
-# Approval arms alone. The gate mechanics are deterministic, so n=1 is enough here
-# (unlike the judged decision suite, where n=1 sits inside the noise band):
-EVAL_REPETITIONS=1 node scripts/evals run --suite detection-watch-rule-tuning \
+# Approval arms alone. Each arm runs once: EVAL_REPETITIONS only repeats the judged decision
+# suite, and the gate mechanics are deterministic.
+node scripts/evals run --suite detection-watch-rule-tuning \
   --grep "approval gate"
 ```
 
-Wall time is ~233s per arm per repetition (same worker sweep, preview pair and gate as a decision
+Wall time is ~233s per arm (same worker sweep, preview pair and gate as a decision
 fixture), and each test has its own budget — they do **not** share the decision suite's
 timeout arithmetic in `src/eval_budget.test.ts`.
 
@@ -228,6 +228,9 @@ behind them. A fixture with no scored repetition counts as N/A.
 - No evaluator checks that the proposed change would remove the seeded false positives. `ValidProposal`
   checks the shape of the payload and the query language (EQL, ES|QL, otherwise KQL; Lucene syntax that
   also parses as KQL is not detected), so a query identical to the current one still scores 1.
+- `ValidProposal` scores 0 for an exception in which every entry is `exists` or a match-all wildcard.
+  This includes a proposal made only of `exists` conditions on a rare field, which would narrow the
+  rule.
 - Every seeded alert is closed by an analyst as a false positive. No fixture covers open alerts that
   triage tagged `az:model_fp`, which the sweep also reads.
 - A diagnosis that hits its 10-minute step timeout takes about 6 minutes longer than the average

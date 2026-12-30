@@ -39,8 +39,8 @@
  * requires exactly one review child, so a leaked fixture from this spec (or a sibling spec
  * in the same stack) makes the next run fail with "found 2" rather than scoring anything.
  *
- * The gate mechanics here are deterministic, so `EVAL_REPETITIONS=1` is acceptable for this
- * spec (unlike the judged decision suite) — there is no LLM-judge score to average.
+ * Each arm runs once: `EVAL_REPETITIONS` applies only to `runExperiment`, which this spec does
+ * not call. The gate mechanics are deterministic, so there is no LLM-judge score to average.
  */
 
 import type { HttpHandler } from '@kbn/core/public';
