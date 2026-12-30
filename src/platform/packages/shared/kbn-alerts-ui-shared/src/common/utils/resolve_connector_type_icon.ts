@@ -44,9 +44,9 @@ export const resolveConnectorTypeIcon = ({
       : source;
   }
 
-  const inTreeIcon = ConnectorIconsMap.get(actionTypeId);
-  if (inTreeIcon) {
-    return inTreeIcon;
+  const bundledIcon = ConnectorIconsMap.get(actionTypeId);
+  if (bundledIcon) {
+    return bundledIcon;
   }
 
   const classicIcon = actionTypeRegistry?.has(actionTypeId)

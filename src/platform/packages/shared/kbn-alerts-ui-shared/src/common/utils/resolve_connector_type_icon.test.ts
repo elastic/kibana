@@ -28,16 +28,16 @@ describe('resolveConnectorTypeIcon', () => {
     expect(resolveConnectorTypeIcon({ actionTypeId, basePath })).toBe(routeUrl);
   });
 
-  it('prefers an in-tree icon to a classic registry entry', () => {
-    const [inTreeId, inTreeIcon] = [...ConnectorIconsMap.entries()][0];
+  it('prefers a bundled icon to a classic registry entry', () => {
+    const [bundledId, bundledIcon] = [...ConnectorIconsMap.entries()][0];
     const actionTypeRegistry: ResolveConnectorTypeIconParams['actionTypeRegistry'] = {
       has: () => true,
       get: () => ({ iconClass: 'logoSlack' }),
     };
 
-    expect(resolveConnectorTypeIcon({ actionTypeId: inTreeId, actionTypeRegistry, basePath })).toBe(
-      inTreeIcon
-    );
+    expect(
+      resolveConnectorTypeIcon({ actionTypeId: bundledId, actionTypeRegistry, basePath })
+    ).toBe(bundledIcon);
   });
 
   it('returns undefined for a missing connector when the caller skips the route', () => {

@@ -22,7 +22,7 @@ jest.mock('@elastic/eui', () => ({
 }));
 
 jest.mock('@kbn/connector-specs/icons', () => ({
-  ConnectorIconsMap: new Map([['.in-tree', () => <svg data-test-subj="in-tree-icon" />]]),
+  ConnectorIconsMap: new Map([['.bundled', () => <svg data-test-subj="bundled-icon" />]]),
 }));
 
 const catalogOnlyId = '.catalog-only';
@@ -30,7 +30,7 @@ const relativeUrl = '/internal/actions/connector_types/.catalog-only/icon';
 const catalogUrl = `/base/s/my-space${relativeUrl}?elasticInternalOrigin=true`;
 const http = httpServiceMock.createStartContract({ basePath: '/base/s/my-space' });
 const actionTypeRegistry = {
-  has: (id: string) => id === '.classic' || id === '.in-tree',
+  has: (id: string) => id === '.classic' || id === '.bundled',
   get: () => ({ iconClass: 'logoSlack' }),
 };
 
@@ -84,10 +84,10 @@ describe('ConnectorTypeIcon', () => {
 
   it('prefers the bundled icon over the registry and catalog', () => {
     renderWithKibana(
-      <ConnectorTypeIcon actionTypeRegistry={actionTypeRegistry} actionTypeId=".in-tree" />
+      <ConnectorTypeIcon actionTypeRegistry={actionTypeRegistry} actionTypeId=".bundled" />
     );
 
-    expect(screen.getByTestId('in-tree-icon')).toBeInTheDocument();
+    expect(screen.getByTestId('bundled-icon')).toBeInTheDocument();
   });
 
   it('uses the classic icon before trying the catalog route', async () => {
