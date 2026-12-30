@@ -1,0 +1,153 @@
+{
+  "createAddress": {
+    "input": [
+      {
+        "ipNetmask": "192.0.2.10"
+      },
+      {
+        "ipRange": "192.0.2.10-192.0.2.20"
+      },
+      {
+        "ipWildcard": "10.0.0.0/0.0.255.0"
+      },
+      {
+        "fqdn": "bad.example.com"
+      }
+    ]
+  },
+  "updateAddress": {
+    "input": [
+      {
+        "ipNetmask": "192.0.2.10"
+      },
+      {
+        "ipRange": "192.0.2.10-192.0.2.20"
+      },
+      {
+        "ipWildcard": "10.0.0.0/0.0.255.0"
+      },
+      {
+        "fqdn": "bad.example.com"
+      }
+    ]
+  },
+  "createAddressGroup": {
+    "input": [
+      {
+        "static": [
+          "soar-test-address"
+        ]
+      },
+      {
+        "dynamicFilter": "'soar-test-tag'"
+      }
+    ]
+  },
+  "updateAddressGroup": {
+    "input": [
+      {
+        "addMembers": [
+          "soar-test-new"
+        ]
+      },
+      {
+        "removeMembers": [
+          "soar-test-old"
+        ]
+      }
+    ],
+    "responses": [
+      {
+        "method": "GET",
+        "path": "/address-groups/{id}",
+        "status": 200,
+        "body": {
+          "id": "7f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f",
+          "name": "soar-test-group",
+          "folder": "Shared",
+          "static": [
+            "soar-test-old"
+          ]
+        }
+      }
+    ]
+  },
+  "createExternalDynamicList": {
+    "input": [
+      {
+        "type": "ip",
+        "recurring": "daily"
+      },
+      {
+        "type": "domain",
+        "recurring": "weekly",
+        "dayOfWeek": "monday"
+      },
+      {
+        "type": "url",
+        "recurring": "monthly",
+        "dayOfMonth": 1
+      },
+      {
+        "type": "imsi",
+        "recurring": "hourly"
+      },
+      {
+        "type": "imei",
+        "recurring": "five_minute"
+      },
+      {
+        "type": "predefined_ip"
+      },
+      {
+        "type": "predefined_url"
+      }
+    ]
+  },
+  "updateExternalDynamicList": {
+    "input": [
+      {
+        "type": "ip",
+        "recurring": "daily"
+      },
+      {
+        "type": "domain",
+        "recurring": "weekly",
+        "dayOfWeek": "monday"
+      },
+      {
+        "type": "url",
+        "recurring": "monthly",
+        "dayOfMonth": 1
+      },
+      {
+        "type": "predefined_url"
+      }
+    ]
+  },
+  "getUser": {
+    "queries": [
+      {
+        "source": "ciedss",
+        "method": "POST",
+        "path": "/cie/directory-sync/v1/cache-users"
+      }
+    ]
+  },
+  "createSecurityRule": {
+    "looseInputs": {
+      "reason": "The rule body is a oneOf of security-rule-type and internet-rule-type; the check compares action with the Internet type's enum [allow, deny]. The connector always sends policy_type Security, whose action enum is allow, deny, drop, reset-client, reset-server and reset-both, the same as the input.",
+      "inputs": [
+        "action"
+      ]
+    }
+  },
+  "updateSecurityRule": {
+    "looseInputs": {
+      "reason": "The rule body is a oneOf of security-rule-type and internet-rule-type; the check compares action with the Internet type's enum [allow, deny]. The connector always sends policy_type Security, whose action enum is allow, deny, drop, reset-client, reset-server and reset-both, the same as the input.",
+      "inputs": [
+        "action"
+      ]
+    }
+  }
+}

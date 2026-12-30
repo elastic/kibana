@@ -712,16 +712,19 @@ actions:
       expect(fetched).toEqual([]);
     });
 
-    it('does not capture a Qualys reference, which is read a page per operation', async () => {
-      await expect(
-        update({
-          formats: { main: 'qualys-reference-html' },
-          captures: { main: '<html></html>' },
-          notes: { main: 'Captured.' },
-        })
-      ).rejects.toThrow('main is a Qualys reference');
-      expect(fetched).toEqual([]);
-    });
+    it.each(['tenable-sc-html', 'qualys-reference-html'] as const)(
+      'does not capture a %s reference, which is read a page per operation',
+      async (format) => {
+        await expect(
+          update({
+            formats: { main: format },
+            captures: { main: '<html></html>' },
+            notes: { main: 'Captured.' },
+          })
+        ).rejects.toThrow('main is a Tenable.sc or Qualys reference');
+        expect(fetched).toEqual([]);
+      }
+    );
 
     it('only captures a source the manifest or --source names', async () => {
       await expect(
@@ -909,7 +912,7 @@ actions:
       await expect(
         update({ sources: { main: SPEC_URL }, pages: { main: ['api/'] } })
       ).rejects.toThrow(
-        'main: --pages only applies to Markdown and Qualys references; pass --format'
+        'main: --pages only applies to Markdown, Tenable.sc and Qualys references; pass --format'
       );
     });
 
