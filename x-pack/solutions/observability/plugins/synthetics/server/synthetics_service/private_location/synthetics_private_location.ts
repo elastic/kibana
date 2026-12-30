@@ -660,6 +660,7 @@ export class SyntheticsPrivateLocation {
     const policiesToUpdate: UpdatePackagePolicyWithId[] = [];
     const policiesToCreate: NewPackagePolicyWithId[] = [];
     const policiesToDelete: string[] = [];
+    const replacementIdByLegacyId = new Map<string, string>();
     const referencedPrivateLocations = this.getReferencedPrivateLocations(
       configs,
       allPrivateLocations
@@ -681,6 +682,7 @@ export class SyntheticsPrivateLocation {
       const monitorPoliciesToUpdate: UpdatePackagePolicyWithId[] = [];
       const monitorPoliciesToCreate: NewPackagePolicyWithId[] = [];
       const monitorPoliciesToDelete: string[] = [];
+      const monitorReplacementByLegacyId = new Map<string, string>();
       let secretConnectionError: SecretConnectionError | undefined;
 
       for (const privateLocation of allPrivateLocations) {
@@ -733,6 +735,9 @@ export class SyntheticsPrivateLocation {
             } else if (hasAnyLegacyPolicyId) {
               monitorPoliciesToDelete.push(...legacyPolicyIds);
               monitorPoliciesToCreate.push({ ...newPolicy, id: newId } as NewPackagePolicyWithId);
+              legacyPolicyIds.forEach((legacyId) =>
+                monitorReplacementByLegacyId.set(legacyId, newId)
+              );
             } else {
               monitorPoliciesToCreate.push({ ...newPolicy, id: newId } as NewPackagePolicyWithId);
             }
@@ -760,6 +765,9 @@ export class SyntheticsPrivateLocation {
       policiesToUpdate.push(...monitorPoliciesToUpdate);
       policiesToCreate.push(...monitorPoliciesToCreate);
       policiesToDelete.push(...monitorPoliciesToDelete);
+      monitorReplacementByLegacyId.forEach((replacementId, legacyId) =>
+        replacementIdByLegacyId.set(legacyId, replacementId)
+      );
     }
 
     const uniqueToDelete = [...new Set(policiesToDelete)];
@@ -791,6 +799,17 @@ export class SyntheticsPrivateLocation {
       );
     }
 
+    // Never delete a legacy policy if creating its replacement failed.
+    const failedCreateIds = new Set(
+      createResponse.failed
+        .map(({ packagePolicy }) => (packagePolicy as NewPackagePolicyWithId).id)
+        .filter((id): id is string => Boolean(id))
+    );
+    const policyIdsToDelete = uniqueToDelete.filter((id) => {
+      const replacementId = replacementIdByLegacyId.get(id);
+      return !replacementId || !failedCreateIds.has(replacementId);
+    });
+
     const [failedUpdatesRes] = await Promise.all([
       this.packagePolicyService.bulkUpdate({
         policiesToUpdate,
@@ -798,7 +817,7 @@ export class SyntheticsPrivateLocation {
         deferredBumps,
       }),
       this.packagePolicyService.bulkDelete({
-        policyIdsToDelete: uniqueToDelete,
+        policyIdsToDelete,
         spaceId,
         deferredBumps,
       }),
