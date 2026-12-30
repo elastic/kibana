@@ -148,6 +148,21 @@ describe('upgrade run files', () => {
       ]);
     });
 
+    it('reports prepared scenarios as upgrade failed when the upgrade failed', () => {
+      addResult('prepared', 'prepare', 'passed');
+      addResult('prepare-fails', 'prepare', 'failed');
+
+      expect(
+        summarizeUpgradeRun(runDir, { upgradeFailed: true }).map(({ scenario, outcome }) => [
+          scenario,
+          outcome,
+        ])
+      ).toEqual([
+        ['prepare-fails', 'prepare failed'],
+        ['prepared', 'upgrade failed'],
+      ]);
+    });
+
     it('lets a retry replace the earlier result of the same test', () => {
       addResult('retried', 'prepare', 'passed');
       const result = {

@@ -27,6 +27,7 @@ import {
 import { getConfigRootDir, loadServersConfig } from '../servers/configs';
 import { getExtraKbnOpts } from '../servers/run_kibana_server';
 import { registerServerShutdown } from '../servers/server_shutdown';
+import type { ScoutTestConfig } from '../types';
 import { ensureReleasedKibana, getReleasedEsUrlTemplate } from './base_build';
 import {
   UPGRADE_BASE_SERVER_CONFIG_SET,
@@ -38,14 +39,26 @@ import {
 } from './constants';
 import type { RunUpgradeTestsOptions } from './flags';
 import { summarizeUpgradeRun, type UpgradeScenarioSummary } from './run_files';
+import { readKibanaHealth, waitForHealthyStack, type StackHealth } from './stack_health';
 import { assertUpgradeHappened, readStackIdentity, type StackIdentity } from './stack_identity';
+import {
+  formatUpgradeLogFinding,
+  getUpgradeLogsDir,
+  scanUpgradeLogs,
+  watchForKibanaFatal,
+} from './upgrade_logs';
 
 const TEST_TARGET = new ScoutTestTarget('local', 'stateful', 'classic');
 // A config path that only serves to resolve a server config set by its name.
 const CONFIG_SET_LOOKUP_PATH = 'default/scout/api/playwright.config.ts';
 
+// Kibana already reported itself available when a stack counts as started, so this only covers a
+// service that turns unhealthy right after.
+const HEALTH_TIMEOUT_MS = 2 * 60 * 1000;
+const MAX_LOGGED_FINDINGS = 20;
+
 interface RunningStack {
-  identity: StackIdentity;
+  testConfig: ScoutTestConfig;
   stop: () => Promise<void>;
 }
 
@@ -55,7 +68,33 @@ interface StartStackOptions {
   serverConfigSet: string;
   esDataPath: string;
   kibanaInstallDir: string | undefined;
+  /** Elasticsearch and Kibana write their output to this folder instead of the console. */
+  logsDir: string;
 }
+
+const getErrorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+const toRepoPath = (path: string): string => Path.relative(REPO_ROOT, path);
+
+type StartKibanaOptions = Parameters<typeof runKibanaServer>[0] & { logsDir: string };
+
+/** Starts Kibana and fails as soon as its log shows a fatal error. */
+const startKibana = async (options: StartKibanaOptions): Promise<void> => {
+  const fatalWatch = watchForKibanaFatal(options.logsDir);
+  const started = runKibanaServer(options);
+  // After a fatal line the start is abandoned. It rejects later, when the stack is stopped.
+  started.catch(() => {});
+
+  try {
+    const fatalLine = await Promise.race([started.then(() => undefined), fatalWatch.fatalLine]);
+    if (fatalLine !== undefined) {
+      throw new Error(`Kibana logged a fatal error while starting: ${fatalLine}`);
+    }
+  } finally {
+    fatalWatch.stop();
+  }
+};
 
 const startStack = async ({
   procs,
@@ -63,12 +102,15 @@ const startStack = async ({
   serverConfigSet,
   esDataPath,
   kibanaInstallDir,
+  logsDir,
 }: StartStackOptions): Promise<RunningStack> => {
   const config = await loadServersConfig(
     TEST_TARGET,
     log,
     getConfigRootDir(CONFIG_SET_LOOKUP_PATH, TEST_TARGET, serverConfigSet)
   );
+  const testConfig = config.getScoutTestConfig();
+  Fs.mkdirSync(logsDir, { recursive: true });
 
   // The data lives outside the Elasticsearch install, which is removed on every stop.
   const shutdownEs = await runElasticsearch({
@@ -76,6 +118,7 @@ const startStack = async ({
     log,
     dataPath: esDataPath,
     gracefulShutdown: true,
+    logsDir,
   });
 
   // Stops both servers when the run is interrupted.
@@ -91,11 +134,12 @@ const startStack = async ({
   };
 
   try {
-    await runKibanaServer({
+    await startKibana({
       procs,
       config,
       installDir: kibanaInstallDir,
       extraKbnOpts: getExtraKbnOpts(kibanaInstallDir, false),
+      logsDir,
     });
     await silence(log, 5000);
 
@@ -103,10 +147,14 @@ const startStack = async ({
       await preCreateSecurityIndexesViaSamlAuth(config, log);
     }
 
-    return { identity: await readStackIdentity(config.getScoutTestConfig()), stop };
+    return { testConfig, stop };
   } catch (error) {
+    // A Kibana that runs but did not get available in time can still say which service holds it back.
+    const { reachable, problems } = await readKibanaHealth(testConfig);
     await stop();
-    throw error;
+    throw new Error([getErrorMessage(error), ...(reachable ? problems : [])].join('; '), {
+      cause: error,
+    });
   }
 };
 
@@ -172,6 +220,32 @@ const logSummary = (log: ToolingLog, summary: UpgradeScenarioSummary[]): void =>
   }
 };
 
+interface UpgradeLogsDirs {
+  oldVersion: string;
+  newVersion: string;
+}
+
+/** Scans the logs of the new version and prints what points at a failed upgrade. */
+const logUpgradeLogFindings = (log: ToolingLog, logsDirs: UpgradeLogsDirs): void => {
+  const findings = scanUpgradeLogs(logsDirs.newVersion, {
+    oldVersionLogsDir: logsDirs.oldVersion,
+  });
+  if (findings.length === 0) {
+    log.info('[upgrade] the logs of the upgrade show no fatal, migration or Elasticsearch error');
+    return;
+  }
+
+  log.warning(`[upgrade] the logs of the upgrade show ${findings.length} error line(s):`);
+  for (const finding of findings.slice(0, MAX_LOGGED_FINDINGS)) {
+    log.warning(`  ${formatUpgradeLogFinding(finding)}`);
+  }
+  if (findings.length > MAX_LOGGED_FINDINGS) {
+    log.warning(
+      `  and ${findings.length - MAX_LOGGED_FINDINGS} more in ${toRepoPath(logsDirs.newVersion)}`
+    );
+  }
+};
+
 /**
  * Takes upgrade scenarios from the start version to the current one: starts the released start
  * version, runs every prepare, restarts on the same data with the new version and runs every verify.
@@ -193,6 +267,11 @@ export const runUpgradeTests = async (
   const baseKibanaInstallDir =
     options.baseKibanaInstallDir ?? (await ensureReleasedKibana(log, baseVersion));
 
+  const logsDirs: UpgradeLogsDirs = {
+    oldVersion: getUpgradeLogsDir(runDir, 'old_version'),
+    newVersion: getUpgradeLogsDir(runDir, 'new_version'),
+  };
+
   await withProcRunner(log, async (procs) => {
     // kbn-es reads both variables when it installs Elasticsearch.
     process.env.TEST_ES_BRANCH = baseVersion;
@@ -205,16 +284,24 @@ export const runUpgradeTests = async (
       serverConfigSet: UPGRADE_BASE_SERVER_CONFIG_SET,
       esDataPath,
       kibanaInstallDir: baseKibanaInstallDir,
+      logsDir: logsDirs.oldVersion,
     });
 
+    let baseIdentity: StackIdentity;
     let failedPrepareConfigs: string[];
+    let healthBeforeUpgrade: StackHealth;
     try {
-      if (baseStack.identity.kibanaVersion !== baseVersion) {
+      baseIdentity = await readStackIdentity(baseStack.testConfig);
+      if (baseIdentity.kibanaVersion !== baseVersion) {
         throw createFailError(
-          `Expected Kibana ${baseVersion} as the start version but ${baseKibanaInstallDir} is ${baseStack.identity.kibanaVersion}`
+          `Expected Kibana ${baseVersion} as the start version but ${baseKibanaInstallDir} is ${baseIdentity.kibanaVersion}`
         );
       }
       failedPrepareConfigs = await runPhase({ procs, log, phase: 'prepare', configPaths, runDir });
+      healthBeforeUpgrade = await waitForHealthyStack({
+        testConfig: baseStack.testConfig,
+        timeoutMs: HEALTH_TIMEOUT_MS,
+      });
     } finally {
       log.info(`[upgrade] stopping the ${baseVersion} stack, the Elasticsearch data stays`);
       await baseStack.stop();
@@ -223,28 +310,80 @@ export const runUpgradeTests = async (
     delete process.env.TEST_ES_BRANCH;
     delete process.env.KBN_ES_SNAPSHOT_URL;
 
-    log.info('[upgrade] starting the new version on the same data');
-    const targetStack = await startStack({
-      procs,
-      log,
-      serverConfigSet: UPGRADE_TARGET_SERVER_CONFIG_SET,
-      esDataPath,
-      kibanaInstallDir: options.kibanaInstallDir,
-    });
-
-    let failedVerifyConfigs: string[];
-    try {
-      assertUpgradeHappened(baseStack.identity, targetStack.identity);
-      log.info(
-        `[upgrade] upgraded from ${baseStack.identity.kibanaVersion} to ${targetStack.identity.kibanaVersion} on cluster ${targetStack.identity.esClusterUuid}`
+    if (!healthBeforeUpgrade.healthy) {
+      logSummary(log, summarizeUpgradeRun(runDir));
+      throw createFailError(
+        `The ${baseVersion} stack is not healthy after prepare, so the upgrade did not start: ${healthBeforeUpgrade.problems.join(
+          '; '
+        )}. Logs: ${toRepoPath(logsDirs.oldVersion)}`
       );
-      failedVerifyConfigs = await runPhase({ procs, log, phase: 'verify', configPaths, runDir });
-    } finally {
-      await targetStack.stop();
+    }
+    log.info(`[upgrade] the ${baseVersion} stack is healthy after prepare`);
+
+    log.info('[upgrade] starting the new version on the same data');
+    const upgradeStartedAt = Date.now();
+    let targetStack: RunningStack | undefined;
+    let upgradeFailure: string | undefined;
+    try {
+      targetStack = await startStack({
+        procs,
+        log,
+        serverConfigSet: UPGRADE_TARGET_SERVER_CONFIG_SET,
+        esDataPath,
+        kibanaInstallDir: options.kibanaInstallDir,
+        logsDir: logsDirs.newVersion,
+      });
+    } catch (error) {
+      upgradeFailure = `the new version did not start: ${getErrorMessage(error)}`;
+    }
+
+    let failedVerifyConfigs: string[] = [];
+    if (targetStack) {
+      try {
+        const healthAfterUpgrade = await waitForHealthyStack({
+          testConfig: targetStack.testConfig,
+          timeoutMs: HEALTH_TIMEOUT_MS,
+        });
+        if (healthAfterUpgrade.healthy) {
+          const targetIdentity = await readStackIdentity(targetStack.testConfig);
+          assertUpgradeHappened(baseIdentity, targetIdentity);
+          log.info(
+            `[upgrade] upgraded from ${baseIdentity.kibanaVersion} to ${
+              targetIdentity.kibanaVersion
+            } on cluster ${targetIdentity.esClusterUuid}, healthy after ${Math.round(
+              (Date.now() - upgradeStartedAt) / 1000
+            )} s`
+          );
+          // Scanned before verify, so the findings are from the upgrade and not from the tests.
+          logUpgradeLogFindings(log, logsDirs);
+          failedVerifyConfigs = await runPhase({
+            procs,
+            log,
+            phase: 'verify',
+            configPaths,
+            runDir,
+          });
+        } else {
+          upgradeFailure = `the stack is not healthy after the upgrade: ${healthAfterUpgrade.problems.join(
+            '; '
+          )}`;
+        }
+      } finally {
+        await targetStack.stop();
+      }
+    }
+
+    const logsNote = `Logs: ${toRepoPath(Path.dirname(logsDirs.newVersion))}`;
+    if (upgradeFailure !== undefined) {
+      log.error(`[upgrade] upgrade failed, no verify ran: ${upgradeFailure}`);
+      logUpgradeLogFindings(log, logsDirs);
+      logSummary(log, summarizeUpgradeRun(runDir, { upgradeFailed: true }));
+      throw createFailError(`Upgrade failed: ${upgradeFailure}. ${logsNote}`);
     }
 
     const summary = summarizeUpgradeRun(runDir);
     logSummary(log, summary);
+    log.info(`[upgrade] ${logsNote}`);
 
     const notPassed = summary.filter(({ outcome }) => outcome !== 'passed');
     const failedConfigs = [...new Set([...failedPrepareConfigs, ...failedVerifyConfigs])];

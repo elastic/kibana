@@ -8,6 +8,7 @@
  */
 
 import type { ScoutTestConfig } from '../types';
+import { fetchJson, joinUrl } from './stack_http';
 
 export interface StackIdentity {
   kibanaVersion: string;
@@ -24,22 +25,13 @@ interface EsInfoResponse {
   version: { number: string };
 }
 
-const getJson = async <T>(
-  url: string,
-  { username, password }: ScoutTestConfig['auth']
-): Promise<T> => {
-  const response = await fetch(url, {
-    headers: {
-      authorization: `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`,
-    },
-  });
-  if (!response.ok) {
-    throw new Error(`GET ${url} failed with status ${response.status}`);
+const getJson = async <T>(url: string, auth: ScoutTestConfig['auth']): Promise<T> => {
+  const { httpStatus, body } = await fetchJson<T>(url, auth);
+  if (httpStatus < 200 || httpStatus >= 300) {
+    throw new Error(`GET ${url} failed with status ${httpStatus}`);
   }
-  return response.json();
+  return body;
 };
-
-const joinUrl = (base: string, path: string): string => `${base.replace(/\/+$/, '')}${path}`;
 
 /** Reads from the running stack which versions it runs and which Elasticsearch cluster it is. */
 export const readStackIdentity = async ({
