@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import apm from 'elastic-apm-node';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import {
@@ -23,6 +24,11 @@ import type { WorkflowsExecutionEngineConfig } from '../config';
 import { emitWorkflowExecutionFailedEventIfFailed } from '../lib/emit_workflow_execution_failed_event';
 import { emitWorkflowStartFailureEvent } from '../lib/emit_workflow_start_failure_event';
 import { hasExecutionAccess } from '../lib/has_workflow_access';
+import {
+  assertOwnerRunCurrent,
+  isOwnerRun,
+  type StoredWorkflow,
+} from '../lib/resolve_owner_request';
 import {
   getWorkflowIdentityFailure,
   toWorkflowIdentityTaskError,
@@ -59,6 +65,7 @@ async function runWorkflowWithRequest({
   internalResumeWorkflowExecution,
   workflowExecutionRepository,
   stepExecutionRepository,
+  ownerWorkflow,
 }: {
   inlineExecution?: boolean;
   workflowRunId: string;
@@ -73,6 +80,7 @@ async function runWorkflowWithRequest({
   internalResumeWorkflowExecution?: InternalResumeWorkflowExecution;
   workflowExecutionRepository: WorkflowExecutionRepository;
   stepExecutionRepository: StepExecutionRepository;
+  ownerWorkflow?: StoredWorkflow;
 }): Promise<RunWorkflowResult | void> {
   // Span for setup/initialization phase
   const setupSpan = apm.startSpan('workflow setup', 'workflow', 'setup');
@@ -132,10 +140,15 @@ async function runWorkflowWithRequest({
     return;
   }
 
-  const currentWorkflow = await new WorkflowRepository({
-    esClient: dependencies.coreStart.elasticsearch.client.asInternalUser,
-    logger,
-  }).getWorkflow(execution.workflowId, spaceId, { includeGlobal: true, includeDeleted: true });
+  const currentWorkflow =
+    ownerWorkflow ??
+    (await new WorkflowRepository({
+      esClient: dependencies.coreStart.elasticsearch.client.asInternalUser,
+      logger,
+    }).getWorkflow(execution.workflowId, spaceId, {
+      includeGlobal: true,
+      includeDeleted: true,
+    }));
   // Older test executions have no isEphemeral flag and still require edit access.
   // Saved debug runs also require edit access, even when isEphemeral is false.
   const isDebugRun =
@@ -327,7 +340,7 @@ async function runWorkflowWithRequest({
 }
 
 export const runWorkflow = async (
-  params: Parameters<typeof runWorkflowWithRequest>[0]
+  params: Omit<Parameters<typeof runWorkflowWithRequest>[0], 'ownerWorkflow'>
 ): ReturnType<typeof runWorkflowWithRequest> => {
   const execution = await params.workflowExecutionRepository.getWorkflowExecutionById(
     params.workflowRunId,
@@ -345,7 +358,24 @@ export const runWorkflow = async (
     return;
   }
   let enteredExecution = false;
+  const ownerRun = isOwnerRun(execution);
   try {
+    if (ownerRun) {
+      const { dependencies, logger, spaceId, fakeRequest } = params;
+      const current = await new WorkflowRepository({
+        esClient: dependencies.coreStart.elasticsearch.client.asInternalUser,
+        logger,
+      }).getWorkflow(execution.workflowId, spaceId);
+      if (!current || execution.spaceId !== spaceId) {
+        throw Boom.conflict('This workflow owner activation is no longer current.');
+      }
+      await assertOwnerRunCurrent(current, execution, fakeRequest, dependencies);
+      enteredExecution = true;
+      return await runWorkflowWithRequest({
+        ...params,
+        ownerWorkflow: current,
+      });
+    }
     return await withWorkflowExecutionIdentity(
       params.dependencies.coreStart,
       execution,
@@ -356,14 +386,21 @@ export const runWorkflow = async (
       }
     );
   } catch (error) {
-    const executionError = !enteredExecution && getWorkflowIdentityFailure(execution, error);
+    const executionError =
+      !enteredExecution &&
+      (ownerRun
+        ? {
+            type: 'OwnerExecutionError',
+            message: Boom.isBoom(error) ? error.message : 'Could not verify workflow owner access.',
+          }
+        : getWorkflowIdentityFailure(execution, error));
     if (executionError) {
       const failedExecution = await finalizeWorkflowStartFailure({
         ...params,
         error: executionError,
       });
       if (!failedExecution) throw toWorkflowIdentityTaskError(error);
-      if (failedExecution.status === ExecutionStatus.FAILED) {
+      if (!ownerRun && failedExecution.status === ExecutionStatus.FAILED) {
         await emitWorkflowStartFailureEvent({
           execution: failedExecution,
           request: params.fakeRequest,

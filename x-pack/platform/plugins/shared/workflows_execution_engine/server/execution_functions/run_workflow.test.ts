@@ -7,7 +7,12 @@
 
 import apm from 'elastic-apm-node';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
-import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import {
+  elasticsearchServiceMock,
+  httpServerMock,
+  loggingSystemMock,
+} from '@kbn/core/server/mocks';
+import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { ExecutionStatus } from '@kbn/workflows';
 import { WORKFLOW_EXECUTION_FAILED_TRIGGER_ID } from '@kbn/workflows-extensions/server';
 
@@ -248,6 +253,167 @@ describe('runWorkflow', () => {
     });
 
     describe('current workflow access', () => {
+      describe('promoted Owner tasks', () => {
+        const owner = {
+          username: 'alice',
+          realm: 'native',
+          profile_uid: 'u_alice',
+        };
+        const current = {
+          workflowUid: 'lifetime',
+          spaceId,
+          enabled: true,
+          definition: {
+            name: 'Saved',
+            steps: [],
+            settings: { run_as: 'owner' },
+          },
+          owner_id: owner.profile_uid,
+          run_as_owner: owner,
+          run_as_activation_id: 'activation',
+        };
+        const atSpace = jest.fn();
+        const authenticate = jest.fn();
+        const update = jest.fn();
+        const setupOwner = (admittedProfileUid?: string) => {
+          const execution = {
+            ...defaultRunningExecution(),
+            workflowUid: current.workflowUid,
+            workflowDefinition: current.definition,
+            effectiveIdentity: {
+              type: 'user',
+              mode: 'owner',
+              username: 'alice',
+              realm: 'native',
+              profileUid: 'u_alice',
+              activationId: 'activation',
+            },
+            admittedProfileUid,
+          };
+          fakeRequest = httpServerMock.createKibanaRequest();
+          const authz = securityMock.createStart().authz;
+          atSpace.mockResolvedValue({ hasPrivilegeUids: [owner.profile_uid] });
+          authz.checkUserProfilesPrivileges.mockReturnValue({ atSpace });
+          Object.assign(dependencies, { authz });
+          const scoped = elasticsearchServiceMock.createScopedClusterClient();
+          authenticate.mockResolvedValue({
+            username: owner.username,
+            enabled: true,
+          });
+          scoped.asCurrentUser.security.authenticate.mockImplementation(authenticate);
+          jest
+            .spyOn(dependencies.coreStart.elasticsearch.client, 'asScoped')
+            .mockReturnValue(scoped);
+          dependencies.coreStart.userProfile.getCurrentProfileId.mockResolvedValue('u_alice');
+          dependencies.coreStart.userProfile.bulkGet.mockResolvedValue([
+            { uid: owner.profile_uid, enabled: true, user: { username: owner.username }, data: {} },
+          ]);
+          workflowExecutionRepository.getWorkflowExecutionById.mockResolvedValue(execution);
+          mockGetWorkflowExecutionFromState.mockReturnValue(execution);
+          Object.assign(workflowExecutionRepository, {
+            getWorkflowExecutionWithVersion: jest
+              .fn()
+              .mockResolvedValue({ execution, seqNo: 1, primaryTerm: 1 }),
+            tryUpdateWorkflowExecutionWithVersion: update.mockResolvedValue(true),
+          });
+        };
+
+        it.each([
+          { admitted: 'u_bob', role: 'executor', allowed: true },
+          { admitted: 'u_bob', role: 'viewer', allowed: false },
+          { admitted: undefined, role: 'executor', allowed: false },
+        ])(
+          'rechecks the starter after public becomes private: %j',
+          async ({ admitted, role, allowed }) => {
+            setupOwner(admitted);
+            mockGetCurrentWorkflow.mockResolvedValueOnce({
+              ...current,
+              access_control: {
+                access_mode: 'private',
+                entries: [
+                  {
+                    id: 'u_bob',
+                    type: 'user',
+                    role,
+                    added_at: '2026-12-01T00:00:00.000Z',
+                  },
+                ],
+              },
+            });
+            await runWorkflowWithDefaults();
+            expect(dependencies.coreStart.userProfile.getCurrentProfileId).not.toHaveBeenCalled();
+            expect(dependencies.coreStart.elasticsearch.client.asScoped).toHaveBeenCalledWith(
+              fakeRequest
+            );
+            expect(mockGetCurrentWorkflow).toHaveBeenCalledTimes(1);
+            if (allowed) {
+              expect(mockWorkflowExecutionLoop.mock.calls[0][0].fakeRequest).toBe(fakeRequest);
+            } else {
+              expect(workflowRuntime.start).not.toHaveBeenCalled();
+              expect(workflowExecutionRepository.updateWorkflowExecution).toHaveBeenCalledWith(
+                expect.objectContaining({
+                  status: ExecutionStatus.FAILED,
+                  error: expect.objectContaining({
+                    type: 'WorkflowAccessDeniedError',
+                  }),
+                })
+              );
+            }
+          }
+        );
+
+        it.each([
+          { run_as_activation_id: 'later' },
+          { workflowUid: 'recreated' },
+          { run_as_owner: undefined },
+          { definition: { settings: { run_as: 'kibana/service' } } },
+          { enabled: false },
+        ])('stops before setup on stale or incomplete activation: %j', async (patch) => {
+          setupOwner('u_bob');
+          mockGetCurrentWorkflow.mockResolvedValueOnce({
+            ...current,
+            ...patch,
+          });
+          await expect(runWorkflowWithDefaults()).rejects.toThrow(
+            'enabled' in patch ? /workflow is disabled/ : /activation/
+          );
+          expect(authenticate).not.toHaveBeenCalled();
+          expect(mockSetupDependencies).not.toHaveBeenCalled();
+          expect(update).toHaveBeenCalledWith(
+            expect.objectContaining({
+              status: ExecutionStatus.FAILED,
+              error: expect.objectContaining({ type: 'OwnerExecutionError' }),
+            }),
+            expect.anything()
+          );
+        });
+
+        it.each(['privilege', 'disabled', 'wrong user', 'revoked'])(
+          'stops before setup on %s',
+          async (reason) => {
+            setupOwner('u_bob');
+            mockGetCurrentWorkflow.mockResolvedValueOnce(current);
+            if (reason === 'privilege') atSpace.mockResolvedValueOnce({ hasPrivilegeUids: [] });
+            if (reason === 'disabled')
+              authenticate.mockResolvedValueOnce({
+                username: 'alice',
+                enabled: false,
+              });
+            if (reason === 'wrong user') authenticate.mockResolvedValueOnce({ username: 'bob' });
+            if (reason === 'revoked') authenticate.mockRejectedValueOnce({ statusCode: 401 });
+            const message =
+              reason === 'revoked'
+                ? 'repair'
+                : reason === 'wrong user'
+                  ? 'unavailable'
+                  : 'no longer has access';
+            await expect(runWorkflowWithDefaults()).rejects.toThrow(message);
+            expect(mockSetupDependencies).not.toHaveBeenCalled();
+            expect(mockWorkflowExecutionLoop).not.toHaveBeenCalled();
+          }
+        );
+      });
+
       it.each([null, '2026-09-14T00:00:00.000Z'])(
         'stops a run after access is removed with deleted_at=%s',
         async (deletedAt) => {

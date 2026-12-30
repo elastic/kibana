@@ -7,8 +7,8 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import Boom from '@hapi/boom';
-import isEqual from 'lodash/isEqual';
 import omit from 'lodash/omit';
+import once from 'lodash/once';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Subscription } from 'rxjs';
 import { schema } from '@kbn/config-schema';
@@ -21,7 +21,10 @@ import type {
   PluginInitializerContext,
 } from '@kbn/core/server';
 import { LockManagerService } from '@kbn/lock-manager';
-import type { TaskRegisterDefinition } from '@kbn/task-manager-plugin/server';
+import type {
+  ExecutionCredentialClientContract,
+  TaskRegisterDefinition,
+} from '@kbn/task-manager-plugin/server';
 import { TaskPriority, throwUnrecoverableError } from '@kbn/task-manager-plugin/server';
 import {
   asServiceAccountIdentity,
@@ -34,7 +37,6 @@ import {
 } from '@kbn/workflows';
 import type {
   BulkScheduleWorkflowResult,
-  EsWorkflow,
   EsWorkflowExecution,
   WorkflowEffectiveIdentity,
   WorkflowExecutionEngineModel,
@@ -79,10 +81,25 @@ import {
 import type { ResolvedExecutionIdentity } from './lib/get_user';
 import { getAuthenticatedUser } from './lib/get_user';
 import { getWorkflowExecutionName } from './lib/get_workflow_execution_name';
-import { checkWorkflowAccess, hasWorkflowAccess } from './lib/has_workflow_access';
+import {
+  checkWorkflowAccess,
+  getOwnerStarterProfileId,
+  resolveWorkflowAccess,
+} from './lib/has_workflow_access';
 import { logWorkflowTaskFailure } from './lib/log_workflow_task_failure';
+import {
+  forEachCredentialGroup,
+  isOwnerWorkflow,
+  type StoredWorkflow,
+  withBulkOwnerRequests,
+} from './lib/resolve_owner_request';
 import type { RunRequests } from './lib/resolve_run_request';
-import { resolveRunRequest } from './lib/resolve_run_request';
+import {
+  assertLatestSavedDefinition,
+  shouldResolveOwnerRun,
+  validateOwnerAdmission,
+  withRunRequest,
+} from './lib/resolve_run_request';
 import {
   bulkScheduleRunTasksOrMarkFailed,
   scheduleRunTaskOrMarkFailed,
@@ -256,6 +273,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
   private readonly config: WorkflowsExecutionEngineConfig;
   private concurrencyManager!: ConcurrencyManager;
   private setupDependencies?: SetupDependencies;
+  private ownerCredentials?: ExecutionCredentialClientContract;
   private coreSetup?: CoreSetup<
     WorkflowsExecutionEnginePluginStartDeps,
     WorkflowsExecutionEnginePluginStart
@@ -682,8 +700,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               const dependencies: ContextDependencies = {
                 ...setupDependencies,
                 coreStart,
+                authz: pluginsStart.security?.authz,
                 actions: pluginsStart.actions,
                 taskManager: pluginsStart.taskManager,
+                ownerCredentials: this.ownerCredentials,
                 workflowsExtensions: pluginsStart.workflowsExtensions,
                 secretsStart: pluginsStart.secrets,
                 config,
@@ -916,6 +936,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                 coreStart,
                 actions: pluginsStart.actions,
                 taskManager: pluginsStart.taskManager,
+                ownerCredentials: this.ownerCredentials,
                 workflowsExtensions: pluginsStart.workflowsExtensions,
                 secretsStart: pluginsStart.secrets,
                 config,
@@ -1216,6 +1237,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                 coreStart,
                 actions: pluginsStart.actions,
                 taskManager: pluginsStart.taskManager,
+                ownerCredentials: this.ownerCredentials,
                 workflowsExtensions: pluginsStart.workflowsExtensions,
                 secretsStart: pluginsStart.secrets,
                 config,
@@ -1312,268 +1334,281 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   };
                 }
                 const workflowModel = toWorkflowExecutionEngineModel(workflow);
-                const { effectiveIdentity, runRequest } = await resolveRunRequest({
-                  starterRequest: fakeRequest,
-                  workflow: workflowModel,
-                });
-                if (
-                  !(await hasWorkflowAccess(workflow, fakeRequest, coreStart, {
-                    id: workflowId,
-                    spaceId,
-                  }))
-                ) {
-                  logger.warn(
-                    `Skipping scheduled workflow ${workflow.id}: execution access was removed.`
-                  );
-                  return { state: taskInstance.state };
-                }
-                logger.debug(`Running scheduled workflow task for workflow ${workflow.id}`);
-
-                // Overlap / recovery: always run so past-tick abandoned `pending` orphans are
-                // reaped even on the first attempt of a new schedule interval. Defer in-flight
-                // SKIPPED only when concurrency key+strategy will enforce collisions.
-                const concurrency = workflow.definition?.settings?.concurrency;
-                const deferInFlightDuplicatesToConcurrency = Boolean(
-                  concurrency?.key?.trim() && concurrency?.strategy
-                );
-                const workflowTaskManager = new WorkflowTaskManager(pluginsStart.taskManager);
-                const skipResult = await checkAndSkipIfExistingScheduledExecution(
-                  workflow,
-                  spaceId,
-                  workflowExecutionRepository,
-                  stepExecutionRepository,
-                  taskInstance,
-                  logger,
+                return await withRunRequest(
                   {
-                    createSkippedForInFlightDuplicates: !deferInFlightDuplicatesToConcurrency,
-                    getRunName: (execution) => this.getRunName(execution, coreStart, dependencies),
-                    hasActiveTaskForExecution: (executionId) =>
-                      workflowTaskManager.hasActiveTaskForExecution(executionId),
-                  }
-                );
-                if (skipResult.skipped) {
-                  stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
-                    workflow_execution_id: skipResult.workflowExecutionId,
-                    workflow_id: workflowId,
-                    space_id: spaceId,
-                    outcome: 'skipped',
-                  });
-                  return;
-                }
-
-                // Check for RRule triggers and log details
-                const scheduledTriggers =
-                  workflow.definition?.triggers?.filter(
-                    (trigger) => trigger.type === 'scheduled'
-                  ) || [];
-                const rruleTriggers = scheduledTriggers.filter(
-                  (trigger) => trigger.type === 'scheduled' && 'rrule' in (trigger.with || {})
-                );
-
-                // Create workflow execution record
-                const workflowCreatedAt = new Date();
-                const executionContext = {
-                  workflowRunId: `scheduled-${Date.now()}`,
-                  spaceId,
-                  inputs: {},
-                  event: {
-                    type: 'scheduled',
-                    timestamp: new Date().toISOString(),
-                    scheduledFor: new Date(taskInstance.runAt).toISOString(),
-                    source: 'task-manager',
+                    starterRequest: fakeRequest,
+                    workflow: workflowModel,
                   },
-                  triggeredBy: 'scheduled',
-                };
-
-                // Extract user from fake request (contains API key of user who scheduled the workflow)
-                const span = apm.startSpan(
-                  'workflow get authenticated user',
-                  'workflow',
-                  'execution'
-                );
-                const executedBy = await getAuthenticatedUser(
-                  fakeRequest,
-                  coreStart.security,
-                  coreStart.elasticsearch.client
-                );
-                span?.end();
-
-                const workflowExecution = buildWorkflowExecutionDocument({
-                  workflow: workflowModel,
-                  effectiveIdentity,
-                  spaceId,
-                  context: executionContext,
-                  defaultTriggeredBy: 'scheduled',
-                  starter: toUserStarter(executedBy),
-                  now: workflowCreatedAt,
-                  maxEventChainDepth: this.config.eventDriven.maxChainDepth,
-                  getRunName: (execution) => this.getRunName(execution, coreStart, dependencies),
-                  getConcurrencyGroupKey: (execution) =>
-                    this.getConcurrencyGroupKey(
-                      execution,
-                      workflow.definition?.settings,
+                  async ({ effectiveIdentity, runRequest }) => {
+                    const { allowed, profileId: admittedProfileUid } = await resolveWorkflowAccess(
+                      workflow,
+                      fakeRequest,
                       coreStart,
-                      dependencies
-                    ),
-                });
-
-                workflowExecution.taskRunAt = taskInstance.runAt?.toISOString() ?? null;
-                if (this.config.collectQueueMetrics) {
-                  workflowExecution.queueMetrics = {
-                    scheduledAt: taskInstance.scheduledAt?.toString(),
-                    runAt: taskInstance.runAt?.toString(),
-                    startedAt: new Date(now).toISOString(),
-                    queueDelayMs,
-                    scheduleDelayMs,
-                  };
-                }
-
-                const canProceed = await this.triggerQuotas.withExecutionAdmission(
-                  workflowExecutionRepository,
-                  workflowExecution,
-                  async () => {
-                    await maybeDrainConcurrencyQueueBeforeEnqueue({
-                      workflowExecution,
-                      workflowExecutionRepository,
-                      workflowTaskManager,
-                      logger,
-                      failureLogLabel: 'Scheduled workflow concurrency queue drain failed',
-                    });
-                    await this.applyAdmissionOverflow(workflowExecution);
-
-                    // Use refresh: 'wait_for' to ensure the execution is immediately searchable
-                    // for deduplication checks by subsequent scheduled tasks
-                    await workflowExecutionRepository.createWorkflowExecution(workflowExecution, {
-                      refresh: getAdmissionWriteRefresh(workflowExecution, 'wait_for'),
-                    });
-                    await ensureBoundExecutionAdmitted(
-                      workflowExecution,
-                      workflowRepository,
-                      workflowExecutionRepository
+                      { id: workflowId, spaceId }
                     );
-                    await publishFinishedWorkflowExecution(workflowExecution);
-                    if (workflowExecution.status !== ExecutionStatus.PENDING) {
-                      return false;
+                    if (!allowed) {
+                      logger.warn(
+                        `Skipping scheduled workflow ${workflow.id}: execution access was removed.`
+                      );
+                      return { state: taskInstance.state };
                     }
-                    return this.checkConcurrencyIfNeeded(workflowExecution);
-                  }
-                );
-                workflowExecutionId = workflowExecution.id;
+                    logger.debug(`Running scheduled workflow task for workflow ${workflow.id}`);
 
-                if (workflowExecution.status === ExecutionStatus.FAILED) {
-                  stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
-                    workflow_execution_id: workflowExecution.id,
-                    workflow_id: workflowId,
-                    space_id: spaceId,
-                    outcome: 'failed',
-                  });
-                  return;
-                }
-
-                if (!canProceed) {
-                  if (workflowExecution.id && workflowExecution.spaceId) {
-                    await handleConcurrencyBlockedExecution({
-                      workflowExecutionId: workflowExecution.id,
-                      spaceId: workflowExecution.spaceId,
-                      request: runRequest,
+                    // Overlap / recovery: always run so past-tick abandoned `pending` orphans are
+                    // reaped even on the first attempt of a new schedule interval. Defer in-flight
+                    // SKIPPED only when concurrency key+strategy will enforce collisions.
+                    const concurrency = workflow.definition?.settings?.concurrency;
+                    const deferInFlightDuplicatesToConcurrency = Boolean(
+                      concurrency?.key?.trim() && concurrency?.strategy
+                    );
+                    const workflowTaskManager = new WorkflowTaskManager(pluginsStart.taskManager);
+                    const skipResult = await checkAndSkipIfExistingScheduledExecution(
+                      workflow,
+                      spaceId,
                       workflowExecutionRepository,
                       stepExecutionRepository,
-                      workflowTaskManager,
-                      internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
+                      taskInstance,
                       logger,
+                      {
+                        createSkippedForInFlightDuplicates: !deferInFlightDuplicatesToConcurrency,
+                        getRunName: (execution) =>
+                          this.getRunName(execution, coreStart, dependencies),
+                        hasActiveTaskForExecution: (executionId) =>
+                          workflowTaskManager.hasActiveTaskForExecution(executionId),
+                      }
+                    );
+                    if (skipResult.skipped) {
+                      stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+                        workflow_execution_id: skipResult.workflowExecutionId,
+                        workflow_id: workflowId,
+                        space_id: spaceId,
+                        outcome: 'skipped',
+                      });
+                      return;
+                    }
+
+                    // Check for RRule triggers and log details
+                    const scheduledTriggers =
+                      workflow.definition?.triggers?.filter(
+                        (trigger) => trigger.type === 'scheduled'
+                      ) || [];
+                    const rruleTriggers = scheduledTriggers.filter(
+                      (trigger) => trigger.type === 'scheduled' && 'rrule' in (trigger.with || {})
+                    );
+
+                    // Create workflow execution record
+                    const workflowCreatedAt = new Date();
+                    const executionContext = {
+                      workflowRunId: `scheduled-${Date.now()}`,
+                      spaceId,
+                      inputs: {},
+                      event: {
+                        type: 'scheduled',
+                        timestamp: new Date().toISOString(),
+                        scheduledFor: new Date(taskInstance.runAt).toISOString(),
+                        source: 'task-manager',
+                      },
+                      triggeredBy: 'scheduled',
+                    };
+
+                    // Extract user from fake request (contains API key of user who scheduled the workflow)
+                    const span = apm.startSpan(
+                      'workflow get authenticated user',
+                      'workflow',
+                      'execution'
+                    );
+                    const executedBy = await getAuthenticatedUser(
+                      fakeRequest,
+                      coreStart.security,
+                      coreStart.elasticsearch.client
+                    );
+                    span?.end();
+
+                    const workflowExecution = buildWorkflowExecutionDocument({
+                      workflow: workflowModel,
+                      effectiveIdentity,
+                      spaceId,
+                      context: executionContext,
+                      defaultTriggeredBy: 'scheduled',
+                      starter: toUserStarter(executedBy),
+                      admittedProfileUid,
+                      now: workflowCreatedAt,
+                      maxEventChainDepth: this.config.eventDriven.maxChainDepth,
+                      getRunName: (execution) =>
+                        this.getRunName(execution, coreStart, dependencies),
+                      getConcurrencyGroupKey: (execution) =>
+                        this.getConcurrencyGroupKey(
+                          execution,
+                          workflow.definition?.settings,
+                          coreStart,
+                          dependencies
+                        ),
                     });
-                    const blockedExecution = await getExecutionForTaskRunEvent(
+
+                    workflowExecution.taskRunAt = taskInstance.runAt?.toISOString() ?? null;
+                    if (this.config.collectQueueMetrics) {
+                      workflowExecution.queueMetrics = {
+                        scheduledAt: taskInstance.scheduledAt?.toString(),
+                        runAt: taskInstance.runAt?.toString(),
+                        startedAt: new Date(now).toISOString(),
+                        queueDelayMs,
+                        scheduleDelayMs,
+                      };
+                    }
+
+                    const canProceed = await this.triggerQuotas.withExecutionAdmission(
+                      workflowExecutionRepository,
+                      workflowExecution,
+                      async () => {
+                        await maybeDrainConcurrencyQueueBeforeEnqueue({
+                          workflowExecution,
+                          workflowExecutionRepository,
+                          workflowTaskManager,
+                          logger,
+                          failureLogLabel: 'Scheduled workflow concurrency queue drain failed',
+                        });
+                        await this.applyAdmissionOverflow(workflowExecution);
+
+                        // Use refresh: 'wait_for' to ensure the execution is immediately searchable
+                        // for deduplication checks by subsequent scheduled tasks
+                        await workflowExecutionRepository.createWorkflowExecution(
+                          workflowExecution,
+                          {
+                            refresh: getAdmissionWriteRefresh(workflowExecution, 'wait_for'),
+                          }
+                        );
+                        await ensureBoundExecutionAdmitted(
+                          workflowExecution,
+                          workflowRepository,
+                          workflowExecutionRepository
+                        );
+                        await publishFinishedWorkflowExecution(workflowExecution);
+                        if (workflowExecution.status !== ExecutionStatus.PENDING) {
+                          return false;
+                        }
+                        return this.checkConcurrencyIfNeeded(workflowExecution);
+                      }
+                    );
+                    workflowExecutionId = workflowExecution.id;
+
+                    if (workflowExecution.status === ExecutionStatus.FAILED) {
+                      stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+                        workflow_execution_id: workflowExecution.id,
+                        workflow_id: workflowId,
+                        space_id: spaceId,
+                        outcome: 'failed',
+                      });
+                      return;
+                    }
+
+                    if (!canProceed) {
+                      if (workflowExecution.id && workflowExecution.spaceId) {
+                        await handleConcurrencyBlockedExecution({
+                          workflowExecutionId: workflowExecution.id,
+                          spaceId: workflowExecution.spaceId,
+                          request: runRequest,
+                          workflowExecutionRepository,
+                          stepExecutionRepository,
+                          workflowTaskManager,
+                          internalResumeWorkflowExecution:
+                            this.internalResumeWorkflowExecutionHandler,
+                          logger,
+                        });
+                        const blockedExecution = await getExecutionForTaskRunEvent(
+                          workflowExecutionRepository,
+                          workflowExecution.id,
+                          workflowExecution.spaceId,
+                          logger
+                        );
+                        if (blockedExecution?.status === ExecutionStatus.SKIPPED) {
+                          stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+                            workflow_execution_id: workflowExecution.id,
+                            workflow_id: workflowId,
+                            space_id: spaceId,
+                            outcome: 'skipped',
+                          });
+                        }
+                        // QUEUED handoff is non-terminal for the workflow — do not stamp.
+                      }
+                      return;
+                    }
+
+                    if (!workflowExecution.id || !workflowExecution.spaceId) {
+                      stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+                        workflow_id: workflowId,
+                        space_id: spaceId,
+                        outcome: 'failed',
+                      });
+                      throw new Error('Workflow execution must have id and spaceId');
+                    }
+
+                    const [, , workflowsExecutionEngine] = await core.getStartServices();
+
+                    // Create-then-fail: scheduled runs start inline (no bound workflow:run). If
+                    // runWorkflow throws after create, terminalize the still-non-terminal doc so a
+                    // pending cannot hold a concurrency slot until a later tick reaps it.
+                    try {
+                      await runWorkflow({
+                        workflowRunId: workflowExecution.id,
+                        spaceId: workflowExecution.spaceId,
+                        signal: taskAbortController.signal,
+                        logger,
+                        config,
+                        fakeRequest: runRequest,
+                        dependencies,
+                        workflowsExecutionEngine,
+                        meteringService: this.meteringService,
+                        internalResumeWorkflowExecution:
+                          this.internalResumeWorkflowExecutionHandler,
+                        workflowExecutionRepository,
+                        stepExecutionRepository,
+                      });
+                    } catch (error) {
+                      await markScheduledExecutionFailedAfterTaskError({
+                        workflowExecutionRepository,
+                        stepExecutionRepository,
+                        workflowRunId: workflowExecution.id,
+                        spaceId: workflowExecution.spaceId,
+                        logger,
+                      });
+                      throw error;
+                    }
+
+                    // Prefer cancelled when TM aborted the claim so a later stamp does not
+                    // overwrite cancel's semantic outcome (shared last-write-wins buffer).
+                    if (taskAbortController.signal.aborted) {
+                      stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+                        workflow_execution_id: workflowExecution.id,
+                        workflow_id: workflowId,
+                        space_id: spaceId,
+                        outcome: 'cancelled',
+                      });
+                      return;
+                    }
+
+                    const execution = await getExecutionForTaskRunEvent(
                       workflowExecutionRepository,
                       workflowExecution.id,
                       workflowExecution.spaceId,
                       logger
                     );
-                    if (blockedExecution?.status === ExecutionStatus.SKIPPED) {
-                      stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
-                        workflow_execution_id: workflowExecution.id,
-                        workflow_id: workflowId,
-                        space_id: spaceId,
-                        outcome: 'skipped',
-                      });
+                    if (execution) {
+                      const outcome = mapExecutionStatusToOutcome(execution.status);
+                      if (outcome) {
+                        stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+                          workflow_execution_id: workflowExecution.id,
+                          workflow_id: workflowId,
+                          space_id: spaceId,
+                          outcome,
+                        });
+                      }
                     }
-                    // QUEUED handoff is non-terminal for the workflow — do not stamp.
+
+                    const scheduleType = rruleTriggers.length > 0 ? 'RRule' : 'interval/cron';
+                    logger.debug(
+                      `Successfully executed ${scheduleType}-scheduled workflow ${workflow.id}`
+                    );
                   }
-                  return;
-                }
-
-                if (!workflowExecution.id || !workflowExecution.spaceId) {
-                  stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
-                    workflow_id: workflowId,
-                    space_id: spaceId,
-                    outcome: 'failed',
-                  });
-                  throw new Error('Workflow execution must have id and spaceId');
-                }
-
-                const [, , workflowsExecutionEngine] = await core.getStartServices();
-
-                // Create-then-fail: scheduled runs start inline (no bound workflow:run). If
-                // runWorkflow throws after create, terminalize the still-non-terminal doc so a
-                // pending cannot hold a concurrency slot until a later tick reaps it.
-                try {
-                  await runWorkflow({
-                    workflowRunId: workflowExecution.id,
-                    spaceId: workflowExecution.spaceId,
-                    signal: taskAbortController.signal,
-                    logger,
-                    config,
-                    fakeRequest: runRequest,
-                    dependencies,
-                    workflowsExecutionEngine,
-                    meteringService: this.meteringService,
-                    internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
-                    workflowExecutionRepository,
-                    stepExecutionRepository,
-                  });
-                } catch (error) {
-                  await markScheduledExecutionFailedAfterTaskError({
-                    workflowExecutionRepository,
-                    stepExecutionRepository,
-                    workflowRunId: workflowExecution.id,
-                    spaceId: workflowExecution.spaceId,
-                    logger,
-                  });
-                  throw error;
-                }
-
-                // Prefer cancelled when TM aborted the claim so a later stamp does not
-                // overwrite cancel's semantic outcome (shared last-write-wins buffer).
-                if (taskAbortController.signal.aborted) {
-                  stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
-                    workflow_execution_id: workflowExecution.id,
-                    workflow_id: workflowId,
-                    space_id: spaceId,
-                    outcome: 'cancelled',
-                  });
-                  return;
-                }
-
-                const execution = await getExecutionForTaskRunEvent(
-                  workflowExecutionRepository,
-                  workflowExecution.id,
-                  workflowExecution.spaceId,
-                  logger
-                );
-                if (execution) {
-                  const outcome = mapExecutionStatusToOutcome(execution.status);
-                  if (outcome) {
-                    stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
-                      workflow_execution_id: workflowExecution.id,
-                      workflow_id: workflowId,
-                      space_id: spaceId,
-                      outcome,
-                    });
-                  }
-                }
-
-                const scheduleType = rruleTriggers.length > 0 ? 'RRule' : 'interval/cron';
-                logger.debug(
-                  `Successfully executed ${scheduleType}-scheduled workflow ${workflow.id}`
                 );
               } catch (error) {
                 const aborted = taskAbortController.signal.aborted;
@@ -1620,7 +1655,14 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       },
     });
 
-    return {};
+    return {
+      registerOwnerCredentialClient: (client: ExecutionCredentialClientContract) => {
+        if (this.ownerCredentials) {
+          throw new Error('Workflow owner credential client is already registered.');
+        }
+        this.ownerCredentials = client;
+      },
+    };
   }
 
   public start(
@@ -1679,8 +1721,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
     const dependencies: ContextDependencies = {
       ...this.setupDependencies,
       coreStart,
+      authz: plugins.security?.authz,
       actions: plugins.actions,
       taskManager: plugins.taskManager,
+      ownerCredentials: this.ownerCredentials,
       workflowsExtensions: plugins.workflowsExtensions,
       secretsStart: plugins.secrets,
       config: this.config,
@@ -1707,19 +1751,18 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
     const ensureServiceAccountBinding = async (
       workflow: WorkflowExecutionEngineModel,
-      spaceId: string
+      spaceId: string,
+      saved?: StoredWorkflow | null
     ): Promise<void> => {
       const serviceAccountId = getRunAsServiceAccountId(workflow.definition?.settings);
       if (serviceAccountId) {
         if (!coreStart.security.serviceAccounts.isEnabled())
           throw Boom.forbidden('Service account execution is disabled.');
-        const saved = await workflowRepository.getWorkflow(workflow.id, spaceId);
         assertRunAsSupported(saved?.definition?.settings);
-        if (!saved || !isEqual(saved.definition, workflow.definition)) {
-          throw Boom.badRequest(
-            'Service accounts require the latest saved version of the workflow; inline or unsaved YAML cannot run as a service account.'
-          );
-        }
+        assertLatestSavedDefinition(
+          workflow,
+          saved?.spaceId && saved.spaceId !== spaceId ? null : saved
+        );
         const binding = await coreStart.security.serviceAccounts.getWorkloadBinding({
           workloadType: WORKFLOW_SERVICE_ACCOUNT_TYPE,
           workloadId: workflow.id,
@@ -1732,6 +1775,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
     const buildExecutionDocument = async (args: {
       workflow: WorkflowExecutionEngineModel;
+      stored?: StoredWorkflow | null;
       effectiveIdentity?: WorkflowEffectiveIdentity;
       spaceId: string;
       context: Record<string, unknown>;
@@ -1741,7 +1785,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       now: Date;
     }): Promise<WorkflowExecutionForInputRendering> => {
       if (!asServiceAccountIdentity(args.effectiveIdentity)?.inheritedFrom) {
-        await ensureServiceAccountBinding(args.workflow, args.spaceId);
+        await ensureServiceAccountBinding(args.workflow, args.spaceId, args.stored);
       }
       return buildWorkflowExecutionDocument({
         ...args,
@@ -1772,28 +1816,48 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       workflow: WorkflowExecutionEngineModel,
       spaceId: string,
       request: KibanaRequest
-    ): Promise<EsWorkflow | null> => {
+    ): Promise<{
+      current: StoredWorkflow | null;
+      admittedProfileUid?: string;
+    }> => {
       if (workflow.isEphemeral) {
-        if (workflow.isTestRun) {
-          assertRunAsSupported(workflow.definition?.settings);
-          await assertStoredRunAsSupported(workflow.id, spaceId);
+        assertRunAsSupported(workflow.definition?.settings);
+        const current =
+          workflow.isTestRun || getRunAsServiceAccountId(workflow.definition?.settings)
+            ? await workflowRepository.getWorkflow(workflow.id, spaceId, {
+                includeGlobal: true,
+              })
+            : null;
+        assertRunAsSupported(current?.definition?.settings);
+        if (current?.access_control?.access_mode === 'private') {
+          const { allowed, profileId } = await resolveWorkflowAccess(current, request, coreStart, {
+            id: workflow.id,
+            spaceId,
+          });
+          if (!allowed) {
+            throw new Error('You do not have permission to execute this workflow.');
+          }
+          return { current, admittedProfileUid: profileId };
         }
-        return null;
+        return { current };
       }
       const current = await workflowRepository.getWorkflow(workflow.id, spaceId, {
         includeGlobal: true,
         includeDeleted: true,
       });
-      if (
-        current &&
-        !(await hasWorkflowAccess(current, request, coreStart, { id: workflow.id, spaceId }))
-      ) {
+      if (!current) return { current };
+      const { allowed, profileId } = await resolveWorkflowAccess(current, request, coreStart, {
+        id: workflow.id,
+        spaceId,
+        ownerRun: isOwnerWorkflow(current),
+      });
+      if (!allowed) {
         throw new Error('You do not have permission to execute this workflow.');
       }
-      return current;
+      return { current, admittedProfileUid: profileId };
     };
 
-    const createAndPersistWorkflowExecution = async (
+    const withCreatedWorkflowExecution = async <T>(
       workflow: WorkflowExecutionEngineModel,
       context: Record<string, unknown>,
       defaultTriggeredBy: string,
@@ -1802,24 +1866,31 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         refresh: boolean | 'wait_for';
         authenticatedUser?: string;
         validateInputs?: boolean;
-      } = { refresh: false },
-      afterPersist?: (
+      },
+      afterPersist: (
         workflowExecution: WorkflowExecutionForInputRendering
-      ) => Promise<'proceed' | 'blocked' | 'stop'>
-    ): Promise<{
-      workflowExecution: WorkflowExecutionForInputRendering;
-      repository: WorkflowExecutionRepository;
-      followUp: 'proceed' | 'blocked' | 'stop';
-      runRequests: RunRequests;
-    }> => {
-      const starterRequest = getWorkflowOriginalRequest(originalRequest);
+      ) => Promise<'proceed' | 'blocked' | 'stop'>,
+      onCreated: (created: {
+        workflowExecution: WorkflowExecutionForInputRendering;
+        repository: WorkflowExecutionRepository;
+        followUp: 'proceed' | 'blocked' | 'stop';
+        runRequests: RunRequests;
+      }) => Promise<T>
+    ): Promise<T> => {
+      const starterRequest = isOwnerWorkflow(workflow)
+        ? originalRequest
+        : getWorkflowOriginalRequest(originalRequest);
       const spaceId = (context.spaceId as string | undefined) || 'default';
-      const storedWorkflow = await ensureExecutionAccess(workflow, spaceId, starterRequest);
+      const { current: storedWorkflow, admittedProfileUid } = await ensureExecutionAccess(
+        workflow,
+        spaceId,
+        starterRequest
+      );
       await ensureWorkflowEnabled(workflow, spaceId);
-      assertRunAsSupported(storedWorkflow?.definition?.settings);
-      const workflowForExecution = storedWorkflow
-        ? workflowWithStoredUid(workflow, storedWorkflow.workflowUid)
-        : workflow;
+      const workflowForExecution =
+        storedWorkflow && !workflow.isEphemeral
+          ? workflowWithStoredUid(workflow, storedWorkflow.workflowUid)
+          : workflow;
       // Before identity resolution, persistence, and the concurrency drain. A standalone
       // delegated-identity run fails at the first inherit step and, with cancel-in-progress,
       // would cancel the space's in-flight run. Parent workflow.execute sets the flag and
@@ -1841,83 +1912,93 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       if (inheritedIdentity) {
         await ensureInheritedBindingCurrent(coreStart, inheritedIdentity, spaceId);
       }
-      const runRequests = await resolveRunRequest({
-        starterRequest,
-        workflow: workflowForExecution,
-        inheritedIdentity,
-      });
+      return withRunRequest(
+        {
+          starterRequest,
+          workflow: workflowForExecution,
+          inheritedIdentity,
+          admission: { stored: storedWorkflow, spaceId, dependencies, context },
+        },
+        async (runRequests) => {
+          // `options.authenticatedUser` is a pre-resolved principal (e.g. a cloud service
+          // account username from the actions plugin); use it verbatim as the identity snapshot.
+          const authenticatedUser: ResolvedExecutionIdentity | undefined =
+            options.authenticatedUser != null
+              ? {
+                  executedBy: options.authenticatedUser,
+                  user: { name: options.authenticatedUser, username: options.authenticatedUser },
+                }
+              : await getAuthenticatedUser(
+                  starterRequest,
+                  coreStart.security,
+                  coreStart.elasticsearch.client
+                );
 
-      // `options.authenticatedUser` is a pre-resolved principal (e.g. a cloud service
-      // account username from the actions plugin); use it verbatim as the identity snapshot.
-      const authenticatedUser: ResolvedExecutionIdentity | undefined =
-        options.authenticatedUser != null
-          ? {
-              executedBy: options.authenticatedUser,
-              user: { name: options.authenticatedUser, username: options.authenticatedUser },
-            }
-          : await getAuthenticatedUser(
-              starterRequest,
-              coreStart.security,
-              coreStart.elasticsearch.client
-            );
+          const workflowExecution = await buildExecutionDocument({
+            workflow: workflowForExecution,
+            stored: storedWorkflow,
+            effectiveIdentity: runRequests.effectiveIdentity,
+            spaceId,
+            context,
+            defaultTriggeredBy,
+            starter: toUserStarter(authenticatedUser),
+            admittedProfileUid,
+            now: new Date(),
+          });
+          if (runRequests.effectiveIdentity?.type !== 'user') {
+            ensureWorkflowCallerAvailable(originalRequest, workflowExecution);
+          }
+          // In memory, so the first save stores the final inputs. A later partial update cannot
+          // remove the inputs of an inactive branch.
+          if (options.validateInputs && workflowExecution.status !== ExecutionStatus.FAILED) {
+            validateWorkflowInputs(workflowExecution, coreStart, dependencies);
+          }
 
-      const workflowExecution = await buildExecutionDocument({
-        workflow: workflowForExecution,
-        effectiveIdentity: runRequests.effectiveIdentity,
-        spaceId,
-        context,
-        defaultTriggeredBy,
-        starter: toUserStarter(authenticatedUser),
-        now: new Date(),
-      });
-      ensureWorkflowCallerAvailable(originalRequest, workflowExecution);
-      // In memory, so the first save stores the final inputs. A later partial update cannot
-      // remove the inputs of an inactive branch.
-      if (options.validateInputs && workflowExecution.status !== ExecutionStatus.FAILED) {
-        validateWorkflowInputs(workflowExecution, coreStart, dependencies);
-      }
-
-      const followUp = await this.triggerQuotas.withExecutionAdmission(
-        workflowExecutionRepository,
-        workflowExecution,
-        async () => {
-          await maybeDrainConcurrencyQueueBeforeEnqueue({
-            workflowExecution,
+          const followUp = await this.triggerQuotas.withExecutionAdmission(
             workflowExecutionRepository,
-            workflowTaskManager,
-            logger: this.logger,
-            failureLogLabel: 'Concurrency queue drain before enqueue failed',
-          });
-          await this.applyAdmissionOverflow(workflowExecution);
-
-          // Bound executions must be searchable before the final admission check so
-          // force deletion cannot miss an admitted run. Other runs retain the concurrency-only refresh.
-          await workflowExecutionRepository.createWorkflowExecution(workflowExecution, {
-            refresh: getAdmissionWriteRefresh(
-              workflowExecution,
-              workflowExecution.effectiveIdentity
-                ? options.refresh || 'wait_for'
-                : workflowExecution.concurrencyGroupKey
-                  ? options.refresh
-                  : false
-            ),
-          });
-          await ensureBoundExecutionAdmitted(
             workflowExecution,
-            workflowRepository,
-            workflowExecutionRepository
+            async () => {
+              await maybeDrainConcurrencyQueueBeforeEnqueue({
+                workflowExecution,
+                workflowExecutionRepository,
+                workflowTaskManager,
+                logger: this.logger,
+                failureLogLabel: 'Concurrency queue drain before enqueue failed',
+              });
+              await this.applyAdmissionOverflow(workflowExecution);
+
+              // Bound executions must be searchable before the final admission check so
+              // force deletion cannot miss an admitted run. Other runs retain the concurrency-only refresh.
+              await workflowExecutionRepository.createWorkflowExecution(workflowExecution, {
+                refresh: getAdmissionWriteRefresh(
+                  workflowExecution,
+                  workflowExecution.effectiveIdentity
+                    ? options.refresh || 'wait_for'
+                    : workflowExecution.concurrencyGroupKey
+                      ? options.refresh
+                      : false
+                ),
+              });
+              await ensureBoundExecutionAdmitted(
+                workflowExecution,
+                workflowRepository,
+                workflowExecutionRepository
+              );
+              await publishFinishedWorkflowExecution(workflowExecution);
+              if (workflowExecution.status === ExecutionStatus.SKIPPED) {
+                return 'blocked' as const;
+              }
+              return afterPersist(workflowExecution);
+            }
           );
-          await publishFinishedWorkflowExecution(workflowExecution);
-          if (workflowExecution.status === ExecutionStatus.SKIPPED) {
-            return 'blocked' as const;
-          }
-          if (!afterPersist) {
-            return 'proceed' as const;
-          }
-          return afterPersist(workflowExecution);
+          return onCreated({
+            workflowExecution,
+            repository: workflowExecutionRepository,
+            followUp,
+            runRequests,
+          });
         }
       );
-      return { workflowExecution, repository: workflowExecutionRepository, followUp, runRequests };
     };
 
     // Helper function to create a task instance
@@ -1987,7 +2068,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         }
       }
 
-      const { workflowExecution, followUp, runRequests } = await createAndPersistWorkflowExecution(
+      return withCreatedWorkflowExecution(
         workflow,
         context,
         'manual',
@@ -1999,81 +2080,86 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           }
           const canProceed = await this.checkConcurrencyIfNeeded(execution);
           return canProceed ? 'proceed' : 'blocked';
+        },
+        async ({ workflowExecution, followUp, runRequests }) => {
+          if (followUp === 'stop' || workflowExecution.status === ExecutionStatus.FAILED) {
+            return {
+              workflowExecutionId: workflowExecution.id,
+            };
+          }
+
+          const { starterRequest, runRequest } = runRequests;
+          const runAs = getServiceAccountCallerTaskRunAs(
+            coreStart,
+            originalRequest,
+            workflowExecution
+          );
+
+          if (followUp === 'blocked') {
+            if (workflowExecution.id && workflowExecution.spaceId) {
+              await handleConcurrencyBlockedExecution({
+                workflowExecutionId: workflowExecution.id,
+                spaceId: workflowExecution.spaceId,
+                request: runRequest,
+                runAs,
+                workflowExecutionRepository,
+                stepExecutionRepository,
+                workflowTaskManager,
+                internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
+                logger: this.logger,
+              });
+            }
+            return {
+              workflowExecutionId: workflowExecution.id,
+            };
+          }
+
+          if (isStartedInTaskManager(starterRequest) && !isChildExecution) {
+            // We're already in a task and this is not a child - execute directly without scheduling another task
+            this.logger.debug(
+              `Executing workflow directly (already in Task Manager context): ${workflow.id}`
+            );
+
+            if (!this.coreSetup) {
+              throw new Error('Core setup not available');
+            }
+            const [, , workflowsExecutionEngine] = await this.coreSetup.getStartServices();
+
+            await runWorkflow({
+              inlineExecution: true,
+              workflowExecutionRepository,
+              stepExecutionRepository,
+              workflowRunId: workflowExecution.id,
+              spaceId: workflowExecution.spaceId,
+              signal: new AbortController().signal, // TODO: We need to think how to pass this properly from outer task
+              logger: this.logger,
+              config: this.config,
+              fakeRequest: runRequest,
+              dependencies,
+              workflowsExecutionEngine,
+              meteringService: this.meteringService,
+              internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
+            });
+          } else {
+            // Schedule a task: either we're not in a task, or this is a child execution (must not run inline)
+            const taskInstance = { ...createTaskInstance(workflowExecution, ['workflows']), runAs };
+            await scheduleRunTaskOrMarkFailed(scheduleDeps, taskInstance, runRequest, {
+              requestImmediateClaim:
+                isWorkflowStepTriggered(workflowExecution.triggeredBy) &&
+                isFastResume(workflowExecution.context),
+            });
+            this.logger.debug(
+              `Scheduling workflow task for workflow ${workflow.id}, execution ${workflowExecution.id}${
+                isChildExecution ? ' (child execution)' : ''
+              }`
+            );
+          }
+
+          return {
+            workflowExecutionId: workflowExecution.id,
+          };
         }
       );
-
-      if (followUp === 'stop' || workflowExecution.status === ExecutionStatus.FAILED) {
-        return {
-          workflowExecutionId: workflowExecution.id,
-        };
-      }
-
-      const { starterRequest, runRequest } = runRequests;
-      const runAs = getServiceAccountCallerTaskRunAs(coreStart, originalRequest, workflowExecution);
-
-      if (followUp === 'blocked') {
-        if (workflowExecution.id && workflowExecution.spaceId) {
-          await handleConcurrencyBlockedExecution({
-            workflowExecutionId: workflowExecution.id,
-            spaceId: workflowExecution.spaceId,
-            request: runRequest,
-            runAs,
-            workflowExecutionRepository,
-            stepExecutionRepository,
-            workflowTaskManager,
-            internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
-            logger: this.logger,
-          });
-        }
-        return {
-          workflowExecutionId: workflowExecution.id,
-        };
-      }
-
-      if (isStartedInTaskManager(starterRequest) && !isChildExecution) {
-        // We're already in a task and this is not a child - execute directly without scheduling another task
-        this.logger.debug(
-          `Executing workflow directly (already in Task Manager context): ${workflow.id}`
-        );
-
-        if (!this.coreSetup) {
-          throw new Error('Core setup not available');
-        }
-        const [, , workflowsExecutionEngine] = await this.coreSetup.getStartServices();
-
-        await runWorkflow({
-          inlineExecution: true,
-          workflowExecutionRepository,
-          stepExecutionRepository,
-          workflowRunId: workflowExecution.id,
-          spaceId: workflowExecution.spaceId,
-          signal: new AbortController().signal, // TODO: We need to think how to pass this properly from outer task
-          logger: this.logger,
-          config: this.config,
-          fakeRequest: runRequest,
-          dependencies,
-          workflowsExecutionEngine,
-          meteringService: this.meteringService,
-          internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
-        });
-      } else {
-        // Schedule a task: either we're not in a task, or this is a child execution (must not run inline)
-        const taskInstance = { ...createTaskInstance(workflowExecution, ['workflows']), runAs };
-        await scheduleRunTaskOrMarkFailed(scheduleDeps, taskInstance, runRequest, {
-          requestImmediateClaim:
-            isWorkflowStepTriggered(workflowExecution.triggeredBy) &&
-            isFastResume(workflowExecution.context),
-        });
-        this.logger.debug(
-          `Scheduling workflow task for workflow ${workflow.id}, execution ${workflowExecution.id}${
-            isChildExecution ? ' (child execution)' : ''
-          }`
-        );
-      }
-
-      return {
-        workflowExecutionId: workflowExecution.id,
-      };
     };
 
     const executeWorkflow: ExecuteWorkflow = (workflow, context, originalRequest) =>
@@ -2113,62 +2199,65 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       originalRequest,
       options
     ) => {
-      const request = getWorkflowOriginalRequest(originalRequest);
       await checkLicense(plugins.licensing);
 
-      const { workflowExecution, followUp, runRequests } = await createAndPersistWorkflowExecution(
+      return withCreatedWorkflowExecution(
         workflow,
         context,
         'alert',
-        request,
-        { refresh: 'wait_for', authenticatedUser: options?.authenticatedUser },
+        originalRequest,
+        {
+          refresh: 'wait_for',
+          authenticatedUser: options?.authenticatedUser,
+        },
         async (execution) => {
           if (execution.status === ExecutionStatus.FAILED) {
             return 'stop';
           }
           const canProceed = await this.checkConcurrencyIfNeeded(execution);
           return canProceed ? 'proceed' : 'blocked';
+        },
+        async ({ workflowExecution, followUp, runRequests }) => {
+          if (followUp === 'stop' || workflowExecution.status === ExecutionStatus.FAILED) {
+            return {
+              workflowExecutionId: workflowExecution.id as string,
+            };
+          }
+
+          if (followUp === 'blocked') {
+            if (workflowExecution.id && workflowExecution.spaceId) {
+              await handleConcurrencyBlockedExecution({
+                workflowExecutionId: workflowExecution.id,
+                spaceId: workflowExecution.spaceId,
+                request: runRequests.runRequest,
+                workflowExecutionRepository,
+                stepExecutionRepository,
+                workflowTaskManager,
+                internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
+                logger: this.logger,
+              });
+            }
+            return {
+              workflowExecutionId: workflowExecution.id as string,
+            };
+          }
+
+          // Always schedule a task (never execute directly)
+          const taskInstance = createTaskInstance(
+            workflowExecution,
+            generateExecutionTaskScope(workflowExecution as EsWorkflowExecution)
+          );
+
+          await scheduleRunTaskOrMarkFailed(scheduleDeps, taskInstance, runRequests.runRequest);
+          this.logger.debug(
+            `Scheduling workflow task with user context for workflow ${workflow.id}, execution ${workflowExecution.id}`
+          );
+
+          return {
+            workflowExecutionId: workflowExecution.id as string,
+          };
         }
       );
-
-      if (followUp === 'stop' || workflowExecution.status === ExecutionStatus.FAILED) {
-        return {
-          workflowExecutionId: workflowExecution.id as string,
-        };
-      }
-
-      if (followUp === 'blocked') {
-        if (workflowExecution.id && workflowExecution.spaceId) {
-          await handleConcurrencyBlockedExecution({
-            workflowExecutionId: workflowExecution.id,
-            spaceId: workflowExecution.spaceId,
-            request: runRequests.runRequest,
-            workflowExecutionRepository,
-            stepExecutionRepository,
-            workflowTaskManager,
-            internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
-            logger: this.logger,
-          });
-        }
-        return {
-          workflowExecutionId: workflowExecution.id as string,
-        };
-      }
-
-      // Always schedule a task (never execute directly)
-      const taskInstance = createTaskInstance(
-        workflowExecution,
-        generateExecutionTaskScope(workflowExecution as EsWorkflowExecution)
-      );
-
-      await scheduleRunTaskOrMarkFailed(scheduleDeps, taskInstance, runRequests.runRequest);
-      this.logger.debug(
-        `Scheduling workflow task with user context for workflow ${workflow.id}, execution ${workflowExecution.id}`
-      );
-
-      return {
-        workflowExecutionId: workflowExecution.id as string,
-      };
     };
 
     const bulkScheduleWorkflow = async (
@@ -2182,11 +2271,6 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       await checkLicense(plugins.licensing);
       const request = getWorkflowOriginalRequest(originalRequest);
 
-      const authenticatedUser = await getAuthenticatedUser(
-        request,
-        coreStart.security,
-        coreStart.elasticsearch.client
-      );
       const now = new Date();
 
       const results: BulkScheduleWorkflowResult = new Array(items.length);
@@ -2195,24 +2279,48 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         (item.context.spaceId as string | undefined) || 'default';
 
       const enabledRefs = items
-        .filter((item) => !item.workflow.isEphemeral)
-        .map((item) => ({ workflowId: item.workflow.id, spaceId: spaceIdFor(item) }));
+        .filter(
+          ({ workflow }) =>
+            !workflow.isEphemeral ||
+            workflow.isTestRun ||
+            getRunAsServiceAccountId(workflow.definition?.settings)
+        )
+        .map((item) => ({
+          workflowId: item.workflow.id,
+          spaceId: spaceIdFor(item),
+        }));
       const executionStates = await workflowRepository.getWorkflowExecutionStates(enabledRefs, {
         includeGlobal: true,
       });
-      const hasPrivateWorkflows = [...executionStates.values()].some(
-        ({ access_control }) => access_control?.access_mode === 'private'
+      // Resolve each caller once, inside the item that needs it. A failed lookup must
+      // not prevent unrelated workflows in the batch from running.
+      const getProfileId = once(
+        async () => (await coreStart.userProfile.getCurrentProfileId({ request })) ?? undefined
       );
-      const profileId = hasPrivateWorkflows
-        ? ((await coreStart.userProfile.getCurrentProfileId({ request })) ?? undefined)
-        : undefined;
+      const getOwnerProfileId = once(() => getOwnerStarterProfileId(originalRequest, coreStart));
+      const resolveStarter = (caller: KibanaRequest) =>
+        getAuthenticatedUser(caller, coreStart.security, coreStart.elasticsearch.client);
+      const getStarter = once(() => resolveStarter(request));
+      const getOwnerStarter =
+        originalRequest === request ? getStarter : once(() => resolveStarter(originalRequest));
 
+      interface AdmittedItem {
+        idx: number;
+        item: { workflow: WorkflowExecutionEngineModel; context: Record<string, unknown> };
+        spaceId: string;
+        workflowForExecution: WorkflowExecutionEngineModel;
+        state?: StoredWorkflow;
+        starter: ResolvedExecutionIdentity | undefined;
+        starterRequest: KibanaRequest;
+        admittedProfileUid?: string;
+      }
       interface PreparedItem {
         idx: number;
+        runRequest: KibanaRequest;
         workflowExecution: WorkflowExecutionForInputRendering;
       }
-      const prepared: PreparedItem[] = [];
-      const storedModeChecks = new Map<string, Promise<void>>();
+      const admitted: AdmittedItem[] = [];
+      const ownerEntries: Array<{ workflow: StoredWorkflow; spaceId: string }> = [];
 
       for (let idx = 0; idx < items.length; idx++) {
         const item = items[idx];
@@ -2222,13 +2330,21 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           refuseDelegatedIdentityWorkflow(item.workflow);
           const spaceId = spaceIdFor(item);
           let workflowForExecution = item.workflow;
+          let admittedProfileUid: string | undefined;
+          const state = executionStates.get(`${spaceId}:${item.workflow.id}`);
+          const ownerRun = isOwnerWorkflow(state);
+          const starterRequest = ownerRun ? originalRequest : request;
           if (!item.workflow.isEphemeral) {
-            const state = executionStates.get(`${spaceId}:${item.workflow.id}`);
+            admittedProfileUid = ownerRun
+              ? await getOwnerProfileId()
+              : state?.access_control?.access_mode === 'private'
+                ? await getProfileId()
+                : undefined;
             if (
               state &&
-              !checkWorkflowAccess(state, profileId, {
+              !checkWorkflowAccess(state, admittedProfileUid, {
                 core: coreStart,
-                request,
+                request: starterRequest,
                 id: item.workflow.id,
                 spaceId,
               })
@@ -2240,259 +2356,340 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                 `Workflow is disabled: ${item.workflow.id}. Enable the workflow to run it.`
               );
             }
-            assertRunAsSupported(state.runAs ? { run_as: state.runAs } : undefined);
             workflowForExecution = workflowWithStoredUid(item.workflow, state.workflowUid);
           }
-          const { effectiveIdentity } = await resolveRunRequest({
-            starterRequest: request,
-            workflow: workflowForExecution,
-          });
-          // Saved workflows already checked definition.settings.run_as above; only ephemeral
-          // test runs need a fallback read against the stored workflow.
-          if (!effectiveIdentity && item.workflow.isEphemeral && item.workflow.isTestRun) {
-            const key = `${spaceId}:${item.workflow.id}`;
-            const check =
-              storedModeChecks.get(key) ?? assertStoredRunAsSupported(item.workflow.id, spaceId);
-            storedModeChecks.set(key, check);
-            await check;
+          const starter = await (ownerRun ? getOwnerStarter() : getStarter());
+          const admission = { stored: state, context: item.context };
+          if (state && shouldResolveOwnerRun({ workflow: workflowForExecution, admission })) {
+            await validateOwnerAdmission({
+              starterRequest,
+              workflow: workflowForExecution,
+              stored: state,
+              spaceId,
+              dependencies,
+              context: item.context,
+            });
+            ownerEntries.push({ workflow: state, spaceId });
           }
-          const workflowExecution = await buildExecutionDocument({
-            workflow: workflowForExecution,
-            effectiveIdentity,
+          admitted.push({
+            idx,
+            item,
             spaceId,
-            context: item.context,
-            defaultTriggeredBy: 'alert',
-            starter: toUserStarter(authenticatedUser),
-            now,
+            workflowForExecution,
+            state,
+            starter,
+            starterRequest,
+            admittedProfileUid,
           });
-          ensureWorkflowCallerAvailable(originalRequest, workflowExecution);
-          prepared.push({ idx, workflowExecution });
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           results[idx] = { status: 'error', error: { message } };
         }
       }
 
-      if (prepared.length === 0) {
+      if (admitted.length === 0) {
         return results;
       }
 
-      // Executions that share a concurrency key are created and admitted one at a time.
-      // The group lock is taken per item and released before the next, so one bulk
-      // request cannot hold the group for the whole bucket. Everything else stays in one bulk write.
-      const keyedItems: PreparedItem[] = [];
-      const bulkItems: PreparedItem[] = [];
-      for (const item of prepared) {
-        if (
-          item.workflowExecution.concurrencyGroupKey &&
-          item.workflowExecution.status === ExecutionStatus.PENDING
-        ) {
-          keyedItems.push(item);
-        } else {
-          bulkItems.push(item);
-        }
-      }
-
-      const succeeded: PreparedItem[] = [];
-      if (bulkItems.length > 0) {
-        const executions = bulkItems.map(({ workflowExecution }) => workflowExecution);
-        await this.triggerQuotas.applyTriggerQuotas(workflowExecutionRepository, executions);
-        const bulkWriteResults = await this.triggerQuotas.persist(
-          executions,
-          () =>
-            workflowExecutionRepository.bulkCreateWorkflowExecutions(executions, {
-              refresh: 'wait_for',
-            }),
-          (writeResults) => writeResults.flatMap((result) => ('error' in result ? [result.id] : []))
-        );
-        for (let i = 0; i < bulkItems.length; i++) {
-          const p = bulkItems[i];
-          const writeResult = bulkWriteResults[i];
-          if ('error' in writeResult) {
-            results[p.idx] = {
-              status: 'error',
-              error: { message: writeResult.error },
-            };
-          } else {
+      return withBulkOwnerRequests(
+        ownerEntries,
+        dependencies,
+        // Persist and schedule the whole batch while the admitted Owner requests are in scope.
+        async (bulkOwnerResolved) => {
+          const prepared: PreparedItem[] = [];
+          for (const entry of admitted) {
+            const {
+              idx,
+              item,
+              spaceId,
+              workflowForExecution,
+              state,
+              starter,
+              starterRequest,
+              admittedProfileUid,
+            } = entry;
             try {
-              await ensureBoundExecutionAdmitted(
-                p.workflowExecution,
-                workflowRepository,
-                workflowExecutionRepository
+              const { effectiveIdentity, runRequest } = await withRunRequest(
+                {
+                  starterRequest,
+                  workflow: workflowForExecution,
+                  admission: {
+                    stored: state,
+                    spaceId,
+                    dependencies,
+                    context: item.context,
+                    bulkOwnerResolved,
+                  },
+                },
+                async (resolved) => resolved
               );
-              succeeded.push(p);
-              await publishFinishedWorkflowExecution(p.workflowExecution);
-            } catch (error) {
-              results[p.idx] = {
-                status: 'error',
-                error: { message: error instanceof Error ? error.message : String(error) },
-              };
+              const workflowExecution = await buildExecutionDocument({
+                workflow: workflowForExecution,
+                stored: state,
+                effectiveIdentity,
+                spaceId,
+                context: item.context,
+                defaultTriggeredBy: 'alert',
+                starter: toUserStarter(starter),
+                admittedProfileUid,
+                now,
+              });
+              if (effectiveIdentity?.type !== 'user')
+                ensureWorkflowCallerAvailable(originalRequest, workflowExecution);
+              prepared.push({ idx, workflowExecution, runRequest });
+            } catch (err) {
+              const message = err instanceof Error ? err.message : String(err);
+              results[idx] = { status: 'error', error: { message } };
             }
           }
-        }
-      }
 
-      const bucketsByGroup = new Map<string, PreparedItem[]>();
-      for (const item of keyedItems) {
-        const bucketKey = `${item.workflowExecution.spaceId ?? 'default'}:${
-          item.workflowExecution.concurrencyGroupKey
-        }`;
-        const existing = bucketsByGroup.get(bucketKey);
-        if (existing) {
-          existing.push(item);
-        } else {
-          bucketsByGroup.set(bucketKey, [item]);
-        }
-      }
+          if (prepared.length === 0) {
+            return results;
+          }
 
-      const passingIdx = new Set<number>();
-      const checkedIdx = new Set<number>();
-      const runCheck = async (p: PreparedItem) => {
-        if (await this.checkConcurrencyIfNeeded(p.workflowExecution)) {
-          passingIdx.add(p.idx);
-          return;
-        }
+          // Executions that share a concurrency key are created and admitted one at a time.
+          // The group lock is taken per item and released before the next, so one bulk
+          // request cannot hold the group for the whole bucket. Everything else stays in one bulk write.
+          const keyedItems: PreparedItem[] = [];
+          const bulkItems: PreparedItem[] = [];
+          for (const item of prepared) {
+            if (
+              item.workflowExecution.concurrencyGroupKey &&
+              item.workflowExecution.status === ExecutionStatus.PENDING
+            ) {
+              keyedItems.push(item);
+            } else {
+              bulkItems.push(item);
+            }
+          }
 
-        // `false` means the current execution was queued or terminalized before a task ran.
-        // `cancel-in-progress` returns true for the new execution; cancelled older executions
-        // resume sync parents through their own running task's normal cancellation path.
-        await handleConcurrencyBlockedExecution({
-          workflowExecutionId: p.workflowExecution.id as string,
-          spaceId: p.workflowExecution.spaceId ?? 'default',
-          request,
-          workflowExecutionRepository,
-          stepExecutionRepository,
-          workflowTaskManager,
-          internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
-          logger: this.logger,
-        });
-      };
-
-      await Promise.all(
-        Array.from(bucketsByGroup.values()).map(async (bucket) => {
-          for (const [position, item] of bucket.entries()) {
-            let persisted = false;
-            let decided = false;
-            try {
-              const canProceed = await this.triggerQuotas.withExecutionAdmission(
-                workflowExecutionRepository,
-                item.workflowExecution,
-                async () => {
-                  await maybeDrainConcurrencyQueueBeforeEnqueue({
-                    workflowExecution: item.workflowExecution,
-                    workflowExecutionRepository,
-                    workflowTaskManager,
-                    logger: this.logger,
-                    failureLogLabel: 'Bulk concurrency queue drain failed',
-                  });
-                  await this.applyAdmissionOverflow(item.workflowExecution);
-                  await workflowExecutionRepository.createWorkflowExecution(
-                    item.workflowExecution,
-                    { refresh: getAdmissionWriteRefresh(item.workflowExecution, 'wait_for') }
-                  );
-                  persisted = true;
+          const succeeded: PreparedItem[] = [];
+          if (bulkItems.length > 0) {
+            const executions = bulkItems.map(({ workflowExecution }) => workflowExecution);
+            await this.triggerQuotas.applyTriggerQuotas(workflowExecutionRepository, executions);
+            const bulkWriteResults = await this.triggerQuotas.persist(
+              executions,
+              () =>
+                workflowExecutionRepository.bulkCreateWorkflowExecutions(executions, {
+                  refresh: 'wait_for',
+                }),
+              (writeResults) =>
+                writeResults.flatMap((result) => ('error' in result ? [result.id] : []))
+            );
+            for (let i = 0; i < bulkItems.length; i++) {
+              const p = bulkItems[i];
+              const writeResult = bulkWriteResults[i];
+              if ('error' in writeResult) {
+                results[p.idx] = {
+                  status: 'error',
+                  error: { message: writeResult.error },
+                };
+              } else {
+                try {
                   await ensureBoundExecutionAdmitted(
-                    item.workflowExecution,
+                    p.workflowExecution,
                     workflowRepository,
                     workflowExecutionRepository
                   );
-                  await publishFinishedWorkflowExecution(item.workflowExecution);
-                  checkedIdx.add(item.idx);
-                  const proceed =
-                    item.workflowExecution.status === ExecutionStatus.PENDING &&
-                    (await this.checkConcurrencyIfNeeded(item.workflowExecution));
-                  if (proceed) {
-                    passingIdx.add(item.idx);
-                  }
-                  succeeded.push(item);
-                  decided = true;
-                  return proceed;
-                },
-                { contended: position < bucket.length - 1 }
-              );
-              if (!canProceed) {
-                await handleConcurrencyBlockedExecution({
-                  workflowExecutionId: item.workflowExecution.id as string,
-                  spaceId: item.workflowExecution.spaceId ?? 'default',
-                  request,
-                  workflowExecutionRepository,
-                  stepExecutionRepository,
-                  workflowTaskManager,
-                  internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
-                  logger: this.logger,
-                });
-              }
-            } catch (error) {
-              const message = error instanceof Error ? error.message : String(error);
-              const alreadyRecorded =
-                results[item.idx] != null || succeeded.some((entry) => entry.idx === item.idx);
-              if (!alreadyRecorded) {
-                results[item.idx] = { status: 'error', error: { message } };
-              }
-              if (decided) {
-                this.logger.warn(
-                  `Concurrency follow-up failed for workflow execution ${item.workflowExecution.id}; keeping the decided execution: ${message}`
-                );
-              }
-              if (persisted && item.workflowExecution.id && !decided) {
-                await workflowExecutionRepository
-                  .discardUnstartedExecution(
-                    item.workflowExecution.id,
-                    item.workflowExecution.spaceId ?? 'default'
-                  )
-                  .catch((discardError: unknown) => {
-                    const discardMessage =
-                      discardError instanceof Error ? discardError.message : String(discardError);
-                    this.logger.error(
-                      `Failed to discard unstarted workflow execution ${item.workflowExecution.id} after concurrency admission error: ${discardMessage}`
-                    );
-                  });
+                  succeeded.push(p);
+                  await publishFinishedWorkflowExecution(p.workflowExecution);
+                } catch (error) {
+                  results[p.idx] = {
+                    status: 'error',
+                    error: { message: error instanceof Error ? error.message : String(error) },
+                  };
+                }
               }
             }
           }
-        })
-      );
 
-      if (succeeded.length === 0) {
-        return results;
-      }
-
-      // Every item with a persisted doc returns 'scheduled' with its id, regardless
-      // of whether the concurrency check drops it (matches single-item scheduleWorkflow).
-      for (const p of succeeded) {
-        results[p.idx] = {
-          status: 'scheduled',
-          workflowExecutionId: p.workflowExecution.id as string,
-        };
-      }
-
-      const keylessRunnable = succeeded.filter(
-        (p) => p.workflowExecution.status === ExecutionStatus.PENDING && !checkedIdx.has(p.idx)
-      );
-      await Promise.all(keylessRunnable.map(runCheck));
-
-      const toSchedule = succeeded.filter((p) => passingIdx.has(p.idx));
-      if (toSchedule.length > 0) {
-        const tasks = toSchedule.map((p) =>
-          createTaskInstance(
-            p.workflowExecution,
-            generateExecutionTaskScope(p.workflowExecution as EsWorkflowExecution)
-          )
-        );
-        const { failedExecutionIds, message } = await bulkScheduleRunTasksOrMarkFailed(
-          scheduleDeps,
-          tasks,
-          request
-        );
-        for (const { idx, workflowExecution } of toSchedule) {
-          if (failedExecutionIds.has(workflowExecution.id as string)) {
-            results[idx] = { status: 'error', error: { message } };
+          const bucketsByGroup = new Map<string, PreparedItem[]>();
+          for (const item of keyedItems) {
+            const bucketKey = `${item.workflowExecution.spaceId ?? 'default'}:${
+              item.workflowExecution.concurrencyGroupKey
+            }`;
+            const existing = bucketsByGroup.get(bucketKey);
+            if (existing) {
+              existing.push(item);
+            } else {
+              bucketsByGroup.set(bucketKey, [item]);
+            }
           }
-        }
-        this.logger.debug(`Bulk-scheduled ${toSchedule.length} workflow task(s) with user context`);
-      }
 
-      return results;
+          const passingIdx = new Set<number>();
+          const checkedIdx = new Set<number>();
+          const runCheck = async (p: PreparedItem) => {
+            if (await this.checkConcurrencyIfNeeded(p.workflowExecution)) {
+              passingIdx.add(p.idx);
+              return;
+            }
+
+            // `false` means the current execution was queued or terminalized before a task ran.
+            // `cancel-in-progress` returns true for the new execution; cancelled older executions
+            // resume sync parents through their own running task's normal cancellation path.
+            await handleConcurrencyBlockedExecution({
+              workflowExecutionId: p.workflowExecution.id as string,
+              spaceId: p.workflowExecution.spaceId ?? 'default',
+              request: p.runRequest,
+              workflowExecutionRepository,
+              stepExecutionRepository,
+              workflowTaskManager,
+              internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
+              logger: this.logger,
+            });
+          };
+
+          await forEachCredentialGroup(bucketsByGroup, async (_key, bucket) => {
+            for (const [position, item] of bucket.entries()) {
+              let persisted = false;
+              let decided = false;
+              try {
+                const canProceed = await this.triggerQuotas.withExecutionAdmission(
+                  workflowExecutionRepository,
+                  item.workflowExecution,
+                  async () => {
+                    await maybeDrainConcurrencyQueueBeforeEnqueue({
+                      workflowExecution: item.workflowExecution,
+                      workflowExecutionRepository,
+                      workflowTaskManager,
+                      logger: this.logger,
+                      failureLogLabel: 'Bulk concurrency queue drain failed',
+                    });
+                    await this.applyAdmissionOverflow(item.workflowExecution);
+                    await workflowExecutionRepository.createWorkflowExecution(
+                      item.workflowExecution,
+                      { refresh: getAdmissionWriteRefresh(item.workflowExecution, 'wait_for') }
+                    );
+                    persisted = true;
+                    await ensureBoundExecutionAdmitted(
+                      item.workflowExecution,
+                      workflowRepository,
+                      workflowExecutionRepository
+                    );
+                    await publishFinishedWorkflowExecution(item.workflowExecution);
+                    checkedIdx.add(item.idx);
+                    const proceed =
+                      item.workflowExecution.status === ExecutionStatus.PENDING &&
+                      (await this.checkConcurrencyIfNeeded(item.workflowExecution));
+                    if (proceed) {
+                      passingIdx.add(item.idx);
+                    }
+                    succeeded.push(item);
+                    decided = true;
+                    return proceed;
+                  },
+                  { contended: position < bucket.length - 1 }
+                );
+                if (!canProceed) {
+                  await handleConcurrencyBlockedExecution({
+                    workflowExecutionId: item.workflowExecution.id as string,
+                    spaceId: item.workflowExecution.spaceId ?? 'default',
+                    request: item.runRequest,
+                    workflowExecutionRepository,
+                    stepExecutionRepository,
+                    workflowTaskManager,
+                    internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
+                    logger: this.logger,
+                  });
+                }
+              } catch (error) {
+                const message = error instanceof Error ? error.message : String(error);
+                const alreadyRecorded =
+                  results[item.idx] != null || succeeded.some((entry) => entry.idx === item.idx);
+                if (!alreadyRecorded) {
+                  results[item.idx] = { status: 'error', error: { message } };
+                }
+                if (decided) {
+                  this.logger.warn(
+                    `Concurrency follow-up failed for workflow execution ${item.workflowExecution.id}; keeping the decided execution: ${message}`
+                  );
+                }
+                if (persisted && item.workflowExecution.id && !decided) {
+                  await workflowExecutionRepository
+                    .discardUnstartedExecution(
+                      item.workflowExecution.id,
+                      item.workflowExecution.spaceId ?? 'default'
+                    )
+                    .catch((discardError: unknown) => {
+                      const discardMessage =
+                        discardError instanceof Error ? discardError.message : String(discardError);
+                      this.logger.error(
+                        `Failed to discard unstarted workflow execution ${item.workflowExecution.id} after concurrency admission error: ${discardMessage}`
+                      );
+                    });
+                }
+              }
+            }
+          });
+
+          if (succeeded.length === 0) {
+            return results;
+          }
+
+          // Every item with a persisted doc returns 'scheduled' with its id, regardless
+          // of whether the concurrency check drops it (matches single-item scheduleWorkflow).
+          for (const p of succeeded) {
+            results[p.idx] = {
+              status: 'scheduled',
+              workflowExecutionId: p.workflowExecution.id as string,
+            };
+          }
+
+          const keylessRunnable = succeeded.filter(
+            (p) => p.workflowExecution.status === ExecutionStatus.PENDING && !checkedIdx.has(p.idx)
+          );
+          await forEachCredentialGroup(keylessRunnable.entries(), (_index, item) => runCheck(item));
+
+          // Only a key shared across credentials needs ordered submissions. All other
+          // tasks can still be batched by request, even across unrelated keys.
+          const sharedKeys = new Set<string>();
+          for (const [key, bucket] of bucketsByGroup) {
+            if (bucket.some((item) => item.runRequest !== bucket[0].runRequest))
+              sharedKeys.add(key);
+          }
+          const groups = Map.groupBy(
+            succeeded.filter(({ idx }) => passingIdx.has(idx)),
+            (item) => {
+              const { spaceId, concurrencyGroupKey } = item.workflowExecution;
+              const key = concurrencyGroupKey && `${spaceId ?? 'default'}:${concurrencyGroupKey}`;
+              return key && sharedKeys.has(key) ? key : item.runRequest;
+            }
+          );
+          const scheduleGroup = async (runRequest: KibanaRequest, toSchedule: PreparedItem[]) => {
+            const tasks = toSchedule.map((p) =>
+              createTaskInstance(
+                p.workflowExecution,
+                generateExecutionTaskScope(p.workflowExecution as EsWorkflowExecution)
+              )
+            );
+            const { failedExecutionIds, message } = await bulkScheduleRunTasksOrMarkFailed(
+              scheduleDeps,
+              tasks,
+              runRequest
+            );
+            for (const { idx, workflowExecution } of toSchedule) {
+              if (failedExecutionIds.has(workflowExecution.id as string)) {
+                results[idx] = { status: 'error', error: { message } };
+              }
+            }
+            this.logger.debug(
+              `Bulk-scheduled ${toSchedule.length} workflow task(s) with user context`
+            );
+          };
+
+          await forEachCredentialGroup(groups, async (_key, group) => {
+            // Keep A, B, A in admission order when credentials alternate for one key.
+            let start = 0;
+            for (let i = 1; i <= group.length; i++) {
+              if (group[i]?.runRequest !== group[start].runRequest) {
+                await scheduleGroup(group[start].runRequest, group.slice(start, i));
+                start = i;
+              }
+            }
+          });
+          return results;
+        }
+      );
     };
 
     const executeWorkflowStep: ExecuteWorkflowStep = async (
@@ -2503,66 +2700,70 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       request
     ) => {
       await checkLicense(plugins.licensing);
-      const { effectiveIdentity, runRequest } = await resolveRunRequest({
-        starterRequest: request,
-        workflow,
-      });
-      if (getRunAsServiceAccountId(workflow.definition?.settings)) {
-        throw Boom.badRequest(
-          'Service-account step tests could bypass the saved workflow control flow. Run the complete latest saved workflow instead.'
-        );
-      }
+      return withRunRequest(
+        {
+          starterRequest: request,
+          workflow,
+        },
+        async ({ effectiveIdentity, runRequest }) => {
+          if (getRunAsServiceAccountId(workflow.definition?.settings)) {
+            throw Boom.badRequest(
+              'Service-account step tests could bypass the saved workflow control flow. Run the complete latest saved workflow instead.'
+            );
+          }
 
-      const spaceId = workflow.spaceId || 'default';
-      await assertStoredRunAsSupported(workflow.id, spaceId);
-      await ensureWorkflowEnabled(workflow, spaceId);
-      const context: Record<string, unknown> = {
-        ...(executionContext ?? {}),
-        contextOverride,
-        isUserInteractive: true,
-      };
+          const spaceId = workflow.spaceId || 'default';
+          await assertStoredRunAsSupported(workflow.id, spaceId);
+          await ensureWorkflowEnabled(workflow, spaceId);
+          const context: Record<string, unknown> = {
+            ...(executionContext ?? {}),
+            contextOverride,
+            isUserInteractive: true,
+          };
 
-      const executedBy = await getAuthenticatedUser(
-        request,
-        coreStart.security,
-        coreStart.elasticsearch.client
+          const executedBy = await getAuthenticatedUser(
+            request,
+            coreStart.security,
+            coreStart.elasticsearch.client
+          );
+          const workflowExecution = await buildExecutionDocument({
+            workflow,
+            effectiveIdentity,
+            spaceId,
+            context,
+            defaultTriggeredBy: 'manual',
+            starter: toUserStarter(executedBy),
+            now: new Date(),
+          });
+          workflowExecution.stepId = stepId;
+
+          await workflowExecutionRepository.createWorkflowExecution(workflowExecution);
+          await publishFinishedWorkflowExecution(workflowExecution);
+
+          if (workflowExecution.status === ExecutionStatus.FAILED) {
+            return {
+              workflowExecutionId: workflowExecution.id as string,
+            };
+          }
+
+          const taskInstance = createTaskInstance(
+            workflowExecution,
+            generateExecutionTaskScope(workflowExecution as EsWorkflowExecution)
+          );
+
+          // Use Task Manager's first-class API key support by passing the request.
+          // Clone so org/global UIAM keys are granted as TM-managed internal keys.
+          // At this point, request is guaranteed to exist due to the early check above
+          this.logger.debug(
+            `Scheduling workflow step task with user context for workflow ${workflow.id}, step ${stepId}`
+          );
+          await scheduleRunTaskOrMarkFailed(scheduleDeps, taskInstance, runRequest);
+
+          return {
+            workflowExecutionId: workflowExecution.id as string,
+          };
+        }
       );
-      const workflowExecution = await buildExecutionDocument({
-        workflow,
-        effectiveIdentity,
-        spaceId,
-        context,
-        defaultTriggeredBy: 'manual',
-        starter: toUserStarter(executedBy),
-        now: new Date(),
-      });
-      workflowExecution.stepId = stepId;
-
-      await workflowExecutionRepository.createWorkflowExecution(workflowExecution);
-      await publishFinishedWorkflowExecution(workflowExecution);
-
-      if (workflowExecution.status === ExecutionStatus.FAILED) {
-        return {
-          workflowExecutionId: workflowExecution.id as string,
-        };
-      }
-
-      const taskInstance = createTaskInstance(
-        workflowExecution,
-        generateExecutionTaskScope(workflowExecution as EsWorkflowExecution)
-      );
-
-      // Use Task Manager's first-class API key support by passing the request.
-      // Clone so org/global UIAM keys are granted as TM-managed internal keys.
-      // At this point, request is guaranteed to exist due to the early check above
-      this.logger.debug(
-        `Scheduling workflow step task with user context for workflow ${workflow.id}, step ${stepId}`
-      );
-      await scheduleRunTaskOrMarkFailed(scheduleDeps, taskInstance, runRequest);
-
-      return {
-        workflowExecutionId: workflowExecution.id as string,
-      };
     };
 
     const cancelWorkflowExecution: CancelWorkflowExecution = async (
