@@ -108,11 +108,13 @@ export const ActionsLogTable = memo<ActionsLogTableProps>(
               idToRowMap[actionId] = <EuiSkeletonText size="relative" lines={8} />;
             } else {
               idToRowMap[actionId] = (
-                <ResponseActionDetails
-                  action={actionItem}
-                  data-test-subj={dataTestSubj}
-                  textSize="xs"
-                />
+                <div style={{ width: '100%' }}>
+                  <ResponseActionDetails
+                    action={actionItem}
+                    data-test-subj={dataTestSubj}
+                    textSize="xs"
+                  />
+                </div>
               );
             }
             return idToRowMap;
@@ -138,7 +140,9 @@ export const ActionsLogTable = memo<ActionsLogTableProps>(
           // assign the expanded tray content to the map
           // with action details
           expandedRowMapCopy[action.id] = (
-            <ResponseActionDetails action={action} data-test-subj={dataTestSubj} textSize="xs" />
+            <div style={{ width: '100%' }}>
+              <ResponseActionDetails action={action} data-test-subj={dataTestSubj} textSize="xs" />
+            </div>
           );
         }
         onShowActionDetails(Object.keys(expandedRowMapCopy));
