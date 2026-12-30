@@ -10,6 +10,7 @@ import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks
 
 import type { PackagePolicy } from '../../../common';
 
+import { SO_SEARCH_LIMIT } from '../../constants';
 import { appContextService } from '..';
 
 import type { MockedFleetAppContext } from '../../mocks';
@@ -336,6 +337,42 @@ describe('getFleetServerPolicies', () => {
     (mockedAgentPolicyService.getByIds as jest.Mock).mockResolvedValueOnce(mockFleetServerPolicies);
     const result = await getFleetServerPolicies(soClient);
     expect(result).toEqual(mockFleetServerPolicies);
+  });
+
+  it('should request all fleet server package policies instead of the default page size', async () => {
+    const listSpy = jest.spyOn(mockedPackagePolicyService, 'list').mockResolvedValueOnce({
+      items: [],
+      total: 0,
+      page: 1,
+      perPage: SO_SEARCH_LIMIT,
+    });
+    await getFleetServerPolicies(soClient);
+    expect(listSpy).toHaveBeenCalledWith(
+      soClient,
+      expect.objectContaining({ spaceId: '*', perPage: SO_SEARCH_LIMIT })
+    );
+  });
+
+  it('should return all agent policies when there are more than 20 fleet server policies', async () => {
+    const items = Array.from({ length: 25 }, (_, i) => ({
+      id: `package-policy-${i}`,
+      name: `Package Policy ${i}`,
+      package: { name: 'fleet_server', title: 'Fleet Server', version: '1.0.0' },
+      policy_id: `fs-policy-${i}`,
+      policy_ids: [`fs-policy-${i}`],
+    })) as PackagePolicy[];
+    // Mimic the service-level pagination, which defaults to 20 items per page
+    jest
+      .spyOn(mockedPackagePolicyService, 'list')
+      .mockImplementationOnce(async (_soClient, opts) => {
+        const perPage = opts.perPage ?? 20;
+        return { items: items.slice(0, perPage), total: items.length, page: 1, perPage };
+      });
+    (mockedAgentPolicyService.getByIds as jest.Mock).mockImplementationOnce(
+      async (_soClient, ids: Array<{ id: string }>) => ids.map(({ id }) => ({ id }))
+    );
+    const result = await getFleetServerPolicies(soClient);
+    expect(result).toHaveLength(25);
   });
 });
 

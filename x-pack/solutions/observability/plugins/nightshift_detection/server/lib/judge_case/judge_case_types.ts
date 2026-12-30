@@ -7,6 +7,7 @@
 
 import type { DetectionSignal } from '../../../common/detection_signal';
 import type { JoinCandidate } from '../../../common/join_candidates';
+import type { BaselineComparisonResult } from '../../../common/baseline_comparison';
 
 /** The signal the judge decides on: a reading as stored, with its query in `data.evidence_esql`. */
 export type CaseSignal = DetectionSignal;
@@ -75,6 +76,9 @@ export interface CaseMember {
   strategy: string;
   unit: string;
   importance: number;
+  /** Populate from the event working set when triage is wired into the engine. */
+  measure?: CaseMeasure;
+  baseline?: BaselineComparisonResult;
   /** The knowledge indicator the member's reading came from; it becomes its evidence item's `ki_id`. */
   ki_id?: string;
 }

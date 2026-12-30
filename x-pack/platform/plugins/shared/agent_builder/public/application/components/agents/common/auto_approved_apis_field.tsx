@@ -21,7 +21,7 @@ import { apiTargets, type ApiTarget } from '@kbn/agent-builder-common';
 import { labels } from '../../../utils/i18n';
 import type { AutoApprovedApisValue } from '../../../utils/auto_approved_apis';
 import {
-  destructiveApiSelectorOptionsByTarget,
+  autoApprovedApiSelectorOptionsByTarget,
   type ApiSelectorOption,
 } from './api_selector_options';
 
@@ -61,7 +61,7 @@ const toOption = (
 });
 
 const toOptions = (target: ApiTarget): Array<EuiComboBoxOptionOption<string>> =>
-  destructiveApiSelectorOptionsByTarget[target].map((option) =>
+  autoApprovedApiSelectorOptionsByTarget[target].map((option) =>
     toOption(target, option.selector, describeSelector(target, option))
   );
 
