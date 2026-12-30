@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { escapeRegExp } from 'lodash';
 import type { ConnectorSpec } from '@kbn/connector-specs';
 import { isActionSupportedForAuthType } from '@kbn/connector-specs';
 import type { PortConfig } from './connector_config';
@@ -180,8 +181,7 @@ export const portAction = async (
     dropInput(input, inputPath);
   }
   const droppedPattern =
-    dropped.map(({ input: inputPath }) => `${inputPath.replace(/\./g, '\\.')}\\??\\s`).join('|') ||
-    '(?!)';
+    dropped.map(({ input: inputPath }) => `${escapeRegExp(inputPath)}\\??\\s`).join('|') || '(?!)';
   if (new RegExp(droppedPattern).test(JSON.stringify(request))) {
     fail(
       'it sends an input that overrides a config field in the URL elsewhere too',
