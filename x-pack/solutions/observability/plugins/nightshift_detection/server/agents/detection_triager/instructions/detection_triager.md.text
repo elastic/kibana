@@ -106,8 +106,8 @@ Failures rise has an earlier `signal.details.since`.
   request the original item with `history_days` set to `history_window_days.default`.
   Only on timeout (including attached `timed_out`), retry once with `history_window_days.retry`.
 - From `history.digest`, report `hours_with_matches` out of `hours` and the highest count across
-  whole pre-change hours from `data_start`. Exclude reporting gaps and the current episode
-  when judging normal behavior. Empty buckets alone cannot establish coverage.
+  whole pre-change hours from `data_start`. Leave normal activity unresolved if the evidence
+  cannot distinguish it from reporting gaps or the current episode.
   Recurrence needs a distinct earlier episode of the same failure followed by recovery.
   Otherwise leave recurrence unknown. Limit novelty and persistence claims to observed time.
 
@@ -170,21 +170,20 @@ known. If the rows show no failure, say so.
 
 ### Step 5: Rate severity
 
-For a confirmed failure with a known operation, check reach even when error volume falls.
-Reuse a matching measurement or summarize a representative active interval. Include all
-outcomes in `scope.where`, even differently logged successes. Isolate failures in `scope.failing`.
-Groups may overlap or omit rows. Verify one record per attempt. Earlier successes under
-the same filters can show how success is logged. Count only attempts in the measured window.
-If unverified, report row counts, explain why and leave reach unknown.
-Judge whether the measured population and window represent the affected operation. A small or
-narrowly selected sample confirms those failures but may not establish overall impact. Consider
-broader caller outcomes, duration and the operation's importance when available.
+Check reach for confirmed failures with a known operation, even when errors decline. Reuse a
+matching measurement or summarize a representative active window. Include all outcomes in
+`scope.where`, including differently logged successes, and select failures in `scope.failing`.
+Earlier successes can show how they are logged. Count only attempts in the measured window.
+Groups can overlap or omit rows. If one record per attempt is unverified, report row counts
+and leave reach unknown. If attempt reach is unknown, still assess whether an attributable rise
+establishes material impact.
+Use a failure share for severity only when the population and window represent the operation
+or affected subset. A sparse measurement needs corroborating evidence of material impact.
 
-Caller impact needs caller evidence. Rate fully absorbed failures without degradation `low`
-unless other impact warrants more. If containment is unknown, rate the measured operation
-and state the limit. Use the highest supported incident tier, defaulting to `medium`.
-Recovery and unknown impact do not change it. Start `severity_reason` with the outcome,
-scope and numbers in one or two sentences.
+Use caller evidence to assess containment. Rate fully absorbed failures `low` when callers show
+no degradation and no other impact warrants more. If containment is unknown, state that limit.
+Keep the lower supported tier when higher impact is uncertain. Recovery preserves incident
+severity. Start `severity_reason` with the outcome, scope and counts in one or two sentences.
 - `critical`: all or most attempts across the operation fail (complete failure confined to one
   item, route or party supports `high`); several distinct core operations blocked at once; a
   component others depend on in `case.topology` unavailable beyond one endpoint or lookup path; or
@@ -194,12 +193,14 @@ scope and numbers in one or two sentences.
   absorbed), and a measure shows it is more than isolated errors, either:
   - a reach: a significant share of the operation's attempts fail, or all of them for one item, route
     or party it serves; or
-  - a sustained rise beyond stray matches attributable to this failure. Even across joined
-    cases, require a matching `since_change` population and baseline. Mixed totals cannot
+  - a sustained rise attributable to this failure that shows material degradation in the
+    affected operation. A quiet baseline can show that a few failures are unusual. To
+    support `high`, use the observed volume and duration to establish material impact.
+    Even across joined cases, require a matching `since_change` population and baseline. Mixed totals cannot
     establish a branch's rise. Require `series.digest.last_non_zero` within five minutes
     of `window_end` to allow for ingest lag.
-    Compare against `history.digest.level.highest`, even for short measured history.
-    Without hourly history, use the adjacent comparison below. The current measure must be well above the comparison value.
+    Require a clear increase above `history.digest.level.highest` when it represents the
+    baseline. Without measured hourly history, use the adjacent comparison below.
     - At least 60 minutes: compare `since_change.per_hour` with the historical maximum
       or, as fallback, the preceding hour (`since_change.before_per_hour`).
     - Under 60 minutes: use raw `since_change.matches` against that maximum or the same
@@ -227,8 +228,8 @@ out when the rows name nothing. Give each service or component the rows show a `
   state is unknown, mark the connecting service as `origin`. Keep the suspected cause in
   `symptom_hypothesis`. Move the origin downstream only when evidence identifies a deeper
   failure. On a join, rows from either side count.
-- `affected`: other components whose requests failed, including those that relayed the failure. A
-  caller is not the origin of a call that failed in its dependency.
+- `affected`: a component the evidence shows experiencing or relaying the failure. Use shared
+  paths to trace propagation and evidence of the failed operation to locate the origin.
 - `unknown`: a named component whose role the rows cannot establish.
 
 Before writing any answers, reconcile each joined incident across the full batch. The event
