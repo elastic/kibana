@@ -5,25 +5,25 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { Fragment } from 'react';
 import type { ReactElement } from 'react';
-import { md, serializeMarkdown } from '@elastic/isomer-sdk/markdown';
 import { primitives } from '../../primitives';
 import type { NotifiableInvestigation } from '../types';
-import { FINDING_LABELS, findingsOf } from './findings';
-import type { Finding } from './findings';
+import { findingBody, FINDING_LABELS, findingsOf } from './findings';
+import type { FindingKind } from './findings';
 
-const { Markdown } = primitives;
+const { Header, Markdown } = primitives;
 
-const leadText = ({ kind, lead }: Finding): string => {
-  const label = FINDING_LABELS[kind];
-  return kind === 'conclusion'
-    ? serializeMarkdown([md.paragraph(md.strong(label)), md.blockquote(md.authored(lead))])
-    : `**${label}**\n${lead}`;
-};
-
-/** Renders one node per finding, so each lead is its own Slack block. */
-export const renderLeads = (investigation: NotifiableInvestigation): ReactElement[] =>
+/** Renders the leads of the given kinds of finding, each under its own heading. */
+export const renderLeads = (
+  investigation: NotifiableInvestigation,
+  kinds: readonly FindingKind[]
+): ReactElement[] =>
   findingsOf(investigation)
-    .filter(({ lead }) => lead)
-    .map((finding) => <Markdown key={finding.kind} text={leadText(finding)} />);
+    .filter(({ kind, lead }) => lead && kinds.includes(kind))
+    .map(({ kind, lead }) => (
+      <Fragment key={kind}>
+        <Header level={2}>{FINDING_LABELS[kind]}</Header>
+        <Markdown text={kind === 'conclusion' ? findingBody(kind, lead) : lead} />
+      </Fragment>
+    ));

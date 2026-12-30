@@ -3559,13 +3559,20 @@ describe('NightshiftInvestigationsClient notification destinations', () => {
       title: 'Checkout latency regression',
       title_pending: false,
       metadata: { status: 'open', severity: 'high', summary: 'p99 latency doubled.' },
+      subjects: [],
       impact: {
-        evidence: { chart: latencyChart('Overall P95 latency') },
+        evidence: {
+          description: 'Errors began at the deploy.',
+          chart: latencyChart('Overall P95 latency'),
+        },
         entities: [
           {
             id: 'checkout',
             name: 'checkout',
-            evidence: { chart: latencyChart('checkout P95 latency') },
+            evidence: {
+              description: 'p99 rose to 2s.',
+              chart: latencyChart('checkout P95 latency'),
+            },
           },
           { id: 'payments' },
         ],
@@ -3588,12 +3595,18 @@ describe('NightshiftInvestigationsClient notification destinations', () => {
         investigation: {
           investigation_id: 'inv-1',
           title: 'Checkout latency regression',
+          status: 'open',
           severity: 'high',
           summary: 'p99 latency doubled.',
           impact: {
+            description: 'Errors began at the deploy.',
             chart: latencyChart('Overall P95 latency'),
             entities: [
-              { name: 'checkout', chart: latencyChart('checkout P95 latency') },
+              {
+                name: 'checkout',
+                description: 'p99 rose to 2s.',
+                chart: latencyChart('checkout P95 latency'),
+              },
               { name: 'payments' },
             ],
           },

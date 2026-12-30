@@ -9,10 +9,10 @@ import React from 'react';
 import type { AuthorComposition } from '@elastic/isomer-sdk/author';
 import { i18n } from '@kbn/i18n';
 import type { NotificationPhase } from '@kbn/nightshift-shared';
-import type { Severity } from '@kbn/significant-events-schema';
 import { timeTagsToText } from '../lib';
 import { primitives } from '../primitives';
 import type { NightshiftNode } from '../primitives';
+import { investigatingLabel, updatedLabel } from './labels';
 import {
   renderCharts,
   renderContext,
@@ -20,7 +20,10 @@ import {
   renderFailure,
   renderLeads,
   renderOpenAction,
+  renderStatusTags,
   renderTitle,
+  startedAt,
+  triggerFacts,
 } from './sections';
 import type { NotifiableInvestigation } from './types';
 
@@ -38,34 +41,37 @@ export interface InvestigationCompositionParams {
 
 type InvestigationComposition = AuthorComposition<NightshiftNode>;
 
-// The only severity label map lives in the nightshift public plugin, which the server cannot import.
-const SEVERITY_LABELS: Record<Severity, string> = {
-  critical: 'Critical',
-  high: 'High',
-  medium: 'Medium',
-  low: 'Low',
-};
-
-const severityText = (severity?: Severity): string =>
-  severity ? `Severity: ${SEVERITY_LABELS[severity]}` : '';
-
 const timedOutLabel = (): string =>
   i18n.translate('xpack.nightshiftIsomer.investigation.timedOutLabel', {
     defaultMessage: 'Investigation timed out',
   });
 
+const failedLabel = (): string =>
+  i18n.translate('xpack.nightshiftIsomer.investigation.failedLabel', {
+    defaultMessage: 'Investigation failed',
+  });
+
+const finishedLabel = (): string =>
+  i18n.translate('xpack.nightshiftIsomer.investigation.finishedLabel', {
+    defaultMessage: 'Finished',
+  });
+
 // The recorder writes times as `<time>` tags, which Slack would show as raw markup.
 const withReadableTimes = (investigation: NotifiableInvestigation): NotifiableInvestigation => {
-  const { summary, verdict, impact, hypotheses } = investigation;
+  const { summary, verdict, impact } = investigation;
   return {
     ...investigation,
     summary: summary && timeTagsToText(summary),
     verdict: verdict && timeTagsToText(verdict),
-    impact: impact && { ...impact, summary: impact.summary && timeTagsToText(impact.summary) },
-    hypotheses: hypotheses?.map((hypothesis) => ({
-      ...hypothesis,
-      reason: hypothesis.reason && timeTagsToText(hypothesis.reason),
-    })),
+    impact: impact && {
+      ...impact,
+      summary: impact.summary && timeTagsToText(impact.summary),
+      description: impact.description && timeTagsToText(impact.description),
+      entities: impact.entities?.map(({ description, ...entity }) => ({
+        ...entity,
+        ...(description && { description: timeTagsToText(description) }),
+      })),
+    },
   };
 };
 
@@ -76,8 +82,12 @@ const startedComposition = ({
 }: InvestigationCompositionParams): InvestigationComposition =>
   toComposition(
     <Composition>
-      {renderTitle(investigation)}
-      {renderContext('⏳ Investigating…', automationName)}
+      {renderTitle(investigation, url)}
+      {renderContext({
+        moment: startedAt(investigation.created_at),
+        facts: [{ text: `⏳ ${investigatingLabel()}` }],
+        automationName,
+      })}
       {renderOpenAction(url)}
     </Composition>
   );
@@ -89,11 +99,15 @@ const failedComposition = ({
   phase,
   reason,
 }: InvestigationCompositionParams): InvestigationComposition => {
-  const outcome = phase === 'timed_out' ? timedOutLabel() : 'Investigation failed';
+  const outcome = phase === 'timed_out' ? timedOutLabel() : failedLabel();
   return toComposition(
     <Composition>
-      {renderTitle(investigation)}
-      {renderContext(`⚠️ ${outcome}`, automationName)}
+      {renderTitle(investigation, url)}
+      {renderContext({
+        moment: startedAt(investigation.created_at),
+        facts: [{ text: `⚠️ ${outcome}` }],
+        automationName,
+      })}
       {renderFailure(reason?.trim() || investigation.error?.trim() || outcome)}
       {renderOpenAction(url)}
     </Composition>
@@ -104,15 +118,32 @@ const completedComposition = ({
   investigation,
   url,
   automationName,
+  phase,
   shownCharts,
 }: InvestigationCompositionParams): InvestigationComposition => {
   const readable = withReadableTimes(investigation);
+  const {
+    created_at: createdAt,
+    updated_at: updatedAt,
+    in_progress: inProgress,
+    trigger,
+  } = investigation;
+  // The run that sends its own `completed` message is still in progress while it does.
+  const finished = phase === 'completed' || !inProgress;
   return toComposition(
     <Composition>
-      {renderTitle(investigation)}
-      {renderContext(severityText(investigation.severity), automationName)}
-      {renderLeads(readable)}
+      {renderTitle(investigation, url)}
+      {renderStatusTags(investigation)}
+      {renderContext({
+        moment: updatedAt
+          ? { at: updatedAt, label: finished ? finishedLabel() : updatedLabel() }
+          : startedAt(createdAt),
+        facts: triggerFacts(trigger),
+        automationName,
+      })}
+      {renderLeads(readable, ['happened', 'impact'])}
       {renderCharts(readable, shownCharts)}
+      {renderLeads(readable, ['conclusion'])}
       {renderDetails(readable)}
       {renderOpenAction(url)}
     </Composition>

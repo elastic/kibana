@@ -39,7 +39,7 @@ const setup = (
     investigation: {
       investigation_id: 'inv-1',
       title: 'Latency',
-      status: 'running',
+      status: 'open',
       subject: { type: 'manual', id: 'manual' },
       created_at: '2026-10-07T00:00:00Z',
     },

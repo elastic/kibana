@@ -6,9 +6,11 @@
  */
 
 export { renderCharts } from './charts';
-export { renderContext } from './context';
+export { renderContext, startedAt } from './context';
 export { renderDetails } from './details';
 export { renderFailure } from './failure';
 export { renderLeads } from './leads';
 export { renderOpenAction } from './open_action';
+export { renderStatusTags } from './status_tags';
 export { renderTitle } from './title';
+export { triggerFacts } from './trigger';

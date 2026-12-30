@@ -63,6 +63,7 @@ import {
   validateNotificationDestination,
   type NotifiableInvestigation,
 } from '../lib/notifications/notification_delivery';
+import { toNotifiableInvestigation } from '../lib/notifications/to_notifiable_investigation';
 import { investigationNotificationDestinationsSchema } from '../../common/schemas';
 import type { InvestigationNotificationDestination } from '../../common/schemas';
 import {
@@ -356,54 +357,6 @@ export interface LifecycleCorrelation {
   event_id?: string;
   source_workflow_execution_id?: string;
 }
-
-/**
- * A lifecycle message's view of an investigation. Until Agent Builder titles it, the title is the
- * run's `title` input; its recommendations are the pending proposals.
- */
-const toNotifiableInvestigation = (
-  {
-    id,
-    title,
-    title_pending: titlePending,
-    metadata,
-    impact,
-    hypotheses,
-    proposals,
-  }: SharedInvestigation,
-  fallbackTitle: string | undefined
-): NotifiableInvestigation => ({
-  investigation_id: id,
-  title: titlePending ? (fallbackTitle ?? '') : title,
-  ...(metadata.severity && { severity: metadata.severity }),
-  ...(metadata.summary && { summary: metadata.summary }),
-  ...(metadata.verdict && { verdict: metadata.verdict }),
-  ...(impact && {
-    impact: {
-      ...(impact.summary && { summary: impact.summary }),
-      entities: impact.entities.map(({ id: entityId, name, evidence }) => ({
-        name: name ?? entityId,
-        ...(evidence?.chart && { chart: evidence.chart }),
-      })),
-      ...(impact.evidence?.chart && { chart: impact.evidence.chart }),
-    },
-  }),
-  ...(hypotheses?.hypotheses.length && {
-    hypotheses: hypotheses.hypotheses.map(({ candidate, confidence, status, reason }) => ({
-      candidate,
-      confidence,
-      status,
-      ...(reason && { reason }),
-    })),
-  }),
-  recommendations: proposals
-    .filter(({ status }) => status === 'pending')
-    .map(({ title: proposalTitle, impact: proposalImpact, confidence }) => ({
-      title: proposalTitle,
-      ...(proposalImpact && { impact: proposalImpact }),
-      ...(confidence && { confidence }),
-    })),
-});
 
 /**
  * Whether a run executes as the space's Nightshift agent account: the account its entry point is
