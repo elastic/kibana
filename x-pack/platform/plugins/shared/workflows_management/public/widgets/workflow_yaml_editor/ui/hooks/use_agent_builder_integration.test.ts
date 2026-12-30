@@ -180,6 +180,9 @@ const ATTACHMENT_ID = 'workflow-yaml-editor';
 const expectedAttachment = (yaml: string, overrides?: { workflowId?: string; name?: string }) => ({
   id: ATTACHMENT_ID,
   type: WORKFLOW_YAML_ATTACHMENT_TYPE,
+  description: overrides?.workflowId
+    ? `Workflow open in the editor: "${overrides.name}" (id ${overrides.workflowId})`
+    : 'Workflow open in the editor (not saved yet)',
   ...(overrides?.workflowId ? { origin: overrides.workflowId } : {}),
   data: {
     yaml,

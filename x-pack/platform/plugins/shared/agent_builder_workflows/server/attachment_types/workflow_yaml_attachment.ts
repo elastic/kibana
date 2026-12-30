@@ -225,9 +225,10 @@ const createWorkflowYamlAttachmentType = (
     platformCoreTools.executeWorkflow,
   ],
   getAgentDescription: () =>
-    `${WORKFLOW_YAML_ATTACHMENT_TYPE} attachments hold the current Elastic Workflow YAML plus any validation diagnostics — both are inlined in the attachment content, do NOT call attachment_read to re-read them.\n\n` +
+    `${WORKFLOW_YAML_ATTACHMENT_TYPE} attachments hold an Elastic Workflow YAML plus any validation diagnostics. The attachment description names the workflow. Read the content with attachment_read before you reason about it.\n\n` +
     `Editing: call \`${platformCoreTools.generateWorkflow}\` for any create/modify — it knows step types, connector types, and (via \`attachmentId\`) the current YAML, and returns \`diffAttachmentId\`, \`attachmentId\`, \`attachmentVersion\`. Never paste YAML in chat, never call attachments.add directly, never pre-fetch step definitions or connectors first. Load the \`workflow-authoring\` skill for YAML/Liquid/trigger reference or when debugging validation errors.\n\n` +
-    `A fix for another workflow than this attachment, such as a child workflow: load it with \`${workflowTools.getWorkflow}\`, edit that attachment, and tell the user to save it with Override in the expanded workflow attachment. Its diff has no Accept step.\n\n` +
+    `Before you edit an attachment, check that it holds the workflow you mean to change. To change another workflow, such as a child workflow, attach it with \`${workflowTools.getWorkflow}\` and edit that attachment.\n\n` +
+    `Diff cards in chat are read-only. A change to the workflow open in the editor shows in the editor, where the user accepts or declines it. The user saves a change to any other workflow with Override in the expanded workflow attachment.\n\n` +
     `Rendering: emit <render_attachment id="{diffAttachmentId}"/> for the diff, and <render_attachment id="{attachmentId}" version="{attachmentVersion}"/> for the updated workflow (the version attribute is required so the UI shows the latest content).\n\n` +
     `For legacy/deprecated step types that appear in the existing YAML, call \`${workflowTools.getStepDefinitions}\` with the exact \`stepType\` or \`includeDeprecated: true\`. \`${platformCoreTools.generateWorkflow}\` does not know user index schemas — if the workflow contains an ES query step against a real index and the user wants to run or save it, call \`${workflowTools.executeStep}\` on that step after generation to verify it returns rows (do NOT pre-discover index fields).`,
 });

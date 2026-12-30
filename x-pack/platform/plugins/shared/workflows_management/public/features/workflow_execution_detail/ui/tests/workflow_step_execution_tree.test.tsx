@@ -2558,6 +2558,7 @@ describe('WorkflowStepExecutionTree', () => {
       expect(contextPackage).toMatchObject({
         workflowId: 'child-workflow',
         executionId: 'child-exec-1',
+        calledBy: { workflowId: 'workflow-123', executionId: 'exec-123', stepId: 'call' },
       });
       expect(contextPackage.stepYaml).toMatchObject({ with: { url: 'http://child' } });
     });

@@ -1395,6 +1395,13 @@ export const WorkflowStepExecutionTree = ({
         definition: childRun ? (childRun.workflowDefinition ?? null) : definition,
         workflowId: childRun?.workflowId ?? execution.workflowId ?? '',
         executionId: childRun?.executionId ?? execution.id,
+        calledBy: childRun && {
+          workflowId: execution.workflowId ?? '',
+          executionId: execution.id,
+          stepId:
+            execution.stepExecutions.find((step) => step.id === childRun.parentStepExecutionId)
+              ?.stepId ?? '',
+        },
       });
       diagnoseAvailability.openDiagnose({
         contextPackage,

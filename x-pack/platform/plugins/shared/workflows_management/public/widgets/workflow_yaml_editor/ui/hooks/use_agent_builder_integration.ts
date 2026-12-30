@@ -683,6 +683,10 @@ const buildWorkflowAttachment = ({
 }) => ({
   id: attachmentId,
   type: WORKFLOW_YAML_ATTACHMENT_TYPE,
+  // The agent sees only this in its attachment list, so it names the workflow.
+  description: workflowId
+    ? `Workflow open in the editor: "${workflowName}" (id ${workflowId})`
+    : 'Workflow open in the editor (not saved yet)',
   // Lets a later session find this attachment. A workflow being created has no
   // id yet; `updateAttachmentOrigin` links it after the first save.
   ...(workflowId ? { origin: workflowId } : {}),

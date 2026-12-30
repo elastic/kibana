@@ -131,4 +131,18 @@ describe('buildDiagnosisHandoffOpenChatPayload', () => {
     expect(payload.initialMessage).toContain('retry attempt history');
     expect(payload.attachments[0].items.some((i) => i.id?.includes('attempts'))).toBe(true);
   });
+
+  it('names the parent workflow and step for a child workflow step', () => {
+    const calledBy = { workflowId: 'parent-wf', executionId: 'parent-run', stepId: 'run_child' };
+    const payload = buildDiagnosisHandoffOpenChatPayload({
+      contextPackage: basePackage({ workflowId: 'child-wf', calledBy }),
+      workflowName: 'Demo',
+    });
+
+    expect(payload.initialMessage).toContain(
+      'The step ran in the child workflow child-wf, which step run_child of the workflow parent-wf started.'
+    );
+    const ids = payload.attachments[0].items.find((i) => i.id?.includes('ids'));
+    expect((ids?.data as TextAttachmentData).content).toContain('parent-run');
+  });
 });

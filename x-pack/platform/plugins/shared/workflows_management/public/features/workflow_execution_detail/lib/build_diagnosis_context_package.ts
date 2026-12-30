@@ -29,6 +29,14 @@ export interface DiagnosisContextPackage {
   workflowId: string;
   executionId: string;
   stepId: string;
+  /** Set when the step ran in a child workflow: the parent run and step that started it. */
+  calledBy?: DiagnosisCaller;
+}
+
+export interface DiagnosisCaller {
+  workflowId: string;
+  executionId: string;
+  stepId: string;
 }
 
 export interface BuildDiagnosisContextPackageInput {
@@ -37,6 +45,7 @@ export interface BuildDiagnosisContextPackageInput {
   definition?: WorkflowYaml | null;
   workflowId: string;
   executionId: string;
+  calledBy?: DiagnosisCaller;
 }
 
 const hasEnterRetryScope = (step: WorkflowStepExecutionDto): boolean =>
@@ -67,6 +76,7 @@ export const buildDiagnosisContextPackage = ({
   definition,
   workflowId,
   executionId,
+  calledBy,
 }: BuildDiagnosisContextPackageInput): DiagnosisContextPackage => {
   const stepId = failedStep.stepId;
   const stepDef =
@@ -98,5 +108,6 @@ export const buildDiagnosisContextPackage = ({
     workflowId,
     executionId,
     stepId,
+    ...(calledBy != null ? { calledBy } : {}),
   };
 };
