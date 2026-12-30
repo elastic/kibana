@@ -9,7 +9,7 @@
 
 import type { EsqlConversionCase } from './types';
 import { count, dateHistogram, metric, terms } from './columns';
-import { createEsqlConversionCaseContext } from './fixtures';
+import { createEsqlConversionCaseContext, ESQL_CONVERSION_SPARSE_LOGS_RANGE } from './fixtures';
 
 /**
  * Datasets whose time field is `@timestamp`: the time range is applied by the request filter
@@ -74,8 +74,11 @@ export const buildAtTimestampCases = (): EsqlConversionCase[] => {
         col2: count(),
       },
       columnOrder: ['col1', 'col2'],
+      dateRange: ESQL_CONVERSION_SPARSE_LOGS_RANGE,
       expected: {
         success: true,
+        expectedEmptyBucketRow: { 'COUNT(*)': 0 },
+        forbiddenRow: { 'COUNT(*)': null },
         esql: `${logsAtTimestampFrom} | STATS COUNT(*) BY time_bucket = TBUCKET(100, ?_tstart, ?_tend, {"include_empty_buckets": TRUE})`,
         columnNames: ['COUNT(*)', 'time_bucket'],
         expectedSourceIds: { 'COUNT(*)': ['col2'], time_bucket: ['col1'] },
@@ -91,8 +94,10 @@ export const buildAtTimestampCases = (): EsqlConversionCase[] => {
         col2: metric('average', 'bytes'),
       },
       columnOrder: ['col1', 'col2'],
+      dateRange: ESQL_CONVERSION_SPARSE_LOGS_RANGE,
       expected: {
         success: true,
+        expectedEmptyBucketRow: { 'AVG(bytes)': null },
         esql: `${logsAtTimestampFrom} | STATS AVG(bytes) BY @timestamp = BUCKET(@timestamp, 1 day, ?_tstart, ?_tend, {"include_empty_buckets": TRUE})`,
         columnNames: ['AVG(bytes)', '@timestamp'],
         expectedSourceIds: { 'AVG(bytes)': ['col2'], '@timestamp': ['col1'] },

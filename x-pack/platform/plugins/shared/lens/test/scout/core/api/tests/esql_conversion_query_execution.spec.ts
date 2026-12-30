@@ -36,6 +36,14 @@ const INTERNAL_HEADERS = {
   [ELASTIC_HTTP_VERSION_HEADER]: '1',
 } as const;
 
+// Rows whose columns all equal the expected values; `null` only equals `null`.
+const countMatchingRows = (
+  rows: Array<Record<string, unknown>>,
+  expected: Readonly<Record<string, unknown>>
+): number =>
+  rows.filter((row) => Object.entries(expected).every(([name, value]) => row[name] === value))
+    .length;
+
 const generateQueryForCase = (conversionCase: EsqlConversionCase): string => {
   const { esAggEntries, layer, indexPattern, uiSettings, dateRange, now, columnRoles } =
     createEsqlConversionInput(conversionCase);
@@ -73,6 +81,12 @@ const EXECUTABLE_CASES = Object.entries(buildEsqlConversionCasesByGroup()).flatM
               conversionCase,
               expectedEsql: conversionCase.expected.esql,
               expectedLastRow: conversionCase.expected.expectedLastRow ?? {},
+              expectedEmptyBucketRows: conversionCase.expected.expectedEmptyBucketRow
+                ? [conversionCase.expected.expectedEmptyBucketRow]
+                : [],
+              forbiddenRows: conversionCase.expected.forbiddenRow
+                ? [conversionCase.expected.forbiddenRow]
+                : [],
               columnNamesMatcher: conversionCase.expected.allowAdditionalColumns
                 ? expect.arrayContaining([...conversionCase.expected.columnNames])
                 : [...conversionCase.expected.columnNames],
@@ -286,7 +300,14 @@ apiTest.describe(
         async ({ apiClient }) => {
           // Keep the exact query assertion close to execution so this layer verifies
           // the converter output that it sends to Elasticsearch.
-          const { conversionCase, expectedEsql, expectedLastRow, columnNamesMatcher } = queryCase;
+          const {
+            conversionCase,
+            expectedEsql,
+            expectedLastRow,
+            expectedEmptyBucketRows,
+            forbiddenRows,
+            columnNamesMatcher,
+          } = queryCase;
           const { timeField } = conversionCase.dataset;
           const { fromDate, toDate } = conversionCase.dateRange ?? ESQL_CONVERSION_DATE_RANGE;
           const esql = generateQueryForCase(conversionCase);
@@ -333,6 +354,18 @@ apiTest.describe(
             responseColumnNames.map((name: string, index: number) => [name, values.at(-1)[index]])
           );
           expect(lastRow).toMatchObject(expectedLastRow);
+
+          const rows = values.map((value: unknown[]) =>
+            Object.fromEntries(
+              responseColumnNames.map((name: string, i: number) => [name, value[i]])
+            )
+          );
+          for (const emptyBucketRow of expectedEmptyBucketRows) {
+            expect(countMatchingRows(rows, emptyBucketRow)).toBeGreaterThan(0);
+          }
+          for (const forbiddenRow of forbiddenRows) {
+            expect(countMatchingRows(rows, forbiddenRow)).toBe(0);
+          }
         }
       );
     }

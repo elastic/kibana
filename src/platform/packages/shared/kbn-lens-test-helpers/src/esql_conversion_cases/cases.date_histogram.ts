@@ -9,7 +9,7 @@
 
 import type { EsqlConversionCase, EsqlConversionDataset } from './types';
 import { count, dateHistogram, metric, terms } from './columns';
-import { createEsqlConversionCaseContext } from './fixtures';
+import { createEsqlConversionCaseContext, ESQL_CONVERSION_SPARSE_LOGS_RANGE } from './fixtures';
 
 export const buildDateHistogramCases = (): EsqlConversionCase[] => {
   const { ecommerce, ecommerceFrom, ecommerceWhere, logs, logsFrom, logsWhere } =
@@ -167,6 +167,8 @@ export const buildDateHistogramCases = (): EsqlConversionCase[] => {
       columnOrder: ['col1', 'col2'],
       expected: {
         success: true,
+        expectedEmptyBucketRow: { 'COUNT(*)': 0 },
+        forbiddenRow: { 'COUNT(*)': null },
         esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS COUNT(*) BY order_date = BUCKET(order_date, 100, ?_tstart, ?_tend, {"include_empty_buckets": TRUE})`,
         columnNames: ['COUNT(*)', 'order_date'],
         expectedSourceIds: {
@@ -187,6 +189,8 @@ export const buildDateHistogramCases = (): EsqlConversionCase[] => {
       columnOrder: ['col1', 'col2'],
       expected: {
         success: true,
+        expectedEmptyBucketRow: { 'COUNT(*)': 0 },
+        forbiddenRow: { 'COUNT(*)': null },
         esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS COUNT(*) BY order_date = BUCKET(order_date, 1 hour, ?_tstart, ?_tend, {"include_empty_buckets": TRUE})`,
         columnNames: ['COUNT(*)', 'order_date'],
         expectedSourceIds: {
@@ -207,6 +211,8 @@ export const buildDateHistogramCases = (): EsqlConversionCase[] => {
       columnOrder: ['col1', 'col2'],
       expected: {
         success: true,
+        expectedEmptyBucketRow: { 'CASE(COUNT(*) == 0, NULL, COUNT(*))': null },
+        forbiddenRow: { 'CASE(COUNT(*) == 0, NULL, COUNT(*))': 0 },
         esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS CASE(COUNT(*) == 0, NULL, COUNT(*)) BY order_date = BUCKET(order_date, 1 day, ?_tstart, ?_tend, {"include_empty_buckets": TRUE})`,
         columnNames: ['CASE(COUNT(*) == 0, NULL, COUNT(*))', 'order_date'],
         expectedSourceIds: {
@@ -226,6 +232,8 @@ export const buildDateHistogramCases = (): EsqlConversionCase[] => {
       columnOrder: ['col1', 'col2'],
       expected: {
         success: true,
+        expectedEmptyBucketRow: { 'COALESCE(SUM(taxful_total_price), 0)': 0 },
+        forbiddenRow: { 'COALESCE(SUM(taxful_total_price), 0)': null },
         esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS COALESCE(SUM(taxful_total_price), 0) BY order_date = BUCKET(order_date, 1 day, ?_tstart, ?_tend, {"include_empty_buckets": TRUE})`,
         columnNames: ['COALESCE(SUM(taxful_total_price), 0)', 'order_date'],
         expectedSourceIds: {
@@ -245,6 +253,7 @@ export const buildDateHistogramCases = (): EsqlConversionCase[] => {
       columnOrder: ['col1', 'col2'],
       expected: {
         success: true,
+        expectedEmptyBucketRow: { 'SUM(taxful_total_price)': null },
         esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS SUM(taxful_total_price) BY order_date = BUCKET(order_date, 1 day, ?_tstart, ?_tend, {"include_empty_buckets": TRUE})`,
         columnNames: ['SUM(taxful_total_price)', 'order_date'],
         expectedSourceIds: {
@@ -295,8 +304,10 @@ export const buildDateHistogramCases = (): EsqlConversionCase[] => {
         col3: metric('average', 'bytes'),
       },
       columnOrder: ['col1', 'col2', 'col3'],
+      dateRange: ESQL_CONVERSION_SPARSE_LOGS_RANGE,
       expected: {
         success: true,
+        expectedEmptyBucketRow: { 'AVG(bytes)': null },
         esql: `${logsFrom} | ${logsWhere} | WHERE host.keyword IN (${logsFrom} | ${logsWhere} | WHERE host.keyword IS NOT NULL | STATS rank_host_keyword = AVG(bytes) BY host.keyword | SORT rank_host_keyword DESC, host.keyword ASC | LIMIT 2 | KEEP host.keyword) | INLINE STATS rank_host_keyword = AVG(bytes) BY host.keyword | STATS AVG(bytes) BY rank_host_keyword, host.keyword, timestamp = BUCKET(timestamp, 1 day, ?_tstart, ?_tend, {"include_empty_buckets": TRUE}) | SORT rank_host_keyword DESC, host.keyword ASC, timestamp ASC | DROP rank_host_keyword`,
         columnNames: ['AVG(bytes)', 'host.keyword', 'timestamp'],
         expectedSourceIds: {
@@ -324,6 +335,8 @@ export const buildDateHistogramCases = (): EsqlConversionCase[] => {
       columnOrder: ['col1', 'col2'],
       expected: {
         success: true,
+        expectedEmptyBucketRow: { 'COUNT_DISTINCT(customer_id)': 0 },
+        forbiddenRow: { 'COUNT_DISTINCT(customer_id)': null },
         esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS COUNT_DISTINCT(customer_id) BY order_date = BUCKET(order_date, 1 day, ?_tstart, ?_tend, {"include_empty_buckets": TRUE})`,
         columnNames: ['COUNT_DISTINCT(customer_id)', 'order_date'],
         expectedSourceIds: { 'COUNT_DISTINCT(customer_id)': ['col2'], order_date: ['col1'] },
@@ -343,6 +356,7 @@ export const buildDateHistogramCases = (): EsqlConversionCase[] => {
       columnOrder: ['col1', 'col2'],
       expected: {
         success: true,
+        expectedEmptyBucketRow: { 'COUNT(*) WHERE KQL("taxful_total_price >= 20")': 0 },
         esql: `${ecommerceFrom} | ${ecommerceWhere} | STATS COUNT(*) WHERE KQL("taxful_total_price >= 20") BY order_date = BUCKET(order_date, 1 day, ?_tstart, ?_tend, {"include_empty_buckets": TRUE})`,
         columnNames: ['COUNT(*) WHERE KQL("taxful_total_price >= 20")', 'order_date'],
         expectedSourceIds: {
@@ -366,8 +380,10 @@ export const buildDateHistogramCases = (): EsqlConversionCase[] => {
         col3: metric('average', 'bytes'),
       },
       columnOrder: ['col1', 'col2', 'col3'],
+      dateRange: ESQL_CONVERSION_SPARSE_LOGS_RANGE,
       expected: {
         success: true,
+        expectedEmptyBucketRow: { 'AVG(bytes)': null },
         esql: `${logsFrom} | ${logsWhere} | WHERE host.keyword IS NOT NULL | EVAL key_host_keyword = CASE(host.keyword IN (${logsFrom} | ${logsWhere} | WHERE host.keyword IS NOT NULL | STATS rank_host_keyword = AVG(bytes) BY host.keyword | SORT rank_host_keyword DESC, host.keyword ASC | LIMIT 2 | KEEP host.keyword), host.keyword, NULL) | INLINE STATS rank_host_keyword = AVG(bytes) BY key_host_keyword | STATS AVG(bytes) BY rank_host_keyword, key_host_keyword, timestamp = BUCKET(timestamp, 1 day, ?_tstart, ?_tend, {"include_empty_buckets": TRUE}) | EVAL named_host_keyword = CASE(key_host_keyword IS NULL, 0::LONG, 1::LONG) | SORT named_host_keyword DESC, rank_host_keyword DESC, key_host_keyword ASC, timestamp ASC | EVAL host.keyword = COALESCE(TO_STRING(key_host_keyword), "Other"::KEYWORD) | DROP named_host_keyword, key_host_keyword, rank_host_keyword`,
         columnNames: ['AVG(bytes)', 'timestamp', 'host.keyword'],
         expectedSourceIds: {
@@ -391,8 +407,11 @@ export const buildDateHistogramCases = (): EsqlConversionCase[] => {
         col3: count({ params: { emptyAsNull: true } }),
       },
       columnOrder: ['col1', 'col2', 'col3'],
+      dateRange: ESQL_CONVERSION_SPARSE_LOGS_RANGE,
       expected: {
         success: true,
+        expectedEmptyBucketRow: { 'CASE(COUNT(*) == 0, NULL, COUNT(*))': null },
+        forbiddenRow: { 'CASE(COUNT(*) == 0, NULL, COUNT(*))': 0 },
         esql: `${logsFrom} | ${logsWhere} | WHERE host.keyword IN (${logsFrom} | ${logsWhere} | WHERE host.keyword IS NOT NULL | STATS rank_host_keyword = CASE(COUNT(*) == 0, NULL, COUNT(*)) BY host.keyword | SORT rank_host_keyword DESC, host.keyword ASC | LIMIT 2 | KEEP host.keyword) | INLINE STATS rank_host_keyword = CASE(COUNT(*) == 0, NULL, COUNT(*)) BY host.keyword | STATS CASE(COUNT(*) == 0, NULL, COUNT(*)) BY rank_host_keyword, host.keyword, timestamp = BUCKET(timestamp, 1 day, ?_tstart, ?_tend, {"include_empty_buckets": TRUE}) | SORT rank_host_keyword DESC, host.keyword ASC, timestamp ASC | DROP rank_host_keyword`,
         columnNames: ['CASE(COUNT(*) == 0, NULL, COUNT(*))', 'host.keyword', 'timestamp'],
         expectedSourceIds: {
