@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, fireEvent } from '@testing-library/react';
+import { render, fireEvent, screen } from '@testing-library/react';
 import { decode } from '@kbn/rison';
 import { AlertsDetailsTable } from './alerts_findings_details_table';
 import { TestProviders } from '../../../common/mock/test_providers';
@@ -126,9 +126,7 @@ const renderTable = (
   );
 
 const clickRowAction = () => {
-  // The row action is an icon-only button rendered with the `expand` EuiIcon.
-  const expandIcon = document.querySelector('[data-euiicon-type="maximize"]');
-  fireEvent.click(expandIcon?.closest('button') as HTMLElement);
+  fireEvent.click(screen.getByRole('button', { name: 'View alert details' }));
 };
 
 describe('AlertsDetailsTable', () => {
@@ -143,6 +141,12 @@ describe('AlertsDetailsTable', () => {
     clickRowAction();
 
     expect(onShowAlert).toHaveBeenCalledWith('alert-1', 'index-1', 'Rule');
+  });
+
+  it('exposes the row action as a button with an accessible name', () => {
+    renderTable(jest.fn());
+
+    expect(screen.getByRole('button', { name: 'View alert details' })).toBeInTheDocument();
   });
 
   describe('loading state', () => {
