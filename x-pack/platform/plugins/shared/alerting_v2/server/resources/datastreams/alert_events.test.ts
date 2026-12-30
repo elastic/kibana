@@ -159,7 +159,7 @@ describe('buildRuleEventDocument', () => {
   it('passes config through when provided', () => {
     expect(buildRuleEventDocument(baseParams)).not.toHaveProperty('config');
 
-    const config = { type: 'external_source' as const, id: 'source-1', version: 2 };
+    const config = { type: 'alerting_external_source' as const, id: 'source-1', version: 2 };
     expect(buildRuleEventDocument({ ...baseParams, config }).config).toEqual(config);
   });
 });
@@ -205,7 +205,7 @@ describe('alertEventSchema', () => {
   it('validates an external event document with a config object', () => {
     const event = {
       '@timestamp': '2026-07-01T12:00:00.000Z',
-      config: { type: 'external_source' as const, id: 'source-1', version: 2 },
+      config: { type: 'alerting_external_source' as const, id: 'source-1', version: 2 },
       group_hash: 'pd-group-hash',
       data: {},
       status: 'breached' as const,
@@ -220,7 +220,7 @@ describe('alertEventSchema', () => {
         .success
     ).toBe(false);
     expect(
-      alertEventSchema.safeParse({ ...event, config: { type: 'external_source', id: 'source-1' } })
+      alertEventSchema.safeParse({ ...event, config: { type: 'alerting_external_source', id: 'source-1' } })
         .success
     ).toBe(true);
   });
