@@ -189,7 +189,8 @@
     "@kbn/trace-latency-map",
     "@kbn/core-logging-server-mocks",
     "@kbn/kibana-utils-browser",
-    "@kbn/test-jest-helpers"
+    "@kbn/test-jest-helpers",
+    "@kbn/core-elasticsearch-client-server-mocks"
   ],
   "exclude": ["target/**/*"]
 }
