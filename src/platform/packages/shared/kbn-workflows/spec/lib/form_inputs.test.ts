@@ -103,10 +103,10 @@ describe('validateFormInputs', () => {
     });
   });
 
-  it('rejects a value over the limits before the schema check, and ignores an undeclared one', () => {
+  it('rejects a value over the limits, and ignores an undeclared one', () => {
     const long = 'x'.repeat(10_001);
 
-    expect(validateFormInputs(bugSchema, { summary: long, severity: 'nope' })).toEqual({
+    expect(validateFormInputs(bugSchema, { summary: long, severity: 'high' })).toEqual({
       success: false,
       issues: [{ path: ['summary'], message: expect.stringContaining('10,000 characters') }],
     });
@@ -114,6 +114,12 @@ describe('validateFormInputs', () => {
       validateFormInputs(bugSchema, { summary: 'Login fails', severity: 'high', extra: long })
         .success
     ).toBe(true);
+    expect(
+      validateFormInputs(bugSchema, { summary: JSON.parse('['.repeat(20) + ']'.repeat(20)) })
+    ).toEqual({
+      success: false,
+      issues: [{ path: ['summary'], message: expect.stringContaining('nested levels') }],
+    });
   });
 
   it('accepts a string up to the maxLength of its field, over the default limit', () => {
@@ -129,18 +135,46 @@ describe('validateFormInputs', () => {
     });
   });
 
-  it('accepts a long string in the branch that allows it, and rejects it in the other', () => {
+  describe('with a field that two branches declare', () => {
     const schema = {
       type: 'object',
       properties: { kind: { type: 'string' } },
       if: { properties: { kind: { const: 'crash' } }, required: ['kind'] },
       then: { properties: { details: { type: 'string', maxLength: 20_000 } } },
-      else: { properties: { details: { type: 'string', maxLength: 50 } } },
+      else: { properties: { details: { type: 'string' } } },
     } as FormInputs;
     const details = 'x'.repeat(15_000);
 
-    expect(validateFormInputs(schema, { kind: 'crash', details }).success).toBe(true);
-    expect(validateFormInputs(schema, { kind: 'idea', details }).success).toBe(false);
+    it('uses the maxLength of the active branch', () => {
+      expect(validateFormInputs(schema, { kind: 'crash', details }).success).toBe(true);
+      expect(validateFormInputs(schema, { kind: 'idea', details })).toEqual({
+        success: false,
+        issues: [{ path: ['details'], message: expect.stringContaining('10,000 characters') }],
+      });
+    });
+  });
+
+  it('drops a long string of an inactive branch field', () => {
+    const schema = {
+      type: 'object',
+      properties: { kind: { type: 'string' } },
+      if: { properties: { kind: { const: 'crash' } }, required: ['kind'] },
+      then: { properties: { details: { type: 'string' } } },
+    } as FormInputs;
+
+    expect(validateFormInputs(schema, { kind: 'idea', details: 'x'.repeat(10_001) })).toEqual({
+      success: true,
+      data: { kind: 'idea' },
+    });
+  });
+
+  it('reports a long string with the other issues', () => {
+    const result = validateFormInputs(bugSchema, { summary: 'x'.repeat(10_001), severity: 'no' });
+
+    expect(result.success === false && result.issues.map(({ path }) => path)).toEqual([
+      ['summary'],
+      ['severity'],
+    ]);
   });
 
   it('returns at most 100 issues', () => {

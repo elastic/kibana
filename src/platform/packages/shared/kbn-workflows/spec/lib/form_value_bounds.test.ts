@@ -8,7 +8,8 @@
  */
 
 import {
-  checkFormValueBounds,
+  checkFormStringLengths,
+  checkFormValueStructure,
   FORM_VALUE_MAX_DEPTH,
   FORM_VALUE_MAX_ITEMS,
   FORM_VALUE_MAX_STRING_LENGTH,
@@ -20,11 +21,10 @@ const nested = (levels: number): unknown =>
 
 const longString = 'x'.repeat(FORM_VALUE_MAX_STRING_LENGTH + 1);
 
-describe('checkFormValueBounds', () => {
+describe('checkFormValueStructure', () => {
   it('accepts values at every limit', () => {
     expect(
-      checkFormValueBounds(undefined, {
-        text: 'x'.repeat(FORM_VALUE_MAX_STRING_LENGTH),
+      checkFormValueStructure({
         list: Array.from({ length: FORM_VALUE_MAX_ITEMS }, () => 1),
         deep: nested(FORM_VALUE_MAX_DEPTH),
         flags: [true, null, 3],
@@ -33,8 +33,6 @@ describe('checkFormValueBounds', () => {
   });
 
   it.each([
-    ['a long string', longString, 'too long'],
-    ['a long string in a list', ['ok', longString], 'too long'],
     ['a long object key', { [longString]: 1 }, 'too long'],
     ['a value nested too deep', nested(FORM_VALUE_MAX_DEPTH + 1), 'nested levels'],
     ['an object nested too deep', JSON.parse(`${'{"a":'.repeat(9)}1${'}'.repeat(9)}`), 'nested'],
@@ -45,63 +43,79 @@ describe('checkFormValueBounds', () => {
       'too many items',
     ],
   ])('reports %s on its field', (_name, value, message) => {
-    expect(checkFormValueBounds(undefined, { ok: 'fine', field: value })).toStrictEqual([
+    expect(checkFormValueStructure({ ok: 'fine', field: value })).toStrictEqual([
       { path: ['field'], message: expect.stringContaining(message) },
     ]);
   });
 
   it('does not overflow the stack on a deeply nested value', () => {
-    expect(checkFormValueBounds(undefined, { field: nested(100_000) })).toHaveLength(1);
+    expect(checkFormValueStructure({ field: nested(100_000) })).toHaveLength(1);
+  });
+});
+
+describe('checkFormStringLengths', () => {
+  const schema = {
+    properties: {
+      plain: { type: 'string' },
+      logs: { type: 'string', maxLength: 20_000 },
+      code: { type: 'string', maxLength: 5 },
+      lines: { type: 'array', items: { type: 'string', maxLength: 20_000 } },
+      report: {
+        type: 'object',
+        properties: { trace: { type: 'string', maxLength: 20_000 }, note: { type: 'string' } },
+      },
+      labels: { type: 'object', additionalProperties: { type: 'string', maxLength: 20_000 } },
+      dump: { $ref: '#/definitions/dump' },
+      either: { anyOf: [{ type: 'string', maxLength: 20_000 }, { type: 'number' }] },
+    },
+    definitions: { dump: { type: 'string', maxLength: 20_000 } },
+  };
+  const text = 'x'.repeat(15_000);
+  const defaultLimit = 'This value is too long. The limit is 10,000 characters.';
+
+  it('accepts a string at the default limit', () => {
+    expect(
+      checkFormStringLengths(schema, { plain: 'x'.repeat(FORM_VALUE_MAX_STRING_LENGTH) })
+    ).toStrictEqual([]);
   });
 
-  describe('with a maxLength on the field', () => {
-    const schema = {
-      properties: {
-        logs: { type: 'string', maxLength: 20_000 },
-        code: { type: 'string', maxLength: 5 },
-        lines: { type: 'array', items: { type: 'string', maxLength: 20_000 } },
-        report: {
-          type: 'object',
-          properties: { trace: { type: 'string', maxLength: 20_000 }, note: { type: 'string' } },
-        },
-      },
-    };
-    const text = 'x'.repeat(15_000);
+  it.each([
+    ['a field', { plain: longString }, 'plain'],
+    ['a list item', { lines: ['ok', 'x'.repeat(20_001)] }, 'lines'],
+    ['a nested field without a maxLength', { report: { note: text } }, 'report'],
+    ['a field under anyOf', { either: text }, 'either'],
+  ])('reports a long string in %s', (_name, values, field) => {
+    expect(checkFormStringLengths(schema, values)).toStrictEqual([
+      { path: [field], message: expect.stringContaining('too long') },
+    ]);
+  });
 
-    it('accepts a string over the default, in a field, a list item and a nested field', () => {
-      expect(
-        checkFormValueBounds(schema, { logs: text, lines: [text], report: { trace: text } })
-      ).toStrictEqual([]);
-    });
+  it('accepts a string over the default where a maxLength allows it', () => {
+    expect(
+      checkFormStringLengths(schema, {
+        logs: text,
+        lines: [text],
+        report: { trace: text },
+        labels: { any: text },
+        dump: text,
+      })
+    ).toStrictEqual([]);
+  });
 
-    it('names the limit of the field', () => {
-      expect(checkFormValueBounds(schema, { logs: 'x'.repeat(20_001) })).toStrictEqual([
-        { path: ['logs'], message: 'This value is too long. The limit is 20,000 characters.' },
-      ]);
-    });
+  it('names the limit of the field', () => {
+    expect(checkFormStringLengths(schema, { logs: 'x'.repeat(20_001) })).toStrictEqual([
+      { path: ['logs'], message: 'This value is too long. The limit is 20,000 characters.' },
+    ]);
+    expect(checkFormStringLengths(schema, { plain: longString })).toStrictEqual([
+      { path: ['plain'], message: defaultLimit },
+    ]);
+  });
 
-    it('keeps the default for a field without a maxLength', () => {
-      expect(checkFormValueBounds(schema, { report: { note: text } })).toStrictEqual([
-        { path: ['report'], message: 'This value is too long. The limit is 10,000 characters.' },
-      ]);
-    });
+  it('leaves a maxLength under the default to the schema check', () => {
+    expect(checkFormStringLengths(schema, { code: 'too long for the code' })).toStrictEqual([]);
+  });
 
-    it('leaves a maxLength under the default to the schema check', () => {
-      expect(checkFormValueBounds(schema, { code: 'too long for the code' })).toStrictEqual([]);
-    });
-
-    it('uses the largest maxLength of a field that two branches declare', () => {
-      const branches = {
-        properties: { kind: { type: 'string' } },
-        if: { properties: { kind: { const: 'crash' } } },
-        then: { properties: { details: { type: 'string', maxLength: 30_000 } } },
-        else: { properties: { details: { type: 'string', maxLength: 20_000 } } },
-      };
-
-      expect(checkFormValueBounds(branches, { details: 'x'.repeat(30_000) })).toStrictEqual([]);
-      expect(checkFormValueBounds(branches, { details: 'x'.repeat(30_001) })).toStrictEqual([
-        { path: ['details'], message: expect.stringContaining('30,000') },
-      ]);
-    });
+  it('skips a field that the schema does not declare', () => {
+    expect(checkFormStringLengths(schema, { other: longString })).toStrictEqual([]);
   });
 });
