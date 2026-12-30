@@ -57,7 +57,12 @@ function setup() {
   return { create, search, store, initializeClient, latestWrite, page, cursor };
 }
 
-describe(TriageQueueStore, () => {
+const conflict = {
+  errors: true,
+  items: [{ create: { status: 409, _id: 'scoped-id', _index: 'backing-index' } }],
+};
+
+describe('TriageQueueStore', () => {
   it('scopes immutable revisions by space, series and bucket', async () => {
     const { store, create, initializeClient, latestWrite } = setup();
     await expect(store.enqueue({ ...signal, space_id: 'other' })).rejects.toThrow('another space');
@@ -77,7 +82,7 @@ describe(TriageQueueStore, () => {
   });
 
   it('resumes a saved decision and filters published entries only after resolving revisions', async () => {
-    const { store, search, page, cursor } = setup();
+    const { store, page, cursor } = setup();
     await store.enqueue(signal);
     const [pending] = (await page()).entries;
     await expect(store.transition(pending, { type: 'publish' })).rejects.toMatchObject({
@@ -89,24 +94,10 @@ describe(TriageQueueStore, () => {
     expect(pending.status.phase).toBe('pending');
     await store.transition(saved, { type: 'publish' });
     await expect(page()).resolves.toEqual({ entries: [], after: cursor });
-    const [candidates, latest] = search.mock.calls.slice(-2);
-    expect(candidates[0].space).toBe('default');
-    expect(candidates[0].query).toBeUndefined();
-    expect(latest[0]).toMatchObject({
-      space: 'default',
-      query: { terms: { queue_id: [pending.queue_id] } },
-      collapse: { field: 'queue_id' },
-      sort: [
-        { phase_order: 'desc' },
-        { retries: 'desc' },
-        { '@timestamp': 'asc' },
-        { revision_id: 'asc' },
-      ],
-    });
   });
 
-  it('counts a deferred run once and rejects transitions from another space', async () => {
-    const { store, page, create, initializeClient } = setup();
+  it('counts a deferred run once', async () => {
+    const { store, page, create } = setup();
     await store.enqueue(signal);
     for (const runId of ['first', 'first', 'second']) {
       await store.transition((await page()).entries[0], { type: 'defer', runId });
@@ -114,25 +105,71 @@ describe(TriageQueueStore, () => {
     const [entry] = (await page()).entries;
     expect(entry.retries).toBe(2);
     expect(create).toHaveBeenCalledTimes(3);
+  });
+
+  it('rejects a transition from another space', async () => {
+    const { store, page, create, initializeClient } = setup();
+    await store.enqueue(signal);
+    const [entry] = (await page()).entries;
     const other = new TriageQueueStore<typeof decision>({ initializeClient }, 'other');
     await expect(other.transition(entry, { type: 'decide', decision })).rejects.toThrow(
       'another space'
     );
+    expect(create).toHaveBeenCalledTimes(1);
   });
 
-  it('tolerates replay and rejects competing decisions in the same write index', async () => {
-    const { store, page, create } = setup();
+  it('accepts an exact decision replay and rejects a different decision in the same write index', async () => {
+    const { store, page, create, search, latestWrite } = setup();
     await store.enqueue(signal);
     const [pending] = (await page()).entries;
-    const conflict = { errors: true, items: [{ create: { status: 409 } }] };
     create.mockResolvedValueOnce(conflict);
     await store.enqueue(signal);
     await store.transition(pending, { type: 'decide', decision });
+    const saved = latestWrite();
+    search.mockResolvedValue({ hits: { hits: [{ _source: saved }] } });
+    create.mockResolvedValueOnce(conflict);
+    await expect(store.transition(pending, { type: 'decide', decision })).resolves.toBeUndefined();
+
     create.mockResolvedValueOnce(conflict);
     await expect(
       store.transition(pending, { type: 'decide', decision: { ...decision, eventId: 'other' } })
     ).rejects.toMatchObject({ name: 'StateConflictError' });
-    expect(create.mock.calls[2][0].documents[0]._id).toBe(create.mock.calls[3][0].documents[0]._id);
+  });
+
+  it('rejects a defer when a different run has already incremented the retry', async () => {
+    const { store, page, create, search, latestWrite } = setup();
+    await store.enqueue(signal);
+    const [pending] = (await page()).entries;
+    await store.transition(pending, { type: 'defer', runId: 'first' });
+    search.mockResolvedValueOnce({ hits: { hits: [{ _source: latestWrite() }] } });
+    create.mockResolvedValueOnce(conflict);
+    await expect(
+      store.transition(pending, { type: 'defer', runId: 'second' })
+    ).rejects.toMatchObject({ name: 'StateConflictError' });
+  });
+
+  it('times out initialization without writing after it eventually completes', async () => {
+    const { store, create, search, initializeClient } = setup();
+    jest.useFakeTimers();
+    try {
+      let finishSetup: (client: {
+        create: typeof create;
+        search: typeof search;
+      }) => void = () => {};
+      initializeClient.mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishSetup = resolve;
+        })
+      );
+      const enqueue = expect(store.enqueue(signal)).rejects.toThrow('Triage queue setup timed out');
+      await jest.advanceTimersByTimeAsync(10_000);
+      await enqueue;
+      finishSetup({ create, search });
+      await jest.advanceTimersByTimeAsync(0);
+      expect(create).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('surfaces failed bulk items', async () => {

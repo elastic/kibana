@@ -7,6 +7,7 @@
 
 import { createHash } from 'crypto';
 import type { DataStreamsStart } from '@kbn/core-data-streams-server';
+import { withTimeout } from '@kbn/std';
 import type { DetectionSignal } from '../../../common/detection_signal';
 import { MINUTE_MS } from '../../../common/time';
 import { StateConflictError } from '../errors/state_conflict_error';
@@ -37,7 +38,8 @@ interface TriageQueueEntry<Decision extends object> {
 
 type QueueCursor = Array<string | number | boolean | null>;
 
-const PHASE_ORDER = { pending: 0, decided: 1, published: 2 };
+const PHASE_ORDER = { pending: 0, decided: 1, published: 2 } as const;
+const SETUP_TIMEOUT_MS = 10_000;
 
 /** Appends space-scoped revisions for the triage queue. */
 export class TriageQueueStore<Decision extends object> {
@@ -46,11 +48,12 @@ export class TriageQueueStore<Decision extends object> {
     private readonly spaceId: string
   ) {}
 
+  /** On a duplicate enqueue in the same backing index, keeps the reading already queued. */
   public async enqueue(signal: DetectionSignal): Promise<string> {
-    return this.append(signal, { phase: 'pending' }, 0);
+    return this.append({ signal, status: { phase: 'pending' }, retries: 0 });
   }
 
-  /** Pages through queue entries in priority order, then resolves their current status. */
+  /** Pages by priority. A replay with changed priority can surface the same queue ID again. */
   public async readReady({ limit, after }: { limit: number; after?: QueueCursor }): Promise<{
     entries: Array<TriageQueueEntry<Decision>>;
     after?: QueueCursor;
@@ -62,7 +65,7 @@ export class TriageQueueStore<Decision extends object> {
       allow_partial_search_results: false,
       size: limit,
       search_after: after,
-      // All revisions share the priority cursor, even after the first revision expires.
+      // Revisions with the same priority share a cursor, even after the first revision expires.
       _source: ['queue_id'],
       sort: [
         { bucket_minute: 'asc' },
@@ -110,6 +113,7 @@ export class TriageQueueStore<Decision extends object> {
     return { entries, after: hits.length === limit ? hits.at(-1)?.sort : undefined };
   }
 
+  /** Throws StateConflictError when the transition is invalid or a competing revision wins. */
   public async transition(
     entry: TriageQueueEntry<Decision>,
     action: TriageQueueAction<Decision>
@@ -118,37 +122,53 @@ export class TriageQueueStore<Decision extends object> {
     if (signal.space_id !== this.spaceId) throw new Error('Signal belongs to another space');
     if (status.phase === 'pending' && action.type === 'defer') {
       if (status.last_deferred_run_id === action.runId) return;
-      await this.append(
+      await this.append({
         signal,
-        { phase: 'pending', last_deferred_run_id: action.runId },
-        retries + 1
-      );
+        status: { phase: 'pending', last_deferred_run_id: action.runId },
+        retries: retries + 1,
+      });
     } else if (status.phase === 'pending' && action.type === 'decide') {
-      await this.append(signal, { phase: 'decided', decision: action.decision }, retries);
+      await this.append({
+        signal,
+        status: { phase: 'decided', decision: action.decision },
+        retries,
+      });
     } else if (status.phase === 'decided' && action.type === 'publish') {
-      await this.append(signal, { phase: 'published' }, retries);
+      await this.append({ signal, status: { phase: 'published' }, retries });
     } else {
       throw new StateConflictError(entry.queue_id);
     }
   }
 
-  private client() {
-    return this.dataStreams.initializeClient<TriageQueueMappings, TriageQueueEntry<Decision>>(
-      triageQueueDataStream.name
-    );
+  private async client() {
+    const setup = await withTimeout({
+      promise: this.dataStreams.initializeClient<TriageQueueMappings, TriageQueueEntry<Decision>>(
+        triageQueueDataStream.name
+      ),
+      timeoutMs: SETUP_TIMEOUT_MS,
+    });
+    if (setup.timedout) throw new Error('Triage queue setup timed out');
+    return setup.value;
   }
 
-  private async append(
-    signal: DetectionSignal,
-    status: TriageQueueStatus<Decision>,
-    retries: number
-  ): Promise<string> {
+  private async append({
+    signal,
+    status,
+    retries,
+  }: {
+    signal: DetectionSignal;
+    status: TriageQueueStatus<Decision>;
+    retries: number;
+  }): Promise<string> {
     if (signal.space_id !== this.spaceId) throw new Error('Signal belongs to another space');
 
     const { bucket_start: bucketStart, importance } = signal.data;
     const queueId = JSON.stringify([signal.group_hash, bucketStart]);
     const documentId = createHash('sha256')
       .update(JSON.stringify([queueId, status.phase, status.phase === 'pending' ? retries : 0]))
+      .digest('hex');
+    const revisionId = createHash('sha256')
+      .update(JSON.stringify([signal, status]))
       .digest('hex');
     const client = await this.client();
     const { errors, items } = await client.create({
@@ -157,9 +177,7 @@ export class TriageQueueStore<Decision extends object> {
       documents: [
         {
           _id: documentId,
-          revision_id: createHash('sha256')
-            .update(JSON.stringify([signal, status]))
-            .digest('hex'),
+          revision_id: revisionId,
           '@timestamp': new Date().toISOString(),
           queue_id: queueId,
           bucket_minute: Math.floor(bucketStart / MINUTE_MS) * MINUTE_MS,
@@ -174,10 +192,28 @@ export class TriageQueueStore<Decision extends object> {
     });
     if (errors) {
       const result = items[0]?.create;
-      if (result?.status === 409) {
-        if (status.phase === 'decided') throw new StateConflictError(queueId);
-      } else {
+      if (result?.status !== 409) {
         throw new Error(result?.error?.reason ?? 'Triage queue write failed');
+      }
+      if (status.phase === 'published' || (status.phase === 'pending' && retries === 0)) {
+        return queueId;
+      }
+
+      const { _id: scopedId, _index: backingIndex } = result;
+      if (!scopedId || !backingIndex) throw new StateConflictError(queueId);
+
+      // After rollover the same ID can exist in several backing indices.
+      const existing = await client.search({
+        space: this.spaceId,
+        allow_partial_search_results: false,
+        size: 1,
+        _source: ['revision_id'],
+        query: {
+          bool: { filter: [{ ids: { values: [scopedId] } }, { term: { _index: backingIndex } }] },
+        },
+      });
+      if (existing.timed_out || existing.hits.hits[0]?._source?.revision_id !== revisionId) {
+        throw new StateConflictError(queueId);
       }
     }
     return queueId;
