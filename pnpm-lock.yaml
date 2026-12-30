@@ -20790,8 +20790,8 @@ packages:
   markdown-table@3.0.4:
     resolution: {integrity: sha512-wiYz4+JrLyb/DqW2hkFJxP7Vd7JuTDm77fvbM8VfEQdmSMqcImWeeRbHwZjBjIFki/VaMK2BhFi7oUUZeM5bqw==}
 
-  markdown-to-jsx@9.11.0:
-    resolution: {integrity: sha512-g9DFUSPOD0HkdY8F2d30w3XxL4OUhJXGO/MzqB8zPnh18AhANsDhr/da+R0idzIcBRpL7MZWi+aiD3x0sOb5LQ==}
+  markdown-to-jsx@9.12.1:
+    resolution: {integrity: sha512-2fF55Cu3xemr7AwBWl8Lk47nk44OMe+1ZOm2Jw2MBgQ+AnaKCgFJLedTAk5pU59pyDo5HY3AdFbm7cHWYEXatQ==}
     engines: {node: '>= 18'}
     peerDependencies:
       react: '>= 16.0.0'
@@ -29977,7 +29977,7 @@ snapshots:
   '@rjsf/core@6.11.1(@rjsf/utils@6.11.1(react@18.2.0))(react@18.2.0)':
     dependencies:
       '@rjsf/utils': 6.11.1(react@18.2.0)
-      markdown-to-jsx: 9.11.0(react@18.2.0)
+      markdown-to-jsx: 9.12.1(react@18.2.0)
       react: 18.2.0
     transitivePeerDependencies:
       - react-native
@@ -37850,7 +37850,7 @@ snapshots:
 
   markdown-table@3.0.4: {}
 
-  markdown-to-jsx@9.11.0(react@18.2.0):
+  markdown-to-jsx@9.12.1(react@18.2.0):
     optionalDependencies:
       react: 18.2.0
 
