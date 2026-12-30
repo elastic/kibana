@@ -234,6 +234,25 @@ export const pickAuth = (
   return { rewrite, otherAuth: others.flatMap(({ names }) => names) };
 };
 
+/**
+ * Leaves out the actions whose handler has its own fallback for an input. This comes after every
+ * other check, so the code means that nothing else keeps the action from being portable.
+ */
+export const leaveOutHandlerDefaults = (port: ConnectorPort): ConnectorPort => {
+  const actions = { ...port.actions };
+  const skippedActions = { ...port.skippedActions };
+  for (const [name, { handlerDefaults }] of Object.entries(actions)) {
+    if (handlerDefaults.length > 0) {
+      skippedActions[name] = {
+        reason: `it has its own fallback for an input: ${handlerDefaults.join(', ')}`,
+        code: 'handler_default',
+      };
+      delete actions[name];
+    }
+  }
+  return { ...port, actions, skippedActions };
+};
+
 const authTypesOf = (spec: ConnectorSpec): string =>
   (spec.auth?.types ?? []).map(authTypeIdOf).join(', ') || 'none';
 
@@ -333,7 +352,7 @@ export const portConnector = async (spec: ConnectorSpec): Promise<ConnectorPort>
     actions
   );
 
-  return dropRefused({
+  const port = dropRefused({
     actions,
     skippedActions,
     test,
@@ -342,6 +361,7 @@ export const portConnector = async (spec: ConnectorSpec): Promise<ConnectorPort>
         specYaml(documentOf(spec, config, baseUrlField, keptAuth, usedTest, usedActions))
       ),
   });
+  return leaveOutHandlerDefaults(port);
 };
 
 /** Throws away what a failed port left, as a connector that couldn't be ported at all. */

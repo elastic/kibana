@@ -122,6 +122,12 @@ describe('merging runs', () => {
     ).toEqual({ filter: '{{ input.filter }}' });
   });
 
+  it('refuses a whole body that is only sent when an optional input is set', () => {
+    expect(() => markOptional('{{ input.items }}', undefined, 'body', () => undefined, [])).toThrow(
+      'body: it sends this only when an optional input is set'
+    );
+  });
+
   it("collects a handler's own fallbacks for inputs that are left out", () => {
     const full = { limit: '{{ input.limit }}', at: ['{{ input.location }}'] };
     const handlerDefaults: string[] = [];

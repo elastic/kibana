@@ -7,7 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { pickAuth } from './port_connector';
+import type { ConnectorSpec } from '@kbn/connector-specs';
+import { z } from '@kbn/zod/v4';
+import { pickAuth, portConnector } from './port_connector';
 import type { AuthRewrite } from './secret_auth';
 
 const native = { authRewrite: undefined };
@@ -33,5 +35,46 @@ describe('pickAuth', () => {
 
   it("prefers the connector's auth in a tie", () => {
     expect(pickAuth({ one: rewriteTo('x-a'), two: native }).rewrite).toBeUndefined();
+  });
+});
+
+describe('portConnector', () => {
+  it("only blames a handler's fallback when nothing about the connector is in the way", async () => {
+    interface Context {
+      readonly client: { get: (url: string) => Promise<{ data: unknown }> };
+      readonly config: Record<string, string>;
+    }
+    const input = z.object({ limit: z.number().optional() });
+    const from =
+      (field: string) =>
+      async ({ client, config }: Context, { limit }: { limit?: number }) =>
+        (await client.get(`${config[field]}/items?limit=${limit ?? 50}`)).data;
+    const spec = {
+      metadata: {
+        id: '.test',
+        displayName: 'Test',
+        description: 'Test',
+        minimumLicense: 'enterprise',
+        supportedFeatureIds: ['workflows'],
+      },
+      auth: { types: ['bearer'] },
+      schema: z.object({ apiUrl: z.url(), otherUrl: z.url() }),
+      actions: {
+        one: { input, handler: from('apiUrl') },
+        two: { input, handler: from('apiUrl') },
+        elsewhere: { input, handler: from('otherUrl') },
+      },
+    } as unknown as ConnectorSpec;
+
+    const { actions, skippedActions } = await portConnector(spec);
+    expect(actions).toEqual({});
+    expect(skippedActions).toMatchObject({
+      one: {
+        code: 'handler_default',
+        reason: 'it has its own fallback for an input: input.limit falls back to "50"',
+      },
+      two: { code: 'handler_default' },
+      elsewhere: { code: 'multiple_urls' },
+    });
   });
 });

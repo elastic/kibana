@@ -116,6 +116,13 @@ export const markOptional = (
     );
   }
   if (!isRecord(full) || (minimal !== undefined && !isRecord(minimal))) {
+    if (minimal === undefined) {
+      // Only a key of an object can be left out, not a whole body.
+      return fail(
+        `${where}: it sends this only when an optional input is set`,
+        'conditional_value'
+      );
+    }
     if (isSameValue(render(full, inputOf), minimal)) {
       return full;
     }

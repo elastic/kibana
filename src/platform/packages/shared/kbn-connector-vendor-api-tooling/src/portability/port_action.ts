@@ -52,6 +52,8 @@ export interface PortedAction {
   readonly authRewrite: AuthRewrite | undefined;
   /** What the handler says when it refuses one of the connector's auth types. */
   readonly authRefusal: string | undefined;
+  /** The handler's own fallbacks for inputs that are left out, which the declarative form loses. */
+  readonly handlerDefaults: readonly string[];
 }
 
 type AnyAction = ConnectorSpec['actions'][string];
@@ -207,18 +209,12 @@ export const portAction = async (
       'multiple_urls'
     );
   }
-  // The last two, so their codes mean that nothing else keeps the action from being portable.
+  // Last, so the code means that nothing else in the action keeps it from being portable.
   if (
     !isSameRequest(later.run.call, full.run.call) ||
     !isSameRequest(laterMinimal.run.call, minimal.run.call)
   ) {
     fail('it sends a value made from the current time', 'current_time');
-  }
-  if (handlerDefaults.length > 0) {
-    fail(
-      `it has its own fallback for an input: ${[...new Set(handlerDefaults)].join(', ')}`,
-      'handler_default'
-    );
   }
   const { response, reshaped }: { response?: ResponseMapping; reshaped: boolean } = toResponse(
     full.run.output
@@ -247,5 +243,6 @@ export const portAction = async (
     baseUrlField,
     authRewrite,
     authRefusal: refusal?.message,
+    handlerDefaults: [...new Set(handlerDefaults)],
   };
 };

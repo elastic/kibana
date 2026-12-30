@@ -57,10 +57,8 @@ describe('portActions', () => {
 
     const { actions, skippedActions } = await portActions(spec, ['bearer'], {}, false);
     expect(actions.declared.declarative.request.query).toEqual({ limit: '{{ input.limit }}' });
-    expect(skippedActions.undeclared).toMatchObject({
-      code: 'handler_default',
-      reason: 'it has its own fallback for an input: input.limit falls back to "50"',
-    });
+    expect(actions.declared.handlerDefaults).toEqual([]);
+    expect(actions.undeclared.handlerDefaults).toEqual(['input.limit falls back to "50"']);
     // Moving the default to the schema wouldn't make this one portable.
     expect(skippedActions.conditional.code).toBe('conditional_value');
   });
@@ -77,11 +75,8 @@ describe('portActions', () => {
       },
     } as unknown as ConnectorSpec;
 
-    const { skippedActions } = await portActions(spec, ['bearer'], {}, false);
-    expect(skippedActions.list).toEqual({
-      code: 'handler_default',
-      reason: 'it has its own fallback for an input: input.view falls back to "FULL"',
-    });
+    const { actions } = await portActions(spec, ['bearer'], {}, false);
+    expect(actions.list.handlerDefaults).toEqual(['input.view falls back to "FULL"']);
   });
 
   it('refuses a request that holds the current time, except in its User-Agent', async () => {
