@@ -74,6 +74,39 @@ describe('getDiscardImpact', () => {
     expect(getDiscardImpact(saved, draft)).toEqual(['s1']);
   });
 
+  it("ignores an edit on another source's flow", () => {
+    const withOtherFlow = (...destinations: string[]): Unit => {
+      const { unit, ...rest } = makeUnit(direct('es', D));
+      return {
+        ...rest,
+        unit: {
+          ...unit,
+          sources: [
+            ...(unit.sources ?? []),
+            { id: 's2', type: 'otlp', supported_telemetry: ['logs'] },
+          ],
+          destinations: [
+            ...(unit.destinations ?? []),
+            { id: 'other', type: 'nop', supported_telemetry: ['logs'] },
+          ],
+          pipelines: [
+            ...unit.pipelines,
+            {
+              id: 'other',
+              supported_telemetry: ['logs'],
+              config: [
+                { name: 'sources', value: ['s2'] },
+                { name: 'destinations', value: destinations },
+              ],
+            },
+          ],
+        },
+      };
+    };
+
+    expect(getDiscardImpact(withOtherFlow('es'), withOtherFlow('es', 'other'))).toEqual([]);
+  });
+
   it('asks again when a condition, rule order, copy or move, or a processor changes', () => {
     const before = makeUnit(rules({ when: 'a', destinations: [D] }, { destinations: ['es'] }));
     const changed = [

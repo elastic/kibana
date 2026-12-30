@@ -404,7 +404,7 @@ When the remote answers with 3xx, 5xx, 408 or 429, times out or can't be reached
 
 **Discard destination**
 
-Every unit has one built-in destination that drops the records it receives: `id: streams--discard`, `type: nop`, no `config`, all signals. `GET` adds it to the response without storing anything. `PUT` and `_validate` add it before validation, except when a pipeline already outputs to an undeclared `streams--discard`. They answer 400 when the ID is used in any other way, or when the unit has 2,000 destinations and none of them is Discard.
+Every unit has one built-in destination that drops the records it receives: `id: streams--discard`, `type: nop`, no `config`, and the signals `logs`, `metrics`, `traces`, `docs` and `profiles`. `GET` adds it to the response without storing anything. `PUT` and `_validate` add it before validation, except when a pipeline already outputs to an undeclared `streams--discard`. They answer 400 when the ID is used in any other way, or when the unit has 2,000 destinations and none of them is Discard.
 
 ### JSON envelope (Map)
 

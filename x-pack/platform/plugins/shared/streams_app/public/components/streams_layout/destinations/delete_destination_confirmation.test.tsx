@@ -10,7 +10,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { DeleteDestinationConfirmation } from './delete_destination_confirmation';
 
-const renderDialog = (discardSources: Array<{ id: string; name: string }>) => {
+const renderDialog = (discardSources?: Array<{ id: string; name: string }>) => {
   const onConfirm = jest.fn();
   render(
     <I18nProvider>
@@ -26,6 +26,14 @@ const renderDialog = (discardSources: Array<{ id: string; name: string }>) => {
 };
 
 describe('DeleteDestinationConfirmation', () => {
+  it('deletes without a tick when nothing would reach Discard', () => {
+    const { onConfirm } = renderDialog();
+
+    expect(screen.queryByTestId('streamsDeleteDestinationDiscard')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('confirmModalConfirmButton'));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
   it('holds the delete until the user ticks', () => {
     const { onConfirm } = renderDialog([{ id: 'us-store', name: 'US Store' }]);
 

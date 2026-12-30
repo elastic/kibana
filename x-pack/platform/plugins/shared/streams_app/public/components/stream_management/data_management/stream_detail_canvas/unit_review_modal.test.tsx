@@ -378,6 +378,12 @@ describe('UnitReviewModal', () => {
     const saveButton = () => screen.getByTestId('streamsCanvasReviewSave');
     const tick = () => fireEvent.click(screen.getByTestId('streamsCanvasReviewDiscardAcknowledge'));
 
+    it('asks nothing when no source gains a path to Discard', () => {
+      renderModal({ savedUnit: saved, unsavedUnit: saved });
+      expect(screen.queryByTestId('streamsCanvasReviewDiscard')).not.toBeInTheDocument();
+      expect(saveButton()).toBeEnabled();
+    });
+
     it('holds Save until the user ticks, naming the affected source', () => {
       const { onSave } = renderModal({ savedUnit: saved, unsavedUnit: draft });
       expect(
