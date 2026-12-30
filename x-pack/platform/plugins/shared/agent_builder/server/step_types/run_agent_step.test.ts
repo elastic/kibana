@@ -237,9 +237,14 @@ describe('ai.agent workflow step (Agent Builder)', () => {
     expect(res).toHaveProperty('output.conversation_id', 'c-dash');
   });
 
-  it.each([undefined, 'my-agent'])(
-    'forwards agent-id %s unchanged for follow-up prompts',
-    async (agentId) => {
+  it.each([
+    [undefined, undefined],
+    ['', undefined],
+    ['  ', undefined],
+    ['my-agent', 'my-agent'],
+  ])(
+    'passes agent-id %p to the execution service as %p for follow-up prompts',
+    async (agentId, expectedAgentId) => {
       const events$ = of(
         {
           type: ChatEventType.conversationUpdated,
@@ -274,7 +279,7 @@ describe('ai.agent workflow step (Agent Builder)', () => {
       );
 
       expect(execution.executeAgent).toHaveBeenCalledTimes(1);
-      expect(execution.executeAgent.mock.calls[0][0].params.agentId).toBe(agentId);
+      expect(execution.executeAgent.mock.calls[0][0].params.agentId).toBe(expectedAgentId);
       expect(res.output?.conversation_id).toBe('c-1');
     }
   );

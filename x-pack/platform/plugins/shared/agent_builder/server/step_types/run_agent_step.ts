@@ -331,7 +331,7 @@ export const getRunAgentStepDefinition = (serviceManager: ServiceManager) => {
         const authorName = normalizeOptionalStringParam(authorNameRaw);
 
         const {
-          'agent-id': agentId,
+          'agent-id': agentIdRaw,
           'connector-id': connectorIdRaw,
           'inference-id': inferenceIdRaw,
           'connector-id-by-feature': connectorIdByFeatureRaw,
@@ -345,6 +345,7 @@ export const getRunAgentStepDefinition = (serviceManager: ServiceManager) => {
           'max-step-size': maxStepSize,
           'reasoning-level': reasoningLevelRaw,
         } = context.config;
+        const agentId = normalizeOptionalStringParam(agentIdRaw);
         // A templated level renders as an empty string when its value is unset: no level, as for
         // `connector-id`, rather than an effort the model rejects.
         const reasoningLevel = reasoningLevelRaw || undefined;
@@ -420,7 +421,7 @@ export const getRunAgentStepDefinition = (serviceManager: ServiceManager) => {
             ? await storeTemplateConversation({
                 serviceManager,
                 request,
-                agentId: agentId || agentBuilderDefaultAgentId,
+                agentId: agentId ?? agentBuilderDefaultAgentId,
                 conversationId,
                 createConversation,
                 accessControl,

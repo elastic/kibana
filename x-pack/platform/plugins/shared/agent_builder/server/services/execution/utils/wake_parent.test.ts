@@ -161,7 +161,7 @@ describe('wakeParent', () => {
     } as never);
   });
 
-  it("reads the conversation as the owner and starts a run on the parent's agent, model and interactivity that carries the result", async () => {
+  it("wakes the conversation as its owner with the saved agent and the parent's run settings", async () => {
     await expect(wake()).resolves.toBe('woken');
 
     expect(getScopedClientAsUser).toHaveBeenCalledWith({
@@ -175,7 +175,6 @@ describe('wakeParent', () => {
       requestImmediateClaim: true,
       interactive: parentInteractivity,
       params: {
-        agentId: 'parent-agent',
         ...chosenForParent,
         conversationId: 'conversation-1',
         nextInput: { message: describeFinishedChild(finishedChild) },
