@@ -46,9 +46,8 @@ describe('collectPortability', () => {
   it('leaves the blocker empty for a portable action and names the issue for others', async () => {
     const documents = await collectPortability({ connectorIds: ['abuseipdb', 'slack2'] });
 
-    const unplanned = ['handler_default', 'current_time', 'body_type'];
     for (const { state, blocker, code } of documents) {
-      if (state === 'portable' || unplanned.includes(code ?? '')) {
+      if (state === 'portable') {
         expect(blocker).toBeNull();
       } else {
         expect(code).not.toBeNull();
@@ -64,7 +63,7 @@ describe('collectPortability', () => {
     expect(listTeams).toMatchObject({
       state: 'not_portable',
       code: 'chained_requests',
-      blocker: 'never',
+      blocker: '313369',
       emulator_operations: 2,
       vendor_spec: 'tracked',
     });
@@ -77,7 +76,7 @@ describe('collectPortability', () => {
     expect(documents.find(({ action }) => action === 'revokeUserSessions')).toMatchObject({
       state: 'not_portable',
       code: 'chained_requests',
-      blocker: 'never',
+      blocker: '313369',
       reason: "run against the vendor's spec, one run calls 2 operations",
       loosened: null,
       reshaped: null,

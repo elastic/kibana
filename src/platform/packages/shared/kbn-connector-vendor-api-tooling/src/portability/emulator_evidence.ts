@@ -45,6 +45,7 @@ export const needsEmulatorEvidence = ({
 }): boolean =>
   state === 'portable' ||
   code === 'handler_default' ||
+  code === 'config_default' ||
   (code === 'response_type' && DEPENDS_ON_RESPONSE.test(reason ?? ''));
 
 /**
@@ -98,11 +99,12 @@ const canBeChained = (code: PortabilityReasonCode | null): boolean =>
   code === null ||
   code === 'response_type' ||
   code === 'handler_default' ||
+  code === 'config_default' ||
   PORTABILITY_CODES[code].state === 'portable';
 
 /**
  * The code an action has once the evidence is in. A handler that called several vendor operations
- * in one run made chained requests, which no declarative format expresses, whatever it did to the response.
+ * in one run made chained requests, which the format doesn't express, whatever it did to the response.
  */
 export const confirmedCode = (
   code: PortabilityReasonCode | null,

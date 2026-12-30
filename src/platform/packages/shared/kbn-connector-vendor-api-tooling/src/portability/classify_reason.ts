@@ -18,6 +18,7 @@ const RULES: ReadonlyArray<readonly [RegExp, PortabilityReasonCode | 'AWS']> = [
   [/^it signs a JWT/, 'custom_auth'],
   [/^it makes no HTTP request/, 'non_http'],
   [/^it makes \d+ requests/, 'chained_requests'],
+  [/^it sends the secret after a fixed prefix/, 'auth_prefix'],
   [/^it applies auth itself|^it needs other auth than/, 'custom_auth'],
   [
     /its URL host comes from an input|its URL host is built from config|^it starts from (another )?config\.|^it sends an input that overrides a config field|^the recording failed: Invalid URL/,
@@ -37,6 +38,7 @@ const RULES: ReadonlyArray<readonly [RegExp, PortabilityReasonCode | 'AWS']> = [
   ],
   [/^it sends a \w+ body/, 'body_type'],
   [/^it sends a value made from the current time/, 'current_time'],
+  [/^it has its own fallback for an input, from config or another input/, 'config_default'],
   [/^it has its own fallback for an input/, 'handler_default'],
   [/^its input isn't an object|^it only checks \S+, and never sends it/, 'input_constraint'],
   [/^it only uses \S+ after its request, on the response/, 'response_type'],
@@ -60,9 +62,10 @@ const RULES: ReadonlyArray<readonly [RegExp, PortabilityReasonCode | 'AWS']> = [
     'parsing_safety_check',
   ],
   [/Invalid service account JSON/, 'custom_auth'],
+  [/whoami returned idType/, 'tenant_discovery'],
   [/nextLink|nextRecordsUrl|cursor must be/, 'pagination'],
   [
-    /Could not reach api\.crowdstrike\.com|Real Time Response session|did not contain a job ID|did not return a search id|returned no query id|queue item Location header|version of custom IOA rule group|submission \S+ was not found|No file download link|Download URL for script results|STAR rule \[|whoami returned/,
+    /Could not reach api\.crowdstrike\.com|Real Time Response session|did not contain a job ID|did not return a search id|returned no query id|queue item Location header|version of custom IOA rule group|submission \S+ was not found|No file download link|Download URL for script results|STAR rule \[/,
     'chained_requests',
   ],
   [/it keeps making requests/, 'pagination'],

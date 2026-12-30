@@ -29,9 +29,9 @@ export interface PortabilityDocument {
   readonly code: PortabilityReasonCode | null;
   readonly reason: string | null;
   /**
-   * For a `not_portable` action: the sub-issue of elastic/kibana#310028 whose format change would
-   * unlock it, or `never`. `null` for a portable action, for one whose port failed, and for a
-   * `handler_default`, `current_time` or `body_type`, which no planned format change unlocks.
+   * For a `not_portable` action: the sub-issue of elastic/kibana#310028 whose change to the format,
+   * the actions framework or the connector would unlock it, or `never`. `null` for a portable
+   * action, and for one whose port failed.
    */
   readonly blocker: string | null;
   /**
@@ -43,7 +43,7 @@ export interface PortabilityDocument {
   readonly reshaped: boolean | null;
   /**
    * The most distinct vendor operations the action called in one run against the connector's
-   * vendor spec, for a portable action, a `handler_default` one, or one whose handler failed on a
+   * vendor spec, for a portable action, a `handler_default` or `config_default` one, or one whose handler failed on a
    * placeholder response; `null` for the others, and without a vendor spec.
    */
   readonly emulator_operations: number | null;

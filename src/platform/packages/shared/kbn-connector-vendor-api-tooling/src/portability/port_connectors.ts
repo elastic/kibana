@@ -50,6 +50,7 @@ interface ConnectorFacts {
   readonly directory: string;
   readonly usesMcp: boolean;
   readonly signsLocally: boolean;
+  readonly usesDatabase: boolean;
 }
 
 const SOURCE_FILE = /\.tsx?$/;
@@ -73,6 +74,7 @@ const factsOf = async (specModule: string): Promise<ConnectorFacts> => {
     directory: path.relative(path.join(CONNECTOR_SPECS_SRC, 'specs'), directory),
     usesMcp: /lib\/mcp|withMcpClient/.test(source),
     signsLocally: /ctx\.signJwt/.test(source),
+    usesDatabase: /\.getClient\(/.test(source),
   };
 };
 
@@ -153,7 +155,11 @@ const toResults = (
         yaml,
       };
     }
-    const code = found.code ?? 'unclassified';
+    // A database action refuses its input before it asks for its client, which is what keeps it out.
+    const code =
+      found.code === 'parsing_safety_check' && facts.usesDatabase
+        ? 'database_client'
+        : (found.code ?? 'unclassified');
     const { state } = PORTABILITY_CODES[code];
     return {
       connector,

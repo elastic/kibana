@@ -8,7 +8,7 @@
  */
 
 import { classifyReason } from './classify_reason';
-import { FORMAT_ISSUES, PORTABILITY_CODES } from './portability_codes';
+import { FORMAT_ISSUES, FRAMEWORK_ISSUES, PORTABILITY_CODES } from './portability_codes';
 
 describe('classifyReason', () => {
   it.each([
@@ -17,6 +17,11 @@ describe('classifyReason', () => {
     ['it sends a FormData body', 'body_type'],
     ['it sends a value made from the current time', 'current_time'],
     ['it has its own fallback for an input: input.limit falls back to 50', 'handler_default'],
+    [
+      'it has its own fallback for an input, from config or another input: input.zoneId falls back to config.zoneId',
+      'config_default',
+    ],
+    ['it sends the secret after a fixed prefix (ApiToken)', 'auth_prefix'],
     ['it builds text from part of an input (body.q)', 'template_filter'],
     ['its URL host comes from an input', 'multiple_urls'],
     ['it makes 2 requests', 'chained_requests'],
@@ -53,6 +58,11 @@ describe('classifyReason', () => {
         'it throws after its request, on the response: failed: malformed User response'
       )
     ).toBe('response_type');
+    expect(
+      classifyReason(
+        'it throws after its request, on the response: Failed to list alerts: whoami returned idType "x"'
+      )
+    ).toBe('tenant_discovery');
   });
 
   it('treats a handler error of an AWS connector as its own signing, and of any other as reading the response', () => {
@@ -80,11 +90,9 @@ describe('PORTABILITY_CODES', () => {
     '%s has a blocker that matches its state',
     (name, code) => {
       // What unlocks an action left out for an unknown reason is unknown too.
-      if (
-        code.state === 'not_portable' &&
-        !['unclassified', 'handler_default', 'current_time', 'body_type'].includes(name)
-      ) {
-        expect(code.blocker === 'never' || (code.blocker ?? '') in FORMAT_ISSUES).toBe(true);
+      if (code.state === 'not_portable' && name !== 'unclassified') {
+        const issues = { ...FORMAT_ISSUES, ...FRAMEWORK_ISSUES };
+        expect(code.blocker === 'never' || (code.blocker ?? '') in issues).toBe(true);
       } else {
         expect(code.blocker).toBeNull();
       }

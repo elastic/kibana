@@ -7,13 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-/** Whether the declarative format can express an action, after the planned format changes. */
+/** Whether the declarative format can express an action today. */
 export type PortabilityState = 'ported' | 'portable' | 'not_portable';
 
 /**
  * The sub-issue of elastic/kibana#310028 that would unlock a `not_portable` action, `'never'` when
- * no declarative format can express it, or `null` for a portable one, and for a `handler_default`,
- * `current_time`, `body_type` or `unclassified` one, which no planned format change unlocks.
+ * no planned change makes it declarative, or `null` for a portable one and an `unclassified` one.
  */
 export type PortabilityBlocker = string | 'never' | null;
 
@@ -35,6 +34,17 @@ export const FORMAT_ISSUES = {
   '313084': 'Version gating',
 } as const;
 
+/** The changes beyond the format, to the actions framework or the connectors, by issue number. */
+export const FRAMEWORK_ISSUES = {
+  '289820': 'Per-user auth in the declarative runtime',
+  '313364': 'Auth types that send a fixed token prefix',
+  '313365': 'Auth type that discovers the tenant and its host',
+  '313366': 'Named input validators for safety checks',
+  '313367': 'File uploads, and times counted from now',
+  '313368': 'Handler fallbacks as input defaults',
+  '313369': 'Chained requests remodeled as one call, or split up for Workflows',
+} as const;
+
 /** The single place that maps a reason code to a state and, for `not_portable`, its blocker. */
 export const PORTABILITY_CODES = {
   conditional_value: {
@@ -45,19 +55,25 @@ export const PORTABILITY_CODES = {
   },
   handler_default: {
     state: 'not_portable',
-    blocker: null,
+    blocker: '313368',
     description:
-      "Only the handler's own fallback for an input is in the way. A fixed one can become the input's `default` in the connector's schema; one that comes from config or another input needs a format change that isn't planned.",
+      "Only the handler's own fixed fallback for an input is in the way, which can become the input's `default` in the connector's schema.",
+  },
+  config_default: {
+    state: 'not_portable',
+    blocker: '313077',
+    description:
+      "Only the handler's own fallback for an input is in the way, and it comes from config or another input, which the `default` of a conditional value can state.",
   },
   body_type: {
     state: 'not_portable',
-    blocker: null,
+    blocker: '313367',
     description:
       'The handler sends a body the format has no form for, such as a file upload as multipart form data or raw bytes.',
   },
   current_time: {
     state: 'not_portable',
-    blocker: null,
+    blocker: '313367',
     description:
       'The handler sends a value made from the current time, such as a default time range, which the format has no template for.',
   },
@@ -112,24 +128,36 @@ export const PORTABILITY_CODES = {
   },
   per_user_oauth: {
     state: 'not_portable',
-    blocker: 'never',
+    blocker: '289820',
     description: 'The connector needs per-user OAuth (authorization code flow).',
+  },
+  auth_prefix: {
+    state: 'not_portable',
+    blocker: '313364',
+    description:
+      'The handler sends the secret in a header after a fixed prefix, such as `ApiToken`, which no auth type does.',
+  },
+  tenant_discovery: {
+    state: 'not_portable',
+    blocker: '313365',
+    description:
+      "The handler first looks up the credential's tenant and its regional host, which an auth type could do.",
   },
   custom_auth: {
     state: 'not_portable',
     blocker: 'never',
     description:
-      'The handler applies auth itself: token prefixes, request signing, JWTs, service account files.',
+      'The handler applies auth itself: request signing, JWTs, service account files, or a secret it changes.',
   },
   chained_requests: {
     state: 'not_portable',
-    blocker: 'never',
+    blocker: '313369',
     description:
       'The action makes more than one request: read-change-write, lookups, or start-then-wait.',
   },
   parsing_safety_check: {
     state: 'not_portable',
-    blocker: 'never',
+    blocker: '313366',
     description:
       'The handler parses an input to enforce a safety rule (read-only SQL, command allowlists, host-limited downloads, raw passthrough).',
   },

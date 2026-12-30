@@ -56,7 +56,10 @@ describe('pickAuth', () => {
 describe('portConnector', () => {
   it("only blames a handler's fallback when nothing about the connector is in the way", async () => {
     interface Context {
-      readonly client: { get: (url: string) => Promise<{ data: unknown }> };
+      readonly client: {
+        get: (url: string) => Promise<{ data: unknown }>;
+        post: (url: string, data: unknown) => Promise<{ data: unknown }>;
+      };
       readonly config: Record<string, string>;
     }
     const input = z.object({ limit: z.number().optional() });
@@ -90,6 +93,25 @@ describe('portConnector', () => {
       },
       two: { code: 'handler_default' },
       elsewhere: { code: 'multiple_urls' },
+    });
+
+    // A schema's default is fixed, so it can't hold a fallback that comes from config.
+    const fromConfig = {
+      input: z.object({ site: z.string().optional() }),
+      handler: async ({ client, config }: Context, { site }: { site?: string }) =>
+        (await client.post(`${config.apiUrl}/items`, { site: site ?? config.otherUrl })).data,
+    };
+    const withConfig = await portConnector({
+      ...spec,
+      actions: { one: spec.actions.one, fromConfig },
+    } as unknown as ConnectorSpec);
+    expect(withConfig.skippedActions).toMatchObject({
+      one: { code: 'handler_default' },
+      fromConfig: {
+        code: 'config_default',
+        reason:
+          'it has its own fallback for an input, from config or another input: input.site falls back to config.otherUrl',
+      },
     });
 
     // A portable action isn't left out for the base URL of actions that aren't.

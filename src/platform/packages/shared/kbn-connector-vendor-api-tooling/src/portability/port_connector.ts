@@ -257,9 +257,14 @@ export const leaveOutHandlerDefaults = (port: ConnectorPort): ConnectorPort => {
   const skippedActions = { ...port.skippedActions };
   for (const [name, { handlerDefaults }] of Object.entries(actions)) {
     if (handlerDefaults.length > 0) {
+      // A fallback made from config or another input can't be a schema's default, which is fixed.
+      const isFixed = !handlerDefaults.some((found) =>
+        / falls back to (?:(?:config|input)\.|.*\{\{ (?:config|input)\.)/.test(found)
+      );
+      const from = isFixed ? '' : ', from config or another input';
       skippedActions[name] = {
-        reason: `it has its own fallback for an input: ${handlerDefaults.join(', ')}`,
-        code: 'handler_default',
+        reason: `it has its own fallback for an input${from}: ${handlerDefaults.join(', ')}`,
+        code: isFixed ? 'handler_default' : 'config_default',
       };
       delete actions[name];
     }

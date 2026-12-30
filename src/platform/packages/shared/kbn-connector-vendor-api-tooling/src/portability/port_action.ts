@@ -24,7 +24,7 @@ import type { HandlerRun } from './run_handler';
 import type { DeclarativeSchema } from './schema_to_declarative';
 import { toDeclarative, toJsonSchema } from './schema_to_declarative';
 import type { AuthRewrite } from './secret_auth';
-import { withoutSecretAuth } from './secret_auth';
+import { secretPrefix, withoutSecretAuth } from './secret_auth';
 import { withStaticHeaders } from './static_headers';
 import type { DeclarativeRequest, EnumRun } from './to_request';
 import { toRequest } from './to_request';
@@ -203,9 +203,12 @@ export const portAction = async (
   const authType = clean ?? accepted[0];
   let authRewrite: AuthRewrite | undefined;
   if (clean === undefined) {
-    authRewrite = withoutSecretAuth(
-      (await runOnce({ requiredOnly: false }, authType)).run.call
-    )?.auth;
+    const { call } = (await runOnce({ requiredOnly: false }, authType)).run;
+    authRewrite = withoutSecretAuth(call)?.auth;
+    const prefix = secretPrefix(call);
+    if (!authRewrite && prefix !== undefined) {
+      fail(`it sends the secret after a fixed prefix (${prefix})`, 'auth_prefix');
+    }
     if (!authRewrite) {
       fail(
         `it applies auth itself, from the secrets, for every auth type (${accepted.join(', ')})`,

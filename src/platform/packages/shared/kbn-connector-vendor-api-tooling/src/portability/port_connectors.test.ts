@@ -78,8 +78,8 @@ describe('portConnectors', () => {
 
   it('leaves out a database connector, which has no HTTP client', () => {
     const codes = codesOf(results, '.postgresql');
-    expect(Object.values(codes).filter((code) => code === 'database_client')).toHaveLength(6);
-    expect(Object.values(codes)).toContain('parsing_safety_check');
+    // Its read-only SQL check too: a validator alone wouldn't make that action declarative.
+    expect(new Set(Object.values(codes))).toEqual(new Set(['database_client']));
   });
 
   it('leaves out an MCP connector, which talks to an MCP server', () => {
