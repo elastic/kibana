@@ -49,14 +49,12 @@ interface KiTreeRow {
 
 const groupRowId = (groupId: string) => `group:${groupId}`;
 const typeRowId = (type: string) => `type:${type}`;
-const docRowId = (type: string, ki: KiListItem) => `doc:${type}:${ki.index}:${ki.id}`;
+const docRowId = (type: string, ki: KiListItem) => `doc:${type}:${ki.id}`;
 const moreRowId = (type: string) => `more:${type}`;
 const capRowId = (type: string) => `cap:${type}`;
 
 const isKiSelected = (ki: KiListItem, selectedKi: SelectedKi | undefined): boolean =>
-  selectedKi !== undefined &&
-  ki.id === selectedKi.kiId &&
-  (selectedKi.index.length === 0 || ki.index === selectedKi.index);
+  selectedKi !== undefined && ki.id === selectedKi.kiId;
 
 const hasMoreRow = ({ isError, nextPageCount }: KiTreeTypeNode): boolean =>
   isError || nextPageCount > 0;

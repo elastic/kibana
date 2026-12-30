@@ -65,6 +65,8 @@ export const OverviewStatusMetaDataCodec = lazySchema(() =>
     ),
     name: z.string(),
     schedule: z.string(),
+    cron: z.string().optional(),
+    timezone: z.string().optional(),
     isEnabled: z.boolean(),
     tags: z.array(z.string()),
     isStatusAlertEnabled: z.boolean(),

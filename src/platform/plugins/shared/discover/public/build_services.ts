@@ -44,7 +44,6 @@ import type { NavigationPublicPluginStart } from '@kbn/navigation-plugin/public'
 import type { IndexPatternFieldEditorStart } from '@kbn/data-view-field-editor-plugin/public';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import type { EmbeddableStart } from '@kbn/embeddable-plugin/public';
-import type { SavedSearchPublicPluginStart } from '@kbn/saved-search-plugin/public';
 import type { SpacesApi } from '@kbn/spaces-plugin/public';
 import type { DataViewEditorStart } from '@kbn/data-view-editor-plugin/public';
 import type { TriggersAndActionsUIPublicPluginStart } from '@kbn/triggers-actions-ui-plugin/public';
@@ -55,7 +54,6 @@ import type { LensPublicStart } from '@kbn/lens-plugin/public';
 import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
 import type { SettingsStart } from '@kbn/core-ui-settings-browser';
 import type { ObservabilityAIAssistantPublicStart } from '@kbn/observability-ai-assistant-plugin/public';
-import type { ContentManagementPublicStart } from '@kbn/content-management-plugin/public';
 import { noop } from 'lodash';
 import type { NoDataPagePluginStart } from '@kbn/no-data-page-plugin/public';
 import type { AiopsPluginStart } from '@kbn/aiops-plugin/public';
@@ -116,7 +114,6 @@ export interface DiscoverServices {
   i18n: I18nStart;
   capabilities: Capabilities;
   chrome: ChromeStart;
-  contentManagement: ContentManagementPublicStart;
   core: CoreStart;
   data: DataPublicPluginStart;
   discoverShared: DiscoverSharedPublicStart;
@@ -160,7 +157,6 @@ export interface DiscoverServices {
   charts: ChartsPluginStart;
   savedObjectsManagement: SavedObjectsManagementPluginStart;
   savedObjectsTagging?: SavedObjectsTaggingApi;
-  savedSearch: SavedSearchPublicPluginStart;
   searchSessionsManagement?: SearchSessionsManagementPluginStart;
   unifiedSearch: UnifiedSearchPublicPluginStart;
   lens: LensPublicStart;
@@ -237,7 +233,6 @@ export const buildServices = ({
     addBasePath: core.http.basePath.prepend,
     analytics: core.analytics,
     capabilities: core.application.capabilities,
-    contentManagement: plugins.contentManagement,
     chrome: core.chrome,
     core,
     data: plugins.data,
@@ -290,7 +285,6 @@ export const buildServices = ({
     charts: plugins.charts,
     savedObjectsTagging: plugins.savedObjectsTaggingOss?.getTaggingApi(),
     savedObjectsManagement: plugins.savedObjectsManagement,
-    savedSearch: plugins.savedSearch,
     searchSessionsManagement: plugins.searchSessionsManagement,
     unifiedSearch: plugins.unifiedSearch,
     lens: plugins.lens,

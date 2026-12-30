@@ -15,6 +15,7 @@ import { validateGraphBuild } from './validate_graph_build';
 import { validateIgnoredFetcherSetting } from './validate_ignored_fetcher_setting';
 import { validateIgnoredTimezoneSetting } from './validate_ignored_timezone_setting';
 import { validateLiquidTemplate } from './validate_liquid_template';
+import { validateSchemaRefinements } from './validate_schema_refinements';
 import { validateStepNameUniqueness } from './validate_step_name_uniqueness';
 import { validateTriggerConditions } from './validate_trigger_conditions';
 import type { ServiceAccountLookup } from '../../../../common/lib/validate_service_account_reference';
@@ -26,6 +27,15 @@ import { triggerSchemas } from '../../../trigger_schemas';
 
 const INVALID_YAML = 'name: [unclosed';
 const SCHEMA_VIOLATION_YAML = ['enabled: true', 'steps: []'].join('\n');
+const SCHEMA_REFINEMENT_YAML = [
+  'name: parallel-mode',
+  'triggers:',
+  '  - type: manual',
+  'steps:',
+  '  - name: fan_out',
+  '    type: parallel',
+  '    foreach: "{{ [1, 2] }}"',
+].join('\n');
 const INVALID_LIQUID_YAML = [
   'name: invalid-liquid',
   'enabled: true',
@@ -110,6 +120,7 @@ const SETTINGS_TIMEZONE_YAML = [
   '  timezone: Europe/Rome',
   'triggers:',
   '  - type: manual',
+  '    quota: { max: 2, window: 1d }',
   'steps:',
   '  - name: hello',
   '    type: console',
@@ -187,6 +198,18 @@ const ruleParityCases: RuleParityCase[] = [
     getServerRuleIds: () => getServerRuleIds(SCHEMA_VIOLATION_YAML),
   },
   {
+    name: 'schema refinements',
+    expectedRuleId: 'schemaViolation',
+    getClientRuleIds: () => {
+      const lineCounter = new LineCounter();
+      parseDocument(SCHEMA_REFINEMENT_YAML, { lineCounter });
+      return getClientRuleIds(
+        validateSchemaRefinements(SCHEMA_REFINEMENT_YAML, lineCounter, workflowSchema)
+      );
+    },
+    getServerRuleIds: () => getServerRuleIds(SCHEMA_REFINEMENT_YAML),
+  },
+  {
     name: 'Liquid syntax errors',
     expectedRuleId: 'liquidSyntaxError',
     getClientRuleIds: () => {
@@ -254,7 +277,7 @@ const ruleParityCases: RuleParityCase[] = [
     getServerRuleIds: () => getServerRuleIds(KIBANA_FETCHER_YAML),
   },
   {
-    name: 'deprecated settings.timezone',
+    name: 'settings.timezone even when a trigger has a quota',
     expectedRuleId: 'ignoredTimezoneSetting',
     getClientRuleIds: () => {
       const lineCounter = new LineCounter();

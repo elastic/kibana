@@ -11,6 +11,7 @@ import {
   apiTest,
   AB_CONVERSATIONS_PATH,
   INTERNAL_HEADERS,
+  INVESTIGATION_ASSIGNEES_PATH,
   INVESTIGATION_BY_ID_PATH,
   INVESTIGATIONS_PATH,
   INVESTIGATIONS_SEVERITY_COUNTS_PATH,
@@ -218,6 +219,17 @@ apiTest.describe(
       expect((byName.body as ListBody).results.map(({ id }) => id)).toStrictEqual([highId]);
     });
 
+    apiTest('matches any of several impacted entities', async ({ apiClient }) => {
+      const response = await list(
+        apiClient,
+        `entity=${RUN}-cart&entity=${RUN}-checkout-service&sort_field=title&sort_order=asc`
+      );
+
+      expect(response).toHaveStatusCode(200);
+      const { results }: ListBody = response.body;
+      expect(results.map(({ id }) => id)).toStrictEqual([lowId, highId]);
+    });
+
     apiTest('filters by severity and free text, sorted by severity', async ({ apiClient }) => {
       const response = await list(
         apiClient,
@@ -349,6 +361,54 @@ apiTest.describe(
         }
       }
     );
+
+    apiTest('filters by assignee and sorts by title', async ({ apiClient }) => {
+      const query = `${RUN}-assigned`;
+      const [alphaId, betaId, charlieId] = await Promise.all(
+        ['Alpha', 'beta', 'Charlie'].map((name) =>
+          seedInvestigation(apiClient, cookieHeader, { title: `${query} ${name}` })
+        )
+      );
+      const assign = async (id: string, assignees: string[]) => {
+        const response = await apiClient.put(INVESTIGATION_ASSIGNEES_PATH(id), {
+          headers: { ...INTERNAL_HEADERS, ...cookieHeader },
+          body: { assignees },
+          responseType: 'json',
+        });
+        expect(response).toHaveStatusCode(200);
+      };
+      const listIds = async (params: string) => {
+        const response = await list(apiClient, `query=${query}&${params}`);
+        expect(response).toHaveStatusCode(200);
+        const { results }: ListBody = response.body;
+        return results.map(({ id }) => id);
+      };
+      try {
+        await assign(alphaId, [`${RUN}-user-a`]);
+        await assign(betaId, [`${RUN}-user-b`]);
+
+        const assignedToAIds = await listIds(`assignee=${RUN}-user-a`);
+        expect(assignedToAIds).toStrictEqual([alphaId]);
+        const unassignedIds = await listIds('assignee=none');
+        expect(unassignedIds).toStrictEqual([charlieId]);
+        const assignedToAOrBIds = await listIds(
+          `assignee=${RUN}-user-a&assignee=${RUN}-user-b&sort_field=title`
+        );
+        expect(assignedToAOrBIds).toStrictEqual([betaId, alphaId]);
+        const ascendingIds = await listIds('sort_field=title&sort_order=asc');
+        expect(ascendingIds).toStrictEqual([alphaId, betaId, charlieId]);
+        const descendingIds = await listIds('sort_field=title&sort_order=desc');
+        expect(descendingIds).toStrictEqual([charlieId, betaId, alphaId]);
+
+        await assign(betaId, []);
+        const unassignedAfterClearIds = await listIds(
+          'assignee=none&sort_field=title&sort_order=asc'
+        );
+        expect(unassignedAfterClearIds).toStrictEqual([betaId, charlieId]);
+      } finally {
+        await deleteConversations(apiClient, [alphaId, betaId, charlieId], cookieHeader);
+      }
+    });
 
     apiTest('returns 400 for an out-of-range page size', async ({ apiClient }) => {
       const response = await list(apiClient, 'per_page=101');

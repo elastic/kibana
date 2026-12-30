@@ -162,6 +162,27 @@ jest.mock('../../shared/service_flyout', () => ({
   ),
 }));
 
+jest.mock('../../shared/request_flyout/service_group_edge_flyout', () => ({
+  ServiceGroupEdgeFlyout: ({
+    edge,
+  }: {
+    edge: {
+      data?: {
+        sourceLabel?: string;
+        targetLabel?: string;
+        serviceGroupConnections?: unknown[];
+      };
+    };
+  }) => (
+    <div
+      data-test-subj="serviceGroupEdgeFlyoutMock"
+      data-connection-count={edge.data?.serviceGroupConnections?.length ?? 0}
+    >
+      {edge.data?.sourceLabel} → {edge.data?.targetLabel}
+    </div>
+  ),
+}));
+
 jest.mock('../../shared/request_flyout', () => ({
   RequestFlyout: ({
     connection,
@@ -324,6 +345,101 @@ describe('ServiceMapGraph request flyout selection', () => {
 
     expect(screen.queryByTestId('requestFlyoutMock')).not.toBeInTheDocument();
     expect(screen.getByTestId('serviceFlyoutMock')).toBeInTheDocument();
+  });
+
+  it('opens the group flyout for an edge that lists its member connections', () => {
+    const groupEdge = {
+      ...serviceToDependencyEdge,
+      data: {
+        isBidirectional: false,
+        sourceLabel: 'shop',
+        targetLabel: 'postgresql',
+        serviceGroupConnections: [
+          {
+            source: 'checkout',
+            target: 'postgresql',
+            sourceLabel: 'checkout',
+            targetLabel: 'postgresql',
+          },
+        ],
+      },
+    } as ServiceMapEdge;
+    const { rerender } = render(<ServiceMapGraph {...defaultProps} edges={[groupEdge]} />);
+
+    fireEvent.click(screen.getByTestId('serviceMapEdge-opbeans-java~postgresql'));
+
+    expect(screen.getByTestId('serviceGroupEdgeFlyoutMock')).toHaveTextContent('shop → postgresql');
+    expect(screen.queryByTestId('requestFlyoutMock')).not.toBeInTheDocument();
+
+    const refreshedEdge = {
+      ...groupEdge,
+      data: { ...groupEdge.data, sourceLabel: 'catalog' },
+    } as ServiceMapEdge;
+    rerender(<ServiceMapGraph {...defaultProps} edges={[refreshedEdge]} />);
+
+    expect(screen.getByTestId('serviceGroupEdgeFlyoutMock')).toHaveTextContent(
+      'catalog → postgresql'
+    );
+  });
+
+  it('keeps the last refreshed group edge while the map reloads again', () => {
+    const connections = (sources: string[]) =>
+      sources.map((source) => ({
+        source,
+        target: 'postgresql',
+        sourceLabel: source,
+        targetLabel: 'postgresql',
+      }));
+    const groupEdge = {
+      ...serviceToDependencyEdge,
+      data: {
+        isBidirectional: false,
+        sourceLabel: 'original',
+        targetLabel: 'postgresql',
+        serviceGroupConnections: connections(['checkout', 'cart']),
+      },
+    } as ServiceMapEdge;
+    const { rerender } = render(<ServiceMapGraph {...defaultProps} edges={[groupEdge]} />);
+
+    fireEvent.click(screen.getByTestId('serviceMapEdge-opbeans-java~postgresql'));
+
+    expect(screen.getByTestId('serviceGroupEdgeFlyoutMock')).toHaveTextContent(
+      'original → postgresql'
+    );
+    expect(screen.getByTestId('serviceGroupEdgeFlyoutMock')).toHaveAttribute(
+      'data-connection-count',
+      '2'
+    );
+
+    const refreshedEdge = {
+      ...groupEdge,
+      data: {
+        ...groupEdge.data,
+        sourceLabel: 'refreshed',
+        serviceGroupConnections: connections(['checkout', 'cart', 'catalog']),
+      },
+    } as ServiceMapEdge;
+    rerender(<ServiceMapGraph {...defaultProps} edges={[refreshedEdge]} />);
+
+    expect(screen.getByTestId('serviceGroupEdgeFlyoutMock')).toHaveTextContent(
+      'refreshed → postgresql'
+    );
+    expect(screen.getByTestId('serviceGroupEdgeFlyoutMock')).toHaveAttribute(
+      'data-connection-count',
+      '3'
+    );
+
+    // The next refresh empties the map while it reloads. The flyout keeps the refreshed edge,
+    // not the one from the click.
+    rerender(<ServiceMapGraph {...defaultProps} nodes={[]} edges={[]} />);
+
+    expect(screen.getByTestId('serviceGroupEdgeFlyoutMock')).toHaveTextContent(
+      'refreshed → postgresql'
+    );
+    expect(screen.getByTestId('serviceGroupEdgeFlyoutMock')).toHaveAttribute(
+      'data-connection-count',
+      '3'
+    );
   });
 
   it('does not keep an edge selected when it cannot open a flyout', () => {

@@ -54,6 +54,7 @@ const makeRulesClient = (): jest.Mocked<IRulesManagementClient> => ({
       Promise.resolve({ createdIds: rules.map(({ id }: { id: string }) => id) })
     ),
   updateRule: jest.fn().mockResolvedValue(undefined),
+  updateExistingRule: jest.fn().mockResolvedValue(true),
   bulkDeleteRules: jest.fn().mockResolvedValue(undefined),
   setRulesEnabled: jest.fn().mockResolvedValue(undefined),
   findExistingRuleIds: jest.fn().mockResolvedValue([]),

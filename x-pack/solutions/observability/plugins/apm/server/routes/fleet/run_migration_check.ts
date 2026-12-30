@@ -5,6 +5,7 @@
  * 2.0.
  */
 import type { PackagePolicy } from '@kbn/fleet-plugin/common';
+import { PackageNotFoundError } from '@kbn/fleet-plugin/server/errors';
 import type { APMRouteHandlerResources } from '../apm_routes/register_apm_server_routes';
 import { getApmPackagePolicies } from './get_apm_package_policies';
 import { getApmPackagePolicy, getCloudAgentPolicy } from './get_cloud_apm_package_policy';
@@ -18,8 +19,23 @@ export interface RunMigrationCheckResponse {
   has_required_role: boolean | undefined;
   cloud_apm_package_policy: PackagePolicy | undefined;
   has_apm_integrations: boolean;
-  latest_apm_package_version: string;
+  latest_apm_package_version: string | undefined;
 }
+
+// The version is only used to offer an upgrade, so a missing package shouldn't fail the whole check.
+const getLatestApmPackageVersion = async (
+  params: Parameters<typeof getLatestApmPackage>[0]
+): Promise<string | undefined> => {
+  try {
+    const latestApmPackage = await getLatestApmPackage(params);
+    return latestApmPackage.package.version;
+  } catch (error) {
+    if (error instanceof PackageNotFoundError) {
+      return undefined;
+    }
+    throw error;
+  }
+};
 
 export async function runMigrationCheck({
   config,
@@ -54,7 +70,7 @@ export async function runMigrationCheck({
       })
     : undefined;
   const apmPackagePolicy = getApmPackagePolicy(cloudAgentPolicy);
-  const latestApmPackage = await getLatestApmPackage({
+  const latestApmPackageVersion = await getLatestApmPackageVersion({
     fleetPluginStart,
     request,
   });
@@ -70,6 +86,6 @@ export async function runMigrationCheck({
     has_required_role: hasRequiredRole,
     cloud_apm_package_policy: apmPackagePolicy,
     has_apm_integrations: packagePolicies.total > 0,
-    latest_apm_package_version: latestApmPackage.package.version,
+    latest_apm_package_version: latestApmPackageVersion,
   };
 }

@@ -1,0 +1,47 @@
+# Generates only what is described here: one service whose every event is logged, traced,
+# measured and written as a document, with these fields and nothing borrowed from a scenario.
+#
+#   node x-pack/scripts/streams_dev traffic --fields <this file>
+#
+# The message below has a fixed layout, so a grok or dissect processor can be tested on it.
+base: none
+service:
+  name: auth-gateway
+  version: 2.4.1
+  operation: authenticate
+  index: logs-auth.events-default # what bulk actions name; the unit decides the real index
+body: '{{client.ip}} - {{user.name}} [{{event.time}}] "POST /login" {{http.response.status_code}} {{auth.method}}'
+fields:
+  - name: client.ip
+    type: ip
+  - name: user.name
+    type: string
+    prefix: user-
+    cardinality: 200
+  - name: event.time
+    type: timestamp
+    format: epoch_seconds
+  - name: auth.method
+    values: [password, sso, api_key]
+  - name: http.response.status_code
+    values:
+      - { value: 200, weight: 9 }
+      - { value: 401, weight: 1 }
+  - name: session
+    type: object
+    fields:
+      - { name: id, type: uuid }
+      - { name: mfa, type: bool }
+  - name: team
+    scope: resource
+    value: identity
+cases:
+  - name: locked_out
+    weight: 0.1
+    when: { auth.method: password }
+    set: { http.response.status_code: 423, auth.locked: true }
+    level: warn
+  # A status code that is text: what a processor expecting a number has to survive.
+  - name: malformed_status
+    weight: 0.05
+    set: { http.response.status_code: 'n/a' }

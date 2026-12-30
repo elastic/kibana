@@ -44,12 +44,20 @@ const RequestFlyoutChildContext = createContext<RequestFlyoutChildContextValue |
 export function RequestFlyoutChildProvider({
   children,
   render,
+  selectionKey,
 }: {
   children: React.ReactNode;
   /** Renders the child flyout for the current selection. */
   render: (child: RequestFlyoutChild, close: () => void) => React.ReactNode;
+  /** Changing this closes the open child, without remounting the level. */
+  selectionKey?: string;
 }) {
   const [selectedChild, setSelectedChild] = useState<RequestFlyoutChild | null>(null);
+  const [trackedKey, setTrackedKey] = useState(selectionKey);
+  if (selectionKey !== trackedKey) {
+    setTrackedKey(selectionKey);
+    setSelectedChild(null);
+  }
 
   const toggleChild = useCallback((child: RequestFlyoutChild) => {
     setSelectedChild((prev) => (prev && getChildKey(prev) === getChildKey(child) ? null : child));

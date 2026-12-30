@@ -23,6 +23,8 @@ interface UseKiConnectionsArgs {
 
 interface UseKiConnectionsResult {
   connections: KiConnection[] | undefined;
+  /** More relationships link the KI than `connections` holds. */
+  truncated: boolean;
   error: Error | undefined;
   isLoading: boolean;
 }
@@ -46,6 +48,7 @@ export const useKiConnections = ({
 
   return {
     connections: data?.connections,
+    truncated: data?.truncated ?? false,
     error: error ?? undefined,
     isLoading: isInitialLoading,
   };

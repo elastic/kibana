@@ -10,6 +10,7 @@ import type { ApiClientFixture } from '@kbn/scout';
 import { apiTest, AUDIT_LOG_PATH } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import type { WorkflowExecutionDto } from '@kbn/workflows';
+import { waitForQuotaWindow } from '../../../scout/common/utils/wait_for_quota_window';
 import { deleteBoundWorkflow } from '../fixtures/bound_workflows';
 import {
   authenticationStep,
@@ -329,6 +330,45 @@ ${authenticationStep}`,
         expect(child.stepExecutions?.find((step) => step.stepId === 'echo')?.output).toBe(
           '${{ consts.secret }}'
         );
+      }
+    );
+
+    apiTest(
+      'a form quota skips excess runs without changing the public response',
+      async ({ apiClient }) => {
+        apiTest.setTimeout(RUN_TEST_TIMEOUT_MS);
+        await waitForQuotaWindow();
+        const { accountId } = getContext();
+        const { id, path } = await createPublishedForm(apiClient, {
+          yaml: formYaml(accountId).replace(
+            'type: form',
+            'type: form\n    quota: { max: 1, window: 1d }'
+          ),
+        });
+        for (const summary of ['First', 'Second']) {
+          const response = await submit(apiClient, path, { summary });
+          expect(response).toHaveStatusCode(200);
+          expect(response.body).toStrictEqual({ submitted: true });
+        }
+        await expect
+          .poll(
+            async () => {
+              const runs = await listExecutions(apiClient, id);
+              return runs
+                .filter((run) => run.triggeredBy === 'form')
+                .map((run) => run.status)
+                .sort();
+            },
+            { timeout: RUN_TEST_TIMEOUT_MS / 2 }
+          )
+          .toStrictEqual(['completed', 'skipped']);
+        const usage = await apiClient.post('internal/workflows/quotas', {
+          headers: internal(),
+          body: { ids: [id] },
+          responseType: 'json',
+        });
+        expect(usage).toHaveStatusCode(200);
+        expect(usage.body[id]).toMatchObject([{ key: 'form', used: 1 }]);
       }
     );
 

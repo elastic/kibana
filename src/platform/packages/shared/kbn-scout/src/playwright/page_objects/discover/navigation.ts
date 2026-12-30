@@ -99,6 +99,7 @@ export abstract class DiscoverNavigation extends DiscoverAppBase {
     const currentMode = await this.getCurrentQueryMode(options);
     if (currentMode !== 'esql') {
       await this.page.testSubj.click('select-text-based-language-btn');
+      await this.waitUntilSearchingHasFinished();
     }
     await this.esqlEditor.waitReady();
   }

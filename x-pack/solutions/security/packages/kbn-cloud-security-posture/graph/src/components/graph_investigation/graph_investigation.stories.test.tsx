@@ -17,6 +17,7 @@ import * as stories from './graph_investigation.stories';
 import { type GraphInvestigationProps } from './graph_investigation';
 import {
   GRAPH_INVESTIGATION_TEST_ID,
+  GRAPH_INVESTIGATION_CANVAS_TEST_ID,
   GRAPH_ACTIONS_INVESTIGATE_IN_TIMELINE_ID,
   GRAPH_ACTIONS_TOGGLE_SEARCH_ID,
   GRAPH_NODE_POPOVER_SHOW_ACTIONS_BY_ITEM_ID,
@@ -236,18 +237,21 @@ describe('GraphInvestigation Component', () => {
       JSON.parse(actionMocks[USE_FETCH_GRAPH_DATA_ACTION].mock.calls.at(-1)?.[0]).req;
 
     it.each(['single', 'resolved'] as const)(
-      'asks for the %s AI summary when aiSummaryMode is set',
-      (aiSummaryMode) => {
-        renderStory({ aiSummaryMode });
+      'asks for the origin details in %s mode when entityViewMode is set',
+      (entityViewMode) => {
+        renderStory({ entityViewMode });
 
-        expect(getLastGraphRequest().aiSummaryMode).toBe(aiSummaryMode);
+        expect(getLastGraphRequest()).toEqual(
+          expect.objectContaining({ entityViewMode, includeOriginDetails: true })
+        );
       }
     );
 
-    it('does not send aiSummaryMode when it is not set', () => {
+    it('asks for no origin details when entityViewMode is not set', () => {
       renderStory();
 
-      expect(getLastGraphRequest()).not.toHaveProperty('aiSummaryMode');
+      expect(getLastGraphRequest()).not.toHaveProperty('entityViewMode');
+      expect(getLastGraphRequest()).not.toHaveProperty('includeOriginDetails');
     });
   });
 
@@ -475,6 +479,43 @@ describe('GraphInvestigation Component', () => {
 
       // Assert
       expect(setSearchBarToggled).toHaveBeenLastCalledWith(false);
+    });
+
+    it('does not draw a canvas top border when the search bar is toggled off', () => {
+      (useSessionStorage as jest.Mock).mockImplementation(() => [false, jest.fn()]);
+      const { getByTestId } = renderStory({ showToggleSearch: true });
+
+      expect(getByTestId(GRAPH_INVESTIGATION_CANVAS_TEST_ID)).not.toHaveStyleRule(
+        'border-top',
+        expect.anything()
+      );
+    });
+
+    it('draws a single line below the search bar when it is toggled on', () => {
+      (useSessionStorage as jest.Mock).mockImplementation(() => [true, jest.fn()]);
+      const { getByTestId } = renderStory({ showToggleSearch: true });
+
+      expect(getByTestId(GRAPH_INVESTIGATION_CANVAS_TEST_ID)).toHaveStyleRule(
+        'border-top',
+        expect.stringContaining('1px solid')
+      );
+    });
+
+    it('draws a single line below the search bar when the toggle is hidden', () => {
+      (useSessionStorage as jest.Mock).mockImplementation(() => [true, jest.fn()]);
+      const { getByTestId } = renderStory();
+
+      expect(getByTestId(GRAPH_INVESTIGATION_CANVAS_TEST_ID)).toHaveStyleRule(
+        'border-top',
+        expect.stringContaining('1px solid')
+      );
+    });
+
+    it('renders the search bar in inPage mode so it adds no padding of its own', async () => {
+      (useSessionStorage as jest.Mock).mockImplementation(() => [true, jest.fn()]);
+      const { findByTestId } = renderStory({ showToggleSearch: true });
+
+      expect(await findByTestId('globalQueryBar')).toHaveStyleRule('padding', '0');
     });
 
     it('shows filters counter when KQL filter is applied', async () => {

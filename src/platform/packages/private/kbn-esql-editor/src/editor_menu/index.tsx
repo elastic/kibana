@@ -27,7 +27,7 @@ import { useCanCreateView } from '../save_as_view/use_can_create_view';
 import type { OverflowItem } from './overflow_menu';
 import { HELP_PANEL_ID } from './menu_constants';
 import { MoreActionsButton } from './more_actions_button';
-import { ESQLDocumentationFlyout } from './esql_documentation_flyout';
+import { ESQLDocumentationFlyout } from '../documentation/esql_documentation_flyout';
 import {
   addStarredQueryLabel,
   helpLabel,

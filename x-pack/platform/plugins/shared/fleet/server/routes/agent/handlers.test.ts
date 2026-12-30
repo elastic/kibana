@@ -46,7 +46,6 @@ jest.mock('../../services/app_context', () => {
     appContextService: {
       getLogger: () => loggerMock.create(),
       getInternalUserESClient: jest.fn(),
-      getExperimentalFeatures: jest.fn(),
     },
   };
 });
@@ -585,9 +584,6 @@ describe('Handlers', () => {
     });
 
     it('appends the .otel dataset suffix only for data streams on the OTel input', async () => {
-      (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
-        enableOtelIntegrations: true,
-      });
       (getPackageInfo as jest.Mock).mockResolvedValue({
         policy_templates: [{ name: 'supabase', inputs: [{ type: 'otelcol' }] }],
         data_streams: [
@@ -636,11 +632,7 @@ describe('Handlers', () => {
         ],
       };
 
-      beforeEach(() => {
-        (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
-          enableOtelIntegrations: true,
-        });
-      });
+      beforeEach(() => {});
 
       it('uses getIncomingDataByDataStreams with a namespace-scoped pattern for one agentless agent', async () => {
         (getPackageInfo as jest.Mock).mockResolvedValue(otelPackageInfo);
@@ -936,45 +928,6 @@ describe('Handlers', () => {
         expect(getIncomingDataByAgentsId).toHaveBeenCalled();
       });
 
-      it('falls back and skips agent/policy lookups when enableOtelIntegrations is disabled, even for an otherwise-eligible agentless setup', async () => {
-        (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
-          enableOtelIntegrations: false,
-        });
-        (getPackageInfo as jest.Mock).mockResolvedValue(otelPackageInfo);
-        mockGetByIds.mockResolvedValue([{ id: 'agent-1', policy_id: 'policy-1' }]);
-        (agentPolicyService.getByIds as jest.Mock).mockResolvedValue([
-          {
-            id: 'policy-1',
-            namespace: 'default',
-            supports_agentless: true,
-            package_policies: [
-              { package: { name: 'supabase', version: '1.0.0' }, namespace: 'production' },
-            ],
-          },
-        ]);
-
-        await getAgentDataHandler(
-          mockContext,
-          {
-            query: {
-              agentsIds: ['agent-1'],
-              pkgName: 'supabase',
-              pkgVersion: '1.0.0',
-              previewData: false,
-            },
-          } as any,
-          mockResponse
-        );
-
-        // With the flag off, manifestOtelDataStreams stays empty, so the gate never looks up the agent.
-        expect(mockGetByIds).not.toHaveBeenCalled();
-        expect(agentPolicyService.getByIds).not.toHaveBeenCalled();
-        expect(getIncomingDataByDataStreams).not.toHaveBeenCalled();
-        expect(getIncomingDataByAgentsId).toHaveBeenCalledWith(
-          expect.objectContaining({ dataStreamPattern: 'metrics-supabase.metrics-*' })
-        );
-      });
-
       it('passes ignoreMissing so a deleted agent policy falls back instead of throwing', async () => {
         (getPackageInfo as jest.Mock).mockResolvedValue(otelPackageInfo);
         mockGetByIds.mockResolvedValue([{ id: 'agent-1', policy_id: 'policy-1' }]);
@@ -1140,11 +1093,7 @@ describe('Handlers', () => {
         ],
       };
 
-      beforeEach(() => {
-        (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
-          enableOtelIntegrations: true,
-        });
-      });
+      beforeEach(() => {});
 
       it('derives the dataset from the package policy and queries the namespaced .otel pattern', async () => {
         (getPackageInfo as jest.Mock).mockResolvedValue(inputOtelPackageInfo);

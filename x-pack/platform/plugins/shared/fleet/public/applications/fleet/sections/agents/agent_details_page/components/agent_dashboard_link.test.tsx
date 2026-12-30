@@ -11,18 +11,20 @@ import { createFleetTestRendererMock } from '../../../../../../mock';
 import type { Agent, AgentPolicy } from '../../../../types';
 import { useGetPackageInfoByKeyQuery } from '../../../../../../hooks/use_request/epm';
 import { useDashboardLocator } from '../../../../../../hooks/use_locator';
+import { useFleetStatus } from '../../../../../../hooks/use_fleet_status';
 
 import {
   FLEET_OTEL_COLLECTOR_INTERNAL_TELEMETRY_PACKAGE,
   DASHBOARD_LOCATORS_IDS,
 } from '../../../../../../../common/constants';
 
-import { AgentDashboardLink } from './agent_dashboard_link';
+import { AgentDashboardLink, isKibanaAssetsInstalledInSpace } from './agent_dashboard_link';
 
 const mockedUseGetPackageInfoByKeyQuery = useGetPackageInfoByKeyQuery as jest.MockedFunction<
   typeof useGetPackageInfoByKeyQuery
 >;
 const mockedUseDashboardLocator = jest.mocked(useDashboardLocator);
+const mockedUseFleetStatus = jest.mocked(useFleetStatus);
 
 jest.mock('../../../../../../hooks/use_fleet_status', () => ({
   FleetStatusProvider: (props: any) => {
@@ -46,6 +48,9 @@ jest.mock('../../../../../../hooks/use_locator', () => {
 
 describe('AgentDashboardLink', () => {
   beforeEach(() => {
+    mockedUseFleetStatus.mockReturnValue({ spaceId: 'default' } as ReturnType<
+      typeof useFleetStatus
+    >);
     mockedUseDashboardLocator.mockReturnValue({
       id: 'DASHBOARD_APP_LOCATOR',
       getRedirectUrl: jest.fn().mockReturnValue('app/dashboards#/view/elastic_agent-a0001'),
@@ -407,5 +412,77 @@ describe('AgentDashboardLink', () => {
         query: 'service.instance.id:"my-collector-host"',
       },
     });
+  });
+
+  describe.each([
+    ['the active space is default', 'default'],
+    ['the active space is unknown', undefined],
+  ])('when installed_kibana_space_id is not populated and %s', (_name, spaceId) => {
+    it('should enable the button', () => {
+      mockedUseFleetStatus.mockReturnValue({ spaceId } as ReturnType<typeof useFleetStatus>);
+      mockedUseGetPackageInfoByKeyQuery.mockReturnValue({
+        isLoading: false,
+        data: {
+          item: {
+            status: 'installed',
+            installationInfo: { install_status: 'installed' },
+          },
+        },
+      } as ReturnType<typeof useGetPackageInfoByKeyQuery>);
+      const testRenderer = createFleetTestRendererMock();
+
+      const result = testRenderer.render(
+        <AgentDashboardLink
+          agent={{ id: 'agent-id-123' } as unknown as Agent}
+          agentPolicy={{ monitoring_enabled: ['logs', 'metrics'] } as unknown as AgentPolicy}
+        />
+      );
+
+      expect(result.getByRole('link').hasAttribute('href')).toBeTruthy();
+    });
+  });
+});
+
+describe('isKibanaAssetsInstalledInSpace', () => {
+  const installed = (installationInfo: Record<string, unknown>) =>
+    ({
+      item: {
+        status: 'installed',
+        installationInfo: { install_status: 'installed', ...installationInfo },
+      },
+    }) as any;
+
+  it.each([
+    ['default', 'default', true],
+    [undefined, 'default', true],
+    ['default', undefined, true],
+    [undefined, undefined, true],
+    ['custom', 'custom', true],
+    ['custom', 'default', false],
+    ['custom', undefined, false],
+    ['default', 'custom', false],
+    [undefined, 'custom', false],
+  ])(
+    'with active space %s and installed_kibana_space_id %s returns %s',
+    (spaceId, installedSpaceId, expected) => {
+      expect(
+        isKibanaAssetsInstalledInSpace(
+          spaceId,
+          installed({ installed_kibana_space_id: installedSpaceId })
+        )
+      ).toBe(expected);
+    }
+  );
+
+  it('returns true when the package is installed in an additional space', () => {
+    expect(
+      isKibanaAssetsInstalledInSpace(
+        'other',
+        installed({
+          installed_kibana_space_id: 'default',
+          additional_spaces_installed_kibana: { other: [] },
+        })
+      )
+    ).toBe(true);
   });
 });

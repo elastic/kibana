@@ -46,6 +46,7 @@ export const AGENT_BUILDER_EVENT_TYPES = {
   FeedbackRetracted: `${TELEMETRY_PREFIX}_feedback_retracted`,
   CompactionTriggered: `${TELEMETRY_PREFIX}_compaction_triggered`,
   ConversationFieldsChanged: `${TELEMETRY_PREFIX}_conversation_fields_changed`,
+  ThreadCreated: `${TELEMETRY_PREFIX}_thread_created`,
 } as const;
 
 export type OptInSource =
@@ -150,6 +151,15 @@ export type TelemetryConversationOrigin = `${ConversationOriginType}`;
 const CONVERSATION_ORIGIN_DESCRIPTION =
   'External system the conversation round came from (e.g. Slack). Unset when the round is not attributed to an external system, which includes rounds from the UI, from the API, and from sub-agent runs.';
 
+/** Whether a round ran in a thread or in a conversation that is not one. */
+export type TelemetryConversationKind = 'parent' | 'thread';
+
+const CONVERSATION_KIND_DESCRIPTION =
+  'Whether the round ran in a thread (thread) or in a conversation that is not a thread (parent).';
+
+const PARENT_CONVERSATION_ID_DESCRIPTION =
+  'ID of the conversation the thread was started from. Set only when conversation_kind is thread.';
+
 const ROUND_WORKFLOW_EXECUTION_ID_DESCRIPTION =
   'For a round started by a workflow ai.agent step, or by a sub-agent of such a round, the ID of that workflow execution (the engine-generated workflowExecutionId). Unset for every other round.';
 
@@ -157,6 +167,8 @@ export interface ReportRoundCompleteParams {
   agent_id: string;
   attachments?: string[];
   conversation_id?: string;
+  conversation_kind: TelemetryConversationKind;
+  parent_conversation_id?: string;
   execution_id?: string;
   origin?: TelemetryConversationOrigin;
   input_tokens: number;
@@ -195,6 +207,8 @@ export interface ReportExecutionCompleteParams {
   agent_id: string;
   attachments?: string[];
   conversation_id?: string;
+  conversation_kind: TelemetryConversationKind;
+  parent_conversation_id?: string;
   execution_id?: string;
   round_id: string;
   round_number: number;
@@ -256,6 +270,18 @@ export interface ReportConversationFieldsChangedParams {
   changed_fields: Record<string, true>;
   /** One entry per changed field, with its values. */
   changes: ConversationFieldChange[];
+}
+
+/** Where a thread was started from: a message action, the `/thread` command, or neither. */
+export type ThreadEntryPoint = 'message' | 'command' | 'api';
+
+export interface ReportThreadCreatedParams {
+  thread_id: string;
+  parent_conversation_id: string;
+  agent_id: string;
+  entry_point: ThreadEntryPoint;
+  /** How many of the parent's rounds the thread copied. */
+  cut_round_number: number;
 }
 
 export interface ReportAgentCreatedParams {
@@ -550,6 +576,8 @@ export interface AgentBuilderTelemetryEventsMap {
   [AGENT_BUILDER_EVENT_TYPES.CompactionTriggered]: ReportCompactionTriggeredParams;
   /** Fired once per write that changed a template field opted in with `report_changes`. */
   [AGENT_BUILDER_EVENT_TYPES.ConversationFieldsChanged]: ReportConversationFieldsChangedParams;
+  /** Fired once per thread, after it is stored and recorded on its parent. */
+  [AGENT_BUILDER_EVENT_TYPES.ThreadCreated]: ReportThreadCreatedParams;
 }
 
 export type AgentBuilderTelemetryEvent =
@@ -573,6 +601,7 @@ export type AgentBuilderTelemetryEvent =
   | EventTypeOpts<ReportExecutionCompleteParams>
   | EventTypeOpts<ReportRoundErrorParams>
   | EventTypeOpts<ReportConversationFieldsChangedParams>
+  | EventTypeOpts<ReportThreadCreatedParams>
   | EventTypeOpts<ReportToolCallSuccessParams>
   | EventTypeOpts<ReportToolCallErrorParams>
   | EventTypeOpts<ReportManageEntityListViewParams>
@@ -607,6 +636,7 @@ export type AgentBuilderEventTypes =
   | typeof AGENT_BUILDER_EVENT_TYPES.ExecutionComplete
   | typeof AGENT_BUILDER_EVENT_TYPES.RoundError
   | typeof AGENT_BUILDER_EVENT_TYPES.ConversationFieldsChanged
+  | typeof AGENT_BUILDER_EVENT_TYPES.ThreadCreated
   | typeof AGENT_BUILDER_EVENT_TYPES.ToolCallSuccess
   | typeof AGENT_BUILDER_EVENT_TYPES.ToolCallError
   | typeof AGENT_BUILDER_EVENT_TYPES.ManageEntityListView
@@ -1178,6 +1208,20 @@ const ROUND_COMPLETE_EVENT: AgentBuilderTelemetryEvent = {
         optional: true,
       },
     },
+    conversation_kind: {
+      type: 'keyword',
+      _meta: {
+        description: CONVERSATION_KIND_DESCRIPTION,
+        optional: false,
+      },
+    },
+    parent_conversation_id: {
+      type: 'keyword',
+      _meta: {
+        description: PARENT_CONVERSATION_ID_DESCRIPTION,
+        optional: true,
+      },
+    },
     execution_id: {
       type: 'keyword',
       _meta: {
@@ -1377,6 +1421,14 @@ const EXECUTION_COMPLETE_EVENT: AgentBuilderTelemetryEvent = {
     conversation_id: {
       type: 'keyword',
       _meta: { description: 'Conversation ID', optional: true },
+    },
+    conversation_kind: {
+      type: 'keyword',
+      _meta: { description: CONVERSATION_KIND_DESCRIPTION, optional: false },
+    },
+    parent_conversation_id: {
+      type: 'keyword',
+      _meta: { description: PARENT_CONVERSATION_ID_DESCRIPTION, optional: true },
     },
     execution_id: {
       type: 'keyword',
@@ -1727,6 +1779,50 @@ const CONVERSATION_FIELDS_CHANGED_EVENT: AgentBuilderTelemetryEvent = {
       _meta: {
         description:
           'One entry per changed field, with its values, in the template declaration order. A reopened Investigation reports only status: its close reason is unchanged.',
+        optional: false,
+      },
+    },
+  },
+};
+
+const THREAD_CREATED_EVENT: AgentBuilderTelemetryEvent = {
+  eventType: AGENT_BUILDER_EVENT_TYPES.ThreadCreated,
+  schema: {
+    thread_id: {
+      type: 'keyword',
+      _meta: {
+        description: 'Conversation ID of the new thread',
+        optional: false,
+      },
+    },
+    parent_conversation_id: {
+      type: 'keyword',
+      _meta: {
+        description: 'ID of the conversation the thread was started from',
+        optional: false,
+      },
+    },
+    agent_id: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'ID of the agent (normalized: built-in agents keep ID, custom agents become "custom-<sha256_prefix>")',
+        optional: false,
+      },
+    },
+    entry_point: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'Where the thread was started from: a message action in the UI (message), the /thread command (command), or anything else such as the workflow step (api)',
+        optional: false,
+      },
+    },
+    cut_round_number: {
+      type: 'integer',
+      _meta: {
+        description:
+          'Number of rounds the thread copied from its parent. 0 when the parent had no completed round.',
         optional: false,
       },
     },
@@ -2290,4 +2386,5 @@ export const agentBuilderServerEbtEvents: Array<EventTypeOpts<Record<string, unk
   COMPACTION_TRIGGERED_EVENT,
   CONVERSATION_FIELDS_CHANGED_EVENT,
   DOCUMENT_READ_EVENT,
+  THREAD_CREATED_EVENT,
 ];

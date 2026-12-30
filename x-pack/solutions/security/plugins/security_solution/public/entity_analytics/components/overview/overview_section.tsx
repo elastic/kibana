@@ -31,7 +31,6 @@ export const OverviewSection: React.FC<OverviewSectionProps> = ({
   const { euiTheme } = useEuiTheme();
   const itemStyles = css`
     padding: ${euiTheme.size.s} ${euiTheme.size.l};
-    border-top: ${euiTheme.border.thin};
     position: relative;
   `;
   const clickableItemStyles = css`
@@ -77,6 +76,11 @@ export const OverviewSection: React.FC<OverviewSectionProps> = ({
       <ul
         css={css`
           list-style: none;
+          border-top: ${euiTheme.border.thin};
+
+          > li:not(:last-child) {
+            border-bottom: ${euiTheme.border.thin};
+          }
         `}
       >
         {rows.map(({ id, content, isClickable }) => (

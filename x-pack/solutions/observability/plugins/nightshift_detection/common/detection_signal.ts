@@ -95,6 +95,26 @@ export const detectionSignalReadingSchema = lazySchema(() =>
      * window the reading was about.
      */
     evidence_esql: z.string().min(1).max(MAX_TEXT_LENGTH),
+    /**
+     * The matches per minute of the same query from before the reading, through its window and up
+     * to an hour past it, for a reading whose evidence is lines: the judge reads the level before
+     * the change and the current status from it. Absent when the strategy's evidence already
+     * counts per bucket, or the query cannot be counted.
+     */
+    evidence_series_esql: z.string().min(1).max(MAX_TEXT_LENGTH).optional(),
+    /**
+     * The matches per hour of the same query over whole hours only: from up to 7 days before the
+     * hour that holds the change to the start of that hour. The judge reads the normal level
+     * from it. Absent when the query cannot be counted or is longer than a signal stores.
+     */
+    evidence_history_esql: z.string().min(1).max(MAX_TEXT_LENGTH).optional(),
+    /**
+     * The first line of the same source from the history's start, whatever it matches, so hours
+     * before the data began read as no data, not as quiet. Present only with
+     * `evidence_history_esql`, since a history without it cannot be told from a quiet source.
+     * `detectionsToSignals` writes both or neither; the case attachment drops a lone field.
+     */
+    evidence_history_start_esql: z.string().min(1).max(MAX_TEXT_LENGTH).optional(),
     /** A supporting reading may join an open event but never opens one. */
     role: z.enum(['primary', 'supporting']),
     /** Whether the judge should compare the reading with what is normal for the series. */

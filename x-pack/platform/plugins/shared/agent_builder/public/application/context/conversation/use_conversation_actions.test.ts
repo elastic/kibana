@@ -118,6 +118,34 @@ describe('createConversationActions execution lifecycle', () => {
     expect(queryClient.getQueryData<Conversation>(queryKey)?.title).toBe('fresh');
   });
 
+  it("refetchConversation reads a thread's parent again", async () => {
+    const { queryClient, actions } = buildActions();
+    queryClient.setQueryData<Conversation>(queryKey, {
+      ...cachedConversation,
+      parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+    });
+    const invalidate = jest.spyOn(queryClient, 'invalidateQueries');
+
+    await actions.refetchConversation();
+
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: queryKeys.conversations.byId('parent-1'),
+    });
+  });
+
+  it('refetchConversation leaves the parent of a sub-agent conversation alone', async () => {
+    const { queryClient, actions } = buildActions();
+    queryClient.setQueryData<Conversation>(queryKey, {
+      ...cachedConversation,
+      parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.subagent },
+    });
+    const invalidate = jest.spyOn(queryClient, 'invalidateQueries');
+
+    await actions.refetchConversation();
+
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+
   it('refetchConversation rejects on failure and leaves the cached conversation untouched', async () => {
     const { queryClient, actions, get } = buildActions();
     queryClient.setQueryData<Conversation>(queryKey, { ...cachedConversation, title: 'kept' });

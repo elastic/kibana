@@ -6,13 +6,13 @@
  */
 
 import { lazySchema, z } from '@kbn/zod/v4';
-import { entityIdSchema } from '@kbn/alerting-v2-schemas';
+import { externalSourceIdSchema } from '@kbn/alerting-v2-schemas';
 
 /** Path params schema for routes that accept a single external source ID. */
 export const externalSourceIdParamsSchema = lazySchema(() =>
   z
     .object({
-      id: entityIdSchema.describe(
+      id: externalSourceIdSchema.describe(
         'The ID of the external source. Copy it from the response when you create an external source, fetch one external source, or fetch the external source list.'
       ),
     })
