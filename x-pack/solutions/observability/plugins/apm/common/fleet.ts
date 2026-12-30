@@ -6,6 +6,9 @@
  */
 export const POLICY_ELASTIC_AGENT_ON_CLOUD = 'policy-elastic-agent-on-cloud';
 
+/** The input variable of the APM integration that turns tail-based sampling on. */
+export const TAIL_SAMPLING_ENABLED_VAR_NAME = 'tail_sampling_enabled';
+
 export const INPUT_VAR_NAME_TO_SCHEMA_PATH: Record<string, string> = {
   host: 'apm-server.host',
   url: 'apm-server.url',

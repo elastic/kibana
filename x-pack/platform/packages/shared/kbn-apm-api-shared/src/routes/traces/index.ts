@@ -16,10 +16,12 @@ import { spanFromTraceByIdRoute } from './span_from_trace_by_id';
 import { unifiedTraceSpanRoute } from './unified_trace_span';
 import { tracesRoute } from './traces';
 import { tracesLatencyMapCellsRoute, tracesLatencyMapStatsRoute } from './traces_latency_map';
+import { tailSamplingStatusRoute } from './tail_sampling_status';
 
 export const tracesRouteDefinitions = {
   tracesLatencyMapStats: tracesLatencyMapStatsRoute,
   tracesLatencyMapCells: tracesLatencyMapCellsRoute,
+  tailSamplingStatus: tailSamplingStatusRoute,
   unifiedTracesById: unifiedTracesByIdRoute,
   unifiedTracesByIdSummary: unifiedTracesByIdSummaryRoute,
   unifiedTracesByIdErrors: unifiedTracesByIdErrorsRoute,
@@ -47,3 +49,4 @@ export type {
   TracesLatencyMapCellsResponse,
   TracesLatencyMapStatsResponse,
 } from './traces_latency_map';
+export type { TailSamplingStatusResponse } from './tail_sampling_status';
