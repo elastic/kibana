@@ -157,6 +157,33 @@ describe('computeFormsUsage', () => {
     });
   });
 
+  it('counts the fields of conditional branches', async () => {
+    const { esClient, repository } = setup({
+      triggers: [
+        {
+          type: 'form',
+          title: 'A',
+          inputs: {
+            properties: { kind: { type: 'string' } },
+            if: { properties: { kind: { const: 'other' } } },
+            then: { properties: { details: { type: 'string' } } },
+            else: { properties: { count: { type: 'integer' } } },
+          },
+          ui: { details: { 'ui:widget': 'textarea' } },
+        },
+      ],
+    });
+
+    const { fields } = await computeFormsUsage({ esClient, repository, checkForm: allOnline });
+
+    expect(fields).toEqual({
+      max: 3,
+      avg: 3,
+      by_type: { ...NO_FIELDS.by_type, string: 2, integer: 1 },
+      by_widget: { ...NO_FIELDS.by_widget, default: 2, textarea: 1 },
+    });
+  });
+
   it('pages through every workflow with form runs', async () => {
     const { esClient, repository } = setup();
     const page = (from: number, size: number) => ({

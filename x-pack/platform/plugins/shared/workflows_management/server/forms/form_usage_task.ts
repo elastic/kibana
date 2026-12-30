@@ -21,6 +21,7 @@ import type {
 } from '@kbn/task-manager-plugin/server';
 import { FORM_TRIGGER_SOURCE, isFormTrigger } from '@kbn/workflows';
 import type { WorkflowYaml } from '@kbn/workflows';
+import { getAllConditionalFields } from '@kbn/workflows/spec/lib/conditional_inputs';
 import { WORKFLOW_FORM_SAVED_OBJECT_TYPE } from './form_saved_object';
 import { WORKFLOWS_EXECUTIONS_DATA_STREAM, WORKFLOWS_EXECUTIONS_INDEX } from '../../common';
 import type { WorkflowFormUsageReason } from '../../common/forms';
@@ -527,7 +528,9 @@ export const computeFormsUsage = async ({
   const byType = emptyFieldsByType();
   const byWidget = emptyFieldsByWidget();
   for (const { inputs, ui } of triggers) {
-    const properties = isRecord(inputs?.properties) ? inputs.properties : {};
+    // The root fields and the fields of every `if` branch, as the form route counts them.
+    const allFields = getAllConditionalFields(inputs)?.properties;
+    const properties = isRecord(allFields) ? allFields : {};
     const names = Object.keys(properties);
     fieldCounts.push(names.length);
     for (const name of names) {
