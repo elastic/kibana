@@ -333,11 +333,9 @@ export class WorkflowSearchService {
         throw new Error('Missing _source in search result');
       }
       const workflow = transformStorageDocumentToWorkflowDto(hit._id, hit._source);
-      return {
-        ...workflow,
+      return Object.assign(workflow, {
         description: workflow.description || '',
-        definition: workflow.definition,
-      };
+      });
     });
 
     if (options?.includeExecutionHistory && workflows.length > 0) {

@@ -93,16 +93,15 @@ export type YamlRunAsReadResult =
  */
 export const readYamlRunAsState = (yamlString: string): YamlRunAsReadResult => {
   const parsed = parseYamlToJSONWithoutValidation(yamlString);
-  if (!parsed.success) return { readable: false };
+  // When the YAML document has syntax errors, the error-tolerant parser can return
+  // truncated, misquoted, or duplicate-key values rather than an intentional Run as change.
+  if (!parsed.success || parsed.document.errors.length > 0) return { readable: false };
   if (isRecord(parsed.json) && isRecord(parsed.json.settings)) {
     const value = parsed.json.settings.run_as;
     if (typeof value === 'string') {
       return { readable: true, value };
     }
   }
-  // When the YAML document has syntax errors, an omitted settings.run_as may have been
-  // swallowed by the error-tolerant parser rather than intentionally removed.
-  if (parsed.document.errors.length > 0) return { readable: false };
   return { readable: true, value: undefined };
 };
 

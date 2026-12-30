@@ -21,6 +21,7 @@ import {
 } from './workflow_access_control';
 import { WorkflowAccessDeniedError } from './workflow_access_denied_error';
 import { WorkflowIdentities } from './workflow_identities';
+import { transformStorageDocumentToWorkflowDto } from '../api/lib/workflow_dto_transform';
 import type { WorkflowProperties } from '../storage/workflow_storage';
 
 const makeDocument = (): WorkflowProperties => ({
@@ -237,13 +238,12 @@ describe('WorkflowAccessControlService', () => {
         reason: 'owner_has_no_profile',
       });
 
-      const globalWorkflow = await enabled.toDto(
-        {
-          ...legacy,
-          spaceId: GLOBAL_WORKFLOW_SPACE_ID,
-        },
-        request
-      );
+      const globalDto = transformStorageDocumentToWorkflowDto('wf-global', {
+        ...legacy,
+        spaceId: GLOBAL_WORKFLOW_SPACE_ID,
+      });
+      expect(globalDto).not.toHaveProperty('spaceId');
+      const globalWorkflow = await enabled.toDto(globalDto, request, 'default');
       expect(globalWorkflow.run_as_permissions).toEqual({
         owner: { allowed: false },
         initiator: { allowed: false },

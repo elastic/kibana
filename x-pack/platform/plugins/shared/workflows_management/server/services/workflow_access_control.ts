@@ -42,6 +42,7 @@ import type { WorkflowCrudService } from './workflow_crud_service';
 import { WorkflowIdentities } from './workflow_identities';
 import { getSavedRunAs } from './workflow_run_as';
 import { isIndexNotFoundError } from '../api/lib/es_error_helpers';
+import { getStoredSpaceId } from '../api/lib/workflow_dto_transform';
 import { applyWorkflowVersion, nextWorkflowUpdatedAt } from '../lib/workflow_version';
 import type { WorkflowProperties } from '../storage/workflow_storage';
 import { workflowIndexName } from '../storage/workflow_storage';
@@ -187,7 +188,7 @@ export class WorkflowAccessControlService {
       workflow.run_as_owner || workflow.owner_id
         ? await this.identities.resolveCreatorIdentity(request).catch(() => undefined)
         : undefined;
-    const effectiveSpaceId = workflow.spaceId ?? spaceId;
+    const effectiveSpaceId = workflow.spaceId ?? getStoredSpaceId(workflow) ?? spaceId;
     const permissions = getRunAsPermissions({
       workflow,
       caller,

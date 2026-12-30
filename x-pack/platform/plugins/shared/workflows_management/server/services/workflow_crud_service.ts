@@ -271,10 +271,10 @@ export class WorkflowCrudService {
     id: string,
     document: WorkflowProperties
   ): Promise<WorkflowDetailDto> {
-    return {
-      ...transformStorageDocumentToWorkflowDto(id, document),
-      ...(await this.ownerCredentials.status(document)),
-    };
+    return Object.assign(
+      transformStorageDocumentToWorkflowDto(id, document),
+      await this.ownerCredentials.status(document)
+    );
   }
 
   async logWorkflowChangesAfterWrite(params: {

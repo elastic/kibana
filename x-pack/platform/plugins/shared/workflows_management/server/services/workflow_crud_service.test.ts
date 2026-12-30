@@ -424,70 +424,82 @@ describe('WorkflowCrudService', () => {
         }
       );
 
-      it('preserves Owner activation and sharing across an unparseable YAML draft and its subsequent fix', async () => {
-        const sharedWithBob = {
-          access_mode: 'private' as const,
-          entries: [
-            {
-              type: 'user' as const,
-              id: 'bob-profile',
-              role: 'editor' as const,
-              added_at: '2026-01-01T00:00:00.000Z',
-            },
-          ],
-        };
-        const brokenYaml = `name: Foo\ndescription: "unterminated\nsettings:\n  run_as: owner\nsteps: []\n`;
-        const initialSource = makeSource({
-          ...active,
-          access_control: sharedWithBob,
-        });
-
-        // Step 1: Owner saves a broken YAML draft -> keeps activation A and Bob's editor grant.
-        const first = update(initialSource);
-        await first.save({ yaml: brokenYaml });
-        const brokenSavedDoc = first.client.index.mock.calls[0][0].document;
-        expect(brokenSavedDoc.run_as_activation_id).toBe(active.run_as_activation_id);
-        expect(brokenSavedDoc.access_control).toEqual(sharedWithBob);
-        expect(OwnerCredentialProvider.prototype.afterWrite).not.toHaveBeenCalled();
-
-        // Step 2: Owner fixes the YAML syntax -> keeps activation A and Bob's editor grant (no re-entry reset).
-        const second = update(brokenSavedDoc);
-        await second.save({ yaml });
-        const fixedSavedDoc = second.client.index.mock.calls[0][0].document;
-        expect(fixedSavedDoc.run_as_activation_id).toBe(active.run_as_activation_id);
-        expect(fixedSavedDoc.access_control).toEqual(sharedWithBob);
-        expect(OwnerCredentialProvider.prototype.afterWrite).not.toHaveBeenCalled();
-
-        // Step 3: Non-owner editor still cannot remove Owner mode from the broken draft.
-        const bobAttempt = update({
-          ...brokenSavedDoc,
-          run_as_owner: stored.run_as_owner,
-          owner_id: stored.run_as_owner.profile_uid,
-          access_control: {
-            access_mode: 'private',
+      it.each([
+        [
+          'unterminated earlier string',
+          `name: Foo\ndescription: "unterminated\nsettings:\n  run_as: owner\nsteps: []\n`,
+        ],
+        ['unterminated quote on run_as', `name: Foo\nsettings:\n  run_as: "owner\nsteps: []\n`],
+        [
+          'duplicate run_as key',
+          `name: Foo\nsettings:\n  run_as: owner\n  run_as: user2\nsteps: []\n`,
+        ],
+      ])(
+        'preserves Owner activation and sharing across an unparseable YAML draft (%s) and its subsequent fix',
+        async (_label, brokenYaml) => {
+          const sharedWithBob = {
+            access_mode: 'private' as const,
             entries: [
               {
-                type: 'user',
-                id: 'alice-profile',
-                role: 'editor',
+                type: 'user' as const,
+                id: 'bob-profile',
+                role: 'editor' as const,
                 added_at: '2026-01-01T00:00:00.000Z',
               },
             ],
-          },
-        });
-        await expect(bobAttempt.save({ yaml: lightweightWorkflowYaml })).rejects.toThrow(
-          /Only bob/
-        );
-        expect(bobAttempt.client.index).not.toHaveBeenCalled();
+          };
+          const initialSource = makeSource({
+            ...active,
+            access_control: sharedWithBob,
+          });
 
-        // Step 4: Owner explicitly removing settings.run_as from the broken draft revokes activation A.
-        const exitSave = update(brokenSavedDoc);
-        await exitSave.save({ yaml: lightweightWorkflowYaml });
-        expect(
-          exitSave.client.index.mock.calls[0][0].document.run_as_activation_id
-        ).toBeUndefined();
-        expect(OwnerCredentialProvider.prototype.afterWrite).toHaveBeenCalledTimes(1);
-      });
+          // Step 1: Owner saves a broken YAML draft -> keeps activation A and Bob's editor grant.
+          const first = update(initialSource);
+          await first.save({ yaml: brokenYaml });
+          const brokenSavedDoc = first.client.index.mock.calls[0][0].document;
+          expect(brokenSavedDoc.run_as_activation_id).toBe(active.run_as_activation_id);
+          expect(brokenSavedDoc.access_control).toEqual(sharedWithBob);
+          expect(OwnerCredentialProvider.prototype.afterWrite).not.toHaveBeenCalled();
+
+          // Step 2: Owner fixes the YAML syntax -> keeps activation A and Bob's editor grant (no re-entry reset).
+          const second = update(brokenSavedDoc);
+          await second.save({ yaml });
+          const fixedSavedDoc = second.client.index.mock.calls[0][0].document;
+          expect(fixedSavedDoc.run_as_activation_id).toBe(active.run_as_activation_id);
+          expect(fixedSavedDoc.access_control).toEqual(sharedWithBob);
+          expect(OwnerCredentialProvider.prototype.afterWrite).not.toHaveBeenCalled();
+
+          // Step 3: Non-owner editor still cannot remove Owner mode from the broken draft.
+          const bobAttempt = update({
+            ...brokenSavedDoc,
+            run_as_owner: stored.run_as_owner,
+            owner_id: stored.run_as_owner.profile_uid,
+            access_control: {
+              access_mode: 'private',
+              entries: [
+                {
+                  type: 'user',
+                  id: 'alice-profile',
+                  role: 'editor',
+                  added_at: '2026-01-01T00:00:00.000Z',
+                },
+              ],
+            },
+          });
+          await expect(bobAttempt.save({ yaml: lightweightWorkflowYaml })).rejects.toThrow(
+            /Only bob/
+          );
+          expect(bobAttempt.client.index).not.toHaveBeenCalled();
+
+          // Step 4: Owner explicitly removing settings.run_as from the broken draft revokes activation A.
+          const exitSave = update(brokenSavedDoc);
+          await exitSave.save({ yaml: lightweightWorkflowYaml });
+          expect(
+            exitSave.client.index.mock.calls[0][0].document.run_as_activation_id
+          ).toBeUndefined();
+          expect(OwnerCredentialProvider.prototype.afterWrite).toHaveBeenCalledTimes(1);
+        }
+      );
 
       it.each([
         [existing, yaml.replace('owner', 'initiator')],
