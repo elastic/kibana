@@ -253,16 +253,23 @@ export class WorkflowRepository {
     return new Map([...states].map(([key, state]) => [key, state.enabled]));
   }
 
-  /** Loads enabled state, workflowUid, and ACLs in one query, with missing and deleted workflows disabled. */
+  /** Loads enabled state, workflowUid, run_as setting, and ACLs in one query, with missing and deleted workflows disabled. */
   async getWorkflowExecutionStates(
     refs: Array<{ workflowId: string; spaceId: string }>,
     options?: WorkflowLookupOptions
   ): Promise<
-    Map<string, Pick<EsWorkflow, 'enabled' | 'owner_id' | 'access_control' | 'workflowUid'>>
+    Map<
+      string,
+      Pick<EsWorkflow, 'enabled' | 'owner_id' | 'access_control' | 'workflowUid'> & {
+        runAs?: string;
+      }
+    >
   > {
     const result = new Map<
       string,
-      Pick<EsWorkflow, 'enabled' | 'owner_id' | 'access_control' | 'workflowUid'>
+      Pick<EsWorkflow, 'enabled' | 'owner_id' | 'access_control' | 'workflowUid'> & {
+        runAs?: string;
+      }
     >();
     if (refs.length === 0) {
       return result;
@@ -301,7 +308,14 @@ export class WorkflowRepository {
     try {
       const response = await this.options.esClient.search({
         index: this.options.indexName,
-        _source: ['enabled', 'spaceId', 'owner_id', 'access_control', 'workflowUid'],
+        _source: [
+          'enabled',
+          'spaceId',
+          'owner_id',
+          'access_control',
+          'workflowUid',
+          'definition.settings.run_as',
+        ],
         allow_partial_search_results: false,
         size: uniqueKeys.size,
         track_total_hits: false,
@@ -328,16 +342,22 @@ export class WorkflowRepository {
         const source = hit._source as
           | (Pick<EsWorkflow, 'enabled' | 'owner_id' | 'access_control' | 'workflowUid'> & {
               spaceId?: string;
+              definition?: { settings?: { run_as?: unknown } };
             })
           | undefined;
         if (source) {
           const workflowUid =
             typeof source.workflowUid === 'string' ? source.workflowUid : undefined;
+          const runAs =
+            typeof source.definition?.settings?.run_as === 'string'
+              ? source.definition.settings.run_as
+              : undefined;
           const state = {
             enabled: source.enabled ?? false,
             owner_id: source.owner_id,
             access_control: storedWorkflowAccessControlSchema.parse(source.access_control),
             ...(workflowUid ? { workflowUid } : {}),
+            ...(runAs ? { runAs } : {}),
           };
           if (source.spaceId === GLOBAL_WORKFLOW_SPACE_ID && options?.includeGlobal) {
             const requestedSpaces = requestedSpacesByWorkflowId.get(hit._id ?? '');

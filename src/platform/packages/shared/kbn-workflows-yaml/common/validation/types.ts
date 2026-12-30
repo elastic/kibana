@@ -146,6 +146,10 @@ interface YamlValidationResultDeprecatedStep extends YamlValidationDiagnosticBas
   owner: 'deprecated-step-validation';
 }
 
+interface YamlValidationResultConnectorCapability extends YamlValidationDiagnosticBase {
+  owner: 'connector-capability-validation';
+}
+
 interface YamlValidationResultStepExposure extends YamlValidationDiagnosticBase {
   owner: 'step-exposure-validation';
 }
@@ -200,6 +204,7 @@ export const CUSTOM_YAML_VALIDATION_MARKER_OWNERS = [
   'workflow-output-validation',
   'if-condition-validation',
   'deprecated-step-validation',
+  'connector-capability-validation',
   'step-exposure-validation',
   'esql-validation',
   'parallel-fan-out-validation',
@@ -233,6 +238,7 @@ export type YamlValidationDiagnostic =
   | YamlValidationResultWorkflowOutput
   | YamlValidationResultIfConditionError
   | YamlValidationResultDeprecatedStep
+  | YamlValidationResultConnectorCapability
   | YamlValidationResultStepExposure
   | YamlValidationResultEsql
   | YamlValidationResultParallelFanOut

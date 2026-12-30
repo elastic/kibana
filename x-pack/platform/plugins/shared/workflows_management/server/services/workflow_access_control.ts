@@ -40,9 +40,12 @@ import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
 import { WorkflowAccessDeniedError } from './workflow_access_denied_error';
 import type { WorkflowCrudService } from './workflow_crud_service';
 import { WorkflowIdentities } from './workflow_identities';
+import { getSavedRunAs } from './workflow_run_as';
 import { SERVICE_ACCOUNT_WORKFLOW_CLUSTER_PRIVILEGE } from '../api/constants';
 import { isIndexNotFoundError } from '../api/lib/es_error_helpers';
-import { applyWorkflowVersion } from '../lib/workflow_version';
+import { getStoredSpaceId } from '../api/lib/workflow_dto_transform';
+import { applyWorkflowVersion, nextWorkflowUpdatedAt } from '../lib/workflow_version';
+import type { WorkflowProperties } from '../storage/workflow_storage';
 import { workflowIndexName } from '../storage/workflow_storage';
 
 export const WORKFLOW_READ_ACCESS_QUERY = {
@@ -168,9 +171,10 @@ export class WorkflowAccessControlService {
   }
 
   private async runAsPermissions(
-    workflow: Partial<WorkflowDetailDto>,
+    workflow: Partial<WorkflowDetailDto> & { spaceId?: string; run_as_activation_id?: string },
     request: KibanaRequest,
-    edit: boolean
+    edit: boolean,
+    spaceId?: string
   ): Promise<RunAsPermissions> {
     let check = this.runAsPrivileges.get(request);
     if (!check) {
@@ -182,15 +186,25 @@ export class WorkflowAccessControlService {
       this.runAsPrivileges.set(request, check);
     }
     const { canUpdate, canBind } = await check;
-    const caller = workflow.run_as_owner
-      ? await this.identities.resolveCreatorIdentity(request).catch(() => undefined)
-      : undefined;
-    return getRunAsPermissions({
+    const caller =
+      workflow.run_as_owner || workflow.owner_id
+        ? await this.identities.resolveCreatorIdentity(request).catch(() => undefined)
+        : undefined;
+    const effectiveSpaceId = workflow.spaceId ?? getStoredSpaceId(workflow) ?? spaceId;
+    const permissions = getRunAsPermissions({
       workflow,
       caller,
-      canEdit: edit && canUpdate && !workflow.managed,
+      canEdit:
+        edit && canUpdate && !workflow.managed && effectiveSpaceId !== GLOBAL_WORKFLOW_SPACE_ID,
       canBind,
+      savedRunAs: getSavedRunAs(workflow),
     });
+    // A stored mode stays readable across rollbacks, but cannot be selected while disabled.
+    if (!this.identities.runAsModesEnabled && permissions.owner.allowed) {
+      permissions.owner = { allowed: false };
+    }
+    if (permissions.initiator.allowed) permissions.initiator = { allowed: false };
+    return permissions;
   }
 
   private async decisions(
@@ -226,14 +240,20 @@ export class WorkflowAccessControlService {
     return toWorkflowPermissions(decisions);
   }
 
-  async toDto<T extends Partial<WorkflowDetailDto>>(
+  async toDto<T extends Partial<WorkflowDetailDto> & { spaceId?: string }>(
     workflow: T,
-    request?: KibanaRequest
+    request?: KibanaRequest,
+    spaceId?: string
   ): Promise<T & { permissions: WorkflowPermissions; run_as_permissions?: RunAsPermissions }> {
     const permissions = await this.permissions(workflow, request);
     const result = { ...workflow, permissions };
     if (request && (this.identities.runAsModesEnabled || workflow.run_as_owner)) {
-      result.run_as_permissions = await this.runAsPermissions(workflow, request, permissions.edit);
+      result.run_as_permissions = await this.runAsPermissions(
+        workflow,
+        request,
+        permissions.edit,
+        spaceId
+      );
     }
     if (!permissions.manage) {
       delete result.owner_id;
@@ -403,25 +423,31 @@ export class WorkflowAccessControlService {
     return { readable, hidden: hiddenIds };
   }
 
-  async update(
-    id: string,
-    spaceId: string,
-    input: AccessControlInput<WorkflowAccessControlRole>,
-    request: KibanaRequest
-  ): Promise<WorkflowAccessControlUpdateResponseDto> {
-    const profileId = await this.getProfileId(request);
+  async prepareForSave({
+    id,
+    spaceId,
+    input,
+    request,
+    existing,
+    ownerId: proposedOwner,
+  }: {
+    id: string;
+    spaceId: string;
+    input: AccessControlInput<WorkflowAccessControlRole>;
+    request: KibanaRequest;
+    existing?: WorkflowProperties | null;
+    ownerId?: string;
+  }): Promise<WorkflowAccessSubject> {
     const { access_mode, entries = [] } = input;
     const { authz } = this;
-    const stored = await this.crud.getWorkflowDocumentWithVersion(id, spaceId);
-    if (!stored) throw new WorkflowNotFoundError(id);
-    const { source: existing, seqNo, primaryTerm } = stored;
-    const ownerId = existing.owner_id ?? (access_mode === 'private' ? profileId : undefined);
-    if (existing.managed) throw new WorkflowAccessDeniedError();
+    const ownerId =
+      proposedOwner ?? (access_mode === 'private' ? await this.getProfileId(request) : undefined);
+    if (existing?.managed) throw new WorkflowAccessDeniedError();
     if (access_mode === 'private' && !ownerId) {
       logWorkflowAccess('denied', 'manage', { core: this.core, request, id, spaceId });
       throw new WorkflowAccessDeniedError();
     }
-    await this.assertAccess({ ...existing, id, spaceId }, 'manage', request);
+    if (existing) await this.assertAccess({ ...existing, id, spaceId }, 'manage', request);
     if (access_mode === 'private') {
       await Promise.all(
         WORKFLOW_ACCESS_CONTROL_ROLES.map(async (role) => {
@@ -430,7 +456,7 @@ export class WorkflowAccessControlService {
               .filter((entry) => {
                 if (entry.role !== role || entry.id === ownerId) return false;
                 const previous =
-                  existing.access_control?.access_mode === 'private'
+                  existing?.access_control?.access_mode === 'private'
                     ? existing.access_control.entries.find(({ id: uid }) => uid === entry.id)
                     : undefined;
                 return (
@@ -460,7 +486,44 @@ export class WorkflowAccessControlService {
       input,
       roles: WORKFLOW_ACCESS_CONTROL_ROLES,
       ownerId,
-      previous: existing.access_control,
+      previous: existing?.access_control,
+    });
+    return { owner_id: ownerId, access_control: accessControl };
+  }
+
+  recordAccessChange(
+    id: string,
+    request: KibanaRequest,
+    document: WorkflowProperties,
+    previous?: WorkflowProperties | null
+  ): void {
+    this.executionFilters.delete(request);
+    logEntityAccessControl(this.core, request, {
+      entityType: 'workflow',
+      entityId: id,
+      spaceId: document.spaceId,
+      action: 'update',
+      previous: previous ?? {},
+      current: document,
+    });
+  }
+
+  async update(
+    id: string,
+    spaceId: string,
+    input: AccessControlInput<WorkflowAccessControlRole>,
+    request: KibanaRequest
+  ): Promise<WorkflowAccessControlUpdateResponseDto> {
+    const stored = await this.crud.getWorkflowDocumentWithVersion(id, spaceId);
+    if (!stored) throw new WorkflowNotFoundError(id);
+    const { source: existing, seqNo, primaryTerm } = stored;
+    const access = await this.prepareForSave({
+      id,
+      spaceId,
+      input,
+      request,
+      existing,
+      ownerId: existing.owner_id,
     });
     const document = await this.crud.writeWorkflowDocumentWithOcc(id, spaceId, {
       request,
@@ -470,25 +533,16 @@ export class WorkflowAccessControlService {
       document: applyWorkflowVersion(
         {
           ...existing,
-          owner_id: ownerId,
-          access_control: accessControl,
-          updated_at: new Date().toISOString(),
+          ...access,
+          updated_at: nextWorkflowUpdatedAt(existing.updated_at, new Date()),
           lastUpdatedBy:
             this.core.security.authc.getCurrentUser(request)?.username ?? existing.lastUpdatedBy,
         },
         existing
       ),
     });
-    this.executionFilters.delete(request);
     if (!document.access_control) throw new Error('Access control was not saved.');
-    logEntityAccessControl(this.core, request, {
-      entityType: 'workflow',
-      entityId: id,
-      spaceId,
-      action: 'update',
-      previous: existing,
-      current: document,
-    });
+    this.recordAccessChange(id, request, document, existing);
     return {
       owner_id: document.owner_id,
       access_control: document.access_control,

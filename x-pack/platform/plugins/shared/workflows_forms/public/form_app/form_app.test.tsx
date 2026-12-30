@@ -501,6 +501,66 @@ describe('FormApp', () => {
   });
 });
 
+describe('FormApp conditional fields', () => {
+  const conditional: WorkflowFormDefinition = {
+    title: 'Send feedback',
+    inputs: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', title: 'Kind', enum: ['bug', 'idea'] },
+        summary: { type: 'string', title: 'Summary' },
+      },
+      required: ['kind'],
+      allOf: [
+        {
+          if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+          then: { properties: { steps: { type: 'string', title: 'Steps' } }, required: ['steps'] },
+          else: { properties: { use_case: { type: 'string', title: 'Use case' } } },
+        },
+      ],
+    },
+    ui: { kind: { 'ui:widget': 'radio' } },
+  };
+
+  it('shows the fields of the active branch right after the field that the rule checks', async () => {
+    setup(conditional);
+    await screen.findByRole('heading', { name: 'Send feedback' });
+    // No kind yet: the `if` requires one, so the `else` branch applies.
+    expect(screen.getByLabelText(/Use case/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Steps/)).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByLabelText('bug'));
+
+    const steps = await screen.findByLabelText(/Steps/);
+    expect(screen.queryByLabelText(/Use case/)).not.toBeInTheDocument();
+    const labels = [...document.querySelectorAll('label')].map(({ textContent }) => textContent);
+    expect(labels.findIndex((text) => text?.includes('Steps'))).toBeLessThan(
+      labels.findIndex((text) => text?.includes('Summary'))
+    );
+    expect(steps).toBeInTheDocument();
+  });
+
+  it('requires a branch field, and posts only the fields of the active branch', async () => {
+    const http = setup(conditional);
+    await screen.findByRole('heading', { name: 'Send feedback' });
+
+    await userEvent.type(screen.getByLabelText(/Use case/), 'Export to CSV');
+    await userEvent.click(screen.getByLabelText('bug'));
+    await userEvent.click(screen.getByTestId('workflowFormSubmit'));
+
+    expect(await screen.findByText('This field is required')).toBeInTheDocument();
+    expect(http.post).not.toHaveBeenCalled();
+
+    await userEvent.type(screen.getByLabelText(/Steps/), 'Open the form');
+    await userEvent.click(screen.getByTestId('workflowFormSubmit'));
+
+    expect(await screen.findByTestId('workflowFormSubmitted')).toBeInTheDocument();
+    expect(http.post).toHaveBeenCalledWith(apiPath, {
+      body: JSON.stringify({ kind: 'bug', steps: 'Open the form' }),
+    });
+  });
+});
+
 describe('FormApp with a resume form', () => {
   const resumeTarget: WorkflowFormTarget = {
     kind: 'resume',

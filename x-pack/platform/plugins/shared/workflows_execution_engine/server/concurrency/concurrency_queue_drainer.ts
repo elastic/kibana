@@ -26,6 +26,7 @@ import {
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
+import { delayWithAbortSignal, throwIfWorkflowTaskAborted } from '../workflow_task_shutdown';
 
 /** Covers the narrow window where QUEUED is visible before the dormant task exists. */
 const PROMOTE_QUEUED_RUN_RETRY_DELAY_MS = 250;
@@ -56,17 +57,20 @@ export const isRecoverablePromoteRunSoonError = (error: unknown): boolean => {
 
 const promoteQueuedRunTaskWithRetry = async (
   workflowTaskManager: WorkflowTaskManager,
-  params: { executionId: string; triggeredBy: string }
+  params: { executionId: string; triggeredBy: string },
+  signal?: AbortSignal
 ): Promise<void> => {
   let lastError: unknown;
   for (let attempt = 0; attempt < PROMOTE_QUEUED_RUN_MAX_ATTEMPTS; attempt++) {
+    throwIfWorkflowTaskAborted(signal);
     if (attempt > 0) {
-      await new Promise((resolve) => setTimeout(resolve, PROMOTE_QUEUED_RUN_RETRY_DELAY_MS));
+      await delayWithAbortSignal(PROMOTE_QUEUED_RUN_RETRY_DELAY_MS, signal);
     }
     try {
       await workflowTaskManager.promoteQueuedRunTask(params);
       return;
     } catch (error) {
+      throwIfWorkflowTaskAborted(signal);
       if (error instanceof TaskAlreadyRunningError) {
         return;
       }
@@ -87,16 +91,21 @@ interface DrainConcurrencyQueueSlotsParams {
   spaceId: string;
   concurrencyGroupKey: string;
   concurrencySettings: ConcurrencySettings;
+  signal?: AbortSignal;
 }
 
 export async function drainConcurrencyQueueSlots(
   params: DrainConcurrencyQueueSlotsParams
 ): Promise<void> {
+  throwIfWorkflowTaskAborted(params.signal);
   return withConcurrencyGroupLock(
     getConcurrencyGroupLock(),
     params.spaceId,
     params.concurrencyGroupKey,
-    () => drainConcurrencyQueueSlotsUnlocked(params)
+    () => {
+      throwIfWorkflowTaskAborted(params.signal);
+      return drainConcurrencyQueueSlotsUnlocked(params);
+    }
   );
 }
 
@@ -198,6 +207,7 @@ async function drainConcurrencyQueueSlotsUnlocked(
     spaceId,
     concurrencyGroupKey,
     concurrencySettings,
+    signal,
   } = params;
 
   if (concurrencySettings.strategy !== 'queue') {
@@ -207,6 +217,7 @@ async function drainConcurrencyQueueSlotsUnlocked(
   const maxConcurrency = concurrencySettings.max ?? 1;
 
   for (;;) {
+    throwIfWorkflowTaskAborted(signal);
     const slotCount =
       await workflowExecutionRepository.countExecutionsByConcurrencyGroupAndStatuses(
         concurrencyGroupKey,
@@ -218,6 +229,7 @@ async function drainConcurrencyQueueSlotsUnlocked(
       return;
     }
 
+    throwIfWorkflowTaskAborted(signal);
     const nextQueuedId =
       await workflowExecutionRepository.getOldestQueuedExecutionIdByConcurrencyGroup(
         concurrencyGroupKey,
@@ -228,6 +240,7 @@ async function drainConcurrencyQueueSlotsUnlocked(
       return;
     }
 
+    throwIfWorkflowTaskAborted(signal);
     const promoted =
       await workflowExecutionRepository.tryCasPromoteQueuedWorkflowExecutionToPending({
         workflowExecutionId: nextQueuedId,
@@ -236,6 +249,7 @@ async function drainConcurrencyQueueSlotsUnlocked(
       });
 
     if (promoted) {
+      throwIfWorkflowTaskAborted(signal);
       const execution = await workflowExecutionRepository.getWorkflowExecutionById(
         nextQueuedId,
         spaceId
@@ -273,14 +287,19 @@ async function drainConcurrencyQueueSlotsUnlocked(
           const triggeredBy = execution.triggeredBy || 'manual';
 
           try {
-            await promoteQueuedRunTaskWithRetry(workflowTaskManager, {
-              executionId: execution.id,
-              triggeredBy,
-            });
+            await promoteQueuedRunTaskWithRetry(
+              workflowTaskManager,
+              {
+                executionId: execution.id,
+                triggeredBy,
+              },
+              signal
+            );
             logger.debug(
               `Promoted queued execution ${execution.id} to pending and runSoon queued workflow:run (group ${concurrencyGroupKey})`
             );
           } catch (error) {
+            throwIfWorkflowTaskAborted(signal);
             const message = error instanceof Error ? error.message : String(error);
 
             if (isRecoverablePromoteRunSoonError(error)) {
