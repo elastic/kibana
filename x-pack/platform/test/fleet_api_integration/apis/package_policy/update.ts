@@ -5,12 +5,16 @@
  * 2.0.
  */
 import expect from '@kbn/expect';
-import type { NewPackagePolicy } from '@kbn/fleet-plugin/common';
+import type {
+  NewPackagePolicy,
+  PackagePolicyInput,
+  PackagePolicyInputStream,
+} from '@kbn/fleet-plugin/common';
 import {
   LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE,
   PACKAGE_POLICY_SAVED_OBJECT_TYPE,
 } from '@kbn/fleet-plugin/common';
-import { sortBy } from 'lodash';
+import { omit, sortBy } from 'lodash';
 import type { FtrProviderContext } from '../../../api_integration/ftr_provider_context';
 import {
   skipIfNoDockerRegistry,
@@ -929,6 +933,189 @@ export default function (providerContext: FtrProviderContext) {
           })
           .expect(400);
       });
+      it('should preserve input-level and stream-level config on simplified update and allow clearing via typed update', async function () {
+        const inputConfig = {
+          custom_input: {
+            value: {
+              packs: {
+                'default--pack-1': {
+                  queries: { q1: { query: 'SELECT 1;', interval: 60 } },
+                },
+              },
+            },
+          },
+        };
+        const streamConfig = {
+          custom_stream: {
+            value: { nested: { flag: true } },
+          },
+        };
+
+        const createRes = await supertest
+          .post(`/api/fleet/package_policies`)
+          .set('kbn-xsrf', 'xxxx')
+          .send({
+            name: `simplified-config-preserve-${Date.now()}`,
+            description: '',
+            namespace: 'default',
+            policy_id: agentPolicyId,
+            inputs: {
+              'with_required_variables-test_input': {
+                streams: {
+                  'with_required_variables.log': {
+                    vars: { test_var_required: 'initial' },
+                  },
+                },
+              },
+            },
+            package: {
+              name: 'with_required_variables',
+              version: '0.1.0',
+            },
+          })
+          .expect(200);
+
+        const createdId = createRes.body.item.id;
+        try {
+          const { item: fullPolicy } = await getPackagePolicyById(createdId);
+          const typedInputs = fullPolicy.inputs.map((input: PackagePolicyInput) => ({
+            ...omit(input, ['compiled_input']),
+            config: inputConfig,
+            streams: input.streams.map((stream: PackagePolicyInputStream) => ({
+              ...omit(stream, ['compiled_stream']),
+              config: streamConfig,
+            })),
+          }));
+
+          await supertest
+            .put(`/api/fleet/package_policies/${createdId}`)
+            .set('kbn-xsrf', 'xxxx')
+            .send({
+              name: fullPolicy.name,
+              description: fullPolicy.description,
+              namespace: fullPolicy.namespace,
+              policy_id: agentPolicyId,
+              enabled: fullPolicy.enabled,
+              inputs: typedInputs,
+              package: fullPolicy.package,
+            })
+            .expect(200);
+
+          // 1. Simplified update with ?format=simplified preserves config
+          const updatedName = `simplified-config-preserve-updated-${Date.now()}`;
+          const {
+            body: { item: simplifiedItem },
+          } = await supertest
+            .put(`/api/fleet/package_policies/${createdId}?format=simplified`)
+            .set('kbn-xsrf', 'xxxx')
+            .send({
+              name: updatedName,
+              description: 'updated via simplified format',
+              namespace: 'default',
+              policy_id: agentPolicyId,
+              inputs: {
+                'with_required_variables-test_input': {
+                  streams: {
+                    'with_required_variables.log': {
+                      vars: { test_var_required: 'updated-value' },
+                    },
+                  },
+                },
+              },
+              package: {
+                name: 'with_required_variables',
+                version: '0.1.0',
+              },
+            })
+            .expect(200);
+
+          expect(simplifiedItem.name).to.eql(updatedName);
+          expect(Array.isArray(simplifiedItem.inputs)).to.be(false);
+          expect(
+            simplifiedItem.inputs['with_required_variables-test_input'].streams[
+              'with_required_variables.log'
+            ].vars.test_var_required
+          ).to.eql('updated-value');
+
+          const { item: afterSimplifiedPolicy } = await getPackagePolicyById(createdId);
+          expect(afterSimplifiedPolicy.name).to.eql(updatedName);
+          expect(afterSimplifiedPolicy.description).to.eql('updated via simplified format');
+          expect(afterSimplifiedPolicy.inputs[0].config).to.eql(inputConfig);
+          expect(afterSimplifiedPolicy.inputs[0].streams[0].config).to.eql(streamConfig);
+          expect(afterSimplifiedPolicy.inputs[0].streams[0].vars.test_var_required.value).to.eql(
+            'updated-value'
+          );
+
+          // 2. Simplified update without format query param also preserves and returns config
+          const {
+            body: { item: noFormatItem },
+          } = await supertest
+            .put(`/api/fleet/package_policies/${createdId}`)
+            .set('kbn-xsrf', 'xxxx')
+            .send({
+              name: updatedName,
+              description: 'updated without format query param',
+              namespace: 'default',
+              policy_id: agentPolicyId,
+              inputs: {
+                'with_required_variables-test_input': {
+                  streams: {
+                    'with_required_variables.log': {
+                      vars: { test_var_required: 'updated-again' },
+                    },
+                  },
+                },
+              },
+              package: {
+                name: 'with_required_variables',
+                version: '0.1.0',
+              },
+            })
+            .expect(200);
+
+          expect(Array.isArray(noFormatItem.inputs)).to.be(true);
+          expect(noFormatItem.inputs[0].config).to.eql(inputConfig);
+          expect(noFormatItem.inputs[0].streams[0].config).to.eql(streamConfig);
+          expect(noFormatItem.inputs[0].streams[0].vars.test_var_required.value).to.eql(
+            'updated-again'
+          );
+
+          // 3. Complete (typed array) update without config still clears config intentionally
+          const clearedInputs = noFormatItem.inputs.map((input: PackagePolicyInput) => ({
+            ...omit(input, ['compiled_input', 'config']),
+            streams: input.streams.map((stream: PackagePolicyInputStream) =>
+              omit(stream, ['compiled_stream', 'config'])
+            ),
+          }));
+          const {
+            body: { item: clearedItem },
+          } = await supertest
+            .put(`/api/fleet/package_policies/${createdId}`)
+            .set('kbn-xsrf', 'xxxx')
+            .send({
+              name: updatedName,
+              description: 'cleared via typed update',
+              namespace: 'default',
+              policy_id: agentPolicyId,
+              enabled: noFormatItem.enabled,
+              inputs: clearedInputs,
+              package: noFormatItem.package,
+            })
+            .expect(200);
+
+          expect(clearedItem.inputs[0].config).to.be(undefined);
+          expect(clearedItem.inputs[0].streams[0].config).to.be(undefined);
+
+          const { item: afterClearPolicy } = await getPackagePolicyById(createdId);
+          expect(afterClearPolicy.inputs[0].config).to.be(undefined);
+          expect(afterClearPolicy.inputs[0].streams[0].config).to.be(undefined);
+        } finally {
+          await supertest
+            .delete(`/api/fleet/package_policies/${createdId}`)
+            .set('kbn-xsrf', 'xxxx');
+        }
+      });
+
       it('should return 400 when converting a package policy to an agentless deployment', async () => {
         const testCustomIntegrationName = 'test-custom-integration';
         await supertest

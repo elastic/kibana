@@ -47380,7 +47380,6 @@
     "xpack.nightshift.onboarding.source.other": "信号",
     "xpack.nightshift.onboarding.source.slo": "SLO",
     "xpack.nightshift.onboarding.startErrorToastTitle": "无法开始查找初始调查",
-    "xpack.nightshift.onboarding.steps.analyzingHint": "正在分析您的数据…",
     "xpack.nightshift.onboarding.steps.automate": "创建第一个自动化",
     "xpack.nightshift.onboarding.steps.investigate": "尝试第一次调查",
     "xpack.nightshift.pageTitle": "夜班",

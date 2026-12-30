@@ -47411,7 +47411,6 @@
     "xpack.nightshift.onboarding.source.other": "Sinal",
     "xpack.nightshift.onboarding.source.slo": "SLO",
     "xpack.nightshift.onboarding.startErrorToastTitle": "Não foi possível iniciar a busca pelas primeiras investigações",
-    "xpack.nightshift.onboarding.steps.analyzingHint": "Analisando seus dados…",
     "xpack.nightshift.onboarding.steps.automate": "Criar a primeira automação",
     "xpack.nightshift.onboarding.steps.investigate": "Experimente a primeira investigação",
     "xpack.nightshift.pageTitle": "Night Shift",

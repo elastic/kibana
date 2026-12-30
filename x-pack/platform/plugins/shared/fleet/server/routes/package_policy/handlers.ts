@@ -72,6 +72,7 @@ import {
   redactAgentVersionBlock,
   redactAgentVersionIncompatibleError,
 } from '../../services/package_policies/agent_version_guard';
+import { preserveInputConfig } from '../../services/package_policies/preserve_input_config';
 
 import {
   alignInputsAndStreams,
@@ -491,6 +492,9 @@ export const updatePackagePolicyHandler: FleetRequestHandler<
         pkgInfo,
         { experimental_data_stream_features: pkg.experimental_data_stream_features }
       );
+      if (packagePolicy.package?.name && packagePolicy.package.name === newData.package?.name) {
+        newData.inputs = preserveInputConfig(newData.inputs, packagePolicy.inputs);
+      }
     } else {
       // complete request
       const { overrides, ...restOfBody } = body as TypeOf<
