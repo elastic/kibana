@@ -56,6 +56,8 @@ const placeholdersFor = (key: string): readonly string[] => [
   'https://login.microsoftonline.com/00000000-0000-4000-8000-000000000000/oauth2/v2.0/token',
   // Idira Identity's token URL, on the tenant's own subdomain.
   'https://contract-emulator.id.cyberark.cloud/oauth2/platformtoken',
+  // For a required scope with a fixed form, such as the TSG scope of Palo Alto Strata Cloud Manager.
+  'tsg_id:1234567890',
   'contract-emulator@example.com',
   samplePrivateKey(),
 ];

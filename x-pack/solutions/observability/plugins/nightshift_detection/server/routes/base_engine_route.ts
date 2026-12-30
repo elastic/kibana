@@ -83,6 +83,7 @@ export abstract class BaseEngineRoute<TBody = unknown> implements RouteHandler {
     >;
     fn: (params: {
       accountRequest: KibanaRequest;
+      accountId: string;
       spaceId: string;
       abortSignal: AbortSignal;
     }) => Promise<T>;
@@ -99,7 +100,8 @@ export abstract class BaseEngineRoute<TBody = unknown> implements RouteHandler {
       const result = await account.asDetectionEngineAccount({
         request: this.request,
         spaceId,
-        fn: (accountRequest) => fn({ accountRequest, spaceId, abortSignal: controller.signal }),
+        fn: (accountRequest, accountId) =>
+          fn({ accountRequest, accountId, spaceId, abortSignal: controller.signal }),
       });
 
       return this.ctx.response.ok({ body: result });
