@@ -28,10 +28,7 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout, KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { useSelector } from '@xstate/react';
-import {
-  SUPPORTED_COMPONENT_CATALOGUE_SCHEMA_VERSIONS,
-  isDiscardDestination,
-} from '@kbn/streams-schema';
+import { SUPPORTED_COMPONENT_CATALOGUE_SCHEMA_VERSIONS } from '@kbn/streams-schema';
 import { useDiscardConfirm } from '../../hooks/use_discard_confirm';
 import { useKibana } from '../../hooks/use_kibana';
 import { createComponentChecker, useComponentCatalogue } from '../../services/component_catalogue';
@@ -230,7 +227,7 @@ function ProcessingFlyoutContent({
     () => [
       ...(unit.unit.processors ?? []).map(({ id }) => ({ id, kind: 'processor' as const })),
       ...unit.unit.destinations
-        .filter((destination) => !isDiscardDestination(destination))
+        .filter(({ type }) => type !== 'nop')
         .map(({ id }) => ({ id, kind: 'destination' as const })),
     ],
     [unit]

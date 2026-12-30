@@ -10,7 +10,6 @@ import { i18n } from '@kbn/i18n';
 import {
   DISCARD_DESTINATION_ID,
   getDiscardState,
-  isDiscardDestination,
   referencesDiscard,
   type StreamsUnit,
 } from '@kbn/streams-schema';
@@ -29,9 +28,6 @@ type UnitDestination = NonNullable<StreamsUnit.Configuration['destinations']>[nu
 export const DISCARD_LABEL = i18n.translate('xpack.streams.unitDiscard.label', {
   defaultMessage: 'Discard',
 });
-
-export const getDestinationName = (destination: UnitDestination): string =>
-  isDiscardDestination(destination) ? DISCARD_LABEL : destination.name?.trim() || destination.id;
 
 export const hasDiscardDestination = (unit: StreamsUnit.Configuration): boolean =>
   getDiscardState(unit) === 'present';

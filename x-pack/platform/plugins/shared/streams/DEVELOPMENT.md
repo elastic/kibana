@@ -389,10 +389,6 @@ That revokes every API key in the unit's registry, then deletes the configuratio
 
 A successful PUT returns `{ acknowledged: true }`. When config-distributor validate succeeds and includes compiled OpenTelemetry collector YAML, the response also has `compiled_config`, unless the PUT minted a destination key. Without `xpack.streams.distributor.url`, the PUT fails with 503 and nothing is stored. If the unit published but the canvas layout write failed, the response includes `ui_metadata_not_persisted: true`.
 
-**Discard destination**
-
-Every unit has one built-in destination that drops the records it receives: `id: streams--discard`, `type: nop`, no `config`, all signals. `GET` adds it to the response without storing anything. `PUT` and `_validate` add it before validation, except when a pipeline already outputs to an undeclared `streams--discard`. They answer 400 when the ID is used in any other way, or when the unit has 2,000 destinations and none of them is Discard.
-
 Each new remote Elasticsearch destination, and each one whose endpoint or key changed, gets an empty `POST <endpoint>/_prometheus/api/v1/write` with its key before anything is stored. The PUT fails with 400 and stores nothing when:
 
 - the endpoint is not `https://` on a host ending in `.elastic.cloud`, `.elastic-cloud.com` or `.cloud.es.io`, or has credentials, a query or a fragment
@@ -405,6 +401,10 @@ Each new remote Elasticsearch destination, and each one whose endpoint or key ch
 When the remote answers with 3xx, 5xx, 408 or 429, times out or can't be reached, the unit is saved and the response includes `remote_destinations_unverified: [{ destination_id, host, reason, status? }]`, with `reason` one of `unexpected_status`, `timeout` or `unreachable`.
 
 `POST /internal/streams/unit/{id}/_validate` takes the `PUT` body and runs the same checks and distributor validation. It never writes, publishes or mints. When the save would mint a destination key, it checks the user's privileges with `_has_privileges` as the user and answers 403 like the `PUT` without them. It answers `{ valid, diagnostics, remote_destinations_unverified? }`, or the error the `PUT` would answer. It passes the request's abort signal to the remote check, so a closed request stops it. The `PUT` check runs without it.
+
+**Discard destination**
+
+Every unit has one built-in destination that drops the records it receives: `id: streams--discard`, `type: nop`, no `config`, all signals. `GET` adds it to the response without storing anything. `PUT` and `_validate` add it before validation, except when a pipeline already outputs to an undeclared `streams--discard`. They answer 400 when the ID is used in any other way, or when the unit has 2,000 destinations and none of them is Discard.
 
 ### JSON envelope (Map)
 

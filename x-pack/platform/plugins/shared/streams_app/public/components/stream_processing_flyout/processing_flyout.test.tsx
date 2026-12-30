@@ -8,12 +8,17 @@
 import React from 'react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
+import { withDiscardDestination } from '@kbn/streams-schema';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createActor, createMachine } from 'xstate';
 import { isolateSourceLine } from '../../services/unit_connections';
 import type { ProcessingNodeRef } from '../../services/unit_graph';
 import type { Unit } from '../../services/unit_repository';
-import { singleProcessorCatalogue } from '../component_definition_form/test_helpers';
+import {
+  definitionOf,
+  singleProcessorCatalogue,
+  withDefinition,
+} from '../component_definition_form/test_helpers';
 import { createFixtureUnitPreviewClient } from '../../services/unit_preview_client/fixture_unit_preview_client';
 import { ProcessingFlyout } from '.';
 import { UnitPreviewClientProvider } from './preview/unit_preview_client_provider';
@@ -28,7 +33,8 @@ const emptyUnit: Unit = {
 };
 const mockStagedUnit = { current: emptyUnit };
 const mockSavedUnit = { current: emptyUnit };
-const mockCatalogue = singleProcessorCatalogue('set');
+const setCatalogue = singleProcessorCatalogue('set');
+const mockCatalogue = { current: setCatalogue };
 // The preview pane samples through this client, so `mockFetch` only sees the calls of the editor.
 const previewClient = createFixtureUnitPreviewClient({ scenario: 'noData' });
 const mockSample = jest.spyOn(previewClient, 'sample');
@@ -69,8 +75,8 @@ jest.mock('../stream_management/data_management/shared', () => ({
 jest.mock('../../services/component_catalogue', () => ({
   ...jest.requireActual('../../services/component_catalogue'),
   useComponentCatalogue: () => ({
-    catalogue: mockCatalogue,
-    editableCatalogue: mockCatalogue,
+    catalogue: mockCatalogue.current,
+    editableCatalogue: mockCatalogue.current,
   }),
 }));
 
@@ -109,8 +115,37 @@ beforeEach(() => {
   mockSample.mockClear();
   mockOpenConfirm.mockReset().mockResolvedValue(false);
   mockFetch.mockReset().mockResolvedValue({ valid: true, diagnostics: [] });
+  mockCatalogue.current = setCatalogue;
   mockSavedUnit.current = emptyUnit;
   mockStagedUnit.current = emptyUnit;
+});
+
+it('offers no nop destination, neither Discard nor another one, to a processor that refers to one', () => {
+  const definition = definitionOf('set');
+  mockCatalogue.current = withDefinition(setCatalogue, {
+    ...definition,
+    fields: [
+      ...definition.fields,
+      { name: 'target', type: 'component_reference', component_kinds: ['destination'] },
+    ],
+  });
+  mockStagedUnit.current = {
+    ...emptyUnit,
+    unit: withDiscardDestination({
+      ...emptyUnit.unit,
+      destinations: [
+        { id: 'es', type: 'elasticsearch', supported_telemetry: ['logs'] },
+        { id: 'user-nop', type: 'nop', supported_telemetry: ['logs'] },
+      ],
+    }),
+  };
+  renderFlyout();
+
+  const target = screen.getByTestId('componentDefinitionFormReference-target');
+  fireEvent.click(within(target).getByTestId('comboBoxToggleListButton'));
+
+  const options = within(screen.getByTestId(/comboBoxOptionsList/)).getAllByRole('option');
+  expect(options.map(({ textContent }) => textContent)).toEqual(['es']);
 });
 
 it('opens the processor editor when adding processing on an unsaved connection', () => {
