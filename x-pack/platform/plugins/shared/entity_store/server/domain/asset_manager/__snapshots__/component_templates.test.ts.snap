@@ -799,12 +799,14 @@ Object {
     "entities-v2-host_default-latest@platform",
     "entities-v2-service_default-latest@platform",
     "entities-v2-generic_default-latest@platform",
+    "entities-v2-ai_agent_default-latest@platform",
   ],
   "ignore_missing_component_templates": Array [
     "entities-v2-user_default-latest@platform",
     "entities-v2-host_default-latest@platform",
     "entities-v2-service_default-latest@platform",
     "entities-v2-generic_default-latest@platform",
+    "entities-v2-ai_agent_default-latest@platform",
   ],
   "index_patterns": Array [
     ".entities.v2.history.default.*",
@@ -1759,12 +1761,14 @@ Object {
     "entities-v2-host_default-latest@platform",
     "entities-v2-service_default-latest@platform",
     "entities-v2-generic_default-latest@platform",
+    "entities-v2-ai_agent_default-latest@platform",
   ],
   "ignore_missing_component_templates": Array [
     "entities-v2-user_default-latest@platform",
     "entities-v2-host_default-latest@platform",
     "entities-v2-service_default-latest@platform",
     "entities-v2-generic_default-latest@platform",
+    "entities-v2-ai_agent_default-latest@platform",
   ],
   "index_patterns": Array [
     ".entities.v2.latest.default-*",

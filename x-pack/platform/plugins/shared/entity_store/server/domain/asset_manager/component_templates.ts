@@ -10,6 +10,10 @@ import type {
   EntityType,
   ManagedEntityDefinition,
 } from '../../../common/domain/definitions/entity_schema';
+import {
+  ALL_ENTITY_TYPES,
+  FEATURE_FLAGGED_ENTITY_TYPES,
+} from '../../../common/domain/definitions/entity_schema';
 import { ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD } from '../../../common/domain/entity_content_hash';
 import { ENTITY_BASE_PREFIX, ENTITY_SCHEMA_VERSION_V2 } from '../../../common/domain/entity_index';
 
@@ -30,6 +34,17 @@ const BASE_ENTITY_INDEX_MAPPING = {
 
 export const getComponentTemplateName = (type: EntityType, namespace: string) =>
   `${ENTITY_BASE_PREFIX}-${ENTITY_SCHEMA_VERSION_V2}-${type}_${namespace}-latest@platform`;
+
+/**
+ * The latest component template of every built-in type, for an index template's `composed_of`.
+ * A feature-flagged type's template is created only when that type is installed, so the index
+ * template must also list these names in `ignore_missing_component_templates`; until then they
+ * add no mappings.
+ */
+export const getBuiltInComponentTemplateNames = (namespace: string): string[] =>
+  [...ALL_ENTITY_TYPES, ...FEATURE_FLAGGED_ENTITY_TYPES].map((type) =>
+    getComponentTemplateName(type, namespace)
+  );
 
 /** @deprecated Legacy Security-scoped name; used only for upgrade migration. */
 export const getLegacySecurityComponentTemplateName = (type: EntityType, namespace: string) =>

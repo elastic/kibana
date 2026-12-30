@@ -6,7 +6,8 @@
  */
 
 /**
- * Backward-compatibility snapshots for the four built-in Security definitions.
+ * Backward-compatibility snapshots for the built-in Security definitions, including the
+ * feature-flagged ones.
  *
  * Every EUID backend (ES|QL, DSL, KQL, Painless, in-memory) is snapshotted for every built-in
  * type against a fixed set of sample documents. These snapshots must not change when the
@@ -14,8 +15,7 @@
  * alert enrichment, risk scoring and entity resolution.
  */
 
-import { ALL_ENTITY_TYPES } from '../definitions/entity_schema';
-import type { EntityType } from '../definitions/entity_schema';
+import { EntityType } from '../definitions/entity_schema';
 import { getBuiltInEntityDefinition } from '../definitions/registry';
 import {
   getEuidDslDocumentsContainsIdFilter,
@@ -110,6 +110,73 @@ const SAMPLE_DOCUMENTS: Record<EntityType, SampleDocument[]> = {
     { label: 'entity.id', doc: { entity: { id: 'arn:aws:iam::123456789012:user/alice' } } },
     { label: 'no identity', doc: { message: 'nothing to see here' } },
   ],
+  ai_agent: [
+    {
+      label: 'agent name and host.id',
+      doc: { process: { ai_agent: { name: 'claude_code' } }, host: { id: 'host-id-1' } },
+    },
+    { label: 'agent name only', doc: { process: { ai_agent: { name: 'claude_code' } } } },
+    { label: 'host.id only', doc: { host: { id: 'host-id-1' } } },
+    {
+      label: 'claude code telemetry naming its host (endpoint)',
+      doc: {
+        service: { name: 'claude-code' },
+        host: { id: 'host-id-1' },
+        event: { module: 'claude_code' },
+      },
+    },
+    {
+      label: 'chatgpt enterprise custom agent (saas)',
+      doc: {
+        event: { module: 'openai_chatgpt_enterprise' },
+        data_stream: { dataset: 'openai_chatgpt_enterprise.custom_agents_log' },
+        gen_ai: { agent: { id: 'agent-123', name: 'Sales Ops Agent' } },
+      },
+    },
+    {
+      label: 'microsoft agent 365 agent with the tenant in host.id (saas)',
+      doc: {
+        event: { module: 'o365' },
+        data_stream: { dataset: 'o365.audit' },
+        host: { id: 'b86ab9d4-fcf1-4b11-8a06-7a8f91b47fbd' },
+        gen_ai: {
+          agent: { id: '6f1c2b7a-3d4e-4f5a-8b9c-0d1e2f3a4b5c', name: 'Example Expense Agent' },
+        },
+      },
+    },
+    {
+      label: 'agent builder span (saas)',
+      doc: {
+        data_stream: { dataset: 'agent_builder.otel', namespace: 'default' },
+        attributes: { gen_ai: { agent: { id: 'elastic-ai-agent', name: 'Elastic AI Agent' } } },
+      },
+    },
+    {
+      label: 'agentcore runtime application logs (cloud)',
+      doc: {
+        event: { module: 'aws' },
+        data_stream: { dataset: 'aws_bedrock_agentcore.runtime_application_logs' },
+        aws: {
+          bedrock_agentcore: {
+            agent_name: 'customersupport',
+            resource_arn:
+              'arn:aws:bedrock-agentcore:us-east-1:627286350132:runtime/customersupport-3OutfrDDJ2',
+          },
+        },
+      },
+    },
+    {
+      label: 'agentcore runtime logs (cloud)',
+      doc: {
+        event: { module: 'aws' },
+        data_stream: { dataset: 'aws_bedrock_agentcore.runtime_logs' },
+        cloud: { region: 'us-east-1', account: { id: '111122223333' } },
+        aws: {
+          bedrock_agentcore: { runtime_logs: { agent_runtime_id: 'imds_lab_agent-Qr5TuVw8Xy' } },
+        },
+      },
+    },
+  ],
 };
 
 const ENTITY_RECORDS: Record<EntityType, Record<string, unknown>> = {
@@ -120,6 +187,11 @@ const ENTITY_RECORDS: Record<EntityType, Record<string, unknown>> = {
   },
   service: { service: { name: ['checkout-api'] }, entity: { id: 'service:checkout-api' } },
   generic: { entity: { id: 'arn:aws:iam::123456789012:user/alice' } },
+  ai_agent: {
+    process: { ai_agent: { name: 'claude_code' } },
+    host: { id: 'host-id-1' },
+    entity: { id: 'ai_agent:claude_code@host-id-1' },
+  },
 };
 
 /** Observed raw values fed to the namespace source prefix helper for every candidate field. */
@@ -145,7 +217,7 @@ describe('built-in definitions EUID compiler output (backward compatibility)', (
     expect(getHostScopedUserEuidEsql()).toMatchSnapshot();
   });
 
-  describe.each(ALL_ENTITY_TYPES)('%s', (type) => {
+  describe.each(EntityType.options)('%s', (type) => {
     const definition = getBuiltInEntityDefinition(type);
 
     it('ES|QL: typed entity id evaluation', () => {

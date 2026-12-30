@@ -24,7 +24,7 @@ import type * as types from '../types';
 import type { EntityType, ExtractionMode } from '../../common/domain/definitions/entity_schema';
 import { EXTRACTION_MODE } from '../../common/domain/definitions/entity_schema';
 import { createLogsExtractionClient } from './factories';
-import { isDualProcessEnabled } from '../infra/feature_flags';
+import { isDualProcessEnabled, type IsEntityTypeEnabled } from '../infra/feature_flags';
 import {
   hasPriorityExtractionGate,
   resolveExtractionMode,
@@ -37,7 +37,7 @@ import {
 } from '../domain/saved_objects';
 import { wrapTaskRun } from '../telemetry/traces';
 import { buildExtractionAttributes, entityStoreMetrics } from '../monitor/metrics';
-import { NonPriorityExtractionDisabledError } from '../domain/errors';
+import { EntityTypeNotEnabledError, NonPriorityExtractionDisabledError } from '../domain/errors';
 import { shouldDeleteOrphanedEntityStoreTask } from './should_delete_orphaned_task';
 import { getMergedConfig } from '../domain/config';
 import { buildEaExecutionContext, EA_EXECUTION_CONTEXT_NAMES } from './execution_context';
@@ -221,12 +221,14 @@ async function runTask({
   logger: taskLogger,
   core,
   isServerless,
+  isEntityTypeEnabled,
   extractionMode: registeredExtractionMode,
 }: RunContext & {
   entityType: EntityType;
   logger: Logger;
   core: types.EntityStoreCoreSetup;
   isServerless: boolean;
+  isEntityTypeEnabled: IsEntityTypeEnabled;
   /** The mode this task is registered for. The shared task registers as `single` and resolves
    * `single` vs `priority` from the flag per run; the non-priority task registers as
    * `nonPriority`, which the flag never resolves to. */
@@ -321,6 +323,7 @@ async function runTask({
       namespace,
       isServerless,
       extractionMode,
+      isEntityTypeEnabled,
     });
 
     const extractionResult = await logsExtractionClient.extractLogs(entityType, {
@@ -342,6 +345,9 @@ async function runTask({
       logger.debug(
         `Non-priority extraction skipped for ${entityType}: ${extractionResult.error.message}`
       );
+    } else if (extractionResult.error instanceof EntityTypeNotEnabledError) {
+      // Not a failure either: the type's feature flag is off, so the engine is idle until it is on.
+      logger.debug(`Extraction skipped for ${entityType}: ${extractionResult.error.message}`);
     } else {
       logger.error(
         `Logs extraction failed for ${entityType}: ${extractionResult.error.message}, took ${extractionDuration}ms`
@@ -407,17 +413,19 @@ export function registerExtractEntityTasks({
   entityTypes,
   core,
   isServerless,
+  isEntityTypeEnabled,
 }: {
   core: types.EntityStoreCoreSetup;
   taskManager: TaskManagerSetupContract;
   logger: Logger;
-  entityTypes: EntityType[];
+  entityTypes: readonly EntityType[];
   isServerless: boolean;
+  isEntityTypeEnabled: IsEntityTypeEnabled;
 }): void {
   try {
     entityTypes.forEach((type) => {
       // Single and priority share this task, so registering it as 'single' covers both.
-      registerOne({ taskManager, logger, core, isServerless, type });
+      registerOne({ taskManager, logger, core, isServerless, isEntityTypeEnabled, type });
 
       // Unconditional: setup runs before the flag is readable, and the flag gates execution.
       if (hasPriorityExtractionGate(type)) {
@@ -426,6 +434,7 @@ export function registerExtractEntityTasks({
           logger,
           core,
           isServerless,
+          isEntityTypeEnabled,
           type,
           extractionMode: EXTRACTION_MODE.nonPriority,
         });
@@ -442,6 +451,7 @@ function registerOne({
   logger,
   core,
   isServerless,
+  isEntityTypeEnabled,
   type,
   extractionMode = EXTRACTION_MODE.single,
 }: {
@@ -449,6 +459,7 @@ function registerOne({
   taskManager: TaskManagerSetupContract;
   logger: Logger;
   isServerless: boolean;
+  isEntityTypeEnabled: IsEntityTypeEnabled;
   type: EntityType;
   extractionMode?: ExtractionMode;
 }): void {
@@ -494,6 +505,7 @@ function registerOne({
                     entityType: type,
                     fakeRequest,
                     isServerless,
+                    isEntityTypeEnabled,
                     extractionMode,
                   }),
               })

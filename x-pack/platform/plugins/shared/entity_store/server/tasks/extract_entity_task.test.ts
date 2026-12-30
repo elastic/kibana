@@ -25,6 +25,8 @@ jest.mock('../domain/config', () => ({
   getMergedConfig: jest.fn().mockReturnValue({ frequency: '1m' }),
 }));
 
+const isEntityTypeEnabled = jest.fn().mockResolvedValue(true);
+
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import { isDualProcessEnabled } from '../infra/feature_flags';
 import { shouldDeleteOrphanedEntityStoreTask } from './should_delete_orphaned_task';
@@ -97,7 +99,7 @@ describe('extract entity task identity', () => {
 });
 
 describe('registerExtractEntityTasks', () => {
-  const register = (entityTypes: Array<'user' | 'host'>) => {
+  const register = (entityTypes: Array<'user' | 'host' | 'ai_agent'>) => {
     const registerTaskDefinitions = jest.fn();
     registerExtractEntityTasks({
       taskManager: { registerTaskDefinitions } as unknown as TaskManagerSetupContract,
@@ -105,6 +107,7 @@ describe('registerExtractEntityTasks', () => {
       entityTypes,
       core: {} as types.EntityStoreCoreSetup,
       isServerless: false,
+      isEntityTypeEnabled,
     });
     return registerTaskDefinitions.mock.calls.flatMap((call) => Object.keys(call[0]));
   };
@@ -122,6 +125,10 @@ describe('registerExtractEntityTasks', () => {
     const registered = register(['host']);
 
     expect(registered).toEqual(['entity_store:v2:extract_entity_task:host']);
+  });
+
+  it('registers the single task for a feature-flagged type', () => {
+    expect(register(['ai_agent'])).toEqual(['entity_store:v2:extract_entity_task:ai_agent']);
   });
 });
 
@@ -166,6 +173,7 @@ describe('feature flag gates non-priority execution', () => {
         ]),
       } as unknown as types.EntityStoreCoreSetup,
       isServerless: false,
+      isEntityTypeEnabled,
     });
 
     const definition = definitions[`entity_store:v2:${taskTypeSuffix}:user`];
@@ -206,6 +214,12 @@ describe('feature flag gates non-priority execution', () => {
     expect(mockCreateClient).toHaveBeenCalledWith(
       expect.objectContaining({ extractionMode: EXTRACTION_MODE.priority })
     );
+  });
+
+  it('hands the entity type flag reader to the extraction client', async () => {
+    await runTaskFor('extract_entity_task', false);
+
+    expect(mockCreateClient).toHaveBeenCalledWith(expect.objectContaining({ isEntityTypeEnabled }));
   });
 });
 
@@ -261,6 +275,7 @@ describe('extract entity task metrics', () => {
         ]),
       } as unknown as types.EntityStoreCoreSetup,
       isServerless: false,
+      isEntityTypeEnabled,
     });
 
     await definitions[`entity_store:v2:${taskTypeSuffix}:user`]
@@ -387,6 +402,7 @@ describe('non-priority task orphan cleanup', () => {
         ]),
       } as unknown as types.EntityStoreCoreSetup,
       isServerless: false,
+      isEntityTypeEnabled,
     });
 
     const definition = definitions['entity_store:v2:extract_entity_non_priority_task:user'];
@@ -516,6 +532,7 @@ describe('bootstrapNonPriorityTask', () => {
         ]),
       } as unknown as types.EntityStoreCoreSetup,
       isServerless: false,
+      isEntityTypeEnabled,
     });
 
     const definition = definitions['entity_store:v2:extract_entity_task:user'];
@@ -644,6 +661,7 @@ describe('registerExtractEntityTasks — execution context wrap', () => {
       entityTypes: [entityType],
       core,
       isServerless: false,
+      isEntityTypeEnabled,
     });
 
     const runner = definitions[`${taskTypePrefix}:${entityType}`].createTaskRunner({

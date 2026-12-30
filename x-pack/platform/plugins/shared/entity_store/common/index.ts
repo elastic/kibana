@@ -30,6 +30,9 @@ export const FF_MIGRATE_LEGACY_SECURITY_ASSETS = 'entityStore.migrateLegacySecur
 /** Cloud feature flag: master switch for dual-process log extraction (priority + non-priority). Default false. */
 export const FF_DUAL_PROCESS_ENABLED = 'entityStore.dualProcess.enabled';
 
+/** Cloud feature flag: allows the `ai_agent` entity type to be installed. Default false. */
+export const FF_AI_AGENT_ENTITY_ENABLED = 'entityStore.aiAgentEntity.enabled';
+
 export {
   ENTITY_STORE_SOURCE_INDICES_PRIVILEGES,
   ENTITY_STORE_TARGET_INDICES_PRIVILEGES,
@@ -86,6 +89,9 @@ export const ENTITY_STORE_ROUTES = {
     ENGINE_CONFIG: `${INTERNAL_BASE_ROUTE}/{entityType}`,
     FORCE_LOG_EXTRACTION: `${INTERNAL_BASE_ROUTE}/{entityType}/force_log_extraction`,
     FORCE_HISTORY_SNAPSHOT: `${INTERNAL_BASE_ROUTE}/force_history_snapshot`,
+    // Install and uninstall of a feature-flagged entity type, kept off the public API until GA.
+    FEATURE_FLAGGED_TYPE_INSTALL: `${INTERNAL_BASE_ROUTE}/{entityType}/install`,
+    FEATURE_FLAGGED_TYPE_UNINSTALL: `${INTERNAL_BASE_ROUTE}/{entityType}/uninstall`,
     SYSTEM_EVENTS_SETUP: `${INTERNAL_BASE_ROUTE}/system_events/_setup`,
     ENTITY_MAINTAINERS_START: `${INTERNAL_BASE_ROUTE}/entity_maintainers/start/{id}`,
     ENTITY_MAINTAINERS_STOP: `${INTERNAL_BASE_ROUTE}/entity_maintainers/stop/{id}`,

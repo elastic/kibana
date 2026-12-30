@@ -33,6 +33,7 @@ import { removeEntityMaintainer } from '../../tasks/entity_maintainers';
 import { entityMaintainersRegistry } from '../../tasks/entity_maintainers/entity_maintainers_registry';
 import { stopAndRemoveV1, stopAndRemoveV1SharedTasks } from '../../infra/remove_v1';
 import { EXTRACTION_MODE } from '../../../common/domain/definitions/entity_schema';
+import { EntityTypeNotEnabledError } from '../errors';
 
 jest.mock('./install_assets');
 jest.mock('../../tasks/extract_entity_task');
@@ -95,6 +96,7 @@ describe('AssetManagerClient', () => {
   const writeLifecycle = jest.fn();
 
   let client: AssetManagerClient;
+  let clientDeps: ConstructorParameters<typeof AssetManagerClient>[0];
   let mockUserEsClient: jest.Mocked<ElasticsearchClient>;
   let mockInternalEsClient: jest.Mocked<ElasticsearchClient>;
   let mockEngineDescriptorClient: {
@@ -159,7 +161,7 @@ describe('AssetManagerClient', () => {
     mockUserEsClient = {} as jest.Mocked<ElasticsearchClient>;
     mockInternalEsClient = {} as jest.Mocked<ElasticsearchClient>;
 
-    client = new AssetManagerClient({
+    clientDeps = {
       logger: loggerMock.create(),
       esClient: mockUserEsClient,
       internalEsClient: mockInternalEsClient,
@@ -181,6 +183,57 @@ describe('AssetManagerClient', () => {
       systemEventsWriter: {
         writeLifecycle,
       } as unknown as import('../system_events').SystemEventsWriter,
+    };
+    client = new AssetManagerClient(clientDeps);
+  });
+
+  describe('feature-flagged entity types', () => {
+    const withAiAgentFlag = (enabled: boolean) =>
+      new AssetManagerClient({ ...clientDeps, isEntityTypeEnabled: async () => enabled });
+
+    it('rejects ai_agent when the flag is off, before touching any asset', async () => {
+      await expect(
+        withAiAgentFlag(false).init({} as KibanaRequest, ['host', 'ai_agent'])
+      ).rejects.toThrow(EntityTypeNotEnabledError);
+
+      expect(mockGlobalStateClient.init).not.toHaveBeenCalled();
+      expect(mockInstallSharedElasticsearchAssets).not.toHaveBeenCalled();
+      expect(mockScheduleExtractEntityTask).not.toHaveBeenCalled();
+      expect(mockEngineDescriptorClient.init).not.toHaveBeenCalled();
+    });
+
+    it('treats a missing flag reader as off', async () => {
+      await expect(client.init({} as KibanaRequest, ['ai_agent'])).rejects.toThrow(
+        EntityTypeNotEnabledError
+      );
+    });
+
+    it('names only the feature-flagged types in the error', async () => {
+      await expect(
+        withAiAgentFlag(false).init({} as KibanaRequest, ['user', 'ai_agent'])
+      ).rejects.toMatchObject({ entityTypes: ['ai_agent'] });
+    });
+
+    it('installs ai_agent when the flag is on', async () => {
+      await withAiAgentFlag(true).init({} as KibanaRequest, ['ai_agent']);
+
+      expect(mockScheduleExtractEntityTask).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'ai_agent' })
+      );
+    });
+
+    it('does not read the flag for generally available types', async () => {
+      const isEntityTypeEnabled = jest.fn().mockResolvedValue(false);
+      await new AssetManagerClient({ ...clientDeps, isEntityTypeEnabled }).init(
+        {} as KibanaRequest,
+        ['host', 'user', 'service', 'generic']
+      );
+
+      expect(isEntityTypeEnabled).not.toHaveBeenCalled();
+      const scheduledTypes = new Set(
+        mockScheduleExtractEntityTask.mock.calls.map(([{ type }]) => type)
+      );
+      expect([...scheduledTypes].sort()).toEqual(['generic', 'host', 'service', 'user']);
     });
   });
 

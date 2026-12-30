@@ -13,9 +13,8 @@ import {
   ENTITY_SCHEMA_VERSION_V2,
   MAPPING_VERSION,
 } from '../../../common/domain/entity_index';
-import { getComponentTemplateName } from './component_templates';
+import { getBuiltInComponentTemplateNames } from './component_templates';
 import { getHistorySnapshotIndexPattern } from './history_snapshot_index';
-import { ALL_ENTITY_TYPES } from '../../../common/domain/definitions/entity_schema';
 
 export const getHistorySnapshotIndexTemplateId = (namespace: string) =>
   `${ENTITY_BASE_PREFIX}_${ENTITY_SCHEMA_VERSION_V2}_${ENTITY_HISTORY}_${namespace}_index_template` as const;
@@ -34,13 +33,8 @@ export const getHistorySnapshotIndexTemplateConfig = (
     managed: true,
     managed_by: 'contextual_security_core_analysis',
   },
-  composed_of: [
-    ECS_MAPPINGS_COMPONENT_TEMPLATE,
-    ...ALL_ENTITY_TYPES.map((t) => getComponentTemplateName(t, namespace)),
-  ],
-  ignore_missing_component_templates: [
-    ...ALL_ENTITY_TYPES.map((t) => getComponentTemplateName(t, namespace)),
-  ],
+  composed_of: [ECS_MAPPINGS_COMPONENT_TEMPLATE, ...getBuiltInComponentTemplateNames(namespace)],
+  ignore_missing_component_templates: getBuiltInComponentTemplateNames(namespace),
   index_patterns: [getHistorySnapshotIndexPattern(namespace)],
   priority: 200,
   template: {

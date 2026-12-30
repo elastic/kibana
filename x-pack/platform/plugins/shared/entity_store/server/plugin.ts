@@ -48,6 +48,7 @@ import { registerEntityStoreUsageCollector } from './telemetry/usage_collector';
 import { automatedResolutionMaintainerConfig } from './domain/resolution/rules/maintainers/automated_resolution';
 import { createWorkflowTriggerEmitter } from './workflow/create_workflow_trigger_emitter';
 import {
+  FeatureFlaggedEntityTypes,
   subscribeToDualProcessFlag,
   subscribeToLegacySecurityAssetsMigrationFlag,
 } from './infra/feature_flags';
@@ -70,6 +71,7 @@ export class EntityStorePlugin implements Plugin<
   private readonly logger: Logger;
   private readonly isServerless: boolean;
   private readonly stop$ = new Subject<void>();
+  private readonly featureFlaggedEntityTypes = new FeatureFlaggedEntityTypes();
   private readonly entityDefinitionRegistry: EntityDefinitionRegistry;
 
   constructor(initializerContext: PluginInitializerContext) {
@@ -105,10 +107,17 @@ export class EntityStorePlugin implements Plugin<
           request,
           isServerless: this.isServerless,
           analytics: createReportEvent(core.analytics),
+          isEntityTypeEnabled: this.featureFlaggedEntityTypes.isEnabled,
         })
     );
 
-    registerTasks(plugins.taskManager, this.logger, core, this.isServerless);
+    registerTasks(
+      plugins.taskManager,
+      this.logger,
+      core,
+      this.isServerless,
+      this.featureFlaggedEntityTypes.isEnabled
+    );
     registerTriggers(plugins.workflowsExtensions);
     registerSteps(plugins.workflowsExtensions, core);
     this.logger.debug('Registering routes');
@@ -151,6 +160,8 @@ export class EntityStorePlugin implements Plugin<
     // Kibana starts plugins only after every plugin's setup has finished, so code registration closes here.
     this.entityDefinitionRegistry.closeSetupRegistration();
     this.logger.info('Initializing plugin');
+
+    this.featureFlaggedEntityTypes.watch(core.featureFlags, this.stop$);
 
     subscribeToLegacySecurityAssetsMigrationFlag({
       coreStart: core,

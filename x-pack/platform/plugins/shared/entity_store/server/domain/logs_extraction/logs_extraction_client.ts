@@ -75,7 +75,15 @@ import {
   type NonPriorityLogExtractionTypeOverride,
 } from '../saved_objects';
 import { ENGINE_STATUS } from '../constants';
-import { EntityStoreNotRunningError, NonPriorityExtractionDisabledError } from '../errors';
+import {
+  EntityStoreNotRunningError,
+  EntityTypeNotEnabledError,
+  NonPriorityExtractionDisabledError,
+} from '../errors';
+import {
+  onlyGenerallyAvailableTypesEnabled,
+  type IsEntityTypeEnabled,
+} from '../../infra/feature_flags/feature_flagged_entity_types';
 import type { LogExtractionInstallParams } from '../../routes/constants';
 
 /** Engine state with all cursor fields cleared. Used between sub-window iterations so a fresh
@@ -129,6 +137,8 @@ export interface LogsExtractionClientDependencies {
   engineDescriptorClient: EngineDescriptorClient;
   globalStateClient: EntityStoreGlobalStateClient;
   extractionMode?: ExtractionMode;
+  /** Feature-flag check per entity type. Without it, only generally available types extract. */
+  isEntityTypeEnabled?: IsEntityTypeEnabled;
 }
 
 export class LogsExtractionClient {
@@ -162,6 +172,7 @@ export class LogsExtractionClient {
   engineDescriptorClient: EngineDescriptorClient;
   globalStateClient: EntityStoreGlobalStateClient;
   extractionMode: ExtractionMode;
+  isEntityTypeEnabled: IsEntityTypeEnabled;
   constructor({
     logger,
     namespace,
@@ -170,6 +181,7 @@ export class LogsExtractionClient {
     engineDescriptorClient,
     globalStateClient,
     extractionMode,
+    isEntityTypeEnabled,
   }: LogsExtractionClientDependencies) {
     this.logger = logger;
     this.namespace = namespace;
@@ -178,6 +190,7 @@ export class LogsExtractionClient {
     this.engineDescriptorClient = engineDescriptorClient;
     this.globalStateClient = globalStateClient;
     this.extractionMode = extractionMode ?? EXTRACTION_MODE.single;
+    this.isEntityTypeEnabled = isEntityTypeEnabled ?? onlyGenerallyAvailableTypesEnabled;
   }
 
   private extractionStatePatch(state: EngineLogExtractionState): Partial<EngineDescriptor> {
@@ -202,6 +215,11 @@ export class LogsExtractionClient {
     engineState: EngineLogExtractionState;
     excludedUserNames: string[];
   }> {
+    // A feature-flagged type whose flag was turned off after install keeps its engine and its
+    // data; each run is skipped until the flag is back on.
+    if (!(await this.isEntityTypeEnabled(type))) {
+      throw new EntityTypeNotEnabledError([type]);
+    }
     const engineDescriptor = await this.engineDescriptorClient.findOrThrow(type);
     const status = engineDescriptor[this.descriptorFields.status];
     if (status !== ENGINE_STATUS.STARTED) {
@@ -443,6 +461,7 @@ export class LogsExtractionClient {
       engineDescriptorClient: this.engineDescriptorClient,
       globalStateClient: this.globalStateClient,
       extractionMode,
+      isEntityTypeEnabled: this.isEntityTypeEnabled,
     });
   }
 
@@ -1448,7 +1467,10 @@ export class LogsExtractionClient {
     type: EntityType,
     isRemote: boolean
   ): Promise<ExtractedLogsSummary> {
-    if (error instanceof NonPriorityExtractionDisabledError) {
+    if (
+      error instanceof NonPriorityExtractionDisabledError ||
+      error instanceof EntityTypeNotEnabledError
+    ) {
       // Returned unflattened so the caller can tell a switched-off process from a broken one.
       // Collapsing it into a generic Error made every disabled tick look like an extraction
       // failure to the metrics layer.

@@ -38,7 +38,7 @@ import type {
   EntityMaintainersClient,
   EntityMaintainerStatusEntry,
 } from './domain/entity_maintainers';
-import type { FeatureFlags } from './infra/feature_flags';
+import type { FeatureFlags, IsEntityTypeEnabled } from './infra/feature_flags';
 import type { LogsExtractionClient } from './domain/logs_extraction';
 import type { SystemEventsWriter } from './domain/system_events';
 import type { HistorySnapshotClient } from './domain/history_snapshot';
@@ -88,6 +88,8 @@ export interface EntityStoreApiRequestHandlerContext {
   featureFlags: FeatureFlags;
   /** Cloud feature flag gating the dual-process (priority + non-priority) extraction architecture. */
   isDualProcessEnabled: () => Promise<boolean>;
+  /** Whether an entity type is enabled here; feature-flagged types read their cloud flag. */
+  isEntityTypeEnabled: IsEntityTypeEnabled;
   logsExtractionClient: LogsExtractionClient;
   historySnapshotClient: HistorySnapshotClient;
   systemEventsWriter: SystemEventsWriter;

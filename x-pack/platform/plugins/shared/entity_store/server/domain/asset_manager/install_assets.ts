@@ -16,7 +16,10 @@ import {
   deleteIndexTemplate,
   deleteComponentTemplate,
 } from '../../infra/elasticsearch';
-import { ALL_ENTITY_TYPES } from '../../../common/domain/definitions/entity_schema';
+import {
+  ALL_ENTITY_TYPES,
+  type FeatureFlaggedEntityType,
+} from '../../../common/domain/definitions/entity_schema';
 import { getEntityDefinition } from '../../../common/domain/definitions/registry';
 import { getLatestEntityIndexTemplateConfig } from './latest_index_template';
 import {
@@ -26,6 +29,7 @@ import {
   ENTITY_LATEST,
 } from '../../../common/domain/entity_index';
 import {
+  getComponentTemplateName,
   getEntityDefinitionComponentTemplate,
   getUpdatesComponentTemplateName,
 } from './component_templates';
@@ -212,6 +216,58 @@ export async function installAllComponentTemplates(
       logger.debug(`installed metadata component template in ${namespace}`);
     })(),
   ]);
+}
+
+interface FeatureFlaggedTypeAssetOptions extends SharedElasticsearchAssetOptions {
+  entityTypes: FeatureFlaggedEntityType[];
+}
+
+/**
+ * Adds what a feature-flagged type contributes to the shared latest index, and only for that type
+ * in that namespace: its component template, which the index templates already list as optional,
+ * and its fields on the existing latest index. Deployments that never install the type keep their
+ * mappings unchanged. Runs after the shared assets, since it needs the latest index to exist.
+ */
+export async function installFeatureFlaggedTypeAssets({
+  esClient,
+  logger,
+  namespace,
+  entityTypes,
+}: FeatureFlaggedTypeAssetOptions): Promise<void> {
+  if (!entityTypes.length) return;
+
+  const { latestIndex } = await resolveEntityStoreWriteTargets(esClient, namespace);
+  for (const type of entityTypes) {
+    const componentTemplate = getEntityDefinitionComponentTemplate(
+      getEntityDefinition(type, namespace),
+      namespace
+    );
+    await putComponentTemplate(esClient, componentTemplate);
+    await esClient.indices.putMapping({
+      index: latestIndex,
+      properties: componentTemplate.template.mappings.properties,
+    });
+    logger.debug(`installed ${type} component template and mappings in ${namespace}`);
+  }
+}
+
+/**
+ * Removes a feature-flagged type's component template, so a later install of other types does not
+ * map its fields again. Fields already on the latest index stay until the index is removed, as
+ * Elasticsearch cannot drop a mapping in place.
+ */
+export async function uninstallFeatureFlaggedTypeAssets({
+  esClient,
+  logger,
+  namespace,
+  entityTypes,
+}: FeatureFlaggedTypeAssetOptions): Promise<void> {
+  await Promise.all(
+    entityTypes.map((type) =>
+      deleteComponentTemplate(esClient, getComponentTemplateName(type, namespace))
+    )
+  );
+  logger.debug(`removed component templates of [${entityTypes.join(', ')}] in ${namespace}`);
 }
 
 // TODO: add retry

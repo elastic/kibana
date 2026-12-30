@@ -14,9 +14,37 @@ export { dynamicBlockSchema };
 export type { DynamicBlock } from './dynamic';
 
 export type EntityType = z.infer<typeof EntityType>;
-export const EntityType = lazySchema(() => z.enum(['user', 'host', 'service', 'generic']));
+export const EntityType = lazySchema(() =>
+  z.enum(['user', 'host', 'service', 'generic', 'ai_agent'])
+);
 
-export const ALL_ENTITY_TYPES = Object.values(EntityType.enum);
+/** Built-in types that can only be installed while their feature flag is on. */
+export const FEATURE_FLAGGED_ENTITY_TYPES = ['ai_agent'] as const;
+export type FeatureFlaggedEntityType = (typeof FEATURE_FLAGGED_ENTITY_TYPES)[number];
+export type GenerallyAvailableEntityType = Exclude<EntityType, FeatureFlaggedEntityType>;
+
+export const isFeatureFlaggedEntityType = (type: EntityType): type is FeatureFlaggedEntityType =>
+  (FEATURE_FLAGGED_ENTITY_TYPES as readonly EntityType[]).includes(type);
+
+/**
+ * The generally available built-in types, in their canonical order. This is the default install
+ * set and what every type loop iterates, so a feature-flagged type never reaches existing
+ * deployments through it.
+ */
+export const ALL_ENTITY_TYPES: GenerallyAvailableEntityType[] = [
+  'user',
+  'host',
+  'service',
+  'generic',
+];
+
+/**
+ * Validates the generally available types only. Public routes use it, so their request schemas and
+ * the published API docs do not change while a type is behind a flag.
+ */
+export const GenerallyAvailableEntityType = lazySchema(() =>
+  z.enum(['user', 'host', 'service', 'generic'])
+);
 
 /** Registry type name. Wider than the closed `EntityType`, which only covers the built-ins. */
 export type EntityDefinitionType = string;

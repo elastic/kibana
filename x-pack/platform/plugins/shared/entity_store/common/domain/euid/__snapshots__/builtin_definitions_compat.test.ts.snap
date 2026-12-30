@@ -7,6 +7,2525 @@ Object {
 }
 `;
 
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent DSL: documents contain id filter 1`] = `
+Object {
+  "bool": Object {
+    "should": Array [
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "must": Array [
+                  Object {
+                    "exists": Object {
+                      "field": "host.id",
+                    },
+                  },
+                  Object {
+                    "bool": Object {
+                      "must_not": Object {
+                        "match": Object {
+                          "host.id": "",
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+            Object {
+              "bool": Object {
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "process.ai_agent.name",
+                          },
+                        },
+                        Object {
+                          "bool": Object {
+                            "must_not": Object {
+                              "match": Object {
+                                "process.ai_agent.name": "",
+                              },
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "bool": Object {
+                      "should": Array [
+                        Object {
+                          "match": Object {
+                            "service.name": "claude-code",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "must": Array [
+                  Object {
+                    "exists": Object {
+                      "field": "gen_ai.agent.id",
+                    },
+                  },
+                  Object {
+                    "bool": Object {
+                      "must_not": Object {
+                        "match": Object {
+                          "gen_ai.agent.id": "",
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+            Object {
+              "bool": Object {
+                "must_not": Object {
+                  "match": Object {
+                    "gen_ai.agent.id": "00000000-0000-0000-0000-000000000000",
+                  },
+                },
+              },
+            },
+            Object {
+              "bool": Object {
+                "should": Array [
+                  Object {
+                    "match": Object {
+                      "event.module": "openai_chatgpt_enterprise",
+                    },
+                  },
+                  Object {
+                    "match": Object {
+                      "event.module": "o365",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "match": Object {
+                "data_stream.dataset": "agent_builder.otel",
+              },
+            },
+            Object {
+              "bool": Object {
+                "must": Array [
+                  Object {
+                    "exists": Object {
+                      "field": "attributes.gen_ai.agent.id",
+                    },
+                  },
+                  Object {
+                    "bool": Object {
+                      "must_not": Object {
+                        "match": Object {
+                          "attributes.gen_ai.agent.id": "",
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+            Object {
+              "bool": Object {
+                "must": Array [
+                  Object {
+                    "exists": Object {
+                      "field": "data_stream.namespace",
+                    },
+                  },
+                  Object {
+                    "bool": Object {
+                      "must_not": Object {
+                        "match": Object {
+                          "data_stream.namespace": "",
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "match": Object {
+                "data_stream.dataset": "aws_bedrock_agentcore.runtime_application_logs",
+              },
+            },
+            Object {
+              "bool": Object {
+                "must": Array [
+                  Object {
+                    "exists": Object {
+                      "field": "aws.bedrock_agentcore.resource_arn",
+                    },
+                  },
+                  Object {
+                    "bool": Object {
+                      "must_not": Object {
+                        "match": Object {
+                          "aws.bedrock_agentcore.resource_arn": "",
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "match": Object {
+                "data_stream.dataset": "aws_bedrock_agentcore.runtime_logs",
+              },
+            },
+            Object {
+              "bool": Object {
+                "must": Array [
+                  Object {
+                    "exists": Object {
+                      "field": "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+                    },
+                  },
+                  Object {
+                    "bool": Object {
+                      "must_not": Object {
+                        "match": Object {
+                          "aws.bedrock_agentcore.runtime_logs.agent_runtime_id": "",
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+            Object {
+              "bool": Object {
+                "must": Array [
+                  Object {
+                    "exists": Object {
+                      "field": "cloud.region",
+                    },
+                  },
+                  Object {
+                    "bool": Object {
+                      "must_not": Object {
+                        "match": Object {
+                          "cloud.region": "",
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+            Object {
+              "bool": Object {
+                "must": Array [
+                  Object {
+                    "exists": Object {
+                      "field": "cloud.account.id",
+                    },
+                  },
+                  Object {
+                    "bool": Object {
+                      "must_not": Object {
+                        "match": Object {
+                          "cloud.account.id": "",
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent DSL: filter based on entity record 1`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent ES|QL: documents contain id filter 1`] = `"TO_STRING(host.id) IS NOT NULL AND TO_STRING(host.id) != \\"\\" AND (TO_STRING(process.ai_agent.name) IS NOT NULL AND TO_STRING(process.ai_agent.name) != \\"\\" OR TO_STRING(service.name) == \\"claude-code\\") OR TO_STRING(gen_ai.agent.id) IS NOT NULL AND TO_STRING(gen_ai.agent.id) != \\"\\" AND TO_STRING(gen_ai.agent.id) != \\"00000000-0000-0000-0000-000000000000\\" AND TO_STRING(event.module) IN (\\"openai_chatgpt_enterprise\\", \\"o365\\") OR TO_STRING(data_stream.dataset) == \\"agent_builder.otel\\" AND TO_STRING(attributes.gen_ai.agent.id) IS NOT NULL AND TO_STRING(attributes.gen_ai.agent.id) != \\"\\" AND TO_STRING(data_stream.namespace) IS NOT NULL AND TO_STRING(data_stream.namespace) != \\"\\" OR TO_STRING(data_stream.dataset) == \\"aws_bedrock_agentcore.runtime_application_logs\\" AND TO_STRING(aws.bedrock_agentcore.resource_arn) IS NOT NULL AND TO_STRING(aws.bedrock_agentcore.resource_arn) != \\"\\" OR TO_STRING(data_stream.dataset) == \\"aws_bedrock_agentcore.runtime_logs\\" AND TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) IS NOT NULL AND TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) != \\"\\" AND TO_STRING(cloud.region) IS NOT NULL AND TO_STRING(cloud.region) != \\"\\" AND TO_STRING(cloud.account.id) IS NOT NULL AND TO_STRING(cloud.account.id) != \\"\\""`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent ES|QL: shared field evaluations 1`] = `
+"_src_entity_source0 = MV_FIRST(TO_STRING(event.module)),
+ _src_entity_source1 = MV_FIRST(TO_STRING(event.dataset)),
+ _src_entity_source2 = MV_FIRST(TO_STRING(data_stream.dataset)),
+ _src_entity_source = COALESCE(CASE(_src_entity_source0 IS NOT NULL AND _src_entity_source0 != \\"\\", _src_entity_source0), CASE(_src_entity_source1 IS NOT NULL AND _src_entity_source1 != \\"\\", _src_entity_source1), CASE(_src_entity_source2 IS NOT NULL AND _src_entity_source2 != \\"\\", _src_entity_source2)),
+ entity.source = CASE(_src_entity_source IS NULL OR _src_entity_source == \\"\\", NULL, _src_entity_source)"
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent ES|QL: typed entity id evaluation 1`] = `
+"_src_entity_namespace0 = MV_FIRST(TO_STRING(event.module)),
+ _src_entity_namespace1 = MV_FIRST(SPLIT(MV_FIRST(TO_STRING(data_stream.dataset)), \\".\\")),
+ _src_entity_namespace = COALESCE(CASE(_src_entity_namespace0 IS NOT NULL AND _src_entity_namespace0 != \\"\\", _src_entity_namespace0), CASE(_src_entity_namespace1 IS NOT NULL AND _src_entity_namespace1 != \\"\\", _src_entity_namespace1)),
+ _eval_entity_namespace_arm0 = (TO_STRING(host.id) IS NOT NULL AND TO_STRING(host.id) != \\"\\" AND (TO_STRING(process.ai_agent.name) IS NOT NULL AND TO_STRING(process.ai_agent.name) != \\"\\" OR TO_STRING(service.name) == \\"claude-code\\")),
+ entity.namespace = COALESCE(CASE(COALESCE(_eval_entity_namespace_arm0, FALSE), \\"local\\"), CASE(COALESCE(_src_entity_namespace IN (\\"openai_chatgpt_enterprise\\"), FALSE), \\"openai\\"), CASE(COALESCE(_src_entity_namespace IN (\\"o365\\"), FALSE), \\"microsoft_365\\"), CASE(COALESCE(_src_entity_namespace IN (\\"agent_builder\\"), FALSE), \\"elastic_agent_builder\\"), CASE(COALESCE(_src_entity_namespace IN (\\"aws\\", \\"aws_bedrock_agentcore\\"), FALSE), \\"aws\\"), CASE(_src_entity_namespace IS NULL OR _src_entity_namespace == \\"\\", NULL), _src_entity_namespace),
+ _src_ai_agent_name = MV_FIRST(TO_STRING(process.ai_agent.name)),
+ _eval_ai_agent_name_arm0 = (NOT (TO_STRING(process.ai_agent.name) IS NOT NULL AND TO_STRING(process.ai_agent.name) != \\"\\")),
+ ai_agent.name = COALESCE(CASE(COALESCE(_eval_ai_agent_name_arm0, FALSE), CASE(MV_FIRST(TO_STRING(service.name)) == \\"claude-code\\", \\"claude_code\\")), CASE(_src_ai_agent_name IS NULL OR _src_ai_agent_name == \\"\\", NULL), _src_ai_agent_name),
+ _src_ai_agent_entity_sub_type = MV_FIRST(TO_STRING(entity.namespace)),
+ ai_agent.entity.sub_type = COALESCE(CASE(COALESCE(_src_ai_agent_entity_sub_type IN (\\"local\\"), FALSE), \\"endpoint\\"), CASE(COALESCE(_src_ai_agent_entity_sub_type IN (\\"openai\\", \\"microsoft_365\\", \\"elastic_agent_builder\\"), FALSE), \\"saas\\"), CASE(COALESCE(_src_ai_agent_entity_sub_type IN (\\"aws\\"), FALSE), \\"cloud\\"), CASE(_src_ai_agent_entity_sub_type IS NULL OR _src_ai_agent_entity_sub_type == \\"\\", NULL), _src_ai_agent_entity_sub_type),
+ _src_ai_agent_runtime_arn_prefix = MV_FIRST(TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id)),
+ _eval_ai_agent_runtime_arn_prefix_arm0 = (TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) IS NOT NULL AND TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) != \\"\\"),
+ ai_agent.runtime_arn_prefix = COALESCE(CASE(COALESCE(_eval_ai_agent_runtime_arn_prefix_arm0, FALSE), \\"arn:aws:bedrock-agentcore\\"), CASE(_src_ai_agent_runtime_arn_prefix IS NULL OR _src_ai_agent_runtime_arn_prefix == \\"\\", NULL), _src_ai_agent_runtime_arn_prefix),
+ _src_entity_name0 = MV_FIRST(TO_STRING(ai_agent.name)),
+ _src_entity_name1 = MV_FIRST(TO_STRING(gen_ai.agent.name)),
+ _src_entity_name2 = MV_FIRST(TO_STRING(attributes.gen_ai.agent.name)),
+ _src_entity_name3 = MV_FIRST(TO_STRING(aws.bedrock_agentcore.agent_name)),
+ _src_entity_name4 = MV_FIRST(TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id)),
+ _src_entity_name = COALESCE(CASE(_src_entity_name0 IS NOT NULL AND _src_entity_name0 != \\"\\", _src_entity_name0), CASE(_src_entity_name1 IS NOT NULL AND _src_entity_name1 != \\"\\", _src_entity_name1), CASE(_src_entity_name2 IS NOT NULL AND _src_entity_name2 != \\"\\", _src_entity_name2), CASE(_src_entity_name3 IS NOT NULL AND _src_entity_name3 != \\"\\", _src_entity_name3), CASE(_src_entity_name4 IS NOT NULL AND _src_entity_name4 != \\"\\", _src_entity_name4)),
+ entity.name = CASE(_src_entity_name IS NULL OR _src_entity_name == \\"\\", NULL, _src_entity_name),
+ ai_agent_name_present = TO_STRING(ai_agent.name) IS NOT NULL AND TO_STRING(ai_agent.name) != \\"\\",
+ host_id_present = TO_STRING(host.id) IS NOT NULL AND TO_STRING(host.id) != \\"\\",
+ attributes_gen_ai_agent_id_present = TO_STRING(attributes.gen_ai.agent.id) IS NOT NULL AND TO_STRING(attributes.gen_ai.agent.id) != \\"\\",
+ data_stream_namespace_present = TO_STRING(data_stream.namespace) IS NOT NULL AND TO_STRING(data_stream.namespace) != \\"\\",
+ entity_namespace_present = TO_STRING(entity.namespace) IS NOT NULL AND TO_STRING(entity.namespace) != \\"\\",
+ gen_ai_agent_id_present = TO_STRING(gen_ai.agent.id) IS NOT NULL AND TO_STRING(gen_ai.agent.id) != \\"\\",
+ ai_agent_runtime_arn_prefix_present = TO_STRING(ai_agent.runtime_arn_prefix) IS NOT NULL AND TO_STRING(ai_agent.runtime_arn_prefix) != \\"\\",
+ cloud_region_present = TO_STRING(cloud.region) IS NOT NULL AND TO_STRING(cloud.region) != \\"\\",
+ cloud_account_id_present = TO_STRING(cloud.account.id) IS NOT NULL AND TO_STRING(cloud.account.id) != \\"\\",
+ aws_bedrock_agentcore_runtime_logs_agent_runtime_id_present = TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) IS NOT NULL AND TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) != \\"\\",
+ ai_agent_name_present_or_null = CASE(ai_agent_name_present, TO_STRING(ai_agent.name)),
+ host_id_present_or_null = CASE(host_id_present, TO_STRING(host.id)),
+ attributes_gen_ai_agent_id_present_or_null = CASE(attributes_gen_ai_agent_id_present, TO_STRING(attributes.gen_ai.agent.id)),
+ data_stream_namespace_present_or_null = CASE(data_stream_namespace_present, TO_STRING(data_stream.namespace)),
+ entity_namespace_present_or_null = CASE(entity_namespace_present, TO_STRING(entity.namespace)),
+ gen_ai_agent_id_present_or_null = CASE(gen_ai_agent_id_present, TO_STRING(gen_ai.agent.id)),
+ ai_agent_runtime_arn_prefix_present_or_null = CASE(ai_agent_runtime_arn_prefix_present, TO_STRING(ai_agent.runtime_arn_prefix)),
+ cloud_region_present_or_null = CASE(cloud_region_present, TO_STRING(cloud.region)),
+ cloud_account_id_present_or_null = CASE(cloud_account_id_present, TO_STRING(cloud.account.id)),
+ aws_bedrock_agentcore_runtime_logs_agent_runtime_id_present_or_null = CASE(aws_bedrock_agentcore_runtime_logs_agent_runtime_id_present, TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id)),
+ _euid_branch_0_formula = CONCAT(ai_agent_name_present_or_null, \\"@\\", host_id_present_or_null),
+ _euid_branch_0_cond = (TO_STRING(entity.namespace) == \\"local\\"),
+ _euid_branch_1_formula = CONCAT(attributes_gen_ai_agent_id_present_or_null, \\"@\\", data_stream_namespace_present_or_null, \\"@\\", entity_namespace_present_or_null),
+ _euid_branch_1_cond = (TO_STRING(entity.namespace) == \\"elastic_agent_builder\\"),
+ _euid_branch_2_formula = CONCAT(gen_ai_agent_id_present_or_null, \\"@\\", entity_namespace_present_or_null),
+ _euid_branch_2_cond = (TO_STRING(entity.namespace) IN (\\"openai\\", \\"microsoft_365\\")),
+ _euid_branch_3_formula = TO_STRING(aws.bedrock_agentcore.resource_arn),
+ _euid_branch_3_cond = (TO_STRING(data_stream.dataset) == \\"aws_bedrock_agentcore.runtime_application_logs\\"),
+ _euid_branch_4_formula = CONCAT(ai_agent_runtime_arn_prefix_present_or_null, \\":\\", cloud_region_present_or_null, \\":\\", cloud_account_id_present_or_null, \\":runtime/\\", aws_bedrock_agentcore_runtime_logs_agent_runtime_id_present_or_null),
+ _euid_branch_4_cond = (TO_STRING(data_stream.dataset) == \\"aws_bedrock_agentcore.runtime_logs\\"),
+ entity.id = CONCAT(\\"ai_agent:\\", CASE(_euid_branch_0_cond, _euid_branch_0_formula,
+_euid_branch_1_cond, _euid_branch_1_formula,
+_euid_branch_2_cond, _euid_branch_2_formula,
+_euid_branch_3_cond, _euid_branch_3_formula,
+_euid_branch_4_cond, _euid_branch_4_formula, NULL))"
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent ES|QL: untyped id evaluation (extraction shape) 1`] = `
+"_src_entity_namespace0 = MV_FIRST(TO_STRING(event.module)),
+ _src_entity_namespace1 = MV_FIRST(SPLIT(MV_FIRST(TO_STRING(data_stream.dataset)), \\".\\")),
+ _src_entity_namespace = COALESCE(CASE(_src_entity_namespace0 IS NOT NULL AND _src_entity_namespace0 != \\"\\", _src_entity_namespace0), CASE(_src_entity_namespace1 IS NOT NULL AND _src_entity_namespace1 != \\"\\", _src_entity_namespace1)),
+ _eval_entity_namespace_arm0 = (TO_STRING(host.id) IS NOT NULL AND TO_STRING(host.id) != \\"\\" AND (TO_STRING(process.ai_agent.name) IS NOT NULL AND TO_STRING(process.ai_agent.name) != \\"\\" OR TO_STRING(service.name) == \\"claude-code\\")),
+ entity.namespace = COALESCE(CASE(COALESCE(_eval_entity_namespace_arm0, FALSE), \\"local\\"), CASE(COALESCE(_src_entity_namespace IN (\\"openai_chatgpt_enterprise\\"), FALSE), \\"openai\\"), CASE(COALESCE(_src_entity_namespace IN (\\"o365\\"), FALSE), \\"microsoft_365\\"), CASE(COALESCE(_src_entity_namespace IN (\\"agent_builder\\"), FALSE), \\"elastic_agent_builder\\"), CASE(COALESCE(_src_entity_namespace IN (\\"aws\\", \\"aws_bedrock_agentcore\\"), FALSE), \\"aws\\"), CASE(_src_entity_namespace IS NULL OR _src_entity_namespace == \\"\\", NULL), _src_entity_namespace),
+ _src_ai_agent_name = MV_FIRST(TO_STRING(process.ai_agent.name)),
+ _eval_ai_agent_name_arm0 = (NOT (TO_STRING(process.ai_agent.name) IS NOT NULL AND TO_STRING(process.ai_agent.name) != \\"\\")),
+ ai_agent.name = COALESCE(CASE(COALESCE(_eval_ai_agent_name_arm0, FALSE), CASE(MV_FIRST(TO_STRING(service.name)) == \\"claude-code\\", \\"claude_code\\")), CASE(_src_ai_agent_name IS NULL OR _src_ai_agent_name == \\"\\", NULL), _src_ai_agent_name),
+ _src_ai_agent_entity_sub_type = MV_FIRST(TO_STRING(entity.namespace)),
+ ai_agent.entity.sub_type = COALESCE(CASE(COALESCE(_src_ai_agent_entity_sub_type IN (\\"local\\"), FALSE), \\"endpoint\\"), CASE(COALESCE(_src_ai_agent_entity_sub_type IN (\\"openai\\", \\"microsoft_365\\", \\"elastic_agent_builder\\"), FALSE), \\"saas\\"), CASE(COALESCE(_src_ai_agent_entity_sub_type IN (\\"aws\\"), FALSE), \\"cloud\\"), CASE(_src_ai_agent_entity_sub_type IS NULL OR _src_ai_agent_entity_sub_type == \\"\\", NULL), _src_ai_agent_entity_sub_type),
+ _src_ai_agent_runtime_arn_prefix = MV_FIRST(TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id)),
+ _eval_ai_agent_runtime_arn_prefix_arm0 = (TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) IS NOT NULL AND TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) != \\"\\"),
+ ai_agent.runtime_arn_prefix = COALESCE(CASE(COALESCE(_eval_ai_agent_runtime_arn_prefix_arm0, FALSE), \\"arn:aws:bedrock-agentcore\\"), CASE(_src_ai_agent_runtime_arn_prefix IS NULL OR _src_ai_agent_runtime_arn_prefix == \\"\\", NULL), _src_ai_agent_runtime_arn_prefix),
+ _src_entity_name0 = MV_FIRST(TO_STRING(ai_agent.name)),
+ _src_entity_name1 = MV_FIRST(TO_STRING(gen_ai.agent.name)),
+ _src_entity_name2 = MV_FIRST(TO_STRING(attributes.gen_ai.agent.name)),
+ _src_entity_name3 = MV_FIRST(TO_STRING(aws.bedrock_agentcore.agent_name)),
+ _src_entity_name4 = MV_FIRST(TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id)),
+ _src_entity_name = COALESCE(CASE(_src_entity_name0 IS NOT NULL AND _src_entity_name0 != \\"\\", _src_entity_name0), CASE(_src_entity_name1 IS NOT NULL AND _src_entity_name1 != \\"\\", _src_entity_name1), CASE(_src_entity_name2 IS NOT NULL AND _src_entity_name2 != \\"\\", _src_entity_name2), CASE(_src_entity_name3 IS NOT NULL AND _src_entity_name3 != \\"\\", _src_entity_name3), CASE(_src_entity_name4 IS NOT NULL AND _src_entity_name4 != \\"\\", _src_entity_name4)),
+ entity.name = CASE(_src_entity_name IS NULL OR _src_entity_name == \\"\\", NULL, _src_entity_name),
+ ai_agent_name_present = TO_STRING(ai_agent.name) IS NOT NULL AND TO_STRING(ai_agent.name) != \\"\\",
+ host_id_present = TO_STRING(host.id) IS NOT NULL AND TO_STRING(host.id) != \\"\\",
+ attributes_gen_ai_agent_id_present = TO_STRING(attributes.gen_ai.agent.id) IS NOT NULL AND TO_STRING(attributes.gen_ai.agent.id) != \\"\\",
+ data_stream_namespace_present = TO_STRING(data_stream.namespace) IS NOT NULL AND TO_STRING(data_stream.namespace) != \\"\\",
+ entity_namespace_present = TO_STRING(entity.namespace) IS NOT NULL AND TO_STRING(entity.namespace) != \\"\\",
+ gen_ai_agent_id_present = TO_STRING(gen_ai.agent.id) IS NOT NULL AND TO_STRING(gen_ai.agent.id) != \\"\\",
+ ai_agent_runtime_arn_prefix_present = TO_STRING(ai_agent.runtime_arn_prefix) IS NOT NULL AND TO_STRING(ai_agent.runtime_arn_prefix) != \\"\\",
+ cloud_region_present = TO_STRING(cloud.region) IS NOT NULL AND TO_STRING(cloud.region) != \\"\\",
+ cloud_account_id_present = TO_STRING(cloud.account.id) IS NOT NULL AND TO_STRING(cloud.account.id) != \\"\\",
+ aws_bedrock_agentcore_runtime_logs_agent_runtime_id_present = TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) IS NOT NULL AND TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) != \\"\\",
+ ai_agent_name_present_or_null = CASE(ai_agent_name_present, TO_STRING(ai_agent.name)),
+ host_id_present_or_null = CASE(host_id_present, TO_STRING(host.id)),
+ attributes_gen_ai_agent_id_present_or_null = CASE(attributes_gen_ai_agent_id_present, TO_STRING(attributes.gen_ai.agent.id)),
+ data_stream_namespace_present_or_null = CASE(data_stream_namespace_present, TO_STRING(data_stream.namespace)),
+ entity_namespace_present_or_null = CASE(entity_namespace_present, TO_STRING(entity.namespace)),
+ gen_ai_agent_id_present_or_null = CASE(gen_ai_agent_id_present, TO_STRING(gen_ai.agent.id)),
+ ai_agent_runtime_arn_prefix_present_or_null = CASE(ai_agent_runtime_arn_prefix_present, TO_STRING(ai_agent.runtime_arn_prefix)),
+ cloud_region_present_or_null = CASE(cloud_region_present, TO_STRING(cloud.region)),
+ cloud_account_id_present_or_null = CASE(cloud_account_id_present, TO_STRING(cloud.account.id)),
+ aws_bedrock_agentcore_runtime_logs_agent_runtime_id_present_or_null = CASE(aws_bedrock_agentcore_runtime_logs_agent_runtime_id_present, TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id)),
+ _euid_branch_0_formula = CONCAT(ai_agent_name_present_or_null, \\"@\\", host_id_present_or_null),
+ _euid_branch_0_cond = (TO_STRING(entity.namespace) == \\"local\\"),
+ _euid_branch_1_formula = CONCAT(attributes_gen_ai_agent_id_present_or_null, \\"@\\", data_stream_namespace_present_or_null, \\"@\\", entity_namespace_present_or_null),
+ _euid_branch_1_cond = (TO_STRING(entity.namespace) == \\"elastic_agent_builder\\"),
+ _euid_branch_2_formula = CONCAT(gen_ai_agent_id_present_or_null, \\"@\\", entity_namespace_present_or_null),
+ _euid_branch_2_cond = (TO_STRING(entity.namespace) IN (\\"openai\\", \\"microsoft_365\\")),
+ _euid_branch_3_formula = TO_STRING(aws.bedrock_agentcore.resource_arn),
+ _euid_branch_3_cond = (TO_STRING(data_stream.dataset) == \\"aws_bedrock_agentcore.runtime_application_logs\\"),
+ _euid_branch_4_formula = CONCAT(ai_agent_runtime_arn_prefix_present_or_null, \\":\\", cloud_region_present_or_null, \\":\\", cloud_account_id_present_or_null, \\":runtime/\\", aws_bedrock_agentcore_runtime_logs_agent_runtime_id_present_or_null),
+ _euid_branch_4_cond = (TO_STRING(data_stream.dataset) == \\"aws_bedrock_agentcore.runtime_logs\\"),
+ recent.entity.EngineMetadata.UntypedId = CASE(_euid_branch_0_cond, _euid_branch_0_formula,
+_euid_branch_1_cond, _euid_branch_1_formula,
+_euid_branch_2_cond, _euid_branch_2_formula,
+_euid_branch_3_cond, _euid_branch_3_formula,
+_euid_branch_4_cond, _euid_branch_4_formula, NULL)"
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent Painless: evaluation, search evaluation and runtime mapping 1`] = `"String entity_namespace = null; String _src = null; if (_src == null && doc.containsKey('event.module') && doc['event.module'].size() > 0 && doc['event.module'].value != null && doc['event.module'].value != \\"\\") { _src = doc['event.module'].value; } if (_src == null && doc.containsKey('data_stream.dataset') && doc['data_stream.dataset'].size() > 0 && doc['data_stream.dataset'].value != null && doc['data_stream.dataset'].value != \\"\\") { String _raw = doc['data_stream.dataset'].value; int _idx = _raw.indexOf(\\".\\"); String _first = _idx >= 0 ? _raw.substring(0, _idx) : _raw; if (_first != null && _first != \\"\\") { _src = _first; } } if (entity_namespace == null && (((doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\" && (!(doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\") || doc['host.id'].value != \\"\\")) && ((doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\" && (!(doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\") || doc['process.ai_agent.name'].value != \\"\\")) || ((doc.containsKey('service.name') && doc['service.name'].size() > 0 && doc['service.name'].value != null && doc['service.name'].value != \\"\\" && doc['service.name'].value == \\"claude-code\\")))))) { entity_namespace = \\"local\\"; } if (entity_namespace == null && _src != null && (_src == \\"openai_chatgpt_enterprise\\")) { entity_namespace = \\"openai\\"; } if (entity_namespace == null && _src != null && (_src == \\"o365\\")) { entity_namespace = \\"microsoft_365\\"; } if (entity_namespace == null && _src != null && (_src == \\"agent_builder\\")) { entity_namespace = \\"elastic_agent_builder\\"; } if (entity_namespace == null && _src != null && (_src == \\"aws\\" || _src == \\"aws_bedrock_agentcore\\")) { entity_namespace = \\"aws\\"; } if (entity_namespace == null && _src != null) { entity_namespace = _src; } else if (entity_namespace == null) { entity_namespace = null; } String ai_agent_name = null; String _src = null; if (_src == null && doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\") { _src = doc['process.ai_agent.name'].value; } if (ai_agent_name == null && (!((doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\" && (!(doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\") || doc['process.ai_agent.name'].value != \\"\\"))))) { String _mappedField = (doc.containsKey('service.name') && doc['service.name'].size() > 0 ? doc['service.name'].value : null); if (_mappedField != null) { if (_mappedField == \\"claude-code\\") { ai_agent_name = \\"claude_code\\"; } } } if (ai_agent_name == null && _src != null) { ai_agent_name = _src; } else if (ai_agent_name == null) { ai_agent_name = null; } String ai_agent_entity_sub_type = null; String _src = null; if (_src == null && doc.containsKey('entity.namespace') && doc['entity.namespace'].size() > 0 && doc['entity.namespace'].value != null && doc['entity.namespace'].value != \\"\\") { _src = doc['entity.namespace'].value; } if (ai_agent_entity_sub_type == null && _src != null && (_src == \\"local\\")) { ai_agent_entity_sub_type = \\"endpoint\\"; } if (ai_agent_entity_sub_type == null && _src != null && (_src == \\"openai\\" || _src == \\"microsoft_365\\" || _src == \\"elastic_agent_builder\\")) { ai_agent_entity_sub_type = \\"saas\\"; } if (ai_agent_entity_sub_type == null && _src != null && (_src == \\"aws\\")) { ai_agent_entity_sub_type = \\"cloud\\"; } if (ai_agent_entity_sub_type == null && _src != null) { ai_agent_entity_sub_type = _src; } else if (ai_agent_entity_sub_type == null) { ai_agent_entity_sub_type = null; } String ai_agent_runtime_arn_prefix = null; String _src = null; if (_src == null && doc.containsKey('aws.bedrock_agentcore.runtime_logs.agent_runtime_id') && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].size() > 0 && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != null && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\") { _src = doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value; } if (ai_agent_runtime_arn_prefix == null && ((doc.containsKey('aws.bedrock_agentcore.runtime_logs.agent_runtime_id') && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].size() > 0 && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != null && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\" && (!(doc.containsKey('aws.bedrock_agentcore.runtime_logs.agent_runtime_id') && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].size() > 0 && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != null && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\") || doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\")))) { ai_agent_runtime_arn_prefix = \\"arn:aws:bedrock-agentcore\\"; } if (ai_agent_runtime_arn_prefix == null && _src != null) { ai_agent_runtime_arn_prefix = _src; } else if (ai_agent_runtime_arn_prefix == null) { ai_agent_runtime_arn_prefix = null; } String entity_name = null; String _src = null; if (_src == null && doc.containsKey('ai_agent.name') && doc['ai_agent.name'].size() > 0 && doc['ai_agent.name'].value != null && doc['ai_agent.name'].value != \\"\\") { _src = doc['ai_agent.name'].value; } if (_src == null && doc.containsKey('gen_ai.agent.name') && doc['gen_ai.agent.name'].size() > 0 && doc['gen_ai.agent.name'].value != null && doc['gen_ai.agent.name'].value != \\"\\") { _src = doc['gen_ai.agent.name'].value; } if (_src == null && doc.containsKey('attributes.gen_ai.agent.name') && doc['attributes.gen_ai.agent.name'].size() > 0 && doc['attributes.gen_ai.agent.name'].value != null && doc['attributes.gen_ai.agent.name'].value != \\"\\") { _src = doc['attributes.gen_ai.agent.name'].value; } if (_src == null && doc.containsKey('aws.bedrock_agentcore.agent_name') && doc['aws.bedrock_agentcore.agent_name'].size() > 0 && doc['aws.bedrock_agentcore.agent_name'].value != null && doc['aws.bedrock_agentcore.agent_name'].value != \\"\\") { _src = doc['aws.bedrock_agentcore.agent_name'].value; } if (_src == null && doc.containsKey('aws.bedrock_agentcore.runtime_logs.agent_runtime_id') && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].size() > 0 && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != null && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\") { _src = doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value; } if (entity_name == null && _src != null) { entity_name = _src; } else if (entity_name == null) { entity_name = null; } if (!((((doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\" && (!(doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\") || doc['host.id'].value != \\"\\")) && ((doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\" && (!(doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\") || doc['process.ai_agent.name'].value != \\"\\")) || ((doc.containsKey('service.name') && doc['service.name'].size() > 0 && doc['service.name'].value != null && doc['service.name'].value != \\"\\" && doc['service.name'].value == \\"claude-code\\")))) || ((doc.containsKey('gen_ai.agent.id') && doc['gen_ai.agent.id'].size() > 0 && doc['gen_ai.agent.id'].value != null && doc['gen_ai.agent.id'].value != \\"\\" && (!(doc.containsKey('gen_ai.agent.id') && doc['gen_ai.agent.id'].size() > 0 && doc['gen_ai.agent.id'].value != null && doc['gen_ai.agent.id'].value != \\"\\") || doc['gen_ai.agent.id'].value != \\"\\")) && (!(doc.containsKey('gen_ai.agent.id') && doc['gen_ai.agent.id'].size() > 0 && doc['gen_ai.agent.id'].value != null && doc['gen_ai.agent.id'].value != \\"\\") || doc['gen_ai.agent.id'].value != \\"00000000-0000-0000-0000-000000000000\\") && ((doc.containsKey('event.module') && doc['event.module'].size() > 0 && doc['event.module'].value != null && doc['event.module'].value != \\"\\" && doc['event.module'].value == \\"openai_chatgpt_enterprise\\") || (doc.containsKey('event.module') && doc['event.module'].size() > 0 && doc['event.module'].value != null && doc['event.module'].value != \\"\\" && doc['event.module'].value == \\"o365\\"))) || ((doc.containsKey('data_stream.dataset') && doc['data_stream.dataset'].size() > 0 && doc['data_stream.dataset'].value != null && doc['data_stream.dataset'].value != \\"\\" && doc['data_stream.dataset'].value == \\"agent_builder.otel\\") && (doc.containsKey('attributes.gen_ai.agent.id') && doc['attributes.gen_ai.agent.id'].size() > 0 && doc['attributes.gen_ai.agent.id'].value != null && doc['attributes.gen_ai.agent.id'].value != \\"\\" && (!(doc.containsKey('attributes.gen_ai.agent.id') && doc['attributes.gen_ai.agent.id'].size() > 0 && doc['attributes.gen_ai.agent.id'].value != null && doc['attributes.gen_ai.agent.id'].value != \\"\\") || doc['attributes.gen_ai.agent.id'].value != \\"\\")) && (doc.containsKey('data_stream.namespace') && doc['data_stream.namespace'].size() > 0 && doc['data_stream.namespace'].value != null && doc['data_stream.namespace'].value != \\"\\" && (!(doc.containsKey('data_stream.namespace') && doc['data_stream.namespace'].size() > 0 && doc['data_stream.namespace'].value != null && doc['data_stream.namespace'].value != \\"\\") || doc['data_stream.namespace'].value != \\"\\"))) || ((doc.containsKey('data_stream.dataset') && doc['data_stream.dataset'].size() > 0 && doc['data_stream.dataset'].value != null && doc['data_stream.dataset'].value != \\"\\" && doc['data_stream.dataset'].value == \\"aws_bedrock_agentcore.runtime_application_logs\\") && (doc.containsKey('aws.bedrock_agentcore.resource_arn') && doc['aws.bedrock_agentcore.resource_arn'].size() > 0 && doc['aws.bedrock_agentcore.resource_arn'].value != null && doc['aws.bedrock_agentcore.resource_arn'].value != \\"\\" && (!(doc.containsKey('aws.bedrock_agentcore.resource_arn') && doc['aws.bedrock_agentcore.resource_arn'].size() > 0 && doc['aws.bedrock_agentcore.resource_arn'].value != null && doc['aws.bedrock_agentcore.resource_arn'].value != \\"\\") || doc['aws.bedrock_agentcore.resource_arn'].value != \\"\\"))) || ((doc.containsKey('data_stream.dataset') && doc['data_stream.dataset'].size() > 0 && doc['data_stream.dataset'].value != null && doc['data_stream.dataset'].value != \\"\\" && doc['data_stream.dataset'].value == \\"aws_bedrock_agentcore.runtime_logs\\") && (doc.containsKey('aws.bedrock_agentcore.runtime_logs.agent_runtime_id') && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].size() > 0 && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != null && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\" && (!(doc.containsKey('aws.bedrock_agentcore.runtime_logs.agent_runtime_id') && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].size() > 0 && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != null && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\") || doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\")) && (doc.containsKey('cloud.region') && doc['cloud.region'].size() > 0 && doc['cloud.region'].value != null && doc['cloud.region'].value != \\"\\" && (!(doc.containsKey('cloud.region') && doc['cloud.region'].size() > 0 && doc['cloud.region'].value != null && doc['cloud.region'].value != \\"\\") || doc['cloud.region'].value != \\"\\")) && (doc.containsKey('cloud.account.id') && doc['cloud.account.id'].size() > 0 && doc['cloud.account.id'].value != null && doc['cloud.account.id'].value != \\"\\" && (!(doc.containsKey('cloud.account.id') && doc['cloud.account.id'].size() > 0 && doc['cloud.account.id'].value != null && doc['cloud.account.id'].value != \\"\\") || doc['cloud.account.id'].value != \\"\\")))))) { return null; } if (entity_namespace != null && entity_namespace == \\"local\\") { if (ai_agent_name != null && doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\") { return \\"ai_agent:\\" + ai_agent_name + \\"@\\" + doc['host.id'].value; } return null; } else if (entity_namespace != null && entity_namespace == \\"elastic_agent_builder\\") { if (doc.containsKey('attributes.gen_ai.agent.id') && doc['attributes.gen_ai.agent.id'].size() > 0 && doc['attributes.gen_ai.agent.id'].value != null && doc['attributes.gen_ai.agent.id'].value != \\"\\" && doc.containsKey('data_stream.namespace') && doc['data_stream.namespace'].size() > 0 && doc['data_stream.namespace'].value != null && doc['data_stream.namespace'].value != \\"\\" && entity_namespace != null) { return \\"ai_agent:\\" + doc['attributes.gen_ai.agent.id'].value + \\"@\\" + doc['data_stream.namespace'].value + \\"@\\" + entity_namespace; } return null; } else if ((entity_namespace != null && entity_namespace == \\"openai\\" || entity_namespace != null && entity_namespace == \\"microsoft_365\\")) { if (doc.containsKey('gen_ai.agent.id') && doc['gen_ai.agent.id'].size() > 0 && doc['gen_ai.agent.id'].value != null && doc['gen_ai.agent.id'].value != \\"\\" && entity_namespace != null) { return \\"ai_agent:\\" + doc['gen_ai.agent.id'].value + \\"@\\" + entity_namespace; } return null; } else if ((doc.containsKey('data_stream.dataset') && doc['data_stream.dataset'].size() > 0 && doc['data_stream.dataset'].value != null && doc['data_stream.dataset'].value != \\"\\" && doc['data_stream.dataset'].value == \\"aws_bedrock_agentcore.runtime_application_logs\\")) { if (doc.containsKey('aws.bedrock_agentcore.resource_arn') && doc['aws.bedrock_agentcore.resource_arn'].size() > 0 && doc['aws.bedrock_agentcore.resource_arn'].value != null && doc['aws.bedrock_agentcore.resource_arn'].value != \\"\\") { return \\"ai_agent:\\" + doc['aws.bedrock_agentcore.resource_arn'].value; } return null; } else if ((doc.containsKey('data_stream.dataset') && doc['data_stream.dataset'].size() > 0 && doc['data_stream.dataset'].value != null && doc['data_stream.dataset'].value != \\"\\" && doc['data_stream.dataset'].value == \\"aws_bedrock_agentcore.runtime_logs\\")) { if (ai_agent_runtime_arn_prefix != null && doc.containsKey('cloud.region') && doc['cloud.region'].size() > 0 && doc['cloud.region'].value != null && doc['cloud.region'].value != \\"\\" && doc.containsKey('cloud.account.id') && doc['cloud.account.id'].size() > 0 && doc['cloud.account.id'].value != null && doc['cloud.account.id'].value != \\"\\" && doc.containsKey('aws.bedrock_agentcore.runtime_logs.agent_runtime_id') && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].size() > 0 && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != null && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\") { return \\"ai_agent:\\" + ai_agent_runtime_arn_prefix + \\":\\" + doc['cloud.region'].value + \\":\\" + doc['cloud.account.id'].value + \\":runtime/\\" + doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value; } return null; } return null;"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent Painless: evaluation, search evaluation and runtime mapping 2`] = `"String entity_namespace = null; String _src = null; if (_src == null && doc.containsKey('event.module') && doc['event.module'].size() > 0 && doc['event.module'].value != null && doc['event.module'].value != \\"\\") { _src = doc['event.module'].value; } if (_src == null && doc.containsKey('data_stream.dataset') && doc['data_stream.dataset'].size() > 0 && doc['data_stream.dataset'].value != null && doc['data_stream.dataset'].value != \\"\\") { String _raw = doc['data_stream.dataset'].value; int _idx = _raw.indexOf(\\".\\"); String _first = _idx >= 0 ? _raw.substring(0, _idx) : _raw; if (_first != null && _first != \\"\\") { _src = _first; } } if (entity_namespace == null && (((doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\" && (!(doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\") || doc['host.id'].value != \\"\\")) && ((doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\" && (!(doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\") || doc['process.ai_agent.name'].value != \\"\\")) || ((doc.containsKey('service.name') && doc['service.name'].size() > 0 && doc['service.name'].value != null && doc['service.name'].value != \\"\\" && doc['service.name'].value == \\"claude-code\\")))))) { entity_namespace = \\"local\\"; } if (entity_namespace == null && _src != null && (_src == \\"openai_chatgpt_enterprise\\")) { entity_namespace = \\"openai\\"; } if (entity_namespace == null && _src != null && (_src == \\"o365\\")) { entity_namespace = \\"microsoft_365\\"; } if (entity_namespace == null && _src != null && (_src == \\"agent_builder\\")) { entity_namespace = \\"elastic_agent_builder\\"; } if (entity_namespace == null && _src != null && (_src == \\"aws\\" || _src == \\"aws_bedrock_agentcore\\")) { entity_namespace = \\"aws\\"; } if (entity_namespace == null && _src != null) { entity_namespace = _src; } else if (entity_namespace == null) { entity_namespace = null; } String ai_agent_name = null; String _src = null; if (_src == null && doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\") { _src = doc['process.ai_agent.name'].value; } if (ai_agent_name == null && (!((doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\" && (!(doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\") || doc['process.ai_agent.name'].value != \\"\\"))))) { String _mappedField = (doc.containsKey('service.name') && doc['service.name'].size() > 0 ? doc['service.name'].value : null); if (_mappedField != null) { if (_mappedField == \\"claude-code\\") { ai_agent_name = \\"claude_code\\"; } } } if (ai_agent_name == null && _src != null) { ai_agent_name = _src; } else if (ai_agent_name == null) { ai_agent_name = null; } String ai_agent_entity_sub_type = null; String _src = null; if (_src == null && doc.containsKey('entity.namespace') && doc['entity.namespace'].size() > 0 && doc['entity.namespace'].value != null && doc['entity.namespace'].value != \\"\\") { _src = doc['entity.namespace'].value; } if (ai_agent_entity_sub_type == null && _src != null && (_src == \\"local\\")) { ai_agent_entity_sub_type = \\"endpoint\\"; } if (ai_agent_entity_sub_type == null && _src != null && (_src == \\"openai\\" || _src == \\"microsoft_365\\" || _src == \\"elastic_agent_builder\\")) { ai_agent_entity_sub_type = \\"saas\\"; } if (ai_agent_entity_sub_type == null && _src != null && (_src == \\"aws\\")) { ai_agent_entity_sub_type = \\"cloud\\"; } if (ai_agent_entity_sub_type == null && _src != null) { ai_agent_entity_sub_type = _src; } else if (ai_agent_entity_sub_type == null) { ai_agent_entity_sub_type = null; } String ai_agent_runtime_arn_prefix = null; String _src = null; if (_src == null && doc.containsKey('aws.bedrock_agentcore.runtime_logs.agent_runtime_id') && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].size() > 0 && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != null && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\") { _src = doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value; } if (ai_agent_runtime_arn_prefix == null && ((doc.containsKey('aws.bedrock_agentcore.runtime_logs.agent_runtime_id') && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].size() > 0 && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != null && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\" && (!(doc.containsKey('aws.bedrock_agentcore.runtime_logs.agent_runtime_id') && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].size() > 0 && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != null && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\") || doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\")))) { ai_agent_runtime_arn_prefix = \\"arn:aws:bedrock-agentcore\\"; } if (ai_agent_runtime_arn_prefix == null && _src != null) { ai_agent_runtime_arn_prefix = _src; } else if (ai_agent_runtime_arn_prefix == null) { ai_agent_runtime_arn_prefix = null; } String entity_name = null; String _src = null; if (_src == null && doc.containsKey('ai_agent.name') && doc['ai_agent.name'].size() > 0 && doc['ai_agent.name'].value != null && doc['ai_agent.name'].value != \\"\\") { _src = doc['ai_agent.name'].value; } if (_src == null && doc.containsKey('gen_ai.agent.name') && doc['gen_ai.agent.name'].size() > 0 && doc['gen_ai.agent.name'].value != null && doc['gen_ai.agent.name'].value != \\"\\") { _src = doc['gen_ai.agent.name'].value; } if (_src == null && doc.containsKey('attributes.gen_ai.agent.name') && doc['attributes.gen_ai.agent.name'].size() > 0 && doc['attributes.gen_ai.agent.name'].value != null && doc['attributes.gen_ai.agent.name'].value != \\"\\") { _src = doc['attributes.gen_ai.agent.name'].value; } if (_src == null && doc.containsKey('aws.bedrock_agentcore.agent_name') && doc['aws.bedrock_agentcore.agent_name'].size() > 0 && doc['aws.bedrock_agentcore.agent_name'].value != null && doc['aws.bedrock_agentcore.agent_name'].value != \\"\\") { _src = doc['aws.bedrock_agentcore.agent_name'].value; } if (_src == null && doc.containsKey('aws.bedrock_agentcore.runtime_logs.agent_runtime_id') && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].size() > 0 && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != null && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\") { _src = doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value; } if (entity_name == null && _src != null) { entity_name = _src; } else if (entity_name == null) { entity_name = null; } if (!((((doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\" && (!(doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\") || doc['host.id'].value != \\"\\")) && ((doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\" && (!(doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\") || doc['process.ai_agent.name'].value != \\"\\")) || ((doc.containsKey('service.name') && doc['service.name'].size() > 0 && doc['service.name'].value != null && doc['service.name'].value != \\"\\" && doc['service.name'].value == \\"claude-code\\")))) || ((doc.containsKey('gen_ai.agent.id') && doc['gen_ai.agent.id'].size() > 0 && doc['gen_ai.agent.id'].value != null && doc['gen_ai.agent.id'].value != \\"\\" && (!(doc.containsKey('gen_ai.agent.id') && doc['gen_ai.agent.id'].size() > 0 && doc['gen_ai.agent.id'].value != null && doc['gen_ai.agent.id'].value != \\"\\") || doc['gen_ai.agent.id'].value != \\"\\")) && (!(doc.containsKey('gen_ai.agent.id') && doc['gen_ai.agent.id'].size() > 0 && doc['gen_ai.agent.id'].value != null && doc['gen_ai.agent.id'].value != \\"\\") || doc['gen_ai.agent.id'].value != \\"00000000-0000-0000-0000-000000000000\\") && ((doc.containsKey('event.module') && doc['event.module'].size() > 0 && doc['event.module'].value != null && doc['event.module'].value != \\"\\" && doc['event.module'].value == \\"openai_chatgpt_enterprise\\") || (doc.containsKey('event.module') && doc['event.module'].size() > 0 && doc['event.module'].value != null && doc['event.module'].value != \\"\\" && doc['event.module'].value == \\"o365\\"))) || ((doc.containsKey('data_stream.dataset') && doc['data_stream.dataset'].size() > 0 && doc['data_stream.dataset'].value != null && doc['data_stream.dataset'].value != \\"\\" && doc['data_stream.dataset'].value == \\"agent_builder.otel\\") && (doc.containsKey('attributes.gen_ai.agent.id') && doc['attributes.gen_ai.agent.id'].size() > 0 && doc['attributes.gen_ai.agent.id'].value != null && doc['attributes.gen_ai.agent.id'].value != \\"\\" && (!(doc.containsKey('attributes.gen_ai.agent.id') && doc['attributes.gen_ai.agent.id'].size() > 0 && doc['attributes.gen_ai.agent.id'].value != null && doc['attributes.gen_ai.agent.id'].value != \\"\\") || doc['attributes.gen_ai.agent.id'].value != \\"\\")) && (doc.containsKey('data_stream.namespace') && doc['data_stream.namespace'].size() > 0 && doc['data_stream.namespace'].value != null && doc['data_stream.namespace'].value != \\"\\" && (!(doc.containsKey('data_stream.namespace') && doc['data_stream.namespace'].size() > 0 && doc['data_stream.namespace'].value != null && doc['data_stream.namespace'].value != \\"\\") || doc['data_stream.namespace'].value != \\"\\"))) || ((doc.containsKey('data_stream.dataset') && doc['data_stream.dataset'].size() > 0 && doc['data_stream.dataset'].value != null && doc['data_stream.dataset'].value != \\"\\" && doc['data_stream.dataset'].value == \\"aws_bedrock_agentcore.runtime_application_logs\\") && (doc.containsKey('aws.bedrock_agentcore.resource_arn') && doc['aws.bedrock_agentcore.resource_arn'].size() > 0 && doc['aws.bedrock_agentcore.resource_arn'].value != null && doc['aws.bedrock_agentcore.resource_arn'].value != \\"\\" && (!(doc.containsKey('aws.bedrock_agentcore.resource_arn') && doc['aws.bedrock_agentcore.resource_arn'].size() > 0 && doc['aws.bedrock_agentcore.resource_arn'].value != null && doc['aws.bedrock_agentcore.resource_arn'].value != \\"\\") || doc['aws.bedrock_agentcore.resource_arn'].value != \\"\\"))) || ((doc.containsKey('data_stream.dataset') && doc['data_stream.dataset'].size() > 0 && doc['data_stream.dataset'].value != null && doc['data_stream.dataset'].value != \\"\\" && doc['data_stream.dataset'].value == \\"aws_bedrock_agentcore.runtime_logs\\") && (doc.containsKey('aws.bedrock_agentcore.runtime_logs.agent_runtime_id') && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].size() > 0 && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != null && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\" && (!(doc.containsKey('aws.bedrock_agentcore.runtime_logs.agent_runtime_id') && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].size() > 0 && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != null && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\") || doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\")) && (doc.containsKey('cloud.region') && doc['cloud.region'].size() > 0 && doc['cloud.region'].value != null && doc['cloud.region'].value != \\"\\" && (!(doc.containsKey('cloud.region') && doc['cloud.region'].size() > 0 && doc['cloud.region'].value != null && doc['cloud.region'].value != \\"\\") || doc['cloud.region'].value != \\"\\")) && (doc.containsKey('cloud.account.id') && doc['cloud.account.id'].size() > 0 && doc['cloud.account.id'].value != null && doc['cloud.account.id'].value != \\"\\" && (!(doc.containsKey('cloud.account.id') && doc['cloud.account.id'].size() > 0 && doc['cloud.account.id'].value != null && doc['cloud.account.id'].value != \\"\\") || doc['cloud.account.id'].value != \\"\\")))))) { return null; } if (entity_namespace != null && entity_namespace == \\"local\\") { if (ai_agent_name != null && doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\") { return \\"ai_agent:\\" + ai_agent_name + \\"@\\" + doc['host.id'].value; } return null; } else if (entity_namespace != null && entity_namespace == \\"elastic_agent_builder\\") { if (doc.containsKey('attributes.gen_ai.agent.id') && doc['attributes.gen_ai.agent.id'].size() > 0 && doc['attributes.gen_ai.agent.id'].value != null && doc['attributes.gen_ai.agent.id'].value != \\"\\" && doc.containsKey('data_stream.namespace') && doc['data_stream.namespace'].size() > 0 && doc['data_stream.namespace'].value != null && doc['data_stream.namespace'].value != \\"\\" && entity_namespace != null) { return \\"ai_agent:\\" + doc['attributes.gen_ai.agent.id'].value + \\"@\\" + doc['data_stream.namespace'].value + \\"@\\" + entity_namespace; } return null; } else if ((entity_namespace != null && entity_namespace == \\"openai\\" || entity_namespace != null && entity_namespace == \\"microsoft_365\\")) { if (doc.containsKey('gen_ai.agent.id') && doc['gen_ai.agent.id'].size() > 0 && doc['gen_ai.agent.id'].value != null && doc['gen_ai.agent.id'].value != \\"\\" && entity_namespace != null) { return \\"ai_agent:\\" + doc['gen_ai.agent.id'].value + \\"@\\" + entity_namespace; } return null; } else if ((doc.containsKey('data_stream.dataset') && doc['data_stream.dataset'].size() > 0 && doc['data_stream.dataset'].value != null && doc['data_stream.dataset'].value != \\"\\" && doc['data_stream.dataset'].value == \\"aws_bedrock_agentcore.runtime_application_logs\\")) { if (doc.containsKey('aws.bedrock_agentcore.resource_arn') && doc['aws.bedrock_agentcore.resource_arn'].size() > 0 && doc['aws.bedrock_agentcore.resource_arn'].value != null && doc['aws.bedrock_agentcore.resource_arn'].value != \\"\\") { return \\"ai_agent:\\" + doc['aws.bedrock_agentcore.resource_arn'].value; } return null; } else if ((doc.containsKey('data_stream.dataset') && doc['data_stream.dataset'].size() > 0 && doc['data_stream.dataset'].value != null && doc['data_stream.dataset'].value != \\"\\" && doc['data_stream.dataset'].value == \\"aws_bedrock_agentcore.runtime_logs\\")) { if (ai_agent_runtime_arn_prefix != null && doc.containsKey('cloud.region') && doc['cloud.region'].size() > 0 && doc['cloud.region'].value != null && doc['cloud.region'].value != \\"\\" && doc.containsKey('cloud.account.id') && doc['cloud.account.id'].size() > 0 && doc['cloud.account.id'].value != null && doc['cloud.account.id'].value != \\"\\" && doc.containsKey('aws.bedrock_agentcore.runtime_logs.agent_runtime_id') && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].size() > 0 && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != null && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\") { return \\"ai_agent:\\" + ai_agent_runtime_arn_prefix + \\":\\" + doc['cloud.region'].value + \\":\\" + doc['cloud.account.id'].value + \\":runtime/\\" + doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value; } return null; } return null;"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent Painless: evaluation, search evaluation and runtime mapping 3`] = `
+Object {
+  "script": Object {
+    "source": "String ___euid_rt_eval(def doc) { String entity_namespace = null; String _src = null; if (_src == null && doc.containsKey('event.module') && doc['event.module'].size() > 0 && doc['event.module'].value != null && doc['event.module'].value != \\"\\") { _src = doc['event.module'].value; } if (_src == null && doc.containsKey('data_stream.dataset') && doc['data_stream.dataset'].size() > 0 && doc['data_stream.dataset'].value != null && doc['data_stream.dataset'].value != \\"\\") { String _raw = doc['data_stream.dataset'].value; int _idx = _raw.indexOf(\\".\\"); String _first = _idx >= 0 ? _raw.substring(0, _idx) : _raw; if (_first != null && _first != \\"\\") { _src = _first; } } if (entity_namespace == null && (((doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\" && (!(doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\") || doc['host.id'].value != \\"\\")) && ((doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\" && (!(doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\") || doc['process.ai_agent.name'].value != \\"\\")) || ((doc.containsKey('service.name') && doc['service.name'].size() > 0 && doc['service.name'].value != null && doc['service.name'].value != \\"\\" && doc['service.name'].value == \\"claude-code\\")))))) { entity_namespace = \\"local\\"; } if (entity_namespace == null && _src != null && (_src == \\"openai_chatgpt_enterprise\\")) { entity_namespace = \\"openai\\"; } if (entity_namespace == null && _src != null && (_src == \\"o365\\")) { entity_namespace = \\"microsoft_365\\"; } if (entity_namespace == null && _src != null && (_src == \\"agent_builder\\")) { entity_namespace = \\"elastic_agent_builder\\"; } if (entity_namespace == null && _src != null && (_src == \\"aws\\" || _src == \\"aws_bedrock_agentcore\\")) { entity_namespace = \\"aws\\"; } if (entity_namespace == null && _src != null) { entity_namespace = _src; } else if (entity_namespace == null) { entity_namespace = null; } String ai_agent_name = null; String _src = null; if (_src == null && doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\") { _src = doc['process.ai_agent.name'].value; } if (ai_agent_name == null && (!((doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\" && (!(doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\") || doc['process.ai_agent.name'].value != \\"\\"))))) { String _mappedField = (doc.containsKey('service.name') && doc['service.name'].size() > 0 ? doc['service.name'].value : null); if (_mappedField != null) { if (_mappedField == \\"claude-code\\") { ai_agent_name = \\"claude_code\\"; } } } if (ai_agent_name == null && _src != null) { ai_agent_name = _src; } else if (ai_agent_name == null) { ai_agent_name = null; } String ai_agent_entity_sub_type = null; String _src = null; if (_src == null && doc.containsKey('entity.namespace') && doc['entity.namespace'].size() > 0 && doc['entity.namespace'].value != null && doc['entity.namespace'].value != \\"\\") { _src = doc['entity.namespace'].value; } if (ai_agent_entity_sub_type == null && _src != null && (_src == \\"local\\")) { ai_agent_entity_sub_type = \\"endpoint\\"; } if (ai_agent_entity_sub_type == null && _src != null && (_src == \\"openai\\" || _src == \\"microsoft_365\\" || _src == \\"elastic_agent_builder\\")) { ai_agent_entity_sub_type = \\"saas\\"; } if (ai_agent_entity_sub_type == null && _src != null && (_src == \\"aws\\")) { ai_agent_entity_sub_type = \\"cloud\\"; } if (ai_agent_entity_sub_type == null && _src != null) { ai_agent_entity_sub_type = _src; } else if (ai_agent_entity_sub_type == null) { ai_agent_entity_sub_type = null; } String ai_agent_runtime_arn_prefix = null; String _src = null; if (_src == null && doc.containsKey('aws.bedrock_agentcore.runtime_logs.agent_runtime_id') && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].size() > 0 && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != null && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\") { _src = doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value; } if (ai_agent_runtime_arn_prefix == null && ((doc.containsKey('aws.bedrock_agentcore.runtime_logs.agent_runtime_id') && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].size() > 0 && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != null && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\" && (!(doc.containsKey('aws.bedrock_agentcore.runtime_logs.agent_runtime_id') && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].size() > 0 && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != null && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\") || doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\")))) { ai_agent_runtime_arn_prefix = \\"arn:aws:bedrock-agentcore\\"; } if (ai_agent_runtime_arn_prefix == null && _src != null) { ai_agent_runtime_arn_prefix = _src; } else if (ai_agent_runtime_arn_prefix == null) { ai_agent_runtime_arn_prefix = null; } String entity_name = null; String _src = null; if (_src == null && doc.containsKey('ai_agent.name') && doc['ai_agent.name'].size() > 0 && doc['ai_agent.name'].value != null && doc['ai_agent.name'].value != \\"\\") { _src = doc['ai_agent.name'].value; } if (_src == null && doc.containsKey('gen_ai.agent.name') && doc['gen_ai.agent.name'].size() > 0 && doc['gen_ai.agent.name'].value != null && doc['gen_ai.agent.name'].value != \\"\\") { _src = doc['gen_ai.agent.name'].value; } if (_src == null && doc.containsKey('attributes.gen_ai.agent.name') && doc['attributes.gen_ai.agent.name'].size() > 0 && doc['attributes.gen_ai.agent.name'].value != null && doc['attributes.gen_ai.agent.name'].value != \\"\\") { _src = doc['attributes.gen_ai.agent.name'].value; } if (_src == null && doc.containsKey('aws.bedrock_agentcore.agent_name') && doc['aws.bedrock_agentcore.agent_name'].size() > 0 && doc['aws.bedrock_agentcore.agent_name'].value != null && doc['aws.bedrock_agentcore.agent_name'].value != \\"\\") { _src = doc['aws.bedrock_agentcore.agent_name'].value; } if (_src == null && doc.containsKey('aws.bedrock_agentcore.runtime_logs.agent_runtime_id') && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].size() > 0 && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != null && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\") { _src = doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value; } if (entity_name == null && _src != null) { entity_name = _src; } else if (entity_name == null) { entity_name = null; } if (!((((doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\" && (!(doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\") || doc['host.id'].value != \\"\\")) && ((doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\" && (!(doc.containsKey('process.ai_agent.name') && doc['process.ai_agent.name'].size() > 0 && doc['process.ai_agent.name'].value != null && doc['process.ai_agent.name'].value != \\"\\") || doc['process.ai_agent.name'].value != \\"\\")) || ((doc.containsKey('service.name') && doc['service.name'].size() > 0 && doc['service.name'].value != null && doc['service.name'].value != \\"\\" && doc['service.name'].value == \\"claude-code\\")))) || ((doc.containsKey('gen_ai.agent.id') && doc['gen_ai.agent.id'].size() > 0 && doc['gen_ai.agent.id'].value != null && doc['gen_ai.agent.id'].value != \\"\\" && (!(doc.containsKey('gen_ai.agent.id') && doc['gen_ai.agent.id'].size() > 0 && doc['gen_ai.agent.id'].value != null && doc['gen_ai.agent.id'].value != \\"\\") || doc['gen_ai.agent.id'].value != \\"\\")) && (!(doc.containsKey('gen_ai.agent.id') && doc['gen_ai.agent.id'].size() > 0 && doc['gen_ai.agent.id'].value != null && doc['gen_ai.agent.id'].value != \\"\\") || doc['gen_ai.agent.id'].value != \\"00000000-0000-0000-0000-000000000000\\") && ((doc.containsKey('event.module') && doc['event.module'].size() > 0 && doc['event.module'].value != null && doc['event.module'].value != \\"\\" && doc['event.module'].value == \\"openai_chatgpt_enterprise\\") || (doc.containsKey('event.module') && doc['event.module'].size() > 0 && doc['event.module'].value != null && doc['event.module'].value != \\"\\" && doc['event.module'].value == \\"o365\\"))) || ((doc.containsKey('data_stream.dataset') && doc['data_stream.dataset'].size() > 0 && doc['data_stream.dataset'].value != null && doc['data_stream.dataset'].value != \\"\\" && doc['data_stream.dataset'].value == \\"agent_builder.otel\\") && (doc.containsKey('attributes.gen_ai.agent.id') && doc['attributes.gen_ai.agent.id'].size() > 0 && doc['attributes.gen_ai.agent.id'].value != null && doc['attributes.gen_ai.agent.id'].value != \\"\\" && (!(doc.containsKey('attributes.gen_ai.agent.id') && doc['attributes.gen_ai.agent.id'].size() > 0 && doc['attributes.gen_ai.agent.id'].value != null && doc['attributes.gen_ai.agent.id'].value != \\"\\") || doc['attributes.gen_ai.agent.id'].value != \\"\\")) && (doc.containsKey('data_stream.namespace') && doc['data_stream.namespace'].size() > 0 && doc['data_stream.namespace'].value != null && doc['data_stream.namespace'].value != \\"\\" && (!(doc.containsKey('data_stream.namespace') && doc['data_stream.namespace'].size() > 0 && doc['data_stream.namespace'].value != null && doc['data_stream.namespace'].value != \\"\\") || doc['data_stream.namespace'].value != \\"\\"))) || ((doc.containsKey('data_stream.dataset') && doc['data_stream.dataset'].size() > 0 && doc['data_stream.dataset'].value != null && doc['data_stream.dataset'].value != \\"\\" && doc['data_stream.dataset'].value == \\"aws_bedrock_agentcore.runtime_application_logs\\") && (doc.containsKey('aws.bedrock_agentcore.resource_arn') && doc['aws.bedrock_agentcore.resource_arn'].size() > 0 && doc['aws.bedrock_agentcore.resource_arn'].value != null && doc['aws.bedrock_agentcore.resource_arn'].value != \\"\\" && (!(doc.containsKey('aws.bedrock_agentcore.resource_arn') && doc['aws.bedrock_agentcore.resource_arn'].size() > 0 && doc['aws.bedrock_agentcore.resource_arn'].value != null && doc['aws.bedrock_agentcore.resource_arn'].value != \\"\\") || doc['aws.bedrock_agentcore.resource_arn'].value != \\"\\"))) || ((doc.containsKey('data_stream.dataset') && doc['data_stream.dataset'].size() > 0 && doc['data_stream.dataset'].value != null && doc['data_stream.dataset'].value != \\"\\" && doc['data_stream.dataset'].value == \\"aws_bedrock_agentcore.runtime_logs\\") && (doc.containsKey('aws.bedrock_agentcore.runtime_logs.agent_runtime_id') && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].size() > 0 && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != null && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\" && (!(doc.containsKey('aws.bedrock_agentcore.runtime_logs.agent_runtime_id') && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].size() > 0 && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != null && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\") || doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\")) && (doc.containsKey('cloud.region') && doc['cloud.region'].size() > 0 && doc['cloud.region'].value != null && doc['cloud.region'].value != \\"\\" && (!(doc.containsKey('cloud.region') && doc['cloud.region'].size() > 0 && doc['cloud.region'].value != null && doc['cloud.region'].value != \\"\\") || doc['cloud.region'].value != \\"\\")) && (doc.containsKey('cloud.account.id') && doc['cloud.account.id'].size() > 0 && doc['cloud.account.id'].value != null && doc['cloud.account.id'].value != \\"\\" && (!(doc.containsKey('cloud.account.id') && doc['cloud.account.id'].size() > 0 && doc['cloud.account.id'].value != null && doc['cloud.account.id'].value != \\"\\") || doc['cloud.account.id'].value != \\"\\")))))) { return null; } if (entity_namespace != null && entity_namespace == \\"local\\") { if (ai_agent_name != null && doc.containsKey('host.id') && doc['host.id'].size() > 0 && doc['host.id'].value != null && doc['host.id'].value != \\"\\") { return \\"ai_agent:\\" + ai_agent_name + \\"@\\" + doc['host.id'].value; } return null; } else if (entity_namespace != null && entity_namespace == \\"elastic_agent_builder\\") { if (doc.containsKey('attributes.gen_ai.agent.id') && doc['attributes.gen_ai.agent.id'].size() > 0 && doc['attributes.gen_ai.agent.id'].value != null && doc['attributes.gen_ai.agent.id'].value != \\"\\" && doc.containsKey('data_stream.namespace') && doc['data_stream.namespace'].size() > 0 && doc['data_stream.namespace'].value != null && doc['data_stream.namespace'].value != \\"\\" && entity_namespace != null) { return \\"ai_agent:\\" + doc['attributes.gen_ai.agent.id'].value + \\"@\\" + doc['data_stream.namespace'].value + \\"@\\" + entity_namespace; } return null; } else if ((entity_namespace != null && entity_namespace == \\"openai\\" || entity_namespace != null && entity_namespace == \\"microsoft_365\\")) { if (doc.containsKey('gen_ai.agent.id') && doc['gen_ai.agent.id'].size() > 0 && doc['gen_ai.agent.id'].value != null && doc['gen_ai.agent.id'].value != \\"\\" && entity_namespace != null) { return \\"ai_agent:\\" + doc['gen_ai.agent.id'].value + \\"@\\" + entity_namespace; } return null; } else if ((doc.containsKey('data_stream.dataset') && doc['data_stream.dataset'].size() > 0 && doc['data_stream.dataset'].value != null && doc['data_stream.dataset'].value != \\"\\" && doc['data_stream.dataset'].value == \\"aws_bedrock_agentcore.runtime_application_logs\\")) { if (doc.containsKey('aws.bedrock_agentcore.resource_arn') && doc['aws.bedrock_agentcore.resource_arn'].size() > 0 && doc['aws.bedrock_agentcore.resource_arn'].value != null && doc['aws.bedrock_agentcore.resource_arn'].value != \\"\\") { return \\"ai_agent:\\" + doc['aws.bedrock_agentcore.resource_arn'].value; } return null; } else if ((doc.containsKey('data_stream.dataset') && doc['data_stream.dataset'].size() > 0 && doc['data_stream.dataset'].value != null && doc['data_stream.dataset'].value != \\"\\" && doc['data_stream.dataset'].value == \\"aws_bedrock_agentcore.runtime_logs\\")) { if (ai_agent_runtime_arn_prefix != null && doc.containsKey('cloud.region') && doc['cloud.region'].size() > 0 && doc['cloud.region'].value != null && doc['cloud.region'].value != \\"\\" && doc.containsKey('cloud.account.id') && doc['cloud.account.id'].size() > 0 && doc['cloud.account.id'].value != null && doc['cloud.account.id'].value != \\"\\" && doc.containsKey('aws.bedrock_agentcore.runtime_logs.agent_runtime_id') && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].size() > 0 && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != null && doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value != \\"\\") { return \\"ai_agent:\\" + ai_agent_runtime_arn_prefix + \\":\\" + doc['cloud.region'].value + \\":\\" + doc['cloud.account.id'].value + \\":runtime/\\" + doc['aws.bedrock_agentcore.runtime_logs.agent_runtime_id'].value; } return null; } return null; } String ___euid = ___euid_rt_eval(doc); if (___euid != null) { emit(___euid); }",
+  },
+  "type": "keyword",
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent builder span (saas) DSL: filter based on document 1`] = `
+Object {
+  "bool": Object {
+    "filter": Array [
+      Object {
+        "term": Object {
+          "attributes.gen_ai.agent.id": "elastic-ai-agent",
+        },
+      },
+      Object {
+        "term": Object {
+          "data_stream.namespace": "default",
+        },
+      },
+      Object {
+        "bool": Object {
+          "minimum_should_match": 1,
+          "should": Array [
+            Object {
+              "term": Object {
+                "event.module": "agent_builder",
+              },
+            },
+            Object {
+              "prefix": Object {
+                "data_stream.dataset": "agent_builder",
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "minimum_should_match": 1,
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must_not": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "process.ai_agent.name",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "term": Object {
+                      "process.ai_agent.name": "",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "minimum_should_match": 1,
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must_not": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "term": Object {
+                      "aws.bedrock_agentcore.runtime_logs.agent_runtime_id": "",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent builder span (saas) DSL: filter based on document 2`] = `
+Object {
+  "bool": Object {
+    "filter": Array [
+      Object {
+        "term": Object {
+          "attributes.gen_ai.agent.id": "elastic-ai-agent",
+        },
+      },
+      Object {
+        "term": Object {
+          "data_stream.namespace": "default",
+        },
+      },
+      Object {
+        "bool": Object {
+          "minimum_should_match": 1,
+          "should": Array [
+            Object {
+              "term": Object {
+                "event.module": "agent_builder",
+              },
+            },
+            Object {
+              "prefix": Object {
+                "data_stream.dataset": "agent_builder",
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "minimum_should_match": 1,
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must_not": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "process.ai_agent.name",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "term": Object {
+                      "process.ai_agent.name": "",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "minimum_should_match": 1,
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must_not": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "term": Object {
+                      "aws.bedrock_agentcore.runtime_logs.agent_runtime_id": "",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent builder span (saas) ES|QL: filter based on document 1`] = `"((attributes.gen_ai.agent.id == \\"elastic-ai-agent\\") AND (data_stream.namespace == \\"default\\") AND ((event.module == \\"agent_builder\\") OR STARTS_WITH(data_stream.dataset, \\"agent_builder\\")) AND ((TO_STRING(process.ai_agent.name) IS NULL OR TO_STRING(process.ai_agent.name) == \\"\\")) AND ((TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) IS NULL OR TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) == \\"\\")))"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent builder span (saas) KQL: filter based on document 1`] = `"attributes.gen_ai.agent.id: \\"elastic-ai-agent\\" AND data_stream.namespace: \\"default\\" AND (event.module: \\"agent_builder\\" OR data_stream.dataset: agent_builder*) AND ((NOT process.ai_agent.name: * OR process.ai_agent.name: \\"\\")) AND ((NOT aws.bedrock_agentcore.runtime_logs.agent_runtime_id: * OR aws.bedrock_agentcore.runtime_logs.agent_runtime_id: \\"\\"))"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent builder span (saas) in-memory: euid from timeline non-ECS rows 1`] = `"ai_agent:elastic-ai-agent@default@elastic_agent_builder"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent builder span (saas) in-memory: euid, search euid and identifiers 1`] = `"ai_agent:elastic-ai-agent@default@elastic_agent_builder"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent builder span (saas) in-memory: euid, search euid and identifiers 2`] = `"ai_agent:elastic-ai-agent@default@elastic_agent_builder"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent builder span (saas) in-memory: euid, search euid and identifiers 3`] = `
+Object {
+  "attributes.gen_ai.agent.id": "elastic-ai-agent",
+  "data_stream.namespace": "default",
+  "entity.namespace": "elastic_agent_builder",
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name and host.id DSL: filter based on document 1`] = `
+Object {
+  "bool": Object {
+    "filter": Array [
+      Object {
+        "term": Object {
+          "host.id": "host-id-1",
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "must": Array [
+                  Object {
+                    "exists": Object {
+                      "field": "host.id",
+                    },
+                  },
+                  Object {
+                    "bool": Object {
+                      "must_not": Object {
+                        "match": Object {
+                          "host.id": "",
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+            Object {
+              "bool": Object {
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "process.ai_agent.name",
+                          },
+                        },
+                        Object {
+                          "bool": Object {
+                            "must_not": Object {
+                              "match": Object {
+                                "process.ai_agent.name": "",
+                              },
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "bool": Object {
+                      "should": Array [
+                        Object {
+                          "match": Object {
+                            "service.name": "claude-code",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "minimum_should_match": 1,
+          "should": Array [
+            Object {
+              "term": Object {
+                "process.ai_agent.name": "claude_code",
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "minimum_should_match": 1,
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must_not": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "term": Object {
+                      "aws.bedrock_agentcore.runtime_logs.agent_runtime_id": "",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name and host.id DSL: filter based on document 2`] = `
+Object {
+  "bool": Object {
+    "filter": Array [
+      Object {
+        "term": Object {
+          "host.id": "host-id-1",
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "must": Array [
+                  Object {
+                    "exists": Object {
+                      "field": "host.id",
+                    },
+                  },
+                  Object {
+                    "bool": Object {
+                      "must_not": Object {
+                        "match": Object {
+                          "host.id": "",
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+            Object {
+              "bool": Object {
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "process.ai_agent.name",
+                          },
+                        },
+                        Object {
+                          "bool": Object {
+                            "must_not": Object {
+                              "match": Object {
+                                "process.ai_agent.name": "",
+                              },
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "bool": Object {
+                      "should": Array [
+                        Object {
+                          "match": Object {
+                            "service.name": "claude-code",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "minimum_should_match": 1,
+          "should": Array [
+            Object {
+              "term": Object {
+                "process.ai_agent.name": "claude_code",
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "minimum_should_match": 1,
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must_not": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "term": Object {
+                      "aws.bedrock_agentcore.runtime_logs.agent_runtime_id": "",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name and host.id ES|QL: filter based on document 1`] = `"((host.id == \\"host-id-1\\") AND (TO_STRING(host.id) IS NOT NULL AND TO_STRING(host.id) != \\"\\" AND (TO_STRING(process.ai_agent.name) IS NOT NULL AND TO_STRING(process.ai_agent.name) != \\"\\" OR TO_STRING(service.name) == \\"claude-code\\")) AND (process.ai_agent.name == \\"claude_code\\") AND ((TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) IS NULL OR TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) == \\"\\")))"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name and host.id KQL: filter based on document 1`] = `"host.id: \\"host-id-1\\" AND ((host.id: * AND NOT host.id: \\"\\") AND ((process.ai_agent.name: * AND NOT process.ai_agent.name: \\"\\") OR service.name: \\"claude-code\\")) AND process.ai_agent.name: \\"claude_code\\" AND ((NOT aws.bedrock_agentcore.runtime_logs.agent_runtime_id: * OR aws.bedrock_agentcore.runtime_logs.agent_runtime_id: \\"\\"))"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name and host.id in-memory: euid from timeline non-ECS rows 1`] = `"ai_agent:claude_code@host-id-1"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name and host.id in-memory: euid, search euid and identifiers 1`] = `"ai_agent:claude_code@host-id-1"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name and host.id in-memory: euid, search euid and identifiers 2`] = `"ai_agent:claude_code@host-id-1"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name and host.id in-memory: euid, search euid and identifiers 3`] = `
+Object {
+  "ai_agent.name": "claude_code",
+  "host.id": "host-id-1",
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name only DSL: filter based on document 1`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name only DSL: filter based on document 2`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name only ES|QL: filter based on document 1`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name only KQL: filter based on document 1`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name only in-memory: euid from timeline non-ECS rows 1`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name only in-memory: euid, search euid and identifiers 1`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name only in-memory: euid, search euid and identifiers 2`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agent name only in-memory: euid, search euid and identifiers 3`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agentcore runtime application logs (cloud) DSL: filter based on document 1`] = `
+Object {
+  "bool": Object {
+    "filter": Array [
+      Object {
+        "term": Object {
+          "aws.bedrock_agentcore.resource_arn": "arn:aws:bedrock-agentcore:us-east-1:627286350132:runtime/customersupport-3OutfrDDJ2",
+        },
+      },
+      Object {
+        "bool": Object {
+          "minimum_should_match": 1,
+          "should": Array [
+            Object {
+              "term": Object {
+                "event.module": "aws",
+              },
+            },
+            Object {
+              "prefix": Object {
+                "data_stream.dataset": "aws",
+              },
+            },
+            Object {
+              "term": Object {
+                "event.module": "aws_bedrock_agentcore",
+              },
+            },
+            Object {
+              "prefix": Object {
+                "data_stream.dataset": "aws_bedrock_agentcore",
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "minimum_should_match": 1,
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must_not": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "process.ai_agent.name",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "term": Object {
+                      "process.ai_agent.name": "",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "minimum_should_match": 1,
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must_not": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "term": Object {
+                      "aws.bedrock_agentcore.runtime_logs.agent_runtime_id": "",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agentcore runtime application logs (cloud) DSL: filter based on document 2`] = `
+Object {
+  "bool": Object {
+    "filter": Array [
+      Object {
+        "term": Object {
+          "aws.bedrock_agentcore.resource_arn": "arn:aws:bedrock-agentcore:us-east-1:627286350132:runtime/customersupport-3OutfrDDJ2",
+        },
+      },
+      Object {
+        "bool": Object {
+          "minimum_should_match": 1,
+          "should": Array [
+            Object {
+              "term": Object {
+                "event.module": "aws",
+              },
+            },
+            Object {
+              "prefix": Object {
+                "data_stream.dataset": "aws",
+              },
+            },
+            Object {
+              "term": Object {
+                "event.module": "aws_bedrock_agentcore",
+              },
+            },
+            Object {
+              "prefix": Object {
+                "data_stream.dataset": "aws_bedrock_agentcore",
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "minimum_should_match": 1,
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must_not": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "process.ai_agent.name",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "term": Object {
+                      "process.ai_agent.name": "",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "minimum_should_match": 1,
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must_not": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "term": Object {
+                      "aws.bedrock_agentcore.runtime_logs.agent_runtime_id": "",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agentcore runtime application logs (cloud) ES|QL: filter based on document 1`] = `"((aws.bedrock_agentcore.resource_arn == \\"arn:aws:bedrock-agentcore:us-east-1:627286350132:runtime/customersupport-3OutfrDDJ2\\") AND (((event.module == \\"aws\\") OR STARTS_WITH(data_stream.dataset, \\"aws\\")) OR ((event.module == \\"aws_bedrock_agentcore\\") OR STARTS_WITH(data_stream.dataset, \\"aws_bedrock_agentcore\\"))) AND ((TO_STRING(process.ai_agent.name) IS NULL OR TO_STRING(process.ai_agent.name) == \\"\\")) AND ((TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) IS NULL OR TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) == \\"\\")))"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agentcore runtime application logs (cloud) KQL: filter based on document 1`] = `"aws.bedrock_agentcore.resource_arn: \\"arn:aws:bedrock-agentcore:us-east-1:627286350132:runtime/customersupport-3OutfrDDJ2\\" AND (event.module: \\"aws\\" OR data_stream.dataset: aws* OR event.module: \\"aws_bedrock_agentcore\\" OR data_stream.dataset: aws_bedrock_agentcore*) AND ((NOT process.ai_agent.name: * OR process.ai_agent.name: \\"\\")) AND ((NOT aws.bedrock_agentcore.runtime_logs.agent_runtime_id: * OR aws.bedrock_agentcore.runtime_logs.agent_runtime_id: \\"\\"))"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agentcore runtime application logs (cloud) in-memory: euid from timeline non-ECS rows 1`] = `"ai_agent:arn:aws:bedrock-agentcore:us-east-1:627286350132:runtime/customersupport-3OutfrDDJ2"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agentcore runtime application logs (cloud) in-memory: euid, search euid and identifiers 1`] = `"ai_agent:arn:aws:bedrock-agentcore:us-east-1:627286350132:runtime/customersupport-3OutfrDDJ2"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agentcore runtime application logs (cloud) in-memory: euid, search euid and identifiers 2`] = `"ai_agent:arn:aws:bedrock-agentcore:us-east-1:627286350132:runtime/customersupport-3OutfrDDJ2"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agentcore runtime application logs (cloud) in-memory: euid, search euid and identifiers 3`] = `
+Object {
+  "aws.bedrock_agentcore.resource_arn": "arn:aws:bedrock-agentcore:us-east-1:627286350132:runtime/customersupport-3OutfrDDJ2",
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agentcore runtime logs (cloud) DSL: filter based on document 1`] = `
+Object {
+  "bool": Object {
+    "filter": Array [
+      Object {
+        "term": Object {
+          "cloud.region": "us-east-1",
+        },
+      },
+      Object {
+        "term": Object {
+          "cloud.account.id": "111122223333",
+        },
+      },
+      Object {
+        "term": Object {
+          "aws.bedrock_agentcore.runtime_logs.agent_runtime_id": "imds_lab_agent-Qr5TuVw8Xy",
+        },
+      },
+      Object {
+        "bool": Object {
+          "minimum_should_match": 1,
+          "should": Array [
+            Object {
+              "term": Object {
+                "event.module": "aws",
+              },
+            },
+            Object {
+              "prefix": Object {
+                "data_stream.dataset": "aws",
+              },
+            },
+            Object {
+              "term": Object {
+                "event.module": "aws_bedrock_agentcore",
+              },
+            },
+            Object {
+              "prefix": Object {
+                "data_stream.dataset": "aws_bedrock_agentcore",
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "minimum_should_match": 1,
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must_not": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "process.ai_agent.name",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "term": Object {
+                      "process.ai_agent.name": "",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "exists": Object {
+                "field": "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+              },
+            },
+            Object {
+              "bool": Object {
+                "must_not": Object {
+                  "match": Object {
+                    "aws.bedrock_agentcore.runtime_logs.agent_runtime_id": "",
+                  },
+                },
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agentcore runtime logs (cloud) DSL: filter based on document 2`] = `
+Object {
+  "bool": Object {
+    "filter": Array [
+      Object {
+        "term": Object {
+          "cloud.region": "us-east-1",
+        },
+      },
+      Object {
+        "term": Object {
+          "cloud.account.id": "111122223333",
+        },
+      },
+      Object {
+        "term": Object {
+          "aws.bedrock_agentcore.runtime_logs.agent_runtime_id": "imds_lab_agent-Qr5TuVw8Xy",
+        },
+      },
+      Object {
+        "bool": Object {
+          "minimum_should_match": 1,
+          "should": Array [
+            Object {
+              "term": Object {
+                "event.module": "aws",
+              },
+            },
+            Object {
+              "prefix": Object {
+                "data_stream.dataset": "aws",
+              },
+            },
+            Object {
+              "term": Object {
+                "event.module": "aws_bedrock_agentcore",
+              },
+            },
+            Object {
+              "prefix": Object {
+                "data_stream.dataset": "aws_bedrock_agentcore",
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "minimum_should_match": 1,
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must_not": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "process.ai_agent.name",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "term": Object {
+                      "process.ai_agent.name": "",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "exists": Object {
+                "field": "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+              },
+            },
+            Object {
+              "bool": Object {
+                "must_not": Object {
+                  "match": Object {
+                    "aws.bedrock_agentcore.runtime_logs.agent_runtime_id": "",
+                  },
+                },
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agentcore runtime logs (cloud) ES|QL: filter based on document 1`] = `"((cloud.region == \\"us-east-1\\") AND (cloud.account.id == \\"111122223333\\") AND (aws.bedrock_agentcore.runtime_logs.agent_runtime_id == \\"imds_lab_agent-Qr5TuVw8Xy\\") AND (((event.module == \\"aws\\") OR STARTS_WITH(data_stream.dataset, \\"aws\\")) OR ((event.module == \\"aws_bedrock_agentcore\\") OR STARTS_WITH(data_stream.dataset, \\"aws_bedrock_agentcore\\"))) AND ((TO_STRING(process.ai_agent.name) IS NULL OR TO_STRING(process.ai_agent.name) == \\"\\")) AND (TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) IS NOT NULL AND TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) != \\"\\"))"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agentcore runtime logs (cloud) KQL: filter based on document 1`] = `"cloud.region: \\"us-east-1\\" AND cloud.account.id: \\"111122223333\\" AND aws.bedrock_agentcore.runtime_logs.agent_runtime_id: \\"imds_lab_agent-Qr5TuVw8Xy\\" AND (event.module: \\"aws\\" OR data_stream.dataset: aws* OR event.module: \\"aws_bedrock_agentcore\\" OR data_stream.dataset: aws_bedrock_agentcore*) AND ((NOT process.ai_agent.name: * OR process.ai_agent.name: \\"\\")) AND (aws.bedrock_agentcore.runtime_logs.agent_runtime_id: * AND NOT aws.bedrock_agentcore.runtime_logs.agent_runtime_id: \\"\\")"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agentcore runtime logs (cloud) in-memory: euid from timeline non-ECS rows 1`] = `"ai_agent:arn:aws:bedrock-agentcore:us-east-1:111122223333:runtime/imds_lab_agent-Qr5TuVw8Xy"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agentcore runtime logs (cloud) in-memory: euid, search euid and identifiers 1`] = `"ai_agent:arn:aws:bedrock-agentcore:us-east-1:111122223333:runtime/imds_lab_agent-Qr5TuVw8Xy"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agentcore runtime logs (cloud) in-memory: euid, search euid and identifiers 2`] = `"ai_agent:arn:aws:bedrock-agentcore:us-east-1:111122223333:runtime/imds_lab_agent-Qr5TuVw8Xy"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: agentcore runtime logs (cloud) in-memory: euid, search euid and identifiers 3`] = `
+Object {
+  "ai_agent.runtime_arn_prefix": "arn:aws:bedrock-agentcore",
+  "aws.bedrock_agentcore.runtime_logs.agent_runtime_id": "imds_lab_agent-Qr5TuVw8Xy",
+  "cloud.account.id": "111122223333",
+  "cloud.region": "us-east-1",
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: chatgpt enterprise custom agent (saas) DSL: filter based on document 1`] = `
+Object {
+  "bool": Object {
+    "filter": Array [
+      Object {
+        "term": Object {
+          "gen_ai.agent.id": "agent-123",
+        },
+      },
+      Object {
+        "bool": Object {
+          "minimum_should_match": 1,
+          "should": Array [
+            Object {
+              "term": Object {
+                "event.module": "openai_chatgpt_enterprise",
+              },
+            },
+            Object {
+              "prefix": Object {
+                "data_stream.dataset": "openai_chatgpt_enterprise",
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "minimum_should_match": 1,
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must_not": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "process.ai_agent.name",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "term": Object {
+                      "process.ai_agent.name": "",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "minimum_should_match": 1,
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must_not": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "term": Object {
+                      "aws.bedrock_agentcore.runtime_logs.agent_runtime_id": "",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: chatgpt enterprise custom agent (saas) DSL: filter based on document 2`] = `
+Object {
+  "bool": Object {
+    "filter": Array [
+      Object {
+        "term": Object {
+          "gen_ai.agent.id": "agent-123",
+        },
+      },
+      Object {
+        "bool": Object {
+          "minimum_should_match": 1,
+          "should": Array [
+            Object {
+              "term": Object {
+                "event.module": "openai_chatgpt_enterprise",
+              },
+            },
+            Object {
+              "prefix": Object {
+                "data_stream.dataset": "openai_chatgpt_enterprise",
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "minimum_should_match": 1,
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must_not": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "process.ai_agent.name",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "term": Object {
+                      "process.ai_agent.name": "",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "minimum_should_match": 1,
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must_not": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "term": Object {
+                      "aws.bedrock_agentcore.runtime_logs.agent_runtime_id": "",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: chatgpt enterprise custom agent (saas) ES|QL: filter based on document 1`] = `"((gen_ai.agent.id == \\"agent-123\\") AND ((event.module == \\"openai_chatgpt_enterprise\\") OR STARTS_WITH(data_stream.dataset, \\"openai_chatgpt_enterprise\\")) AND ((TO_STRING(process.ai_agent.name) IS NULL OR TO_STRING(process.ai_agent.name) == \\"\\")) AND ((TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) IS NULL OR TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) == \\"\\")))"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: chatgpt enterprise custom agent (saas) KQL: filter based on document 1`] = `"gen_ai.agent.id: \\"agent-123\\" AND (event.module: \\"openai_chatgpt_enterprise\\" OR data_stream.dataset: openai_chatgpt_enterprise*) AND ((NOT process.ai_agent.name: * OR process.ai_agent.name: \\"\\")) AND ((NOT aws.bedrock_agentcore.runtime_logs.agent_runtime_id: * OR aws.bedrock_agentcore.runtime_logs.agent_runtime_id: \\"\\"))"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: chatgpt enterprise custom agent (saas) in-memory: euid from timeline non-ECS rows 1`] = `"ai_agent:agent-123@openai"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: chatgpt enterprise custom agent (saas) in-memory: euid, search euid and identifiers 1`] = `"ai_agent:agent-123@openai"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: chatgpt enterprise custom agent (saas) in-memory: euid, search euid and identifiers 2`] = `"ai_agent:agent-123@openai"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: chatgpt enterprise custom agent (saas) in-memory: euid, search euid and identifiers 3`] = `
+Object {
+  "entity.namespace": "openai",
+  "gen_ai.agent.id": "agent-123",
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: claude code telemetry naming its host (endpoint) DSL: filter based on document 1`] = `
+Object {
+  "bool": Object {
+    "filter": Array [
+      Object {
+        "term": Object {
+          "host.id": "host-id-1",
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "must": Array [
+                  Object {
+                    "exists": Object {
+                      "field": "host.id",
+                    },
+                  },
+                  Object {
+                    "bool": Object {
+                      "must_not": Object {
+                        "match": Object {
+                          "host.id": "",
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+            Object {
+              "bool": Object {
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "process.ai_agent.name",
+                          },
+                        },
+                        Object {
+                          "bool": Object {
+                            "must_not": Object {
+                              "match": Object {
+                                "process.ai_agent.name": "",
+                              },
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "bool": Object {
+                      "should": Array [
+                        Object {
+                          "match": Object {
+                            "service.name": "claude-code",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "must_not": Object {
+                  "bool": Object {
+                    "must": Array [
+                      Object {
+                        "exists": Object {
+                          "field": "process.ai_agent.name",
+                        },
+                      },
+                      Object {
+                        "bool": Object {
+                          "must_not": Object {
+                            "match": Object {
+                              "process.ai_agent.name": "",
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+            Object {
+              "match": Object {
+                "service.name": "claude-code",
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "minimum_should_match": 1,
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must_not": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "term": Object {
+                      "aws.bedrock_agentcore.runtime_logs.agent_runtime_id": "",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: claude code telemetry naming its host (endpoint) DSL: filter based on document 2`] = `
+Object {
+  "bool": Object {
+    "filter": Array [
+      Object {
+        "term": Object {
+          "host.id": "host-id-1",
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "must": Array [
+                  Object {
+                    "exists": Object {
+                      "field": "host.id",
+                    },
+                  },
+                  Object {
+                    "bool": Object {
+                      "must_not": Object {
+                        "match": Object {
+                          "host.id": "",
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+            Object {
+              "bool": Object {
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "process.ai_agent.name",
+                          },
+                        },
+                        Object {
+                          "bool": Object {
+                            "must_not": Object {
+                              "match": Object {
+                                "process.ai_agent.name": "",
+                              },
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "bool": Object {
+                      "should": Array [
+                        Object {
+                          "match": Object {
+                            "service.name": "claude-code",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "must_not": Object {
+                  "bool": Object {
+                    "must": Array [
+                      Object {
+                        "exists": Object {
+                          "field": "process.ai_agent.name",
+                        },
+                      },
+                      Object {
+                        "bool": Object {
+                          "must_not": Object {
+                            "match": Object {
+                              "process.ai_agent.name": "",
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+            Object {
+              "match": Object {
+                "service.name": "claude-code",
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "minimum_should_match": 1,
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must_not": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "term": Object {
+                      "aws.bedrock_agentcore.runtime_logs.agent_runtime_id": "",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: claude code telemetry naming its host (endpoint) ES|QL: filter based on document 1`] = `"((host.id == \\"host-id-1\\") AND (TO_STRING(host.id) IS NOT NULL AND TO_STRING(host.id) != \\"\\" AND (TO_STRING(process.ai_agent.name) IS NOT NULL AND TO_STRING(process.ai_agent.name) != \\"\\" OR TO_STRING(service.name) == \\"claude-code\\")) AND (NOT (TO_STRING(process.ai_agent.name) IS NOT NULL AND TO_STRING(process.ai_agent.name) != \\"\\") AND TO_STRING(service.name) == \\"claude-code\\") AND ((TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) IS NULL OR TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) == \\"\\")))"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: claude code telemetry naming its host (endpoint) KQL: filter based on document 1`] = `"host.id: \\"host-id-1\\" AND ((host.id: * AND NOT host.id: \\"\\") AND ((process.ai_agent.name: * AND NOT process.ai_agent.name: \\"\\") OR service.name: \\"claude-code\\")) AND (NOT (process.ai_agent.name: * AND NOT process.ai_agent.name: \\"\\") AND service.name: \\"claude-code\\") AND ((NOT aws.bedrock_agentcore.runtime_logs.agent_runtime_id: * OR aws.bedrock_agentcore.runtime_logs.agent_runtime_id: \\"\\"))"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: claude code telemetry naming its host (endpoint) in-memory: euid from timeline non-ECS rows 1`] = `"ai_agent:claude_code@host-id-1"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: claude code telemetry naming its host (endpoint) in-memory: euid, search euid and identifiers 1`] = `"ai_agent:claude_code@host-id-1"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: claude code telemetry naming its host (endpoint) in-memory: euid, search euid and identifiers 2`] = `"ai_agent:claude_code@host-id-1"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: claude code telemetry naming its host (endpoint) in-memory: euid, search euid and identifiers 3`] = `
+Object {
+  "ai_agent.name": "claude_code",
+  "host.id": "host-id-1",
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: host.id only DSL: filter based on document 1`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: host.id only DSL: filter based on document 2`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: host.id only ES|QL: filter based on document 1`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: host.id only KQL: filter based on document 1`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: host.id only in-memory: euid from timeline non-ECS rows 1`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: host.id only in-memory: euid, search euid and identifiers 1`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: host.id only in-memory: euid, search euid and identifiers 2`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: host.id only in-memory: euid, search euid and identifiers 3`] = `undefined`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: microsoft agent 365 agent with the tenant in host.id (saas) DSL: filter based on document 1`] = `
+Object {
+  "bool": Object {
+    "filter": Array [
+      Object {
+        "term": Object {
+          "gen_ai.agent.id": "6f1c2b7a-3d4e-4f5a-8b9c-0d1e2f3a4b5c",
+        },
+      },
+      Object {
+        "bool": Object {
+          "minimum_should_match": 1,
+          "should": Array [
+            Object {
+              "term": Object {
+                "event.module": "o365",
+              },
+            },
+            Object {
+              "prefix": Object {
+                "data_stream.dataset": "o365",
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "minimum_should_match": 1,
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must_not": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "process.ai_agent.name",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "term": Object {
+                      "process.ai_agent.name": "",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "minimum_should_match": 1,
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must_not": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "term": Object {
+                      "aws.bedrock_agentcore.runtime_logs.agent_runtime_id": "",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: microsoft agent 365 agent with the tenant in host.id (saas) DSL: filter based on document 2`] = `
+Object {
+  "bool": Object {
+    "filter": Array [
+      Object {
+        "term": Object {
+          "gen_ai.agent.id": "6f1c2b7a-3d4e-4f5a-8b9c-0d1e2f3a4b5c",
+        },
+      },
+      Object {
+        "bool": Object {
+          "minimum_should_match": 1,
+          "should": Array [
+            Object {
+              "term": Object {
+                "event.module": "o365",
+              },
+            },
+            Object {
+              "prefix": Object {
+                "data_stream.dataset": "o365",
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "minimum_should_match": 1,
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must_not": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "process.ai_agent.name",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "term": Object {
+                      "process.ai_agent.name": "",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      Object {
+        "bool": Object {
+          "must": Array [
+            Object {
+              "bool": Object {
+                "minimum_should_match": 1,
+                "should": Array [
+                  Object {
+                    "bool": Object {
+                      "must_not": Array [
+                        Object {
+                          "exists": Object {
+                            "field": "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+                          },
+                        },
+                      ],
+                    },
+                  },
+                  Object {
+                    "term": Object {
+                      "aws.bedrock_agentcore.runtime_logs.agent_runtime_id": "",
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: microsoft agent 365 agent with the tenant in host.id (saas) ES|QL: filter based on document 1`] = `"((gen_ai.agent.id == \\"6f1c2b7a-3d4e-4f5a-8b9c-0d1e2f3a4b5c\\") AND ((event.module == \\"o365\\") OR STARTS_WITH(data_stream.dataset, \\"o365\\")) AND ((TO_STRING(process.ai_agent.name) IS NULL OR TO_STRING(process.ai_agent.name) == \\"\\")) AND ((TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) IS NULL OR TO_STRING(aws.bedrock_agentcore.runtime_logs.agent_runtime_id) == \\"\\")))"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: microsoft agent 365 agent with the tenant in host.id (saas) KQL: filter based on document 1`] = `"gen_ai.agent.id: \\"6f1c2b7a-3d4e-4f5a-8b9c-0d1e2f3a4b5c\\" AND (event.module: \\"o365\\" OR data_stream.dataset: o365*) AND ((NOT process.ai_agent.name: * OR process.ai_agent.name: \\"\\")) AND ((NOT aws.bedrock_agentcore.runtime_logs.agent_runtime_id: * OR aws.bedrock_agentcore.runtime_logs.agent_runtime_id: \\"\\"))"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: microsoft agent 365 agent with the tenant in host.id (saas) in-memory: euid from timeline non-ECS rows 1`] = `"ai_agent:6f1c2b7a-3d4e-4f5a-8b9c-0d1e2f3a4b5c@microsoft_365"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: microsoft agent 365 agent with the tenant in host.id (saas) in-memory: euid, search euid and identifiers 1`] = `"ai_agent:6f1c2b7a-3d4e-4f5a-8b9c-0d1e2f3a4b5c@microsoft_365"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: microsoft agent 365 agent with the tenant in host.id (saas) in-memory: euid, search euid and identifiers 2`] = `"ai_agent:6f1c2b7a-3d4e-4f5a-8b9c-0d1e2f3a4b5c@microsoft_365"`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent document: microsoft agent 365 agent with the tenant in host.id (saas) in-memory: euid, search euid and identifiers 3`] = `
+Object {
+  "entity.namespace": "microsoft_365",
+  "gen_ai.agent.id": "6f1c2b7a-3d4e-4f5a-8b9c-0d1e2f3a4b5c",
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent identity field evaluations 1`] = `
+Array [
+  Object {
+    "destination": "entity.namespace",
+    "fallbackValue": null,
+    "sources": Array [
+      Object {
+        "field": "event.module",
+      },
+      Object {
+        "firstChunkOfField": "data_stream.dataset",
+        "splitBy": ".",
+      },
+    ],
+    "whenClauses": Array [
+      Object {
+        "condition": Object {
+          "and": Array [
+            Object {
+              "and": Array [
+                Object {
+                  "exists": true,
+                  "field": "host.id",
+                },
+                Object {
+                  "field": "host.id",
+                  "neq": "",
+                },
+              ],
+            },
+            Object {
+              "or": Array [
+                Object {
+                  "and": Array [
+                    Object {
+                      "exists": true,
+                      "field": "process.ai_agent.name",
+                    },
+                    Object {
+                      "field": "process.ai_agent.name",
+                      "neq": "",
+                    },
+                  ],
+                },
+                Object {
+                  "or": Array [
+                    Object {
+                      "eq": "claude-code",
+                      "field": "service.name",
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        "then": "local",
+      },
+      Object {
+        "sourceMatchesAny": Array [
+          "openai_chatgpt_enterprise",
+        ],
+        "then": "openai",
+      },
+      Object {
+        "sourceMatchesAny": Array [
+          "o365",
+        ],
+        "then": "microsoft_365",
+      },
+      Object {
+        "sourceMatchesAny": Array [
+          "agent_builder",
+        ],
+        "then": "elastic_agent_builder",
+      },
+      Object {
+        "sourceMatchesAny": Array [
+          "aws",
+          "aws_bedrock_agentcore",
+        ],
+        "then": "aws",
+      },
+    ],
+  },
+  Object {
+    "destination": "ai_agent.name",
+    "fallbackValue": null,
+    "sources": Array [
+      Object {
+        "field": "process.ai_agent.name",
+      },
+    ],
+    "whenClauses": Array [
+      Object {
+        "condition": Object {
+          "not": Object {
+            "and": Array [
+              Object {
+                "exists": true,
+                "field": "process.ai_agent.name",
+              },
+              Object {
+                "field": "process.ai_agent.name",
+                "neq": "",
+              },
+            ],
+          },
+        },
+        "then": Object {
+          "field": "service.name",
+          "mapping": Object {
+            "claude-code": "claude_code",
+          },
+        },
+      },
+    ],
+  },
+  Object {
+    "destination": "ai_agent.entity.sub_type",
+    "fallbackValue": null,
+    "sources": Array [
+      Object {
+        "field": "entity.namespace",
+      },
+    ],
+    "whenClauses": Array [
+      Object {
+        "sourceMatchesAny": Array [
+          "local",
+        ],
+        "then": "endpoint",
+      },
+      Object {
+        "sourceMatchesAny": Array [
+          "openai",
+          "microsoft_365",
+          "elastic_agent_builder",
+        ],
+        "then": "saas",
+      },
+      Object {
+        "sourceMatchesAny": Array [
+          "aws",
+        ],
+        "then": "cloud",
+      },
+    ],
+  },
+  Object {
+    "destination": "ai_agent.runtime_arn_prefix",
+    "fallbackValue": null,
+    "sources": Array [
+      Object {
+        "field": "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+      },
+    ],
+    "whenClauses": Array [
+      Object {
+        "condition": Object {
+          "and": Array [
+            Object {
+              "exists": true,
+              "field": "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+            },
+            Object {
+              "field": "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+              "neq": "",
+            },
+          ],
+        },
+        "then": "arn:aws:bedrock-agentcore",
+      },
+    ],
+  },
+  Object {
+    "destination": "entity.name",
+    "fallbackValue": null,
+    "sources": Array [
+      Object {
+        "field": "ai_agent.name",
+      },
+      Object {
+        "field": "gen_ai.agent.name",
+      },
+      Object {
+        "field": "attributes.gen_ai.agent.name",
+      },
+      Object {
+        "field": "aws.bedrock_agentcore.agent_name",
+      },
+      Object {
+        "field": "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+      },
+    ],
+    "whenClauses": Array [],
+  },
+]
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent identity source fields 1`] = `
+Object {
+  "evaluationSourceFields": Array [
+    "data_stream.dataset",
+    "event.module",
+    "process.ai_agent.name",
+    "service.name",
+    "gen_ai.agent.name",
+    "attributes.gen_ai.agent.name",
+    "aws.bedrock_agentcore.agent_name",
+  ],
+  "identitySourceFields": Array [
+    "host.id",
+    "attributes.gen_ai.agent.id",
+    "data_stream.namespace",
+    "gen_ai.agent.id",
+    "aws.bedrock_agentcore.resource_arn",
+    "cloud.region",
+    "cloud.account.id",
+    "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+  ],
+  "requiresOneOf": Array [
+    "host.id",
+    "attributes.gen_ai.agent.id",
+    "data_stream.namespace",
+    "gen_ai.agent.id",
+    "aws.bedrock_agentcore.resource_arn",
+    "cloud.region",
+    "cloud.account.id",
+    "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+  ],
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent identity source fields 2`] = `
+Object {
+  "exactMatchFields": Array [
+    "event.module",
+    "process.ai_agent.name",
+    "entity.namespace",
+    "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+    "ai_agent.name",
+    "gen_ai.agent.name",
+    "attributes.gen_ai.agent.name",
+    "aws.bedrock_agentcore.agent_name",
+    "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+  ],
+  "prefixMatchFields": Array [
+    "data_stream.dataset",
+  ],
+}
+`;
+
+exports[`built-in definitions EUID compiler output (backward compatibility) ai_agent namespace source prefix 1`] = `
+Array [
+  Object {
+    "field": "data_stream.dataset",
+    "prefixes": Array [
+      Object {
+        "observedValue": "okta.system",
+        "prefix": "okta",
+      },
+      Object {
+        "observedValue": "okta_legacy.system",
+        "prefix": "okta_legacy",
+      },
+      Object {
+        "observedValue": "entityanalytics_entra_id.user",
+        "prefix": "entityanalytics_entra_id",
+      },
+      Object {
+        "observedValue": "system",
+        "prefix": "system",
+      },
+    ],
+  },
+  Object {
+    "field": "event.module",
+    "prefixes": Array [
+      Object {
+        "observedValue": "okta.system",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "okta_legacy.system",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "entityanalytics_entra_id.user",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "system",
+        "prefix": undefined,
+      },
+    ],
+  },
+  Object {
+    "field": "process.ai_agent.name",
+    "prefixes": Array [
+      Object {
+        "observedValue": "okta.system",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "okta_legacy.system",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "entityanalytics_entra_id.user",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "system",
+        "prefix": undefined,
+      },
+    ],
+  },
+  Object {
+    "field": "entity.namespace",
+    "prefixes": Array [
+      Object {
+        "observedValue": "okta.system",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "okta_legacy.system",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "entityanalytics_entra_id.user",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "system",
+        "prefix": undefined,
+      },
+    ],
+  },
+  Object {
+    "field": "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+    "prefixes": Array [
+      Object {
+        "observedValue": "okta.system",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "okta_legacy.system",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "entityanalytics_entra_id.user",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "system",
+        "prefix": undefined,
+      },
+    ],
+  },
+  Object {
+    "field": "ai_agent.name",
+    "prefixes": Array [
+      Object {
+        "observedValue": "okta.system",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "okta_legacy.system",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "entityanalytics_entra_id.user",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "system",
+        "prefix": undefined,
+      },
+    ],
+  },
+  Object {
+    "field": "gen_ai.agent.name",
+    "prefixes": Array [
+      Object {
+        "observedValue": "okta.system",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "okta_legacy.system",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "entityanalytics_entra_id.user",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "system",
+        "prefix": undefined,
+      },
+    ],
+  },
+  Object {
+    "field": "attributes.gen_ai.agent.name",
+    "prefixes": Array [
+      Object {
+        "observedValue": "okta.system",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "okta_legacy.system",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "entityanalytics_entra_id.user",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "system",
+        "prefix": undefined,
+      },
+    ],
+  },
+  Object {
+    "field": "aws.bedrock_agentcore.agent_name",
+    "prefixes": Array [
+      Object {
+        "observedValue": "okta.system",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "okta_legacy.system",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "entityanalytics_entra_id.user",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "system",
+        "prefix": undefined,
+      },
+    ],
+  },
+  Object {
+    "field": "aws.bedrock_agentcore.runtime_logs.agent_runtime_id",
+    "prefixes": Array [
+      Object {
+        "observedValue": "okta.system",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "okta_legacy.system",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "entityanalytics_entra_id.user",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "system",
+        "prefix": undefined,
+      },
+    ],
+  },
+  Object {
+    "field": "message",
+    "prefixes": Array [
+      Object {
+        "observedValue": "okta.system",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "okta_legacy.system",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "entityanalytics_entra_id.user",
+        "prefix": undefined,
+      },
+      Object {
+        "observedValue": "system",
+        "prefix": undefined,
+      },
+    ],
+  },
+]
+`;
+
 exports[`built-in definitions EUID compiler output (backward compatibility) generic DSL: documents contain id filter 1`] = `
 Object {
   "bool": Object {
