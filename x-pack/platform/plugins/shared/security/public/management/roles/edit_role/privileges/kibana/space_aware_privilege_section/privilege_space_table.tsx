@@ -26,7 +26,7 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import type { FeaturesPrivileges, Role } from '@kbn/security-plugin-types-common';
 import { isGlobalPrivilegeDefinition } from '@kbn/security-role-management-model';
 import { constants, type PrivilegeFormCalculator } from '@kbn/security-ui-components';
-import { getSpaceColor } from '@kbn/spaces-plugin/public';
+import { getSpaceColor } from '@kbn/spaces-ui-utils';
 
 import { PrivilegeDisplay } from './privilege_display';
 import { copyRole } from '../../../../../../../common/model';

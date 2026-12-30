@@ -12,10 +12,7 @@
  */
 export { ALL_SPACES_ID, UNKNOWN_SPACE } from '@kbn/core-spaces-common';
 
-/**
- * The minimum number of spaces required to show a search control.
- */
-export const SPACE_SEARCH_COUNT_THRESHOLD = 8;
+export { API_VERSIONS, SPACE_SEARCH_COUNT_THRESHOLD } from '@kbn/spaces-utils';
 
 /**
  * The maximum number of characters allowed in the Space Avatar's initials, counted as graphemes
@@ -44,12 +41,3 @@ export const SOLUTION_VIEW_CLASSIC = 'classic' as const;
 export const FEATURE_PRIVILEGES_ALL = 'all' as const;
 export const FEATURE_PRIVILEGES_READ = 'read' as const;
 export const FEATURE_PRIVILEGES_CUSTOM = 'custom' as const;
-
-/**
- * The API version numbers used with the versioned router.
- */
-export const API_VERSIONS = {
-  public: {
-    v1: '2023-10-31',
-  },
-};

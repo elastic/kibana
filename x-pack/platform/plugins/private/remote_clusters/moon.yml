@@ -18,6 +18,7 @@ project:
   sourceRoot: x-pack/platform/plugins/private/remote_clusters
 dependsOn:
   - '@kbn/app-header'
+  - '@kbn/remote-clusters-common'
   - '@kbn/core'
   - '@kbn/licensing-plugin'
   - '@kbn/management-plugin'

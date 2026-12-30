@@ -5,32 +5,10 @@
  * 2.0.
  */
 
-import { VISUALIZATION_COLORS } from '@elastic/eui';
-
 import type { SpaceAvatarTarget } from './types';
 import { getGraphemes, MAX_SPACE_INITIALS } from '../../common';
 
-// code point for lowercase "a"
-const FALLBACK_CODE_POINT = 97;
-
-/**
- * Determines the color for the provided space.
- * If a color is present on the Space itself, then that is used.
- * Otherwise, a color is provided from EUI's Visualization Colors based on the space name.
- *
- * @param {SpaceAvatarTarget} space the space.
- */
-export function getSpaceColor(space: SpaceAvatarTarget = {}) {
-  const { color, name = '' } = space;
-
-  if (color) {
-    return color;
-  }
-
-  const firstCodePoint = name.codePointAt(0) || FALLBACK_CODE_POINT;
-
-  return VISUALIZATION_COLORS[firstCodePoint % VISUALIZATION_COLORS.length];
-}
+export { getSpaceColor } from '@kbn/spaces-ui-utils';
 
 /**
  * Determines the initials for the provided space.

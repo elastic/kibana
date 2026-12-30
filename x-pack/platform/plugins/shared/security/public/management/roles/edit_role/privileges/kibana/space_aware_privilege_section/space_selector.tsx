@@ -10,7 +10,7 @@ import { EuiComboBox, EuiHealth, EuiHighlight } from '@elastic/eui';
 import React, { Component } from 'react';
 
 import { i18n } from '@kbn/i18n';
-import { getSpaceColor } from '@kbn/spaces-plugin/public';
+import { getSpaceColor } from '@kbn/spaces-ui-utils';
 
 import type { DisplaySpace } from '../display_space';
 import { isAllSpacesEntry } from '../display_space';

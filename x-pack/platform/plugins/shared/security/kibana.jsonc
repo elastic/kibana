@@ -17,7 +17,6 @@
     ],
     "requiredPlugins": [
       "encryptedSavedObjects",
-      "features",
       "licensing",
       "taskManager"
     ],
@@ -25,6 +24,7 @@
       "cloud",
       "cps",
       "dataViews",
+      "features",
       "home",
       "management",
       "usageCollection",
@@ -33,9 +33,7 @@
     ],
     "requiredBundles": [
       "kibanaReact",
-      "spaces",
-      "esUiShared",
-      "remoteClusters"
+      "esUiShared"
     ],
     "enabledOnAnonymousPages": true,
     "extraPublicDirs": ["common/oauth"]

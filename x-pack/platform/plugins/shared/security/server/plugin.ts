@@ -290,6 +290,12 @@ export class SecurityPlugin implements Plugin<
       cloud,
     }: PluginSetupDependencies
   ) {
+    // The dependency is optional in the manifest only so anonymous pages can omit its browser bundle.
+    // Server-side security privileges must always be registered by the features plugin.
+    if (!features) {
+      throw new Error('The features plugin is required for security privilege registration.');
+    }
+
     this.kibanaIndexName = core.savedObjects.getDefaultIndex();
     this.canEncryptSavedObjects = encryptedSavedObjects.canEncrypt;
 

@@ -69,6 +69,10 @@ export const rolesManagementApp = Object.freeze({
 
         const { application, http, chrome } = startServices;
 
+        if (!features) {
+          throw new Error('The features plugin is required for role management.');
+        }
+
         chrome.docTitle.change(title);
 
         const rolesAPIClient = new RolesAPIClient(http);

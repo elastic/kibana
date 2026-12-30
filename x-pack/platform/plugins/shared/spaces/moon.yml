@@ -70,6 +70,8 @@ dependsOn:
   - '@kbn/core-chrome-browser-hooks'
   - '@kbn/core-user-profile-browser-mocks'
   - '@kbn/core-spaces-common'
+  - '@kbn/spaces-utils'
+  - '@kbn/spaces-ui-utils'
   - '@kbn/css-utils'
   - '@kbn/licensing-types'
   - '@kbn/react-query'

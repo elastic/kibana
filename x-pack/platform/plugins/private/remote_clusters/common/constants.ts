@@ -22,7 +22,7 @@ export const PLUGIN = {
 
 export const MAJOR_VERSION = '8.5.0';
 
-export const API_BASE_PATH = '/api/remote_clusters';
+export { REMOTE_CLUSTERS_PATH as API_BASE_PATH } from '@kbn/remote-clusters-common';
 
 export const SNIFF_MODE = 'sniff';
 export const PROXY_MODE = 'proxy';
