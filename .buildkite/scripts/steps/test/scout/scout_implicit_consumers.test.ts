@@ -52,6 +52,31 @@ describe('expandWithImplicitConsumers — workflow trigger catalog', () => {
     expect(expanded.has(WORKFLOWS_EXTENSIONS_MODULE)).toBe(true);
   });
 
+  it('adds workflows_extensions when a connector spec changes its events', () => {
+    const log = createMockLog();
+    const expanded = expandWithImplicitConsumers(
+      new Set(['@kbn/connector-specs']),
+      ['src/platform/packages/shared/kbn-connector-specs/src/specs/supabase/events.ts'],
+      log,
+      createChangedContent()
+    );
+
+    expect(expanded.has(WORKFLOWS_EXTENSIONS_MODULE)).toBe(true);
+    expect(expanded.has('@kbn/connector-specs')).toBe(true);
+  });
+
+  it('adds workflows_extensions when a connector topic changes an event schema', () => {
+    const log = createMockLog();
+    const expanded = expandWithImplicitConsumers(
+      new Set(['@kbn/connector-topics']),
+      ['src/platform/packages/shared/kbn-connector-topics/src/events/supabase.ts'],
+      log,
+      createChangedContent()
+    );
+
+    expect(expanded.has(WORKFLOWS_EXTENSIONS_MODULE)).toBe(true);
+  });
+
   it('does not add workflows_extensions for unrelated plugin changes', () => {
     const log = createMockLog();
     const expanded = expandWithImplicitConsumers(
