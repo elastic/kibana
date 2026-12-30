@@ -9,9 +9,17 @@
 
 import type { RecordedCall } from './recording_client';
 
-export const SECRET = /kbnsecret[a-zA-Z0-9_]*q/;
+const SECRET = /kbnsecret[a-zA-Z0-9_]*q/;
 
 const SECRET_VALUE = /^kbnsecret[a-zA-Z0-9_]*q$/;
+
+/** Whether a request carries a secret anywhere, a form body included. */
+export const carriesSecret = (call: RecordedCall): boolean => {
+  const { data } = call;
+  // JSON.stringify gives `{}` for URLSearchParams.
+  const body = data instanceof URLSearchParams ? data.toString() : JSON.stringify(data ?? null);
+  return SECRET.test(JSON.stringify({ ...call, data: body }));
+};
 
 export interface AuthRewrite {
   readonly type: 'api_key_query' | 'api_key_header';
@@ -58,7 +66,7 @@ export const withoutSecretAuth = (
         Object.entries(call.headers).filter(([name]) => !headerNames.includes(name))
       ),
   };
-  if (SECRET.test(JSON.stringify({ ...stripped, data: JSON.stringify(stripped.data ?? null) }))) {
+  if (carriesSecret(stripped)) {
     return undefined;
   }
   const auth: AuthRewrite =

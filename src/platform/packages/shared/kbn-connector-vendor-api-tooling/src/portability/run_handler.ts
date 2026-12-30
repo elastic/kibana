@@ -14,7 +14,7 @@ import { classifyReason } from './classify_reason';
 import { fail, NotPortable } from './not_portable';
 import type { RecordedCall } from './recording_client';
 import { recordingClient } from './recording_client';
-import { SECRET } from './secret_auth';
+import { carriesSecret } from './secret_auth';
 
 export interface HandlerRun {
   readonly call: RecordedCall;
@@ -85,12 +85,11 @@ const runHandlerOnce = async (
     fail(`it makes ${calls.length} requests`, 'chained_requests');
   }
   const [call] = calls;
-  const body = call.data instanceof URLSearchParams ? call.data : JSON.stringify(call.data ?? null);
   return {
     call,
     output,
     reads,
-    ownAuth: SECRET.test(JSON.stringify({ ...call, data: String(body) })),
+    ownAuth: carriesSecret(call),
   };
 };
 
