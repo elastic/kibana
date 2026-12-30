@@ -152,4 +152,182 @@ describe('portActions', () => {
     expect(actions).toEqual({});
     expect(skippedActions.block.reason).toContain('target must be an IP address or an ASN');
   });
+
+  describe('with an enum', () => {
+    type Handler = (ctx: Context, input: { id: string; kind: string }) => Promise<unknown>;
+    const port = async (handler: Handler, kinds: [string, ...string[]] = ['ipv4', 'domain']) => {
+      const input = z.object({ id: z.string(), kind: z.enum(kinds) });
+      const spec = {
+        metadata: { id: '.test' },
+        actions: { run: { input, handler } },
+      } as unknown as ConnectorSpec;
+      const { actions, skippedActions } = await portActions(spec, ['bearer'], {}, false);
+      return { ported: actions.run?.declarative.request, skipped: skippedActions.run };
+    };
+
+    it('templates an enum the URL holds', async () => {
+      const { ported } = await port(({ client }, { id, kind }) =>
+        client.get(`https://x.test/v1/${kind}/${id}`)
+      );
+      expect(ported?.url).toBe('https://x.test/v1/{{ input.kind }}/{{ input.id }}');
+    });
+
+    it('refuses a URL that takes another path for some values', async () => {
+      const { skipped } = await port(({ client }, { id, kind }) =>
+        client.get(`https://x.test/${kind === 'ipv4' ? 'IPv4' : 'domain'}/${id}`)
+      );
+      expect(skipped.code).toBe('request_variant');
+    });
+
+    it('templates an enum in a query, whole or within a text', async () => {
+      const { ported } = await port(({ client }, { id, kind }) =>
+        client.get(`https://x.test/items`, { params: { kind, q: `${kind}:${id}` } })
+      );
+      expect(ported?.query).toEqual({
+        kind: '{{ input.kind }}',
+        q: '{{ input.kind }}:{{ input.id }}',
+      });
+    });
+
+    it('refuses a value or a field that only some values send', async () => {
+      const mapped = await port(({ client }, { id, kind }) =>
+        client.get(`https://x.test/items`, { params: { id, kind: kind === 'ipv4' ? 4 : 0 } })
+      );
+      expect(mapped.skipped.code).toBe('conditional_value');
+      const extra = await port(({ client }, { id, kind }) =>
+        client.get(`https://x.test/items`, {
+          params: { id, kind, ...(kind === 'ipv4' && { v: 4 }) },
+        })
+      );
+      expect(extra.skipped.code).toBe('conditional_value');
+    });
+  });
+
+  it('tells two enums with the same values apart', async () => {
+    const level = z.enum(['unknown', 'low']);
+    const spec = {
+      metadata: { id: '.test' },
+      actions: {
+        list: {
+          input: z.object({ severity: level, risk: level }),
+          handler: ({ client }: Context, params: object) =>
+            client.get('https://x.test/items', { params }),
+        },
+      },
+    } as unknown as ConnectorSpec;
+
+    const { actions } = await portActions(spec, ['bearer'], {}, false);
+    expect(actions.list.declarative.request.query).toEqual({
+      severity: '{{ input.severity }}',
+      risk: '{{ input.risk }}',
+    });
+  });
+
+  it('templates a whole object that holds an enum', async () => {
+    const spec = {
+      metadata: { id: '.test' },
+      actions: {
+        list: {
+          input: z.object({
+            filter: z.object({ name: z.string(), level: z.enum(['high', 'low']) }),
+          }),
+          handler: ({ client }: Context, { filter }: { filter: object }) =>
+            client.get('https://x.test/items', { params: { filter } }),
+        },
+      },
+    } as unknown as ConnectorSpec;
+
+    const { actions } = await portActions(spec, ['bearer'], {}, false);
+    expect(actions.list.declarative.request.query).toEqual({ filter: '{{ input.filter }}' });
+  });
+
+  it('takes every value of the field that tells the forms of an input apart', async () => {
+    const spec = {
+      metadata: { id: '.test' },
+      actions: {
+        scan: {
+          input: z.discriminatedUnion('type', [
+            z.object({ type: z.literal('ip'), ip: z.string() }),
+            z.object({ type: z.literal('host'), host: z.string() }),
+          ]),
+          handler: ({ client }: Context, input: { type: string; ip?: string; host?: string }) =>
+            client.get('https://x.test/scan', {
+              params: input.type === 'ip' ? { ip: input.ip } : { host: input.host },
+            }),
+        },
+      },
+    } as unknown as ConnectorSpec;
+
+    const { skippedActions } = await portActions(spec, ['bearer'], {}, false);
+    expect(skippedActions.scan.code).toBe('conditional_value');
+  });
+
+  it('refuses or leaves out an input its request never holds', async () => {
+    const url = 'https://x.test/items';
+    const ids = { id: z.string(), confirmId: z.string() };
+    const spec = {
+      metadata: { id: '.test' },
+      schema: z.object({ accountId: z.string() }),
+      actions: {
+        // The config field replaces an input before the one the request doesn't hold.
+        responseOnly: {
+          input: z.object({
+            zone: z.string().optional(),
+            q: z.string(),
+            raw: z.boolean().optional(),
+          }),
+          handler: async (
+            { client, config }: Context,
+            { zone, q, raw }: { zone?: string; q: string; raw?: boolean }
+          ) => {
+            const { data } = await client.get(`${url}/${zone ?? config.accountId}?q=${q}`);
+            return raw ? data : { data };
+          },
+        },
+        encoded: {
+          input: z.object({ link: z.string() }),
+          handler: ({ client }: Context, { link }: { link: string }) =>
+            client.get(`${url}/${Buffer.from(link).toString('base64url')}`),
+        },
+        computed: {
+          input: z.object({ days: z.number().min(1).max(30) }),
+          handler: ({ client }: Context, { days }: { days: number }) =>
+            client.get(`${url}?hours=${days * 24}`),
+        },
+        numeric: {
+          input: z.object({ id: z.string() }),
+          handler: ({ client }: Context, { id }: { id: string }) =>
+            client.get(url, { params: { id: Number(id) } }),
+        },
+        confirmed: {
+          input: z.object(ids).refine(({ id, confirmId }) => id === confirmId, {
+            path: ['confirmId'],
+            message: 'must match id',
+          }),
+          handler: ({ client }: Context, { id }: { id: string }) => client.get(`${url}/${id}`),
+        },
+        filtered: {
+          input: z.object({ id: z.string(), member: z.string() }),
+          handler: async ({ client }: Context, { id, member }: { id: string; member: string }) => {
+            const { data } = await client.get(`${url}/${id}`);
+            return (data as unknown[]).filter((found) => found !== member);
+          },
+        },
+      },
+    } as unknown as ConnectorSpec;
+
+    const { actions, skippedActions } = await portActions(spec, ['bearer'], {}, false);
+    expect(Object.keys(actions)).toEqual(['responseOnly']);
+    expect(Object.keys(actions.responseOnly.declarative.input.properties ?? {})).toEqual(['q']);
+    expect(actions.responseOnly.loosened).toContainEqual(
+      expect.stringMatching(/^input\.raw: left out/)
+    );
+    expect(skippedActions).toMatchObject({
+      encoded: { code: 'template_filter' },
+      computed: { code: 'template_filter' },
+      numeric: { code: 'template_filter' },
+      confirmed: { code: 'input_constraint' },
+      filtered: { code: 'response_type' },
+    });
+  });
 });

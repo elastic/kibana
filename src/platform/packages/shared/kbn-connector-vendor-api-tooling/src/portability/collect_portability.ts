@@ -43,8 +43,8 @@ export interface PortabilityDocument {
   readonly reshaped: boolean | null;
   /**
    * The most distinct vendor operations the action called in one run against the connector's
-   * vendor spec, for an action whose code rested on a handler failing on a placeholder response;
-   * `null` for the others.
+   * vendor spec, for a portable action, a `handler_default` one, or one whose handler failed on a
+   * placeholder response; `null` for the others, and without a vendor spec.
    */
   readonly emulator_operations: number | null;
   readonly vendor_spec: VendorSpecStatus;
@@ -72,8 +72,8 @@ export const collectPortability = async (
       exemption: exemptions[connector],
     });
 
-  // A code that rests on a handler failing on a placeholder response is checked against a run with
-  // the vendor spec's realistic ones, where the connector has one.
+  // What an empty placeholder response can hide is checked against a run with the vendor spec's
+  // realistic ones, where the connector has one.
   const toCheck = Object.entries(
     Object.groupBy(
       results.filter(
@@ -106,15 +106,15 @@ export const collectPortability = async (
     return {
       connector_id: connector,
       action,
-      state,
+      state: reclassified ? 'not_portable' : state,
       code,
       reason:
         reclassified && seen
-          ? `${reason}; run against the vendor's spec, one run calls ${seen.operations} operations`
+          ? `${reason === null ? '' : `${reason}; `}run against the vendor's spec, one run calls ${seen.operations} operations`
           : reason,
       blocker: code === null ? null : PORTABILITY_CODES[code].blocker,
-      loosened,
-      reshaped,
+      loosened: reclassified ? null : loosened,
+      reshaped: reclassified ? null : reshaped,
       emulator_operations: seen?.operations ?? null,
       vendor_spec: facts.status,
       exemption_api_type: facts.exemptionApiType,

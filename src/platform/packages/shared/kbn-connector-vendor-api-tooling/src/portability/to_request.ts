@@ -8,8 +8,9 @@
  */
 
 import { escapeRegExp, get } from 'lodash';
-import type { InputLookup } from './merge_runs';
-import { markOptional, mergeBooleans, overlay } from './merge_runs';
+import { isRecord } from '../emulator/schema/schema_walk';
+import type { EnumRuns, InputLookup } from './merge_runs';
+import { markOptional, mergeBooleans, mergeEnum, overlay } from './merge_runs';
 import { fail } from './not_portable';
 import type { NormalizedCall } from './normalize_call';
 import { normalizeCall } from './normalize_call';
@@ -44,13 +45,27 @@ export interface DroppedInput {
   readonly config: string;
 }
 
+/** A run with the values it was given, which tell a whole object it sends. */
+export interface EnumRun {
+  readonly run: HandlerRun;
+  readonly context: TemplateContext;
+}
+
 export interface RequestRuns {
   readonly full: HandlerRun;
   readonly minimal: HandlerRun;
   /** What the required-only run got as input; `undefined` for a handler without one. */
   readonly minimalInput: unknown;
   readonly flipped: ReadonlyArray<{ readonly booleanPath: string; readonly run: HandlerRun }>;
+  /** For each enum, the full run with each of its other values. */
+  readonly enums: ReadonlyArray<EnumRuns<EnumRun>>;
 }
+
+/** Whether a value holds what a handler makes of a text placeholder it turns into a number. */
+const holdsNaN = (value: unknown): boolean =>
+  Number.isNaN(value) ||
+  value === 'NaN' ||
+  ((Array.isArray(value) || isRecord(value)) && Object.values(value).some(holdsNaN));
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
@@ -91,34 +106,70 @@ const urlTemplate = (url: string, context: TemplateContext, config: UrlConfig): 
   return templated;
 };
 
+interface MinimalUrl {
+  /** The URL, with the inputs that override a config field replaced by that field. */
+  readonly url: string;
+  readonly dropped: DroppedInput[];
+}
+
 /**
- * An optional input that overrides a config field (`input.projectId ?? config.projectId`) has no
- * declarative form; the URL takes the config field, and the input is left out.
+ * Compares the URL with the one of the required-only run. An optional input that overrides a config
+ * field (`input.projectId ?? config.projectId`) has no declarative form; the URL takes the config
+ * field, and the input is left out. An enum's value has no placeholder, so it is in `minimalUrl` as
+ * is: the one the run got, or the handler's own fallback for it, which is added to `handlerDefaults`.
  */
-const findDroppedInputs = (url: string, minimalUrl: string): DroppedInput[] => {
+const mergeMinimalUrl = (
+  url: string,
+  minimalUrl: string,
+  enumPaths: ReadonlySet<string>,
+  inputOf: InputLookup,
+  handlerDefaults: string[]
+): MinimalUrl => {
+  if (url === minimalUrl) {
+    return { url, dropped: [] };
+  }
   const pieces = url.split(/(\{\{ input\.[A-Za-z0-9_.]+ \}\})/);
-  const isInput = (piece: string): boolean => /^\{\{ input\./.test(piece);
+  const isInput = (piece: string): boolean => piece.startsWith('{{ input.');
+  const pathOf = (piece: string): string => piece.slice(3, -3);
   const regex = new RegExp(
     `^${pieces
-      .map((piece) =>
-        isInput(piece)
-          ? `(\\{\\{ config\\.[A-Za-z0-9_]+ \\}\\}|${escapeRegExp(piece)})`
-          : escapeRegExp(piece)
-      )
+      .map((piece) => {
+        if (!isInput(piece)) {
+          return escapeRegExp(piece);
+        }
+        const literal = enumPaths.has(pathOf(piece)) ? '|[^/?#{}]+' : '';
+        return `(\\{\\{ config\\.[A-Za-z0-9_]+ \\}\\}|${escapeRegExp(piece)}${literal})`;
+      })
       .join('')}$`
   );
   const match = regex.exec(minimalUrl);
-  const inputs = pieces.filter(isInput);
   if (!match) {
     return fail('its URL depends on which inputs are set', 'request_variant');
   }
+  const sent = match.slice(1);
   const dropped: DroppedInput[] = [];
-  match.slice(1).forEach((value, index) => {
-    if (value !== inputs[index]) {
-      dropped.push({ input: inputs[index].slice(3, -3), config: value.slice(3, -3) });
+  const merged = pieces.map((piece) => {
+    if (!isInput(piece)) {
+      return piece;
     }
+    const value = sent.shift();
+    if (value === undefined || value === piece) {
+      return piece;
+    }
+    const input = pathOf(piece);
+    if (value.startsWith('{{')) {
+      dropped.push({ input, config: pathOf(value) });
+      return value;
+    }
+    const given = inputOf(input);
+    if (given === undefined) {
+      handlerDefaults.push(`${input} falls back to ${JSON.stringify(value)}`);
+    } else if (String(given) !== value) {
+      fail('its URL depends on which inputs are set', 'request_variant');
+    }
+    return piece;
   });
-  return dropped;
+  return { url: merged.join(''), dropped };
 };
 
 /**
@@ -137,7 +188,7 @@ const inputLookup =
 
 /**
  * The context of the required-only run, without the inputs it left out: a handler's fallback that
- * equals one of their sampled values, such as the first of an enum, is a value of its own.
+ * equals one of their sampled values is a value of its own.
  */
 const withoutOmitted = (context: TemplateContext, input: unknown): TemplateContext => {
   const isGiven = (templatePath: string): boolean => {
@@ -167,8 +218,18 @@ export const toRequest = (
     booleanPath,
     call: normalizeCall(run.call),
   }));
+  const enums = runs.enums.map(({ others, ...rest }) => ({
+    ...rest,
+    others: others.map(({ value, sent }) => ({
+      value,
+      sent: { call: normalizeCall(sent.run.call), context: sent.context },
+    })),
+  }));
+  const enumCalls = enums.flatMap(({ others }) => others.map(({ sent }) => sent.call));
   if (
-    [minimal, ...flipped.map(({ call }) => call)].some(({ method }) => method !== full.method) ||
+    [minimal, ...flipped.map(({ call }) => call), ...enumCalls].some(
+      ({ method }) => method !== full.method
+    ) ||
     !METHODS.includes(full.method)
   ) {
     fail(`it sends ${full.method}, or a method that depends on the inputs`, 'request_variant');
@@ -188,6 +249,20 @@ export const toRequest = (
         )
       );
     }
+    for (const { others, ...rest } of enums) {
+      templated = mergeEnum(
+        templated,
+        templatize(full[name], context, formContext(name, full)),
+        {
+          ...rest,
+          others: others.map(({ value, sent }) => ({
+            value,
+            sent: templatize(sent.call[name], sent.context, formContext(name, sent.call)),
+          })),
+        },
+        name
+      );
+    }
     const where = formContext(name, minimal);
     return markOptional(
       templated,
@@ -197,19 +272,35 @@ export const toRequest = (
       handlerDefaults
     );
   };
-  let url = urlTemplate(full.url, context, config);
-  const minimalUrl = urlTemplate(minimal.url, givenContext, config);
-  let dropped: DroppedInput[] = [];
-  if (minimalUrl !== url) {
-    dropped = findDroppedInputs(url, minimalUrl);
-    url = minimalUrl;
+  const fullUrl = urlTemplate(full.url, context, config);
+  let templatedUrl: unknown = fullUrl;
+  for (const { others, templatePath, value } of enums) {
+    const urls = others.map((other) => ({
+      value: encodeURIComponent(String(other.value)),
+      sent: urlTemplate(other.sent.call.url, context, config),
+    }));
+    try {
+      templatedUrl = mergeEnum(
+        templatedUrl,
+        fullUrl,
+        { templatePath, value: encodeURIComponent(String(value)), others: urls },
+        'url'
+      );
+    } catch {
+      fail(`its URL depends on ${templatePath}, other than by its value`, 'request_variant');
+    }
   }
-  if (
-    flipped.some(
-      ({ call }) =>
-        urlTemplate(call.url, context, config) !== urlTemplate(full.url, context, config)
-    )
-  ) {
+  if (/^https?:\/\/[^/]*\{\{ input\./.test(String(templatedUrl))) {
+    fail('its URL host comes from an input', 'multiple_urls');
+  }
+  const { url, dropped } = mergeMinimalUrl(
+    String(templatedUrl),
+    urlTemplate(minimal.url, givenContext, config),
+    new Set(enums.map(({ templatePath }) => templatePath)),
+    inputLookup(runs.minimalInput, givenContext, 'url'),
+    handlerDefaults
+  );
+  if (flipped.some(({ call }) => urlTemplate(call.url, context, config) !== fullUrl)) {
     fail('its URL depends on which inputs are set', 'request_variant');
   }
   const request: DeclarativeRequest = { method: full.method, url };
@@ -229,8 +320,15 @@ export const toRequest = (
     if (full.bodyType) {
       request.bodyType = full.bodyType;
     }
-  } else if (minimal.body !== undefined || flipped.some(({ call }) => call.body !== undefined)) {
+  } else if (
+    [minimal, ...flipped.map(({ call }) => call), ...enumCalls].some(
+      ({ body }) => body !== undefined
+    )
+  ) {
     fail('it sends a body only for some inputs', 'request_variant');
+  }
+  if (holdsNaN(request)) {
+    fail('it changes an input before sending it (into a number)', 'template_filter');
   }
   const leftover = leftoverPlaceholder(request, context.placeholders);
   if (leftover) {
@@ -239,6 +337,5 @@ export const toRequest = (
       'template_filter'
     );
   }
-  // Inputs the request doesn't send are ones the handler only used to decide something.
   return { request, dropped, handlerDefaults };
 };

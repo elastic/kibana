@@ -14,6 +14,7 @@ import { readFixtures } from '../shared/common/fixtures';
 import { offlineFetch, SILENT_LOG } from '../shared/common/vendor_api_files';
 import { loadVendorSpecs } from '../shared/spec/load_vendor_specs';
 import type { PortabilityReasonCode } from './portability_codes';
+import { PORTABILITY_CODES } from './portability_codes';
 
 /** What running an action against the connector's vendor spec showed. */
 export interface EmulatorEvidence {
@@ -24,19 +25,27 @@ export interface EmulatorEvidence {
 }
 
 /** A handler that throws on the recording client's placeholder response, as the port saw it. */
-const THROWN_ON_PLACEHOLDER_RESPONSE = /^it throws after its request, on the response:/;
+const DEPENDS_ON_RESPONSE =
+  /^it throws after its request, on the response:|^it only uses \S+ after its request, on the response$/;
 
 /**
- * Whether the port's classification of an action rests on a handler failing on a placeholder
- * response, which a realistic one can confirm or contradict.
+ * Whether a realistic response can contradict what the port found: that a handler fails on the
+ * response, or that it makes one request and nothing, or only its own fallback for an input, keeps
+ * it from being portable. The recording client's response is empty, so a handler that looks
+ * something up first, and finds nothing, stops before its next request.
  */
 export const needsEmulatorEvidence = ({
+  state,
   code,
   reason,
 }: {
+  readonly state: 'portable' | 'not_portable';
   readonly code: PortabilityReasonCode | null;
   readonly reason: string | null;
-}): boolean => code === 'response_type' && THROWN_ON_PLACEHOLDER_RESPONSE.test(reason ?? '');
+}): boolean =>
+  state === 'portable' ||
+  code === 'handler_default' ||
+  (code === 'response_type' && DEPENDS_ON_RESPONSE.test(reason ?? ''));
 
 /**
  * Runs `actions` of a connector against its committed vendor spec, offline, and reports what each
@@ -85,6 +94,12 @@ export const gatherEmulatorEvidence = async ({
   }
 };
 
+const canBeChained = (code: PortabilityReasonCode | null): boolean =>
+  code === null ||
+  code === 'response_type' ||
+  code === 'handler_default' ||
+  PORTABILITY_CODES[code].state === 'portable';
+
 /**
  * The code an action has once the evidence is in. A handler that called several vendor operations
  * in one run made chained requests, which no declarative format expresses, whatever it did to the response.
@@ -93,6 +108,6 @@ export const confirmedCode = (
   code: PortabilityReasonCode | null,
   evidence: EmulatorEvidence | undefined
 ): PortabilityReasonCode | null =>
-  code === 'response_type' && evidence !== undefined && evidence.operations >= 2
+  evidence !== undefined && evidence.operations >= 2 && canBeChained(code)
     ? 'chained_requests'
     : code;

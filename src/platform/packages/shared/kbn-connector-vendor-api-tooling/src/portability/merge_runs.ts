@@ -57,6 +57,105 @@ export const mergeBooleans = (
   );
 };
 
+/** An enum, the value every run gives it, and what the request is with each other value. */
+export interface EnumRuns<T = unknown> {
+  readonly templatePath: string;
+  readonly value: unknown;
+  readonly others: ReadonlyArray<{ readonly value: unknown; readonly sent: T }>;
+}
+
+const TEMPLATE_PARTS = /(\{\{ [^}]+ \}\})/;
+
+/** Replaces `from` in the text around the templates of a value. */
+const replaceOutsideTemplates = (text: string, from: string, to: string): string =>
+  text
+    .split(TEMPLATE_PARTS)
+    .map((part) => (TEMPLATE_PARTS.test(part) ? part : part.split(from).join(to)))
+    .join('');
+
+/**
+ * One enum: `sent` is the request with the value every run gives it, and `others` with each other
+ * value. Where they differ, the request must hold the enum's value itself, whole or within a text;
+ * `templated`, which is `sent` with the templates found so far, gets the enum's template there.
+ */
+export const mergeEnum = (
+  templated: unknown,
+  sent: unknown,
+  { templatePath, value, others }: EnumRuns,
+  where: string
+): unknown => {
+  if (others.every((other) => isEqual(other.sent, sent))) {
+    return templated;
+  }
+  if (
+    Array.isArray(sent) &&
+    Array.isArray(templated) &&
+    others.every((other) => Array.isArray(other.sent) && other.sent.length === sent.length)
+  ) {
+    return sent.map((item, index) =>
+      mergeEnum(
+        templated[index],
+        item,
+        {
+          templatePath,
+          value,
+          others: others.map((other) => ({
+            value: other.value,
+            sent: (other.sent as unknown[])[index],
+          })),
+        },
+        where
+      )
+    );
+  }
+  if (isRecord(sent) && isRecord(templated) && others.every((other) => isRecord(other.sent))) {
+    const requests = [sent, ...others.map((other) => other.sent as Record<string, unknown>)];
+    const keys = new Set(requests.flatMap((request) => Object.keys(request)));
+    const merged: Record<string, unknown> = {};
+    for (const key of keys) {
+      if (requests.some((request) => !(key in request))) {
+        fail(
+          `${where}: it sends "${key}" only when ${templatePath} has some of its values`,
+          'conditional_value'
+        );
+      }
+      merged[key] = mergeEnum(
+        templated[key],
+        sent[key],
+        {
+          templatePath,
+          value,
+          others: others.map((other) => ({
+            value: other.value,
+            sent: (other.sent as Record<string, unknown>)[key],
+          })),
+        },
+        `${where}.${key}`
+      );
+    }
+    return merged;
+  }
+  const template = `{{ ${templatePath} }}`;
+  // A query or form sends a number as text.
+  const isValue = (candidate: unknown, enumValue: unknown): boolean =>
+    candidate === enumValue || candidate === String(enumValue);
+  if (isValue(sent, value) && others.every((other) => isValue(other.sent, other.value))) {
+    return template;
+  }
+  if (typeof sent === 'string' && typeof templated === 'string') {
+    const isWithin = others.every(
+      (other) => other.sent === replaceOutsideTemplates(sent, String(value), String(other.value))
+    );
+    if (isWithin) {
+      return replaceOutsideTemplates(templated, String(value), template);
+    }
+  }
+  return fail(
+    `${where}: it sends a different value when ${templatePath} changes, other than the input itself`,
+    'conditional_value'
+  );
+};
+
 /** Lays the boolean templates found in each run over the request. */
 export const overlay = (base: unknown, layer: unknown): unknown => {
   if (isTemplate(layer) && layer !== base) {

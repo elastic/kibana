@@ -67,7 +67,7 @@ describe('portConnectors', () => {
       resolveChannelId: 'pagination',
       sendMessage: 'input_constraint',
       uploadFile: 'chained_requests',
-      askQuestion: 'template_filter',
+      askQuestion: 'conditional_value',
     });
   });
 

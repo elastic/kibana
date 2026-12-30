@@ -14,7 +14,9 @@ import type { PortConfig } from './connector_config';
 import { classifyReason } from './classify_reason';
 import { normalizeCall } from './normalize_call';
 import { fail, NotPortable } from './not_portable';
+import type { EnumRuns } from './merge_runs';
 import type { SampleMode } from './placeholders';
+import { enumSampleOf } from './placeholders';
 import { runAction } from './run_action';
 import type { RecordedCall } from './recording_client';
 import { OTHER_RUN_START } from './run_clock';
@@ -24,7 +26,7 @@ import { toDeclarative, toJsonSchema } from './schema_to_declarative';
 import type { AuthRewrite } from './secret_auth';
 import { withoutSecretAuth } from './secret_auth';
 import { withStaticHeaders } from './static_headers';
-import type { DeclarativeRequest } from './to_request';
+import type { DeclarativeRequest, EnumRun } from './to_request';
 import { toRequest } from './to_request';
 import type { ResponseMapping } from './to_response';
 import { toResponse } from './to_response';
@@ -92,10 +94,63 @@ const collectBooleans = (schema: DeclarativeSchema, templatePath: string, out: s
   );
 };
 
+interface EnumInput {
+  readonly templatePath: string;
+  readonly values: readonly unknown[];
+}
+
+const collectEnums = (schema: DeclarativeSchema, templatePath: string, out: EnumInput[]): void => {
+  if (schema.enum && schema.enum.length > 1) {
+    out.push({ templatePath, values: schema.enum });
+  }
+  Object.entries(schema.properties ?? {}).forEach(([key, nested]) =>
+    collectEnums(nested, `${templatePath}.${key}`, out)
+  );
+};
+
+interface UnsentInput {
+  readonly templatePath: string;
+  readonly isRequired: boolean;
+}
+
+/** The inputs, or fields of one, that a request has no template for. */
+const collectUnsent = (
+  schema: DeclarativeSchema,
+  templatePath: string,
+  request: string,
+  isRequired = true
+): UnsentInput[] => {
+  const escaped = escapeRegExp(templatePath);
+  if (new RegExp(`\\{\\{ ${escaped}[? ]`).test(request)) {
+    return [];
+  }
+  if (templatePath !== 'input' && !request.includes(`{{ ${templatePath}.`)) {
+    return [{ templatePath, isRequired }];
+  }
+  return Object.entries(schema.properties ?? {}).flatMap(([name, property]) =>
+    collectUnsent(
+      property,
+      `${templatePath}.${name}`,
+      request,
+      isRequired && (schema.required ?? []).includes(name) && property.default === undefined
+    )
+  );
+};
+
+/** Whether the action's own schema compares an input with others, as a confirmation does. */
+const isCrossChecked = (action: AnyAction, given: unknown, templatePath: string): boolean => {
+  const [, ...segments] = templatePath.split('.');
+  const { error } = action.input.safeParse(given);
+  return (error?.issues ?? []).some(
+    ({ code, path }) => code === 'custom' && path.join('.') === segments.join('.')
+  );
+};
+
 /**
  * Runs an action's handler with placeholder inputs, as every auth type, once with every input, once
- * with only the required ones and once per boolean with that one false, and builds the declarative
- * action from what it requests.
+ * with only the required ones, once per boolean with that one false and once per other value of each
+ * enum, and builds the declarative action from what it requests. An input the request doesn't hold is
+ * changed in one more run, to tell what the handler uses it for.
  */
 export const portAction = async (
   action: AnyAction,
@@ -185,18 +240,52 @@ export const portAction = async (
       run: (await runAs({ requiredOnly: false, falseAt: booleanPath })).run,
     });
   }
+  const enumInputs: EnumInput[] = [];
+  collectEnums(input, 'input', enumInputs);
+  const enums: Array<EnumRuns<EnumRun>> = [];
+  for (const { templatePath, values } of enumInputs) {
+    const value = enumSampleOf(values);
+    const others: Array<{ value: unknown; sent: EnumRun }> = [];
+    for (const other of values.filter((candidate) => candidate !== value)) {
+      const mode = { requiredOnly: false, enumAt: { templatePath, value: other } };
+      others.push({ value: other, sent: await runAs(mode) });
+    }
+    enums.push({ templatePath, value, others });
+  }
   config.currentBaseField = undefined;
   const {
     request: ported,
     dropped,
     handlerDefaults,
   } = toRequest(
-    { full: full.run, minimal: minimal.run, minimalInput: minimal.input, flipped },
+    { full: full.run, minimal: minimal.run, minimalInput: minimal.input, flipped, enums },
     full.context,
     config
   );
   const baseUrlField = config.currentBaseField;
   const request = withStaticHeaders(ported, staticHeaders);
+  // Before any input is left out, as the runs only make the same placeholders for the same input.
+  const unsent = collectUnsent(input, 'input', JSON.stringify(request)).filter(
+    ({ templatePath }) => !dropped.some((left) => left.input === templatePath)
+  );
+  for (const { templatePath, isRequired } of unsent) {
+    const changed = await runAs({ requiredOnly: false, changedAt: templatePath });
+    if (!isSameRequest(changed.run.call, full.run.call)) {
+      fail(`it changes an input before sending it (${templatePath})`, 'template_filter');
+    }
+    if (isRequired && isCrossChecked(action, changed.input, templatePath)) {
+      fail(`it only checks ${templatePath}, and never sends it`, 'input_constraint');
+    }
+    if (isRequired) {
+      fail(`it only uses ${templatePath} after its request, on the response`, 'response_type');
+    }
+  }
+  for (const { templatePath } of unsent) {
+    dropInput(input, templatePath);
+    loosened.push(
+      `${templatePath}: left out, as it only changes what the handler does with the response`
+    );
+  }
   // Inputs replaced by their config field are left out of the input.
   for (const { input: inputPath } of dropped) {
     dropInput(input, inputPath);

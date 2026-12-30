@@ -70,4 +70,17 @@ describe('collectPortability', () => {
     });
     expect(listTeams?.reason).toContain('one run calls 2 operations');
   }, 300_000);
+
+  it('finds the request a handler only makes when its first one finds something', async () => {
+    const documents = await collectPortability({ connectorIds: ['pingone'] });
+
+    expect(documents.find(({ action }) => action === 'revokeUserSessions')).toMatchObject({
+      state: 'not_portable',
+      code: 'chained_requests',
+      blocker: 'never',
+      reason: "run against the vendor's spec, one run calls 2 operations",
+      loosened: null,
+      reshaped: null,
+    });
+  }, 300_000);
 });

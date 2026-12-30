@@ -145,7 +145,7 @@ const buildTest = async (
     config.currentBaseField = undefined;
     const run = { ...recorded, call };
     const { request } = toRequest(
-      { full: run, minimal: run, minimalInput: undefined, flipped: [] },
+      { full: run, minimal: run, minimalInput: undefined, flipped: [], enums: [] },
       context,
       config
     );

@@ -130,7 +130,24 @@ const mergeAlternatives = (
   }
   if (options.every((option) => option.type === 'object' || isRecord(option.properties))) {
     // A union of objects becomes one object with every field, none required.
-    const properties = Object.assign({}, ...options.map((option) => option.properties ?? {}));
+    const properties: Record<string, RawSchema> = Object.assign(
+      {},
+      ...options.map((option) => option.properties ?? {})
+    );
+    // The field that tells the forms apart has another value in each, and takes all of them.
+    for (const name of Object.keys(properties)) {
+      const forms = options.flatMap((option): RawSchema[] => {
+        const form = option.properties?.[name] as RawSchema | undefined;
+        return form ? [form] : [];
+      });
+      const values = forms.map(
+        (form) => form.enum ?? (form.const === undefined ? [] : [form.const])
+      );
+      if (forms.length > 1 && values.every((found) => found.length > 0)) {
+        const { const: _const, ...rest } = properties[name];
+        properties[name] = { ...rest, enum: [...new Set(values.flat())] };
+      }
+    }
     loosened.push(`${where}: one of several object forms`);
     return { type: 'object', properties, description: schema.description };
   }

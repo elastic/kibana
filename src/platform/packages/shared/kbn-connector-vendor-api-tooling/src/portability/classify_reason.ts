@@ -28,17 +28,18 @@ const RULES: ReadonlyArray<readonly [RegExp, PortabilityReasonCode | 'AWS']> = [
     'template_filter',
   ],
   [
-    /its URL depends on which inputs are set|^it sends \w+, or a method that depends|body type depends on the inputs|it sends a body only for some inputs|^it puts an optional input in the URL|continues its base URL without a path separator|expected record, received string/,
+    /its URL depends on (which inputs are set|input\.\S+, other than by its value)|^it sends \w+, or a method that depends|body type depends on the inputs|it sends a body only for some inputs|^it puts an optional input in the URL|continues its base URL without a path separator|expected record, received string/,
     'request_variant',
   ],
   [
-    /it sends this only when an optional input is set|it sends ".*" only when input\.|it sends a different value when/,
+    /it sends this only when an optional input is set|it sends ".*" only when input\.|it sends a different value when|only when \S+ has some of its values/,
     'conditional_value',
   ],
   [/^it sends a \w+ body/, 'body_type'],
   [/^it sends a value made from the current time/, 'current_time'],
   [/^it has its own fallback for an input/, 'handler_default'],
-  [/^its input isn't an object/, 'input_constraint'],
+  [/^its input isn't an object|^it only checks \S+, and never sends it/, 'input_constraint'],
+  [/^it only uses \S+ after its request, on the response/, 'response_type'],
 
   // The vendor's documents.
   [/^Kibana lists no vendor API source/, 'no_vendor_source'],
