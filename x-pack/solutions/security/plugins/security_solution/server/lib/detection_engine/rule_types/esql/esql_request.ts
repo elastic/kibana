@@ -33,7 +33,16 @@ export interface EsqlResultColumn {
   type: 'date' | 'keyword';
 }
 
-export type EsqlResultRow = Array<string | null>;
+/** A cell of an ES|QL response: a JSON value, `_source` is an object and multi-values are arrays. */
+export type EsqlResultCell =
+  | string
+  | number
+  | boolean
+  | null
+  | EsqlResultCell[]
+  | { [key: string]: EsqlResultCell };
+
+export type EsqlResultRow = EsqlResultCell[];
 
 export interface EsqlTable {
   columns: EsqlResultColumn[];

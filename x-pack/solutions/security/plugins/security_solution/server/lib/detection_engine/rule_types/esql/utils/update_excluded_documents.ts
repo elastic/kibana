@@ -5,90 +5,115 @@
  * 2.0.
  */
 
-import type { FetchedDocument } from '../fetch_source_documents';
+import { robustGet } from '../../utils/source_fields_merging/utils/robust_field_access';
 import type { ExcludedDocument } from '../types';
+import type { EsqlResultDocument } from './row_to_document';
+
+interface TimestampFields {
+  aggregatableTimestampField: string;
+  primaryTimestamp: string;
+  secondaryTimestamp: string | undefined;
+}
+
+const asTimestamp = (value: unknown): string | number | undefined => {
+  const single = Array.isArray(value) ? value[0] : value;
+  return typeof single === 'string' || typeof single === 'number' ? single : undefined;
+};
 
 /**
- * Updates the list of excluded documents
+ * The timestamp an excluded document is pruned by in the next execution. The ES|QL column of
+ * the timestamp field is preferred (ISO formatted, comparable with the tuple start); the raw
+ * `_source` value is the fallback when a KEEP removed the column.
+ */
+export const getRowTimestamp = (
+  row: EsqlResultDocument,
+  { aggregatableTimestampField, primaryTimestamp, secondaryTimestamp }: TimestampFields
+): string | number | undefined => {
+  const source = row._source;
+  const candidates = [
+    row[aggregatableTimestampField],
+    row[primaryTimestamp],
+    secondaryTimestamp ? row[secondaryTimestamp] : undefined,
+    isSourceObject(source) ? robustGet({ key: primaryTimestamp, document: source }) : undefined,
+    isSourceObject(source) && secondaryTimestamp
+      ? robustGet({ key: secondaryTimestamp, document: source })
+      : undefined,
+  ];
+  for (const candidate of candidates) {
+    const timestamp = asTimestamp(candidate);
+    if (timestamp !== undefined) {
+      return timestamp;
+    }
+  }
+  return undefined;
+};
+
+const isSourceObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+interface IdentifiedRow {
+  _id: string;
+  _index: string;
+  row: EsqlResultDocument;
+}
+
+/**
+ * Updates the list of excluded documents from the rows of the current page.
  * The last document ID in the multiple results is not excluded to avoid missing alerts in case of mv_expand usage or reaching max_signals limit
  * It is to ensure that in the next page we will be able to catch the rest of expanded values or alerts not created when reached max_signals limit
  */
 export const updateExcludedDocuments = ({
   excludedDocuments,
-  sourceDocuments,
   results,
   isRuleAggregating,
   aggregatableTimestampField,
+  primaryTimestamp,
+  secondaryTimestamp,
   searchExhausted,
 }: {
   excludedDocuments: Record<string, ExcludedDocument[]>;
-  sourceDocuments: Record<string, FetchedDocument[]>;
-  results: Array<Record<string, string>>;
+  results: EsqlResultDocument[];
   isRuleAggregating: boolean;
-  aggregatableTimestampField: string;
   searchExhausted: boolean;
-}): void => {
+} & TimestampFields): void => {
   // aggregating queries do not have event _id, so we will not exclude any documents
   if (isRuleAggregating) {
     return;
   }
 
-  const totalSourceDocuments = Object.keys(sourceDocuments).reduce(
-    (acc, index) => acc + sourceDocuments[index].length,
-    0
-  );
-
-  const documentIds = Object.keys(sourceDocuments);
-
-  if (totalSourceDocuments !== 1 && !searchExhausted) {
-    const lastId = results.at(-1)?._id;
-    const lastIndex = results.at(-1)?._index;
-
-    // if single document is returned(same id, same index across all results), we will exclude it
-    const excludeSingleDocument =
-      documentIds.length === 1 &&
-      results.reduce((acc, doc) => {
-        acc.add(doc._index);
-        return acc;
-      }, new Set()).size === 1;
-
-    if (lastId) {
-      if (lastIndex === undefined) {
-        sourceDocuments[lastId]?.pop();
-      } else {
-        sourceDocuments[lastId] = sourceDocuments[lastId].filter((doc) => {
-          return excludeSingleDocument ? doc._index === lastIndex : doc._index !== lastIndex;
-        });
+  // one entry per (index, id) pair: mv_expand repeats the same document in several rows
+  const documents = new Map<string, IdentifiedRow>();
+  for (const row of results) {
+    const { _id, _index } = row;
+    if (typeof _id === 'string' && typeof _index === 'string') {
+      const key = `${_index}\u0000${_id}`;
+      if (!documents.has(key)) {
+        documents.set(key, { _id, _index, row });
       }
     }
   }
 
-  addToExcludedDocuments(
-    excludedDocuments,
-    sourceDocuments,
-    documentIds,
-    aggregatableTimestampField
-  );
-};
+  const lastRow = results.at(-1);
+  // if a single document is returned (same id, same index across all results), we will exclude it
+  const skipLastDocument = documents.size !== 1 && !searchExhausted;
 
-const addToExcludedDocuments = (
-  excludedDocuments: Record<string, ExcludedDocument[]>,
-  sourceDocuments: Record<string, FetchedDocument[]>,
-  documentIds: string[],
-  aggregatableTimestampField: string
-): void => {
-  for (const documentId of documentIds) {
-    const documents = sourceDocuments[documentId];
+  const isLastDocument = ({ _id, _index }: IdentifiedRow) =>
+    lastRow?._id === _id && lastRow?._index === _index;
 
-    documents.forEach((document) => {
-      if (!excludedDocuments[document._index]) {
-        excludedDocuments[document._index] = [];
+  for (const document of documents.values()) {
+    if (!skipLastDocument || !isLastDocument(document)) {
+      const { _id, _index, row } = document;
+      if (!excludedDocuments[_index]) {
+        excludedDocuments[_index] = [];
       }
-
-      excludedDocuments[document._index].push({
-        id: documentId,
-        timestamp: document.fields?.[aggregatableTimestampField]?.[0],
+      excludedDocuments[_index].push({
+        id: _id,
+        timestamp: getRowTimestamp(row, {
+          aggregatableTimestampField,
+          primaryTimestamp,
+          secondaryTimestamp,
+        }),
       });
-    });
+    }
   }
 };

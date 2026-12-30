@@ -35,14 +35,28 @@ const RESERVED_METADATA_FIELDS: ReadonlySet<string> = new Set([
   '_feature',
 ]);
 
-const isReserved = (name: string): boolean => RESERVED_METADATA_FIELDS.has(name);
+/**
+ * Whether the name is an Elasticsearch metadata field that an alert document cannot hold.
+ */
+export const isReservedMetadataColumn = (name: string): boolean =>
+  RESERVED_METADATA_FIELDS.has(name);
+
+const isReserved = isReservedMetadataColumn;
 
 /**
  * Returns the unique names of the columns in the ES|QL result documents that cannot be stored in an alert.
  */
-export const getReservedMetadataColumns = (documents: Array<Record<string, string>>): string[] => {
+/**
+ * The reserved metadata columns of the rows, which the alert cannot store. `_source` is not
+ * reported for a non-aggregating query: it is the event document the alert is built from.
+ */
+export const getReservedMetadataColumns = (
+  documents: Array<Record<string, unknown>>,
+  { isRuleAggregating }: { isRuleAggregating: boolean }
+): string[] => {
   const columnNames = documents.flatMap((document) => Object.keys(document));
-  return [...new Set(columnNames.filter(isReserved))];
+  const consumedColumn = isRuleAggregating ? undefined : '_source';
+  return [...new Set(columnNames.filter((name) => isReserved(name) && name !== consumedColumn))];
 };
 
 /**

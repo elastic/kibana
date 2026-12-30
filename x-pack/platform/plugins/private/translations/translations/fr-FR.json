@@ -55230,7 +55230,6 @@
     "xpack.securitySolution.detectionEngine.esqlRuleType.esqlPollRequestDescription": "Requête ES|QL pour interroger les résultats de recherche asynchrone",
     "xpack.securitySolution.detectionEngine.esqlRuleType.esqlSearchRequestDescription": "Requête ES|QL visant à trouver toutes les correspondances",
     "xpack.securitySolution.detectionEngine.esqlRuleType.esqlShardFailures": "La requête d'événement ES|QL n'a été exécutée que sur les partitions disponibles. La requête a échoué sur les partitions suivantes : {shardFailures}",
-    "xpack.securitySolution.detectionEngine.esqlRuleType.findSourceDocumentsRequestDescription": "Récupérer les documents sources lorsque la requête ES|QL ne peut être agrégée",
     "xpack.securitySolution.detectionEngine.esqlRuleType.findThresholdRuleBucketsAfterDescription": "Trouvez tous les termes qui excèdent la valeur seuil après {afterBucket}",
     "xpack.securitySolution.detectionEngine.esqlRuleType.findThresholdRuleBucketsDescription": "Trouvez tous les termes qui excèdent la valeur seuil",
     "xpack.securitySolution.detectionEngine.esqlRuleType.mlSearchAnomaliesRequestDescription": "Trouvez toutes les anomalies",

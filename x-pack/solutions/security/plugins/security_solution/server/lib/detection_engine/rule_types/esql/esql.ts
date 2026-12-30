@@ -7,7 +7,6 @@
 
 import { performance } from 'perf_hooks';
 import type { estypes } from '@elastic/elasticsearch';
-import { cloneDeep } from 'lodash';
 import { isMaximumResponseSizeExceededError } from '@kbn/es-errors';
 
 import {
@@ -16,6 +15,7 @@ import {
   getMvExpandFields,
 } from '@kbn/securitysolution-utils';
 import type { LicensingPluginSetup } from '@kbn/licensing-plugin/server';
+import type { ElasticsearchClient } from '@kbn/core/server';
 import { buildEsqlSearchRequest } from './build_esql_search_request';
 import { performEsqlRequest } from './esql_request';
 import { wrapEsqlAlerts } from './wrap_esql_alerts';
@@ -23,21 +23,26 @@ import { wrapSuppressedEsqlAlerts } from './wrap_suppressed_esql_alerts';
 import { bulkCreateSuppressedAlertsInMemory } from '../utils/bulk_create_suppressed_alerts_in_memory';
 import {
   rowToDocument,
-  mergeEsqlResultInSource,
   getMvExpandUsage,
   updateExcludedDocuments,
   initiateExcludedDocuments,
-  getSourceDocument,
   getTransformedQuery,
   checkMissingIdFieldWarning,
   getReservedMetadataColumns,
   omitReservedMetadataColumns,
+  getRuntimeAndAliasFields,
+  buildSyntheticHits,
+  getMissingSourceWarning,
 } from './utils';
-import { fetchSourceDocuments } from './fetch_source_documents';
 import { buildReasonMessageForEsqlAlert } from '../utils/reason_formatters';
 import type { BuildReasonMessage } from '../utils/reason_formatters';
 import type { RulePreviewLoggedRequest } from '../../../../../common/api/detection_engine/rule_preview/rule_preview.gen';
-import type { SecurityRuleServices, SecuritySharedParams, SignalSource } from '../types';
+import type {
+  SearchAfterAndBulkCreateReturnType,
+  SecurityRuleServices,
+  SecuritySharedParams,
+  SignalSource,
+} from '../types';
 import { getDataTierFilter } from '../utils/get_data_tier_filter';
 import { getDataStreamNamespaceFilter } from '../utils/get_data_stream_namespace_filter';
 import { checkErrorDetails } from '../utils/check_error_details';
@@ -64,6 +69,34 @@ import { bulkCreate, wrapHits } from '../factories';
 import type { ScheduleNotificationResponseActionsService } from '../../rule_response_actions/schedule_notification_response_actions';
 
 const MAX_EXCLUDED_DOCUMENTS = 100 * 1000;
+
+/**
+ * Runtime and alias fields are the only alert values that are not part of `_source`: they are
+ * kept in the query output and merged into the alert as `fields`, like the `fields` API did.
+ */
+const getFieldColumnNames = async ({
+  esClient,
+  index,
+  isRuleAggregating,
+  result,
+}: {
+  esClient: ElasticsearchClient;
+  index: string[];
+  isRuleAggregating: boolean;
+  result: SearchAfterAndBulkCreateReturnType;
+}): Promise<Set<string>> => {
+  if (isRuleAggregating) {
+    return new Set();
+  }
+  const { runtimeFields, aliasFields, warning } = await getRuntimeAndAliasFields({
+    esClient,
+    index,
+  });
+  if (warning) {
+    result.warningMessages.push(warning);
+  }
+  return new Set([...runtimeFields, ...aliasFields]);
+};
 
 export const esqlExecutor = async ({
   sharedParams,
@@ -105,11 +138,20 @@ export const esqlExecutor = async ({
     const hasMvExpand = getMvExpandFields(ruleParams.query).length > 0;
     // since pagination is not supported in ES|QL, we will use tuple.maxSignals + 1 to determine if search results are exhausted
     const size = tuple.maxSignals + 1;
+    const index = getIndexListFromEsqlQuery(ruleParams.query);
+
+    const fieldColumnNames = await getFieldColumnNames({
+      esClient: services.scopedClusterClient.asCurrentUser,
+      index,
+      isRuleAggregating,
+      result,
+    });
 
     const { query: transformedQuery, injectionFailureReason } = await getTransformedQuery({
       originalQuery: ruleParams.query,
       ruleExecutionLogger,
       isAggregating: isRuleAggregating,
+      extraKeepColumns: [...fieldColumnNames],
     });
 
     const excludedDocuments: Record<string, ExcludedDocument[]> = initiateExcludedDocuments({
@@ -132,6 +174,7 @@ export const esqlExecutor = async ({
     let iteration = 0;
     let totalEventsFound = 0;
     const removedMetadataColumns = new Set<string>();
+    const indicesMissingSource = new Set<string>();
     try {
       while (result.createdSignalsCount <= tuple.maxSignals) {
         const totalExcludedDocumentsLength = Object.values(excludedDocuments).reduce(
@@ -163,8 +206,6 @@ export const esqlExecutor = async ({
           // allow_partial_results is true by default, but we need to set it to false for aggregating queries
           allow_partial_results: !isRuleAggregating,
         };
-        const hasLoggedRequestsReachedLimit = iteration >= 2;
-
         ruleExecutionLogger.trace(`ES|QL query to execute\n${JSON.stringify(esqlRequest)}`);
         const exceptionsWarning = getUnprocessedExceptionsWarnings(unprocessedExceptions);
         if (exceptionsWarning) {
@@ -203,24 +244,9 @@ export const esqlExecutor = async ({
 
         const results = response.values.map((row) => rowToDocument(response.columns, row));
         totalEventsFound += results.length;
-        getReservedMetadataColumns(results).forEach((column) => removedMetadataColumns.add(column));
-        const index = getIndexListFromEsqlQuery(completeRule.ruleParams.query);
-
-        const sourceDocuments = await fetchSourceDocuments({
-          esClient: services.scopedClusterClient.asCurrentUser,
-          results,
-          index,
-          isRuleAggregating,
-          loggedRequests: isLoggedRequestsEnabled ? loggedRequests : undefined,
-          hasLoggedRequestsReachedLimit,
-          runtimeMappings: sharedParams.runtimeMappings,
-          excludedDocuments,
-          filters: [...dataTiersFilters, ...dataStreamNamespaceFilters],
-          from: tuple.from.toISOString(),
-          to: tuple.to.toISOString(),
-          primaryTimestamp,
-          secondaryTimestamp,
-        });
+        getReservedMetadataColumns(results, { isRuleAggregating }).forEach((column) =>
+          removedMetadataColumns.add(column)
+        );
 
         const isAlertSuppressionActive = await getIsAlertSuppressionActive({
           alertSuppression: completeRule.ruleParams.alertSuppression,
@@ -232,21 +258,9 @@ export const esqlExecutor = async ({
           completeRule.ruleParams.query
         );
 
-        const syntheticHits: Array<estypes.SearchHit<SignalSource>> = results.map((document) => {
-          const { _id, _version, _index, ...esqlResult } = document;
-
-          const sourceDocument = getSourceDocument(sourceDocuments, _id, _index);
-          // when mv_expand command present we must clone source, since the reference will be used multiple times
-          const source = hasMvExpand ? cloneDeep(sourceDocument?._source) : sourceDocument?._source;
-
-          return {
-            _source: mergeEsqlResultInSource(source, esqlResult),
-            fields: sourceDocument?.fields,
-            _id: _id ?? '',
-            _index: _index || sourceDocument?._index || '',
-            _version: sourceDocument?._version,
-          };
-        });
+        const { hits: syntheticHits, indicesMissingSource: pageIndicesMissingSource } =
+          buildSyntheticHits({ results, isRuleAggregating, fieldColumnNames });
+        pageIndicesMissingSource.forEach((missingIndex) => indicesMissingSource.add(missingIndex));
 
         // Collect rule execution metrics
         result.alertsCandidateCount = syntheticHits.length;
@@ -298,10 +312,11 @@ export const esqlExecutor = async ({
 
           updateExcludedDocuments({
             excludedDocuments,
-            sourceDocuments,
             results,
             isRuleAggregating,
             aggregatableTimestampField: sharedParams.aggregatableTimestampField,
+            primaryTimestamp,
+            secondaryTimestamp,
             searchExhausted: results.length < size,
           });
 
@@ -331,10 +346,11 @@ export const esqlExecutor = async ({
 
           updateExcludedDocuments({
             excludedDocuments,
-            sourceDocuments,
             results,
             isRuleAggregating,
             aggregatableTimestampField: sharedParams.aggregatableTimestampField,
+            primaryTimestamp,
+            secondaryTimestamp,
             searchExhausted: results.length < size,
           });
 
@@ -375,6 +391,9 @@ export const esqlExecutor = async ({
     // a single warning with the columns removed in all iterations, also when the search failed midway
     if (removedMetadataColumns.size > 0) {
       result.warningMessages.push(getReservedMetadataColumnsWarning([...removedMetadataColumns]));
+    }
+    if (indicesMissingSource.size > 0) {
+      result.warningMessages.push(getMissingSourceWarning(indicesMissingSource));
     }
 
     result.totalEventsFound = totalEventsFound;

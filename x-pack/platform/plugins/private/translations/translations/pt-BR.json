@@ -55539,7 +55539,6 @@
     "xpack.securitySolution.detectionEngine.esqlRuleType.esqlPollRequestDescription": "Solicitação ES|QL para pesquisar resultados de busca assíncrona",
     "xpack.securitySolution.detectionEngine.esqlRuleType.esqlSearchRequestDescription": "Solicitação ES|QL para encontrar todas as correspondências",
     "xpack.securitySolution.detectionEngine.esqlRuleType.esqlShardFailures": "A consulta de eventos ES|QL foi executada apenas nos shards disponíveis. A consulta não foi executada com sucesso nos seguintes shards: {shardFailures}",
-    "xpack.securitySolution.detectionEngine.esqlRuleType.findSourceDocumentsRequestDescription": "Recuperar documentos de origem quando a consulta ES|QL não for agregável",
     "xpack.securitySolution.detectionEngine.esqlRuleType.findThresholdRuleBucketsAfterDescription": "Encontre todos os termos que excedam o valor limite após {afterBucket}",
     "xpack.securitySolution.detectionEngine.esqlRuleType.findThresholdRuleBucketsDescription": "Encontre todos os termos que excedam o valor limite",
     "xpack.securitySolution.detectionEngine.esqlRuleType.mlSearchAnomaliesRequestDescription": "Encontrar todas as anomalias",

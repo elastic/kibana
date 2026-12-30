@@ -55517,7 +55517,6 @@
     "xpack.securitySolution.detectionEngine.esqlRuleType.esqlPollRequestDescription": "ES|QL 请求轮询异步搜索结果",
     "xpack.securitySolution.detectionEngine.esqlRuleType.esqlSearchRequestDescription": "用于查找所有匹配项的 ES|QL 查询",
     "xpack.securitySolution.detectionEngine.esqlRuleType.esqlShardFailures": "ES|QL 事件查询仅在可用分片上执行。查询未能在以下分片上成功运行：{shardFailures}",
-    "xpack.securitySolution.detectionEngine.esqlRuleType.findSourceDocumentsRequestDescription": "当 ES|QL 查询不可聚集时检索源文档",
     "xpack.securitySolution.detectionEngine.esqlRuleType.findThresholdRuleBucketsAfterDescription": "查找 {afterBucket} 之后超出阈值的所有字词",
     "xpack.securitySolution.detectionEngine.esqlRuleType.findThresholdRuleBucketsDescription": "查找超出阈值的所有字词",
     "xpack.securitySolution.detectionEngine.esqlRuleType.mlSearchAnomaliesRequestDescription": "查找所有异常",
