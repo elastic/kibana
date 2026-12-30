@@ -12,7 +12,7 @@ import { z } from '@kbn/zod/v4';
 import { portActions } from './port_actions';
 
 interface Context {
-  readonly client: { get: (url: string) => Promise<{ data: unknown }> };
+  readonly client: { get: (url: string, config?: object) => Promise<{ data: unknown }> };
   readonly config: { readonly accountId: string };
 }
 
@@ -84,16 +84,42 @@ describe('portActions', () => {
     });
   });
 
-  it('ports an action that sends the time, however long its runs are apart', async () => {
-    const spec = specOf(async ({ client }, { target }) =>
-      client.get(`https://x.test/${target}?ts=${Math.floor(Date.now() / 1000)}`)
-    );
+  it('refuses a request that holds the current time, except in its User-Agent', async () => {
+    const input = z.object({ since: z.string().optional() });
+    const url = 'https://x.test/items';
+    const now = () => Math.floor(Date.now() / 1000);
+    const spec = {
+      metadata: { id: '.test' },
+      schema: z.object({ accountId: z.string() }),
+      actions: {
+        always: { input, handler: ({ client }: Context) => client.get(`${url}?ts=${now()}`) },
+        fallback: {
+          input,
+          handler: ({ client }: Context, { since }: { since?: string }) =>
+            client.get(`${url}?since=${since ?? new Date().toISOString()}`),
+        },
+        // The URL takes the config field, and the input is left out of the port.
+        dropped: {
+          input: z.object({ zone: z.string().optional() }),
+          handler: ({ client, config }: Context, { zone }: { zone?: string }) =>
+            client.get(`${url}/${zone ?? config.accountId}`),
+        },
+        userAgent: {
+          input,
+          handler: ({ client }: Context) =>
+            client.get(url, { headers: { 'User-Agent': `x (ts=${now()})` } }),
+        },
+      },
+    } as unknown as ConnectorSpec;
+    // However long the runs are apart, they compare the same.
     let time = Date.now();
     const clock = jest.spyOn(Date, 'now').mockImplementation(() => (time += 1000));
-    const { actions } = await portActions(spec, ['bearer'], {}, false);
+    const { actions, skippedActions } = await portActions(spec, ['bearer'], {}, false);
     clock.mockRestore();
 
-    expect(actions.block.declarative.request.url).toBe('https://x.test/{{ input.target }}');
+    expect(Object.keys(actions)).toEqual(['dropped', 'userAgent']);
+    expect(skippedActions.always.code).toBe('current_time');
+    expect(skippedActions.fallback.code).toBe('current_time');
   });
 
   it('ports a URL input whole, and refuses a part of it', async () => {

@@ -7,14 +7,17 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { escapeRegExp } from 'lodash';
+import { escapeRegExp, isEqual, omitBy } from 'lodash';
 import type { ConnectorSpec } from '@kbn/connector-specs';
 import { isActionSupportedForAuthType } from '@kbn/connector-specs';
 import type { PortConfig } from './connector_config';
 import { classifyReason } from './classify_reason';
+import { normalizeCall } from './normalize_call';
 import { fail, NotPortable } from './not_portable';
 import type { SampleMode } from './placeholders';
 import { runAction } from './run_action';
+import type { RecordedCall } from './recording_client';
+import { OTHER_RUN_START } from './run_clock';
 import type { HandlerRun } from './run_handler';
 import type { DeclarativeSchema } from './schema_to_declarative';
 import { toDeclarative, toJsonSchema } from './schema_to_declarative';
@@ -52,6 +55,15 @@ export interface PortedAction {
 }
 
 type AnyAction = ConnectorSpec['actions'][string];
+
+// A User-Agent only identifies the client, so a time in it, as Censys sends, may be a fixed one.
+const isSameRequest = (a: RecordedCall, b: RecordedCall): boolean => {
+  const [first, second] = [a, b].map((call) => {
+    const { headers, ...rest } = normalizeCall(call);
+    return { ...rest, headers: omitBy(headers, (_value, name) => /^user-agent$/i.test(name)) };
+  });
+  return isEqual(first, second);
+};
 
 const dropInput = (input: DeclarativeSchema, inputPath: string): void => {
   const segments = inputPath.split('.').slice(1);
@@ -100,8 +112,8 @@ export const portAction = async (
   }
   // Never with digits: a handler that tells what an input is from its shape would take them for one
   // kind, as Cloudflare's blockIp takes them for an ASN, and the port would only fit that kind.
-  const runOnce = (mode: SampleMode, authType: string) =>
-    runAction(action, { input, config, mode, authType, digits: false });
+  const runOnce = (mode: SampleMode, authType: string, runStart?: number) =>
+    runAction(action, { input, config, mode, authType, digits: false, runStart });
   // The auth types the action supports, under which the handler leaves auth to the auth type or
   // applies it itself. A handler that refuses an auth type with a message, as Rootly's REST actions
   // do an alert source secret, doesn't take the action down while another auth type works.
@@ -144,8 +156,8 @@ export const portAction = async (
       );
     }
   }
-  const runAs = async (mode: SampleMode) => {
-    const result = await runOnce(mode, authType);
+  const runAs = async (mode: SampleMode, runStart?: number) => {
+    const result = await runOnce(mode, authType, runStart);
     if (authRewrite) {
       const rewritten = withoutSecretAuth(result.run.call);
       if (!rewritten || JSON.stringify(rewritten.auth) !== JSON.stringify(authRewrite)) {
@@ -157,6 +169,9 @@ export const portAction = async (
   };
   const full = await runAs({ requiredOnly: false });
   const minimal = await runAs({ requiredOnly: true });
+  // The same two at another time, before anything changes the input they are made from.
+  const later = await runAs({ requiredOnly: false }, OTHER_RUN_START);
+  const laterMinimal = await runAs({ requiredOnly: true }, OTHER_RUN_START);
   const booleanPaths: string[] = [];
   collectBooleans(input, 'input', booleanPaths);
   // One run per boolean, with only that one false. The runs make the same placeholders, in the
@@ -192,7 +207,13 @@ export const portAction = async (
       'multiple_urls'
     );
   }
-  // Last, so the code means that nothing else keeps the action from being portable.
+  // The last two, so their codes mean that nothing else keeps the action from being portable.
+  if (
+    !isSameRequest(later.run.call, full.run.call) ||
+    !isSameRequest(laterMinimal.run.call, minimal.run.call)
+  ) {
+    fail('it sends a value made from the current time', 'current_time');
+  }
   if (handlerDefaults.length > 0) {
     fail(
       `it has its own fallback for an input: ${[...new Set(handlerDefaults)].join(', ')}`,

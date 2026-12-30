@@ -28,13 +28,15 @@ const RULES: ReadonlyArray<readonly [RegExp, PortabilityReasonCode | 'AWS']> = [
     'template_filter',
   ],
   [
-    /its URL depends on which inputs are set|^it sends \w+, or a method that depends|body type depends on the inputs|it sends a body only for some inputs|^it puts an optional input in the URL|^it sends a \w+ body|continues its base URL without a path separator|expected record, received string/,
+    /its URL depends on which inputs are set|^it sends \w+, or a method that depends|body type depends on the inputs|it sends a body only for some inputs|^it puts an optional input in the URL|continues its base URL without a path separator|expected record, received string/,
     'request_variant',
   ],
   [
     /it sends this only when an optional input is set|it sends ".*" only when input\.|it sends a different value when/,
     'conditional_value',
   ],
+  [/^it sends a \w+ body/, 'body_type'],
+  [/^it sends a value made from the current time/, 'current_time'],
   [/^it has its own fallback for an input/, 'handler_default'],
   [/^its input isn't an object/, 'input_constraint'],
 

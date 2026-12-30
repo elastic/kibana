@@ -46,8 +46,9 @@ describe('collectPortability', () => {
   it('leaves the blocker empty for a portable action and names the issue for others', async () => {
     const documents = await collectPortability({ connectorIds: ['abuseipdb', 'slack2'] });
 
+    const unplanned = ['handler_default', 'current_time', 'body_type'];
     for (const { state, blocker, code } of documents) {
-      if (state === 'portable' || code === 'handler_default') {
+      if (state === 'portable' || unplanned.includes(code ?? '')) {
         expect(blocker).toBeNull();
       } else {
         expect(code).not.toBeNull();

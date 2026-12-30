@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { isRecord } from '../emulator/schema/schema_walk';
+import { isPlainObject } from 'lodash';
 import { fail } from './not_portable';
 import type { RecordedCall } from './recording_client';
 
@@ -44,10 +44,11 @@ const parseBody = (
       return { body: data, bodyType: 'text' };
     }
   }
-  if (data !== undefined && data !== null && !isRecord(data) && !Array.isArray(data)) {
+  // A FormData or a stream is an object too, but not one the format can send.
+  if (data !== undefined && data !== null && !isPlainObject(data) && !Array.isArray(data)) {
     const name = (Object.getPrototypeOf(data) as { constructor?: { name?: string } } | null)
       ?.constructor?.name;
-    fail(`it sends a ${name ?? typeof data} body`, 'request_variant');
+    fail(`it sends a ${name ?? typeof data} body`, 'body_type');
   }
   return { body: data, bodyType: undefined };
 };

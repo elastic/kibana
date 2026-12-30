@@ -25,6 +25,8 @@ export interface ActionRunOptions {
   readonly authType: string;
   /** Make string placeholders of digits, for handlers that check the shape of what they get. */
   readonly digits: boolean;
+  /** See `HandlerRunOptions`. */
+  readonly runStart?: number;
 }
 
 // Input placeholders are counted from here, so they differ from the config's.
@@ -36,7 +38,7 @@ const FIRST_INPUT_PLACEHOLDER = 1000;
  */
 export const runAction = async (
   { handler }: ConnectorSpec['actions'][string],
-  { input, config, mode, authType, digits }: ActionRunOptions
+  { input, config, mode, authType, digits, runStart }: ActionRunOptions
 ): Promise<{ run: HandlerRun; context: TemplateContext; input: unknown }> => {
   const placeholders = new Placeholders();
   placeholders.counter = FIRST_INPUT_PLACEHOLDER;
@@ -51,6 +53,7 @@ export const runAction = async (
     input: value,
     config: structuredClone(config.values),
     authType,
+    runStart,
   });
   return { run, context: { placeholders, objects }, input: given };
 };

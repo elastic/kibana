@@ -29,13 +29,15 @@ export interface HandlerRunOptions {
   readonly input: unknown;
   readonly config: Record<string, unknown>;
   readonly authType: string;
+  /** When the run starts, by its own clock; the same instant by default. */
+  readonly runStart?: number;
 }
 
 export type ActionHandler = (ctx: ActionContext, input?: unknown) => Promise<unknown>;
 
 const runHandlerOnce = async (
   handler: ActionHandler,
-  { input, config, authType }: HandlerRunOptions,
+  { input, config, authType, runStart }: HandlerRunOptions,
   quiet: boolean
 ): Promise<HandlerRun> => {
   const calls: RecordedCall[] = [];
@@ -63,7 +65,10 @@ const runHandlerOnce = async (
   } as unknown as ActionContext;
   let output: unknown;
   try {
-    output = await withRunClock(() => (input === undefined ? handler(ctx) : handler(ctx, input)));
+    output = await withRunClock(
+      () => (input === undefined ? handler(ctx) : handler(ctx, input)),
+      runStart
+    );
   } catch (error) {
     if (error instanceof NotPortable) {
       throw error;

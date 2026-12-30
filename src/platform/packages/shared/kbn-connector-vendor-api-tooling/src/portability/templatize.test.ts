@@ -76,6 +76,9 @@ describe('normalizeCall', () => {
     expect(() => normalizeCall({ method: 'POST', url: 'https://x.test', data: 5 })).toThrow(
       'it sends a Number body'
     );
+    expect(() =>
+      normalizeCall({ method: 'POST', url: 'https://x.test', data: new FormData() })
+    ).toThrow('it sends a FormData body');
   });
 });
 

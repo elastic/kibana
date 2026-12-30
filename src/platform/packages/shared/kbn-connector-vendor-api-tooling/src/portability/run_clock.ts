@@ -8,6 +8,8 @@
  */
 
 const RUN_START = Date.UTC(2026, 0, 1);
+/** Another start, of which every part differs, to find what depends on the time. */
+export const OTHER_RUN_START = Date.UTC(2027, 1, 3, 4, 5, 6);
 const SECOND = 1000;
 
 /**
@@ -16,11 +18,14 @@ const SECOND = 1000;
  * moves in whole seconds, so a handler that polls until a deadline still ends. It replaces the
  * global `Date`, so calls can't overlap.
  */
-export const withRunClock = async <T>(callback: () => Promise<T>): Promise<T> => {
+export const withRunClock = async <T>(
+  callback: () => Promise<T>,
+  runStart: number = RUN_START
+): Promise<T> => {
   const OriginalDate = globalThis.Date;
   const startedAt = performance.now();
   const now = (): number =>
-    RUN_START + Math.floor((performance.now() - startedAt) / SECOND) * SECOND;
+    runStart + Math.floor((performance.now() - startedAt) / SECOND) * SECOND;
   globalThis.Date = new Proxy(OriginalDate, {
     construct: (target, args) => Reflect.construct(target, args.length > 0 ? args : [now()]),
     apply: () => new OriginalDate(now()).toString(),
