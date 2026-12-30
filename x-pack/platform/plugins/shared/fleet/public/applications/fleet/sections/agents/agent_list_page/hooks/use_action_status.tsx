@@ -12,6 +12,8 @@ import { sendGetActionStatus, sendPostCancelAction, useStartServices } from '../
 
 import type { ActionStatus } from '../../../../types';
 
+import { getPendingUninstallAgents } from '../components/agent_activity_flyout/helpers';
+
 export function useActionStatus(
   onAbortSuccess: () => void,
   refreshAgentActivity: boolean,
@@ -140,10 +142,7 @@ export function useActionStatus(
             defaultMessage:
               "This cancels the scheduled uninstall of {nbAgents, plural, one {# agent} other {# agents}}. The agents stay installed but unenrolled, and don't send data. You can schedule the uninstall again later.",
             values: {
-              nbAgents: Math.max(
-                action.nbAgentsActioned - action.nbAgentsAck - action.nbAgentsFailed,
-                0
-              ),
+              nbAgents: getPendingUninstallAgents(action),
             },
           }),
           {

@@ -330,6 +330,21 @@ describe('uninstall request schemas', () => {
     ).toThrow(/whole number of seconds/);
   });
 
+  it('rejects a batch size above the search limit', () => {
+    expect(() =>
+      PostBulkAgentUninstallRequestSchema.body.validate({
+        agents: 'status:online',
+        batchSize: SO_SEARCH_LIMIT + 1,
+      })
+    ).toThrow();
+    expect(() =>
+      PostBulkAgentUninstallRequestSchema.body.validate({
+        agents: 'status:online',
+        batchSize: SO_SEARCH_LIMIT,
+      })
+    ).not.toThrow();
+  });
+
   it('no longer accepts includeInactive on the bulk request', () => {
     expect(() =>
       PostBulkAgentUninstallRequestSchema.body.validate({ agents: ['a1'], includeInactive: true })

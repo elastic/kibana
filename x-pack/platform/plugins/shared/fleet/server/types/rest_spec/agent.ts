@@ -1327,6 +1327,8 @@ export const PostBulkAgentUninstallRequestSchema = {
     batchSize: schema.maybe(
       schema.number({
         min: 1,
+        // each batch is one search, which Elasticsearch caps at this many results
+        max: SO_SEARCH_LIMIT,
         meta: {
           description:
             'When passing agents by KQL query, the number of agents processed per batch.',

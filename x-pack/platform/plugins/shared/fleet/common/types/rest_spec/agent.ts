@@ -221,7 +221,6 @@ export interface PostBulkAgentUninstallRequest {
     agents: string[] | string;
     delay_seconds?: number;
     batchSize?: number;
-    includeInactive?: boolean;
   };
 }
 
