@@ -2484,6 +2484,43 @@ logged and answer 500 without Elasticsearch details:
   event timeline, per-page journey, and web vitals. The raw events are read from just before the
   session's start up to the longest a session lasts, with only the fields the timeline shows.
 
+## Funnels
+
+`POST /internal/digital_experience/applications/{serviceName}/funnels/results` counts how many
+sessions, people or attribute values got to each step of a funnel, in order, and how long it took.
+The definition, the result and the checks of a request are in `common/funnels.ts`; the query is in
+`server/routes/funnels/`. Saved funnels, their results view and alerts take the definition as it is.
+
+### Definition
+
+- **Steps** (2 to 10): each has a stable `id`, one `match` (a step of a journey: `page`, `click` or
+  `action`, and its `key`) with a mode (`is` or `wildcard`) and optional `conditions` on an attribute
+  of the application (`is`, `isNot`, `contains`, `gt`, `lt`, `exists`). A `click` step's key is its
+  CSS selector, an `action` step's key is the action's name, and a `page` step's key is its route or
+  path.
+- **`countBy`**: `session`, `user` or `attribute` (with its `field`). A person is the `user.id` an
+  event carries, taken from any event of the session, so a session that signs in part-way is one
+  person's; a visitor nothing names counts as their session. `identifiedShare` is how many of those
+  that began are a person, so how far a count by user can be read as a count of people.
+- **`scope`**: `acrossSessions` or `withinSession` (`countBy: session` is always within one).
+- **`window`**: from 1 minute to 90 days, from the `firstStep` or the `previousStep`.
+- What is typed but not built (several matches in a step, other modes, optional or disabled steps,
+  repeats, `order`, `holdConstant`) is refused with the reason.
+
+### Result and sampling
+
+Per step: `reached` and `sessions`, the conversion from the first and from the previous step, the
+drop-off, and the median and 90th percentile of the time from the previous step.
+
+The counts are exact up to `maxIdentities` identities (100,000 unless the request asks for fewer or
+more, at most 10,000,000). The first query counts the identities in a 256th of them. Above the limit
+the funnel reads a deterministic share, a power of two, and the counts are estimated from it:
+`sampling` has the `rate` and `sampled`. A count of sessions takes the sessions whose id is below a
+bound, which is an index lookup that leaves the other sessions' events unread. A person or an
+attribute value is taken by the hash of the identity once it is known, so none has their events cut
+apart; the saving there is in the steps, not in reading the events. See
+`server/routes/funnels/query_performance.md` for what each costs.
+
 ## Code layout
 
 - `common/`: the API types (`common/types/`), Core Web Vitals thresholds and shared constants.

@@ -10,7 +10,7 @@ import { LOCAL_INDICES } from '../../../common/indices';
 import { runEsql } from '../../lib/esql';
 import type { ApplicationSearch } from '../application_tab_route';
 import { funnelColumn, funnelIdentityColumn, type FunnelRow } from './funnel_query';
-import { FUNNEL_SPAN_NAME, getFunnel, toFunnelSteps } from './get_funnel';
+import { FUNNEL_PROBE_SPAN_SUFFIX, FUNNEL_SPAN_NAME, getFunnel, toFunnelSteps } from './get_funnel';
 
 jest.mock('../../lib/esql', () => ({
   ...jest.requireActual('../../lib/esql'),
@@ -112,18 +112,80 @@ describe('toFunnelSteps', () => {
 describe('getFunnel', () => {
   afterEach(() => jest.mocked(runEsql).mockReset());
 
-  it('runs one query and answers with the steps, how many are people and that it is exact', async () => {
-    jest.mocked(runEsql).mockResolvedValue([row] as never);
+  it('probes how many identities there are, then reads them all and answers that it is exact', async () => {
+    jest.mocked(runEsql).mockResolvedValueOnce([{ identities: 10 }] as never);
+    jest.mocked(runEsql).mockResolvedValueOnce([row] as never);
 
     const funnel = await getFunnel(search, definition);
 
-    expect(runEsql).toHaveBeenCalledTimes(1);
-    expect(jest.mocked(runEsql).mock.calls[0][1]).toBe(FUNNEL_SPAN_NAME);
+    expect(runEsql).toHaveBeenCalledTimes(2);
+    expect(jest.mocked(runEsql).mock.calls[0][1]).toBe(
+      `${FUNNEL_SPAN_NAME}${FUNNEL_PROBE_SPAN_SUFFIX}`
+    );
+    expect(jest.mocked(runEsql).mock.calls[1][1]).toBe(FUNNEL_SPAN_NAME);
+    expect(jest.mocked(runEsql).mock.calls[1][2].toRequest().query).not.toContain('MD5');
     expect(funnel.serviceName).toBe('shop');
     expect(funnel.countBy).toEqual({ type: 'user' });
     expect(funnel.steps.map(({ reached }) => reached)).toEqual([200, 100, 25]);
     expect(funnel.identifiedShare).toBe(0.75);
     expect(funnel.sampling).toEqual({ rate: 1, sampled: false, key: 'identity' });
+  });
+
+  describe('above the most identities counted exactly', () => {
+    /** 64 identities in the probe's 1 / 256: about 16,400 in all, 4 times 4,000. */
+    const probed = [{ identities: 64 }];
+
+    it('reads a deterministic share of the identities and estimates the counts from it', async () => {
+      jest.mocked(runEsql).mockResolvedValueOnce(probed as never);
+      jest.mocked(runEsql).mockResolvedValueOnce([row] as never);
+
+      const funnel = await getFunnel(search, definition, { maxIdentities: 4000 });
+
+      const read = jest.mocked(runEsql).mock.calls[1][2].toRequest().query;
+      expect(read).toContain('MD5(identity)');
+      expect(funnel.sampling).toEqual({ rate: 0.25, sampled: true, key: 'identity' });
+      expect(funnel.steps.map(({ reached }) => reached)).toEqual([800, 400, 100]);
+      expect(funnel.steps.map(({ sessions }) => sessions)).toEqual([1040, 520, 120]);
+    });
+
+    it('keeps the conversion, the drop-off of the estimate and the durations as read', async () => {
+      jest.mocked(runEsql).mockResolvedValueOnce(probed as never);
+      jest.mocked(runEsql).mockResolvedValueOnce([row] as never);
+
+      const { steps, identifiedShare } = await getFunnel(search, definition, {
+        maxIdentities: 4000,
+      });
+
+      expect(steps.map(({ conversionFromFirst }) => conversionFromFirst)).toEqual([1, 0.5, 0.125]);
+      expect(steps.map(({ dropOff }) => dropOff)).toEqual([0, 400, 300]);
+      expect(steps[1].medianMs).toBe(4000);
+      expect(identifiedShare).toBe(0.75);
+    });
+
+    it('slices a count of sessions by the session id, which is an index lookup', async () => {
+      jest.mocked(runEsql).mockResolvedValueOnce(probed as never);
+      jest.mocked(runEsql).mockResolvedValueOnce([row] as never);
+
+      await getFunnel(
+        search,
+        { ...definition, countBy: { type: 'session' } },
+        { maxIdentities: 4000 }
+      );
+
+      const read = jest.mocked(runEsql).mock.calls[1][2].toRequest().query;
+      expect(read).toContain('attributes.session.id < "400"');
+      expect(read).not.toContain('MD5');
+    });
+
+    it('reads every identity when there are no more than it allows', async () => {
+      jest.mocked(runEsql).mockResolvedValueOnce(probed as never);
+      jest.mocked(runEsql).mockResolvedValueOnce([row] as never);
+
+      const funnel = await getFunnel(search, definition, { maxIdentities: 20_000 });
+
+      expect(funnel.sampling).toEqual({ rate: 1, sampled: false, key: 'identity' });
+      expect(funnel.steps.map(({ reached }) => reached)).toEqual([200, 100, 25]);
+    });
   });
 
   it('has the counts of a funnel nobody started', async () => {

@@ -27,7 +27,12 @@ const funnelRoute = createDigitalExperienceServerRoute({
     const {
       params: { path, query, body },
     } = resources;
-    return getFunnel(await toApplicationSearch({ ...resources, params: { path, query } }), body);
+    const { maxIdentities, ...definition } = body;
+    return getFunnel(
+      await toApplicationSearch({ ...resources, params: { path, query } }),
+      definition,
+      { maxIdentities }
+    );
   },
 });
 

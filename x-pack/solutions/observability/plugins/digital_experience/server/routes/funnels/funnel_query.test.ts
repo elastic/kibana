@@ -11,7 +11,8 @@ import {
   type FunnelStepDefinition,
 } from '../../../common/funnels';
 import { LOCAL_INDICES } from '../../../common/indices';
-import { funnelColumn, funnelIdentityColumn, funnelQuery } from './funnel_query';
+import { sessionSlice } from '../../../common/analysis/sampling';
+import { funnelColumn, funnelIdentityColumn, funnelProbeQuery, funnelQuery } from './funnel_query';
 
 const step = (
   id: string,
@@ -244,5 +245,57 @@ describe('funnelQuery counting', () => {
     const query = queryOf(funnel(), { browser: [{ value: 'Chrome', exclude: false }] });
 
     expect(query).toContain('"Chrome"');
+  });
+});
+
+describe('funnelQuery slices', () => {
+  const slice = sessionSlice(2);
+  const sliced = (definition: FunnelDefinition) =>
+    funnelQuery({ serviceName: 'shop', indices: LOCAL_INDICES, definition, slice })
+      .toRequest()
+      .query.replace(/\s+/g, ' ');
+
+  it('reads every identity without a slice', () => {
+    expect(queryOf(funnel())).not.toContain('MD5');
+    expect(queryOf(funnel({ countBy: { type: 'session' } }))).not.toContain(
+      'attributes.session.id <'
+    );
+  });
+
+  it('keeps a person or an attribute value whole by the hash of the identity, after it is known', () => {
+    const byUser = sliced(funnel());
+    const byAttribute = sliced(
+      funnel({ countBy: { type: 'attribute', field: 'attributes.elastic.attributes.account' } })
+    );
+
+    for (const query of [byUser, byAttribute]) {
+      expect(query).toContain('SUBSTRING(MD5(identity), 1, 3) < "400"');
+    }
+    expect(byUser.indexOf('identity_kind')).toBeLessThan(byUser.indexOf('MD5(identity)'));
+    expect(byUser.indexOf('MD5(identity)')).toBeLessThan(byUser.indexOf('INLINE STATS t1'));
+  });
+
+  it('slices a count of sessions by their id in the first filter, as a lookup', () => {
+    const query = sliced(funnel({ countBy: { type: 'session' } }));
+
+    expect(query).toContain('attributes.session.id < "400"');
+    expect(query).not.toContain('MD5');
+  });
+});
+
+describe('funnelProbeQuery', () => {
+  it('counts the identities of the events of the slice, without the steps', () => {
+    const query = funnelProbeQuery({
+      serviceName: 'shop',
+      indices: LOCAL_INDICES,
+      definition: funnel(),
+      slice: sessionSlice(8),
+    })
+      .toRequest()
+      .query.replace(/\s+/g, ' ');
+
+    expect(query).toContain('MD5(identity)');
+    expect(query).toContain('STATS identities = COUNT_DISTINCT(identity)');
+    expect(query).not.toContain('INLINE STATS t1');
   });
 });

@@ -20,6 +20,7 @@ import {
   MAX_FUNNEL_FIELD_LENGTH,
   MAX_FUNNEL_ID_LENGTH,
   MAX_FUNNEL_LABEL_LENGTH,
+  MAX_FUNNEL_MAX_IDENTITIES,
   MAX_FUNNEL_STEPS,
   MAX_FUNNEL_VALUE_LENGTH,
   funnelDefinitionIssue,
@@ -88,6 +89,8 @@ export const funnelDefinitionBody = () =>
       order: z.enum(['ordered', 'anyOrder']).optional(),
       holdConstant: z.string().max(MAX_FUNNEL_FIELD_LENGTH).optional(),
       schemaVersion: z.number().int().min(1).optional(),
+      /** How the funnel is read, not what it is: see `FunnelReadOptions`. */
+      maxIdentities: z.number().int().min(1).max(MAX_FUNNEL_MAX_IDENTITIES).optional(),
     })
     .superRefine((definition, ctx) => {
       const issue = funnelDefinitionIssue(definition);

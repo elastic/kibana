@@ -8,6 +8,7 @@
 import { esql, type ComposerQuery } from '@elastic/esql';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { identityEvals } from '../../../common/analysis/identity';
+import { hashSliceCondition, type SessionSlice } from '../../../common/analysis/sampling';
 import { applicationConditions } from '../../../common/application_esql';
 import {
   effectiveFunnelScope,
@@ -49,6 +50,8 @@ export interface FunnelQueryParams {
   filters?: OverviewFilters;
   indices: DigitalExperienceIndices;
   definition: FunnelDefinition;
+  /** Reads only the identities that hash into it (`hashSliceCondition`), not every one. */
+  slice?: SessionSlice;
 }
 
 const lit = (value: string): string => escapeStringValue(value);
@@ -143,6 +146,52 @@ const identityLines = ({ countBy }: FunnelDefinition): string[] => {
 };
 
 /**
+ * The events a funnel reads, each with its `session`, `identity` and `identity_kind`: the
+ * application's events that can be a step, filtered, and when reading a `slice` only those of the
+ * identities in it. A count of sessions slices on the session id, which is random and so an index
+ * lookup; a person or an attribute value is sliced by the hash of the identity, which is known only
+ * once the events of a session have been read.
+ */
+const eventLines = ({
+  serviceName,
+  filters = {},
+  indices,
+  definition,
+  slice,
+}: FunnelQueryParams): string[] => {
+  const { steps } = definition;
+  const filterEvals = esqlFilterEvals(filters);
+  const documentConditions = esqlDocumentConditions(filters);
+  const hasPage = steps.some(({ matches }) => matches[0].step.type === 'page');
+  const sliceBySession = slice !== undefined && definition.countBy.type === 'session';
+
+  return [
+    `FROM ${indices.telemetryLogs}`,
+    `| WHERE ${[
+      ...applicationConditions({ serviceName }),
+      `${SOURCE_SESSION_ID_FIELD} IS NOT NULL`,
+      ...(sliceBySession ? [`${SOURCE_SESSION_ID_FIELD} < ${lit(slice.below)}`] : []),
+      `(${steps.map(({ matches }) => sourceCondition(matches[0])).join(' OR ')})`,
+    ].join(' AND ')}`,
+    ...(filterEvals.length > 0 ? [`| EVAL ${filterEvals.join(', ')}`] : []),
+    ...(documentConditions.length > 0 ? [`| WHERE ${documentConditions.join(' AND ')}`] : []),
+    ...(hasPage ? pageStepEvals() : []),
+    `| EVAL session = TO_STRING(${SOURCE_SESSION_ID_FIELD})`,
+    ...identityLines(definition),
+    ...(slice && !sliceBySession ? [`| WHERE ${hashSliceCondition('identity', slice)}`] : []),
+  ];
+};
+
+/**
+ * One row with how many identities the funnel's events have (`identities`): what a read judges
+ * whether to take a slice by, from the events of a slice of them.
+ */
+export const funnelProbeQuery = (params: FunnelQueryParams): ComposerQuery =>
+  esql(
+    [...eventLines(params), `| STATS identities = COUNT_DISTINCT(identity)`].join('\n')
+  ).addSetCommand('unmapped_fields', 'nullify');
+
+/**
  * One row for the whole funnel: per step, how many identities and sessions reached it, in order and
  * within the window, and how long they took from the step before (`funnelColumn`), and how many of
  * the identities that reached the first step are of each kind (`funnelIdentityColumn`).
@@ -153,16 +202,9 @@ const identityLines = ({ countBy }: FunnelDefinition): string[] => {
  * reached the one before, and within the window of the first step or of the one before. The
  * partitions are then counted.
  */
-export const funnelQuery = ({
-  serviceName,
-  filters = {},
-  indices,
-  definition,
-}: FunnelQueryParams): ComposerQuery => {
+export const funnelQuery = (params: FunnelQueryParams): ComposerQuery => {
+  const { definition } = params;
   const { steps, window } = definition;
-  const filterEvals = esqlFilterEvals(filters);
-  const documentConditions = esqlDocumentConditions(filters);
-  const hasPage = steps.some(({ matches }) => matches[0].step.type === 'page');
   const partition = effectiveFunnelScope(definition) === 'withinSession' ? 'session' : 'identity';
   const span = `${window.value} ${window.unit}`;
   const indexes = steps.map((_, index) => index + 1);
@@ -182,17 +224,7 @@ export const funnelQuery = ({
 
   return esql(
     [
-      `FROM ${indices.telemetryLogs}`,
-      `| WHERE ${[
-        ...applicationConditions({ serviceName }),
-        `${SOURCE_SESSION_ID_FIELD} IS NOT NULL`,
-        `(${steps.map(({ matches }) => sourceCondition(matches[0])).join(' OR ')})`,
-      ].join(' AND ')}`,
-      ...(filterEvals.length > 0 ? [`| EVAL ${filterEvals.join(', ')}`] : []),
-      ...(documentConditions.length > 0 ? [`| WHERE ${documentConditions.join(' AND ')}`] : []),
-      ...(hasPage ? pageStepEvals() : []),
-      `| EVAL session = TO_STRING(${SOURCE_SESSION_ID_FIELD})`,
-      ...identityLines(definition),
+      ...eventLines(params),
       `| EVAL part = ${partition}, ${steps
         .map((step, index) => `m${index + 1} = ${stepCondition(step)}`)
         .join(', ')}`,
