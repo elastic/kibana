@@ -7,7 +7,7 @@
       "name": "services",
       "args": [
         "scripts/synthtrace.js",
-        "river_sim",
+        "logs_and_metrics_custom_error_rate",
         "--target={esTarget}",
         "--kibana={kibanaTarget}",
         "--insecure",
@@ -16,7 +16,7 @@
         "--workers",
         "1",
         "--live",
-        "--scenarioOpts={\"source\":\"apm-services\",\"errorRate\":0.02,\"numServices\":3,\"transactionsPerMinute\":360,\"logsPerMinute\":100,\"interval\":\"10s\"}",
+        "--scenarioOpts={\"errorRate\":0.02,\"numServices\":3,\"transactionsPerMinute\":360,\"logsPerMinute\":100,\"interval\":\"10s\"}",
         "--liveBucketSize",
         "10000"
       ],
@@ -24,19 +24,20 @@
         "flag": "--from",
         "initial": "now-1m",
         "max": "now-6h",
-        "index": "traces-apm*,logs-apm.error-*,logs-synth-default",
+        "index": "traces-apm*,logs-apm.error-*",
         "filter": {
           "term": {
-            "labels.river_sim": "apm-services"
+            "service.environment": "Synthtrace: logs_and_metrics_custom_error_rate"
           }
-        }
+        },
+        "step": "10s"
       }
     },
     {
       "name": "hosts",
       "args": [
         "scripts/synthtrace.js",
-        "river_sim",
+        "logs_traces_hosts",
         "--target={esTarget}",
         "--kibana={kibanaTarget}",
         "--insecure",
@@ -45,18 +46,20 @@
         "--workers",
         "1",
         "--live",
-        "--scenarioOpts=source=apm-hosts"
+        "--liveBucketSize",
+        "60000"
       ],
       "resume": {
         "flag": "--from",
         "initial": "now-1m",
         "max": "now-6h",
-        "index": "traces-apm*,metrics-system.cpu-default",
+        "index": "traces-apm*",
         "filter": {
           "term": {
-            "labels.river_sim": "apm-hosts"
+            "service.environment": "Synthtrace: logs_traces_hosts"
           }
-        }
+        },
+        "step": "1m"
       }
     }
   ],
@@ -69,7 +72,7 @@
       ],
       "args": [
         "scripts/synthtrace.js",
-        "river_sim",
+        "logs_and_metrics_custom_error_rate",
         "--target={esTarget}",
         "--kibana={kibanaTarget}",
         "--insecure",
@@ -78,10 +81,11 @@
         "--workers",
         "1",
         "--live",
-        "--scenarioOpts={\"source\":\"apm-services\",\"errorRate\":0.4,\"numServices\":3,\"transactionsPerMinute\":360,\"logsPerMinute\":100,\"interval\":\"10s\"}",
+        "--scenarioOpts={\"errorRate\":0.4,\"numServices\":3,\"transactionsPerMinute\":360,\"logsPerMinute\":100,\"interval\":\"10s\"}",
         "--liveBucketSize",
         "10000"
-      ]
+      ],
+      "resumeFrom": "services"
     },
     "cascading-failure": {
       "description": "sre_incidents: a failure cascades through dependent services (replayed over the last minutes)",

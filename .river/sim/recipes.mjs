@@ -27,6 +27,12 @@ const NAME = /^[a-z][a-z0-9-]*$/;
 const LOOKBACK = /^now-\d+[mhd]$/;
 const isQuery = (value) => value && typeof value === 'object' && !Array.isArray(value);
 
+export function resumeStepMs(step) {
+  const match = /^([1-9]\d*)([sm])$/.exec(step);
+  const millis = match ? Number(match[1]) * (match[2] === 'm' ? 60000 : 1000) : 0;
+  return Number.isSafeInteger(millis) ? millis : 0;
+}
+
 export class RecipeError extends Error {}
 
 function fail(recipe, message) {
@@ -83,6 +89,12 @@ export function validateRecipe(recipe, file = recipe?.name) {
           `baseline ${item.name}: resume needs flag, index and initial (now-6h), with optional max and filter`
         );
       }
+      if (!resumeStepMs(resume.step)) {
+        fail(
+          name,
+          `baseline ${item.name}: resume.step needs a positive interval such as 10s or 1m`
+        );
+      }
       checkArgs(name, `baseline ${item.name} resume`, [resume.flag]);
     }
   }
@@ -110,6 +122,15 @@ export function validateRecipe(recipe, file = recipe?.name) {
     }
     if (incident.oneShot && replaces !== undefined)
       fail(name, `incident ${id}: a oneShot replay cannot replace a baseline process`);
+    if (
+      incident.resumeFrom !== undefined &&
+      (!(replaces === '*' || replaces?.includes(incident.resumeFrom)) ||
+        !recipe.baseline.some(
+          ({ name: baseline, resume }) => baseline === incident.resumeFrom && resume
+        ))
+    ) {
+      fail(name, `incident ${id}: resumeFrom must name a replaced baseline with a checkpoint`);
+    }
     if (incident.timeoutMinutes !== undefined && !(incident.timeoutMinutes > 0)) {
       fail(name, `incident ${id}: timeoutMinutes must be positive`);
     }

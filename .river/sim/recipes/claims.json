@@ -7,7 +7,7 @@
       "name": "healthy",
       "args": [
         "scripts/synthtrace.js",
-        "river_sim",
+        "sigevents",
         "--target={esTarget}",
         "--kibana={kibanaTarget}",
         "--insecure",
@@ -16,7 +16,9 @@
         "--workers",
         "1",
         "--live",
-        "--scenarioOpts=source=claims,scenario=healthy_baseline,seed=42"
+        "--scenarioOpts=scenario=healthy_baseline,seed=42",
+        "--liveBucketSize",
+        "60000"
       ],
       "resume": {
         "flag": "--from",
@@ -24,10 +26,17 @@
         "max": "now-6h",
         "index": "logs-synth-default",
         "filter": {
-          "term": {
-            "labels.river_sim": "claims"
+          "terms": {
+            "service.name": [
+              "claim-intake",
+              "fraud-check",
+              "policy-lookup",
+              "payment-processor",
+              "notification-dispatch"
+            ]
           }
-        }
+        },
+        "step": "1m"
       }
     }
   ],
@@ -38,7 +47,7 @@
       "replaces": "*",
       "args": [
         "scripts/synthtrace.js",
-        "river_sim",
+        "sigevents",
         "--target={esTarget}",
         "--kibana={kibanaTarget}",
         "--insecure",
@@ -47,8 +56,11 @@
         "--workers",
         "1",
         "--live",
-        "--scenarioOpts=source=claims,scenario=postgres_timeout,baselineMinutes=0,seed=42"
-      ]
+        "--scenarioOpts=scenario=postgres_timeout,baselineMinutes=0,seed=42",
+        "--liveBucketSize",
+        "60000"
+      ],
+      "resumeFrom": "healthy"
     },
     "fraud-check-timeout": {
       "description": "fraud-check calls time out and back up claim intake",
@@ -56,7 +68,7 @@
       "replaces": "*",
       "args": [
         "scripts/synthtrace.js",
-        "river_sim",
+        "sigevents",
         "--target={esTarget}",
         "--kibana={kibanaTarget}",
         "--insecure",
@@ -65,8 +77,11 @@
         "--workers",
         "1",
         "--live",
-        "--scenarioOpts=source=claims,scenario=fraud_check_timeout,baselineMinutes=0,seed=42"
-      ]
+        "--scenarioOpts=scenario=fraud_check_timeout,baselineMinutes=0,seed=42",
+        "--liveBucketSize",
+        "60000"
+      ],
+      "resumeFrom": "healthy"
     },
     "db-oom-crashloop": {
       "description": "The database pod is OOM killed and crash loops",
@@ -74,7 +89,7 @@
       "replaces": "*",
       "args": [
         "scripts/synthtrace.js",
-        "river_sim",
+        "sigevents",
         "--target={esTarget}",
         "--kibana={kibanaTarget}",
         "--insecure",
@@ -83,8 +98,11 @@
         "--workers",
         "1",
         "--live",
-        "--scenarioOpts=source=claims,scenario=db_oom_crashloop,baselineMinutes=0,seed=42"
-      ]
+        "--scenarioOpts=scenario=db_oom_crashloop,baselineMinutes=0,seed=42",
+        "--liveBucketSize",
+        "60000"
+      ],
+      "resumeFrom": "healthy"
     },
     "fraud-check-redis-herring": {
       "description": "fraud-check slows down; its redis errors are a red herring",
@@ -92,7 +110,7 @@
       "replaces": "*",
       "args": [
         "scripts/synthtrace.js",
-        "river_sim",
+        "sigevents",
         "--target={esTarget}",
         "--kibana={kibanaTarget}",
         "--insecure",
@@ -101,8 +119,11 @@
         "--workers",
         "1",
         "--live",
-        "--scenarioOpts=source=claims,scenario=fraud_check_redis_herring,baselineMinutes=0,seed=42"
-      ]
+        "--scenarioOpts=scenario=fraud_check_redis_herring,baselineMinutes=0,seed=42",
+        "--liveBucketSize",
+        "60000"
+      ],
+      "resumeFrom": "healthy"
     }
   }
 }

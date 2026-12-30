@@ -48,23 +48,31 @@ or writing state.
 
 Before starting a baseline, the runner refreshes its checkpoint indices and
 asks Elasticsearch for the newest timestamp in that writer's data. It passes
-the next millisecond as `--lookback` for DataForge or `--from` for synthtrace,
-with a six-hour lookback cap. An empty result uses the recipe's initial
-window (six hours for fake-stack and one minute for claims and APM). The runner
-retries when Elasticsearch cannot supply a checkpoint. Swap incidents use
-the same source label as their baseline, so recovery continues from their data.
-Parallel fake-stack incidents use a separate label so they cannot advance
-the baseline checkpoint or make the SLO setup treat a running backfill as fresh.
-If the newest event is ahead of the wall clock, synthtrace waits for the first
-complete live bucket.
+the next epoch-aligned interval boundary as `--lookback` for DataForge or
+`--from` for synthtrace, with a six-hour lookback cap. An empty result uses
+the recipe's aligned initial window (six hours for fake-stack and one minute
+for claims and APM). If Elasticsearch cannot supply a checkpoint, the runner
+retries before spawning. It also waits until a complete interval is available.
+
+Fake-stack and the APM services use 10-second intervals. Claims and APM hosts
+use one-minute live buckets, matching the scenarios' one-minute generation
+intervals. A swap incident continues the replaced writer's interval sequence,
+and the baseline continues that sequence when the incident ends. The incident's
+duration starts when its process launches.
+
+Checkpoints use the claims service names and the APM writers' respective
+`service.environment` values. Matching seeded documents can supply the
+first checkpoint. APM replays have separate environments. Parallel fake-stack
+incidents use a separate DataForge scenario label, which keeps their timestamps
+out of the baseline checkpoint and the SLO freshness gate.
 
 ## Limits
 
 - Recipe arguments beginning with `--clean` are rejected because synthtrace
   cleanup deletes data streams shared with seeded data and other generators.
-- Earlier simulation data without the new source labels stays available in
-  the same indices. Each writer gets an initial backfill when it first runs
-  with its source label.
+- Migrating from the earlier unaligned cadence can leave a partial interval
+  at the transition. Claims and APM hosts may take a minute to produce their
+  first bucket when they start or swap.
 - The checkpoint is an event timestamp. A partially accepted bulk or several
   streams indexing at different speeds can leave missing events below the
   newest indexed timestamp. Elasticsearch time-series streams also reject

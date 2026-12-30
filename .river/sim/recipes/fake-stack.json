@@ -41,7 +41,8 @@
           "term": {
             "labels.scenario": "river-sim"
           }
-        }
+        },
+        "step": "10s"
       }
     }
   ],

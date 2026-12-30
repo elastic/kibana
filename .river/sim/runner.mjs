@@ -16,7 +16,7 @@ import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { listLines, loadRecipes, normalizeIncident } from './recipes.mjs';
+import { listLines, loadRecipes, normalizeIncident, resumeStepMs } from './recipes.mjs';
 
 export const TICK_MS = 2000;
 export const KILL_AFTER_MS = 10000;
@@ -41,15 +41,19 @@ export function lookbackMinutes(value) {
   return Number(match[1]) * { m: 1, h: 60, d: 1440 }[match[2]];
 }
 
-/** Returns the next start after the newest indexed document, within the configured lookback. */
+/** Returns the next interval boundary after the newest indexed document, within the configured lookback. */
 export async function resumeValue(resume, request, now = Date.now) {
-  const { index, filter } = resume;
+  const { index, filter, initial, max, step } = resume;
+  const interval = resumeStepMs(step);
+  const windowStart = (lookback) =>
+    Math.ceil((now() - lookbackMinutes(lookback) * 60000) / interval) * interval;
+  const initialStart = () => new Date(windowStart(initial)).toISOString();
   const indexOptions = 'allow_no_indices=false&ignore_unavailable=true';
   const missingIndex = ({ status, body }) =>
     status === 404 && body?.error?.type === 'index_not_found_exception';
   // The last bulk may have been accepted without becoming searchable before the child stopped.
   const refreshed = await request('POST', `/${index}/_refresh?${indexOptions}`);
-  if (missingIndex(refreshed)) return resume.initial;
+  if (missingIndex(refreshed)) return initialStart();
   if (refreshed.status !== 200 || refreshed.body?._shards?.failed > 0) {
     throw new Error(`refresh ${index}: HTTP ${refreshed.status ?? 'unreachable'}`);
   }
@@ -62,7 +66,7 @@ export async function resumeValue(resume, request, now = Date.now) {
       aggs: { latest: { max: { field: '@timestamp' } } },
     }
   );
-  if (missingIndex(search)) return resume.initial;
+  if (missingIndex(search)) return initialStart();
   const latest = search.body?.aggregations?.latest?.value;
   if (
     search.status !== 200 ||
@@ -72,9 +76,9 @@ export async function resumeValue(resume, request, now = Date.now) {
   ) {
     throw new Error(`find newest document in ${index}: HTTP ${search.status ?? 'unreachable'}`);
   }
-  if (latest === null) return resume.initial;
-  const earliest = now() - lookbackMinutes(resume.max ?? resume.initial) * 60000;
-  return new Date(Math.max(earliest, latest + 1)).toISOString();
+  if (latest === null) return initialStart();
+  const boundary = (Math.floor(latest / interval) + 1) * interval;
+  return new Date(Math.max(windowStart(max ?? initial), boundary)).toISOString();
 }
 
 export function pickIncident(entries, rng = Math.random) {
@@ -257,20 +261,56 @@ export class Runner {
     }
   }
 
-  startIncidentProc(incident) {
-    incident.procs.push(
-      this.startProc(incident.id, incident.def, [], { minutes: Math.ceil(incident.minutes) })
-    );
+  async resumeArgs(item, resume) {
+    if (!resume) return [];
+    const name = item.name ?? item.id;
+    try {
+      const from = await resumeValue(resume, this.esRequest, this.now);
+      // Synthtrace needs a complete bucket to upload, even when its checkpoint is in the future.
+      const readyAt = Date.parse(from) + resumeStepMs(resume.step);
+      item.resumeError = null;
+      item.resumePending = this.now() < readyAt;
+      if (item.resumePending) {
+        item.nextStartAt = readyAt;
+        this.log(`${name} waiting for the interval starting at ${from}`);
+        return null;
+      }
+      return [resume.flag, from];
+    } catch (error) {
+      if (item.resumeError !== error.message)
+        this.log(`${name} waiting to resume: ${error.message}`);
+      item.resumeError = error.message;
+      return null;
+    }
   }
 
-  tickIncidents(now) {
+  async startIncidentProc(incident, stopping) {
+    const resume = this.baseline.find(({ name }) => name === incident.def.resumeFrom)?.def.resume;
+    const extra = await this.resumeArgs(incident, resume);
+    if (!extra || stopping()) return false;
+    if (resume && incident.phase === 'starting') {
+      incident.endsAt = this.now() + incident.minutes * 60000;
+    }
+    incident.procs.push(
+      this.startProc(incident.id, incident.def, extra, { minutes: Math.ceil(incident.minutes) })
+    );
+    return true;
+  }
+
+  async tickIncidents(now, stopping) {
     for (const incident of [...this.incidents]) {
       for (const proc of incident.procs) this.escalate(proc, now);
-      if (now >= incident.endsAt && incident.phase !== 'ending')
+      if (
+        now >= incident.endsAt &&
+        incident.phase !== 'ending' &&
+        !(incident.phase === 'starting' && incident.def.resumeFrom)
+      )
         this.beginEnding(incident, 'expired');
-      if (incident.phase === 'starting' && !this.blocked(incident)) {
-        this.startIncidentProc(incident);
-        incident.phase = 'running';
+      if (incident.phase === 'starting' && now >= incident.nextStartAt && !this.blocked(incident)) {
+        if (await this.startIncidentProc(incident, stopping)) {
+          incident.nextStartAt = 0;
+          incident.phase = 'running';
+        }
       }
       if (incident.phase === 'running') {
         const proc = incident.procs.at(-1);
@@ -285,10 +325,12 @@ export class Runner {
           else if (incident.restarts >= 5)
             this.finalize(incident, 'failed (process keeps exiting)');
           else if (!incident.nextStartAt) incident.nextStartAt = now + BACKOFF.first;
-          else if (now >= incident.nextStartAt) {
+          else if (
+            now >= incident.nextStartAt &&
+            (await this.startIncidentProc(incident, stopping))
+          ) {
             incident.restarts++;
             incident.nextStartAt = 0;
-            this.startIncidentProc(incident);
           }
         }
       }
@@ -327,19 +369,8 @@ export class Runner {
         continue;
       }
       if (alive(proc) || now < item.nextStartAt) continue;
-      const resume = item.def.resume;
-      let extra = [];
-      if (resume) {
-        try {
-          extra = [resume.flag, await resumeValue(resume, this.esRequest, this.now)];
-          item.resumeError = null;
-        } catch (error) {
-          if (item.resumeError !== error.message)
-            this.log(`${item.name} waiting to resume: ${error.message}`);
-          item.resumeError = error.message;
-          continue;
-        }
-      }
+      const extra = await this.resumeArgs(item, item.def.resume);
+      if (!extra) continue;
       if (stopping()) return;
       item.proc = this.startProc(item.name, item.def, extra);
     }
@@ -348,7 +379,7 @@ export class Runner {
   async tick(stopping = () => false) {
     await this.readControl();
     const now = this.now();
-    this.tickIncidents(now);
+    await this.tickIncidents(now, stopping);
     await this.tickBaseline(now, stopping);
     await this.store.writeState(this.snapshot());
   }
@@ -365,19 +396,21 @@ export class Runner {
         minutes: def.minutes,
         oneShot: Boolean(def.oneShot),
       })),
-      baseline: this.baseline.map(({ name, proc, restarts, suspended, resumeError }) => ({
-        name,
-        pid: alive(proc) ? proc.pid : null,
-        restarts,
-        status:
-          suspended > 0
-            ? 'suspended'
-            : resumeError
-              ? 'waiting-to-resume'
-              : proc?.status === 'exited'
-                ? 'backoff'
-                : (proc?.status ?? 'starting'),
-      })),
+      baseline: this.baseline.map(
+        ({ name, proc, restarts, suspended, resumeError, resumePending }) => ({
+          name,
+          pid: alive(proc) ? proc.pid : null,
+          restarts,
+          status:
+            suspended > 0
+              ? 'suspended'
+              : resumeError || resumePending
+                ? 'waiting-to-resume'
+                : proc?.status === 'exited'
+                  ? 'backoff'
+                  : (proc?.status ?? 'starting'),
+        })
+      ),
       incidents: this.incidents.map(
         ({ id, phase, startedAt, endsAt, minutes, oneShot, replaces }) => ({
           id,
