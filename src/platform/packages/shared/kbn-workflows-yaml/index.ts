@@ -21,6 +21,7 @@ export {
 export {
   VARIABLE_REGEX_GLOBAL,
   PROPERTY_PATH_REGEX,
+  SINGLE_IDENTIFIER_REGEX,
   LIQUID_BLOCK_START_REGEX,
   LIQUID_BLOCK_END_REGEX,
   isDynamicValue,
@@ -119,9 +120,16 @@ export {
   STEP_TYPES_THAT_CAN_USE_SECRETS,
   canStepUseSecrets,
   findSecretUses,
+  isInSecretsInput,
 } from './common/validation/secrets/secret_uses';
-export { analyzeSecretsInText } from './common/validation/secrets/secret_templates';
-export type { SecretsInText } from './common/validation/secrets/secret_templates';
+export {
+  analyzeSecretsInText,
+  findSecretExpressionsInText,
+} from './common/validation/secrets/secret_templates';
+export type {
+  SecretExpressionInText,
+  SecretsInText,
+} from './common/validation/secrets/secret_templates';
 export type {
   SecretUse,
   SecretUsePlace,

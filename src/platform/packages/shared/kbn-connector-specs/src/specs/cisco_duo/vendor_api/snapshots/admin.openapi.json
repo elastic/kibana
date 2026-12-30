@@ -199,6 +199,9 @@
                         "integration_count": {
                           "type": "integer"
                         },
+                        "licensed_user_count": {
+                          "type": "integer"
+                        },
                         "telephony_credits_remaining": {
                           "type": "integer"
                         },
@@ -3387,6 +3390,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "user",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3403,10 +3414,19 @@
                               "context": {
                                 "type": "string"
                               },
+                              "country_name": {
+                                "type": "string"
+                              },
                               "credits": {
                                 "type": "integer"
                               },
+                              "dialing_prefix": {
+                                "type": "string"
+                              },
                               "phone": {
+                                "type": "string"
+                              },
+                              "region_code": {
                                 "type": "string"
                               },
                               "telephony_id": {
@@ -3420,6 +3440,18 @@
                               },
                               "type": {
                                 "type": "string"
+                              },
+                              "user": {
+                                "nullable": true,
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
                               }
                             },
                             "type": "object"

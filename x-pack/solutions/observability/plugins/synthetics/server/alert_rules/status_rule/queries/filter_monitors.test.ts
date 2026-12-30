@@ -5,7 +5,64 @@
  * 2.0.
  */
 
-import { getFilters } from './filter_monitors';
+import { getFilters, getPingLookbackMs, queryFilterMonitors } from './filter_monitors';
+
+const hour = 60 * 60 * 1000;
+
+const soClientWithLongest = (longest: number | null, legacyLongest: number | null = null) =>
+  ({
+    find: jest.fn().mockResolvedValue({
+      aggregations: { longest: { value: longest }, legacyLongest: { value: legacyLongest } },
+    }),
+  }) as any;
+
+describe('getPingLookbackMs', () => {
+  it('looks back 24 hours when every monitor runs at least once a day', async () => {
+    expect(await getPingLookbackMs(soClientWithLongest(4 * 60 * 60))).toBe(24 * hour);
+    expect(await getPingLookbackMs(soClientWithLongest(null))).toBe(24 * hour);
+  });
+
+  it('reaches back past the longest gap of a cron monitor', async () => {
+    // A weekday 09:00 monitor goes 3 days from Friday to Monday.
+    expect(await getPingLookbackMs(soClientWithLongest(4320 * 60))).toBe(72 * hour + hour);
+    expect(await getPingLookbackMs(soClientWithLongest(null, 10080 * 60))).toBe(168 * hour + hour);
+  });
+});
+
+describe('queryFilterMonitors', () => {
+  const search = jest.fn().mockResolvedValue({
+    body: { aggregations: { ids: { buckets: [{ key: 'config-1' }] } } },
+  });
+  const run = (longest: number | null) =>
+    queryFilterMonitors({
+      spaceId: 'default',
+      esClient: { search } as any,
+      soClient: soClientWithLongest(longest),
+      ruleParams: { kqlQuery: 'url.full: "https://example.com"' } as any,
+    });
+  const filtersOfLastSearch = () =>
+    search.mock.calls[search.mock.calls.length - 1][0].query.bool.filter;
+
+  it('searches pings back to the oldest latest ping, and never frozen shards', async () => {
+    expect(await run(4320 * 60)).toEqual(['config-1']);
+
+    const filters = filtersOfLastSearch();
+    expect(filters).toContainEqual({
+      range: { '@timestamp': { gte: 'now-4380m/m', lte: 'now/m' } },
+    });
+    expect(filters).toContainEqual({
+      bool: { must_not: [{ terms: { _tier: ['data_frozen'] } }] },
+    });
+  });
+
+  it('keeps the 24 hour range when no monitor runs less than daily', async () => {
+    await run(600);
+
+    expect(filtersOfLastSearch()).toContainEqual({
+      range: { '@timestamp': { gte: 'now-1440m/m', lte: 'now/m' } },
+    });
+  });
+});
 
 describe('getFilters', () => {
   it('returns an empty array when all parameters are empty', () => {

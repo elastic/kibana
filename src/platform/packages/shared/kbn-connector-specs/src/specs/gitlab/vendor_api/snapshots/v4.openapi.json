@@ -502,6 +502,48 @@
         },
         "type": "object"
       },
+      "APIEntitiesCiPipelineBasicWithMetadata": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "iid": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "web_url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "APIEntitiesCiPipelineSchedule": {
         "properties": {
           "active": {
@@ -1125,6 +1167,7 @@
             "type": "boolean"
           },
           "created_at": {
+            "format": "date-time",
             "type": "string"
           },
           "crm_enabled": {
@@ -1224,6 +1267,7 @@
             "type": "boolean"
           },
           "marked_for_deletion_on": {
+            "format": "date",
             "type": "string"
           },
           "math_rendering_limits_enabled": {
@@ -3558,6 +3602,9 @@
           "ai_governance_enabled": {
             "type": "boolean"
           },
+          "ai_governance_external_agents_enabled": {
+            "type": "boolean"
+          },
           "allow_merge_on_skipped_pipeline": {
             "type": "boolean"
           },
@@ -5161,6 +5208,11 @@
           "ref": {
             "minLength": 1,
             "type": "string"
+          },
+          "skip_ci": {
+            "default": false,
+            "nullable": true,
+            "type": "boolean"
           }
         },
         "required": [
@@ -8915,7 +8967,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/APIEntitiesCiPipelineBasic"
+                    "$ref": "#/components/schemas/APIEntitiesCiPipelineBasicWithMetadata"
                   },
                   "type": "array"
                 }

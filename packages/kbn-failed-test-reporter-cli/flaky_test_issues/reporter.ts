@@ -18,6 +18,7 @@ import {
 } from '../failed_tests_reporter/github_api';
 import {
   flakySuiteIssueTitle,
+  hasReportOfTheDay,
   lastPostedAt,
   readFlakySuiteIssueMetadata,
   refreshFlakySuiteIssueMetadata,
@@ -81,11 +82,13 @@ export interface ReportFlakySuiteIssuesOptions {
   closedSince: Date;
   /** Suite issues created per run, worst suites first; the rest is reported as skipped. */
   maxNewIssues: number;
+  /** A new issue needs a failure in this many hours before the report window's end; 0 disables. */
+  recentFailureHours: number;
   /** Leave out flaky tests that were skipped since (`isSkippedTest`). */
   omitSkippedTests: boolean;
   /**
    * Refresh the suite issues of `githubRepo` that the report finds flaky again: the body's
-   * metadata is brought up to this report, a comment with its numbers posted when the suite
+   * metadata records one report a day, a comment with its numbers posted when the suite
    * failed since the issue was filed or last commented on, and an issue closed before such a
    * failure reopened. The body's text stays as filed. Off, they are skipped as tracked.
    */
@@ -122,12 +125,14 @@ export interface IssueRef {
 export type SkipReason =
   /** The suite has no issue, but this run already created `maxNewIssues`. */
   | 'max-new-issues'
+  /** The suite has no issue, and last failed more than `recentFailureHours` before the report. */
+  | 'no-recent-failure'
   /**
    * Every test of the suite has an issue in `githubRepo`: a per-test issue about it (an open one
    * only when not replacing them), or an issue about the suite or its file, open or closed
    * after the test last failed. A single test without one gets the suite its issue. A suite issue
-   * of its own is refreshed instead, unless it already has this report, or is closed and the suite
-   * has not failed since.
+   * of its own is refreshed instead, unless it already has a report of the day and nothing to
+   * post, or is closed and the suite has not failed since.
    */
   | 'tracked'
   /** Same, for the tracking repository. */
@@ -162,7 +167,14 @@ export type FlakySuiteAction = SuiteRef &
         reopened: boolean;
         replaced?: IssueRef[];
       }
-    | { action: 'skipped'; reason: SkipReason; issue?: IssueRef; match?: IssueMatch }
+    | {
+        action: 'skipped';
+        reason: SkipReason;
+        issue?: IssueRef;
+        match?: IssueMatch;
+        /** The suite's newest failure, for `no-recent-failure`. */
+        lastFailedAt?: Date;
+      }
     | { action: 'failed'; attempted: 'create' | 'update'; error: string; issue?: IssueRef }
   );
 
@@ -254,6 +266,10 @@ const lastFailedAt = (suite: FlakySuite): Date | undefined => {
 };
 
 const MS_PER_HOUR = 60 * 60 * 1000;
+
+/** Hours from a time to the end of the report window. */
+const hoursBeforeReport = (at: Date, report: FlakyTestReport): number =>
+  (report.window.to.getTime() - at.getTime()) / MS_PER_HOUR;
 
 /** The suite failed more than `graceHours` after the issue was closed. */
 const failedAfterClose = (suite: FlakySuite, closedAt: string, graceHours: number): boolean => {
@@ -447,7 +463,7 @@ const fetchFailedTestIssues = async (
 };
 
 /**
- * The teams that own the file in this checkout's CODEOWNERS, which is `main` for the daily report.
+ * The teams that own the file in this checkout's CODEOWNERS, which is `main` in the pipeline.
  * None when it has no owner here, or its path can't be resolved.
  */
 const currentOwners = (filePath: string): string[] => {
@@ -483,7 +499,8 @@ export const issueLabels = (
 
 /**
  * Files a GitHub `failed-test` issue for every flaky suite of a report that no issue tracks yet,
- * worst suites first and at most `maxNewIssues` per run. A suite is tracked when every one of
+ * worst suites first and at most `maxNewIssues` per run, as long as the suite failed in the last
+ * `recentFailureHours` of the report window. A suite is tracked when every one of
  * its tests has an issue, in `githubRepo` or in the tracking repository, open or closed after the
  * test last failed: an issue about the suite or its file covers them all, a per-test issue only
  * its own test. Issues about some of the tests, or merely mentioning the file, are linked from
@@ -503,6 +520,7 @@ export const reportFlakySuiteIssues = async (
     githubRepo,
     closedSince,
     maxNewIssues,
+    recentFailureHours,
     omitSkippedTests,
     updateIssues,
     commentCooldownDays,
@@ -663,6 +681,9 @@ export const reportFlakySuiteIssues = async (
    * A suite found high impact for the first time gets the label, and a comment even when none is
    * due that ends with the numbers that got it the label, as a label alone notifies nobody. The label goes first: if the edit that
    * records it then fails, the next run adds it again, which changes nothing.
+   *
+   * An issue with nothing to post that already has a report of the day is left as it is: the
+   * report runs several times a day, and its metadata records one a day.
    */
   const update = async (
     suite: FlakySuite,
@@ -676,6 +697,17 @@ export const reportFlakySuiteIssues = async (
     const replaced = distinctIssues(replacing.flat()).map(({ number }) => number);
     const label = isHighImpact(suite) && !previous['report.highImpactAt'];
     const comment = due || replaced.length > 0 || label;
+    if (!comment && !reopen && hasReportOfTheDay(previous, report)) {
+      log.info(`skip, #${issue.number} already has a report of today: ${describeSuite(suite)}`);
+      recordEach((ref) => ({
+        action: 'skipped',
+        ...ref,
+        reason: 'tracked',
+        issue: issueRef(issue),
+        match: 'suite',
+      }));
+      return;
+    }
     const body = refreshFlakySuiteIssueMetadata(listReplacedIssues(issue.body, replaced), suite, {
       report,
       previous,
@@ -799,8 +831,32 @@ export const reportFlakySuiteIssues = async (
       });
       continue;
     }
+    const failedAt = lastFailedAt(suite);
+    if (
+      recentFailureHours > 0 &&
+      failedAt &&
+      hoursBeforeReport(failedAt, report) > recentFailureHours
+    ) {
+      log.info(
+        `skip, last failed ${Math.round(hoursBeforeReport(failedAt, report))} hours before the ` +
+          `report, more than ${recentFailureHours}: ${describeSuite(suite)}`
+      );
+      record({ action: 'skipped', ...ref, reason: 'no-recent-failure', lastFailedAt: failedAt });
+      continue;
+    }
     // Issues that merely mention the file are not about the suite; they are linked, not updated
     await create(suite, matches, supersededIssues);
+  }
+
+  const overLimit = actions.filter(
+    (action) => action.action === 'skipped' && action.reason === 'max-new-issues'
+  ).length;
+  if (overLimit > 0 && recentFailureHours > 0) {
+    log.warning(
+      `${overLimit} suites got no issue as ${maxNewIssues} were already created: a later run ` +
+        `files them while their last failure is at most ${recentFailureHours} hours old, raise ` +
+        `--max-new-issues to file them in one run`
+    );
   }
 
   return {

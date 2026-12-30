@@ -42,11 +42,14 @@ dependsOn:
   - '@kbn/es-query'
   - '@kbn/es-types'
   - '@kbn/i18n'
+  - '@kbn/inference-plugin'
   - '@kbn/licensing-plugin'
   - '@kbn/lock-manager'
+  - '@kbn/nightshift-ai'
   - '@kbn/nightshift-shared'
   - '@kbn/nightshift-sources-plugin'
   - '@kbn/scout-oblt'
+  - '@kbn/search-inference-endpoints'
   - '@kbn/search-types'
   - '@kbn/share-plugin'
   - '@kbn/significant-events-plugin'
@@ -54,6 +57,7 @@ dependsOn:
   - '@kbn/spaces-plugin'
   - '@kbn/core-spaces-common'
   - '@kbn/std'
+  - '@kbn/traced-es-client'
   - '@kbn/ui-callout'
   - '@kbn/workflows'
   - '@kbn/workflows-extensions'
@@ -61,6 +65,7 @@ dependsOn:
   - '@kbn/zod'
   - '@kbn/core-logging-server-mocks'
   - '@kbn/agent-builder-common'
+  - '@kbn/core-http-server-mocks'
 tags:
   - plugin
   - prod

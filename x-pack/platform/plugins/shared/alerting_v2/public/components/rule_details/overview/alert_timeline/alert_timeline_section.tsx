@@ -112,14 +112,14 @@ export const AlertTimelineSection: React.FC = () => {
     [rule.id, windowStartMs, windowEndMs]
   );
 
-  const getEpisodeHref = useCallback(
-    (episodeId: string) => episodesLocators.getRedirectUrl({ episodeId }),
+  const getAlertHref = useCallback(
+    (alertId: string) => episodesLocators.getRedirectUrl({ episodeId: alertId }),
     [episodesLocators]
   );
 
-  const onEpisodeClick = useCallback(
-    (episodeId: string) => {
-      episodesLocators.navigateSync({ episodeId });
+  const onAlertClick = useCallback(
+    (alertId: string) => {
+      episodesLocators.navigateSync({ episodeId: alertId });
     },
     [episodesLocators]
   );
@@ -252,8 +252,8 @@ export const AlertTimelineSection: React.FC = () => {
             windowEndMs={windowEndMs}
             timeZone={timeZone}
             showLabelColumn={hasGroupingFields}
-            onEpisodeClick={onEpisodeClick}
-            getEpisodeHref={getEpisodeHref}
+            onAlertClick={onAlertClick}
+            getAlertHref={getAlertHref}
           />
         )}
       </EuiPanel>

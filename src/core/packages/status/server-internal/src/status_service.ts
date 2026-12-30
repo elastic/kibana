@@ -26,7 +26,7 @@ import type { RequestHandlerContext } from '@kbn/core-http-request-handler-conte
 import type { CoreContext, CoreService } from '@kbn/core-base-server-internal';
 import type { PluginName } from '@kbn/core-base-common';
 import type { AnalyticsServiceSetup } from '@kbn/core-analytics-server';
-import type { InternalEnvironmentServiceSetup } from '@kbn/core-environment-server-internal';
+import type { InternalEnvironmentServiceSetup } from '@kbn/core-environment-server/internal';
 import type {
   InternalHttpServiceSetup,
   InternalHttpServicePreboot,

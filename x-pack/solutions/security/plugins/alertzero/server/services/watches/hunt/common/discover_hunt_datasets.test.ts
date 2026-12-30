@@ -210,6 +210,13 @@ describe('discoverHuntDatasets', () => {
     expect(result.map((entry) => entry.dataset)).toEqual(['okta.system']);
   });
 
+  it('still discovers agent_builder.otel streams (not on INTERNAL_DATASET_PREFIXES)', async () => {
+    mockDataStreams(['logs-agent_builder.otel-default', 'logs-okta.system-default']);
+
+    const result = await discoverHuntDatasets({ esClient, patterns: UNIVERSE });
+    expect(result.map((entry) => entry.dataset)).toEqual(['agent_builder.otel', 'okta.system']);
+  });
+
   it('skips names that are not data stream names', async () => {
     mockDataStreams(['logs-okta', 'logs-okta.system-default']);
 

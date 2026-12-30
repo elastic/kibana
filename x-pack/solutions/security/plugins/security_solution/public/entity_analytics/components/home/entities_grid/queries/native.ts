@@ -26,18 +26,15 @@ import {
   buildSearchedTargetsQuery,
 } from './entities_in_view';
 import {
-  ENTITY_TYPE_FILTER,
-  SET_UNMAPPED_NULLIFY,
   buildFilterClause,
   buildRowFieldsSteps,
   buildSortSuffix,
   fetchPerIdChunk,
-  getEntityAlias,
   getMaxAliasGroups,
   getSortValue,
   getSortedPage,
-  toList,
 } from './esql';
+import { ENTITY_TYPE_FILTER, SET_UNMAPPED_NULLIFY, getEntityAlias, toList } from './esql_fragments';
 import { buildResolvedEntityRowSteps } from './resolved_entities';
 import type { ColumnQuerySpec, EsqlRunner, SortPageContext } from './types';
 

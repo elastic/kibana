@@ -42,6 +42,7 @@ const activityMappings = {
       properties: {
         case_kind: mappings.keyword(),
         instructions_version: mappings.keyword(),
+        shipped_instructions_version: mappings.keyword(),
         answer: mappings.object({ enabled: false, properties: {} }),
         corrections: mappings.text(),
       },
@@ -65,7 +66,7 @@ export type ActivityMappings = typeof activityMappings;
 /** Registered with Core at setup; Core creates the template and the stream on the first write. */
 export const activityDataStream: DataStreamDefinition<typeof activityMappings> = {
   name: ACTIVITY_DATA_STREAM,
-  version: 1,
+  version: 2,
   hidden: true,
   template: {
     priority: 500,

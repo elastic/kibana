@@ -5,10 +5,16 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import type { IKibanaResponse } from '@kbn/core-http-server';
+import type {
+  ElasticsearchClient,
+  KibanaRequest,
+  Logger,
+  RouteValidationFunction,
+} from '@kbn/core/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
-import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { AuditLogger } from '@kbn/security-plugin-types-server';
 import type { SecuritySolutionPluginRouter } from '../../../../types';
 import {
@@ -16,8 +22,15 @@ import {
   BULK_CREATE_ALERT_NOTES_URL,
 } from '../../../../../common/constants';
 import { buildSiemResponse } from '../../../detection_engine/routes/utils';
+import {
+  buildRuntimeMappingsFromFieldTypes,
+  mergeAlertQueryRuntimeMappings,
+  validateRuntimeFieldsCount,
+} from '../../../../utils/alert_query_runtime_mappings';
 import { buildFrameworkRequest } from '../../utils/common';
 import {
+  BulkCreateAlertNotesByNotes,
+  BulkCreateAlertNotesByQuery,
   BulkCreateAlertNotesRequestBody,
   type BulkCreateAlertNotesResponse,
 } from '../../../../../common/api/timeline';
@@ -29,8 +42,62 @@ import type { SecuritySolutionEventBus } from '../../../../events/event_bus';
 import { auditAlertNotesCreate } from './audit_alert_notes';
 import { findReadableAlertIds } from './find_readable_alert_ids';
 
+const ALERT_NOTES_SELECTOR_VALIDATION_ERROR =
+  'Either notes, or query with note, must be provided and not both in the same request.';
+
+const validateByNotes = buildRouteValidationWithZod(BulkCreateAlertNotesByNotes);
+const validateByQuery = buildRouteValidationWithZod(BulkCreateAlertNotesByQuery);
+
+// The generated union reports the errors of both branches, so a caller who sends a `query`
+// reads that `notes` is missing. The selector check picks the branch first.
+const validateBody: RouteValidationFunction<BulkCreateAlertNotesRequestBody> = (
+  body,
+  validation
+) => {
+  if (typeof body !== 'object' || body === null) {
+    return validation.badRequest(ALERT_NOTES_SELECTOR_VALIDATION_ERROR);
+  }
+  const byNotes = 'notes' in body && !('query' in body) && !('note' in body);
+  const byQuery = !('notes' in body) && 'query' in body && 'note' in body;
+  if (byNotes) {
+    return validateByNotes(body, validation);
+  }
+  if (byQuery) {
+    return validateByQuery(body, validation);
+  }
+  return validation.badRequest(ALERT_NOTES_SELECTOR_VALIDATION_ERROR);
+};
+
+// The OpenAPI generator recovers the Zod schema from `_sourceSchema` on the validator.
+// The wrapper must carry the property, or the route documents an empty request body.
+Object.assign(validateBody, { _sourceSchema: BulkCreateAlertNotesRequestBody });
+
+const findAlertIdsByQuery = async ({
+  esClient,
+  index,
+  query,
+  runtimeMappings,
+}: {
+  esClient: ElasticsearchClient;
+  index: string;
+  query: estypes.QueryDslQueryContainer;
+  runtimeMappings?: estypes.MappingRuntimeFields;
+}): Promise<string[]> => {
+  const { hits } = await esClient.search({
+    index,
+    query,
+    runtime_mappings: runtimeMappings,
+    size: BULK_CREATE_ALERT_NOTES_LIMIT + 1,
+    _source: false,
+    track_total_hits: false,
+    ignore_unavailable: true,
+    allow_partial_search_results: false,
+  });
+  return hits.hits.flatMap(({ _id }) => (_id ? [_id] : []));
+};
+
 const mapNotesToAlertIds = (
-  notes: BulkCreateAlertNotesRequestBody['notes']
+  notes: BulkCreateAlertNotesByNotes['notes']
 ): { noteByAlertId: Map<string, string> } | { error: string } => {
   const noteByAlertId = new Map<string, string>();
   for (const { alert_ids: alertIds, note } of notes) {
@@ -98,7 +165,7 @@ export const bulkCreateAlertNotesRoute = (
     .addVersion(
       {
         validate: {
-          request: { body: buildRouteValidationWithZod(BulkCreateAlertNotesRequestBody) },
+          request: { body: validateBody },
         },
         version: '2023-10-31',
       },
@@ -108,38 +175,72 @@ export const bulkCreateAlertNotesRoute = (
         response
       ): Promise<IKibanaResponse<BulkCreateAlertNotesResponse>> => {
         const siemResponse = buildSiemResponse(response);
+        const { body } = request;
+        const { runtime_fields: runtimeFields, runtime_mappings: passthroughRuntimeMappings } =
+          'query' in body ? body : {};
 
-        const mapped = mapNotesToAlertIds(request.body.notes);
-        if ('error' in mapped) {
-          return siemResponse.error({ statusCode: 400, body: mapped.error });
+        const runtimeFieldsCountError = validateRuntimeFieldsCount(
+          runtimeFields,
+          passthroughRuntimeMappings
+        );
+        if (runtimeFieldsCountError) {
+          return siemResponse.error({ statusCode: 400, body: runtimeFieldsCountError });
         }
-        const { noteByAlertId } = mapped;
 
         try {
           const [core, securitySolution] = await Promise.all([
             context.core,
             context.securitySolution,
           ]);
+          const esClient = core.elasticsearch.client.asCurrentUser;
+          const index = securitySolution.getAppClient().getAlertsIndex();
 
-          const readableAlertIds = await findReadableAlertIds({
-            esClient: core.elasticsearch.client.asCurrentUser,
-            index: securitySolution.getAppClient().getAlertsIndex(),
-            alertIds: [...noteByAlertId.keys()],
-          });
-          const notFoundErrors = [...noteByAlertId.keys()]
-            .filter((alertId) => !readableAlertIds.has(alertId))
-            .map((alertId) => ({
-              alert_id: alertId,
-              message: 'Alert not found',
-              status_code: 404,
-            }));
+          let noteByAlertId: Map<string, string>;
+          let notFoundErrors: BulkCreateAlertNotesResponse['errors'] = [];
+          if ('query' in body) {
+            const { query, note } = body;
+            const alertIds = await findAlertIdsByQuery({
+              esClient,
+              index,
+              query: query as estypes.QueryDslQueryContainer,
+              runtimeMappings: mergeAlertQueryRuntimeMappings(
+                buildRuntimeMappingsFromFieldTypes(runtimeFields),
+                passthroughRuntimeMappings
+              ),
+            });
+            if (alertIds.length > BULK_CREATE_ALERT_NOTES_LIMIT) {
+              return siemResponse.error({
+                statusCode: 400,
+                body: `The query matches more than ${BULK_CREATE_ALERT_NOTES_LIMIT} alerts`,
+              });
+            }
+            noteByAlertId = new Map(alertIds.map((alertId) => [alertId, note]));
+          } else {
+            const mapped = mapNotesToAlertIds(body.notes);
+            if ('error' in mapped) {
+              return siemResponse.error({ statusCode: 400, body: mapped.error });
+            }
+            const readableAlertIds = await findReadableAlertIds({
+              esClient,
+              index,
+              alertIds: [...mapped.noteByAlertId.keys()],
+            });
+            noteByAlertId = new Map(
+              [...mapped.noteByAlertId].filter(([alertId]) => readableAlertIds.has(alertId))
+            );
+            notFoundErrors = [...mapped.noteByAlertId.keys()]
+              .filter((alertId) => !readableAlertIds.has(alertId))
+              .map((alertId) => ({
+                alert_id: alertId,
+                message: 'Alert not found',
+                status_code: 404,
+              }));
+          }
 
           const frameworkRequest = await buildFrameworkRequest(context, request);
           const { created, errors } = await bulkCreateAlertNotes({
             request: frameworkRequest,
-            noteByAlertId: new Map(
-              [...noteByAlertId].filter(([alertId]) => readableAlertIds.has(alertId))
-            ),
+            noteByAlertId,
           });
           const result = { created, errors: [...notFoundErrors, ...errors] };
           reportAlertNotesCreate({

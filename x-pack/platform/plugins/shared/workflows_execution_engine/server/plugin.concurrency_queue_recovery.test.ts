@@ -61,9 +61,11 @@ jest.mock('./execution_functions', () => {
 });
 
 const mockGetWorkflowExecutionById = jest.fn();
+const mockGetQueuedConcurrencyGroups = jest.fn();
 jest.mock('./repositories/workflow_execution_repository', () => ({
   WorkflowExecutionRepository: jest.fn().mockImplementation(() => ({
     getWorkflowExecutionById: mockGetWorkflowExecutionById,
+    getQueuedConcurrencyGroups: mockGetQueuedConcurrencyGroups,
   })),
 }));
 
@@ -115,6 +117,21 @@ describe('concurrency queue recovery wiring', () => {
     mockFailExecutionMissingIdentity.mockResolvedValue(undefined);
     mockRunWorkflow.mockResolvedValue(undefined);
     mockGetWorkflowExecutionById.mockResolvedValue(null);
+    mockGetQueuedConcurrencyGroups.mockResolvedValue([]);
+  });
+
+  it('drains concurrency groups with queued executions on start', () => {
+    const { plugin } = setupPlugin();
+
+    plugin.start(coreMock.createStart(), {
+      taskManager: taskManagerMock.createStart(),
+      actions: {} as never,
+      cloud: {} as never,
+      workflowsExtensions: {} as never,
+      licensing: licensingMock.createStart(),
+    });
+
+    expect(mockGetQueuedConcurrencyGroups).toHaveBeenCalledTimes(1);
   });
 
   const createRunContext = ({
