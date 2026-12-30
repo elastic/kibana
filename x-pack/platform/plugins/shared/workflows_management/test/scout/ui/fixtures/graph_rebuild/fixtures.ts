@@ -205,7 +205,7 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         connectorTypeId: '.recorded_future',
         config: { sandboxRegion: 'global' },
         // Creating a connector does not call out, so Recorded Future is never reached.
-        secrets: { authType: 'api_key_header', apiKey: 'scout', headerField: 'X-RFToken' },
+        secrets: { authType: 'api_key_header', 'X-RFToken': 'scout' },
       },
     ],
     knownGaps: [],
