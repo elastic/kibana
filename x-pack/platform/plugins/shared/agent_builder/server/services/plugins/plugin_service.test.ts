@@ -95,6 +95,7 @@ const createMockPersistedPlugin = (
 
 describe('PluginsService', () => {
   let start: PluginsServiceStart;
+  let mockLogger: ReturnType<typeof loggerMock.create>;
   let mockClient: jest.Mocked<PluginClient>;
   let mockSkillClient: jest.Mocked<SkillClient>;
   let mockToolRegistry: { has: jest.Mock };
@@ -104,6 +105,7 @@ describe('PluginsService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockLogger = loggerMock.create();
 
     mockClient = {
       get: jest.fn(),
@@ -153,7 +155,7 @@ describe('PluginsService', () => {
     const service = createPluginsService();
     service.setup({ skillsSetup: { registerSkill: jest.fn() } });
     start = service.start({
-      logger: loggerMock.create(),
+      logger: mockLogger,
       elasticsearch: mockElasticsearch as any,
       getToolRegistry: jest.fn().mockResolvedValue(mockToolRegistry),
       config: {
@@ -202,6 +204,45 @@ describe('PluginsService', () => {
           referencedFiles: [],
         },
       ],
+    });
+
+    describe('when creating the plugin record fails', () => {
+      const installError = new Error('Plugin record could not be created');
+      const source = { type: 'file', filePath: '/tmp/plugin.zip' } as const;
+
+      beforeEach(() => {
+        mockParsePluginFromFile.mockResolvedValue(archiveWithSkills);
+        mockSkillClient.bulkCreate.mockResolvedValue([]);
+        mockClient.create.mockRejectedValue(installError);
+      });
+
+      it('removes the skills created by the install and rethrows the original error', async () => {
+        mockSkillClient.deleteByPluginId.mockResolvedValue(undefined);
+
+        await expect(start.installPlugin({ request: mockRequest, source })).rejects.toBe(
+          installError
+        );
+
+        expect(mockSkillClient.bulkCreate).toHaveBeenCalledWith([
+          expect.objectContaining({ plugin_id: 'test-plugin-uuid' }),
+          expect.objectContaining({ plugin_id: 'test-plugin-uuid' }),
+        ]);
+        expect(mockSkillClient.deleteByPluginId).toHaveBeenCalledTimes(1);
+        expect(mockSkillClient.deleteByPluginId).toHaveBeenCalledWith('test-plugin-uuid');
+      });
+
+      it('warns when cleanup fails and still rethrows the original error', async () => {
+        mockSkillClient.deleteByPluginId.mockRejectedValue(new Error('Skill cleanup failed'));
+
+        await expect(start.installPlugin({ request: mockRequest, source })).rejects.toBe(
+          installError
+        );
+
+        expect(mockSkillClient.deleteByPluginId).toHaveBeenCalledWith('test-plugin-uuid');
+        expect(mockLogger.warn).toHaveBeenCalledWith(
+          expect.stringMatching(/test-plugin-uuid.*Skill cleanup failed/)
+        );
+      });
     });
 
     describe('from URL', () => {
