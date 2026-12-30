@@ -99,6 +99,7 @@ describe('When using `getActionDetailsById()', () => {
           isCompleted: true,
           wasSuccessful: true,
           wasCanceled: false,
+          isExpired: false,
           errors: undefined,
         },
       },
