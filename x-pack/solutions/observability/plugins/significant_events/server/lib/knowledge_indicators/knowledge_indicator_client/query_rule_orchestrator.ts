@@ -27,6 +27,7 @@ import type { IRulesManagementClient } from './rules/rules_management_client';
 import type { IndicatorWriter } from './indicator_writer';
 import type { IndicatorReader } from './indicator_reader';
 import { canQueryBeRuleBacked } from '../../significant_events/alerting/significant_events_alerting_context';
+import type { DiscoveryHandoverState } from '../../maintenance/discovery_handover_types';
 
 export interface PromoteQueriesResult {
   promoted: number;
@@ -91,7 +92,13 @@ export class QueryRuleOrchestrator {
      * sync doesn't bring Discovery's rules back, and while the space is paused, since the pause owns
      * its rules. Temporary, like the handover.
      */
-    private readonly isDiscoveryActive: () => Promise<boolean> = async () => true
+    private readonly isDiscoveryActive: () => Promise<boolean> = async () => true,
+    /**
+     * Where the space stands in the handover to the detection engine, so `reconcileSource` turns off
+     * rules a retire or purge missed. Temporary, like the handover.
+     */
+    private readonly getDiscoveryHandoverState: () => Promise<DiscoveryHandoverState> = async () =>
+      'active'
   ) {}
 
   async syncQueries(
@@ -566,11 +573,14 @@ export class QueryRuleOrchestrator {
     }
 
     // includeExpired: expired queries still need their rule uninstalled/tombstoned.
-    const [{ hits }, links, ownedRuleIds] = await Promise.all([
+    const [{ hits }, links, foundRuleIds] = await Promise.all([
       this.reader.getFeatures(sourceId),
       this.reader.getQueryLinks([sourceId], { ruleUnbacked: 'include', includeExpired: true }),
       this.rulesManagementClient.findOwnedRuleIds(sourceId),
     ]);
+
+    // First, so a delete below that fails can't leave a handed-over space's rules running.
+    const ownedRuleIds = await this.removeHandedOverRules(sourceId, foundRuleIds);
 
     const unparseableIds = links
       .filter((link) => !parses(link.query.esql.query))
@@ -623,6 +633,66 @@ export class QueryRuleOrchestrator {
     });
 
     return { tombstoned: deleted, orphanRulesDeleted };
+  }
+
+  /**
+   * The daily KI sync is the backstop for rules a retire or purge missed, such as one an older node
+   * wrote during a rolling deploy or one a user turned back on by hand: in a retired space it
+   * disables them, in a purged one it deletes them. A space still retiring is left to retire and
+   * its reassert. Returns the rule ids still there. Temporary: goes away with the legacy
+   * Significant Events cleanup.
+   */
+  private async removeHandedOverRules(sourceId: string, ruleIds: string[]): Promise<string[]> {
+    if (ruleIds.length === 0) {
+      return ruleIds;
+    }
+    const state = await this.readHandoverState();
+    if (state === 'retired') {
+      await this.disableEnabledRules(sourceId, ruleIds);
+    } else if (state === 'purged') {
+      await this.deleteHandedOverRules(sourceId, ruleIds);
+      return [];
+    }
+    return ruleIds;
+  }
+
+  /** The space's handover state, or `undefined` when it can't be read, so nothing is turned off. */
+  private async readHandoverState(): Promise<DiscoveryHandoverState | undefined> {
+    try {
+      return await this.getDiscoveryHandoverState();
+    } catch (error) {
+      this.logger.warn(
+        `Skipping the cleanup of Discovery's rules in space "${
+          this.space
+        }": could not read its handover state: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+      return undefined;
+    }
+  }
+
+  private async disableEnabledRules(sourceId: string, ruleIds: string[]): Promise<void> {
+    const enabledById = await this.rulesManagementClient.findRuleEnabledStates(ruleIds);
+    const enabledIds = ruleIds.filter((id) => enabledById.get(id) === true);
+    if (enabledIds.length === 0) {
+      return;
+    }
+    await this.rulesManagementClient.setRulesEnabled(enabledIds, false);
+    this.logger.info(
+      `Disabled ${enabledIds.length} rule(s) of source "${sourceId}" found enabled after Discovery was retired in space "${
+        this.space
+      }": ${JSON.stringify(enabledIds)}`
+    );
+  }
+
+  private async deleteHandedOverRules(sourceId: string, ruleIds: string[]): Promise<void> {
+    await this.rulesManagementClient.bulkDeleteRules(ruleIds);
+    this.logger.info(
+      `Deleted ${ruleIds.length} rule(s) of source "${sourceId}" left after Discovery was purged in space "${
+        this.space
+      }": ${JSON.stringify(ruleIds)}`
+    );
   }
 
   /**
