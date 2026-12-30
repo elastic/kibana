@@ -8,7 +8,11 @@
 import { schema } from '@kbn/config-schema';
 import type { IKibanaResponse, KibanaRequest, KibanaResponseFactory } from '@kbn/core/server';
 import type { WorkflowFormSubmitErrorAttributes } from '@kbn/workflows/common/forms';
-import { WORKFLOW_FORM_API_PATH, WORKFLOW_FORM_PATH } from '@kbn/workflows/common/forms';
+import {
+  WORKFLOW_FORM_API_PATH,
+  WORKFLOW_FORM_BODY_MAX_BYTES,
+  WORKFLOW_FORM_PATH,
+} from '@kbn/workflows/common/forms';
 import { getAllConditionalFields } from '@kbn/workflows/spec/lib/conditional_inputs';
 import type { FormInputs } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 import { registerFormManagementRoutes } from './form_management_routes';
@@ -41,7 +45,6 @@ import type { WorkflowsRequestHandlerContext } from '../../../types';
 import { EXTERNAL_RESUME_HTML_HEADERS } from '../executions/external_resume_route_helpers';
 import type { RouteDependencies } from '../types';
 
-const FORM_BODY_MAX_BYTES = 64 * 1024;
 const FORM_FIELD_NAME_MAX_LENGTH = 256;
 
 // A link id of the wrong form gets the same 404 as a wrong one, so the schema only bounds it.
@@ -281,7 +284,7 @@ export function registerFormRoutes(routeDeps: RouteDependencies) {
       options: {
         access: 'internal',
         excludeFromOAS: true,
-        body: { maxBytes: FORM_BODY_MAX_BYTES, accepts: ['application/json'] },
+        body: { maxBytes: WORKFLOW_FORM_BODY_MAX_BYTES, accepts: ['application/json'] },
       },
       validate: {
         params: formParamsSchema,
