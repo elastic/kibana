@@ -799,7 +799,7 @@ export class InventoryService {
             limit: planRowLimit(limit),
           })
         : undefined;
-      // Last in plan order, so source values win over event values where both have one.
+      // Last in plan order, so source metrics and identity win. Attributes follow the newest `last_seen`.
       if (eventsQuery) {
         runnable.push({ plan: buildEntityEventsPlan(allPlans.length), query: eventsQuery });
       }

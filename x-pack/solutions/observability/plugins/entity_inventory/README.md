@@ -384,7 +384,7 @@ Nothing is cached yet.
 
 ### OTel entity events (feature flag)
 
-With `observability.entityEventsEnabled` on (off by default), `_list` and `_plan` add one `FROM logs-*.otel-*,logs.otel*` query per Kubernetes type that reads [OTel entity events](https://opentelemetry.io/docs/specs/otel/entities/entity-events/), as emitted by the k8sclusterreceiver. Event `entity.type` matches the definition type, so definitions need no changes. Event rows are merged last, so metric values win, and are matched to metric rows by `k8s.<type>.uid`. An `entity.delete` removes only the event-sourced row. A verification error from this query is ignored.
+With `observability.entityEventsEnabled` on (off by default), `_list` and `_plan` add one `FROM logs-*.otel-*,logs.otel*` query per Kubernetes type that reads [OTel entity events](https://opentelemetry.io/docs/specs/otel/entities/entity-events/), as emitted by the k8sclusterreceiver. Event `entity.type` matches the definition type, so definitions need no changes. Event rows are last in plan order, so source metrics and identity win, while attributes come from the row with the newest `last_seen`, which may be the event. Event rows are matched to metric rows by `k8s.<type>.uid`. An `entity.delete` removes only the event-sourced row. A verification error from this query is ignored.
 
 `_details` and `filters/_values` do not read entity events yet.
 
