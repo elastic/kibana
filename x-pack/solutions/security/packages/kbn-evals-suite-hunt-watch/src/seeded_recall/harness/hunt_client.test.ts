@@ -485,7 +485,8 @@ describe('candidatesMatchBatch (per-batch ids == batch control)', () => {
 /**
  * A Worker with `concurrency: { strategy: drop, max: 1 }`: the slot list is what
  * the executions route returns, and a trigger that arrives while the slot is
- * held still returns an execution id, which ends `skipped` with no steps.
+ * held still returns an execution id, which ends `skipped` with no steps. A sweep
+ * that hangs holds the slot until it is cancelled.
  */
 const makeWorkerServer = ({
   holders = [[]],
@@ -493,9 +494,11 @@ const makeWorkerServer = ({
   childStatus = 'completed',
   withResult = true,
   hangs = 0,
+  cancelFails = false,
   budgets = {},
 }: {
   hangs?: number;
+  cancelFails?: boolean;
   budgets?: { slotWaitBudgetMs?: number; sweepBudgetMs?: number; maxWaitMs?: number };
   holders?: string[][];
   drops?: number;
@@ -505,13 +508,14 @@ const makeWorkerServer = ({
   const events: string[] = [];
   let listCalls = 0;
   let triggers = 0;
+  const hanging = new Set<string>();
   const request = jest.fn(async (req: Req) => {
     const path = req.path.replace(/^\/s\/[^/]+/, '');
     if (path === '/internal/alertzero/hunt/candidates') {
       return { data: { ids: req.body?.report_ids ?? [], skipped: [] } };
     }
     if (path === '/api/workflows/workflow/worker-1/executions') {
-      const held = holders[Math.min(listCalls++, holders.length - 1)];
+      const held = [...holders[Math.min(listCalls++, holders.length - 1)], ...hanging];
       events.push(`list:${held.join(',')}`);
       // Like the real route: without a recognised `statuses` filter, finished runs are listed too.
       const statuses = req.query?.statuses as string[] | undefined;
@@ -523,7 +527,16 @@ const makeWorkerServer = ({
     }
     if (path === '/api/workflows/workflow/worker-1/run') {
       events.push('run');
-      return { data: { workflowExecutionId: `sweep-${++triggers}` } };
+      const id = `sweep-${++triggers}`;
+      if (triggers <= hangs) hanging.add(id);
+      return { data: { workflowExecutionId: id } };
+    }
+    const cancel = /^\/api\/workflows\/executions\/([^/]+)\/cancel$/.exec(path);
+    if (cancel && req.method === 'POST') {
+      events.push(`cancel:${cancel[1]}`);
+      if (cancelFails) throw new Error('503 sent ApiKey c2VjcmV0OmtleQ==');
+      hanging.delete(cancel[1]);
+      return { data: undefined };
     }
     const sweep = /executions\/sweep-(\d+)(\/children)?$/.exec(path);
     if (sweep) {
@@ -533,7 +546,9 @@ const makeWorkerServer = ({
           data: dropped ? [] : [{ workflowId: 'system-security-hunt-execute', executionId: 'c1' }],
         };
       }
-      if (Number(sweep[1]) <= hangs) return { data: { status: 'running' } };
+      if (Number(sweep[1]) <= hangs) {
+        return { data: { status: hanging.has(`sweep-${sweep[1]}`) ? 'running' : 'cancelled' } };
+      }
       return {
         data: dropped
           ? { status: 'skipped', stepExecutions: [] }
@@ -587,6 +602,7 @@ describe('HuntWatchClient.runHunts and the single concurrency slot', () => {
   it('triggers again when a scheduled sweep appears late and takes the slot first', async () => {
     const { client, events } = makeWorkerServer({ holders: [[], ['sched'], []], drops: 1 });
     const { runs, sweepStatusByReport } = await client.runHunts(['rep-1']);
+    // Neither the other sweep nor our dropped or finished ones are cancelled.
     expect(events).toEqual(['list:', 'run', 'list:sched', 'list:', 'run']);
     expect(runs.has('rep-1')).toBe(true);
     expect(sweepStatusByReport.get('rep-1')).toBe('completed');
@@ -632,17 +648,29 @@ describe('HuntWatchClient.runHunts and the single concurrency slot', () => {
     expect(sweepStatusByReport.get('rep-11')).toBe('completed');
   });
 
-  it('records a sweep that never finishes instead of throwing away the run', async () => {
-    const { client } = makeWorkerServer({ hangs: 1 });
+  it('cancels a sweep that never finishes, so the next batch gets the slot', async () => {
+    const { client, events } = makeWorkerServer({ hangs: 1 });
     const { failureByReport, sweepStatusByReport } = await client.runHunts(elevenReports);
     expect(failureByReport.get('rep-1')).toMatch(/sweep-1 did not reach a terminal status/);
+    expect(events).toEqual(['list:', 'run', 'cancel:sweep-1', 'list:', 'run']);
     expect(sweepStatusByReport.get('rep-11')).toBe('completed');
+  });
+
+  it('keeps the run going when the cancel request fails, and logs why without credentials', async () => {
+    const { client, warning } = makeWorkerServer({ hangs: 1, cancelFails: true });
+    const { failureByReport } = await client.runHunts(elevenReports);
+    expect(failureByReport.get('rep-1')).toMatch(/sweep-1 did not reach a terminal status/);
+    expect(failureByReport.get('rep-11')).toMatch(/sweep-1.*concurrency slot/);
+    const logged = warning.mock.calls.map(([m]) => String(m)).join('\n');
+    expect(logged).toMatch(/cancelling sweep sweep-1 failed: .*503/);
+    expect(logged).not.toContain('c2VjcmV0OmtleQ');
   });
 
   it('stops triggering once the sweep time budget is gone', async () => {
     const { client, events } = makeWorkerServer({ hangs: 99, budgets: { sweepBudgetMs: 20 } });
     const { failureByReport } = await client.runHunts(elevenReports);
     expect(events.filter((e) => e === 'run')).toHaveLength(1);
+    expect(events).toContain('cancel:sweep-1');
     expect(failureByReport.get('rep-11')).toMatch(/sweep time budget/);
   });
 

@@ -735,6 +735,7 @@
       ],
       "serverConfigSet": "evals_hunt_watch",
       "stepTimeoutInMinutes": 120,
+      "excludeFromEvalsAll": true,
       "weeklyEisModelGroups": [
         "eis/openai-gpt-6.2-sol"
       ]

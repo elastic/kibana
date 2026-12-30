@@ -421,8 +421,9 @@ export class HuntWatchClient {
 
   /**
    * Polls one sweep to a terminal status (runs are hunts, minutes each).
-   * Throws at the deadline: a sweep that never finished has no trustworthy
-   * children, so the caller must see a failure rather than an empty result.
+   * Cancels the sweep and throws at the deadline: a sweep that never finished has
+   * no trustworthy children, so the caller must see a failure rather than an empty
+   * result, and left running it would keep the slot from the next one.
    */
   private async waitForSweep(executionId: string): Promise<Record<string, unknown>> {
     const maxWaitMs = this.options.maxWaitMs ?? 30 * 60_000;
@@ -438,11 +439,32 @@ export class HuntWatchClient {
       }
       await sleep(pollIntervalMs);
     }
+    await this.cancelSweep(executionId);
     const reason = `[hunt-watch] sweep ${executionId} did not reach a terminal status before the deadline (last status: ${lastStatus})`;
     if (remainingMs <= maxWaitMs) {
       throw this.stop(`${reason}; the sweep time budget is used up`);
     }
     throw new SweepNotRunError(reason);
+  }
+
+  /**
+   * Frees the slot; the engine cancels the sweep's child workflows with it. Model
+   * calls already started go on, because the hunt route runs them detached. A failed
+   * cancel is only logged: `waitForFreeSlot` still guards the next trigger.
+   */
+  private async cancelSweep(executionId: string): Promise<void> {
+    try {
+      await this.kbnClient.request({
+        path: inSpace(`/api/workflows/executions/${encodeURIComponent(executionId)}/cancel`),
+        method: 'POST',
+        headers: { 'elastic-api-version': WORKFLOWS_API_VERSION, 'kbn-xsrf': 'true' },
+      });
+      this.log.warning(`[hunt-watch] cancelled sweep ${executionId}: it ran out of time`);
+    } catch (error) {
+      this.log.warning(
+        `[hunt-watch] cancelling sweep ${executionId} failed: ${redactCredentials(String(error))}`
+      );
+    }
   }
 
   /** `GET /api/workflows/executions/{id}`; `includeInput`/`includeOutput` gate the step `input`/`output` fields. */

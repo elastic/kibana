@@ -222,6 +222,10 @@ HUNT_WATCH_CHAINS=encoded-powershell node scripts/evals start --suite hunt-watch
   --profile local --skip-server --judge <connector> --model <connector>
 ```
 
+`HUNT_WATCH_SPACE_ID` runs the sweep in another space; without it, it uses the default space. The
+space must already exist. On stateful, the sweep switches it to the Security solution view and
+restores the previous view afterwards.
+
 Each chain also has a report with the same behaviour text and one indicator that, in the fields
 Tier 1 searches, only attack data carries, so a match can be a confirmed hit. Two clean documents
 name an indicator in other fields: an mshta command line identical to the attack one (not counted as
@@ -249,6 +253,9 @@ test, and restores them afterwards.
 The sweep waits for any running Worker sweep (such as the scheduled one) to finish before it
 triggers, and triggers again if its own sweep is dropped. All sweeps share one slot-wait budget
 and one time budget; hunts that could not run are recorded as invalid and fail the run at the end.
+A sweep that runs out of time is cancelled, so the next one can start. Its hunts are recorded as
+invalid. Model calls they already started still run to the end, because the product has no way to
+stop them.
 A hunt that needs Tier 2 and reports `catalog_unavailable` is recorded as invalid unless it has a
 confirmed hit; with a hit it is scored, and the techniques the catalog could not verify are left
 out of recall.
@@ -287,8 +294,8 @@ Other known limits of the sweep:
   runs.
 - Cleanup deletes the ingested reports, but not the investigations and pending proposals they led to.
 
-A full run takes about 26 minutes with the judges on. The suite is pinned to one worker and
-`concurrency: 1` because the Worker's per-space
+A full run of `hunt-watch` (every spec except the seeded-recall sweep) takes about 26 minutes with
+the judges on. The suite is pinned to one worker and `concurrency: 1` because the Worker's per-space
 `concurrency: { strategy: drop, max: 1 }` silently drops a trigger that races another sweep.
 Before each trigger, `HuntWatchClient.run` cancels any Worker execution that still holds the
 slot and waits for it to free. That covers a run abandoned by a failed or retried test, and a
