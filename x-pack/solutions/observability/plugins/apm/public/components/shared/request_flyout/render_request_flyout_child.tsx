@@ -45,6 +45,7 @@ export function renderRequestFlyoutChild({
           }}
           onClose={close}
           historyKey={historyKey}
+          session={childSession}
         />
       );
     case 'operation':
@@ -67,6 +68,7 @@ export function renderRequestFlyoutChild({
           resource={child.resource}
           historyKey={historyKey}
           onClose={close}
+          session={childSession}
         />
       );
   }
