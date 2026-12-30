@@ -783,6 +783,34 @@ describe('resolveRestoreStrategy', () => {
     expect(result.bestSha).toBe('ancestor-sha');
   });
 
+  it('selectively restores stale projects outside --project scope too', async () => {
+    // The restore advances the repo-wide state to the archive SHA, so out-of-scope stale
+    // projects must be replaced as well or they would look up-to-date afterwards.
+    accessSpy.mockResolvedValue(undefined);
+    readFileSpy.mockImplementation(makeReadFileMock('known-sha', ['some/tsconfig.json']));
+
+    const inScope = Array.from(
+      { length: 11 },
+      (_, i) => `/repo/in-scope${i}/tsconfig.type_check.json`
+    );
+    const outOfScope = '/repo/out-of-scope/tsconfig.type_check.json';
+    detectStaleArtifacts
+      .mockResolvedValueOnce(new Set([...inScope, outOfScope]))
+      .mockResolvedValueOnce(new Set([inScope[0]]));
+
+    const log = createLog();
+    const result = await resolveRestoreStrategy(log, [], { projectScope: new Set(inScope) });
+
+    expect(result.shouldRestore).toBe(true);
+    expect(result).toEqual(
+      expect.objectContaining({
+        staleProjects: expect.arrayContaining([
+          expect.stringContaining('out-of-scope/tsconfig.json'),
+        ]),
+      })
+    );
+  });
+
   it('skips restore when GCS archive would not reduce the effective rebuild count', async () => {
     // Scenario: user intentionally changed a foundational package. The GCS
     // archive is just as stale as the local artifacts — no point downloading.

@@ -495,9 +495,12 @@ export async function resolveRestoreStrategy(
         `from ${effectiveRebuildSet.size} to ${gcsAdjustedCount} — will restore.`
     );
 
+    // The restore advances the repo-wide artifacts state to the archive SHA, so a selective
+    // restore must replace every stale project, not only those inside the --project scope.
+    // Otherwise out-of-scope stale projects would silently look up-to-date afterwards.
     const staleProjects = validGcsArchive.prNumber
       ? [] // cache server indexes by commit SHA — skip selective restore for PR archives
-      : toServerProjectPaths([...effectiveRebuildSet]);
+      : toServerProjectPaths([...repoEffectiveRebuildSet]);
 
     return {
       shouldRestore: true,
