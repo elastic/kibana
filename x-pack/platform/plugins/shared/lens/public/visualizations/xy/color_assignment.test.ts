@@ -242,7 +242,7 @@ describe('color_assignment', () => {
         palette: undefined,
         colorMapping: undefined,
       };
-      expect(getLayerPaletteName(layer)).toEqual(KbnPalette.ElasticLineOptimized);
+      expect(getLayerPaletteName(layer)).toEqual(KbnPalette.ElasticLines);
     });
 
     it('should fall back to default palette for bar series with no explicit palette', () => {
@@ -266,7 +266,7 @@ describe('color_assignment', () => {
           paletteId: KbnPalette.Default,
         },
       };
-      expect(getLayerPaletteName(layer)).toEqual(KbnPalette.ElasticLineOptimized);
+      expect(getLayerPaletteName(layer)).toEqual(KbnPalette.ElasticLines);
     });
 
     it('should ignore legacy palette when layer is collapsed and fall back to series type default', () => {
@@ -280,7 +280,7 @@ describe('color_assignment', () => {
           paletteId: KbnPalette.Default,
         },
       };
-      expect(getLayerPaletteName(layer)).toEqual(KbnPalette.ElasticLineOptimized);
+      expect(getLayerPaletteName(layer)).toEqual(KbnPalette.ElasticLines);
     });
 
     it('should use colorMapping.paletteId when layer is not collapsed', () => {
@@ -290,10 +290,10 @@ describe('color_assignment', () => {
         palette: undefined,
         colorMapping: {
           ...DEFAULT_COLOR_MAPPING_CONFIG,
-          paletteId: KbnPalette.ElasticLineOptimized,
+          paletteId: KbnPalette.ElasticLines,
         },
       };
-      expect(getLayerPaletteName(layer)).toEqual(KbnPalette.ElasticLineOptimized);
+      expect(getLayerPaletteName(layer)).toEqual(KbnPalette.ElasticLines);
     });
   });
 
@@ -303,13 +303,13 @@ describe('color_assignment', () => {
         ...layers[0],
         colorMapping: {
           ...DEFAULT_COLOR_MAPPING_CONFIG,
-          paletteId: KbnPalette.ElasticLineOptimized,
+          paletteId: KbnPalette.ElasticLines,
         },
       };
 
       const assignments = getColorAssignments([lineLayer], data, formatFactory);
 
-      expect(assignments[KbnPalette.ElasticLineOptimized].totalSeriesCount).toEqual(2 * 3);
+      expect(assignments[KbnPalette.ElasticLines].totalSeriesCount).toEqual(2 * 3);
       expect(assignments.palette1).toBeUndefined();
     });
 
@@ -319,7 +319,7 @@ describe('color_assignment', () => {
         splitAccessors: undefined,
         colorMapping: {
           ...DEFAULT_COLOR_MAPPING_CONFIG,
-          paletteId: KbnPalette.ElasticLineOptimized,
+          paletteId: KbnPalette.ElasticLines,
         },
       };
       const assignments = getColorAssignments([lineLayer], data, formatFactory);
@@ -342,7 +342,7 @@ describe('color_assignment', () => {
         paletteService as never
       );
 
-      expect(paletteService.get).toHaveBeenCalledWith(KbnPalette.ElasticLineOptimized);
+      expect(paletteService.get).toHaveBeenCalledWith(KbnPalette.ElasticLines);
       expect(getCategoricalColor).toHaveBeenCalled();
     });
 
@@ -402,7 +402,7 @@ describe('color_assignment', () => {
         colorMapping: undefined,
       };
       const assignments = getColorAssignments([barLayer1, barLayer2], data, formatFactory);
-      expect(assignments[KbnPalette.ElasticLineOptimized]).toBeUndefined();
+      expect(assignments[KbnPalette.ElasticLines]).toBeUndefined();
       expect(assignments[KbnPalette.Default]).toBeDefined();
     });
 
@@ -422,7 +422,7 @@ describe('color_assignment', () => {
         colorMapping: undefined,
       };
       const assignments = getColorAssignments([lineLayer1, lineLayer2], data, formatFactory);
-      expect(assignments[KbnPalette.ElasticLineOptimized]).toBeDefined();
+      expect(assignments[KbnPalette.ElasticLines]).toBeDefined();
       expect(assignments[KbnPalette.Default]).toBeUndefined();
     });
   });
