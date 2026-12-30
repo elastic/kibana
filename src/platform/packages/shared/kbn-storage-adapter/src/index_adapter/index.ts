@@ -332,6 +332,14 @@ export class StorageIndexAdapter<
   private async getCurrentWriteIndex(): Promise<
     { name: string; state: IndicesIndexState } | undefined
   > {
+    return (await this.resolveAlias()).writeIndex;
+  }
+
+  /** The indices the storage alias resolves to, and which of them is the write index. */
+  private async resolveAlias(): Promise<{
+    writeIndex: { name: string; state: IndicesIndexState } | undefined;
+    indexNames: string[];
+  }> {
     const aliasName = getAliasName(this.storage.name);
 
     const indices = await this.retryBootstrap('write index lookup', () =>
@@ -346,20 +354,24 @@ export class StorageIndexAdapter<
       throw error;
     });
 
-    this.checkSingleBackingIndex(Object.keys(indices));
+    const indexNames = Object.keys(indices).sort();
+    this.checkSingleBackingIndex(indexNames);
 
     const writeIndex = Object.entries(indices).find(
       ([, state]) => state.aliases?.[aliasName]?.is_write_index === true
     );
 
-    return writeIndex ? { name: writeIndex[0], state: writeIndex[1] } : undefined;
+    return {
+      writeIndex: writeIndex ? { name: writeIndex[0], state: writeIndex[1] } : undefined,
+      indexNames,
+    };
   }
 
   /**
-   * `get` and `delete` address a document by `_id` through the alias, which only works while the
+   * `get`, `delete` and bulk `delete` address a document by `_id`, which only works while the
    * alias resolves to exactly 1 index. The adapter never rolls over, so more than 1 index means
-   * something outside the adapter changed the alias. `get` then fails on its own; this names the
-   * indices so the cause is clear.
+   * something outside the adapter changed the alias. This logs the indices once per adapter;
+   * {@link assertSingleBackingIndex} makes each delete fail.
    */
   private checkSingleBackingIndex(indexNames: string[]) {
     if (indexNames.length <= 1 || this.reportedMultipleIndices) {
@@ -367,11 +379,27 @@ export class StorageIndexAdapter<
     }
     this.reportedMultipleIndices = true;
     this.logger.error(
-      `Storage alias [${getAliasName(this.storage.name)}] resolves to ${
-        indexNames.length
-      } indices [${indexNames.sort().join(', ')}], but it must resolve to exactly 1. ` +
-        `Reads and deletes by id (get, delete) will fail until only 1 index remains behind the alias.`
+      `${this.describeMultipleIndices(indexNames)} ` +
+        `Reads by id (get) and deletes (delete, bulk delete) fail until only 1 index remains behind the alias.`
     );
+  }
+
+  /**
+   * Fails a delete while the alias resolves to more than 1 index. The delete would only reach the
+   * write index and report a document in an older index as not found while it still exists.
+   */
+  private assertSingleBackingIndex(indexNames: string[], operation: string) {
+    if (indexNames.length > 1) {
+      throw new Error(
+        `${operation} refused: ${this.describeMultipleIndices(indexNames)} Nothing was deleted.`
+      );
+    }
+  }
+
+  private describeMultipleIndices(indexNames: string[]) {
+    return `Storage alias [${getAliasName(this.storage.name)}] resolves to ${
+      indexNames.length
+    } indices [${indexNames.join(', ')}], but it must resolve to exactly 1.`;
   }
 
   private async getExistingIndices() {
@@ -467,11 +495,13 @@ export class StorageIndexAdapter<
    * - the index exists (if it doesn't, create it)
    * - the index has the right version (if not, update it)
    */
-  private async validateComponentsBeforeWriting<T>(cb: () => Promise<T>): Promise<T> {
+  private async validateComponentsBeforeWriting<T>(
+    cb: (resolved: { indexNames: string[] }) => Promise<T>
+  ): Promise<T> {
     const expectedSchemaVersion = getSchemaVersion(this.storage);
     await this.createOrUpdateIndexTemplate();
 
-    const writeIndex = await this.getCurrentWriteIndex();
+    const { writeIndex, indexNames } = await this.resolveAlias();
     if (!writeIndex) {
       this.logger.debug(`Creating index`);
       await this.createIndex();
@@ -484,7 +514,7 @@ export class StorageIndexAdapter<
       }
     }
 
-    return await cb();
+    return await cb({ indexNames });
   }
 
   private async ensureMappingsBeforeReading<T>(cb: () => Promise<T>): Promise<T> {
@@ -641,7 +671,12 @@ export class StorageIndexAdapter<
       return [operation];
     });
 
-    const attemptBulk = async () => {
+    const hasDelete = operations.some((operation) => 'delete' in operation);
+
+    const attemptBulk = async ({ indexNames }: { indexNames: string[] }) => {
+      if (hasDelete) {
+        this.assertSingleBackingIndex(indexNames, 'Bulk delete');
+      }
       return wrapEsCall(
         this.esClient.bulk(
           {
@@ -709,7 +744,8 @@ export class StorageIndexAdapter<
   /**
    * Deletes by `_id` directly, so an unrefreshed document is deleted too. The write index is
    * resolved first: a delete must never target a missing alias, because Elasticsearch could then
-   * auto-create a concrete index under the alias name.
+   * auto-create a concrete index under the alias name. It throws, and deletes nothing, while the
+   * alias resolves to more than 1 index.
    */
   private delete: StorageClientDelete = async (
     { id, refresh = 'wait_for', if_seq_no: ifSeqNo, if_primary_term: ifPrimaryTerm, ...request },
@@ -718,7 +754,8 @@ export class StorageIndexAdapter<
     assertOccPair(ifSeqNo, ifPrimaryTerm, 'Delete');
     this.logger.debug(`Deleting document with id ${id}`);
 
-    const writeIndex = await this.getCurrentWriteIndex();
+    const { writeIndex, indexNames } = await this.resolveAlias();
+    this.assertSingleBackingIndex(indexNames, 'Delete');
     if (!writeIndex) {
       return { acknowledged: true, result: 'not_found' };
     }
