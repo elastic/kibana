@@ -4081,6 +4081,7 @@ paths:
                 agent_id:
                   description: The ID of the agent to chat with. Defaults to the default Elastic AI agent.
                   type: string
+                  x-kibana-planned-max-length: 64
                 attachments:
                   description: Optional attachments to send with the message.
                   items:
@@ -4594,6 +4595,7 @@ paths:
                 agent_id:
                   description: The ID of the agent to chat with. Defaults to the default Elastic AI agent.
                   type: string
+                  x-kibana-planned-max-length: 64
                 attachments:
                   description: Optional attachments to send with the message.
                   items:

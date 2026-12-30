@@ -14,6 +14,7 @@ import { firstValueFrom, toArray } from 'rxjs';
 import type { ServerSentEvent } from '@kbn/sse-utils';
 import { observableIntoEventSourceStream, cloudProxyBufferSize } from '@kbn/sse-utils-server';
 import {
+  agentIdMaxLength,
   CHAT_MESSAGE_MAX_LENGTH,
   CONVERSATION_ID_MAX_LENGTH,
   createBadRequestError,
@@ -67,7 +68,9 @@ export const chatAgentIdDescription =
 
 export const conversePayloadSchema = schema.object({
   agent_id: schema.maybe(
-    schema.string({
+    schema.boundedString.warn({
+      maxLength: agentIdMaxLength,
+      label: 'agentBuilder.converse.agent_id',
       meta: { description: chatAgentIdDescription },
     })
   ),
