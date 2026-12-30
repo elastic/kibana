@@ -18,6 +18,11 @@ import {
 } from '../fixtures';
 
 const TAIL_SAMPLING_STATUS_URL = '**/internal/apm/traces/tail_sampling_status*';
+/**
+ * How long the page gets to ask. The wait starts when it is created, before Discover loads and
+ * the map mounts, which takes well over the default 10s on a slow serverless project.
+ */
+const STATUS_REQUEST_TIMEOUT_MS = 60_000;
 
 /**
  * Answers the request that asks APM whether tail-based sampling is on, and waits for the page
@@ -30,7 +35,7 @@ const answerTailSamplingStatus = async (page: ScoutPage, tailSamplingEnabled: bo
   await page.route(TAIL_SAMPLING_STATUS_URL, (route) =>
     route.fulfill({ json: { tailSamplingEnabled } })
   );
-  return page.waitForResponse(TAIL_SAMPLING_STATUS_URL);
+  return page.waitForResponse(TAIL_SAMPLING_STATUS_URL, { timeout: STATUS_REQUEST_TIMEOUT_MS });
 };
 
 /** Lets the page draw what the answer says: the badge is state set from the response. */
