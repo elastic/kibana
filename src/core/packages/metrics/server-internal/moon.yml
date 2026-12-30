@@ -19,7 +19,7 @@ project:
 dependsOn:
   - '@kbn/logging'
   - '@kbn/config-schema'
-  - '@kbn/core-base-server-internal'
+  - '@kbn/core-base-server'
   - '@kbn/core-http-server-internal'
   - '@kbn/core-metrics-server'
   - '@kbn/core-metrics-collectors-server-internal'
@@ -29,7 +29,6 @@ dependsOn:
   - '@kbn/core-http-server-mocks'
   - '@kbn/core-elasticsearch-client-server-internal'
   - '@kbn/config-mocks'
-  - '@kbn/core-base-server-mocks'
   - '@kbn/core-logging-server-mocks'
   - '@kbn/core-elasticsearch-server-mocks'
   - '@kbn/core-http-server'

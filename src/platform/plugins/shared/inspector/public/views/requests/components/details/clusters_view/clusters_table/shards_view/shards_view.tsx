@@ -18,6 +18,27 @@ interface Props {
   shardStats?: estypes.ShardStatistics;
 }
 
+const getShardSummary = ({ total, successful, skipped, failed }: estypes.ShardStatistics) => {
+  if (!skipped) {
+    return i18n.translate('inspector.requests.clusters.shards.successfulShardsLabel', {
+      defaultMessage: '{successful} of {total} successful',
+      values: { successful, total },
+    });
+  }
+
+  if (successful + failed === total) {
+    return i18n.translate('inspector.requests.clusters.shards.includingSkippedLabel', {
+      defaultMessage: '{successful} of {total} successful, including {skipped} skipped',
+      values: { successful, total, skipped },
+    });
+  }
+
+  return i18n.translate('inspector.requests.clusters.shards.successfulAndSkippedLabel', {
+    defaultMessage: '{successful} of {total} successful, {skipped} skipped',
+    values: { successful, total, skipped },
+  });
+};
+
 export function ShardsView({ failures, shardStats }: Props) {
   return !shardStats && failures.length === 0 ? null : (
     <>
@@ -45,15 +66,7 @@ export function ShardsView({ failures, shardStats }: Props) {
               values: { total: shardStats.total },
             })}
           </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            {i18n.translate('inspector.requests.clusters.shards.successfulShardsLabel', {
-              defaultMessage: '{successful} of {total} successful',
-              values: {
-                successful: shardStats.successful,
-                total: shardStats.total,
-              },
-            })}
-          </EuiFlexItem>
+          <EuiFlexItem grow={false}>{getShardSummary(shardStats)}</EuiFlexItem>
         </EuiFlexGroup>
       ) : null}
     </>

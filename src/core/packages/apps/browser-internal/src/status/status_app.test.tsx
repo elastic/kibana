@@ -13,7 +13,7 @@ import { mountWithIntl } from '@kbn/test-jest-helpers';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import type { InternalHttpSetup } from '@kbn/core-http-browser-internal';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
-import { docLinksServiceMock } from '@kbn/core-doc-links-browser-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';
 import { StatusApp } from './status_app';
 
 const flushPromises = async () => {
