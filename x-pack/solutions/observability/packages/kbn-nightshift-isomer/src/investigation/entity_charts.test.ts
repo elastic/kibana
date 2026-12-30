@@ -92,6 +92,38 @@ describe('entityCharts', () => {
     expect(charts.map(({ title }) => title)).toEqual(['web', 'api']);
   });
 
+  it('does not merge charts whose series measure different things', () => {
+    const titled = (name: string, series: string) =>
+      latency(name, [1, 2], {
+        title: 'Latency',
+        series: [{ name: series, points: [{ x: '2026-12-15T01:00:00Z', y: 1 }] }],
+      });
+    const titlesOf = (first: string, second: string) =>
+      entityCharts([titled('web', first), titled('api', second)], 50).map(({ title }) => title);
+
+    expect(titlesOf('P95', 'P99')).toEqual(['web · Latency', 'api · Latency']);
+    expect(titlesOf('web', 'api')).toEqual(['Latency']);
+  });
+
+  it('merges charts that list the same times in another order or offset, but not categories', () => {
+    const ordered = (name: string, xs: string[], type: 'time' | 'category') =>
+      latency(name, [], {
+        x_axis: { type },
+        series: [{ name: 'P95', points: xs.map((x, y) => ({ x, y })) }],
+      });
+    const countOf = (first: string[], second: string[], type: 'time' | 'category') =>
+      entityCharts([ordered('web', first, type), ordered('api', second, type)], 50).length;
+
+    expect(
+      countOf(
+        ['2026-12-15T01:00:00Z', '2026-12-15T01:01:00Z'],
+        ['2026-12-15T02:01:00+01:00', '2026-12-15T01:00:00Z'],
+        'time'
+      )
+    ).toBe(1);
+    expect(countOf(['GET', 'POST'], ['POST', 'GET'], 'category')).toBe(2);
+  });
+
   it('does not stack merged entities', () => {
     const bars = { type: 'bar' as const, stacked: true };
     const charts = entityCharts([latency('web', [1, 2], bars), latency('api', [3, 4], bars)], 50);

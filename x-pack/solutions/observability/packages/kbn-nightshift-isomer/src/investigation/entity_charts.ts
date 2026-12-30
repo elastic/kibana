@@ -10,6 +10,7 @@ import type { EvidenceChart, EvidenceChartAnnotation } from '@kbn/agentic-invest
 import { SLACK_LIMITS, clampSlackText } from '@elastic/isomer-sdk/slack';
 import { oneLine } from '../lib';
 import { withNames, withoutName } from './entity_names';
+import { hasTimeAxis, toTime } from './evidence_chart_node';
 
 interface EntityChart {
   name: string;
@@ -35,16 +36,25 @@ const canMerge = ({ name, metric, chart }: EntityChart): boolean =>
 
 const normalized = (value: string = ''): string => oneLine(value).toLowerCase();
 
+/** The x values as the chart draws them: a time axis sorts its points and leaves out unreadable times. */
+const drawnXValues = (chart: EvidenceChart): Array<string | number> => {
+  const values = chart.series[0].points.map(({ x }) => x);
+  return hasTimeAxis(chart)
+    ? values.flatMap((value) => toTime(value) ?? []).sort((a, b) => a - b)
+    : values;
+};
+
 /** Equal for charts that plot the same metric, the same way, over the same x values. */
-const signatureOf = ({ metric, chart }: EntityChart): string =>
+const signatureOf = ({ name, metric, chart }: EntityChart): string =>
   JSON.stringify([
     normalized(metric),
+    normalized(withoutName(name, chart.series[0].name)),
     chart.type,
     chart.x_axis.type,
     normalized(chart.x_axis.label),
     normalized(chart.y_axis.label),
     chart.y_axis.unit,
-    chart.series[0].points.map(({ x }) => x),
+    drawnXValues(chart),
   ]);
 
 /** Groups the charts to merge. A chart that merges with no other is a group of its own. */

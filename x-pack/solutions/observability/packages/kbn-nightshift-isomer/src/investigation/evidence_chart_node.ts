@@ -21,6 +21,7 @@ import type {
   EvidenceChartAnnotation,
   EvidenceChartSeries,
 } from '@kbn/agentic-investigations-impact';
+import { i18n } from '@kbn/i18n';
 import { euiDarkVars, euiLightVars } from '@kbn/ui-theme';
 
 type EvidenceUnit = NonNullable<EvidenceChart['y_axis']['unit']>;
@@ -54,7 +55,7 @@ const POINT_COLOR = { light: euiLightVars.euiColorAccent, dark: euiDarkVars.euiC
 const RANGE_COLOR = { light: `${POINT_COLOR.light}1A`, dark: `${POINT_COLOR.dark}1A` };
 
 /** Epoch milliseconds for an ISO 8601 date or date-time, read as UTC when it states no offset. */
-const toTime = (value: string): number | undefined => {
+export const toTime = (value: string): number | undefined => {
   const time = moment.utc(value.trim(), moment.ISO_8601, true);
   return time.isValid() ? time.valueOf() : undefined;
 };
@@ -63,7 +64,7 @@ const lossOf = (count: number, loss: Loss): Loss[] =>
   count > 0 ? [{ ...loss, note: `${count} ${loss.note}` }] : [];
 
 /** Whether to draw a time axis: the chart asks for one, and not every x value is unreadable. */
-const hasTimeAxis = ({ x_axis: { type }, series }: EvidenceChart): boolean => {
+export const hasTimeAxis = ({ x_axis: { type }, series }: EvidenceChart): boolean => {
   const points = series.flatMap((each) => each.points);
   return (
     type === 'time' && (points.length === 0 || points.some(({ x }) => toTime(x) !== undefined))
@@ -172,12 +173,28 @@ const toEvents = (
   };
 };
 
+const timeLabel = (): string =>
+  i18n.translate('xpack.nightshiftIsomer.investigation.chart.timeLabel', {
+    defaultMessage: 'Time',
+  });
+
+const categoryLabel = (): string =>
+  i18n.translate('xpack.nightshiftIsomer.investigation.chart.categoryLabel', {
+    defaultMessage: 'Category',
+  });
+
+const seriesLabel = (position: number): string =>
+  i18n.translate('xpack.nightshiftIsomer.investigation.chart.seriesLabel', {
+    defaultMessage: 'Series {position}',
+    values: { position },
+  });
+
 const toXColumn = (
   { x_axis: { type, label } }: EvidenceChart,
   isTimeAxis: boolean
 ): ChartColumn => ({
   id: 'x',
-  label: label || (type === 'time' ? 'Time' : 'Category'),
+  label: label || (type === 'time' ? timeLabel() : categoryLabel()),
   role: 'dimension',
   ...(isTimeAxis ? { type: 'date', format: TIME_FORMAT } : { type: 'string' }),
 });
@@ -185,7 +202,7 @@ const toXColumn = (
 const toYColumns = ({ y_axis: { unit }, series }: EvidenceChart): ChartColumn[] =>
   series.map(({ name }, index) => ({
     id: `series${index}`,
-    label: name || `Series ${index + 1}`,
+    label: name || seriesLabel(index + 1),
     type: 'number',
     role: 'metric',
     ...(unit && { format: Y_FORMATS[unit] }),
