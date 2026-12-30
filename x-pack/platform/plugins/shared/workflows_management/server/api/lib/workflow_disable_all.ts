@@ -15,6 +15,7 @@ import { updateWorkflowYamlFields } from '../../../common/lib/yaml';
 import type { WorkflowProperties, WorkflowStorage } from '../../storage/workflow_storage';
 import { unscheduleWorkflowTasks } from '../../task_defs/unschedule_workflow_tasks';
 import type { WorkflowTaskScheduler } from '../../tasks/workflow_task_scheduler';
+import { SERVICE_ACCOUNT_WORKFLOW_CLUSTER_PRIVILEGE } from '../constants';
 
 export const mutateWorkflowToDisabled = (source: WorkflowProperties): WorkflowProperties => {
   const updatedYaml = updateWorkflowYamlFields(source.yaml, { enabled: false }, false);
@@ -104,7 +105,7 @@ export const disableAllWorkflows = async (params: {
             // This runs again on the refreshed document after an OCC conflict.
             if (hit._source.definition?.settings?.run_as && !canModifyBoundWorkflows) {
               throw Boom.forbidden(
-                'Modifying a service-account workflow requires manage_security.'
+                `Modifying a service-account workflow requires ${SERVICE_ACCOUNT_WORKFLOW_CLUSTER_PRIVILEGE}.`
               );
             }
             return mutateWorkflowToDisabled(hit._source);

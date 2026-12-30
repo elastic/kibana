@@ -152,7 +152,7 @@ const getErrorMessage = (error: unknown): string =>
 const ExposureWarning = ({ serviceAccountId }: { serviceAccountId?: string }) => (
   <FormattedMessage
     id="workflows.formShare.exposureWarning"
-    defaultMessage="Anyone with this link can run this workflow as {account}. Treat the link as a password and rotate it if it leaks."
+    defaultMessage="Anyone with this link can run this workflow as {account}. Share it only with the people who need it. Rotate the link if it reaches anyone else."
     values={{ account: <strong>{serviceAccountId}</strong> }}
   />
 );

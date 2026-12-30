@@ -62,7 +62,7 @@ describe('WorkflowFormShareModal', () => {
     expect(screen.getByTestId<HTMLInputElement>('workflowFormShareUrl').value).toBe(
       `${window.location.origin}/s/team/forms/the-form-link-id`
     );
-    expect(screen.getByText(/Treat the link as a password/)).toBeInTheDocument();
+    expect(screen.getByText(/Share it only with the people who need it/)).toBeInTheDocument();
     expect(screen.getByText('kibana/forms')).toBeInTheDocument();
     expect(screen.getByText('Rotate link')).toBeInTheDocument();
     expect(
