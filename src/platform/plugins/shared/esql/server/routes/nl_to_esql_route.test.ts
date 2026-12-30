@@ -416,7 +416,7 @@ describe('registerNLtoESQLRoute', () => {
       });
     });
 
-    it('reports aborted when the client went away', async () => {
+    it('records an abort that throws at info level, without the error line', async () => {
       const { run, logger, response } = setup();
       const controller = new AbortController();
       getRequestAbortedSignal.mockReturnValueOnce(controller.signal);
@@ -427,13 +427,64 @@ describe('registerNLtoESQLRoute', () => {
 
       await run();
 
-      expect(logger.error.mock.calls[0][1]).toMatchObject({
-        event: { outcome: 'unknown' },
-        labels: { esql_nl_code: 'aborted' },
-      });
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(getRecords(logger)).toEqual([
+        {
+          message: 'ES|QL natural language to ES|QL aborted',
+          meta: expect.objectContaining({
+            event: expect.objectContaining({ outcome: 'unknown' }),
+            labels: expect.objectContaining({ esql_nl_code: 'aborted' }),
+          }),
+        },
+      ]);
       expect(response.customError).toHaveBeenCalledWith(
         expect.objectContaining({ statusCode: 500 })
       );
+    });
+
+    it('records a request the user left as aborted, also when generation finished', async () => {
+      const { run, logger, response } = setup();
+      const controller = new AbortController();
+      getRequestAbortedSignal.mockReturnValueOnce(controller.signal);
+      generateEsql.mockImplementation(async () => {
+        controller.abort();
+        return { query: 'FROM flights | STATS count = COUNT(*) BY carrier' };
+      });
+
+      await run();
+
+      expect(getRecords(logger)).toEqual([
+        {
+          message: 'ES|QL natural language to ES|QL aborted',
+          meta: expect.objectContaining({
+            labels: expect.objectContaining({ esql_nl_code: 'aborted', esql_nl_status: 'valid' }),
+          }),
+        },
+      ]);
+      expect(response.ok).toHaveBeenCalled();
+    });
+
+    it('answers 403 for a license error that generateEsql wrapped', async () => {
+      const { run, logger, response } = setup();
+      generateEsql.mockRejectedValue(
+        createGenerateEsqlError(
+          Object.assign(new Error('license_expired'), { reason: 'license_expired' }),
+          'generation'
+        )
+      );
+
+      await run();
+
+      expect(logger.error.mock.calls[0][1]).toMatchObject({
+        http: { response: { status_code: 403 } },
+        labels: { esql_nl_code: 'license_required', esql_nl_stage: 'generation' },
+      });
+      expect(response.forbidden).toHaveBeenCalledWith({
+        body: {
+          message: expect.stringMatching(/^Could not generate ESQL query: /),
+          attributes: { code: 'license_required', stage: 'generation' },
+        },
+      });
     });
 
     it('records the completion mode and stage', async () => {

@@ -223,6 +223,26 @@ describe('logNlOutcome', () => {
     });
   });
 
+  it('records a request whose signal was aborted as aborted, keeping its result labels', () => {
+    const logger = loggerMock.create();
+    const controller = new AbortController();
+    controller.abort();
+
+    logNlOutcome(logger, { ...baseOutcome, signal: controller.signal });
+
+    expect(logger.info).toHaveBeenCalledWith(
+      'ES|QL natural language to ES|QL aborted',
+      expect.objectContaining({
+        event: expect.objectContaining({ outcome: 'unknown' }),
+        labels: expect.objectContaining({
+          esql_nl_code: 'aborted',
+          esql_nl_status: 'valid',
+          esql_nl_attempts: 2,
+        }),
+      })
+    );
+  });
+
   it('reports the duration in nanoseconds', () => {
     const logger = loggerMock.create();
 

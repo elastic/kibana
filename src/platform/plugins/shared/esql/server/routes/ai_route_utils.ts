@@ -62,17 +62,58 @@ export const toUsableQuery = (suggested: string, original: string): string | nul
   return query.length > 0 && normalizeQuery(query) !== normalizeQuery(original) ? query : null;
 };
 
-const isLicenseError = (error: unknown): boolean =>
-  error instanceof Error &&
-  'reason' in error &&
-  typeof error.reason === 'string' &&
-  error.reason.startsWith('license_');
+const MAX_CAUSE_DEPTH = 5;
+
+/** An error and its causes, outermost first, at most five deep. */
+export const getCauseChain = (error: unknown): unknown[] => {
+  const chain: unknown[] = [];
+  let current = error;
+  while (current !== undefined && current !== null && chain.length < MAX_CAUSE_DEPTH) {
+    chain.push(current);
+    current = typeof current === 'object' && 'cause' in current ? current.cause : undefined;
+  }
+  return chain;
+};
+
+/**
+ * Whether an error, or one of its causes, is a license error, such as a connector the license
+ * doesn't allow. Causes count because `generateEsql` wraps what its model calls throw.
+ */
+export const isLicenseError = (error: unknown): boolean =>
+  getCauseChain(error).some(
+    (cause) =>
+      cause instanceof Error &&
+      'reason' in cause &&
+      typeof cause.reason === 'string' &&
+      cause.reason.startsWith('license_')
+  );
 
 /** The status a failed request is answered with: 403 for a license problem, 500 for anything else. */
 export const getFailureStatusCode = (error: unknown): 403 | 500 =>
   isLicenseError(error) ? 403 : 500;
 
-/** Logs a failed request and answers it with {@link getFailureStatusCode}. */
+const getErrorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+/** Answers a failed request with {@link getFailureStatusCode}, without logging it. */
+export const errorResponse = ({
+  error,
+  response,
+  attributes,
+}: {
+  error: unknown;
+  response: KibanaResponseFactory;
+  /** Added to the error body, such as a code the client can recognize. */
+  attributes?: ResponseErrorAttributes;
+}) => {
+  const message = getErrorMessage(error);
+  const body = attributes ? { message, attributes } : { message };
+  return getFailureStatusCode(error) === 403
+    ? response.forbidden({ body })
+    : response.customError({ statusCode: 500, body });
+};
+
+/** Logs a failed request and answers it with {@link errorResponse}. */
 export const failureResponse = ({
   error,
   action,
@@ -91,15 +132,11 @@ export const failureResponse = ({
   /** Added to the log line. */
   logMeta?: LogMeta;
 }) => {
-  const message = error instanceof Error ? error.message : String(error);
-  const logLine = `ES|QL ${action} failed: ${message}`;
+  const logLine = `ES|QL ${action} failed: ${getErrorMessage(error)}`;
   if (logMeta) {
     logger.error(logLine, logMeta);
   } else {
     logger.error(logLine);
   }
-  const body = attributes ? { message, attributes } : { message };
-  return getFailureStatusCode(error) === 403
-    ? response.forbidden({ body })
-    : response.customError({ statusCode: 500, body });
+  return errorResponse({ error, response, attributes });
 };

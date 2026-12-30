@@ -10,24 +10,17 @@
 import { schema } from '@kbn/config-schema';
 import type { CoreSetup, IRouter, PluginInitializerContext } from '@kbn/core/server';
 import { NO_AI_CONNECTOR_ERROR_CODE, SUGGEST_FIX_ROUTE } from '@kbn/esql-types';
-import type { NlToEsqlErrorAttributes, NlToEsqlStage } from '@kbn/esql-types';
+import type { NlToEsqlStage } from '@kbn/esql-types';
 import { getRequestAbortedSignal } from '@kbn/data-plugin/server';
 import type { EsqlServerPluginStart } from '../types';
 import { createScopedModel, resolveConnectorId } from './helpers';
-import {
-  failureResponse,
-  getFailureStatusCode,
-  inferenceUnavailableResponse,
-  noConnectorResponse,
-} from './ai_route_utils';
 import { routeSecurity } from './route_security';
 import {
-  NL_ROUTE_ACTION,
-  classifyNlError,
-  getNlOutcomeMeta,
   getResultCode,
   getResultStatus,
   logNlOutcome,
+  respondAiUnavailable,
+  respondWithNlFailure,
 } from './nl_outcome';
 
 /**
@@ -77,6 +70,7 @@ export const registerSuggestFixRoute = (
         mode: 'fix',
         startTime: Date.now(),
         currentQuery: queryString,
+        signal,
       } as const;
       let stage: NlToEsqlStage = 'connector';
       try {
@@ -85,9 +79,7 @@ export const registerSuggestFixRoute = (
         const [, { inference, searchInferenceEndpoints }] = await getStartServices();
 
         if (!inference) {
-          const attributes: NlToEsqlErrorAttributes = { code: 'inference_unavailable' };
-          logNlOutcome(logger, { ...outcome, code: attributes.code, stage, statusCode: 503 });
-          return inferenceUnavailableResponse(response, attributes);
+          return respondAiUnavailable({ code: 'inference_unavailable', outcome, logger, response });
         }
 
         // Load after the inference guard: @kbn/agent-builder-genai-utils pulls in
@@ -101,13 +93,12 @@ export const registerSuggestFixRoute = (
         });
 
         if (!connectorId) {
-          logNlOutcome(logger, {
-            ...outcome,
+          return respondAiUnavailable({
             code: NO_AI_CONNECTOR_ERROR_CODE,
-            stage,
-            statusCode: 400,
+            outcome,
+            logger,
+            response,
           });
-          return noConnectorResponse(response);
         }
 
         const model = await createScopedModel({ inference, request, connectorId });
@@ -144,23 +135,7 @@ export const registerSuggestFixRoute = (
           body: { content: result.query },
         });
       } catch (error) {
-        const { code, stage: errorStage, errorType } = classifyNlError(error, signal.aborted);
-        const failedStage = errorStage ?? stage;
-        const attributes: NlToEsqlErrorAttributes = { code, stage: failedStage };
-        return failureResponse({
-          error,
-          action: NL_ROUTE_ACTION[outcome.route],
-          logger,
-          response,
-          attributes,
-          logMeta: getNlOutcomeMeta({
-            ...outcome,
-            code,
-            stage: failedStage,
-            statusCode: getFailureStatusCode(error),
-            errorType,
-          }),
-        });
+        return respondWithNlFailure({ error, outcome, stage, logger, response });
       }
     }
   );

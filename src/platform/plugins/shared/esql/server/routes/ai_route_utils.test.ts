@@ -118,6 +118,12 @@ describe('getFailureStatusCode', () => {
     );
     expect(getFailureStatusCode(new Error('x'))).toBe(500);
   });
+
+  it('answers 403 for a license problem that another error wraps as its cause', () => {
+    const cause = Object.assign(new Error('x'), { reason: 'license_expired' });
+
+    expect(getFailureStatusCode(new Error('Could not generate', { cause }))).toBe(403);
+  });
 });
 
 describe('inferenceUnavailableResponse', () => {

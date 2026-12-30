@@ -7,11 +7,24 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { KibanaResponseFactory } from '@kbn/core/server';
 import type { Logger, LogMeta } from '@kbn/logging';
 import { getIndexPatternFromESQLQuery } from '@kbn/esql-utils';
-import type { NlToEsqlCode, NlToEsqlResultStatus, NlToEsqlStage } from '@kbn/esql-types';
-
-const MAX_CAUSE_DEPTH = 5;
+import type {
+  NlToEsqlCode,
+  NlToEsqlErrorAttributes,
+  NlToEsqlResultStatus,
+  NlToEsqlStage,
+} from '@kbn/esql-types';
+import {
+  errorResponse,
+  failureResponse,
+  getCauseChain,
+  getFailureStatusCode,
+  inferenceUnavailableResponse,
+  isLicenseError,
+  noConnectorResponse,
+} from './ai_route_utils';
 
 const STAGES: ReadonlySet<string> = new Set<NlToEsqlStage>([
   'connector',
@@ -51,6 +64,8 @@ export interface NlOutcome {
   /** `Date.now()` when the request started. */
   startTime: number;
   currentQuery?: string;
+  /** The request's abort signal. Once it is aborted, the request is recorded as `aborted`. */
+  signal?: AbortSignal;
   code: NlToEsqlCode;
   stage: NlToEsqlStage;
   statusCode: number;
@@ -65,16 +80,6 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 const getStringField = (value: unknown, key: string): string | undefined => {
   const field = isObject(value) ? value[key] : undefined;
   return typeof field === 'string' ? field : undefined;
-};
-
-const getCauseChain = (error: unknown): unknown[] => {
-  const chain: unknown[] = [];
-  let current = error;
-  while (current !== undefined && current !== null && chain.length < MAX_CAUSE_DEPTH) {
-    chain.push(current);
-    current = isObject(current) ? current.cause : undefined;
-  }
-  return chain;
 };
 
 /** Reads the status and `error.type` of an Elasticsearch `ResponseError`. */
@@ -95,7 +100,8 @@ const getCode = (chain: readonly unknown[], aborted: boolean): NlToEsqlCode => {
   if (codes.includes('NO_DATA')) {
     return 'source_not_determined';
   }
-  if (chain.some((error) => getStringField(error, 'reason')?.startsWith('license_'))) {
+  // The same check as the 403 status, so the code and the status agree.
+  if (isLicenseError(chain[0])) {
     return 'license_required';
   }
   const esResponse = chain.map(getEsResponse).find(Boolean);
@@ -161,20 +167,15 @@ const getEventOutcome = (code: NlToEsqlCode): string => {
   return code === 'aborted' ? 'unknown' : 'failure';
 };
 
+// A request the user left is aborted, also when generation finished: no one got the answer.
+const getRecordedCode = ({ code, signal }: NlOutcome): NlToEsqlCode =>
+  signal?.aborted ? 'aborted' : code;
+
 /** The content-free meta of the single log record for an NL request. */
 export const getNlOutcomeMeta = (outcome: NlOutcome): LogMeta => {
-  const {
-    route,
-    mode,
-    startTime,
-    currentQuery,
-    code,
-    stage,
-    statusCode,
-    status,
-    attempts,
-    errorType,
-  } = outcome;
+  const { route, mode, startTime, currentQuery, stage, statusCode, status, attempts, errorType } =
+    outcome;
+  const code = getRecordedCode(outcome);
 
   return {
     event: {
@@ -197,9 +198,83 @@ export const getNlOutcomeMeta = (outcome: NlOutcome): LogMeta => {
 };
 
 /**
- * Writes the log record for an NL request that did not throw. Caught exceptions are logged by
- * `failureResponse` with {@link getNlOutcomeMeta}.
+ * Writes the info record for an NL request that did not fail. Failures are logged by
+ * {@link respondWithNlFailure}.
  */
 export const logNlOutcome = (logger: Logger, outcome: NlOutcome): void => {
-  logger.info(`ES|QL ${NL_ROUTE_ACTION[outcome.route]} ${outcome.code}`, getNlOutcomeMeta(outcome));
+  logger.info(
+    `ES|QL ${NL_ROUTE_ACTION[outcome.route]} ${getRecordedCode(outcome)}`,
+    getNlOutcomeMeta(outcome)
+  );
+};
+
+/** What is known about an NL request when it starts. */
+export type NlRequestInfo = Pick<
+  NlOutcome,
+  'route' | 'mode' | 'startTime' | 'currentQuery' | 'signal'
+>;
+
+/**
+ * Answers a request that can't use AI, without the inference plugin (503) or without a connector
+ * (400), and writes its record. Both are found before a model exists, in the connector stage.
+ */
+export const respondAiUnavailable = ({
+  code,
+  outcome,
+  logger,
+  response,
+}: {
+  code: Extract<NlToEsqlCode, 'inference_unavailable' | 'no_ai_connector'>;
+  outcome: NlRequestInfo;
+  logger: Logger;
+  response: KibanaResponseFactory;
+}) => {
+  if (code === 'inference_unavailable') {
+    logNlOutcome(logger, { ...outcome, code, stage: 'connector', statusCode: 503 });
+    return inferenceUnavailableResponse(response, { code });
+  }
+  logNlOutcome(logger, { ...outcome, code, stage: 'connector', statusCode: 400 });
+  return noConnectorResponse(response);
+};
+
+/**
+ * Answers a request whose handling threw, with its code and stage in the body, and writes its
+ * record: the `ES|QL <action> failed: …` error line, or an info record when the user aborted.
+ */
+export const respondWithNlFailure = ({
+  error,
+  outcome,
+  stage,
+  logger,
+  response,
+}: {
+  error: unknown;
+  outcome: NlRequestInfo;
+  /** The route's stage when it threw, used when the error does not say. */
+  stage: NlToEsqlStage;
+  logger: Logger;
+  response: KibanaResponseFactory;
+}) => {
+  const classification = classifyNlError(error, Boolean(outcome.signal?.aborted));
+  const failed: NlOutcome = {
+    ...outcome,
+    code: classification.code,
+    stage: classification.stage ?? stage,
+    statusCode: getFailureStatusCode(error),
+    errorType: classification.errorType,
+  };
+  const attributes: NlToEsqlErrorAttributes = { code: failed.code, stage: failed.stage };
+  if (failed.code === 'aborted') {
+    // Stop is the user's choice, not a server failure, and no one reads this answer.
+    logNlOutcome(logger, failed);
+    return errorResponse({ error, response, attributes });
+  }
+  return failureResponse({
+    error,
+    action: NL_ROUTE_ACTION[outcome.route],
+    logger,
+    response,
+    attributes,
+    logMeta: getNlOutcomeMeta(failed),
+  });
 };
