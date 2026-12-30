@@ -102,7 +102,6 @@ export const ActionTypeMenu = ({
     notifications: { toasts },
     uiSettings,
   } = useKibana().services;
-  const iconServices = { basePath: http.basePath, actionTypeRegistry };
   const [loadingActionTypes, setLoadingActionTypes] = useState<boolean>(false);
   const [actionTypesIndex, setActionTypesIndex] = useState<ActionTypeIndex | undefined>(undefined);
 
@@ -239,7 +238,7 @@ export const ActionTypeMenu = ({
           data-test-subj={`${item.actionType.id}-card`}
           icon={
             <ConnectorTypeIcon
-              services={iconServices}
+              actionTypeRegistry={actionTypeRegistry}
               size="xl"
               actionTypeId={item.actionType.id}
               aria-hidden={true}

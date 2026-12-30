@@ -151,7 +151,7 @@ describe('action_type_model_utils', () => {
       expect(modelPreview.isExperimental).toBe(true);
     });
 
-    it('uses metadata icon when set, otherwise plugs when id is not in the icon map', () => {
+    it('uses the metadata icon and defers missing icons to render time', () => {
       const withIcon = transformSpecToActionTypeModel(
         {
           ...baseSpec,
@@ -160,7 +160,9 @@ describe('action_type_model_utils', () => {
         docLinks
       );
       expect(withIcon.iconClass).toBe('custom-icon');
-      expect(transformSpecToActionTypeModel(baseSpec, docLinks).iconClass).toBe('plugs');
+      expect(transformSpecToActionTypeModel(baseSpec, docLinks).iconClass).toEqual(
+        expect.any(Function)
+      );
     });
 
     describe('docsUrl derivation', () => {

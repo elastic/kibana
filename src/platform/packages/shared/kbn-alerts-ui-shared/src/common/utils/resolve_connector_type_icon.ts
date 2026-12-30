@@ -12,19 +12,16 @@ import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
 import type { IBasePath } from '@kbn/core-http-browser';
 import { ELASTIC_INTERNAL_ORIGIN_QUERY_PARAM } from '@kbn/core-http-common';
 
-export interface ConnectorTypeIconServices {
-  basePath: Pick<IBasePath, 'prepend'>;
-  actionTypeRegistry: {
+export const DEFAULT_CONNECTOR_TYPE_ICON = 'plugs';
+
+export interface ResolveConnectorTypeIconParams {
+  actionTypeId: string;
+  iconUrl?: string;
+  basePath?: Pick<IBasePath, 'prepend'>;
+  actionTypeRegistry?: {
     has(id: string): boolean;
     get(id: string): { iconClass: IconType } | undefined;
   };
-}
-
-export const DEFAULT_CONNECTOR_TYPE_ICON = 'plugs';
-
-export interface ResolveConnectorTypeIconParams extends Partial<ConnectorTypeIconServices> {
-  actionTypeId: string;
-  iconUrl?: string;
   /** Set to false for callers that require an icon known without querying the server. */
   includeRoute?: boolean;
   failedIcons?: ReadonlySet<IconType>;

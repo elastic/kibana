@@ -10,9 +10,9 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { EuiIcon } from '@elastic/eui';
-import { docLinksServiceMock } from '@kbn/core/public/mocks';
+import { docLinksServiceMock, httpServiceMock } from '@kbn/core/public/mocks';
+import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { ConnectorTypeIcon } from './connector_type_icon';
-import type { ConnectorTypeIconServices } from '../utils/resolve_connector_type_icon';
 import { transformSpecToActionTypeModel } from '../utils/action_type_model_utils';
 
 // Kibana's EUI test build stubs icons with spans.
@@ -28,36 +28,34 @@ jest.mock('@kbn/connector-specs/icons', () => ({
 const catalogOnlyId = '.catalog-only';
 const relativeUrl = '/internal/actions/connector_types/.catalog-only/icon';
 const catalogUrl = `/base/s/my-space${relativeUrl}?elasticInternalOrigin=true`;
-const services: ConnectorTypeIconServices = {
-  basePath: { prepend: (path) => `/base/s/my-space${path}` },
-  actionTypeRegistry: {
-    has: (id) => id === '.classic' || id === '.in-tree',
-    get: () => ({ iconClass: 'logoSlack' }),
-  },
+const http = httpServiceMock.createStartContract({ basePath: '/base/s/my-space' });
+const actionTypeRegistry = {
+  has: (id: string) => id === '.classic' || id === '.in-tree',
+  get: () => ({ iconClass: 'logoSlack' }),
 };
+
+const renderWithKibana = (icon: React.ReactElement) =>
+  render(icon, {
+    wrapper: ({ children }) => (
+      <KibanaContextProvider services={{ http }}>{children}</KibanaContextProvider>
+    ),
+  });
 
 beforeEach(() => {
   jest.requireActual('@elastic/eui/lib/components/icon/icon').clearIconComponentCache();
 });
 
 describe('ConnectorTypeIcon', () => {
-  it('uses the base path supplied to each instance of the same connector', () => {
-    const otherServices = {
-      ...services,
-      basePath: { prepend: (path: string) => `/other${path}` },
-    };
+  it('uses the base path from each instance’s Kibana context', () => {
+    const otherHttp = httpServiceMock.createStartContract({ basePath: '/other' });
     render(
       <>
-        <ConnectorTypeIcon
-          services={services}
-          actionTypeId={catalogOnlyId}
-          data-test-subj="first"
-        />
-        <ConnectorTypeIcon
-          services={otherServices}
-          actionTypeId={catalogOnlyId}
-          data-test-subj="second"
-        />
+        <KibanaContextProvider services={{ http }}>
+          <ConnectorTypeIcon actionTypeId={catalogOnlyId} data-test-subj="first" />
+        </KibanaContextProvider>
+        <KibanaContextProvider services={{ http: otherHttp }}>
+          <ConnectorTypeIcon actionTypeId={catalogOnlyId} data-test-subj="second" />
+        </KibanaContextProvider>
       </>
     );
 
@@ -69,13 +67,8 @@ describe('ConnectorTypeIcon', () => {
   });
 
   it('uses the internal route for a catalog-only ID and shows plugs if the image returns 404', async () => {
-    render(
-      <ConnectorTypeIcon
-        services={services}
-        actionTypeId={catalogOnlyId}
-        size="xl"
-        data-test-subj="icon"
-      />
+    renderWithKibana(
+      <ConnectorTypeIcon actionTypeId={catalogOnlyId} size="xl" data-test-subj="icon" />
     );
 
     const image = screen.getByTestId('icon');
@@ -90,9 +83,9 @@ describe('ConnectorTypeIcon', () => {
   });
 
   it('falls back to the in-tree icon when the explicit URL fails', () => {
-    render(
+    renderWithKibana(
       <ConnectorTypeIcon
-        services={services}
+        actionTypeRegistry={actionTypeRegistry}
         actionTypeId=".in-tree"
         iconUrl="/internal/actions/connector_types/.in-tree/icon"
         data-test-subj="icon"
@@ -110,9 +103,9 @@ describe('ConnectorTypeIcon', () => {
   });
 
   it('uses the classic icon after an explicit URL fails when no in-tree icon exists', async () => {
-    render(
+    renderWithKibana(
       <ConnectorTypeIcon
-        services={services}
+        actionTypeRegistry={actionTypeRegistry}
         actionTypeId=".classic"
         iconUrl="/custom.svg"
         data-test-subj="icon"
@@ -127,13 +120,8 @@ describe('ConnectorTypeIcon', () => {
   });
 
   it('retries the image when the connector changes', async () => {
-    const { rerender } = render(
-      <ConnectorTypeIcon
-        services={services}
-        actionTypeId={catalogOnlyId}
-        iconUrl={relativeUrl}
-        data-test-subj="icon"
-      />
+    const { rerender } = renderWithKibana(
+      <ConnectorTypeIcon actionTypeId={catalogOnlyId} iconUrl={relativeUrl} data-test-subj="icon" />
     );
 
     fireEvent.error(screen.getByTestId('icon'));
@@ -142,12 +130,7 @@ describe('ConnectorTypeIcon', () => {
     );
 
     rerender(
-      <ConnectorTypeIcon
-        services={services}
-        actionTypeId=".another"
-        iconUrl="/custom.svg"
-        data-test-subj="icon"
-      />
+      <ConnectorTypeIcon actionTypeId=".another" iconUrl="/custom.svg" data-test-subj="icon" />
     );
     expect(screen.getByTestId('icon')).toHaveAttribute('src', '/base/s/my-space/custom.svg');
   });
@@ -171,11 +154,11 @@ describe('ConnectorTypeIcon', () => {
           schema: {},
           isTestable: false,
         },
-        docLinksServiceMock.createStartContract(),
-        undefined,
-        services
+        docLinksServiceMock.createStartContract()
       );
-      render(<EuiIcon type={iconClass} size="xl" data-test-subj="icon" aria-hidden={true} />);
+      renderWithKibana(
+        <EuiIcon type={iconClass} size="xl" data-test-subj="icon" aria-hidden={true} />
+      );
 
       const icon = screen.getByTestId('icon');
       expect(icon).toHaveAttribute('src', catalogUrl);

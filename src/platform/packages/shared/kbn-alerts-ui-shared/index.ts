@@ -35,7 +35,4 @@ export type { AlertRuleFromVisUIActionData } from './src/alert_rule_from_vis_ui_
 export { ConnectorTypeIcon } from './src/common/components/connector_type_icon';
 export type { ConnectorTypeIconProps } from './src/common/components/connector_type_icon';
 export { resolveConnectorTypeIcon } from './src/common/utils/resolve_connector_type_icon';
-export type {
-  ConnectorTypeIconServices,
-  ResolveConnectorTypeIconParams,
-} from './src/common/utils/resolve_connector_type_icon';
+export type { ResolveConnectorTypeIconParams } from './src/common/utils/resolve_connector_type_icon';

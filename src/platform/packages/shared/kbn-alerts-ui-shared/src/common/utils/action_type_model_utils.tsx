@@ -18,11 +18,7 @@ import type { ConnectorZodSchema } from '@kbn/connector-specs';
 import { getMeta, setMeta } from '@kbn/connector-specs';
 import { UseField, type FieldHook } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
 import { ConnectorTypeIcon } from '../components/connector_type_icon';
-import type { ConnectorTypeIconServices } from './resolve_connector_type_icon';
-import {
-  DEFAULT_CONNECTOR_TYPE_ICON,
-  resolveConnectorTypeIcon,
-} from './resolve_connector_type_icon';
+import { resolveConnectorTypeIcon } from './resolve_connector_type_icon';
 import { ConnectorActionSelector } from '../components/connector_action_selector';
 import type {
   ConnectorActionDef,
@@ -96,18 +92,14 @@ function getDocsUrlFromSpec(spec: ConnectorSpecResponse, docLinks: DocLinksStart
 /**
  * Resolves the icon for a connector based on the spec metadata.
  */
-function getIconFromSpec(
-  spec: ConnectorSpecResponse,
-  services?: ConnectorTypeIconServices
-): IconType {
+function getIconFromSpec(spec: ConnectorSpecResponse): IconType {
   const { id: actionTypeId, icon: iconUrl } = spec.metadata;
-  const icon = resolveConnectorTypeIcon({ ...services, actionTypeId, iconUrl });
+  const icon = resolveConnectorTypeIcon({ actionTypeId, iconUrl });
 
-  if (services && typeof icon === 'string' && (icon.startsWith('/') || URL.canParse(icon))) {
+  if (!icon || (typeof icon === 'string' && (icon.startsWith('/') || URL.canParse(icon)))) {
     return (iconProps: Omit<EuiIconProps, 'type'>) => (
       <ConnectorTypeIcon
         {...iconProps}
-        services={services}
         size="original"
         actionTypeId={actionTypeId}
         iconUrl={iconUrl}
@@ -115,7 +107,7 @@ function getIconFromSpec(
     );
   }
 
-  return icon ?? DEFAULT_CONNECTOR_TYPE_ICON;
+  return icon;
 }
 
 /**
@@ -127,8 +119,7 @@ function getIconFromSpec(
 export function transformSpecToActionTypeModel(
   spec: ConnectorSpecResponse,
   docLinks: DocLinksStart,
-  uiSettings?: IUiSettingsClient,
-  iconServices?: ConnectorTypeIconServices
+  uiSettings?: IUiSettingsClient
 ): ActionTypeModel {
   const registeredSpec = getConnectorSpec(spec.metadata.id);
 
@@ -136,7 +127,7 @@ export function transformSpecToActionTypeModel(
     id: spec.metadata.id,
     actionTypeTitle: spec.metadata.displayName,
     selectMessage: spec.metadata.description,
-    iconClass: getIconFromSpec(spec, iconServices),
+    iconClass: getIconFromSpec(spec),
     subtype: undefined,
     isTestable: spec.isTestable,
     isExperimental: spec.metadata.isTechnicalPreview ?? false,

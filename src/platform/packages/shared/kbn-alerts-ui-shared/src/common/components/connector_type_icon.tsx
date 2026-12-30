@@ -10,7 +10,8 @@
 import React, { useState } from 'react';
 import { EuiIcon } from '@elastic/eui';
 import type { EuiIconProps, IconType } from '@elastic/eui';
-import type { ConnectorTypeIconServices } from '../utils/resolve_connector_type_icon';
+import { useKibana } from '@kbn/kibana-react-plugin/public';
+import type { ResolveConnectorTypeIconParams } from '../utils/resolve_connector_type_icon';
 import {
   DEFAULT_CONNECTOR_TYPE_ICON,
   resolveConnectorTypeIcon,
@@ -19,17 +20,24 @@ import {
 export interface ConnectorTypeIconProps extends Omit<EuiIconProps, 'type' | 'onError'> {
   actionTypeId: string;
   iconUrl?: string;
-  services: ConnectorTypeIconServices;
+  actionTypeRegistry?: ResolveConnectorTypeIconParams['actionTypeRegistry'];
 }
 
 const ConnectorTypeIconWithFallback = ({
   actionTypeId,
   iconUrl,
-  services,
+  actionTypeRegistry,
   ...iconProps
 }: ConnectorTypeIconProps): React.JSX.Element => {
+  const { http } = useKibana().services;
   const [failedIcons, setFailedIcons] = useState<ReadonlySet<IconType>>(() => new Set());
-  const icon = resolveConnectorTypeIcon({ ...services, actionTypeId, iconUrl, failedIcons });
+  const icon = resolveConnectorTypeIcon({
+    basePath: http?.basePath,
+    actionTypeRegistry,
+    actionTypeId,
+    iconUrl,
+    failedIcons,
+  });
 
   return (
     <EuiIcon
