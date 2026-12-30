@@ -33,51 +33,38 @@ async function start() {
 
   let requestedUntil = from;
 
-  async function uploadNextBatch() {
-    const now = Date.now();
-
-    if (now > requestedUntil) {
-      const bucketCount = Math.floor((now - requestedUntil) / bucketSizeInMs);
-
-      const rangeStart = requestedUntil;
-      const rangeEnd = rangeStart + bucketCount * bucketSizeInMs;
-
-      logger.info(`Requesting ${bucketCount} bucket(s)`);
-
-      const generatorsAndClients = await indexData({
-        file,
-        bucketFrom: new Date(rangeStart),
-        bucketTo: new Date(rangeEnd),
-        clients,
-        logger,
-        runOptions,
-        workerId,
-        from,
-        to,
-        streamManager,
-        autoTerminateStreams: false,
-      });
-
-      requestedUntil = rangeEnd;
-
-      return generatorsAndClients;
+  for (;;) {
+    const elapsed = Date.now() - requestedUntil;
+    if (elapsed < bucketSizeInMs) {
+      // A resumed scenario can start ahead of the wall clock when it emits future timestamps.
+      await delay(bucketSizeInMs - elapsed);
+      continue;
     }
-  }
 
-  do {
-    const generatorsAndClients = await uploadNextBatch();
+    const bucketCount = Math.floor(elapsed / bucketSizeInMs);
+    const rangeEnd = requestedUntil + bucketCount * bucketSizeInMs;
+    logger.info(`Requesting ${bucketCount} bucket(s)`);
 
-    logger.debug(
-      `Worker ${workerId} - Indices to refresh: ${generatorsAndClients?.map(({ client }) =>
-        client.getAllIndices().join(',')
-      )}`
+    const generatorsAndClients = await indexData({
+      file,
+      bucketFrom: new Date(requestedUntil),
+      bucketTo: new Date(rangeEnd),
+      clients,
+      logger,
+      runOptions,
+      workerId,
+      from,
+      to,
+      streamManager,
+      autoTerminateStreams: false,
+    });
+    requestedUntil = rangeEnd;
+    const indicesToRefresh = generatorsAndClients.map(({ client }) =>
+      client.getAllIndices().join(',')
     );
 
-    parentPort!.postMessage({
-      status: 'done',
-      workerId,
-      indicesToRefresh: generatorsAndClients?.map(({ client }) => client.getAllIndices().join(',')),
-    });
+    logger.debug(`Worker ${workerId} - Indices to refresh: ${indicesToRefresh}`);
+    parentPort!.postMessage({ status: 'done', workerId, indicesToRefresh });
 
     logger.debug(`Worker ${workerId} is waiting for the main thread finish refreshing indices`);
     const continueMessage = await new Promise<string>((resolve) => {
@@ -89,7 +76,7 @@ async function start() {
     }
 
     await delay(bucketSizeInMs);
-  } while (true);
+  }
 }
 
 parentPort!.on('message', (message) => {

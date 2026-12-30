@@ -53,6 +53,8 @@ with a six-hour lookback cap. An empty result uses the recipe's initial
 window (six hours for fake-stack and one minute for claims and APM). The runner
 retries when Elasticsearch cannot supply a checkpoint. Swap incidents use
 the same source label as their baseline, so recovery continues from their data.
+If the newest event is ahead of the wall clock, synthtrace waits for the first
+complete live bucket.
 
 ## Limits
 
@@ -63,7 +65,9 @@ the same source label as their baseline, so recovery continues from their data.
   with its source label.
 - The checkpoint is an event timestamp. A partially accepted bulk or several
   streams indexing at different speeds can leave missing events below the
-  newest indexed timestamp.
+  newest indexed timestamp. Elasticsearch time-series streams also reject
+  data outside their writable timestamp ranges, which can be shorter than the
+  configured backfill.
 - If fresh fake-stack data is unavailable after 15 minutes, SLO setup reports
   failure. Restart the service to retry setup.
 - Run the native ESM tests with `node --test '.river/sim/*.test.mjs'`. They use

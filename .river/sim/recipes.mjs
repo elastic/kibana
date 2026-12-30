@@ -115,8 +115,15 @@ export function validateRecipe(recipe, file = recipe?.name) {
     }
   }
   const waitFor = recipe.setup?.waitFor;
-  if (waitFor && !(typeof waitFor.index === 'string' && waitFor.freshSeconds > 0)) {
-    fail(name, 'setup.waitFor needs index and freshSeconds');
+  if (
+    waitFor &&
+    !(
+      typeof waitFor.index === 'string' &&
+      waitFor.freshSeconds > 0 &&
+      (waitFor.filter === undefined || isQuery(waitFor.filter))
+    )
+  ) {
+    fail(name, 'setup.waitFor needs index and freshSeconds, with an optional filter');
   }
   for (const slo of recipe.setup?.slos ?? []) {
     if (!/^[A-Za-z0-9_-]{8,36}$/.test(String(slo.id)))
