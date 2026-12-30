@@ -14,8 +14,9 @@ export const FindCoverageCandidatesStepId = 'security.findCoverageCandidates' as
 
 export const findCoverageCandidatesInputSchema = lazySchema(() =>
   z.object({
+    // Room for a name after the id ("T1562.001 Impair Defenses"); the step keeps only the id.
     techniques: z
-      .array(z.string().max(32))
+      .array(z.string().max(200))
       .max(10)
       .nullish()
       .describe(

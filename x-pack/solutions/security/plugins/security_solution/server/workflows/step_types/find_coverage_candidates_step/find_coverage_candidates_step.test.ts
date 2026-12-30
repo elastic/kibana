@@ -141,6 +141,19 @@ describe('findCoverageCandidatesStepDefinition', () => {
     );
   });
 
+  // A filter scores every hit the same, so without a sort pages can overlap and skip rules.
+  it('pages both lists in a stable order', async () => {
+    await run({ techniques: ['T1021.002'], word: 'SMB', limit: 8 });
+
+    expect(callsTo(DETECTION_ENGINE_RULES_URL_FIND)[0].query).toMatchObject({
+      sort_field: 'name',
+      sort_order: 'asc',
+    });
+    expect(callsTo(REVIEW_RULE_INSTALLATION_URL)[0].body.sort).toEqual([
+      { field: 'name', order: 'asc' },
+    ]);
+  });
+
   it('sends what each rule type matches on besides its query', async () => {
     const threshold = rule({
       rule_id: 'smb-threshold',

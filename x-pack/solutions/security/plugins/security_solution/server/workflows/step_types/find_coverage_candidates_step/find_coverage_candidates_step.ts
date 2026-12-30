@@ -182,7 +182,8 @@ const readInstalledPage =
     const { body } = await contextManager.callKibanaApi<{ data?: RuleResponse[]; total?: number }>({
       method: 'GET',
       path: DETECTION_ENGINE_RULES_URL_FIND,
-      query: { per_page: perPage, page, filter },
+      // A filter scores every hit the same, so pages need a sort to stay stable.
+      query: { per_page: perPage, page, filter, sort_field: 'name', sort_order: 'asc' },
       headers: { 'elastic-api-version': '2023-10-31' },
     });
     return { rules: body.data ?? [], total: body.total ?? 0 };
@@ -201,7 +202,13 @@ const readInstallablePage =
           }>({
             method: 'POST',
             path: REVIEW_RULE_INSTALLATION_URL,
-            body: { page, per_page: perPage, filter: { term: filter }, fields: INSTALLABLE_FIELDS },
+            body: {
+              page,
+              per_page: perPage,
+              filter: { term: filter },
+              fields: INSTALLABLE_FIELDS,
+              sort: [{ field: 'name', order: 'asc' }],
+            },
             headers: { 'elastic-api-version': '1' },
           });
           return { rules: body.rules ?? [], total: body.total ?? 0 };
