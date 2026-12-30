@@ -270,7 +270,7 @@ export const ConfigSchema = lazySchema(() =>
         .string()
         .optional()
         .describe(
-          'Defaults to the conversation’s agent, or the Elastic AI agent for a new conversation. Only ephemeral runs can specify a different agent for an existing conversation.'
+          'The ID of the agent to run. Defaults to the Elastic AI agent for new conversations. For existing conversations, omit this field or specify the conversation’s agent ID. A different agent ID is only allowed when `ephemeral` is `true`.'
         ),
       /**
        * The ID of the connector to use for model routing. Mutually exclusive with `inference-id`.
