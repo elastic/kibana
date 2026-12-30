@@ -173,12 +173,12 @@ describe('replayProposal wildcards on ip and numeric fields', () => {
   const subnet = { field: 'source.ip', operator: 'matches', value: '10.0.4.*' };
   const unsupported = { verdict: 'not_replayable', removedShare: null };
 
-  it.each([
-    'matches',
-    'does_not_match',
-  ])('lets no sibling decide an ip wildcard entry with %s', (operator) => {
-    expect(exception(otherHost, { ...subnet, operator })).toMatchObject(unsupported);
-  });
+  it.each(['matches', 'does_not_match'])(
+    'lets no sibling decide an ip wildcard entry with %s',
+    (operator) => {
+      expect(exception(otherHost, { ...subnet, operator })).toMatchObject(unsupported);
+    }
+  );
 
   it.each([
     'source.ip',
