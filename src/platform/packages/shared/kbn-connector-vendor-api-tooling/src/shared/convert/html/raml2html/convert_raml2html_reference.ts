@@ -8,8 +8,9 @@
  */
 
 import { omit } from 'lodash';
-import type { AnyNode, Cheerio, CheerioAPI } from 'cheerio';
+import type { Cheerio, CheerioAPI } from 'cheerio';
 import { load } from 'cheerio';
+import type { AnyNode } from 'domhandler';
 import type { JsonSchema, OpenApiDocument } from '../../../../emulator/schema/types';
 import { isRecord } from '../../../../emulator/schema/schema_walk';
 import { inferSchema, parameterTypeOf, parseJson, textOf, toLiteral } from '../infer_schema';

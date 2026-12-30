@@ -153,7 +153,6 @@
         "chance",
         "cheerio",
         "@types/chance",
-        "@types/pixelmatch",
         "@types/pngjs",
         "@types/supertest",
         "lighthouse",

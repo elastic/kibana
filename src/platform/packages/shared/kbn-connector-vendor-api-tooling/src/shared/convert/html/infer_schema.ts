@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { AnyNode, Cheerio } from 'cheerio';
+import type { Cheerio } from 'cheerio';
+import type { AnyNode } from 'domhandler';
 import type { JsonSchema } from '../../../emulator/schema/types';
 import { isRecord } from '../../../emulator/schema/schema_walk';
 

@@ -97,6 +97,8 @@ export async function comparePngs(
     testHeight,
     {
       threshold: THRESHOLD,
+      // blend semi-transparent pixels against white, as pixelmatch did before v7
+      checkerboard: false,
     }
   );
 
