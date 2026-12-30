@@ -1187,7 +1187,10 @@ describe('Run Scheduled Report Task', () => {
 
     describe('when the final failure can not be saved', () => {
       const unavailable = () => new EsErrors.ConnectionError('es');
-      interface RetryResult { runAt: Date; state: Record<string, unknown> }
+      interface RetryResult {
+        runAt: Date;
+        state: Record<string, unknown>;
+      }
 
       beforeEach(async () => {
         runTask = jest.fn().mockRejectedValue(new RenderRequestRejectedError('rejected'));
