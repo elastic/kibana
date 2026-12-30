@@ -117,7 +117,6 @@ describe('allowedExperimentalValues', () => {
     'disableAgentlessLegacyAPI',
     'enableAgentlessPoliciesUI',
     'enableEsqlViewInstall',
-    'enableOpAMP',
     'enableIncludeTagsInEvents',
   ];
 

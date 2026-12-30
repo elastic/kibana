@@ -240,9 +240,7 @@ export async function getAgentTags(
   const query = kueryNode ? { query: toElasticsearchQuery(kueryNode) } : {};
   const runtimeFields = {
     ...(await buildAgentStatusRuntimeField(soClient)),
-    ...(appContextService.getExperimentalFeatures().enableOpAMP
-      ? PIPELINE_CONFIG_RUNTIME_FIELD
-      : {}),
+    ...PIPELINE_CONFIG_RUNTIME_FIELD,
   };
   try {
     const result = await retryTransientEsErrors(() =>
@@ -419,9 +417,7 @@ export async function getAgentsByKuery(
   const runtimeFields = {
     ...(shouldIncludeStatusRuntimeField ? await buildAgentStatusRuntimeField(soClient) : {}),
     ...SIGNALS_RUNTIME_FIELD,
-    ...(appContextService.getExperimentalFeatures().enableOpAMP
-      ? PIPELINE_CONFIG_RUNTIME_FIELD
-      : {}),
+    ...PIPELINE_CONFIG_RUNTIME_FIELD,
   };
 
   const sort = getSortConfig(sortField, sortOrder);
@@ -656,9 +652,7 @@ export async function fetchAllAgentsByKuery(
   const query = kueryNode ? { query: toElasticsearchQuery(kueryNode) } : {};
   const runtimeFields = {
     ...(shouldIncludeStatusRuntimeField ? await buildAgentStatusRuntimeField(soClient) : {}),
-    ...(appContextService.getExperimentalFeatures().enableOpAMP
-      ? PIPELINE_CONFIG_RUNTIME_FIELD
-      : {}),
+    ...PIPELINE_CONFIG_RUNTIME_FIELD,
     ...options.runtimeFields,
   };
 
@@ -782,9 +776,7 @@ async function _filterAgents(
   } = options;
   const runtimeFields = {
     ...(await buildAgentStatusRuntimeField(soClient)),
-    ...(appContextService.getExperimentalFeatures().enableOpAMP
-      ? PIPELINE_CONFIG_RUNTIME_FIELD
-      : {}),
+    ...PIPELINE_CONFIG_RUNTIME_FIELD,
   };
   // Pass undefined when skipNamespaceFilter is set so addNamespaceFilteringToQuery skips the filter.
   const currentSpaceId = skipNamespaceFilter ? undefined : getCurrentNamespace(soClient);

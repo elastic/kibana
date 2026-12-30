@@ -67,7 +67,7 @@ describe('Fleet add agent flyout', () => {
       const AGENT_ID = 'agent' + Date.now();
       navigateTo(FLEET);
 
-      // When enableOpAMP is on, addAgentButton lives inside a popover — open it first.
+      // addAgentButton lives inside a popover — open it first.
       cy.getBySel(ADD_AGENT_MENU_BUTTON).click();
       cy.getBySel(ADD_AGENT_BUTTON).click();
       cy.intercept('POST', '/api/fleet/agent_policies?sys_monitoring=true').as('createAgentPolicy');
