@@ -226,15 +226,18 @@ export default function ApiTest(ftrProviderContext: FtrProviderContext) {
         it('sets the expected source maps on the new package policy object', async () => {
           const packagePolicyWithSourceMap = await getPackagePolicy(bettertest, packagePolicyId);
           const sourceMap = get(packagePolicyWithSourceMap, SOURCE_MAP_PATH);
+          // the url ends with a hash of the artifact content, which includes the space of the upload
           expect(sourceMap).to.eql([
             {
               'bundle.filepath': 'bar',
               'service.name': 'uploading-test',
               'service.version': '1.0.0',
-              'sourcemap.url':
-                '/api/fleet/artifacts/uploading-test-1.0.0/2f5d4e64ffde4acde832039186ca1652ed315fb0ecbcc1b398677b3bcba521df',
+              'sourcemap.url': resp.relative_url,
             },
           ]);
+          expect(resp.relative_url).to.match(
+            /^\/api\/fleet\/artifacts\/uploading-test-1\.0\.0\/[0-9a-f]{64}$/
+          );
         });
       });
     });
