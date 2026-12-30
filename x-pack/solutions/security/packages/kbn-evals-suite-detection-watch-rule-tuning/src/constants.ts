@@ -92,7 +92,7 @@ export const EXCEPTION_OPERATOR_PAYLOAD = {
  * `exception` and are no longer disputed. What remains is the low-value family (labeled
  * `risk_score`): its alerts share no entity beyond a process name, and exception still
  * outranks `risk_score` in the prompt's preference order (tuning_review.yaml:538), so
- * these labels await the same sign-off. Both lists predate the current alert data.
+ * these labels await the same sign-off. This list predates the current alert data.
  * `ChangeTypeAccuracyUncontested` leaves these and the defensible-answer fixtures below out; the coverage-characterization test asserts this list stays well-formed.
  */
 export const CONTESTED_FIXTURE_IDS = [
@@ -105,32 +105,41 @@ export const CONTESTED_FIXTURE_IDS = [
 ] as const;
 
 /**
- * Fixtures where `exception` is a defensible fix alongside the golden label. Across 25-33
- * golden runs on 7 models these fixtures scored at or near 0 on their
- * label, and `exception` was the most common answer on most of them: each cluster's hosts
- * are few and stable, so an `is_one_of` exception covers them, and the prompt's
- * exception-first order (tuning_review.yaml:538) ranks it above threshold,
- * risk_score and manual. `ChangeTypeAccuracyDefensible` scores `exception` as correct here;
- * `ChangeTypeAccuracy` keeps the strict label so history stays comparable.
+ * Fixtures where `exception` is a defensible fix alongside the golden label, chosen by the shape of
+ * their evidence. On the threshold, low-value and unfixable fixtures the alerts come from few hosts
+ * that an `is_one_of` exception covers, and the prompt's exception-first order
+ * (tuning_review.yaml:538) ranks it above threshold, risk_score and manual. On
+ * `fp-overbroad-any-user` every alert comes from a `svc_*` account, so an exception on
+ * `user.name matches svc_*` does what the expected query change does. The list may not be
+ * exhaustive.
  *
- * The list comes from observed model answers, not from an independent label review, and those
- * answers were given on earlier alert data (notably for threshold), so
- * `ChangeTypeAccuracyDefensible` is diagnostic only: never a gate or a headline number. On
- * `fp-unfixable-noise` and `fp-unfixable-telemetry` (golden `manual`) it credits `exception`
- * where declining to automate is the intended answer, which hides a miss on the manual path.
+ * `ChangeTypeAccuracyDefensible` scores `exception` as correct here; `ChangeTypeAccuracy` keeps the
+ * strict label. The former is diagnostic only, never a gate or a headline number: it credits
+ * `exception` on every `manual` fixture, where declining to automate is the intended answer, so it
+ * hides a miss on the manual path. Its scores are not comparable with earlier runs.
  */
 export const DEFENSIBLE_EXCEPTION_FIXTURE_IDS = [
   'fp-threshold-auditflood',
   'fp-threshold-bruteforce-burst',
   'fp-low-value-risk',
+  'fp-low-value-scripting',
+  'fp-low-value-admin-tools',
+  'fp-low-value-devtools',
+  'fp-low-value-remote-support',
   'fp-low-value-archive',
   'fp-unfixable-noise',
   'fp-unfixable-telemetry',
+  'fp-unfixable-agentmesh',
+  'fp-unfixable-buildfarm',
+  'fp-unfixable-imaging',
+  'fp-unfixable-mailflow',
+  'fp-overbroad-any-user',
 ] as const;
 
 /**
  * What `ChangeTypeAccuracyUncontested` leaves out: a disputed label or a second defensible answer.
- * Part of the list comes from observed model answers, so that score is diagnostic, never a gate.
+ * That is every `risk_score`, `manual` and `threshold` fixture, so the score does not measure those
+ * paths. It is diagnostic, never a gate, and not comparable with earlier runs.
  */
 export const UNCONTESTED_EXCLUDED_FIXTURE_IDS: readonly string[] = [
   ...new Set<string>([...CONTESTED_FIXTURE_IDS, ...DEFENSIBLE_EXCEPTION_FIXTURE_IDS]),

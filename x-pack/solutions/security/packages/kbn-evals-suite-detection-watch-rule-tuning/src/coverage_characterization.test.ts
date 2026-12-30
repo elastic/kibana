@@ -211,8 +211,9 @@ describe('rule-tuning coverage characterization', () => {
     const uncontested = [...goldenLabels()].filter(
       ([id]) => !UNCONTESTED_EXCLUDED_FIXTURE_IDS.includes(id)
     );
-    expect(uncontested).toHaveLength(29);
+    expect(uncontested).toHaveLength(24);
     expect(uncontested.filter(([, label]) => label === 'exception')).toHaveLength(17);
+    expect(uncontested.filter(([, label]) => label === 'query')).toHaveLength(7);
     expect(uncontested.filter(([, label]) => label === 'risk_score')).toHaveLength(0);
   });
 
@@ -290,10 +291,11 @@ describe('rule-tuning coverage characterization', () => {
     const excluded = new Set<string>([...contested, ...DEFENSIBLE_EXCEPTION_FIXTURE_IDS]);
     expect([...UNCONTESTED_EXCLUDED_FIXTURE_IDS].sort()).toEqual([...excluded].sort());
     // ...and stays the majority of the dataset.
-    expect(labels.size - excluded.size).toBe(29);
-    expect(excluded.size).toBe(10);
-    // No agreed fixture reaches the threshold or schedule path, so this subset cannot measure them.
+    expect(labels.size - excluded.size).toBe(24);
+    expect(excluded.size).toBe(15);
+    // No agreed fixture reaches these paths, so this subset cannot measure them.
     const agreed = [...labels].filter(([id]) => !excluded.has(id)).map(([, label]) => label);
+    expect(agreed).not.toContain('manual');
     expect(agreed).not.toContain('threshold');
     expect(agreed).not.toContain('schedule');
   });

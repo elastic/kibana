@@ -11,8 +11,8 @@ golden tuning path.
 | Evaluator | Kind | Gate or smoke |
 |-----------|------|---------------|
 | `ChangeTypeAccuracy` | CODE (binary) | **gate** — predicted tuning path == golden label, all fixtures |
-| `ChangeTypeAccuracyDefensible` | CODE (binary) | same as `ChangeTypeAccuracy`, but `exception` also counts on the 6 fixtures in `DEFENSIBLE_EXCEPTION_FIXTURE_IDS`, whose strict labels no model reached in 25-33 golden runs under the exception-first prompt. Diagnostic only, never a gate or headline: the list comes from observed answers, and on the two `manual` fixtures it hides a miss on the decline-to-automate path |
-| `ChangeTypeAccuracyUncontested` | CODE (binary) | Diagnostic only, never a gate or headline: some of the left-out fixtures were chosen from observed model answers. Same question on the 29/39 fixtures with one agreed answer; the 10 in `UNCONTESTED_EXCLUDED_FIXTURE_IDS` score N/A. It covers no `threshold` fixture, so only `ChangeTypeAccuracy` measures that path against its strict labels. It has no `risk_score` case either, and always answering `exception` scores 17/29 (59%) on it. |
+| `ChangeTypeAccuracyDefensible` | CODE (binary) | same as `ChangeTypeAccuracy`, but `exception` also counts on the 15 fixtures in `DEFENSIBLE_EXCEPTION_FIXTURE_IDS`, chosen by the shape of their evidence (the list may not be exhaustive). Diagnostic only, never a gate or headline: on every `manual` fixture it hides a miss on the decline-to-automate path. Not comparable with earlier runs |
+| `ChangeTypeAccuracyUncontested` | CODE (binary) | Diagnostic only, never a gate or headline. Same question on the 24/39 fixtures with one agreed answer; the 15 in `UNCONTESTED_EXCLUDED_FIXTURE_IDS` score N/A. It no longer measures the `manual` path, and covers no `threshold` or `risk_score` fixture either, so only `ChangeTypeAccuracy` measures those against their strict labels. Always answering `exception` scores 17/24 (71%) on it. Not comparable with earlier runs |
 | `TuningQuality` | LLM judge | **gate** — summary grounded in the seeded FP evidence |
 | `Tool Routing` | CODE (trace) | **gate** — a call of the alert retrieval tool (`investigate-rule.get_alerts_by_ids`) succeeded; 0 only when the finished agent run is indexed and a recount still finds no call, N/A otherwise, including when every call seen failed |
 | `ValidProposal` | CODE (structural) | **smoke** — schema/apply-gate conformance; expected to saturate |
@@ -31,8 +31,8 @@ Eleven fixtures were relabeled `manual` -> `exception` on that basis: `fp-volume
 
 6 fixtures stay contested (`CONTESTED_FIXTURE_IDS` in `src/constants.ts`): the low-value family,
 labeled `risk_score`, whose alerts share no entity beyond a process name. They await sign-off;
-`ChangeTypeAccuracyUncontested` scores these N/A, together with the fixtures in
-`DEFENSIBLE_EXCEPTION_FIXTURE_IDS` (two overlap), and reports the other 29/39.
+`ChangeTypeAccuracyUncontested` scores these N/A, together with the other fixtures in
+`DEFENSIBLE_EXCEPTION_FIXTURE_IDS` (which includes all six), and reports the other 24/39.
 
 See [CAPABILITY_PROFILE.md](./CAPABILITY_PROFILE.md) for the gate-vs-smoke contract, the N/A
 semantics and the (unratified) pass/kill thresholds.
@@ -178,7 +178,7 @@ Each dataset run ends with one line per evaluator, summarising all its repetitio
 
 ```
 📊 security: rule-tuning-workflow-decision | ChangeTypeAccuracy: mean 0.667 ±0.150 (n=39, 117 scores)
-📊 security: rule-tuning-workflow-decision | ChangeTypeAccuracyUncontested: mean 0.704 ±0.176 (n=29, 87 scores) [N/A×10]
+📊 security: rule-tuning-workflow-decision | ChangeTypeAccuracyUncontested: mean 0.704 ±0.176 (n=24, 72 scores) [N/A×15]
 📊 security: rule-tuning-workflow-decision | ValidProposal: mean 1.000 ±0.000 (n=39, 117 scores) [SATURATED(no signal)]
 📊 security: rule-tuning-workflow-decision | Tool Routing: mean 1.000 ±0.000 (n=38, 114 scores) [N/A×1]
 ```
@@ -231,8 +231,10 @@ behind them. A fixture with no scored repetition counts as N/A.
 - No fixture covers `threat_match` rules.
 - `ValidProposal` checks the shape of the payload and the query language (EQL, ES|QL, otherwise
   KQL; Lucene syntax that also parses as KQL is not detected), so a query identical to the current
-  one still scores 1 there. `FalsePositivesRemoved` scores such a KQL query 0, except on the two
-  threshold fixtures, whose alerts lack `event.action`, so it is N/A there.
+  one still scores 1 there. A schedule also scores 0 when its lookback can be shorter than its
+  interval, with `/` rounding taken at its least favourable moment. `FalsePositivesRemoved` scores
+  such a KQL query 0, except on the two threshold fixtures, whose alerts lack `event.action`, so it
+  is N/A there.
 - The attacks `RealAttacksKept` replays are hand-written, a few per fixture, and never shown to the
   model. A pass means those attacks still alert, not that no attack is hidden.
 - The replay evaluators score N/A for a schedule change, an EQL or ES|QL query change, a changed

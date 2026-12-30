@@ -654,6 +654,35 @@ describe('rule-tuning evaluators', () => {
       expect(await schedule(interval, from)).toBe(1);
     });
 
+    it.each([
+      ['1h', 'now-1h'],
+      ['10m', 'now-600s'],
+      ['5m', 'now-5m/m'],
+      ['1h', 'now/d-1h'],
+      ['10m', 'now-20m+10m'],
+      ['1d', 'now-1w+6d'],
+      ['28d', 'now-1M'],
+      ['365d', 'now-1y'],
+    ])('accepts a lookback that covers %s: %s', async (interval, from) => {
+      expect(await schedule(interval, from)).toBe(1);
+    });
+
+    it.each([
+      ['1h', 'now-10m'],
+      ['10m', 'now-599s'],
+      ['1h', 'now-1h+1s'],
+      ['1d', 'now-1w+6d+1s'],
+      // Rounding can leave almost nothing, just after a boundary.
+      ['5m', 'now/d'],
+      ['2h', 'now-1h/d'],
+      ['2d', 'now-1d/d'],
+      // The shortest month and year.
+      ['29d', 'now-1M'],
+      ['366d', 'now-1y'],
+    ])('rejects a lookback that can be shorter than %s: %s', async (interval, from) => {
+      expect(await schedule(interval, from)).toBe(0);
+    });
+
     it.each(['soon', '5', '0m', '5 minutes'])('rejects the interval "%s"', async (interval) => {
       expect(await schedule(interval, 'now-11m')).toBe(0);
     });

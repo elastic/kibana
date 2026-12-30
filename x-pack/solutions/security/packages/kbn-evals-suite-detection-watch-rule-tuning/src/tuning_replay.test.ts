@@ -454,6 +454,15 @@ describe('replayProposal typed values are compared by meaning', () => {
 });
 
 describe('replayProposal other changes', () => {
+  it('leaves a schedule with a gap N/A', () => {
+    const proposal = {
+      change_type: 'schedule',
+      proposed_interval: '1h',
+      proposed_from: 'now-10m',
+    } as const;
+    expect(replay(proposal, 'query').verdict).toBe('not_replayable');
+  });
+
   const threshold = (value: number, field = ['host.name'], cardinality: unknown[] = []) =>
     replay(
       {

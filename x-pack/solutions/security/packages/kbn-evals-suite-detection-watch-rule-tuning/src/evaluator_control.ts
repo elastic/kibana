@@ -80,6 +80,8 @@ export const VALID_PROPOSAL_CONTROLS = [
   // A lookback that starts after now leaves nothing to search.
   { broken: 'interval format', complete: SCHEDULE, change: { proposed_interval: 'soon' } },
   { broken: 'lookback start', complete: SCHEDULE, change: { proposed_from: 'now+5m' } },
+  // A lookback shorter than the interval leaves time between two runs unsearched.
+  { broken: 'lookback gap', complete: SCHEDULE, change: { proposed_from: 'now-9m' } },
   {
     broken: 'threshold field',
     complete: THRESHOLD,

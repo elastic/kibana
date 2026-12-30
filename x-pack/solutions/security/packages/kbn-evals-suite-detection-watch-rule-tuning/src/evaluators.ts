@@ -9,6 +9,7 @@ import { Parser } from '@elastic/esql';
 import dateMath from '@kbn/datemath';
 import { fromKueryExpression, type KueryNode } from '@kbn/es-query';
 import type { Evaluator } from '@kbn/evals';
+import moment from 'moment';
 import {
   CHANGE_TYPES,
   CONFIDENCE_LEVELS,
@@ -125,8 +126,8 @@ export const changeTypeAccuracy: Evaluator = {
  * — not skipped silently — so the run's N/A count states exactly how much of
  * the dataset the uncontested number does not speak for.
  *
- * Diagnostic only, never a gate or headline: some of the excluded fixtures were chosen from
- * observed model answers.
+ * Diagnostic only, never a gate or headline: it leaves out every `manual` fixture, so it does not
+ * measure that path.
  */
 export const changeTypeAccuracyUncontested: Evaluator = {
   name: 'ChangeTypeAccuracyUncontested',
@@ -164,7 +165,7 @@ export const changeTypeAccuracyUncontested: Evaluator = {
 
 /**
  * `ChangeTypeAccuracy` with `exception` also accepted on DEFENSIBLE_EXCEPTION_FIXTURE_IDS,
- * where the strict label is unreachable under the exception-first prompt. Scored on all
+ * where the evidence also supports an exception. Scored on all
  * fixtures, so its n matches `ChangeTypeAccuracy` and the two means compare directly.
  */
 export const changeTypeAccuracyDefensible: Evaluator = {
@@ -320,6 +321,29 @@ const isLookbackStart = (v: unknown): boolean => {
   return start !== undefined && start.isValid() && start.valueOf() < now.valueOf();
 };
 
+/** Every day of a leap cycle, so that months and years take each of their lengths. */
+const SAMPLE_DAYS = Array.from({ length: 1461 }, (_, day) => Date.UTC(2025, 0, 1 + day));
+
+/** Calendar math in UTC, so the result does not depend on where this runs. */
+const utcMoment = Object.assign(
+  (at?: moment.MomentInput) => moment.utc(at),
+  moment
+) as typeof moment;
+
+/**
+ * Whether each run searches back at least to the previous one, whenever it runs. Rounding only
+ * moves the start earlier and can move it by nothing, so the shortest lookback is the unrounded one.
+ */
+const coversInterval = (interval: string, from: string): boolean => {
+  const unit = interval.slice(-1) as 's' | 'm' | 'h' | 'd';
+  const needed = moment.duration(Number(interval.slice(0, -1)), unit).asMilliseconds();
+  const unrounded = from.replace(/\/\w+/g, '');
+  return SAMPLE_DAYS.every((now) => {
+    const start = dateMath.parse(unrounded, { forceNow: new Date(now), momentInstance: utcMoment });
+    return start !== undefined && now - start.valueOf() >= needed;
+  });
+};
+
 const isCardinalityItem = (item: unknown): boolean => {
   const { field, value } = (item ?? {}) as { field?: unknown; value?: unknown };
   return nonEmptyString(field) && Number.isInteger(value) && (value as number) >= 0;
@@ -412,14 +436,17 @@ export const validProposal: Evaluator = {
       proposal.change_type != null &&
       (CHANGE_TYPES as readonly string[]).includes(proposal.change_type);
 
-    // Well formed, and leaves something out. Entries are ANDed, so an exception narrows as long as
-    // one of them does.
+    // Well formed, leaves something out and, for a schedule, leaves no time unsearched. Entries are
+    // ANDed, so an exception narrows as long as one of them does.
     const narrows = (): boolean => {
       if (proposal.change_type === 'exception') {
         return (
           nonEmptyString(proposal.exception_name) &&
           !proposal.exception_entries?.every(matchesAnyValue)
         );
+      }
+      if (proposal.change_type === 'schedule') {
+        return coversInterval(proposal.proposed_interval ?? '', proposal.proposed_from ?? '');
       }
       if (proposal.change_type !== 'query' || ruleType === 'eql' || ruleType === 'esql') {
         return true;
