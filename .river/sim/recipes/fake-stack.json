@@ -303,7 +303,7 @@
         "--lookback",
         "now-1m",
         "--scenario",
-        "river-sim"
+        "river-sim-incident"
       ]
     },
     "bad-deploy": {
@@ -334,7 +334,7 @@
         "--lookback",
         "now-1m",
         "--scenario",
-        "river-sim"
+        "river-sim-incident"
       ]
     },
     "internal-errors": {
@@ -365,7 +365,7 @@
         "--lookback",
         "now-1m",
         "--scenario",
-        "river-sim"
+        "river-sim-incident"
       ]
     }
   }

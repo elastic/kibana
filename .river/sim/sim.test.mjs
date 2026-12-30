@@ -302,6 +302,12 @@ test('shipped recipes load, list and validate, including the clean flag restrict
     )
   );
   assert.ok(recipes['fake-stack'].baseline[0].args.includes('--install-kibana-assets'));
+  const fakeStack = recipes['fake-stack'];
+  assert.deepEqual(fakeStack.setup.waitFor.filter, fakeStack.baseline[0].resume.filter);
+  for (const incident of Object.values(fakeStack.incidents)) {
+    assert.ok(incident.args.includes('river-sim-incident'));
+    assert.ok(!incident.args.includes('river-sim'));
+  }
   assert.equal(normalizeIncident('Postgres_Timeout'), 'postgres-timeout');
   assert.match(
     listLines().find((line) => line.startsWith('  claims/postgres-timeout')),

@@ -53,6 +53,8 @@ with a six-hour lookback cap. An empty result uses the recipe's initial
 window (six hours for fake-stack and one minute for claims and APM). The runner
 retries when Elasticsearch cannot supply a checkpoint. Swap incidents use
 the same source label as their baseline, so recovery continues from their data.
+Parallel fake-stack incidents use a separate label so they cannot advance
+the baseline checkpoint or make the SLO setup treat a running backfill as fresh.
 If the newest event is ahead of the wall clock, synthtrace waits for the first
 complete live bucket.
 
