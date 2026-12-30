@@ -117,12 +117,22 @@
         "parameters": [
           {
             "in": "query",
-            "name": "$.xgafv",
+            "name": "quotaUser",
             "schema": {
-              "enum": [
-                "1",
-                "2"
-              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "upload_protocol",
+            "schema": {
               "type": "string"
             }
           },
@@ -150,35 +160,7 @@
           },
           {
             "in": "query",
-            "name": "callback",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "quotaUser",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "uploadType",
             "schema": {
               "type": "string"
             }
@@ -198,6 +180,17 @@
           },
           {
             "in": "query",
+            "name": "$.xgafv",
+            "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "access_token",
             "schema": {
               "type": "string"
@@ -205,7 +198,7 @@
           },
           {
             "in": "query",
-            "name": "pageToken",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -223,6 +216,13 @@
             "schema": {
               "format": "int32",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageToken",
+            "schema": {
+              "type": "string"
             }
           }
         ],

@@ -25,6 +25,28 @@ export const alertSeverityLabels = {
   }),
 };
 
+export const significantEventTriggerLabels = {
+  whenRaised: i18n.translate(
+    'xpack.nightshift.automations.significantEventTrigger.whenRaisedLabel',
+    {
+      defaultMessage: 'When a significant event is raised',
+    }
+  ),
+  severity: i18n.translate(
+    'xpack.nightshift.automations.significantEventTrigger.severityAriaLabel',
+    {
+      defaultMessage: 'Significant event severity',
+    }
+  ),
+  severityHelp: i18n.translate(
+    'xpack.nightshift.automations.significantEventTrigger.severityDescription',
+    {
+      defaultMessage:
+        'Severity is checked when the event is raised. Later severity changes do not trigger an investigation.',
+    }
+  ),
+};
+
 export const alertSeverityOptions: Record<AlertSeverity, string> = {
   critical: i18n.translate(
     'xpack.nightshift.automations.alertSeverity.criticalDropDownOptionLabel',
@@ -75,6 +97,16 @@ export const triggerLabels = {
   messageContains: i18n.translate('xpack.nightshift.automations.flyout.messageContains', {
     defaultMessage: 'Message contains…',
   }),
+  messageMatches: i18n.translate('xpack.nightshift.automations.flyout.messageMatches', {
+    defaultMessage: 'Regular expression, for example ^FIRING',
+  }),
+  useRegex: i18n.translate('xpack.nightshift.automations.flyout.useRegex', {
+    defaultMessage: 'Use regex',
+  }),
+  regexHelp: i18n.translate('xpack.nightshift.automations.flyout.regexHelp', {
+    defaultMessage:
+      'Matches anywhere in the message, case sensitive. Start with (?i) to ignore case.',
+  }),
   anyone: i18n.translate('xpack.nightshift.automations.flyout.anyone', {
     defaultMessage: 'Anyone',
   }),
@@ -117,13 +149,7 @@ export const triggerLabels = {
   every: i18n.translate('xpack.nightshift.automations.flyout.everyOption', {
     defaultMessage: 'Every…',
   }),
-  whenAnAlert: i18n.translate('xpack.nightshift.automations.flyout.whenAnAlert', {
-    defaultMessage: 'When an alert',
-  }),
   from: i18n.translate('xpack.nightshift.automations.flyout.from', { defaultMessage: 'from' }),
-  changesTo: i18n.translate('xpack.nightshift.automations.flyout.changesTo', {
-    defaultMessage: 'changes to',
-  }),
   active: i18n.translate('xpack.nightshift.automations.activeOption', { defaultMessage: 'Active' }),
   anyRule: i18n.translate('xpack.nightshift.automations.flyout.anyRule', {
     defaultMessage: 'Any rule',

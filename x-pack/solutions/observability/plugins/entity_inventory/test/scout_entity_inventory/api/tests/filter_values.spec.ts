@@ -31,8 +31,8 @@ const METRICS_ONLY = {
   to: '2026-11-08T11:00:00.000Z',
 };
 
-// The two suggested filters of `k8s.deployment`: an attribute and an identity field.
-const CLUSTER = 'k8s.cluster.name';
+// The two suggested filters of `k8s.deployment`, both identity fields.
+const CLUSTER = 'orchestrator.cluster.name';
 const NAMESPACE = 'kubernetes.namespace';
 
 const STATE_PATTERN = 'metrics-kubernetes.state_deployment-*';
@@ -140,7 +140,7 @@ apiTest.describe(
       expect(inOtherCluster.body.values).toStrictEqual([]);
     });
 
-    apiTest('narrows an attribute by an identity selection', async ({ apiClient }) => {
+    apiTest('narrows one identity field by a selection on another', async ({ apiClient }) => {
       const matching = await postValues(apiClient, {
         ...BASE,
         attribute: CLUSTER,

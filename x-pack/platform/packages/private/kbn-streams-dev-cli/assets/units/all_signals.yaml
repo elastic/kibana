@@ -1,0 +1,32 @@
+# One OTLP source carrying logs, metrics and traces, written to one data stream per signal.
+# This is what an application instrumented with an OpenTelemetry SDK sends.
+sources:
+  - id: shop-telemetry
+    type: otlp
+    supported_telemetry: [logs, metrics, traces]
+destinations:
+  - id: es-observability
+    description: Logs, metrics and traces, each in its own data stream.
+    type: elasticsearch
+    supported_telemetry: [logs, metrics, traces]
+    config:
+      - name: index
+        telemetry: [logs]
+        value: logs-shop.otel-default
+      - name: index
+        telemetry: [metrics]
+        value: metrics-shop.otel-default
+      - name: index
+        telemetry: [traces]
+        value: traces-shop.otel-default
+      - name: api_key
+        value: { credential: es-observability-api-key }
+pipelines:
+  - id: main
+    supported_telemetry: [logs, metrics, traces]
+    config:
+      - name: sources
+        value: [shop-telemetry]
+      - name: routes
+        value:
+          - destinations: [es-observability]

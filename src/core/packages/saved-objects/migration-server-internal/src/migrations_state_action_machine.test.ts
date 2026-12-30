@@ -71,6 +71,8 @@ describe('migrationsStateActionMachine', () => {
         runOnRoles: ['migrator'],
       },
       useCumulativeLogger: false,
+      cleanupOutdatedIndices: false,
+      cleanupOutdatedIndicesMinAgeDays: 30,
     },
     typeRegistry,
     docLinks,

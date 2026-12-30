@@ -133,10 +133,16 @@ export const entityIdSchema = schema.object({
 export const graphRequestSchema = schema.object({
   nodesLimit: schema.maybe(schema.number()),
   showUnknownTarget: schema.maybe(schema.boolean()),
-  // Which entity flyout variant's AI summary to show on the origin entity (the event graph always
-  // asks for `single`, for the actors of the origin events). Absent means no
-  // summary is read at all (no privilege check, no entity store read).
-  aiSummaryMode: schema.maybe(schema.oneOf([schema.literal('single'), schema.literal('resolved')])),
+  // The entity view the graph follows, as in Entity Analytics. In `resolved` mode, with an
+  // Enterprise license, an origin entity other entities resolve to shows its resolution group's
+  // risk score; it also picks the AI summary variant. Absent means `single`.
+  entityViewMode: schema.maybe(
+    schema.oneOf([schema.literal('single'), schema.literal('resolved')])
+  ),
+  // Asks for the details only the interactive graph renders on the origin cards: the AI summary and
+  // the risk level and change. Absent means none are read (no privilege check, no entity store or
+  // risk score history read), so the non-interactive preview pays nothing for them.
+  includeOriginDetails: schema.maybe(schema.boolean()),
   query: schema.object({
     pinnedIds: schema.maybe(
       schema.arrayOf(schema.string({ maxLength: ENTITY_EUID_MAX_LENGTH }), {
@@ -215,6 +221,20 @@ export const DOCUMENT_TYPE_EVENT = 'event' as const;
 export const DOCUMENT_TYPE_ALERT = 'alert' as const;
 export const DOCUMENT_TYPE_ENTITY = 'entity' as const;
 
+// Risk levels written by the risk engine (`calculated_level`), mirrored from
+// security_solution's `RiskSeverity` so the shared-common schema does not depend on it.
+export const RISK_LEVELS = ['Unknown', 'Low', 'Moderate', 'High', 'Critical'] as const;
+
+export type RiskLevel = (typeof RISK_LEVELS)[number];
+
+const riskLevelSchema = schema.oneOf([
+  schema.literal(RISK_LEVELS[0]),
+  schema.literal(RISK_LEVELS[1]),
+  schema.literal(RISK_LEVELS[2]),
+  schema.literal(RISK_LEVELS[3]),
+  schema.literal(RISK_LEVELS[4]),
+]);
+
 export const entitySchema = schema.object({
   name: schema.maybe(schema.string()),
   type: schema.maybe(schema.string()),
@@ -235,8 +255,19 @@ export const entitySchema = schema.object({
   availableInEntityStore: schema.maybe(schema.boolean()),
   // Normalized 0-100 risk score for this entity. Omitted when the entity has no score
   // (not in the entity store, or the risk score maintainer has not scored it yet) —
-  // absent is not the same as zero.
+  // absent is not the same as zero. For the origin entity and the actors of the origin events,
+  // an entity other entities resolve to carries its resolution group's score instead (Enterprise
+  // license), as on the Entity Analytics pages.
   riskScore: schema.maybe(schema.number()),
+  // The fields below are returned for the origin entity and the actors of the origin events only,
+  // and each is omitted when absent.
+  // Risk level matching `riskScore` (`entity.risk.calculated_level`, or the group's level).
+  riskLevel: schema.maybe(riskLevelSchema),
+  // `riskScore` minus the last score in the 2h before the graph's time range, as on the Entity
+  // Analytics home page. Omitted when there is no score in that window.
+  riskScoreChange: schema.maybe(schema.number()),
+  // ISO timestamp of the score the change is measured from. Present with `riskScoreChange`.
+  riskScoreChangeSince: schema.maybe(schema.string()),
   // Raw asset criticality level for this entity (e.g. "extreme_impact"). Omitted when
   // unassigned. Node-level `assetCriticality` carries the same raw levels as a
   // distribution; see `entityNodeDataSchema`.

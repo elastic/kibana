@@ -6,17 +6,17 @@
  */
 
 /**
- * A conversation starter: a card on the new conversation empty state that sends its prompt, or its
- * label when it has none, as the message when clicked.
+ * A conversation starter: a card on the new conversation empty state that fills the input with its
+ * prompt, or its label when it has none, when clicked. The user can edit the text and sends it.
  */
 export interface ConversationStarter {
   /**
-   * Short text shown on the card. It is also sent as the message when the starter has no prompt.
+   * Short text shown on the card. It also fills the input when the starter has no prompt.
    */
   label: string;
   /**
-   * Optional longer text sent as the message instead of the label when the card is clicked. It is
-   * not shown, so it should say what the label says.
+   * Optional longer text that fills the input instead of the label when the card is clicked. It is
+   * not shown on the card, so it should say what the label says.
    */
   prompt?: string;
 }

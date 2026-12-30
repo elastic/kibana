@@ -85,6 +85,8 @@ export interface SessionListFilters {
    * it: the route the app reports, or the path of its URL without one.
    */
   visitedPage?: string;
+  /** Only these sessions, by their ids, e.g. those of a step of a journey. */
+  sessionIds?: string[];
   /** Inclusive lower bound of the session duration. */
   minDurationMs?: number;
   /** Exclusive upper bound of the session duration. */
@@ -230,6 +232,7 @@ const sessionFilters = (
     frustrationTarget,
     frustrationPage,
     visitedPage,
+    sessionIds,
     minDurationMs,
     maxDurationMs,
     experience,
@@ -247,6 +250,7 @@ const sessionFilters = (
   ...(frustrationTarget ? [{ term: { frustration_targets: frustrationTarget } }] : []),
   ...(frustrationPage ? [{ term: { frustration_pages: frustrationPage } }] : []),
   ...(visitedPage ? [{ term: { journey_routes: visitedPage } }] : []),
+  ...(sessionIds ? [{ terms: { 'session.id': sessionIds } }] : []),
   ...(minDurationMs !== undefined || maxDurationMs !== undefined
     ? [
         {

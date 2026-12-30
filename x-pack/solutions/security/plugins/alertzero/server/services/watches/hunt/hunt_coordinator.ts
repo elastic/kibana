@@ -36,13 +36,14 @@ import { blockedScopeGuidance } from './common/blocked_scope_guidance';
 import { isBlockedByPolicyOnly } from './common/partition_hunt_universe';
 import type { HuntNarrativeContext } from './common/build_hunt_narrative';
 import { isTier1SearchableIoc } from './tier1/attribute_hits';
-import { loadReportHuntContext, MAX_HUNT_REPORT_TEXT_CHARS } from './common/load_report_context';
+import { loadReportHuntContext } from './common/load_report_context';
 import type { ResolvedHuntScope } from './common/resolve_index_scope';
 import type { HuntScopeReportContext } from './common/match_hunt_datasets';
 import { SUMMARIZE_HIT_SOURCE_FIELDS, summarizeHit } from './common/summarize_hit';
 import { huntForThreat, emptyHuntForThreatResult } from './tier1/hunt_for_threat';
 import { isCorroborated } from './common/sse_mapper';
 import { tier1SearchedEnvironment } from './common/searched_environment';
+import { clampHuntReportText, decideTier2Skip } from './common/tier2_gating';
 import type { HuntBehaviorModels, HuntModels, HuntModelTier } from './types';
 import {
   TIER2_MODEL_TIERS,
@@ -51,7 +52,9 @@ import {
 } from './common/hunt_model_tiers';
 import type { HuntForThreatServiceResult } from './tier1/types';
 import { huntBehavior } from './tier2/hunt_behavior';
-import type { HuntBehaviorResult } from './tier2/types';
+import type { HuntBehaviorResult, HuntBehaviorRun } from './tier2/types';
+import { singleAttemptModel, validateHuntMatch } from './validation/validate_hunt_match';
+import { withMatchValidation } from './validation/validate_unlinked_matches';
 import { getPendingTechniqueIds } from './tier2/pending_technique_ids';
 import { getSearchedTechniqueIds } from './tier2/searched_technique_ids';
 
@@ -108,6 +111,8 @@ export interface HuntCoordinatorParams {
   max_tier2_sample_events?: number;
   trigger: 'manual' | 'scheduled';
   run_id: string;
+  /** Check each match nothing ties to the report with the model. Absent or false writes no `validation`. */
+  validateMatches?: boolean;
 }
 
 export interface HuntCoordinatorTier1 extends HuntForThreatResult {
@@ -147,6 +152,8 @@ export interface HuntCoordinatorCoreResult {
    * events to name. Empty when neither signal matched.
    */
   report_intent_targets: string[];
+  /** Copied from the resolved scope when present; omitted with no usable scope. */
+  actionable_indices_note?: string;
   /**
    * Streams and indices in the universe whose mapping carries `process.entity_id` or
    * `process.pid`: where a hit can become a Defend response action. A mapping says a host
@@ -275,13 +282,6 @@ export interface HuntCoordinatorClients {
   mitreDataClient?: MitreAttackDataClient;
 }
 
-const clampHuntReportText = (value: string | undefined): string | undefined => {
-  if (value === undefined || value.length === 0) return undefined;
-  return value.length > MAX_HUNT_REPORT_TEXT_CHARS
-    ? value.slice(0, MAX_HUNT_REPORT_TEXT_CHARS)
-    : value;
-};
-
 /**
  * When Tier 1 finds nothing, Tier 2 still needs index patterns and sample field
  * names so the LLM can emit grounded ES|QL (independent-hit path). Pull a small
@@ -405,46 +405,6 @@ const buildArticleContext = (
   }
   if (tier1.time_range) context.time_range = tier1.time_range;
   return Object.keys(context).length === 0 ? undefined : context;
-};
-
-/**
- * Whether Tier 2 sits this run out before any target is chosen, and why. Checked in order:
- *
- * 1. `never` always wins: `configured_never`.
- * 2. Tier 1 searched no indicator and matched nothing (a technique-id lookup on alert fields
- *    does not count, see `tier1SearchedEnvironment`): `always` runs Tier 2;
- *    `on_hits` runs it too when the run has Tier 2 input (report text, or a vendor or
- *    product from the report), because `on_hits` means "skip Tier 2 when Tier 1 ran
- *    clean" and Tier 1 never ran, so there is nothing to gate on. A real KEV report
- *    carries no IOCs and no techniques, only a vulnerability and text; without this rule
- *    it retired after a run that issued no query. Only a run with nothing for Tier 2
- *    either returns `no_searchable_input`.
- * 3. `on_hits` with no confirmed hit: `no_environment_hits`.
- *
- * `no_tier2_targets` is decided later, once the targets exist: it needs Tier 1's hits and,
- * as a fallback, the model, and neither belongs in a run that is skipped here.
- */
-const decideTier2Skip = ({
-  tier2When,
-  tier1,
-  hasTier2Input,
-}: {
-  tier2When: 'on_hits' | 'always' | 'never';
-  tier1: HuntForThreatResult;
-  /** True when the run has report text, or a vendor or product from the report context. */
-  hasTier2Input: boolean;
-}): HuntCoordinatorTier2SkipReason | null => {
-  if (tier2When === 'never') return 'configured_never';
-  if (!tier1SearchedEnvironment(tier1)) {
-    if (tier2When === 'always' || hasTier2Input) return null;
-    return 'no_searchable_input';
-  }
-  // Gate on the confirmed hit bar, not merely `environment_hits_found`: a match outside
-  // the window never sets it and must not burn a Tier 2 run.
-  if (tier2When === 'on_hits' && !tier1.has_confirmed_hit) {
-    return 'no_environment_hits';
-  }
-  return null;
 };
 
 /**
@@ -603,6 +563,7 @@ const huntCoordinatorCore = async (
     policySkippedPatterns,
     crossProjectSearch = false,
     trigger,
+    validateMatches = false,
   } = params;
 
   // A report-driven run (the Worker's child passes only `report_id`) hunts the
@@ -945,6 +906,9 @@ const huntCoordinatorCore = async (
       tier2_targets: targets.tier2_targets,
       tier2_target_sources: targets.tier2_target_sources,
       report_intent_targets: targets.report_intent_targets,
+      ...(scope.actionable_indices_note
+        ? { actionable_indices_note: scope.actionable_indices_note }
+        : {}),
       actionable_indices: scope.actionable_indices,
       tier1,
       tier2_skipped_reason: reason,
@@ -1002,6 +966,9 @@ const huntCoordinatorCore = async (
       tier2_targets: targets.tier2_targets,
       tier2_target_sources: targets.tier2_target_sources,
       report_intent_targets: targets.report_intent_targets,
+      ...(scope.actionable_indices_note
+        ? { actionable_indices_note: scope.actionable_indices_note }
+        : {}),
       actionable_indices: scope.actionable_indices,
       tier1,
       tier2_skipped_reason: 'no_report_text',
@@ -1084,9 +1051,9 @@ const huntCoordinatorCore = async (
     trigger === 'scheduled' && callerText === undefined && reportContext
       ? reportContext
       : undefined;
-  let tier2Raw: HuntBehaviorResult;
+  let tier2Run: HuntBehaviorRun;
   try {
-    tier2Raw = await huntBehavior(
+    tier2Run = await huntBehavior(
       tier2Models,
       logger,
       {
@@ -1134,6 +1101,10 @@ const huntCoordinatorCore = async (
     });
   }
 
+  // The rows held for the match check stay in memory: nothing below may store them.
+  const { unlinkedMatchRows, ...tier2Found } = tier2Run;
+  let tier2Raw: HuntBehaviorResult = tier2Found;
+
   // An untied match is a gap only for a technique the run did not corroborate.
   const withoutCorroboratedMatchGaps = (tier2Raw.incomplete ?? []).filter(
     ({ reason, technique_id: techniqueId }) =>
@@ -1145,6 +1116,18 @@ const huntCoordinatorCore = async (
   );
   if (withoutCorroboratedMatchGaps.length !== (tier2Raw.incomplete ?? []).length) {
     tier2Raw = { ...tier2Raw, incomplete: withoutCorroboratedMatchGaps };
+  }
+  // A run with no report has no finding to carry the outcome.
+  if (validateMatches && reportId !== undefined) {
+    const validationModel = singleAttemptModel(tier2Models.esql);
+    tier2Raw = await withMatchValidation({
+      tier1,
+      tier2: tier2Raw,
+      unlinkedMatchRows,
+      reportText: text,
+      validate: (input, signal) => validateHuntMatch({ model: validationModel, input, signal }),
+      logger,
+    });
   }
   const tier2: HuntCoordinatorTier2 = { ...tier2Raw, tier: 2 };
   const hasConfirmedHit = tier1Raw.has_confirmed_hit || tier2Raw.has_hit;
@@ -1221,6 +1204,9 @@ const huntCoordinatorCore = async (
     tier2_targets: targets.tier2_targets,
     tier2_target_sources: targets.tier2_target_sources,
     report_intent_targets: targets.report_intent_targets,
+    ...(scope.actionable_indices_note
+      ? { actionable_indices_note: scope.actionable_indices_note }
+      : {}),
     actionable_indices: scope.actionable_indices,
     tier1,
     tier2,
