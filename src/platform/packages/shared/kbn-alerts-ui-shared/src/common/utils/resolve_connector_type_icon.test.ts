@@ -46,14 +46,7 @@ describe('resolveConnectorTypeIcon', () => {
     ).toBeUndefined();
   });
 
-  it('returns undefined when the route has already failed', () => {
-    expect(
-      resolveConnectorTypeIcon({
-        actionTypeId,
-        iconUrl: '/internal/actions/connector_types/.catalog%2Fa/icon',
-        basePath,
-        failedIcons: new Set([routeUrl]),
-      })
-    ).toBeUndefined();
+  it('returns undefined when the catalog route has no base path', () => {
+    expect(resolveConnectorTypeIcon({ actionTypeId })).toBeUndefined();
   });
 });

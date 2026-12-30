@@ -9,7 +9,7 @@
 
 import React, { useState } from 'react';
 import { EuiIcon } from '@elastic/eui';
-import type { EuiIconProps, IconType } from '@elastic/eui';
+import type { EuiIconProps } from '@elastic/eui';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { ResolveConnectorTypeIconParams } from '../utils/resolve_connector_type_icon';
 import {
@@ -30,21 +30,24 @@ const ConnectorTypeIconWithFallback = ({
   ...iconProps
 }: ConnectorTypeIconProps): React.JSX.Element => {
   const { http } = useKibana().services;
-  const [failedIcons, setFailedIcons] = useState<ReadonlySet<IconType>>(() => new Set());
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const icon = resolveConnectorTypeIcon({
     basePath: http?.basePath,
     actionTypeRegistry,
     actionTypeId,
-    iconUrl,
-    failedIcons,
+    iconUrl: failedUrl === null ? iconUrl : undefined,
   });
+
+  if (!icon || icon === failedUrl) {
+    return <EuiIcon {...iconProps} type={DEFAULT_CONNECTOR_TYPE_ICON} />;
+  }
 
   return (
     <EuiIcon
       {...iconProps}
       key={typeof icon === 'string' ? icon : undefined}
-      type={icon ?? DEFAULT_CONNECTOR_TYPE_ICON}
-      onError={icon ? () => setFailedIcons((failed) => new Set([...failed, icon])) : undefined}
+      type={icon}
+      onError={typeof icon === 'string' ? () => setFailedUrl(icon) : undefined}
     />
   );
 };

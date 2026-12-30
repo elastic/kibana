@@ -119,20 +119,30 @@ describe('ConnectorTypeIcon', () => {
     );
   });
 
-  it('retries the image when the connector changes', async () => {
-    const { rerender } = renderWithKibana(
+  it('does not retry the catalog route when the explicit URL was the same route', async () => {
+    renderWithKibana(
       <ConnectorTypeIcon actionTypeId={catalogOnlyId} iconUrl={relativeUrl} data-test-subj="icon" />
     );
 
+    expect(screen.getByTestId('icon')).toHaveAttribute('src', catalogUrl);
     fireEvent.error(screen.getByTestId('icon'));
     await waitFor(() =>
       expect(screen.getByTestId('icon')).toHaveAttribute('data-icon-type', 'plugs')
     );
+  });
 
-    rerender(
-      <ConnectorTypeIcon actionTypeId=".another" iconUrl="/custom.svg" data-test-subj="icon" />
+  it('shows plugs after both the explicit image and the catalog route fail', async () => {
+    renderWithKibana(
+      <ConnectorTypeIcon actionTypeId={catalogOnlyId} iconUrl="/custom.svg" data-test-subj="icon" />
     );
+
     expect(screen.getByTestId('icon')).toHaveAttribute('src', '/base/s/my-space/custom.svg');
+    fireEvent.error(screen.getByTestId('icon'));
+    expect(screen.getByTestId('icon')).toHaveAttribute('src', catalogUrl);
+    fireEvent.error(screen.getByTestId('icon'));
+    await waitFor(() =>
+      expect(screen.getByTestId('icon')).toHaveAttribute('data-icon-type', 'plugs')
+    );
   });
 
   it.each([

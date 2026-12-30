@@ -24,17 +24,15 @@ export interface ResolveConnectorTypeIconParams {
   };
   /** Set to false for callers that require an icon known without querying the server. */
   includeRoute?: boolean;
-  failedIcons?: ReadonlySet<IconType>;
 }
 
-/** Resolves the next usable icon and returns undefined when no candidate remains. */
+/** Resolves a connector icon and returns undefined when no source is available. */
 export const resolveConnectorTypeIcon = ({
   actionTypeId,
   iconUrl,
   basePath,
   actionTypeRegistry,
   includeRoute = true,
-  failedIcons,
 }: ResolveConnectorTypeIconParams): IconType | undefined => {
   const iconPath = `/internal/actions/connector_types/${encodeURIComponent(actionTypeId)}/icon`;
   // An img request cannot send Kibana's internal-origin header.
@@ -42,31 +40,24 @@ export const resolveConnectorTypeIcon = ({
 
   if (iconUrl) {
     const source = iconUrl === iconPath ? routeUrl : iconUrl;
-    const explicitIcon =
-      basePath && source.startsWith('/') && !source.startsWith('//')
-        ? basePath.prepend(source)
-        : source;
-    if (!failedIcons?.has(explicitIcon)) {
-      return explicitIcon;
-    }
+    return basePath && source.startsWith('/') && !source.startsWith('//')
+      ? basePath.prepend(source)
+      : source;
   }
 
   const inTreeIcon = ConnectorIconsMap.get(actionTypeId);
-  if (inTreeIcon && !failedIcons?.has(inTreeIcon)) {
+  if (inTreeIcon) {
     return inTreeIcon;
   }
 
   const classicIcon = actionTypeRegistry?.has(actionTypeId)
     ? actionTypeRegistry.get(actionTypeId)?.iconClass
     : undefined;
-  if (classicIcon && !failedIcons?.has(classicIcon)) {
+  if (classicIcon) {
     return classicIcon;
   }
 
   if (basePath && includeRoute) {
-    const url = basePath.prepend(routeUrl);
-    if (!failedIcons?.has(url)) {
-      return url;
-    }
+    return basePath.prepend(routeUrl);
   }
 };
