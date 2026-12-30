@@ -60,6 +60,18 @@ const isValidExceptionEntry = (entry: unknown): boolean => {
   return true;
 };
 
+/**
+ * `exists`, or a glob every non-empty value satisfies: `*`, with at most one `?` (one required
+ * character). `?` alone or `??*` still leave values out.
+ */
+const matchesAnyValue = ({ operator, value }: ExceptionEntry): boolean => {
+  if (operator === 'exists') {
+    return true;
+  }
+  const glob = operator === 'matches' ? String(value).trim() : '';
+  return /^[*?]+$/.test(glob) && glob.includes('*') && glob.indexOf('?') === glob.lastIndexOf('?');
+};
+
 /** An unmeasured run has no score on any evaluator: a 0 would be read as a model failure. */
 export const unmeasuredResult = (output: unknown) => {
   const reason = (output as { unmeasured?: string } | undefined)?.unmeasured;
@@ -330,13 +342,15 @@ export const validProposal: Evaluator = {
     switch (proposal.change_type) {
       case 'exception':
         // The workflow renders and applies exception_entries one by one; a bare
-        // change_type with no entries produces an empty exception.
+        // change_type with no entries produces an empty exception. Entries are ANDed, so
+        // the exception narrows as long as one of them does.
         payloadValid =
           typeof proposal.exception_name === 'string' &&
           proposal.exception_name.trim() !== '' &&
           Array.isArray(proposal.exception_entries) &&
           proposal.exception_entries.length > 0 &&
-          proposal.exception_entries.every(isValidExceptionEntry);
+          proposal.exception_entries.every(isValidExceptionEntry) &&
+          !proposal.exception_entries.every(matchesAnyValue);
         break;
       case 'query':
         // Mirrors can_preview_query_change: on any other rule type the proposed query

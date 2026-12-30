@@ -214,10 +214,58 @@ describe('rule-tuning evaluators', () => {
       const result = await validProposal.evaluate!({
         output: {
           ...base,
-          exception_entries: [{ field: 'process.parent.name', operator: 'exists' }],
+          exception_entries: [
+            { field: 'process.parent.name', operator: 'exists' },
+            { field: 'process.name', operator: 'is', value: 'java' },
+          ],
         },
       } as never);
       expect(result.score).toBe(1);
+    });
+
+    const scoreEntries = async (entries: object[]) =>
+      (
+        await validProposal.evaluate!({
+          output: { ...base, exception_entries: entries },
+        } as never)
+      ).score;
+
+    it.each(['*', '**', ' * ', '?*', '*?'])(
+      'rejects an exception that only matches any value: "%s"',
+      async (value) => {
+        expect(await scoreEntries([{ field: 'host.name', operator: 'matches', value }])).toBe(0);
+      }
+    );
+
+    it('rejects an exception made only of exists entries', async () => {
+      expect(await scoreEntries([{ field: 'host.name', operator: 'exists' }])).toBe(0);
+      expect(
+        await scoreEntries([
+          { field: 'host.name', operator: 'exists' },
+          { field: 'process.name', operator: 'matches', value: '*' },
+        ])
+      ).toBe(0);
+    });
+
+    it.each([
+      { field: 'process.name', operator: 'is', value: 'x' },
+      { field: 'process.name', operator: 'is_one_of', values: ['x'] },
+    ])('accepts a match-any entry next to a narrowing one: %j', async (entry) => {
+      expect(
+        await scoreEntries([{ field: 'host.name', operator: 'matches', value: '*' }, entry])
+      ).toBe(1);
+    });
+
+    it.each([
+      { operator: 'matches', value: '*scanner*' },
+      { operator: 'matches', value: '?' },
+      { operator: 'matches', value: '??*' },
+      { operator: 'does_not_exist' },
+      { operator: 'is_not', value: 'x' },
+      { operator: 'is_not_one_of', values: ['x'] },
+      { operator: 'does_not_match', value: 'x*' },
+    ])('accepts a single entry that leaves values out: %j', async (entry) => {
+      expect(await scoreEntries([{ field: 'host.name', ...entry }])).toBe(1);
     });
 
     it.each([[undefined], [''], ['  '], [7]])(
