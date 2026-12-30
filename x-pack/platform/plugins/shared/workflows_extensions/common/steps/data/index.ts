@@ -54,6 +54,12 @@ export {
   type DataAggregateStepOutputSchema,
 } from './data_aggregate_step';
 export {
+  DataParseEmlStepTypeId,
+  dataParseEmlStepCommonDefinition,
+  type DataParseEmlStepInputSchema,
+  type DataParseEmlStepOutputSchema,
+} from './data_parse_eml_step';
+export {
   DataParseJsonStepTypeId,
   dataParseJsonStepCommonDefinition,
   type DataParseJsonStepInputSchema,
