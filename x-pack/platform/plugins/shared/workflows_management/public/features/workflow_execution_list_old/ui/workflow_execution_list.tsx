@@ -177,6 +177,7 @@ export const WorkflowExecutionList = ({
               <EuiFlexItem grow={false}>
                 <WorkflowExecutionListItem
                   status={execution.status}
+                  cancellationReason={execution.cancellationReason}
                   isTestRun={execution.isTestRun}
                   startedAt={toValidDate(execution.startedAt)}
                   duration={execution.duration}
@@ -186,6 +187,8 @@ export const WorkflowExecutionList = ({
                       : undefined
                   }
                   executedByLabel={showUnresolvedExecutors ? execution.executedBy : undefined}
+                  effectiveIdentity={execution.effectiveIdentity}
+                  executedBy={execution.executedBy}
                   triggeredBy={execution.triggeredBy}
                   showExecutor={showExecutor}
                   selected={execution.id === selectedId}

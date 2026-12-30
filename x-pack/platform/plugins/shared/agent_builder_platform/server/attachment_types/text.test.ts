@@ -19,6 +19,15 @@ const toSurfaceText = async (content: string) => {
 };
 
 describe('text attachment type', () => {
+  describe('getAgentDescription', () => {
+    it('tells the agent it can set the file name for a download', () => {
+      const description = createTextAttachmentType().getAgentDescription?.() ?? '';
+
+      expect(description).toContain('"name"');
+      expect(description).toContain('report.md');
+    });
+  });
+
   describe('validate', () => {
     const validate = (input: unknown) => createTextAttachmentType().validate(input);
 

@@ -189,6 +189,17 @@ describe('TransactionDetailFlyout', () => {
     expect(screen.getByTestId('transactionDetailFlyoutFooter')).toBeInTheDocument();
   });
 
+  it('starts a new session at the same width as the other mains when the edge flyout is already a child', () => {
+    render(<TransactionDetailFlyout {...BASE_PROPS} session="start" />);
+
+    expect(mockFlyoutTemplateProps).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        session: 'start',
+        size: 'm',
+      })
+    );
+  });
+
   it('does not render when isOpen is false', () => {
     render(<TransactionDetailFlyout {...BASE_PROPS} isOpen={false} />);
 

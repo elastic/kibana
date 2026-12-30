@@ -75,6 +75,7 @@ export {
   HuntScope,
   HuntScopeResolution,
   HuntUnlinkedMatch,
+  HuntUnlinkedMatchValidation,
   IndexScopeStatus,
   IndexScopeWindow,
 } from './components/hunt.gen';
@@ -107,6 +108,10 @@ export {
   WriteHuntEvidenceRequestBody,
   WriteHuntEvidenceResponse,
 } from './hunt/write_hunt_evidence_route.gen';
+export {
+  TechnologyGateRequestBody,
+  TechnologyGateResponse,
+} from './hunt/technology_gate_route.gen';
 export {
   HUNT_EVIDENCE_FIELD_KEYS,
   HUNT_EVIDENCE_FIELDS_MAX_KEYS,
