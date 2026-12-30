@@ -165,9 +165,12 @@ export interface ToolInvocationParams<TParams = Record<string, unknown>> {
    */
   source?: ToolCallSource;
   /**
-   * Set to true when the results go to another tool instead of a conversation. They are not
-   * stored, so the storage limit does not apply to them. Calls made through the runner or the
-   * tool provider of a tool's context are detected without it.
+   * Marks a call made by another tool: its results go to that tool and are not stored, so the
+   * storage limit does not apply to them.
+   *
+   * Such calls are normally detected from the run context stack. This flag is a workaround for
+   * `toolScope`, whose tools are bound to the agent's runner and so look like they are called
+   * by the agent. Do not set it anywhere else.
    */
   isIntermediate?: boolean;
   /**
