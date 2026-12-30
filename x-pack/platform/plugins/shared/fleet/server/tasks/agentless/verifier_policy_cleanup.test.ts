@@ -52,9 +52,6 @@ describe('verifier_policy_cleanup', () => {
       .spyOn(appContextService, 'getInternalUserSOClientWithoutSpaceExtension')
       .mockReturnValue({} as any);
     jest.spyOn(appContextService, 'getInternalUserESClient').mockReturnValue(mockEsClient);
-    jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({
-      enableOTelVerifier: true,
-    } as any);
 
     mockedGetAgentPolicySavedObjectType.mockResolvedValue('ingest-agent-policies');
   });
@@ -129,16 +126,6 @@ describe('verifier_policy_cleanup', () => {
         expect.stringContaining('Failed to delete verifier policy bad-verifier')
       );
       expect(mockedAgentPolicyService.deleteVerifierPolicy).toHaveBeenCalledTimes(2);
-    });
-
-    it('no-ops when OTel verifier feature is disabled', async () => {
-      jest.spyOn(appContextService, 'getExperimentalFeatures').mockReturnValue({
-        enableOTelVerifier: false,
-      } as any);
-
-      await runVerifierPolicyCleanup(new AbortController().signal);
-
-      expect(mockedAgentPolicyService.list).not.toHaveBeenCalled();
     });
   });
 

@@ -80,6 +80,8 @@ export interface HuntServices {
    * chain in `scoped_model.ts` when it is absent.
    */
   getSearchInferenceEndpoints: () => SearchInferenceEndpointsPluginStart | undefined;
+  /** The core flag `alertzero.hunt.matchValidation.enabled`, which Hunt declares in its Worker flag list. */
+  isMatchValidationEnabled: () => boolean;
   /**
    * MITRE data client instance, for the Tier 2 technique catalog (pinned to ATT&CK Enterprise).
    * Undefined when the optional mitreAttack plugin is disabled or its managed source is off,

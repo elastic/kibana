@@ -34,7 +34,7 @@ describe('RelatedAlertEpisode', () => {
         episode={makeEpisode({ 'episode.id': 'ep-1' })}
         title={ruleName}
         groupingFields={groupingFields}
-        href="/app/management/alertingV2/alerts/ep-1"
+        href="/app/observability/alerting/alerts/ep-1"
       />
     );
 
@@ -52,7 +52,7 @@ describe('RelatedAlertEpisode', () => {
         episode={makeEpisode({ 'episode.id': 'ep-3', severity: 'high' })}
         title={ruleName}
         groupingFields={groupingFields}
-        href="/app/management/alertingV2/alerts/ep-3"
+        href="/app/observability/alerting/alerts/ep-3"
       />
     );
 

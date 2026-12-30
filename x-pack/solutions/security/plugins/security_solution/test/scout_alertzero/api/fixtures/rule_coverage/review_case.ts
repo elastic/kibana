@@ -32,6 +32,7 @@ import {
   type CoverageAgent,
   type DraftAnswer,
   type DraftedRule,
+  type VerdictAnswer,
 } from './answers';
 import { coverageCleanUpSteps } from './cleanup';
 import {
@@ -40,7 +41,14 @@ import {
   COVERAGE_SWEEP_WORKFLOW_ID,
 } from './common';
 import { listSpaceRules, type ListedRule } from './results';
-import { ELSER_DOWNLOAD_TIMEOUT_MS, enableContextEngineInSpace, seedCoverageGap } from './seed';
+import {
+  coveringRule,
+  ELSER_DOWNLOAD_TIMEOUT_MS,
+  enableContextEngineInSpace,
+  seedCoverageGap,
+  seedCoveringRule,
+  type CoveringRule,
+} from './seed';
 
 /** Covers every wait at its full budget, so a slow run fails in a wait and still cleans up. */
 export const COVERAGE_TEST_TIMEOUT_MS =
@@ -59,13 +67,19 @@ export interface ScriptedCoverageCaseInput {
   adminHeaders: Record<string, string>;
   scenario: ReviewScenario;
   proxy: LlmProxy;
+  /** Installs a rule that covers the gap before the review starts, enabled or not. */
+  installedRule?: { enabled: boolean };
+  /** The `coverage_check` answer, given the covering rule's ids. Defaults to no coverage. */
+  answerVerdict?: (rule: CoveringRule) => VerdictAnswer;
+  /** Runs once the review's coverage proposal exists, before it is decided. */
+  beforeCoverageDecision?: (space: SpaceArgs, rule: CoveringRule) => Promise<void>;
   /** The `draft_creation` answer for the drafted rule. Defaults to a complete draft. */
   answerDraft?: (drafted: DraftedRule) => DraftAnswer;
   /** The status the review ends with. Defaults to completed. */
   reviewStatus?: ExecutionStatus;
 }
 
-/** Runs the Rule Coverage worker on one seeded gap, with a scripted model that finds no coverage. */
+/** Runs the Rule Coverage worker on one seeded gap, with a scripted model. */
 export const runScriptedCoverageCase = async (
   fixtures: ReviewCaseFixtures,
   {
@@ -73,6 +87,9 @@ export const runScriptedCoverageCase = async (
     adminHeaders,
     scenario,
     proxy,
+    installedRule,
+    answerVerdict = () => NO_COVERAGE_VERDICT,
+    beforeCoverageDecision,
     answerDraft = draftAnswer,
     reviewStatus,
   }: ScriptedCoverageCaseInput,
@@ -83,6 +100,8 @@ export const runScriptedCoverageCase = async (
   const gapName = spaceId;
   const scripted = scriptedReview({ proxy, log: fixtures.log });
   const askedAgents = new Set<CoverageAgent>();
+  const rule = coveringRule(gapName);
+  const verdict = answerVerdict(rule);
 
   await runWorkerReviewCase(
     fixtures,
@@ -102,6 +121,9 @@ export const runScriptedCoverageCase = async (
           spaceId,
           name: gapName,
         });
+        if (installedRule) {
+          await seedCoveringRule({ ...space, name: gapName, enabled: installedRule.enabled });
+        }
         return { indicatorId, drafted: draftedRule({ name: gapName, eventsIndex }) };
       },
       setUpModel: async (space, { drafted }) => {
@@ -117,7 +139,7 @@ export const runScriptedCoverageCase = async (
         return scripted.start((schemaProperties) => {
           if (schemaProperties.includes(AGENT_ANSWER_FIELD.verdict)) {
             askedAgents.add('verdict');
-            return NO_COVERAGE_VERDICT;
+            return verdict;
           }
           if (schemaProperties.includes(AGENT_ANSWER_FIELD.draft)) {
             askedAgents.add('draft');
@@ -129,13 +151,18 @@ export const runScriptedCoverageCase = async (
       cleanUpSteps: (space) =>
         coverageCleanUpSteps({ ...space, esClient: fixtures.esClient, gapName }),
       onPoll: scripted.onPoll,
-      beforeDecision: (gate) => {
+      beforeDecision: async (gate) => {
         if (gate === 'entry_proposal') {
           expect(
             [...askedAgents],
             'The review checked the coverage before its entry gate was decided'
           ).toStrictEqual([]);
+          return;
         }
+        await beforeCoverageDecision?.(
+          { apiClient: fixtures.apiClient, headers: adminHeaders, spaceId },
+          rule
+        );
       },
       verifyReview: () => scripted.verifyModelCalls(),
       reviewStatus,
@@ -143,7 +170,9 @@ export const runScriptedCoverageCase = async (
     async ({ review, seeded: { indicatorId, drafted }, space }) => {
       const { decisions } = scenario;
       const checked = !isDecidedAs(decisions, 'entry_proposal', 'dismiss');
-      expect([...askedAgents].sort()).toStrictEqual(checked ? ['draft', 'verdict'] : []);
+      // Only the no_coverage verdict drafts a rule.
+      const expected = verdict.verdict === 'no_coverage' ? ['draft', 'verdict'] : ['verdict'];
+      expect([...askedAgents].sort()).toStrictEqual(checked ? expected : []);
       await check({ review, drafted, rules: await listSpaceRules(space), indicatorId, space });
     }
   );
