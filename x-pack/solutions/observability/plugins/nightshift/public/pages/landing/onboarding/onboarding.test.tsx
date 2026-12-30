@@ -353,7 +353,7 @@ describe('NightshiftOnboarding', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('shows that signals are being found in the main panel while the suggestions run', () => {
+    it('says signals are being found while the suggestions run', () => {
       (useOnboarding as jest.Mock).mockReturnValue({
         data: { agent_installed: true, execution: { execution_id: 'exec-1', status: 'running' } },
         isInitialLoading: false,
@@ -365,7 +365,7 @@ describe('NightshiftOnboarding', () => {
         'Looking for signals worth investigating'
       );
       expect(screen.getByTestId('nightshiftOnboardingFindingSignalsDots')).toBeInTheDocument();
-      expect(stepsCard()).not.toHaveTextContent('Analyzing your data');
+      expect(stepsCard()).toHaveTextContent('Analyzing your data');
     });
 
     it('does not let the user jump ahead to Create first automation', () => {
@@ -407,9 +407,7 @@ describe('NightshiftOnboarding', () => {
       mockOnboarding({ execution_id: 'exec-2', status: 'running' });
       rerender();
       expect(currentStep()).toBe('investigate');
-      expect(screen.getByTestId('nightshiftOnboardingStepTitle')).toHaveTextContent(
-        'Looking for signals worth investigating'
-      );
+      expect(stepsCard()).toHaveTextContent('Analyzing your data');
     });
 
     it('blocks both return actions until a connector assignment has settled', () => {
@@ -463,7 +461,7 @@ describe('NightshiftOnboarding', () => {
       expect(screen.getByTestId('nightshiftOnboardingStepTitle')).toHaveTextContent(
         'Run your first investigation'
       );
-      expect(stepsCard()).not.toHaveTextContent('Agent is investigating');
+      expect(stepsCard()).toHaveTextContent('Agent is investigating…');
     });
 
     it('shows the investigation card instead of the suggestions', () => {

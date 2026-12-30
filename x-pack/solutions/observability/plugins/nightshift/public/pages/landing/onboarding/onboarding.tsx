@@ -169,6 +169,7 @@ export function NightshiftOnboarding({
   const investigation = stepOverride === 'investigate' ? undefined : latestInvestigation;
   // The investigation's goal is met once it has finished, not when it starts.
   const isInvestigationDone = investigation != null && !investigation.in_progress;
+  const isInvestigationRunning = investigation != null && investigation.in_progress;
 
   // Before an exploration run exists, Proceed on Add data moves to Connect other sources locally.
   const step: OnboardingStepId = !isEnabled
@@ -298,6 +299,15 @@ export function NightshiftOnboarding({
       status: statusOf('investigate'),
       onClick: canReturnToSuggestions ? returnToSuggestions : linkTo('investigate'),
       isDisabled: canReturnToSuggestions && (isAssigningConnectors || startSuggestions.isLoading),
+      hint: isInvestigationRunning
+        ? i18n.translate('xpack.nightshift.onboarding.steps.investigatingHint', {
+            defaultMessage: 'Agent is investigating…',
+          })
+        : step === 'investigate' && execution?.status === 'running'
+          ? i18n.translate('xpack.nightshift.onboarding.steps.analyzingHint', {
+              defaultMessage: 'Analyzing your data…',
+            })
+          : undefined,
     },
     automate: {
       status: hasAutomation ? 'complete' : step === 'automate' ? 'current' : 'disabled',
