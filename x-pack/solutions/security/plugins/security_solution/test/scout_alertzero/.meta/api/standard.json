@@ -1,5 +1,5 @@
 {
-  "sha1": "029f1fafa992508518f3c653a07a259d351b28fe",
+  "sha1": "1c11e739602fbb099689c26d6ab8100e19f67732",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -469,7 +469,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_assisted_e2e.spec.ts",
-        "line": 132,
+        "line": 135,
         "column": 48
       }
     },
@@ -482,8 +482,112 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_assisted_e2e.spec.ts",
-        "line": 143,
+        "line": 146,
         "column": 72
+      }
+    },
+    {
+      "id": "0260b0ceb5a990c-302374b960f38ff",
+      "title": "Rule Coverage review - end to end - installed rule confirming the enabled rule that covers the gap handles the gap",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_covered_e2e.spec.ts",
+        "line": 176,
+        "column": 53
+      }
+    },
+    {
+      "id": "0260b0ceb5a990c-30a6e9922078676",
+      "title": "Rule Coverage review - end to end - installed rule dismissing the coverage confirmation still handles the gap",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_covered_e2e.spec.ts",
+        "line": 176,
+        "column": 53
+      }
+    },
+    {
+      "id": "0260b0ceb5a990c-367f28abb7519b1",
+      "title": "Rule Coverage review - end to end - installed rule a covering rule that is off is reported for follow-up instead of confirmed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_covered_e2e.spec.ts",
+        "line": 176,
+        "column": 53
+      }
+    },
+    {
+      "id": "0260b0ceb5a990c-a3bf3ccdfd465c5",
+      "title": "Rule Coverage review - end to end - installed rule approving enables the disabled rule that covers the gap",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_covered_e2e.spec.ts",
+        "line": 176,
+        "column": 53
+      }
+    },
+    {
+      "id": "0260b0ceb5a990c-23094a69603d3c9",
+      "title": "Rule Coverage review - end to end - installed rule dismissing leaves the covering rule off",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_covered_e2e.spec.ts",
+        "line": 176,
+        "column": 53
+      }
+    },
+    {
+      "id": "0260b0ceb5a990c-eef56908774db43",
+      "title": "Rule Coverage review - end to end - installed rule a covering rule that is not installed is reported for follow-up",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_covered_e2e.spec.ts",
+        "line": 176,
+        "column": 53
+      }
+    },
+    {
+      "id": "0260b0ceb5a990c-1034603c59b7d49",
+      "title": "Rule Coverage review - end to end - installed rule a covering rule edited while the proposal waits is not enabled",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_covered_e2e.spec.ts",
+        "line": 176,
+        "column": 53
+      }
+    },
+    {
+      "id": "0260b0ceb5a990c-8fd69d1f83a427a",
+      "title": "Rule Coverage review - end to end - installed rule a covering rule deleted while the proposal waits leaves the gap for the next sweep",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_covered_e2e.spec.ts",
+        "line": 176,
+        "column": 53
       }
     },
     {

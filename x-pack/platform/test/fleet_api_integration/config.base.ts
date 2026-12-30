@@ -92,7 +92,6 @@ export default async function ({ readConfigFile, log }: FtrConfigProviderContext
         `--xpack.fleet.installIntegrationsKnowledge=false`,
         `--xpack.fleet.experimentalFeatures=${JSON.stringify({
           enablePackageRollback: true,
-          enableAgentPrivilegeLevelChange: true,
           enableOpAMP: true,
           // Keep the legacy agentless APIs enabled here so the base suite exercises legacy behavior;
           // config.agentless_legacy_disabled.ts overrides this to true for the rejection tests.
