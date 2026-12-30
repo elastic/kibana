@@ -220,8 +220,10 @@ describe('alertEventSchema', () => {
         .success
     ).toBe(false);
     expect(
-      alertEventSchema.safeParse({ ...event, config: { type: 'alerting_external_source', id: 'source-1' } })
-        .success
+      alertEventSchema.safeParse({
+        ...event,
+        config: { type: 'alerting_external_source', id: 'source-1' },
+      }).success
     ).toBe(true);
   });
 
