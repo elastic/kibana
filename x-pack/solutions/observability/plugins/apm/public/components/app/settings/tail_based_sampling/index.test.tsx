@@ -82,6 +82,11 @@ function mockFetch(status: FETCH_STATUS, data?: TailSamplingResponse) {
 
 const getSwitch = () => screen.getByRole('switch');
 
+// Clicks a policy's delete icon. Only the last saved policy asks for confirmation.
+const deletePolicy = (index: number) => {
+  fireEvent.click(screen.getAllByTestId('apmTailBasedSamplingDeletePolicyButton')[index]);
+};
+
 describe('TailBasedSamplingSettings', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -169,6 +174,20 @@ describe('TailBasedSamplingSettings', () => {
       expect(mockCallApmApi).not.toHaveBeenCalled();
       expect(screen.getAllByTestId('apmTailBasedSamplingPolicyRow')).toHaveLength(3);
       expect(screen.getByTestId('apmTailBasedSamplingBottomBar')).toBeInTheDocument();
+    });
+
+    it('goes back to the empty state when every unsaved policy is deleted', () => {
+      render(<TailBasedSamplingSettings />);
+
+      fireEvent.click(screen.getByTestId('apmTailBasedSamplingUseRecommendedButton'));
+      deletePolicy(0);
+      deletePolicy(0);
+      deletePolicy(0);
+
+      expect(screen.getByTestId('apmTailBasedSamplingEmptyState')).toBeInTheDocument();
+      expect(screen.queryByTestId('apmTailBasedSamplingBottomBar')).not.toBeInTheDocument();
+      // Nothing was saved, so there is nothing to turn off.
+      expect(mockCallApmApi).not.toHaveBeenCalled();
     });
 
     it('saves the recommended policies once the user confirms', async () => {
@@ -282,7 +301,7 @@ describe('TailBasedSamplingSettings', () => {
       mockCallApmApi.mockResolvedValueOnce({ ...savedAndEnabled, policyState: 'pending' });
       render(<TailBasedSamplingSettings />);
 
-      fireEvent.click(screen.getAllByTestId('apmTailBasedSamplingDeletePolicyButton')[0]);
+      deletePolicy(0);
       fireEvent.click(screen.getByTestId('apmTailBasedSamplingApplyButton'));
 
       await waitFor(() => expect(mockToasts.addInfo).toHaveBeenCalled());
@@ -319,6 +338,81 @@ describe('TailBasedSamplingSettings', () => {
       expect(getSwitch()).toBeDisabled();
     });
 
+    it('deletes without asking while other policies remain, as an unsaved change', () => {
+      render(<TailBasedSamplingSettings />);
+
+      deletePolicy(0);
+
+      expect(
+        screen.queryByTestId('apmTailBasedSamplingDeleteLastPolicyModal')
+      ).not.toBeInTheDocument();
+      expect(screen.getAllByTestId('apmTailBasedSamplingPolicyRow')).toHaveLength(2);
+      expect(screen.getByTestId('apmTailBasedSamplingBottomBar')).toBeInTheDocument();
+      expect(mockCallApmApi).not.toHaveBeenCalled();
+    });
+
+    it('asks before deleting the last policy, and keeps it on Cancel', () => {
+      render(<TailBasedSamplingSettings />);
+
+      deletePolicy(0);
+      deletePolicy(0);
+      deletePolicy(0);
+      expect(screen.getByTestId('apmTailBasedSamplingDeleteLastPolicyModal')).toHaveTextContent(
+        'Delete sample-the-rest?'
+      );
+
+      fireEvent.click(screen.getByTestId('confirmModalCancelButton'));
+
+      expect(
+        screen.queryByTestId('apmTailBasedSamplingDeleteLastPolicyModal')
+      ).not.toBeInTheDocument();
+      expect(screen.getAllByTestId('apmTailBasedSamplingPolicyRow')).toHaveLength(1);
+      expect(mockCallApmApi).not.toHaveBeenCalled();
+    });
+
+    it('turns sampling off and shows the empty state when the last policy is deleted', async () => {
+      mockCallApmApi.mockResolvedValueOnce(notSaved);
+      render(<TailBasedSamplingSettings />);
+
+      deletePolicy(0);
+      deletePolicy(0);
+      deletePolicy(0);
+      expect(screen.getByTestId('apmTailBasedSamplingDeleteLastPolicyModal')).toHaveTextContent(
+        'Sampling will be turned off automatically.'
+      );
+      fireEvent.click(screen.getByTestId('confirmModalConfirmButton'));
+
+      await waitFor(() =>
+        expect(screen.getByTestId('apmTailBasedSamplingEmptyState')).toBeInTheDocument()
+      );
+      expect(mockCallApmApi).toHaveBeenCalledWith('DELETE /internal/tail_sampling', {
+        signal: null,
+        params: { query: { version: savedAndEnabled.version } },
+      });
+      expect(mockToasts.addSuccess).toHaveBeenCalled();
+      expect(screen.queryByTestId('apmTailBasedSamplingBottomBar')).not.toBeInTheDocument();
+      expect(screen.getByTestId('apmTailBasedSamplingStatusOff')).toBeInTheDocument();
+    });
+
+    it('keeps the policies and warns when sampling could not be turned off', async () => {
+      mockCallApmApi.mockResolvedValueOnce({
+        ...savedAndEnabled,
+        enabled: false,
+        policyState: 'failed',
+      });
+      render(<TailBasedSamplingSettings />);
+
+      deletePolicy(0);
+      deletePolicy(0);
+      deletePolicy(0);
+      fireEvent.click(screen.getByTestId('confirmModalConfirmButton'));
+
+      await waitFor(() => expect(mockToasts.addWarning).toHaveBeenCalled());
+      expect(mockToasts.addSuccess).not.toHaveBeenCalled();
+      expect(screen.getAllByTestId('apmTailBasedSamplingPolicyRow')).toHaveLength(3);
+      expect(screen.getByTestId('apmTailBasedSamplingStatusOff')).toBeInTheDocument();
+    });
+
     it('blocks edits while Apply is in flight', async () => {
       let resolveSave: (value: TailSamplingResponse) => void = () => {};
       mockCallApmApi.mockReturnValueOnce(
@@ -328,7 +422,7 @@ describe('TailBasedSamplingSettings', () => {
       );
       render(<TailBasedSamplingSettings />);
 
-      fireEvent.click(screen.getAllByTestId('apmTailBasedSamplingDeletePolicyButton')[0]);
+      deletePolicy(0);
       fireEvent.click(screen.getByTestId('apmTailBasedSamplingApplyButton'));
 
       await waitFor(() =>
@@ -355,7 +449,7 @@ describe('TailBasedSamplingSettings', () => {
       mockCallApmApi.mockRejectedValueOnce({ body: { statusCode: 409 } });
       render(<TailBasedSamplingSettings />);
 
-      fireEvent.click(screen.getAllByTestId('apmTailBasedSamplingDeletePolicyButton')[0]);
+      deletePolicy(0);
       fireEvent.click(screen.getByTestId('apmTailBasedSamplingApplyButton'));
 
       await waitFor(() => expect(mockToasts.addWarning).toHaveBeenCalled());
@@ -369,7 +463,7 @@ describe('TailBasedSamplingSettings', () => {
       mockCallApmApi.mockResolvedValueOnce(savedAndEnabled);
       render(<TailBasedSamplingSettings />);
 
-      fireEvent.click(screen.getAllByTestId('apmTailBasedSamplingDeletePolicyButton')[0]);
+      deletePolicy(0);
       expect(screen.getAllByTestId('apmTailBasedSamplingPolicyRow')).toHaveLength(2);
 
       fireEvent.click(screen.getByTestId('apmTailBasedSamplingApplyButton'));

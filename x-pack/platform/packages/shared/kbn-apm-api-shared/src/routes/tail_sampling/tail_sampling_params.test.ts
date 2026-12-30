@@ -7,6 +7,7 @@
 import { expectParseError, expectParseSuccess } from '@kbn/zod-helpers/v4';
 import { validateTailSamplingRoute } from './validate_tail_sampling';
 import { saveTailSamplingRoute } from './save_tail_sampling';
+import { clearTailSamplingRoute } from './clear_tail_sampling';
 import { MAX_TAIL_SAMPLING_POLICY_NAME_LENGTH } from './types';
 
 const keepErrors = {
@@ -128,5 +129,19 @@ describe('saveTailSamplingRoute params', () => {
         body: { ...settings([keepErrors]), version: 'v'.repeat(257) },
       })
     );
+  });
+});
+
+describe('clearTailSamplingRoute params', () => {
+  it('accepts no version', () => {
+    expectParseSuccess(clearTailSamplingRoute.params!.safeParse({ query: {} }));
+  });
+
+  it('accepts the version of the stored document', () => {
+    expectParseSuccess(clearTailSamplingRoute.params!.safeParse({ query: { version: 'WzEsMV0=' } }));
+  });
+
+  it('rejects an empty version, which would skip the concurrent-edit check', () => {
+    expectParseError(clearTailSamplingRoute.params!.safeParse({ query: { version: '' } }));
   });
 });

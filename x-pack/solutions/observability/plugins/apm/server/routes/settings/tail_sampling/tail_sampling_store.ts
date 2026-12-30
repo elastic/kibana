@@ -52,6 +52,12 @@ export interface TailSamplingStore {
     policyState: TailSamplingPolicyState,
     version: string
   ): Promise<StoredTailSampling>;
+  /**
+   * Removes the stored document. If the document was written since `version`, throws
+   * `TailSamplingVersionConflictError` and removes nothing. Does nothing when there is
+   * no document.
+   */
+  delete(version: string): Promise<void>;
 }
 
 interface StoredAttributes {
@@ -116,6 +122,29 @@ export class SavedObjectTailSamplingStore implements TailSamplingStore {
       throw new TailSamplingVersionConflictError();
     }
     return stored;
+  }
+
+  async delete(version: string) {
+    // Saved Objects delete has no version check, so compare first. A write that lands between
+    // the read and the delete is not detected. This is best effort, like the other version checks
+    // across separate calls.
+    const stored = await this.get();
+    if (!stored) {
+      return;
+    }
+    if (stored.version !== version) {
+      throw new TailSamplingVersionConflictError();
+    }
+    try {
+      await this.client.delete(
+        TAIL_SAMPLING_CONFIG_SAVED_OBJECT_TYPE,
+        TAIL_SAMPLING_CONFIG_SAVED_OBJECT_ID
+      );
+    } catch (error) {
+      if (!SavedObjectsErrorHelpers.isNotFoundError(error)) {
+        throw error;
+      }
+    }
   }
 }
 

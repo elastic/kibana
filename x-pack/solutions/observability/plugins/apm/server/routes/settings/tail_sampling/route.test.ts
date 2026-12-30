@@ -48,6 +48,15 @@ function createStoreMock() {
       }
       return write({ ...doc, policyState });
     }),
+    delete: jest.fn(async (version: string) => {
+      if (!doc) {
+        return;
+      }
+      if (version !== doc.version) {
+        throw new TailSamplingVersionConflictError();
+      }
+      doc = undefined;
+    }),
   } satisfies TailSamplingStore;
 }
 jest.mock('./control_api', () => ({
@@ -70,9 +79,15 @@ const stored: TailSamplingToStore = {
 };
 
 function getResources(
-  overrides: { flag?: boolean; isDev?: boolean; allSpacesWrite?: boolean; body?: unknown } = {}
+  overrides: {
+    flag?: boolean;
+    isDev?: boolean;
+    allSpacesWrite?: boolean;
+    body?: unknown;
+    query?: Record<string, unknown>;
+  } = {}
 ): APMRouteHandlerResources {
-  const { flag = true, isDev = true, allSpacesWrite = true, body } = overrides;
+  const { flag = true, isDev = true, allSpacesWrite = true, body, query = {} } = overrides;
   const authz = {
     mode: { useRbacForRequest: () => true },
     actions: { api: { get: (operation: string) => `api:${operation}` } },
@@ -85,7 +100,7 @@ function getResources(
     plugins: { security: { start: async () => ({ authz }) } },
     context: { core: Promise.resolve({ featureFlags: { getBooleanValue: () => flag } }) },
     logger: loggingSystemMock.createLogger(),
-    params: { body },
+    params: { body, query },
     request: {},
     core: {
       start: async () => ({
@@ -453,6 +468,92 @@ describe('tail sampling routes', () => {
       expect(await route.handler(resources)).toMatchObject({ enabled: false });
       expect(await store.get()).toMatchObject({ enabled: false, policyState: 'failed' });
       expect(resources.logger.warn).toHaveBeenCalledWith(expect.stringContaining('unreachable'));
+    });
+  });
+
+  describe('DELETE /internal/tail_sampling', () => {
+    const route = tailSamplingRouteRepository['DELETE /internal/tail_sampling'];
+    const getControlApi = () => getTailSamplingControlApi(loggingSystemMock.createLogger());
+
+    it('returns 404 when the feature flag is off', async () => {
+      await expect(route.handler(getResources({ flag: false }))).rejects.toMatchObject({
+        output: { statusCode: 404 },
+      });
+    });
+
+    it('returns 403 and changes nothing without APM settings write access in all spaces', async () => {
+      await store.save(stored);
+      store.save.mockClear();
+      const deactivate = jest.spyOn(getControlApi(), 'deactivate');
+      await expect(route.handler(getResources({ allSpacesWrite: false }))).rejects.toMatchObject({
+        output: { statusCode: 403 },
+      });
+      expect(store.save).not.toHaveBeenCalled();
+      expect(store.delete).not.toHaveBeenCalled();
+      expect(deactivate).not.toHaveBeenCalled();
+    });
+
+    it('returns the empty state and does nothing when nothing is saved', async () => {
+      const deactivate = jest.spyOn(getControlApi(), 'deactivate');
+      expect(await route.handler(getResources())).toMatchObject({ saved: false, enabled: false });
+      expect(deactivate).not.toHaveBeenCalled();
+      expect(store.delete).not.toHaveBeenCalled();
+    });
+
+    it('returns 409 and keeps the config when the version is stale', async () => {
+      await store.save(stored);
+      const deactivate = jest.spyOn(getControlApi(), 'deactivate');
+      await expect(
+        route.handler(getResources({ query: { version: 'stale' } }))
+      ).rejects.toMatchObject({ output: { statusCode: 409 } });
+      expect(await store.get()).toMatchObject({ enabled: true, config: { policies } });
+      expect(deactivate).not.toHaveBeenCalled();
+    });
+
+    it('turns sampling off, deactivates and removes the config', async () => {
+      const saved = await store.save(stored);
+      const deactivate = jest.spyOn(getControlApi(), 'deactivate');
+      expect(
+        await route.handler(getResources({ query: { version: saved.version } }))
+      ).toMatchObject({ saved: false, enabled: false, config: { policies: [] } });
+      expect(deactivate).toHaveBeenCalledTimes(1);
+      expect(await store.get()).toBeUndefined();
+    });
+
+    it('writes the disabled state before the control API call', async () => {
+      await store.save(stored);
+      jest.spyOn(getControlApi(), 'deactivate').mockImplementation(async () => {
+        expect(await store.get()).toMatchObject({ enabled: false, policyState: 'pending' });
+      });
+      await route.handler(getResources());
+      expect(await store.get()).toBeUndefined();
+    });
+
+    it('keeps the config, disabled and failed, when the control API call fails', async () => {
+      await store.save(stored);
+      jest.spyOn(getControlApi(), 'deactivate').mockRejectedValue(new Error('unreachable'));
+      const resources = getResources();
+      expect(await route.handler(resources)).toMatchObject({
+        saved: true,
+        enabled: false,
+        policyState: 'failed',
+        config: { policies },
+      });
+      expect(await store.get()).toMatchObject({ enabled: false, policyState: 'failed' });
+      expect(store.delete).not.toHaveBeenCalled();
+      expect(resources.logger.warn).toHaveBeenCalledWith(expect.stringContaining('unreachable'));
+    });
+
+    it('keeps a newer save made during the call and applies it again', async () => {
+      await store.save(stored);
+      jest.spyOn(getControlApi(), 'deactivate').mockImplementationOnce(async () => {
+        // Someone saves a new config while deactivate is still running.
+        await store.save({ ...stored, configHash: 'hash-newer', policyState: 'pending' });
+      });
+      const apply = jest.spyOn(getControlApi(), 'apply');
+      expect(await route.handler(getResources())).toMatchObject({ saved: true, enabled: true });
+      expect(await store.get()).toMatchObject({ configHash: 'hash-newer' });
+      expect(apply).toHaveBeenCalledWith(stored.config, 'hash-newer');
     });
   });
 

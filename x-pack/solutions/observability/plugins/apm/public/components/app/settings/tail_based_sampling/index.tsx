@@ -25,6 +25,7 @@ import { FETCH_STATUS, useFetcher } from '../../../../hooks/use_fetcher';
 import { callApmApi } from '../../../../services/rest/create_call_apm_api';
 import { TailBasedSamplingEmptyState } from './empty_state';
 import { EnableSamplingModal } from './enable_sampling_modal';
+import { DeleteLastPolicyModal } from './delete_last_policy_modal';
 import { PolicyList } from './policy_list';
 import { getRecommendedPolicies } from './recommended_policies';
 import { notifySaveResult } from './notify_save_result';
@@ -61,6 +62,9 @@ export function TailBasedSamplingSettings() {
   const [draft, setDraft] = useState<TailSamplingPolicy[] | undefined>();
   const [isApplying, setIsApplying] = useState(false);
   const [isEnableModalVisible, setIsEnableModalVisible] = useState(false);
+  // The policy waiting for delete confirmation, by its position in the list.
+  const [pendingDeleteIndex, setPendingDeleteIndex] = useState<number | undefined>();
+  const [isClearing, setIsClearing] = useState(false);
 
   if (!managedTailBasedSamplingEnabled) {
     return null;
@@ -142,6 +146,77 @@ export function TailBasedSamplingSettings() {
     }
   };
 
+  // Deleting the last policy of a saved config can't be a draft, because an enabled config
+  // needs at least one policy. It turns sampling off and removes the config right away, so it
+  // is the only delete that asks first.
+  const isLastSavedPolicy = policies.length === 1 && !!current?.saved;
+
+  const deletePolicy = (index: number) => {
+    if (isLastSavedPolicy) {
+      setPendingDeleteIndex(index);
+      return;
+    }
+    const remaining = policies.filter((_, i) => i !== index);
+    // With nothing saved yet, deleting every policy goes back to the empty state.
+    setDraft(remaining.length > 0 ? remaining : undefined);
+  };
+
+  const clearConfig = async () => {
+    if (!current) {
+      return;
+    }
+    setIsClearing(true);
+    try {
+      const response = await callApmApi('DELETE /internal/tail_sampling', {
+        signal: null,
+        params: { query: current.version ? { version: current.version } : {} },
+      });
+      setCurrent(response);
+      setDraft(undefined);
+      if (response.saved) {
+        // Sampling could not be turned off, so the config was kept.
+        notifySaveResult({
+          toasts,
+          policyState: response.policyState,
+          successMessage: i18n.translate('xpack.apm.tailBasedSampling.clear.turnedOff', {
+            defaultMessage: 'Tail-based sampling is off. All traces are kept.',
+          }),
+          failedMessage: i18n.translate('xpack.apm.tailBasedSampling.clear.notApplied', {
+            defaultMessage:
+              'Sampling may still be running, so the policies were kept. Try again in a moment.',
+          }),
+        });
+      } else {
+        toasts.addSuccess(
+          i18n.translate('xpack.apm.tailBasedSampling.clear.succeeded', {
+            defaultMessage: 'All policies deleted. Tail-based sampling is off and all traces are kept.',
+          })
+        );
+      }
+    } catch (error) {
+      if (error.body?.statusCode === 409) {
+        setDraft(undefined);
+        toasts.addWarning(
+          i18n.translate('xpack.apm.tailBasedSampling.clear.conflict', {
+            defaultMessage:
+              'The settings were changed by someone else. They have been reloaded and nothing was deleted. Check the policies and try again.',
+          })
+        );
+        refetch();
+      } else {
+        toasts.addDanger({
+          title: i18n.translate('xpack.apm.tailBasedSampling.clear.failed', {
+            defaultMessage: 'Could not delete the last policy',
+          }),
+          text: error.body?.message || error.message,
+        });
+      }
+    } finally {
+      setIsClearing(false);
+      setPendingDeleteIndex(undefined);
+    }
+  };
+
   return (
     <>
       <EuiSpacer size="m" />
@@ -215,8 +290,8 @@ export function TailBasedSamplingSettings() {
             <PolicyList
               policies={policies}
               readOnlyReason={readOnlyReason}
-              isSaving={isApplying}
-              onDelete={(index) => setDraft(policies.filter((_, i) => i !== index))}
+              isSaving={isApplying || isClearing}
+              onDelete={deletePolicy}
               // TODO: open the policy flyout.
               onAddCustomPolicy={() => {}}
             />
@@ -229,13 +304,9 @@ export function TailBasedSamplingSettings() {
           <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false}>
             <EuiFlexItem grow={false}>
               <EuiText size="s">
-                {policies.length === 0
-                  ? i18n.translate('xpack.apm.tailBasedSampling.bottomBar.noPolicies', {
-                      defaultMessage: 'Add at least one policy before you apply your changes.',
-                    })
-                  : i18n.translate('xpack.apm.tailBasedSampling.bottomBar.unsaved', {
-                      defaultMessage: 'You have unsaved changes.',
-                    })}
+                {i18n.translate('xpack.apm.tailBasedSampling.bottomBar.unsaved', {
+                  defaultMessage: 'You have unsaved changes.',
+                })}
               </EuiText>
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
@@ -269,6 +340,15 @@ export function TailBasedSamplingSettings() {
             </EuiFlexItem>
           </EuiFlexGroup>
         </EuiBottomBar>
+      )}
+
+      {pendingDeleteIndex !== undefined && policies[pendingDeleteIndex] && (
+        <DeleteLastPolicyModal
+          policyName={policies[pendingDeleteIndex].name}
+          isLoading={isClearing}
+          onCancel={() => setPendingDeleteIndex(undefined)}
+          onConfirm={clearConfig}
+        />
       )}
 
       {isEnableModalVisible && (

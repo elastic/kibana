@@ -266,6 +266,83 @@ const disableTailSamplingRoute = createApmServerRoute({
 });
 
 /**
+ * Removes the config after turning sampling off. The disabled state is written first, so if
+ * the control API call fails, the config is kept with policyState 'failed' and nothing runs
+ * without a record of it. Only after a successful deactivate is the document removed.
+ */
+const clearTailSamplingRoute = createApmServerRoute({
+  endpoint: routeDefinitions.tailSampling.clear.endpoint,
+  params: routeDefinitions.tailSampling.clear.params,
+  security: { authz: { requiredPrivileges: ['apm', 'apm_settings_write'] } },
+  handler: async (resources): Promise<TailSamplingResponse> => {
+    await throwNotFoundIfUnavailable(resources);
+    await assertDeploymentWideTailSamplingWrite(resources);
+    const { version } = resources.params.query;
+    const store = await getTailSamplingStore(resources);
+    const stored = await store.get();
+    if (!stored) {
+      return toResponse(undefined);
+    }
+    if (version !== undefined && version !== stored.version) {
+      throw Boom.conflict('The config was changed by someone else. Reload and try again.');
+    }
+
+    let disabled: StoredTailSampling;
+    try {
+      disabled = await store.save(
+        {
+          enabled: false,
+          processor: stored.processor,
+          config: stored.config,
+          configHash: stored.configHash,
+          policyState: 'pending',
+          updatedBy: await getCurrentUsername(resources),
+        },
+        stored.version
+      );
+    } catch (error) {
+      if (error instanceof TailSamplingVersionConflictError) {
+        throw Boom.conflict('The config was changed by someone else. Reload and try again.');
+      }
+      throw error;
+    }
+
+    const controlApi = getTailSamplingControlApi(resources.logger);
+    try {
+      await controlApi.deactivate();
+    } catch (error) {
+      resources.logger.warn(
+        `Tail sampling: deactivate failed, so the config is kept: ${error.message}`
+      );
+      return toResponse(
+        await recordPolicyState({
+          store,
+          stored: disabled,
+          policyState: 'failed',
+          controlApi,
+          resources,
+        })
+      );
+    }
+
+    try {
+      await store.delete(disabled.version);
+    } catch (error) {
+      if (!(error instanceof TailSamplingVersionConflictError)) {
+        throw error;
+      }
+      // A newer save landed during the call. It owns the config, and the deactivate may have
+      // undone what it applied, so apply it again.
+      const current = await store.get();
+      return toResponse(
+        current ? await reapplyCurrent({ store, current, controlApi, resources }) : undefined
+      );
+    }
+    return toResponse(undefined);
+  },
+});
+
+/**
  * Development only: switches how the LOCAL control API answers (see LocalControlApiMode), so the
  * failed and pending states can be tried without a real control API. They answer 404 unless
  * Kibana runs in dev mode, and when a real control API is configured, because only the local one
@@ -313,6 +390,7 @@ export const tailSamplingRouteRepository = {
   ...validateTailSamplingRoute,
   ...saveTailSamplingRoute,
   ...disableTailSamplingRoute,
+  ...clearTailSamplingRoute,
   ...simulateOkRoute,
   ...simulateFailRoute,
   ...simulateSlowRoute,
