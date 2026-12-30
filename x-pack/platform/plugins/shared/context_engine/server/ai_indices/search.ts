@@ -7,7 +7,7 @@
 
 import type { KiJsonValue } from '@kbn/context-engine-common';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
-import { isResponseError } from '@kbn/es-errors';
+import { isNotFoundError, isResponseError } from '@kbn/es-errors';
 import { isEsqlUnknownIndexError } from '@kbn/storage-adapter';
 import { isIndexPattern } from '../../common/ai_index_dest';
 import { MAX_AI_INDEX_QUERY_LIMIT, MAX_SEARCHABLE_AI_INDICES } from '../../common/constants';
@@ -109,21 +109,21 @@ const nonEmptyString = (value: KiJsonValue | undefined): string | undefined =>
 /**
  * Returns the active, unexpired Knowledge Indicators of the selected readable AI indices that best match the query, in hybrid rank order.
  */
-export const searchAiIndices = async ({
-  esClient,
-  aiIndexService,
-  logger,
-  spaceId,
-  userId,
-  query,
-  size,
-  aiIndexIds,
-}: SearchAiIndicesParams): Promise<AiIndexSearchResult[]> => {
-  assertSearchScope({ spaceId, userId, query, size });
-  if (size <= 0 || aiIndexIds?.length === 0) {
+export const searchAiIndices = async (
+  params: SearchAiIndicesParams
+): Promise<AiIndexSearchResult[]> => {
+  assertSearchScope(params);
+  if (params.size <= 0 || params.aiIndexIds?.length === 0) {
     return [];
   }
+  return searchReadableIndices(params, { retryMissingIndex: true });
+};
 
+const searchReadableIndices = async (
+  params: SearchAiIndicesParams,
+  { retryMissingIndex }: { retryMissingIndex: boolean }
+): Promise<AiIndexSearchResult[]> => {
+  const { esClient, aiIndexService, logger, spaceId, userId, query, size, aiIndexIds } = params;
   const registry =
     aiIndexIds === undefined
       ? await aiIndexService.listSearchTargets(spaceId, { size: MAX_SEARCHABLE_AI_INDICES })
@@ -181,8 +181,19 @@ export const searchAiIndices = async ({
       allowPartialResults: false,
     });
   } catch (error) {
-    if (isEsqlUnknownIndexError(error)) {
-      return [];
+    const unknownIndex = isEsqlUnknownIndexError(error);
+    const missingIndex =
+      isNotFoundError(error) && error.body?.error?.type === 'index_not_found_exception';
+    if (unknownIndex || missingIndex) {
+      if (targets.length === 1) {
+        return [];
+      }
+      if (retryMissingIndex) {
+        return searchReadableIndices(params, { retryMissingIndex: false });
+      }
+      if (unknownIndex) {
+        return [];
+      }
     }
     throw error;
   }
