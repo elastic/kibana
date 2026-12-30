@@ -19,9 +19,13 @@ const WAIT_FOR_INPUT_STEP_TYPE = 'waitForInput';
 
 type FieldSchemaNode = YAMLMap | YAMLSeq;
 
-/** The nodes that declare fields: workflow inputs, trigger inputs and `waitForInput` schemas. */
+/**
+ * The nodes that declare the fields of a public form: trigger inputs and `waitForInput` schemas.
+ * Workflow `inputs` are not checked: no public form reads them, and a run matches their patterns
+ * with JavaScript `RegExp` when RE2 can't compile them.
+ */
 const collectFieldSchemaNodes = (yamlDocument: Document): FieldSchemaNode[] => {
-  const candidates: unknown[] = [yamlDocument.get('inputs', true)];
+  const candidates: unknown[] = [];
 
   const triggers = yamlDocument.get('triggers', true);
   if (isSeq(triggers)) {

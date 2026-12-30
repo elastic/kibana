@@ -117,33 +117,31 @@ describe('validateUnsupportedPatterns', () => {
     ).toEqual([]);
   });
 
-  it('warns about a workflow input, a nested item and a legacy input', () => {
-    const jsonSchemaInputs = run([
-      'name: workflow-inputs',
-      'inputs:',
-      '  properties:',
-      '    tags:',
-      '      type: array',
-      '      items:',
-      '        type: string',
-      `        pattern: ${LOOKAHEAD}`,
+  it('warns about a nested item of a form trigger input', () => {
+    const results = run([
+      'name: nested-item',
       'triggers:',
-      '  - type: manual',
-      ...STEPS,
-    ]);
-    const legacyInputs = run([
-      'name: legacy-inputs',
-      'inputs:',
-      '  - name: code',
-      '    type: string',
-      `    pattern: ${LOOKAHEAD}`,
-      'triggers:',
-      '  - type: manual',
+      '  - type: form',
+      '    inputs:',
+      '      properties:',
+      '        tags:',
+      '          type: array',
+      '          items:',
+      '            type: string',
+      `            pattern: ${LOOKAHEAD}`,
       ...STEPS,
     ]);
 
-    expect(jsonSchemaInputs.map(({ startLineNumber }) => startLineNumber)).toEqual([8]);
-    expect(legacyInputs.map(({ startLineNumber }) => startLineNumber)).toEqual([5]);
+    expect(results.map(({ startLineNumber }) => startLineNumber)).toEqual([10]);
+  });
+
+  it.each([
+    ['a workflow input', ['inputs:', '  properties:', '    code:', `      pattern: ${LOOKAHEAD}`]],
+    ['a legacy workflow input', ['inputs:', '  - name: code', `    pattern: ${LOOKAHEAD}`]],
+  ])('does not warn about %s, which no public form reads', (_name, inputs) => {
+    expect(
+      run(['name: workflow-inputs', ...inputs, 'triggers:', '  - type: manual', ...STEPS])
+    ).toEqual([]);
   });
 
   it('warns about a waitForInput schema, also in a nested step', () => {
@@ -172,11 +170,11 @@ describe('validateUnsupportedPatterns', () => {
   });
 
   it.each([
-    ['an unresolved alias', ['inputs:', '  properties:', '    code: *missing']],
-    ['a cyclic alias', ['inputs: &loop', '  properties:', '    code: *loop']],
+    ['an unresolved alias', ['    inputs:', '      properties:', '        code: *missing']],
+    ['a cyclic alias', ['    inputs: &loop', '      properties:', '        code: *loop']],
   ])('skips a schema with %s', (_name, inputs) => {
     expect(() =>
-      run(['name: alias', ...inputs, 'triggers:', '  - type: manual', ...STEPS])
+      run(['name: alias', 'triggers:', '  - type: form', ...inputs, ...STEPS])
     ).not.toThrow();
   });
 
