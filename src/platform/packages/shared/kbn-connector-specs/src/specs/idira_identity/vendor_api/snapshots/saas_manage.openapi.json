@@ -1,0 +1,237 @@
+{
+  "components": {
+    "schemas": {
+      "SaasManageAddUsersAndGroupsToRole": {
+        "properties": {
+          "Error": {
+            "properties": {
+              "Invalid_InputData": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "Result": {
+            "properties": {
+              "ErrorCode": {
+                "type": "string"
+              },
+              "ErrorId": {
+                "type": "string"
+              },
+              "Exception": {
+                "type": "string"
+              },
+              "InnerExceptions": {
+                "type": "string"
+              },
+              "IsSoftError": {
+                "type": "boolean"
+              },
+              "Message": {
+                "type": "string"
+              },
+              "MessageID": {
+                "type": "string"
+              },
+              "Result": {
+                "type": "string"
+              },
+              "success": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "SaasManageRemoveUsersAndGroupsFromRole": {
+        "properties": {
+          "Error": {
+            "properties": {
+              "Invalid_InputData": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "Result": {
+            "properties": {
+              "ErrorCode": {
+                "type": "string"
+              },
+              "ErrorId": {
+                "type": "string"
+              },
+              "Exception": {
+                "type": "string"
+              },
+              "InnerExceptions": {
+                "type": "string"
+              },
+              "IsSoftError": {
+                "type": "boolean"
+              },
+              "Message": {
+                "type": "string"
+              },
+              "MessageID": {
+                "type": "string"
+              },
+              "Result": {
+                "type": "string"
+              },
+              "success": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "JWT",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "Application Management"
+  },
+  "openapi": "3.0.1",
+  "paths": {
+    "/SaasManage/AddUsersAndGroupsToRole": {
+      "post": {
+        "operationId": "add-users-and-groups-to-role",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "Groups": {
+                    "items": {
+                      "properties": {},
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "Name": {
+                    "type": "string"
+                  },
+                  "Roles": {
+                    "items": {
+                      "properties": {},
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "Users": {
+                    "items": {
+                      "properties": {},
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "Name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaasManageAddUsersAndGroupsToRole"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/SaasManage/RemoveUsersAndGroupsFromRole": {
+      "post": {
+        "operationId": "remove-users-and-groups-from-role",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "Groups": {
+                    "items": {
+                      "properties": {},
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "Name": {
+                    "type": "string"
+                  },
+                  "Roles": {
+                    "items": {
+                      "properties": {},
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "Users": {
+                    "items": {
+                      "properties": {},
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "Name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaasManageRemoveUsersAndGroupsFromRole"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://virtserver.swaggerhub.com/CyberArk/saas-manage-api/main"
+    },
+    {
+      "url": "https://{tenant_url}/",
+      "variables": {
+        "tenant_url": {
+          "default": "example.id.cyberark.cloud"
+        }
+      }
+    }
+  ]
+}

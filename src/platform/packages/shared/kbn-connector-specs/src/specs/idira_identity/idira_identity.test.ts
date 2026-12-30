@@ -74,12 +74,18 @@ describe('Idira Identity connector', () => {
       'listRoles',
       'searchUsers',
     ]);
+    expect(IdiraIdentity.metadata.isTechnicalPreview).toBe(true);
     expect(IdiraIdentity.metadata.supportedFeatureIds).toEqual(['workflows', 'agentBuilder']);
   });
 
   it.each([
     ['https://abc1234.id.cyberark.cloud/oauth2/platformtoken', true],
+    ['https://abc1234.my.idaptive.app/oauth2/platformtoken', true],
     ['http://abc1234.id.cyberark.cloud/oauth2/platformtoken', false],
+    ['http://abc1234.my.idaptive.app/oauth2/platformtoken', false],
+    ['https://my.idaptive.app/oauth2/platformtoken', false],
+    ['https://abc.idaptive.app/oauth2/platformtoken', false],
+    ['https://abc.my.idaptive.app.evil.com/oauth2/platformtoken', false],
     ['https://id.cyberark.cloud/oauth2/platformtoken', false],
     ['https://evil.example.com/oauth2/platformtoken', false],
     ['https://abc.id.cyberark.cloud.evil.com/oauth2/platformtoken', false],

@@ -87,9 +87,8 @@ export const IdiraIdentity: ConnectorSpec = {
       defaultMessage:
         'Find users and contain compromised identities in the Idira Identity Security Platform',
     }),
-    // New third party connectors default to an enterprise license by policy. The floor
-    // the actions plugin enforces is gold; raise this only, never lower it below gold.
     minimumLicense: 'enterprise',
+    isTechnicalPreview: true,
     supportedFeatureIds: ['workflows', 'agentBuilder'],
   },
 
@@ -109,7 +108,7 @@ export const IdiraIdentity: ConnectorSpec = {
               placeholder: 'https://your-tenant-id.id.cyberark.cloud/oauth2/platformtoken',
               helpText: i18n.translate('connectorSpecs.idiraIdentity.auth.tokenUrl.helpText', {
                 defaultMessage:
-                  "Your Identity tenant's platform token URL: replace your-tenant-id with your tenant ID. Every action also calls the API on this tenant host. The service user needs a role with the User Management and Role Management rights.",
+                  "Your Identity tenant's platform token URL: replace your-tenant-id with your tenant ID. Older tenants use my.idaptive.app instead of id.cyberark.cloud. Every action also calls the API on this tenant host. The service user needs a role with the User Management and Role Management rights.",
               }),
             },
             clientId: {
@@ -129,7 +128,7 @@ export const IdiraIdentity: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'Get one Identity user by unique ID: Uuid, Name (user name), DisplayName, Mail, MobileNumber, State (None for an enabled user, Disabled for a disabled one), CreateDate, LastModifiedDate and LastPasswordChangeDate. Use searchUsers first to turn the user name or email an alert carries into the ID. Needs the User Management right.',
+        'Get one Identity Cloud Directory user by unique ID: Uuid, Name (user name), DisplayName, Mail, MobileNumber, State (None for an enabled user, Disabled for a disabled one), CreateDate, LastModifiedDate and LastPasswordChangeDate. Use searchUsers first to turn the user name or email an alert carries into the ID. Needs the User Management right.',
       input: UserIdInputSchema,
       handler: async (ctx, input: UserIdInput) => {
         const user = await identityPost<Record<string, unknown>>(
@@ -197,7 +196,7 @@ export const IdiraIdentity: ConnectorSpec = {
       isTool: false,
       scope: 'destroy',
       description:
-        'Disable an Identity user account so it cannot sign in, to contain a compromised or offboarded identity. Do not rely on it to end open sessions: run closeUserSessions too. Do not disable the service user the connector signs in with: the call succeeds and the connector loses access. Returns userId and enabled: false. Reverse with enableUser.',
+        'Disable an Identity Cloud Directory user account so it cannot sign in, to contain a compromised or offboarded identity. Do not rely on it to end open sessions: run closeUserSessions too. Do not disable the service user the connector signs in with: the call succeeds and the connector loses access. Returns userId and enabled: false. Reverse with enableUser.',
       input: UserIdInputSchema,
       handler: async (ctx, input: UserIdInput) => setUserState(ctx, input.userId, false),
     },
@@ -207,7 +206,7 @@ export const IdiraIdentity: ConnectorSpec = {
       isTool: false,
       scope: 'destroy',
       description:
-        'Enable a disabled Identity user account once an investigation clears the user. It does not unlock a locked account: use unlockUser. Returns userId and enabled: true.',
+        'Enable a disabled Identity Cloud Directory user account once an investigation clears the user. It does not unlock a locked account: use unlockUser. Returns userId and enabled: true.',
       input: UserIdInputSchema,
       handler: async (ctx, input: UserIdInput) => setUserState(ctx, input.userId, true),
     },

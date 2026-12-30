@@ -10,11 +10,16 @@
 import { isAxiosError } from 'axios';
 import type { ActionContext } from '../../connector_spec';
 
-/** Identity tenant hosts, which issue the platform token and serve the API: <tenant-id>.id.cyberark.cloud. */
-const IDENTITY_HOST_SUFFIX = '.id.cyberark.cloud';
+/**
+ * Domains of Identity tenants, whose hosts issue the platform token and serve the API:
+ * <tenant-id>.id.cyberark.cloud, or <tenant-id>.my.idaptive.app for older tenants. Add a new
+ * tenant domain here, and to the token URL help text and the docs.
+ */
+const IDENTITY_DOMAINS = ['id.cyberark.cloud', 'my.idaptive.app'];
 
-export const INSECURE_TOKEN_URL_MESSAGE =
-  'The token URL must be an https address on id.cyberark.cloud, for example https://your-tenant-id.id.cyberark.cloud/oauth2/platformtoken, because the token request carries the client secret and the same host serves the API.';
+export const INSECURE_TOKEN_URL_MESSAGE = `The token URL must be an https address on ${IDENTITY_DOMAINS.join(
+  ' or '
+)}, for example https://your-tenant-id.id.cyberark.cloud/oauth2/platformtoken, because the token request carries the client secret and the same host serves the API.`;
 
 /** Whether a URL is an https Identity tenant address with no port or credentials. Unparseable values pass: the URL schema rejects them. */
 export const isIdentityTokenUrl = (value: string): boolean => {
@@ -24,8 +29,9 @@ export const isIdentityTokenUrl = (value: string): boolean => {
   const { protocol, hostname, port, username, password } = new URL(value);
   return (
     protocol === 'https:' &&
-    hostname.endsWith(IDENTITY_HOST_SUFFIX) &&
-    hostname.length > IDENTITY_HOST_SUFFIX.length &&
+    IDENTITY_DOMAINS.some(
+      (domain) => hostname.endsWith(`.${domain}`) && hostname.length > domain.length + 1
+    ) &&
     port === '' &&
     username === '' &&
     password === ''

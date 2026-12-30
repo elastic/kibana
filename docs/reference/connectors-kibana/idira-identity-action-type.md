@@ -38,7 +38,7 @@ The connector uses a service user that is an OAuth confidential client. To creat
 2. Select **Is OAuth confidential client** and **Is service user**.
 3. In the **Password** field, enter a strong password. The user name is the client ID and the password is the client secret.
 4. Add the user to a role that has the **User Management** and **Role Management** administrative rights.
-5. Note your Identity tenant ID, shown in the tenant URL (`https://your-tenant-id.id.cyberark.cloud`).
+5. Note your Identity tenant ID, shown in the tenant URL (`https://your-tenant-id.id.cyberark.cloud`, or `https://your-tenant-id.my.idaptive.app` for older tenants).
 
 An action fails with HTTP 403 or an `unauthorized` message when the service user lacks the right it needs: the user actions need **User Management**, and `addUserToRole`, `removeUserFromRole`, `listRoles`, and `listRoleMembers` need **Role Management**.
 
@@ -47,7 +47,7 @@ An action fails with HTTP 403 or an `unauthorized` message when the service user
 Idira Identity Security Platform connectors have the following configuration properties:
 
 Token URL
-:   Your Identity tenant's platform token endpoint, `https://your-tenant-id.id.cyberark.cloud/oauth2/platformtoken`. Replace `your-tenant-id` with your tenant ID. The URL must be an `https` address on `id.cyberark.cloud`, without a port or embedded credentials. You can't save the connector with any other token URL, because {{kib}} sends the client secret to it. There is no separate tenant URL field. The connector sends every API call to the same tenant host.
+:   Your Identity tenant's platform token endpoint, `https://your-tenant-id.id.cyberark.cloud/oauth2/platformtoken`. Replace `your-tenant-id` with your tenant ID. If your tenant URL is on `my.idaptive.app`, use `https://your-tenant-id.my.idaptive.app/oauth2/platformtoken`. The URL must be an `https` address on `id.cyberark.cloud` or `my.idaptive.app`, without a port or embedded credentials. You can't save the connector with an address on any other domain, because {{kib}} sends the client secret to it. {{kib}} doesn't check the path when you save, so use **Test connector** to verify the full URL. There is no separate tenant URL field. The connector sends every API call to the same tenant host.
 
 Client ID
 :   The user name of the service user, for example `kibana-svc@cyberark.cloud.12345`.
@@ -59,7 +59,7 @@ Client secret
 
 Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations.
 
-{applies_to}`stack: preview 9.7` If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add your tenant host to it, for example `your-tenant-id.id.cyberark.cloud`. Without it, the connector test and every action fail.
+{applies_to}`stack: preview 9.7` If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add your tenant host to it, for example `your-tenant-id.id.cyberark.cloud` or `your-tenant-id.my.idaptive.app`. Without it, the connector test and every action fail.
 
 ### Test connectors [idira-identity-action-configuration]
 
@@ -77,8 +77,8 @@ User IDs are UUIDs, such as `a3e5bab3-9104-49cb-b4a8-3b6d3e5d0c11`. Use `searchU
 
 `searchUsers`
 :   Find users by text matched anywhere in the user name, display name, or email address. Returns one page: the users in `value` (each with `ID`, `Username`, `DisplayName`, `Email`, `MobileNumber`, and `LastLogin`), the number of matching users in `count`, and `nextPage` when another page follows.
-    - `search` (optional): The text to match, up to 100 characters, without quotes or backslashes. Omit it to list all users.
-    - `page` (optional): The page number, starting at 1. Defaults to 1. To read the next page, pass `nextPage` from the previous result.
+    - `search` (optional): The text to match, up to 100 characters, without single quotes or backslashes. Omit it to list all users.
+    - `page` (optional): The page number, 1–100,000. Defaults to 1. To read the next page, pass `nextPage` from the previous result.
     - `pageSize` (optional): Page size, 1–1,000. Defaults to 50.
 
 `getUserLockState`
@@ -127,8 +127,8 @@ User IDs are UUIDs, such as `a3e5bab3-9104-49cb-b4a8-3b6d3e5d0c11`. Use `searchU
 
 `listRoles`
 :   List the roles of the tenant. Returns one page: the roles in `value` (each with `ID`, `Name`, and `Description`), `count`, and `nextPage` when another page follows.
-    - `search` (optional): Text matched anywhere in the role name, up to 100 characters, without quotes or backslashes. Omit it to list all roles.
-    - `page` (optional): The page number, starting at 1. Defaults to 1.
+    - `search` (optional): Text matched anywhere in the role name, up to 100 characters, without single quotes or backslashes. Omit it to list all roles.
+    - `page` (optional): The page number, 1–100,000. Defaults to 1.
     - `pageSize` (optional): Page size, 1–1,000. Defaults to 50.
 
 `listRoleMembers`
@@ -140,4 +140,4 @@ User IDs are UUIDs, such as `a3e5bab3-9104-49cb-b4a8-3b6d3e5d0c11`. Use `searchU
 - Identity answers a failed call with HTTP 200 and `success: false`. The action fails with the message that Identity returned.
 - When Identity rate-limits a request (HTTP 429), the action fails with the `Retry-After` wait when Identity sends one. Run the action again after that wait. The connector doesn't retry any request.
 - Don't rely on `disableUser` or `lockUser` to end sessions that are already open. Run `closeUserSessions` as well to cut off a session that might be stolen.
-- `expirePassword` applies to Cloud Directory users. A user who signs in through another identity provider isn't changed by it.
+- `getUser`, `disableUser`, `enableUser`, and `expirePassword` use the Cloud Directory service of Identity. Use them only for Cloud Directory users. Don't rely on them for users who come from Active Directory or a federated identity provider, even if `searchUsers` returns them. Disable those users in their source directory.

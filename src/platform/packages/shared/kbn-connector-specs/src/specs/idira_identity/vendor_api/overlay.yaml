@@ -1,0 +1,200 @@
+overlay: 1.0.0
+info:
+  title: Idira Identity API corrections
+  version: 1.0.0
+actions:
+  - target: $.servers
+    description: >-
+      The specs name a SwaggerHub mock and a placeholder host ({tenant_url} or {tenant}/api), but every
+      tenant has its own host, <tenant-id>.id.cyberark.cloud or <tenant-id>.my.idaptive.app, which serves
+      the paths without the /api prefix. Without a fixed server, requests to any tenant host match.
+    remove: true
+  - target: $.paths['/CDirectoryService/GetUser'].post.responses['200'].content['*/*'].schema
+    description: >-
+      The specs nest the answer in an extra Result property next to Error. The live API returns the
+      envelope itself: success, Result, Message, Exception and ErrorID at the top level (seen on a
+      tenant, 2026-12). The same correction applies to every operation below.
+    update:
+      $ref: '#/components/schemas/CDirectoryServiceGetUser/properties/Result'
+  - target: $.paths['/CDirectoryService/ChangeUserState'].post.responses['200'].content['*/*'].schema
+    description: >-
+      The live API returns the envelope at the top level (see above).
+    update:
+      $ref: '#/components/schemas/CDirectoryServiceChangeUserState/properties/Result'
+  - target: $.paths['/CDirectoryService/ChangeUser'].post.responses['200'].content['*/*'].schema
+    description: >-
+      The live API returns the envelope at the top level (see above).
+    update:
+      $ref: '#/components/schemas/CDirectoryServiceChangeUser/properties/Result'
+  - target: $.paths['/UserMgmt/SetCloudLock'].post.responses['200'].content['*/*'].schema
+    description: >-
+      The live API returns the envelope at the top level (see above).
+    update:
+      $ref: '#/components/schemas/UserMgmtSetCloudLock/properties/Result'
+  - target: $.paths['/UserMgmt/IsUserCloudLocked'].post.responses['200'].content['*/*'].schema
+    description: >-
+      The live API returns the envelope at the top level (see above).
+    update:
+      $ref: '#/components/schemas/UserMgmtIsUserCloudLocked/properties/Result'
+  - target: $.paths['/UserMgmt/SignOutEverywhere'].post.responses['200'].content['*/*'].schema
+    description: >-
+      The live API returns the envelope at the top level (see above).
+    update:
+      $ref: '#/components/schemas/UserMgmtSignOutEverywhere/properties/Result'
+  - target: $.paths['/UserMgmt/GetUserInfo'].post.responses['200'].content['*/*'].schema
+    description: >-
+      The live API returns the envelope at the top level (see above).
+    update:
+      $ref: '#/components/schemas/UserMgmtGetUserInfo/properties/Result'
+  - target: $.paths['/SaasManage/AddUsersAndGroupsToRole'].post.responses['200'].content['*/*'].schema
+    description: >-
+      The live API returns the envelope at the top level (see above).
+    update:
+      $ref: '#/components/schemas/SaasManageAddUsersAndGroupsToRole/properties/Result'
+  - target: $.paths['/SaasManage/RemoveUsersAndGroupsFromRole'].post.responses['200'].content['*/*'].schema
+    description: >-
+      The live API returns the envelope at the top level (see above).
+    update:
+      $ref: '#/components/schemas/SaasManageRemoveUsersAndGroupsFromRole/properties/Result'
+  - target: $.paths['/Roles/GetRoleMembers'].post.responses['200'].content['*/*'].schema
+    description: >-
+      The live API returns the envelope at the top level (see above).
+    update:
+      $ref: '#/components/schemas/GetRoleMembers/properties/Result'
+  - target: $.components.schemas[*].properties.Result.properties.success
+    description: >-
+      A 200 answer with success false is a failed call, so a successful answer always has success true.
+    update:
+      enum: [true]
+  - target: $.components.schemas[*].properties.Result
+    description: Every answer has success (seen on a tenant, 2026-12).
+    update:
+      required: [success]
+  - target: $.components.schemas.CDirectoryServiceGetUser.properties.Result
+    description: A user that exists is returned in Result (see below).
+    update:
+      required: [Result]
+  - target: $.components.schemas.CDirectoryServiceGetUser.properties.Result.properties.Result
+    description: >-
+      The live API returns the user's unique ID in Uuid, which the spec leaves out (seen on a tenant, 2026-12).
+    update:
+      required: [Uuid]
+      properties:
+        Uuid:
+          type: string
+  - target: $.paths['/SaasManage/AddUsersAndGroupsToRole','/SaasManage/RemoveUsersAndGroupsFromRole'].post.requestBody.content['application/json'].schema.properties.Users.items
+    description: >-
+      The spec types the user IDs as empty objects, but its own description says they are unique IDs or
+      user names, such as ea5e3538-71ac-4b41-a0b7-c5b4a5b23f05, and the live API takes strings.
+    update:
+      type: string
+  - target: $.paths['/Roles/GetRoleMembers'].post.parameters
+    description: >-
+      The spec sends the role ID in a name query parameter. The connector sends it as Name in a JSON body,
+      as the vendor's SDK does, and the live API accepts it (checked on a tenant, 2026-12).
+    remove: true
+  - target: $.paths['/Roles/GetRoleMembers'].post
+    description: The JSON body form of the role ID (see above).
+    update:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [Name]
+              properties:
+                Name:
+                  type: string
+  - target: $.components.schemas.GetRoleMembers.properties.Result
+    description: The members of a role that exists are returned in Result.
+    update:
+      required: [Result]
+  - target: $.components.schemas.GetRoleMembers.properties.Result.properties.Result
+    description: The Results list is always returned, and is empty for a role without members.
+    update:
+      required: [Results]
+  - target: $.components.schemas.GetRoleMembers.properties.Result.properties.Result.properties.Results.items
+    description: Every result has a Row.
+    update:
+      required: [Row]
+  - target: $.components.schemas.GetRoleMembers.properties.Result.properties.Result.properties.Results.items.properties.Row
+    description: >-
+      The spec makes Row an array, but the live API returns one object per member, with Guid and Name
+      (seen on a tenant, 2026-12).
+    remove: true
+  - target: $.components.schemas.GetRoleMembers.properties.Result.properties.Result.properties.Results.items.properties
+    description: Row as the live API returns it (see above).
+    update:
+      Row:
+        type: object
+        properties:
+          Guid:
+            type: string
+          Name:
+            type: string
+          Type:
+            type: string
+  - target: $[?@['/SaasManage/AddUsersAndGroupsToRole']]
+    description: >-
+      No spec has /Redrock/query, though the SaaS Manage spec says role names and IDs are fetched with "the
+      Redrock query", so the operation is added to that source. Request and answer are as the live API takes
+      and returns them (checked on a tenant, 2026-12): a SQL-like Script, paging in Args, one Row per result
+      and the number of all matching rows in FullCount.
+    update:
+      /Redrock/query:
+        post:
+          operationId: redrock-query
+          summary: Run a query
+          requestBody:
+            required: true
+            content:
+              application/json:
+                schema:
+                  type: object
+                  required: [Script]
+                  properties:
+                    Script:
+                      type: string
+                    Args:
+                      type: object
+                      properties:
+                        PageNumber:
+                          type: integer
+                          minimum: 1
+                        PageSize:
+                          type: integer
+                          minimum: 1
+                        Limit:
+                          type: integer
+                        Caching:
+                          type: integer
+          responses:
+            '200':
+              description: One page of rows
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    required: [success, Result]
+                    properties:
+                      success:
+                        type: boolean
+                        enum: [true]
+                      Message:
+                        type: string
+                        nullable: true
+                      Result:
+                        type: object
+                        required: [Results, FullCount]
+                        properties:
+                          FullCount:
+                            type: integer
+                          Results:
+                            type: array
+                            items:
+                              type: object
+                              required: [Row]
+                              properties:
+                                Row:
+                                  type: object

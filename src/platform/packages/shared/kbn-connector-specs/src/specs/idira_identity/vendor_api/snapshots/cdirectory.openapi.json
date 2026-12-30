@@ -1,0 +1,375 @@
+{
+  "components": {
+    "schemas": {
+      "CDirectoryServiceChangeUser": {
+        "properties": {
+          "Error": {
+            "properties": {
+              "InvalidId": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "Result": {
+            "properties": {
+              "ErrorCode": {
+                "type": "string"
+              },
+              "ErrorID": {
+                "type": "string"
+              },
+              "Exception": {
+                "type": "string"
+              },
+              "InnerExceptions": {
+                "type": "string"
+              },
+              "IsSoftError": {
+                "type": "boolean"
+              },
+              "Message": {
+                "type": "string"
+              },
+              "MessageID": {
+                "type": "string"
+              },
+              "Result": {
+                "properties": {},
+                "type": "object"
+              },
+              "success": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "CDirectoryServiceChangeUserState": {
+        "properties": {
+          "Error": {
+            "properties": {
+              "InvalidUserId": {
+                "type": "string"
+              },
+              "MissingArgument": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "Result": {
+            "properties": {
+              "ErrorCode": {
+                "type": "string"
+              },
+              "ErrorID": {
+                "type": "string"
+              },
+              "Exception": {
+                "type": "string"
+              },
+              "InnerExceptions": {
+                "type": "string"
+              },
+              "IsSoftError": {
+                "type": "boolean"
+              },
+              "Message": {
+                "type": "string"
+              },
+              "MessageID": {
+                "type": "string"
+              },
+              "Result": {
+                "type": "string"
+              },
+              "success": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "CDirectoryServiceGetUser": {
+        "properties": {
+          "Error": {
+            "properties": {
+              "UnauthorizedUser": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "Result": {
+            "properties": {
+              "ErrorCode": {
+                "type": "string"
+              },
+              "ErrorID": {
+                "type": "string"
+              },
+              "Exception": {
+                "type": "string"
+              },
+              "InnerExceptions": {
+                "type": "string"
+              },
+              "IsSoftError": {
+                "type": "boolean"
+              },
+              "Message": {
+                "type": "string"
+              },
+              "MessageID": {
+                "type": "string"
+              },
+              "Result": {
+                "properties": {
+                  "Alias": {
+                    "type": "string"
+                  },
+                  "CreateDate": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "DisplayName": {
+                    "type": "string"
+                  },
+                  "InEverybodyRole": {
+                    "type": "boolean"
+                  },
+                  "LastModifiedDate": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "LastPasswordChangeDate": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "Mail": {
+                    "type": "string"
+                  },
+                  "MobileNumber": {
+                    "type": "string"
+                  },
+                  "Name": {
+                    "type": "string"
+                  },
+                  "State": {
+                    "type": "string"
+                  },
+                  "Version": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "success": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "JWT",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "CDirectory Service Management"
+  },
+  "openapi": "3.0.1",
+  "paths": {
+    "/CDirectoryService/ChangeUser": {
+      "post": {
+        "operationId": "change-user",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "AccountExp": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "CmaRedirectedUserUuid": {
+                    "type": "string"
+                  },
+                  "Description": {
+                    "type": "string"
+                  },
+                  "DisplayName": {
+                    "type": "string"
+                  },
+                  "ForcePasswordChangeNext": {
+                    "type": "boolean"
+                  },
+                  "HomeNumber": {
+                    "type": "string"
+                  },
+                  "ID": {
+                    "type": "string"
+                  },
+                  "InEverybodyRole": {
+                    "type": "boolean"
+                  },
+                  "Mail": {
+                    "type": "string"
+                  },
+                  "MobileNumber": {
+                    "type": "string"
+                  },
+                  "Name": {
+                    "type": "string"
+                  },
+                  "OfficeNumber": {
+                    "type": "string"
+                  },
+                  "OrgPath": {
+                    "type": "string"
+                  },
+                  "PasswordNeverExpire": {
+                    "type": "boolean"
+                  },
+                  "PreferredCulture": {
+                    "type": "string"
+                  },
+                  "ReportsTo": {
+                    "type": "string"
+                  },
+                  "ServiceUser": {
+                    "type": "boolean"
+                  },
+                  "VerifyEmail": {
+                    "type": "boolean"
+                  },
+                  "useAlternateMfaAccount": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "ID"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CDirectoryServiceChangeUser"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/CDirectoryService/ChangeUserState": {
+      "post": {
+        "operationId": "change-user-state",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "state": {
+                    "type": "boolean"
+                  },
+                  "uuid": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "uuid"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CDirectoryServiceChangeUserState"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/CDirectoryService/GetUser": {
+      "post": {
+        "operationId": "get-user",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "ID": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ID"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CDirectoryServiceGetUser"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://virtserver.swaggerhub.com/CyberArk/cdirectory-service-api/main"
+    },
+    {
+      "url": "https://{tenant}/api",
+      "variables": {
+        "tenant_url": {
+          "default": "example.id.cyberark.cloud"
+        }
+      }
+    }
+  ]
+}

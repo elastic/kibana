@@ -54,6 +54,8 @@ const placeholdersFor = (key: string): readonly string[] => [
   // For schemas that fix the login domain and path of a URL, such as Zscaler's token URL.
   'https://contract-emulator.zslogin.net/oauth2/v1/token',
   'https://login.microsoftonline.com/00000000-0000-4000-8000-000000000000/oauth2/v2.0/token',
+  // Idira Identity's token URL, on the tenant's own subdomain.
+  'https://contract-emulator.id.cyberark.cloud/oauth2/platformtoken',
   'contract-emulator@example.com',
   samplePrivateKey(),
 ];
