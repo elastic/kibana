@@ -7,9 +7,9 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 import type { AttachmentPublicClient, ConversationPublicClient } from '@kbn/agent-builder-server';
+import type { InvestigationEvidence } from '@kbn/agentic-investigations-impact';
 import type { Hypothesis } from '../../common/hypotheses/hypotheses';
 import type { ImpactEntity } from '../../common/impact/impact';
-import type { InvestigationEvidence } from '../../common/evidence';
 import type { HypothesesService } from '../hypotheses/services/hypotheses_service';
 import { attachImpactToInvestigation } from '../impact/attachments/attach_impact_to_investigation';
 import type { ImpactService } from '../impact/services/impact_service';

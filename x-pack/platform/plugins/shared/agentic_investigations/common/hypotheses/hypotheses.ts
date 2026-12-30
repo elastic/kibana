@@ -6,7 +6,10 @@
  */
 
 import { z } from '@kbn/zod/v4';
-import { investigationEvidenceSchema, MAX_EVIDENCE_TEXT_LENGTH } from '../evidence/evidence';
+import {
+  investigationEvidenceSchema,
+  MAX_EVIDENCE_TEXT_LENGTH,
+} from '@kbn/agentic-investigations-impact';
 import { userSchema } from '../user';
 import { HYPOTHESIS_STATUSES, MAX_HYPOTHESES, MAX_HYPOTHESIS_EVIDENCE } from './constants';
 

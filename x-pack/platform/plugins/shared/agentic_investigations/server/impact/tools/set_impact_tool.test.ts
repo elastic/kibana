@@ -17,7 +17,7 @@ import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachm
 import { createAttachmentStateManager } from '@kbn/agent-builder-server/attachments';
 import { IMPACT_ATTACHMENT_TYPE } from '../../../common/impact/attachment';
 import { SET_IMPACT_TOOL_ID } from '../../../common/impact/constants';
-import type { InvestigationEvidence } from '../../../common/evidence';
+import type { InvestigationEvidence } from '@kbn/agentic-investigations-impact';
 import { createInMemoryStorage } from '../../investigation_attachments/in_memory_storage.mock';
 import { registerImpactAttachment } from '../attachments';
 import type { InvestigationsPrivilegesChecker } from '../../investigations/services/check_investigations_privileges';

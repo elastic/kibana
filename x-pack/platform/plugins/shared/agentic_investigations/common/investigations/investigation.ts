@@ -7,7 +7,7 @@
 
 import { z, isoDateTime, lazySchema } from '@kbn/zod/v4';
 import type { ProposalConfidence, ProposalImpact, ProposalStatus } from '@kbn/proposals-common';
-import type { InvestigationEvidence } from '../evidence/evidence';
+import type { InvestigationEvidence } from '@kbn/agentic-investigations-impact';
 import type { Hypothesis } from '../hypotheses/hypotheses';
 import { assigneeIdSchema } from '../assignments/assignment';
 import { INVESTIGATION_SUBJECT_TYPES, MAX_SUBJECT_ID_LENGTH } from '../subjects/constants';

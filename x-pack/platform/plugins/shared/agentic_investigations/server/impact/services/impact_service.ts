@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { InvestigationEvidence } from '../../../common/evidence';
+import type { InvestigationEvidence } from '@kbn/agentic-investigations-impact';
 import type { User } from '../../../common/user';
 import {
   MAX_ENTITY_IDS,

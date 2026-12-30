@@ -29,9 +29,9 @@ import {
   impactEntityFlyoutType,
   type ImpactEntityTarget,
 } from '@kbn/agentic-investigations-impact';
+import type { InvestigationEvidence } from '@kbn/agentic-investigations-impact';
 import type { Impact } from '../../../common/impact/impact';
 import { unionEntities } from '../../../common/impact/union_entities';
-import type { InvestigationEvidence } from '../../../common/evidence';
 import { EvidenceView } from '../../evidence/evidence_view';
 import type { InvestigationAttachmentContentProps } from '../../investigation_attachments';
 

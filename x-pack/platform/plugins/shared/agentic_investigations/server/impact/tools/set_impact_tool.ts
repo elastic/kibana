@@ -8,7 +8,10 @@
 import type { Logger } from '@kbn/core/server';
 import { z } from '@kbn/zod/v4';
 import { createErrorResult, createOtherResult } from '@kbn/agent-builder-server';
-import { investigationEvidenceSchema, MAX_EVIDENCE_TEXT_LENGTH } from '../../../common/evidence';
+import {
+  investigationEvidenceSchema,
+  MAX_EVIDENCE_TEXT_LENGTH,
+} from '@kbn/agentic-investigations-impact';
 import {
   MAX_ENTITY_ID_LENGTH,
   MAX_ENTITY_NAME_LENGTH,

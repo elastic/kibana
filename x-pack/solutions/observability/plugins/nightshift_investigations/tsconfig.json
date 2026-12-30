@@ -46,6 +46,7 @@
     "@kbn/nightshift-shared",
     "@kbn/nightshift-sources-plugin",
     "@kbn/agent-builder-server",
+    "@kbn/agentic-investigations-impact",
     "@kbn/agentic-investigations-plugin",
     "@kbn/evals-plugin",
     "@kbn/storage-adapter",

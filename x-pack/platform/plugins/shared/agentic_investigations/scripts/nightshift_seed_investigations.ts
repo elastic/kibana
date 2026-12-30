@@ -41,6 +41,12 @@ import {
   PROPOSALS_INTERNAL_URL,
 } from '@kbn/proposals-common';
 import type { ListProposalsResponse, ProposalConfidence } from '@kbn/proposals-common';
+import type {
+  EvidenceChart,
+  EvidenceChartAnnotation,
+  EvidenceChartSeries,
+  InvestigationEvidence,
+} from '@kbn/agentic-investigations-impact';
 import {
   AGENTIC_INVESTIGATIONS_API_VERSION,
   HYPOTHESES_ATTACHMENT_TYPE,
@@ -55,13 +61,9 @@ import {
 } from '../common';
 import type {
   AlertSubjectSnapshot,
-  EvidenceChart,
-  EvidenceChartAnnotation,
-  EvidenceChartSeries,
   Hypothesis,
   Impact,
   ImpactEntity,
-  InvestigationEvidence,
   InvestigationHypotheses,
   InvestigationMetadataStatus,
   InvestigationSeverity,

@@ -16,7 +16,8 @@ project:
   channel: ''
   owner: '@elastic/alertzero-common-layer'
   sourceRoot: x-pack/platform/packages/shared/kbn-agentic-investigations-impact
-dependsOn: []
+dependsOn:
+  - '@kbn/zod'
 tags:
   - shared-common
   - package

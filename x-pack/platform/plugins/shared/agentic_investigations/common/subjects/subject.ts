@@ -6,7 +6,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
-import { MAX_EVIDENCE_TEXT_LENGTH } from '../evidence/evidence';
+import { MAX_EVIDENCE_TEXT_LENGTH } from '@kbn/agentic-investigations-impact';
 import { userSchema } from '../user';
 import {
   INVESTIGATION_SUBJECT_TRIGGER_TYPES,
