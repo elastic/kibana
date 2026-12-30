@@ -11,7 +11,7 @@ import { duration } from 'moment';
 import { first } from 'rxjs';
 import { REPO_ROOT, fromRoot } from '@kbn/repo-info';
 import { rawConfigServiceMock, getEnvOptions, configServiceMock } from '@kbn/config-mocks';
-import type { CoreContext } from '@kbn/core-base-server-internal';
+import type { CoreContext } from '@kbn/core-base-server/internal';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { NodeInfo } from '@kbn/core-node-server';
 import { nodeServiceMock } from '@kbn/core-node-server/mocks';
@@ -31,7 +31,7 @@ import { ConfigService, Env } from '@kbn/config';
 import { PluginWrapper } from './plugin';
 
 import { coreInternalLifecycleMock } from '@kbn/core-lifecycle-server-mocks';
-import { mockCoreContext } from '@kbn/core-base-server-mocks';
+import { mockCoreContext } from '@kbn/core-base-server/mocks';
 import {
   createCoreContextConfigServiceMock,
   createRuntimePluginContractResolverMock,

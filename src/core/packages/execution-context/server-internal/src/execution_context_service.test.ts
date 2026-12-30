@@ -9,7 +9,7 @@
 
 import { setTimeout as timer } from 'timers/promises';
 import { BehaviorSubject } from 'rxjs';
-import { mockCoreContext } from '@kbn/core-base-server-mocks';
+import { mockCoreContext } from '@kbn/core-base-server/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { InternalExecutionContextSetup } from './execution_context_service';
 import { ExecutionContextService } from './execution_context_service';

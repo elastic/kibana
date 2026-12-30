@@ -54,9 +54,8 @@ export const Elasticsearch: ConnectorSpec = {
     }),
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
-    // A new connector type must reach Production-NonCanary before it can declare
-    // user-facing features. Ship ['agentBuilder'] first, then add 'workflows'
-    // and others in a follow-up PR.
+    // Shipped as Agent Builder only under the former two-step release rule, which is
+    // no longer required. Other feature IDs can be added whenever they are wanted.
     supportedFeatureIds: ['agentBuilder'],
   },
 

@@ -17,7 +17,8 @@ import {
   resolveRestoreStrategy,
   restoreTSBuildArtifacts,
 } from './cache/restore_ts_build_artifacts';
-import { writeArtifactsState } from './cache/artifacts_state';
+import { recordFreshScopedProjects, writeArtifactsState } from './cache/artifacts_state';
+import { computeProjectClosure } from './cache/dependency_graph';
 import { isCiEnvironment, resolveCurrentCommitSha } from './cache/utils';
 import { createTypeCheckConfigs } from './tsc/create_type_check_configs';
 import { runTsc, runTscFastPass } from './tsc/run_tsc';
@@ -114,6 +115,18 @@ run(
       process.exit(status ?? 1);
     }
 
+    const projectsToCheck = TS_PROJECTS.filter(
+      (p) => !p.isTypeCheckDisabled() && (!projectFilter || p.path === projectFilter)
+    );
+
+    if (projectFilter && projectsToCheck.length === 0) {
+      throw createFailError(`No type-checkable project found at path: ${projectFilter}`);
+    }
+
+    const projectScope = projectFilter
+      ? computeProjectClosure(projectsToCheck[0], TS_PROJECTS)
+      : undefined;
+
     // Decide whether to restore artifacts from GCS before type checking.
     // CI always restores (and archives after). Locally, the smart strategy
     // checks whether local artifacts are fresh enough or a GCS restore would
@@ -130,15 +143,9 @@ run(
     } else {
       await updateRootRefsConfig(log);
 
-      // Restore is decided from repo-wide staleness vs the local artifact state,
-      // independent of which project(s) we ultimately check — so it applies to
-      // `--project` runs too. This matters most for heavy closures (e.g. the
-      // synthetics plugin pulls in ~930 upstream projects): on a cold cache a
-      // scoped run would otherwise build the whole closure from scratch instead
-      // of restoring it from GCS. The HEAD artifacts-state write stays gated on
-      // `!projectFilter` below, so a scoped run never falsely marks every project
-      // fresh.
-      const strategy = await resolveRestoreStrategy(log, TS_PROJECTS);
+      const strategy = projectScope
+        ? await resolveRestoreStrategy(log, TS_PROJECTS, { projectScope })
+        : await resolveRestoreStrategy(log, TS_PROJECTS);
       if (strategy.shouldRestore && strategy.bestSha) {
         await restoreTSBuildArtifacts(log, strategy.bestSha, {
           staleProjects: strategy.staleProjects,
@@ -148,14 +155,6 @@ run(
         });
         didRestore = true;
       }
-    }
-
-    const projectsToCheck = TS_PROJECTS.filter(
-      (p) => !p.isTypeCheckDisabled() && (!projectFilter || p.path === projectFilter)
-    );
-
-    if (projectFilter && projectsToCheck.length === 0) {
-      throw createFailError(`No type-checkable project found at path: ${projectFilter}`);
     }
 
     // Always regenerate configs via content comparison so they stay in sync with HEAD.
@@ -224,11 +223,15 @@ run(
     //   see all post-archive projects as stale, call invalidateTsBuildInfoFiles to
     //   delete their .tsbuildinfo, and force tsc to rebuild them all — including
     //   projects that were already correct in the previous run.
-    if (!projectFilter && !isCiEnvironment()) {
+    if (!isCiEnvironment()) {
       try {
         const headSha = await resolveCurrentCommitSha();
         if (headSha) {
-          await writeArtifactsState(headSha);
+          if (projectScope) {
+            await recordFreshScopedProjects(headSha, projectScope);
+          } else {
+            await writeArtifactsState(headSha);
+          }
         }
       } catch {
         // Non-fatal — worst case the next run treats local artifacts as unknown state.

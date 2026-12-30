@@ -8,7 +8,7 @@
  */
 
 import { schema } from '@kbn/config-schema';
-import type { ServiceConfigDescriptor } from '@kbn/core-base-server-internal';
+import type { ServiceConfigDescriptor } from '@kbn/core-base-server/internal';
 import type { Duration } from 'moment';
 import { PROFILING_DIR_MAX_LENGTH } from './event_loop_watchdog/sanitize';
 

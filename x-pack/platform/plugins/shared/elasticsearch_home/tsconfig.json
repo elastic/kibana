@@ -49,7 +49,7 @@
     "@kbn/ui-callout",
     "@kbn/core-application-browser-mocks",
     "@kbn/core-chrome-browser-mocks",
-    "@kbn/core-doc-links-browser-mocks",
+    "@kbn/core-doc-links-browser",
     "@kbn/core-feature-flags-browser-mocks",
     "@kbn/core-http-browser-mocks",
     "@kbn/core-security-browser-mocks",
