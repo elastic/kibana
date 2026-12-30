@@ -26,6 +26,7 @@ import { apiTest, API_AGENT_BUILDER, COMMON_HEADERS } from '../fixtures';
 
 const CHAT_CONVERSE_ASYNC = `${chatApiPath}/converse/async`;
 const RUN_ID = Date.now().toString(36);
+const RUNNER_AGENT_ID = `scout-api-state-changes-runner-${RUN_ID}`;
 const CREATED_AGENT_ID = `scout-api-state-changes-agent-${RUN_ID}`;
 
 interface ParsedSseBlock {
@@ -100,14 +101,31 @@ apiTest.describe(
     let connectorId: string;
     const conversationIds: string[] = [];
 
-    apiTest.beforeAll(async ({ requestAuth, log, kbnClient }) => {
+    apiTest.beforeAll(async ({ requestAuth, log, kbnClient, asAdmin }) => {
       adminCredentials = await requestAuth.getApiKeyForAdmin();
       llmProxy = await createLlmProxy(log);
       ({ id: connectorId } = await createGenAiConnectorForProxy(kbnClient, llmProxy));
+      const runnerAgentRes = await asAdmin.post(`${API_AGENT_BUILDER}/agents`, {
+        body: {
+          id: RUNNER_AGENT_ID,
+          name: 'Scout API state changes runner agent',
+          description: 'Runs execute_api calls for the state change events test',
+          configuration: {
+            tools: [],
+            approvals: {
+              auto_approved_apis: {
+                kibana: ['agent-builder.post-agent-builder-agents'],
+              },
+            },
+          },
+        },
+      });
+      expect(runnerAgentRes).toHaveStatusCode(200);
     });
 
     apiTest.afterAll(async ({ asAdmin, kbnClient }) => {
       await asAdmin.delete(`${API_AGENT_BUILDER}/agents/${encodeURIComponent(CREATED_AGENT_ID)}`);
+      await asAdmin.delete(`${API_AGENT_BUILDER}/agents/${encodeURIComponent(RUNNER_AGENT_ID)}`);
       for (const id of conversationIds) {
         await asAdmin.delete(`${API_AGENT_BUILDER}/conversations/${encodeURIComponent(id)}`);
       }
@@ -128,7 +146,12 @@ apiTest.describe(
 
       const res = await apiClient.post(CHAT_CONVERSE_ASYNC, {
         headers: { ...COMMON_HEADERS, ...adminCredentials.apiKeyHeader },
-        body: { input: 'Run the API call', connector_id: connectorId, _execution_mode: 'local' },
+        body: {
+          input: 'Run the API call',
+          agent_id: RUNNER_AGENT_ID,
+          connector_id: connectorId,
+          _execution_mode: 'local',
+        },
         responseType: 'buffer',
       });
       await llmProxy.waitForAllInterceptorsToHaveBeenCalled();

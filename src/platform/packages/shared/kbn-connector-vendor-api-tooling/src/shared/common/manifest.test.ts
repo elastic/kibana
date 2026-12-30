@@ -161,7 +161,7 @@ describe('Markdown reference sources', () => {
     expect(() =>
       parseManifest(withSource({ format: 'openapi', url: 'https://x.com/a.json', pages: ['a/'] }))
     ).toThrow(
-      'applies to Markdown, Qualys and JSON-RPC references, and JSON-RPC and Qualys references need it'
+      'applies to Markdown, Tenable.sc, Qualys and JSON-RPC references, and JSON-RPC, Tenable.sc and Qualys references need it'
     );
     expect(() =>
       parseManifest(
@@ -186,33 +186,44 @@ describe('HTML reference sources', () => {
     ['otx-html', 'https://otx.alienvault.com/assets/static/external_api.html'],
     ['abuseipdb-html', 'https://docs.abuseipdb.com/'],
     ['duo-html', 'https://duo.com/docs/adminapi'],
+    [
+      'servicenow-markdown',
+      'https://raw.githubusercontent.com/ServiceNow/ServiceNowDocs/HEAD/markdown/api-reference/rest-apis/c_TableAPI.md',
+    ],
   ])('accepts a %s page as a source', (format, url) => {
     expect(parseManifest(withSource({ format, url })).sources.docs.format).toBe(format);
   });
 
-  it('takes no pages, which only Markdown and Qualys references have', () => {
+  it('takes no pages, which only Markdown, Tenable.sc and Qualys references have', () => {
     expect(() =>
       parseManifest(
         withSource({ format: 'threatq-html', url: 'https://x.com/a.html', pages: ['a/'] })
       )
     ).toThrow(
-      'applies to Markdown, Qualys and JSON-RPC references, and JSON-RPC and Qualys references need it'
+      'applies to Markdown, Tenable.sc, Qualys and JSON-RPC references, and JSON-RPC, Tenable.sc and Qualys references need it'
     );
   });
 
-  it('takes the pages of the operations of a Qualys reference', () => {
-    const { docs } = parseManifest(
-      withSource({
-        format: 'qualys-reference-html',
-        url: 'https://docs.qualys.com/en/vm/qweb-all-api/mergedProjects/',
-        pages: ['qapi-scan/vm_scans/list_vm_scans.htm'],
-      })
-    ).sources;
+  it.each([
+    ['tenable-sc-html', 'https://docs.tenable.com/security-center/api/'],
+    ['qualys-reference-html', 'https://docs.qualys.com/en/vm/qweb-all-api/mergedProjects/'],
+  ])('requires the pages of a %s reference', (format, url) => {
+    expect(() => parseManifest(withSource({ format, url }))).toThrow(
+      'Tenable.sc and Qualys references need it'
+    );
+  });
 
-    expect(docs).toMatchObject({
-      format: 'qualys-reference-html',
-      pages: ['qapi-scan/vm_scans/list_vm_scans.htm'],
-    });
+  it.each([
+    ['tenable-sc-html', 'https://docs.tenable.com/security-center/api/', 'Scan.htm'],
+    [
+      'qualys-reference-html',
+      'https://docs.qualys.com/en/vm/qweb-all-api/mergedProjects/',
+      'qapi-scan/vm_scans/list_vm_scans.htm',
+    ],
+  ])('takes the pages of the operations of a %s reference', (format, url, page) => {
+    const { docs } = parseManifest(withSource({ format, url, pages: [page] })).sources;
+
+    expect(docs).toMatchObject({ format, pages: [page] });
   });
 });
 

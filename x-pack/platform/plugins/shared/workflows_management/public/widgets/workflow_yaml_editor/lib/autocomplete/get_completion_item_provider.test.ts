@@ -44,6 +44,7 @@ jest.mock('./context/build_autocomplete_context', () => ({
     path: ['triggers', 0, 'type'],
     linePrefix: '  - type:',
     lineSuffix: '',
+    lineParseResult: { matchType: 'type' },
     isInEsqlQueryField: false,
   })),
 }));
@@ -359,6 +360,29 @@ describe('getCompletionItemProvider', () => {
 
       expect(result?.suggestions).toHaveLength(1);
       expect(result?.suggestions?.[0].label).toBe('scheduled');
+    });
+
+    it('should keep suggestions with the name of a deprecated step type outside a `type` field', async () => {
+      (isDeprecatedStepType as jest.Mock).mockImplementation((key: string) => key === 'slack');
+      (buildContext as jest.Mock).mockReturnValueOnce({
+        path: ['steps', 0, 'with', 'message'],
+        lineParseResult: { matchType: 'variable-unfinished' },
+        isInEsqlQueryField: false,
+      });
+      (mockGetSuggestions as jest.Mock).mockReturnValueOnce([
+        { label: 'slack', insertText: 'slack' },
+        { label: 'channel', insertText: 'channel' },
+      ]);
+
+      const provider = getCompletionItemProvider(emptyRegistry, getState);
+      const result = await provider.provideCompletionItems!(
+        mockModel,
+        mockPosition,
+        mockCompletionContext,
+        {} as monaco.CancellationToken
+      );
+
+      expect(result?.suggestions.map(({ label }) => label)).toEqual(['slack', 'channel']);
     });
 
     it('should mark unsupported actions as unavailable for the selected connector', async () => {
