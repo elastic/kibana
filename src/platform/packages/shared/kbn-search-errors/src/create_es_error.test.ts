@@ -16,6 +16,7 @@ import { EsError } from './es_error';
 import { renderSearchError } from './render_search_error';
 import { UnknownColumnError } from './unknown_column_error';
 import { UnknownIndexError } from './unknown_index_error';
+import { UnauthorizedIndexError } from './unauthorized_index_error';
 
 const services = {
   application: coreMock.createStart().application,
@@ -186,5 +187,34 @@ describe('createEsError', () => {
     expect(error).toBeInstanceOf(EsError);
     expect(error).not.toBeInstanceOf(UnknownIndexError);
     expect(error).not.toBeInstanceOf(UnknownColumnError);
+  });
+
+  describe('when the user cannot read some of the data', () => {
+    const reason =
+      'action [indices:data/read/esql/search_shards] is unauthorized for user [u] with effective roles [r] on indices [secret-a,secret-b], this action is granted by the index privileges [read,all]';
+    const openInInspector = jest.fn();
+    const error = createEsError(
+      {
+        statusCode: 403,
+        message: 'security_exception',
+        attributes: { error: { type: 'security_exception', reason } },
+      },
+      openInInspector,
+      services
+    );
+
+    it('returns an UnauthorizedIndexError with the unreadable indices', () => {
+      expect(error).toBeInstanceOf(UnauthorizedIndexError);
+      expect(error).toHaveProperty('indexNames', ['secret-a', 'secret-b']);
+    });
+
+    it('keeps everything other consumers of EsError rely on', () => {
+      expect(error).toBeInstanceOf(EsError);
+      expect(error.message).toBe(reason);
+      expect(renderSearchError(error)).toEqual(
+        expect.objectContaining({ title: 'Cannot retrieve search results' })
+      );
+      expect(error).toHaveProperty('openInInspector', openInInspector);
+    });
   });
 });
