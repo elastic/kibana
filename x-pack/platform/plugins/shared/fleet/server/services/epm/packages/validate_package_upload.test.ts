@@ -24,7 +24,7 @@ import { validatePackageUpload } from './validate_package_upload';
 jest.mock('../../app_context', () => ({
   appContextService: {
     getConfig: jest.fn(() => ({})),
-    getExperimentalFeatures: jest.fn(() => ({ enableOtelIntegrations: true })),
+    getExperimentalFeatures: jest.fn(() => ({})),
   },
 }));
 
@@ -116,7 +116,7 @@ describe('validatePackageUpload', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockedGetConfig.mockReturnValue({});
-    mockedGetExperimentalFeatures.mockReturnValue({ enableOtelIntegrations: true });
+    mockedGetExperimentalFeatures.mockReturnValue({});
     mockedFetchLatest.mockRejectedValue(new PackageNotFoundError('not found'));
     mockedGetPackageSavedObjects.mockResolvedValue({ saved_objects: [] });
     mockedGetBundledPackageByName.mockResolvedValue(undefined);
@@ -1162,32 +1162,6 @@ describe('validatePackageUpload', () => {
 
       expect(esClient.indices.getDataStream).toHaveBeenCalledWith({
         name: 'logs-payroll.records.otel-*',
-        expand_wildcards: ['open', 'hidden'],
-      });
-    });
-
-    it('does not query the .otel pattern when enableOtelIntegrations is off', async () => {
-      mockedGetExperimentalFeatures.mockReturnValue({ enableOtelIntegrations: false });
-
-      await expect(
-        validateUpload({
-          packageInfo: {
-            name: 'evilclaim',
-            data_streams: [
-              {
-                dataset: 'payroll.records',
-                type: 'logs',
-                streams: [{ input: 'otelcol' }],
-              },
-            ],
-          },
-          paths: [],
-          savedObjectsClient: soClient,
-        })
-      ).resolves.toBeUndefined();
-
-      expect(esClient.indices.getDataStream).toHaveBeenCalledWith({
-        name: 'logs-payroll.records-*',
         expand_wildcards: ['open', 'hidden'],
       });
     });

@@ -1,0 +1,63 @@
+overlay: 1.0.0
+info:
+  title: Tenable Security Center API corrections
+  version: 1.0.0
+actions:
+  - target: $.paths['/scanResult'].get.responses['200'].content['application/json'].schema.properties.response.properties.usable.items.properties
+    description: >-
+      A scan result row names the scan definition it ran (`scan.id`, the number -1 for an imported
+      result), which the docs' example leaves out and listScanResults filters on.
+    update:
+      scan:
+        type: object
+        properties:
+          id:
+            oneOf:
+              - type: string
+              - type: integer
+
+  - target: $.paths['/scanResult'].get.responses['200'].content['application/json'].schema.properties.response.properties.manageable.items.properties
+    description: As for the usable list.
+    update:
+      scan:
+        type: object
+        properties:
+          id:
+            oneOf:
+              - type: string
+              - type: integer
+
+  - target: $.paths['/acceptRiskRule'].get.responses['200'].content['application/json'].schema.properties.response
+    description: >-
+      With `paginated=true`, which the connector always sends, the answer is a page (counts and
+      `results`), not the bare list the docs' example shows.
+    remove: true
+
+  - target: $.paths['/acceptRiskRule'].get.responses['200'].content['application/json'].schema.properties
+    description: The page of accept-risk rules.
+    update:
+      response:
+        type: object
+        properties:
+          totalRecords: { type: string }
+          returnedRecords: { type: integer }
+          startOffset: { type: string }
+          endOffset: { type: string }
+          results:
+            type: array
+            items: { type: object }
+
+  - target: $.paths['/analysis'].post.responses['200'].content['application/json'].schema.properties.response
+    description: >-
+      The docs' response example can't be read; the answer is a page of rows (counts and
+      `results`), which the connector hands to `toPage`.
+    update:
+      type: object
+      properties:
+        totalRecords: { type: string }
+        returnedRecords: { type: integer }
+        startOffset: { type: string }
+        endOffset: { type: string }
+        results:
+          type: array
+          items: { type: object }

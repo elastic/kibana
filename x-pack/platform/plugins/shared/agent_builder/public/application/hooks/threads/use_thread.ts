@@ -11,6 +11,7 @@ import { i18n } from '@kbn/i18n';
 import { useQuery, type UseQueryResult } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import { AGENT_BUILDER_UI_EBT, isThread } from '@kbn/agent-builder-common';
+import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import type { GetConversationResponse } from '../../../../common/http_api/conversations';
 import { queryKeys } from '../../query_keys';
 import { useAgentBuilderServices } from '../use_agent_builder_service';
@@ -62,6 +63,32 @@ export const useThreadParentConversation = (
       return failureCount < 3;
     },
   });
+};
+
+export interface ThreadParentAttachments {
+  conversationId: string;
+  attachments: VersionedAttachment[];
+  /** True while the parent is being read, so a missing id is not yet known to be missing. */
+  isLoading: boolean;
+}
+
+const NO_ATTACHMENTS: VersionedAttachment[] = [];
+
+/** The parent's attachments when the current conversation is a thread, which reads but never copies them. */
+export const useThreadParentAttachments = (): ThreadParentAttachments | undefined => {
+  const { conversation } = useConversation();
+  const parentId = isThread(conversation) ? conversation.parent_conversation?.id : undefined;
+  const { data: parentConversation, isFetching } = useThreadParentConversation(parentId);
+  const attachments = parentConversation?.attachments ?? NO_ATTACHMENTS;
+
+  // `isFetching`, not `isLoading`: v4 reports `isLoading` for disabled queries, and a refresh after
+  // a run can bring an attachment the cached parent does not have yet.
+  return useMemo(() => {
+    if (!parentId) {
+      return undefined;
+    }
+    return { conversationId: parentId, attachments, isLoading: isFetching };
+  }, [parentId, attachments, isFetching]);
 };
 
 export const useThreadParent = (): ThreadParent | undefined => {

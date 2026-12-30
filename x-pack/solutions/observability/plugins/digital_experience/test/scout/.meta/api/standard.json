@@ -1,5 +1,5 @@
 {
-  "sha1": "55e2f4fa09ced2d7d543356a9879d8b04eff7043",
+  "sha1": "c5e80105f7ae37cb83b305ba8aa5d62540692c33",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -2125,8 +2125,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_task.spec.ts",
-        "line": 375,
-        "column": 7
+        "line": 564,
+        "column": 30
       }
     },
     {

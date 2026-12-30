@@ -1102,7 +1102,7 @@ describe('WorkflowExecutionTelemetryClient', () => {
       });
     });
 
-    it('should report runAs user without runAsInherited for an execution with no service account', () => {
+    it('should report runAs user without runAsMode or runAsInherited for a legacy user execution', () => {
       client.reportWorkflowExecutionCompleted({
         workflowExecution: createMockWorkflowExecution(),
         stepExecutions: [],
@@ -1110,10 +1110,11 @@ describe('WorkflowExecutionTelemetryClient', () => {
 
       const [, eventData] = telemetry.reportEvent.mock.calls[0];
       expect(eventData).toMatchObject({ runAs: 'user' });
+      expect(eventData).not.toHaveProperty('runAsMode');
       expect(eventData).not.toHaveProperty('runAsInherited');
     });
 
-    it("should report runAs service_account for an execution bound by the workflow's own settings.run_as", () => {
+    it("should report runAs and runAsMode service_account for an execution bound by the workflow's own settings.run_as", () => {
       client.reportWorkflowExecutionFailed({
         workflowExecution: createMockWorkflowExecution({
           status: ExecutionStatus.FAILED,
@@ -1127,8 +1128,32 @@ describe('WorkflowExecutionTelemetryClient', () => {
       });
 
       const [, eventData] = telemetry.reportEvent.mock.calls[0];
-      expect(eventData).toMatchObject({ runAs: 'service_account', runAsInherited: false });
+      expect(eventData).toMatchObject({
+        runAs: 'service_account',
+        runAsMode: 'service_account',
+        runAsInherited: false,
+      });
     });
+
+    it.each(['owner', 'initiator'] as const)(
+      'should report runAs user with runAsMode %s for an explicit user-mode execution',
+      (mode) => {
+        client.reportWorkflowExecutionCompleted({
+          workflowExecution: createMockWorkflowExecution({
+            workflowDefinition: {
+              steps: [],
+              settings: { run_as: mode },
+            } as Partial<WorkflowYaml> as WorkflowYaml,
+            effectiveIdentity: { type: 'user', mode, username: 'alice', realm: 'native' },
+          }),
+          stepExecutions: [],
+        });
+
+        const [, eventData] = telemetry.reportEvent.mock.calls[0];
+        expect(eventData).toMatchObject({ runAs: 'user', runAsMode: mode });
+        expect(eventData).not.toHaveProperty('runAsInherited');
+      }
+    );
   });
 
   describe('error handling', () => {

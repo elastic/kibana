@@ -99,6 +99,18 @@ describe('<EntityGraphPreviewContainer />', () => {
     });
   });
 
+  it.each(['single', 'resolved'] as const)(
+    'follows the %s flyout mode without asking for the origin details',
+    async (mode) => {
+      const { findByTestId } = renderContainer({ mode });
+
+      expect(await findByTestId(GRAPH_PREVIEW_TEST_ID)).toBeInTheDocument();
+      const { req } = mockUseFetchGraphData.mock.calls[0][0];
+      expect(req.entityViewMode).toBe(mode);
+      expect(req).not.toHaveProperty('includeOriginDetails');
+    }
+  );
+
   it('fetches graph data over the pinned time range when opened from the new Entity Analytics home', async () => {
     const { findByTestId } = render(
       <TestProviders>

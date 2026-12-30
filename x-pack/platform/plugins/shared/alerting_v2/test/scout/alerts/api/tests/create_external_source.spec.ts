@@ -147,6 +147,16 @@ apiTest.describe('Create external source API', { tag: testData.API_ENGINE_TAG },
     expect(response.body.code).toBe('BAD_REQUEST');
   });
 
+  apiTest('should return 400 for an id that starts with an underscore', async ({ apiClient }) => {
+    const response = await apiClient.post(getListExternalSourcesUrl(), {
+      headers: writerHeaders,
+      body: { ...buildCreateExternalSourceData(), id: '_types' },
+    });
+
+    expect(response).toHaveStatusCode(400);
+    expect(response.body.code).toBe('BAD_REQUEST');
+  });
+
   apiTest(
     'should return 400 for routing tags on a signal external source',
     async ({ apiClient }) => {

@@ -14,6 +14,7 @@ import type {
 import type { PackageService } from '@kbn/fleet-plugin/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { RulesClient } from '@kbn/alerting-plugin/server';
+import type { WorkflowsManagementApi } from '@kbn/workflows-management-plugin/server';
 import type { ExperimentalFeatures } from '../../../../common';
 import type {
   DashboardMigration,
@@ -36,6 +37,8 @@ export interface SiemMigrationsClientDependencies {
   packageService?: PackageService;
   telemetry: AnalyticsServiceSetup;
   experimentalFeatures: ExperimentalFeatures;
+  /** Required by workflow migrations to generate and validate workflow YAML. */
+  workflowsManagement?: WorkflowsManagementApi;
 }
 
 export interface SiemMigrationsCreateClientParams {

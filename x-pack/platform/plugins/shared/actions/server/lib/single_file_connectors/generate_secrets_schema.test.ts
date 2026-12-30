@@ -214,19 +214,17 @@ describe('generateSecretsSchema', () => {
         {
           authType: 'oauth_authorization_code',
           authorizationUrl: 'https://provider.example.com/authorize',
-          tokenUrl: 'https://provider.example.com/token',
+          tokenUrl: 'https://token.example.com/token',
           clientId: 'client-id',
           clientSecret: 'client-secret',
         },
         validatorServices
       );
 
-      expect(mockConfigUtils.ensureUriAllowed).toHaveBeenCalledWith(
-        'https://provider.example.com/authorize'
-      );
-      expect(mockConfigUtils.ensureUriAllowed).toHaveBeenCalledWith(
-        'https://provider.example.com/token'
-      );
+      expect(mockConfigUtils.ensureUriAllowed.mock.calls).toEqual([
+        ['https://provider.example.com'],
+        ['https://token.example.com'],
+      ]);
     });
 
     it('validates URL defaults for the selected authType', () => {
@@ -237,7 +235,7 @@ describe('generateSecretsSchema', () => {
               type: 'oauth_authorization_code' as const,
               defaults: {
                 authorizationUrl: 'https://provider.example.com/authorize',
-                tokenUrl: 'https://provider.example.com/token',
+                tokenUrl: 'https://token.example.com/token',
                 clientId: 'default-client-id',
               },
             },
@@ -253,18 +251,16 @@ describe('generateSecretsSchema', () => {
 
       validator.customValidator!(parsedSecrets as Record<string, unknown>, validatorServices);
 
-      expect(mockConfigUtils.ensureUriAllowed).toHaveBeenCalledWith(
-        'https://provider.example.com/authorize'
-      );
-      expect(mockConfigUtils.ensureUriAllowed).toHaveBeenCalledWith(
-        'https://provider.example.com/token'
-      );
+      expect(mockConfigUtils.ensureUriAllowed.mock.calls).toEqual([
+        ['https://provider.example.com'],
+        ['https://token.example.com'],
+      ]);
     });
 
     it('throws when authorizationUrl is not in allowedHosts', () => {
       mockConfigUtils.ensureUriAllowed.mockImplementation(() => {
         throw new Error(
-          'target url "https://not-allowed.example.com/authorize" is not added to the Kibana config xpack.actions.allowedHosts'
+          'target url "https://not-allowed.example.com" is not added to the Kibana config xpack.actions.allowedHosts'
         );
       });
 
@@ -282,8 +278,20 @@ describe('generateSecretsSchema', () => {
           validatorServices
         )
       ).toThrow(
-        'target url "https://not-allowed.example.com/authorize" is not added to the Kibana config xpack.actions.allowedHosts'
+        'target url "https://not-allowed.example.com" is not added to the Kibana config xpack.actions.allowedHosts'
       );
+    });
+
+    it('checks a webhook URL without its path, so the error does not contain the secret', () => {
+      const validator = generateSecretsSchema({ types: ['webhook'] }, mockConfigUtils);
+
+      validator.customValidator!(
+        { authType: 'webhook', webhookUrl: 'https://hooks.slack.com/services/T0/B0/secret' },
+        validatorServices
+      );
+
+      expect(mockConfigUtils.ensureUriAllowed).toHaveBeenCalledTimes(1);
+      expect(mockConfigUtils.ensureUriAllowed).toHaveBeenCalledWith('https://hooks.slack.com');
     });
 
     it('throws when tokenUrl is not in allowedHosts', () => {
@@ -291,7 +299,7 @@ describe('generateSecretsSchema', () => {
         .mockImplementationOnce(() => {})
         .mockImplementationOnce(() => {
           throw new Error(
-            'target url "https://not-allowed.example.com/token" is not added to the Kibana config xpack.actions.allowedHosts'
+            'target url "https://not-allowed.example.com" is not added to the Kibana config xpack.actions.allowedHosts'
           );
         });
 
@@ -309,7 +317,7 @@ describe('generateSecretsSchema', () => {
           validatorServices
         )
       ).toThrow(
-        'target url "https://not-allowed.example.com/token" is not added to the Kibana config xpack.actions.allowedHosts'
+        'target url "https://not-allowed.example.com" is not added to the Kibana config xpack.actions.allowedHosts'
       );
     });
 
@@ -358,9 +366,9 @@ describe('generateSecretsSchema', () => {
 
     it('supports opting out via meta.validate.allowedHosts=false', () => {
       mockConfigUtils.ensureUriAllowed.mockImplementation((uri: string) => {
-        if (uri === 'https://not-allowed.example.com/token') {
+        if (uri === 'https://not-allowed.example.com') {
           throw new Error(
-            'target url "https://not-allowed.example.com/token" is not added to the Kibana config xpack.actions.allowedHosts'
+            'target url "https://not-allowed.example.com" is not added to the Kibana config xpack.actions.allowedHosts'
           );
         }
       });
@@ -398,12 +406,9 @@ describe('generateSecretsSchema', () => {
         )
       ).not.toThrow();
 
-      expect(mockConfigUtils.ensureUriAllowed).toHaveBeenCalledWith(
-        'https://provider.example.com/authorize'
-      );
-      expect(mockConfigUtils.ensureUriAllowed).not.toHaveBeenCalledWith(
-        'https://not-allowed.example.com/token'
-      );
+      expect(mockConfigUtils.ensureUriAllowed.mock.calls).toEqual([
+        ['https://provider.example.com'],
+      ]);
     });
   });
 });

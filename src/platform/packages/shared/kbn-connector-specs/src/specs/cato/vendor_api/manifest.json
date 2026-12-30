@@ -102,7 +102,7 @@
       "endpoints": [
         "https://api.catonetworks.com/api/v1/graphql2"
       ],
-      "fetchedAt": "2026-12-14T11:18:13.983Z",
+      "fetchedAt": "2026-12-21T11:23:16.241Z",
       "format": "graphql",
       "url": "https://api.catonetworks.com/api/schema"
     }

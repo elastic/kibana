@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { addTableToGrid, createEmptyGrid, getCellKey } from './parse';
+import { addCellsToGrid, addTableToGrid, createEmptyGrid, getCellKey } from './parse';
 
 const table = (values: number[][]) => ({
   columns: ['xi', 'yi', 'spans', 'failed'].map((name) => ({ name, type: 'long' })),
@@ -52,5 +52,29 @@ describe('addTableToGrid', () => {
       ])
     );
     expect(grid.cells.size).toBe(0);
+  });
+});
+
+describe('addCellsToGrid', () => {
+  it('makes the grid the table of the same cells would', () => {
+    const rows = [
+      [1, 2, 5, 1],
+      [3, 4, 9, 0],
+    ];
+    const cells = rows.map(([xi, yi, spans, failed]) => ({ xi, yi, spans, failed }));
+    expect(addCellsToGrid(createEmptyGrid(10), cells)).toEqual(
+      addTableToGrid(createEmptyGrid(10), table(rows))
+    );
+  });
+
+  it('ignores cells outside the grid and never counts more failed than spans', () => {
+    const grid = addCellsToGrid(createEmptyGrid(10), [
+      { xi: 10, yi: 0, spans: 1, failed: 0 },
+      { xi: 0, yi: 99, spans: 1, failed: 0 },
+      { xi: 2, yi: 3, spans: 4, failed: 6 },
+      // An empty bucket of an aggregation: not a cell of the map.
+      { xi: 5, yi: 5, spans: 0, failed: 0 },
+    ]);
+    expect([...grid.cells.values()]).toEqual([{ xi: 2, yi: 3, spans: 4, failed: 4 }]);
   });
 });

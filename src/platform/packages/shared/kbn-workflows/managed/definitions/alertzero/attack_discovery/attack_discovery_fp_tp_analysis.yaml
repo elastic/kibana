@@ -533,9 +533,13 @@ steps:
         enable_elastic_capabilities: false
         tools: []
         skill_ids: []
-      # Used only when the connector requires an EIS prompt template.
+      # Used only when the connector requires an EIS prompt template. Version 2
+      # carries the Writing instructions and the process_parent masquerade rule
+      # that the `message` below has. Keep it in step with `message`: the template
+      # is compiled into the EIS gateway, so a prompt change here needs a new
+      # template version there, and this pin moves only after that version ships.
       template_id: ".attack-discovery-fp-tp"
-      template_version: 1
+      template_version: 2
       template_variables:
         discovery: "{{ steps.load_attack_discovery.output.hits.hits[0] | json }}"
         cited_alerts: "{{ steps.load_alerts.output.hits.hits | json }}"

@@ -12,6 +12,7 @@ import { testHistoryUrl } from '../failed_tests_reporter/test_history_dashboard'
 import {
   FLAKY_TEST_SUITE_METADATA_PREFIX,
   flakySuiteIssueTitle,
+  hasReportOfTheDay,
   lastPostedAt,
   readFlakySuiteIssueMetadata,
   refreshFlakySuiteIssueMetadata,
@@ -401,6 +402,27 @@ describe('renderFlakySuiteIssueBody', () => {
         'Failed builds on `9.5`',
         '**2** of 5 (40%) · `kibana-on-merge`',
       ]);
+    });
+
+    it('are those of its newest builds for a test flaky on them only', () => {
+      // 3 of 366 is under the rate of the report, but all 3 are in the newest 15 builds
+      const newest = { recentBuilds: 15, recentFailedBuilds: 3 };
+      expect(failedBuildsOf([{ ...branch('main', 3, 366), ...newest }])).toEqual([
+        'Failed builds on `main`',
+        '**3** of the last 15 · `kibana-on-merge`',
+      ]);
+      // a test over the rate keeps its numbers over the window
+      expect(failedBuildsOf([{ ...branch('main', 16), ...newest }])).toEqual([
+        'Failed builds on `main`',
+        '**16** of 509 (3%) · `kibana-on-merge`',
+      ]);
+      // 2 failed newest builds are too few
+      expect(
+        failedBuildsOf([
+          { ...branch('main', 3, 366), recentBuilds: 15, recentFailedBuilds: 2 },
+          branch('9.6', 30),
+        ])
+      ).toEqual(['Failed builds on `9.6`', '**30** of 509 (6%) · `kibana-on-merge`']);
     });
 
     it('name the pipeline judged on its own they are of', () => {
@@ -1333,6 +1355,35 @@ describe('refreshing a suite issue', () => {
     expect(metadata?.['report.history'][29].generatedAt).toBe('2026-09-09T09:04:41.000Z');
   });
 
+  it('records one snapshot and one count a day, however often the report runs', () => {
+    const { suite, report } = singleTestReport();
+    const earlierToday = '2026-09-09T01:04:41.000Z';
+    const recorded = {
+      ...previous,
+      'report.generatedAt': earlierToday,
+      'report.count': 4,
+      'report.history': [
+        ...previous['report.history'],
+        { generatedAt: earlierToday, builds: 500, failedBuilds: 48 },
+      ],
+    };
+
+    const metadata = readFlakySuiteIssueMetadata(
+      refreshFlakySuiteIssueMetadata(filedBody(recorded), suite, {
+        report,
+        previous: recorded,
+        comment: true,
+      })
+    );
+
+    expect(hasReportOfTheDay(recorded, report)).toBe(true);
+    expect(hasReportOfTheDay(previous, report)).toBe(false);
+    expect(hasReportOfTheDay({ ...previous, 'report.generatedAt': undefined }, report)).toBe(false);
+    expect(metadata?.['report.generatedAt']).toBe('2026-09-09T09:04:41.000Z');
+    expect(metadata?.['report.count']).toBe(4);
+    expect(metadata?.['report.history']).toEqual(recorded['report.history']);
+  });
+
   it('names the branch in the first line when it is a single one, and the test even when it is alone', () => {
     const { suite, report } = singleTestReport();
 
@@ -1398,6 +1449,25 @@ describe('refreshing a suite issue', () => {
         '',
         '- `flaky on main`: 5% of builds (20 / 400) on `main`, last failed [9 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/9)',
         '- `flaky on 8.19`: 8% of builds (5 / 60) on `8.19`, last failed [8 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/8)',
+      ].join('\n')
+    );
+  });
+
+  it('counts a test flaky on its newest builds only on those', () => {
+    const [main] = flakyTest().byBranch;
+    // 3 of 366 is under the rate of the report, but all 3 are in the newest 15 builds
+    const sudden = { ...main, builds: 366, failedBuilds: 3, buildFailRate: 3 / 366 };
+    const report = flakyReport([
+      flakyTest({ byBranch: [{ ...sudden, recentBuilds: 15, recentFailedBuilds: 3 }] }),
+    ]);
+
+    expect(
+      renderFlakySuiteIssueComment(groupIntoSuites(report.flaky)[0], { report, reopened: false })
+    ).toBe(
+      [
+        'Still flaky on `main`:',
+        '',
+        '- `creates default alert, triggers on down status, and recovers`: 3 of the last 15 builds, last failed [9 Sep](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd)',
       ].join('\n')
     );
   });

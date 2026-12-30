@@ -7,17 +7,20 @@
 
 import { createHash } from 'crypto';
 import { uniq } from 'lodash';
-import { Parser, Walker } from '@elastic/esql';
+import { Parser, Walker, isParens } from '@elastic/esql';
 import type { ESQLCommand } from '@elastic/esql/types';
 import { withAllProjectsRouting } from '@kbn/cps-server-utils';
 import { MAX_TEXT_LENGTH } from '../../../../common/detection_signal';
+import {
+  COLUMN_PROJECTIONS,
+  OUTPUT_ONLY_COMMANDS,
+  readsTimestamp,
+} from '../esql_command_semantics';
 import { KNOWN_FAILURES_SETTINGS } from './constants';
 import { MINUTE_COUNTS_FIELD, SERIES_FIELD } from './stored_series';
 
 /** Commands that decide which lines a knowledge indicator matches. */
 const FILTER_COMMANDS = new Set(['from', 'where']);
-/** Commands that only shape the output, so dropping them leaves the matched lines unchanged. */
-const OUTPUT_ONLY_COMMANDS = new Set(['keep', 'drop', 'sort']);
 /** Lines an evidence query returns, enough to read what failed without flooding the judge. */
 const EVIDENCE_LINES = 100;
 /**
@@ -59,14 +62,15 @@ function sliceCommands(
   }
 
   const [from] = root.commands;
-  if (from?.name.toLowerCase() !== 'from') {
+  if (from?.name !== 'from') {
     return { reason: 'does not start with FROM' };
   }
   // A subquery in `FROM` parses as a `parens` argument and could aggregate before the count.
-  if (from.args.some((arg) => !Array.isArray(arg) && arg.type === 'parens')) {
+  if (from.args.some(isParens)) {
     return { reason: 'reads from a subquery' };
   }
-  const names = root.commands.map((command) => command.name.toLowerCase());
+  // The parser lowercases command names.
+  const names = root.commands.map(({ name }) => name);
   const others = names.filter(
     (name) => !FILTER_COMMANDS.has(name) && !OUTPUT_ONLY_COMMANDS.has(name)
   );
@@ -82,7 +86,7 @@ function sliceCommands(
     return { reason: 'has no WHERE, so it would count every line of its index' };
   }
 
-  const kept = root.commands.filter((command) => FILTER_COMMANDS.has(command.name.toLowerCase()));
+  const kept = root.commands.filter(({ name }) => FILTER_COMMANDS.has(name));
   const reason = getOwnTimeOrParamsReason(kept);
   if (reason) {
     return { reason };
@@ -97,9 +101,7 @@ function sliceCommands(
     commands.map(({ location }) => codePoints.slice(location.min, location.max + 1).join(''));
   return {
     filters: slice(kept),
-    fieldChoice: slice(
-      root.commands.filter((command) => ['keep', 'drop'].includes(command.name.toLowerCase()))
-    ),
+    fieldChoice: slice(root.commands.filter(({ name }) => COLUMN_PROJECTIONS.has(name))),
   };
 }
 
@@ -115,12 +117,7 @@ function getOwnTimeOrParamsReason(kept: ESQLCommand[]): string | undefined {
     return 'uses ? parameters, which the rule cannot bind';
   }
   const hasOwnTime = kept.some(
-    (command) =>
-      Walker.hasFunction(command, 'now') ||
-      Walker.find(
-        command,
-        (node) => node.type === 'column' && node.parts.join('.') === '@timestamp'
-      ) !== undefined
+    (command) => Walker.hasFunction(command, 'now') || readsTimestamp(command)
   );
   if (hasOwnTime) {
     return 'bounds its own time with NOW() or @timestamp, so the minutes outside it would count as zero matches';
@@ -293,28 +290,79 @@ export function compileCountEvidenceQuery({
 }
 
 /**
- * The first line of the knowledge indicator's index from `from` on, whatever it matches, to tell
- * when the source's data begins. Sorted and capped at one line, so Elasticsearch reads one
- * document, not the window.
+ * The first line of the knowledge indicator's index from `from` on, and before `to` when given,
+ * whatever it matches, to tell when the source's data begins. Sorted and capped at one line, so
+ * Elasticsearch reads one document, not the window.
  *
  * @throws Error when the indicator cannot be counted, as {@link compileKnownFailureQuery} does.
  */
 export function compileDataStartQuery({
   esql,
   from,
+  to,
   cpsEnabled,
-}: Omit<EvidenceRange, 'to'>): string {
+}: Omit<EvidenceRange, 'to'> & { to?: number }): string {
   const [fromCommand] = getCountableCommands(esql).filters;
   return withProjectRouting({
     query: [
       fromCommand,
-      `WHERE @timestamp >= "${toIso(from)}"`,
+      to === undefined ? `WHERE @timestamp >= "${toIso(from)}"` : toTimeRange({ from, to }),
       'SORT @timestamp',
       'LIMIT 1',
       'KEEP @timestamp',
     ].join('\n| '),
     cpsEnabled,
   });
+}
+
+/**
+ * A stored history (a {@link compileCountEvidenceQuery} and its {@link compileDataStartQuery}) cut
+ * to its last `spanMs`, for a read that was too slow over its whole range. The data start stays
+ * `dataStartLeadMs` before the first bucket. Undefined when the queries are not in that form or the
+ * span is not shorter than the one they have.
+ */
+export function shortenHistoryQueries({
+  countsQuery,
+  dataStartQuery,
+  spanMs,
+  dataStartLeadMs,
+}: {
+  countsQuery: string;
+  dataStartQuery: string;
+  spanMs: number;
+  dataStartLeadMs: number;
+}): { countsQuery: string; dataStartQuery: string } | undefined {
+  const [, storedFrom, storedTo] =
+    countsQuery.match(/BUCKET\(@timestamp, \d+ minutes, "([^"]+)", "([^"]+)"/) ?? [];
+  const from = Date.parse(storedTo) - spanMs;
+  if (!(from > Date.parse(storedFrom))) return undefined;
+
+  // The compiled range and bucket follow the indicator's own filters, so each is the last match.
+  const shortCounts = [
+    [`WHERE @timestamp >= "${storedFrom}"`, `WHERE @timestamp >= "${toIso(from)}"`],
+    [`minutes, "${storedFrom}"`, `minutes, "${toIso(from)}"`],
+  ].reduce<string | undefined>(
+    (query, [stored, shorter]) => query && replaceLast(query, stored, shorter),
+    countsQuery
+  );
+  const [storedStart] = dataStartQuery.match(/WHERE @timestamp >= "[^"]+"/) ?? [];
+  const shortStart =
+    storedStart &&
+    replaceLast(
+      dataStartQuery,
+      storedStart,
+      `WHERE @timestamp >= "${toIso(from - dataStartLeadMs)}"`
+    );
+  return shortCounts && shortStart
+    ? { countsQuery: shortCounts, dataStartQuery: shortStart }
+    : undefined;
+}
+
+function replaceLast(text: string, search: string, replacement: string): string | undefined {
+  const at = text.lastIndexOf(search);
+  return at === -1
+    ? undefined
+    : `${text.slice(0, at)}${replacement}${text.slice(at + search.length)}`;
 }
 
 function getCountableCommands(esql: string) {
