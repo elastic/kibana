@@ -1,5 +1,5 @@
 {
-  "sha1": "ab2a58cca6d785a148250563af053b0c44174628",
+  "sha1": "2669e2e3aacfe0360bd0905d99fb76ce023d93f6",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -425,8 +425,8 @@
       }
     },
     {
-      "id": "e1a8d2d0ab6dbd4-4304800f91cace3",
-      "title": "Slack connector shows only the Slack webhook card, not the Slack API card",
+      "id": "e1a8d2d0ab6dbd4-b173ec716f8017f",
+      "title": "Slack connector shows the Slack connectors that can be created",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -439,6 +439,20 @@
       }
     },
     {
+      "id": "e1a8d2d0ab6dbd4-68cfa0ffb2545b1",
+      "title": "Slack connector creates a Slack connector with an incoming webhook",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/triggers_actions_ui/test/scout/connectors/ui/tests/connector_slack.spec.ts",
+        "line": 84,
+        "column": 8
+      }
+    },
+    {
       "id": "e1a8d2d0ab6dbd4-985381a8f95725a",
       "title": "Slack connector creates a webhook Slack connector via the UI",
       "expectedStatus": "passed",
@@ -448,8 +462,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/triggers_actions_ui/test/scout/connectors/ui/tests/connector_slack.spec.ts",
-        "line": 82,
-        "column": 5
+        "line": 105,
+        "column": 23
       }
     },
     {
@@ -462,8 +476,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/triggers_actions_ui/test/scout/connectors/ui/tests/connector_slack.spec.ts",
-        "line": 121,
-        "column": 5
+        "line": 145,
+        "column": 24
       }
     },
     {
@@ -476,8 +490,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/triggers_actions_ui/test/scout/connectors/ui/tests/connector_slack.spec.ts",
-        "line": 156,
-        "column": 22
+        "line": 185,
+        "column": 17
       }
     },
     {
@@ -490,8 +504,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/triggers_actions_ui/test/scout/connectors/ui/tests/connector_slack.spec.ts",
-        "line": 202,
-        "column": 23
+        "line": 230,
+        "column": 24
       }
     },
     {

@@ -31,6 +31,8 @@ export const GROUNDING_BOUNDS = {
   /** Field and value pairs a source scope filters on. */
   max_where_pairs: 3,
   max_window_minutes: 60,
+  /** Days a retry of a history that timed out may ask for; the planned history covers 7. */
+  max_history_retry_days: 3,
   /** Patterns asked of Elasticsearch; the total and span come from an ungrouped read. */
   patterns_query_limit: 200,
   /** Column names a refusal lists to help the agent recover. */

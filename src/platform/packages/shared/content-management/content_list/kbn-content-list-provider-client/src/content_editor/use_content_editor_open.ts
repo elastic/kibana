@@ -97,7 +97,7 @@ export const useContentEditorOpen = ({
         onSave:
           !itemIsReadonly && onSave
             ? async (args) => {
-                await onSave(args);
+                await onSave(args, item);
                 contentListQueryClient.invalidateQueries({
                   queryKey: contentListKeys.all(queryKeyScope),
                 });

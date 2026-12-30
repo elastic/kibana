@@ -101,7 +101,6 @@ function mockNsTemplateExists(
 describe('checkNamespaceConflict', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockedAppContextService.getExperimentalFeatures.mockReturnValue({} as any);
     // fetchIndexTemplate (called internally for the NS template existence check) reads
     // the logger via appContextService.getLogger() — mock it so it doesn't throw.
     mockedAppContextService.getLogger.mockReturnValue({
@@ -398,9 +397,6 @@ describe('isOtelDataStream', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockedAppContextService.getExperimentalFeatures.mockReturnValue({
-      enableOtelIntegrations: true,
-    } as any);
   });
 
   it('returns true for a data stream with use_otel_suffix and no streams', () => {
@@ -413,16 +409,6 @@ describe('isOtelDataStream', () => {
         MAPPINGS_ONLY_PACKAGE_INFO
       )
     ).toBe(true);
-  });
-
-  it('returns false for a data stream with use_otel_suffix when enableOtelIntegrations is off', () => {
-    mockedAppContextService.getExperimentalFeatures.mockReturnValue({
-      enableOtelIntegrations: false,
-    } as any);
-
-    expect(
-      isOtelDataStream({ ...BASE_DATA_STREAM, use_otel_suffix: true }, MAPPINGS_ONLY_PACKAGE_INFO)
-    ).toBe(false);
   });
 
   it('ignores use_otel_suffix on a data stream that defines a non-otelcol stream', () => {

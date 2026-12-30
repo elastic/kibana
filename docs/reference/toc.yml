@@ -107,6 +107,7 @@ toc:
           - file: connectors-kibana/buildkite-action-type.md
           - file: connectors-kibana/cato-action-type.md
           - file: connectors-kibana/censys-action-type.md
+          - file: connectors-kibana/check-point-firewall-action-type.md
           - file: connectors-kibana/cisa-kev-action-type.md
           - file: connectors-kibana/cisco-duo-action-type.md
           - file: connectors-kibana/cisco-fmc-action-type.md
@@ -165,6 +166,7 @@ toc:
           - file: connectors-kibana/netskope-action-type.md
           - file: connectors-kibana/new-relic-action-type.md
           - file: connectors-kibana/notion-action-type.md
+          - file: connectors-kibana/nvd-action-type.md
           - file: connectors-kibana/okta-action-type.md
           - file: connectors-kibana/one-drive-action-type.md
           - file: connectors-kibana/one-password-action-type.md
@@ -174,10 +176,12 @@ toc:
           - file: connectors-kibana/outlook-action-type.md
           - file: connectors-kibana/pagerduty-mcp-action-type.md
           - file: connectors-kibana/palo-alto-ngfw-action-type.md
+          - file: connectors-kibana/palo-alto-scm-action-type.md
           - file: connectors-kibana/pingone-action-type.md
           - file: connectors-kibana/postgresql-action-type.md
           - file: connectors-kibana/posthog-action-type.md
           - file: connectors-kibana/prometheus-action-type.md
+          - file: connectors-kibana/qualys-action-type.md
           - file: connectors-kibana/redis-action-type.md
           - file: connectors-kibana/rootly-action-type.md
           - file: connectors-kibana/salesforce-action-type.md
@@ -200,6 +204,7 @@ toc:
           - file: connectors-kibana/trello-action-type.md
           - file: connectors-kibana/trend-vision-one-action-type.md
           - file: connectors-kibana/unifi-action-type.md
+          - file: connectors-kibana/upwind-action-type.md
           - file: connectors-kibana/urlscan-io-action-type.md
           - file: connectors-kibana/urlvoid-action-type.md
           - file: connectors-kibana/virustotal-action-type.md

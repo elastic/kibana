@@ -14,6 +14,7 @@ import type { RetryOptions } from '../utils/retry';
 import { isAbortError } from '../utils/with_deadline';
 import { DEFAULT_RETRY_OPTIONS, REQUEST_RETRY_OPTIONS } from '../utils/retry';
 import type { ResourceInstaller } from './resource_installer';
+import type { RoundingSchedule } from './sli_rounding_schedule/rounding_schedule';
 
 const LOCK_RETRY_INTERVAL_MS = 2_000;
 // Bounds how long a caller waits while another process installs the resources.
@@ -29,6 +30,17 @@ interface ResourceInstallStateDependencies {
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
+// What runs while this node holds the install lock.
+type LockedOperation<T> = (installer: ResourceInstaller, signal?: AbortSignal) => Promise<T>;
+
+// `acquired` is false when another process held the lock and the operation did not run.
+type LockedResult<T> = { acquired: true; value: T } | { acquired: false };
+
+// Keeps the errors of a caller's callback apart from the install errors wrapped under the lock.
+type CallbackOutcome<T> = { value: T } | { error: unknown };
+
+const installAll: LockedOperation<void> = (installer, signal) => installer.install(signal);
+
 /** Tracks, per Kibana node, whether the SLO shared resources are installed, and installs them on demand. */
 export class ResourceInstallState {
   private installed = false;
@@ -42,7 +54,7 @@ export class ResourceInstallState {
       return;
     }
 
-    this.inFlight ??= this.install(retryOptions)
+    this.inFlight ??= this.waitForLockAndRun(retryOptions, installAll)
       .then(() => {
         this.installed = true;
       })
@@ -59,11 +71,11 @@ export class ResourceInstallState {
     signal?: AbortSignal
   ): Promise<boolean> {
     try {
-      const installed = await this.installUnderLock(retryOptions, signal);
-      if (installed) {
+      const { acquired } = await this.runUnderLock(retryOptions, installAll, signal);
+      if (acquired) {
         this.installed = true;
       }
-      return installed;
+      return acquired;
     } catch (err) {
       // Shared resources may be gone: stop trusting the cached success so API calls re-check.
       this.installed = false;
@@ -71,10 +83,64 @@ export class ResourceInstallState {
     }
   }
 
-  private async install(retryOptions: RetryOptions): Promise<void> {
+  /**
+   * Waits for the install lock like ensureInstalled, then runs the callback while this node holds it.
+   * The callback gets `applyRoundingSchedule`, which converges the SLI index rounding schedule and the
+   * routing pipeline toward the saved rounding and returns the schedule; it uses the given clock, read
+   * under the lock, or reads one. Throws SLOResourcesNotInstalled,
+   * without running the callback, when the lock stays held by another process. Errors of the callback
+   * itself are rethrown as they are.
+   */
+  public async runWithInstallLock<T>(
+    callback: (applyRoundingSchedule: (now?: Date) => Promise<RoundingSchedule>) => Promise<T>,
+    retryOptions: RetryOptions = REQUEST_RETRY_OPTIONS
+  ): Promise<T> {
+    const outcome = await this.waitForLockAndRun<CallbackOutcome<T>>(
+      retryOptions,
+      async (installer, signal) => {
+        try {
+          return {
+            value: await callback((now) => this.applyRoundingSchedule(installer, signal, now)),
+          };
+        } catch (error) {
+          return { error };
+        }
+      }
+    );
+    if ('error' in outcome) {
+      throw outcome.error;
+    }
+    return outcome.value;
+  }
+
+  // An install failure: the detail stays in the logs, API clients only get a generic message.
+  private async applyRoundingSchedule(
+    installer: ResourceInstaller,
+    signal?: AbortSignal,
+    now?: Date
+  ): Promise<RoundingSchedule> {
+    try {
+      return await installer.installRoundingSchedule(signal, now);
+    } catch (err) {
+      if (signal?.aborted && isAbortError(err)) {
+        throw err;
+      }
+      this.dependencies.logger.warn(`Failed to install SLO resources: ${err.message}`);
+      throw new SLOResourcesNotInstalled(INSTALL_FAILED_MESSAGE);
+    }
+  }
+
+  private async waitForLockAndRun<T>(
+    retryOptions: RetryOptions,
+    operation: LockedOperation<T>
+  ): Promise<T> {
     // Monotonic clock: a wall-clock jump must not shorten or extend the lock wait.
     const deadline = performance.now() + LOCK_WAIT_TIMEOUT_MS;
-    while (!(await this.installWithinLockWait(retryOptions, deadline))) {
+    for (;;) {
+      const result = await this.runWithinLockWait(retryOptions, operation, deadline);
+      if (result.acquired) {
+        return result.value;
+      }
       if (performance.now() >= deadline) {
         throw new SLOResourcesNotInstalled(LOCK_WAIT_TIMEOUT_MESSAGE);
       }
@@ -85,8 +151,12 @@ export class ResourceInstallState {
     }
   }
 
-  // The deadline bounds only the wait for the lock: once this node holds it, the install runs to completion.
-  private installWithinLockWait(retryOptions: RetryOptions, deadline: number): Promise<boolean> {
+  // The deadline bounds only the wait for the lock: once this node holds it, the operation runs to completion.
+  private runWithinLockWait<T>(
+    retryOptions: RetryOptions,
+    operation: LockedOperation<T>,
+    deadline: number
+  ): Promise<LockedResult<T>> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let lockWaitExpired = false;
     const expired = new Promise<never>((_, reject) => {
@@ -98,7 +168,7 @@ export class ResourceInstallState {
         Math.max(deadline - performance.now(), 0)
       );
     });
-    const attempt = this.installUnderLock(retryOptions, undefined, {
+    const attempt = this.runUnderLock(retryOptions, operation, undefined, {
       onLockAcquired: () => {
         clearTimeout(timer);
         // An abandoned attempt that acquires the lock late must not install.
@@ -110,24 +180,25 @@ export class ResourceInstallState {
     return Promise.race([attempt, expired]).finally(() => clearTimeout(timer));
   }
 
-  // Returns false when another process holds the lock. Installing again after that process is done
-  // is cheap: up-to-date resources are skipped.
-  private async installUnderLock(
+  // Does not run the operation when another process holds the lock. Installing again after that process
+  // is done is cheap: up-to-date resources are skipped.
+  private async runUnderLock<T>(
     retryOptions: RetryOptions,
+    operation: LockedOperation<T>,
     signal?: AbortSignal,
     { onLockAcquired }: { onLockAcquired?: () => void } = {}
-  ): Promise<boolean> {
+  ): Promise<LockedResult<T>> {
     const { installerFactory, lockManager } = this.dependencies;
     try {
       const installer = await installerFactory(retryOptions);
-      await lockManager.withLock(LOCK_ID_RESOURCE_INSTALLER, () => {
+      const value = await lockManager.withLock(LOCK_ID_RESOURCE_INSTALLER, () => {
         onLockAcquired?.();
-        return installer.install(signal);
+        return operation(installer, signal);
       });
-      return true;
+      return { acquired: true, value };
     } catch (err) {
       if (isLockAcquisitionError(err)) {
-        return false;
+        return { acquired: false };
       }
       // A cancellation is not an install failure: callers handle it separately. ES can also raise an
       // abort error on its own (e.g. maxResponseSize), which is a real failure.
