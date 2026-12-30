@@ -648,6 +648,52 @@ describe('SyntheticsPrivateLocation', () => {
       expect(scheduleTestNowCleanUp).not.toHaveBeenCalled();
     });
   });
+
+  describe('editMonitors legacy policy migration', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('keeps legacy policies when creating their new-format replacement fails', async () => {
+      const syntheticsPrivateLocation = new SyntheticsPrivateLocation({
+        ...serverMock,
+        fleet: {
+          ...serverMock.fleet,
+          packagePolicyService: {
+            ...serverMock.fleet.packagePolicyService,
+            buildPackagePolicyFromPackage: jest.fn().mockResolvedValue(testMonitorPolicy),
+          },
+        },
+      } as unknown as SyntheticsServerSetup);
+      jest.spyOn(syntheticsPrivateLocation, 'getExistingPolicies').mockResolvedValue({
+        policies: [{ id: 'testId-policyId-default' }, { id: 'ok-2-policyId-default' }] as never,
+        allSpaces: new Set(['default']),
+      });
+      jest.spyOn(PackagePolicyService.prototype, 'bulkCreate').mockResolvedValue({
+        created: [{ id: 'ok-2-policyId' }],
+        failed: [{ packagePolicy: { id: 'testId-policyId' }, error: new Error('fleet error') }],
+      } as any);
+      jest.spyOn(PackagePolicyService.prototype, 'bulkUpdate').mockResolvedValue([]);
+      const bulkDelete = jest
+        .spyOn(PackagePolicyService.prototype, 'bulkDelete')
+        .mockResolvedValue(undefined);
+
+      const { failedCreates } = await syntheticsPrivateLocation.editMonitors(
+        [
+          { config: testConfig, globalParams: {} },
+          { config: { ...testConfig, id: 'ok-2' }, globalParams: {} },
+        ],
+        [mockPrivateLocation],
+        'default',
+        []
+      );
+
+      expect(failedCreates).toHaveLength(1);
+      expect(bulkDelete).toHaveBeenCalledWith(
+        expect.objectContaining({ policyIdsToDelete: ['ok-2-policyId-default'] })
+      );
+    });
+  });
 });
 
 const dummyBrowserConfig: Partial<MonitorFields> & {
