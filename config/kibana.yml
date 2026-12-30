@@ -133,6 +133,16 @@
 #          [labels.ruleType]: esql
 #        level: debug
 
+# Cap sustained log volume per (log.logger, log.level) pair (disabled by default).
+# Opt high-volume or compliance loggers out with `rateLimit.enabled: false`.
+#logging.root.rateLimit:
+#  maxRecords: 120
+#  window: 1m
+#logging.loggers:
+#  - name: plugins.security.audit
+#    rateLimit:
+#      enabled: false
+
 # Logs http responses.
 #logging.loggers:
 #  - name: http.server.response

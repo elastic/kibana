@@ -332,6 +332,63 @@ groups:
           self: ga
           ech: ga
 
+      - setting: logging.root.rateLimit
+        description: |
+          Optional per-logger rate limiting applied by default to all loggers unless overridden on a descendant logger. Disabled by default when omitted.
+
+          Each logger maintains an independent token bucket per log level, so a noisy logger or level cannot starve unrelated loggers or levels. `fatal` records are always exempt. When records are dropped, {{kib}} emits at most one `WARN` suppression summary per `window` on the same logger (tagged with `rate-limited` and `labels.rate_limit_dropped_level`) when a subsequent log record arrives at that level after `window` elapses.
+
+          For example, to cap each logger and level to 120 records per minute while opting out audit and HTTP response logs:
+
+          ```yaml
+          logging:
+            root:
+              rateLimit:
+                maxRecords: 120
+                window: 1m
+            loggers:
+              - name: plugins.security.audit
+                rateLimit:
+                  enabled: false
+              - name: http.server.response
+                rateLimit:
+                  enabled: false
+          ```
+        datatype: object
+        applies_to:
+          stack: ga 9.7
+          self: ga
+          ech: unavailable
+
+      - setting: logging.root.rateLimit.enabled
+        description: |
+          Enables or disables rate limiting for the `root` logger. Defaults to `true` when `logging.root.rateLimit` is configured. Set to `false` to disable rate limiting without removing sibling settings.
+        datatype: bool
+        default: true
+        applies_to:
+          stack: ga 9.7
+          self: ga
+          ech: unavailable
+
+      - setting: logging.root.rateLimit.maxRecords
+        description: |
+          Maximum burst capacity and sustained number of log records allowed per `window`, per `(log.logger, log.level)` pair. Must be an integer greater than or equal to `1`. Required when `logging.root.rateLimit.enabled` is `true`.
+        datatype: int
+        applies_to:
+          stack: ga 9.7
+          self: ga
+          ech: unavailable
+
+      - setting: logging.root.rateLimit.window
+        description: |
+          Duration over which `maxRecords` tokens are replenished. Minimum is `1s`.
+        datatype: string
+        default: 1m
+        applies_to:
+          stack: ga 9.7
+          self: ga
+          ech: unavailable
+
       - setting: logging.loggers[].<logger>.name
         description: |
           Specific logger instance.
@@ -436,6 +493,44 @@ groups:
           - option: off
         applies_to:
           stack: ga 9.6
+          self: ga
+          ech: unavailable
+
+      - setting: logging.loggers[].<logger>.rateLimit
+        description: |
+          Optional per-logger rate limiting override for this logger context. Omit to inherit `rateLimit` from the nearest ancestor logger (up to `logging.root.rateLimit`). Each child logger receives its own independent token bucket per log level. Set `rateLimit.enabled: false` to opt this logger and its descendants out of an inherited rate limit.
+        datatype: object
+        applies_to:
+          stack: ga 9.7
+          self: ga
+          ech: unavailable
+
+      - setting: logging.loggers[].<logger>.rateLimit.enabled
+        description: |
+          Enables or disables rate limiting for this logger context and its descendants. Defaults to `true` when `rateLimit` is configured. Set to `false` to opt out of an inherited rate limit (for example, on `plugins.security.audit` or `http.server.response`).
+        datatype: bool
+        default: true
+        applies_to:
+          stack: ga 9.7
+          self: ga
+          ech: unavailable
+
+      - setting: logging.loggers[].<logger>.rateLimit.maxRecords
+        description: |
+          Maximum burst capacity and sustained number of log records allowed per `window`, per `(log.logger, log.level)` pair. Must be an integer greater than or equal to `1`. Required when `rateLimit.enabled` is `true`.
+        datatype: int
+        applies_to:
+          stack: ga 9.7
+          self: ga
+          ech: unavailable
+
+      - setting: logging.loggers[].<logger>.rateLimit.window
+        description: |
+          Duration over which `maxRecords` tokens are replenished. Minimum is `1s`.
+        datatype: string
+        default: 1m
+        applies_to:
+          stack: ga 9.7
           self: ga
           ech: unavailable
 
