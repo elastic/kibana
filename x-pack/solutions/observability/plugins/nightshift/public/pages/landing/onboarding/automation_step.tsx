@@ -152,7 +152,6 @@ export function OnboardingAutomationStep({
 
   return (
     <div data-test-subj="nightshiftOnboardingAutomationStep">
-      {/* Section title lives above the onboarding grid so Get started lines up with this card. */}
       <TrialInvestigationCard
         investigation={investigation}
         isSelected={isInvestigationSelected}
@@ -473,10 +472,11 @@ function AutomationCards({
   canManage: boolean;
   editDisabledReason?: string;
 }): React.ReactElement {
+  const { euiTheme } = useEuiTheme();
   return (
     <div
       data-test-subj="nightshiftOnboardingAutomationCards"
-      css={sourceGridStyles}
+      css={sourceGridStyles(euiTheme)}
       role="list"
       aria-label={i18n.translate('xpack.nightshift.onboarding.automate.cardsLabel', {
         defaultMessage: 'Automations',
