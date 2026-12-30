@@ -16,9 +16,14 @@ export interface DetectionEngineEnableBody {
 }
 
 /** Response of `POST /internal/nightshift/detection/service_account/_enable`. */
-export interface DetectionEngineEnableResponse extends DetectionEngineEnableBody {
+export interface DetectionEngineEnableResponse extends Pick<
+  DetectionEngineEnableBody,
+  'serviceAccountId'
+> {
   /** The space that was set up. */
   spaceId: string;
+  /** Why the optional triager profile could not be bound. The detection workflow is enabled. */
+  triagerBindingWarning?: string;
 }
 
 /** What `GET /internal/nightshift/detection/service_account` reports for the current space. */

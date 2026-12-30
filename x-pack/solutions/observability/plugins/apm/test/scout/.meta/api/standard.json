@@ -1,5 +1,5 @@
 {
-  "sha1": "fd38e16ec581d6a8733c022795cfe81d345ef537",
+  "sha1": "c48a9bd08844908d708b732f10bb5d3d4ee9eaaa",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -32,8 +32,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping_flag_off.spec.ts",
-        "line": 33,
-        "column": 17
+        "line": 34,
+        "column": 41
       }
     },
     {
@@ -216,8 +216,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_stats_flag_off.spec.ts",
-        "line": 57,
-        "column": 55
+        "line": 61,
+        "column": 13
       }
     },
     {
@@ -232,8 +232,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_stats_flag_off.spec.ts",
-        "line": 63,
-        "column": 14
+        "line": 66,
+        "column": 64
       }
     },
     {
