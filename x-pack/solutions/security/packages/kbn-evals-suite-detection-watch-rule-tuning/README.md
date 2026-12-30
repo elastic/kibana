@@ -231,10 +231,10 @@ behind them. A fixture with no scored repetition counts as N/A.
 - No fixture covers `threat_match` rules.
 - `ValidProposal` checks the shape of the payload and the query language (EQL, ES|QL, otherwise
   KQL; Lucene syntax that also parses as KQL is not detected), so a query identical to the current
-  one still scores 1 there. A schedule also scores 0 when its lookback can be shorter than its
-  interval, with `/` rounding taken at its least favourable moment. `FalsePositivesRemoved` scores
-  such a KQL query 0, except on the two threshold fixtures, whose alerts lack `event.action`, so it
-  is N/A there.
+  one still scores 1 there. `FalsePositivesRemoved` scores such a KQL query 0, except on the two
+  threshold fixtures, whose alerts lack `event.action`, so it is N/A there.
+- `ValidProposal` scores a schedule 0 when its lookback can be shorter than its interval, with `/`
+  rounding taken at its least favourable moment.
 - The attacks `RealAttacksKept` replays are hand-written, a few per fixture, and never shown to the
   model. A pass means those attacks still alert, not that no attack is hidden.
 - The replay evaluators score N/A for a schedule change, an EQL or ES|QL query change, a changed

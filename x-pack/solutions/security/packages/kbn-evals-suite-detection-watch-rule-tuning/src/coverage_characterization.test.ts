@@ -251,6 +251,7 @@ describe('rule-tuning coverage characterization', () => {
   it('keeps DEFENSIBLE_EXCEPTION_FIXTURE_IDS well-formed against the live fixture set', () => {
     const labels = goldenLabels();
     const ids = [...DEFENSIBLE_EXCEPTION_FIXTURE_IDS];
+    expect(ids).toHaveLength(15);
     for (const id of ids) {
       if (!labels.has(id)) {
         throw new Error(`DEFENSIBLE_EXCEPTION_FIXTURE_IDS references unknown fixture ${id}`);

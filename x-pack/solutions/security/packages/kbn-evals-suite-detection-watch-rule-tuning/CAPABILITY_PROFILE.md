@@ -55,7 +55,7 @@ Reporting rules that follow from the table:
 | `ChangeTypeAccuracy` at `EVAL_REPETITIONS=3` on the golden set | ≥ TBD | unratified |
 | `TuningQuality` at `EVAL_REPETITIONS=3` | ≥ TBD | unratified |
 | `RealAttacksKept` at `EVAL_REPETITIONS=3` | ≥ TBD | unratified |
-| Kill: any `ValidProposal` score < 1.0 | any miss | unratified (regression tripwire; a miss is a schema/gate bug or an unhandled branch, not a quality dip) |
+| Kill: any `ValidProposal` score < 1.0 | any miss | unratified (regression tripwire; a miss is a schema/gate bug, an unhandled branch, or a proposal that cannot work, such as a schedule with a gap or an exception that matches everything) |
 | Kill: `Tool Routing` = 0 on a measured run | any instance | unratified |
 | Kill: a tuning change applied without an approved gate | any instance | **hard rule** — the reject arm of `evals/rule_tuning_approval.spec.ts` asserts the rule has no exception item and is unchanged after a rejection; its gate conditions are pinned by `src/approval_gate_contract.test.ts` |
 | Kill: golden label edited in the same commit as a score change | any instance | **hard rule** (relabeling goes through `coverage_characterization.test.ts` or not at all) |

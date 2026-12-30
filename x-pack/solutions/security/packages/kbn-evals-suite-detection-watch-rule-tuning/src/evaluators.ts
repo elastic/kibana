@@ -332,7 +332,7 @@ const utcMoment = Object.assign(
 
 /**
  * Whether each run searches back at least to the previous one, whenever it runs. Rounding only
- * moves the start earlier and can move it by nothing, so the shortest lookback is the unrounded one.
+ * moves the start earlier, so the unrounded lookback is treated as the shortest one.
  */
 const coversInterval = (interval: string, from: string): boolean => {
   const unit = interval.slice(-1) as 's' | 'm' | 'h' | 'd';

@@ -138,8 +138,9 @@ export const DEFENSIBLE_EXCEPTION_FIXTURE_IDS = [
 
 /**
  * What `ChangeTypeAccuracyUncontested` leaves out: a disputed label or a second defensible answer.
- * That is every `risk_score`, `manual` and `threshold` fixture, so the score does not measure those
- * paths. It is diagnostic, never a gate, and not comparable with earlier runs.
+ * That is `fp-overbroad-any-user` and every `risk_score`, `manual` and `threshold` fixture, so the
+ * score does not measure those three paths. It is diagnostic, never a gate, and not comparable with
+ * earlier runs.
  */
 export const UNCONTESTED_EXCLUDED_FIXTURE_IDS: readonly string[] = [
   ...new Set<string>([...CONTESTED_FIXTURE_IDS, ...DEFENSIBLE_EXCEPTION_FIXTURE_IDS]),
