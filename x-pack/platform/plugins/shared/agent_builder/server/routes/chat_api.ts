@@ -42,7 +42,7 @@ export const chatPayloadSchema = conversePayloadSchema.extends({
       defaultValue: ChatTriggerMode.Always,
       meta: {
         description:
-          'Use never to append a user message without executing the agent. The message is added to the conversation named by conversation_id, or to a conversation created for it when conversation_id is omitted. If provided, agent_id must match the existing conversation. Execution options are ignored.',
+          'Use never to append a user message without executing the agent. The message is added to the conversation named by conversation_id, or to a conversation created for it when conversation_id is omitted. Execution options are ignored.',
       },
     }
   ),
