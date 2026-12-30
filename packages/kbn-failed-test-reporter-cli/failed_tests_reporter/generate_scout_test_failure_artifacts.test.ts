@@ -13,6 +13,7 @@ import Path from 'path';
 
 import { ToolingLog } from '@kbn/tooling-log';
 
+import type { ExistingFailedTestIssues } from './existing_failed_test_issues';
 import { generateScoutTestFailureArtifacts } from './generate_scout_test_failure_artifacts';
 import { SCOUT_GITHUB_ISSUES_FILENAME } from './process_scout_reports';
 
@@ -110,5 +111,105 @@ describe('generateScoutTestFailureArtifacts', () => {
     const artifact = readArtifactFor('suite - untracked failure');
     expect(artifact.infraReason).toEqual(infraReason);
     expect(artifact).not.toHaveProperty('githubIssue');
+  });
+
+  describe('with a test that passed on a retry', () => {
+    beforeEach(() => {
+      fs.writeFileSync(
+        Path.join(reportDir, 'test-failures-summary.json'),
+        JSON.stringify([
+          {
+            name: 'suite - flaky test',
+            htmlReportFilename: 'with-issue.html',
+            flaky: true,
+            target: 'local-stateful-classic',
+            suite: 'suite',
+            title: 'flaky test',
+            location: 'path/to/flaky.spec.ts',
+          },
+          { name: 'suite - failed test', htmlReportFilename: 'without-issue.html' },
+        ]),
+        'utf-8'
+      );
+    });
+
+    const createExistingIssues = (overrides: Partial<ExistingFailedTestIssues> = {}) =>
+      ({
+        loadForFailures: jest.fn(),
+        getSuiteIssueForFailure: jest.fn(),
+        getForFailure: jest.fn(),
+        ...overrides,
+      }) as unknown as jest.Mocked<ExistingFailedTestIssues>;
+
+    const suiteIssue = { github: { htmlUrl: 'https://github.com/elastic/kibana/issues/456' } };
+    const testIssue = { github: { htmlUrl: 'https://github.com/elastic/kibana/issues/789' } };
+
+    it('marks only that test as flaky in its artifact', async () => {
+      await generateScoutTestFailureArtifacts({ log, bkMeta: {} });
+
+      expect(readArtifactFor('suite - flaky test').flaky).toBe(true);
+      expect(readArtifactFor('suite - failed test')).not.toHaveProperty('flaky');
+    });
+
+    it('writes only the flaky artifacts when asked to', async () => {
+      await generateScoutTestFailureArtifacts({ log, bkMeta: {}, flakyOnly: true });
+
+      expect(readArtifactFor('suite - flaky test').flaky).toBe(true);
+      expect(() => readArtifactFor('suite - failed test')).toThrow('No artifact found');
+    });
+
+    it('links the suite issue that tracks the flaky test, looked up by its identity', async () => {
+      const existingIssues = createExistingIssues({
+        getSuiteIssueForFailure: jest.fn().mockReturnValue(suiteIssue),
+        getForFailure: jest.fn().mockReturnValue(testIssue),
+      });
+
+      await generateScoutTestFailureArtifacts({ log, bkMeta: {}, existingIssues });
+
+      expect(existingIssues.loadForFailures).toHaveBeenCalledWith([
+        expect.objectContaining({
+          id: 'with-issue',
+          classname: 'suite',
+          name: 'flaky test',
+          target: 'local-stateful-classic',
+          location: 'path/to/flaky.spec.ts',
+        }),
+      ]);
+      const artifact = readArtifactFor('suite - flaky test');
+      expect(artifact.githubIssue).toBe(suiteIssue.github.htmlUrl);
+      expect(artifact).not.toHaveProperty('failureCount');
+      expect(readArtifactFor('suite - failed test')).not.toHaveProperty('githubIssue');
+    });
+
+    it('links the per-test issue when no suite issue tracks the flaky test', async () => {
+      const existingIssues = createExistingIssues({
+        getForFailure: jest.fn().mockReturnValue(testIssue),
+      });
+
+      await generateScoutTestFailureArtifacts({ log, bkMeta: {}, existingIssues });
+
+      expect(readArtifactFor('suite - flaky test').githubIssue).toBe(testIssue.github.htmlUrl);
+    });
+
+    it('still writes the flaky artifact when the issue lookup fails', async () => {
+      const existingIssues = createExistingIssues({
+        loadForFailures: jest.fn().mockRejectedValue(new Error('ci-stats is down')),
+      });
+
+      await generateScoutTestFailureArtifacts({ log, bkMeta: {}, existingIssues });
+
+      const artifact = readArtifactFor('suite - flaky test');
+      expect(artifact.flaky).toBe(true);
+      expect(artifact).not.toHaveProperty('githubIssue');
+    });
+  });
+
+  it('looks up no issue when no test was flaky', async () => {
+    const loadForFailures = jest.fn();
+    const existingIssues = { loadForFailures } as unknown as ExistingFailedTestIssues;
+
+    await generateScoutTestFailureArtifacts({ log, bkMeta: {}, existingIssues });
+
+    expect(loadForFailures).not.toHaveBeenCalled();
   });
 });

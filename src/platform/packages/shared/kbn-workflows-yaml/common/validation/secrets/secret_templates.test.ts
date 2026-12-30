@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { analyzeSecretsInText } from './secret_templates';
+import { analyzeSecretsInText, findSecretExpressionsInText } from './secret_templates';
 
 describe('analyzeSecretsInText', () => {
   it.each([
@@ -51,5 +51,30 @@ describe('analyzeSecretsInText', () => {
     { text: '{{ "}}{{ secrets.token }}" | append: secrets.token | upcase }}', names: ['token'] },
   ])('reports the secrets not used as they are in $text', ({ text, names }) => {
     expect(analyzeSecretsInText(text)).toEqual({ names, transformsSecrets: true });
+  });
+});
+
+describe('findSecretExpressionsInText', () => {
+  const find = (text: string) =>
+    findSecretExpressionsInText(text).map(({ names, transformsSecrets, range }) => ({
+      source: text.slice(range.start, range.end),
+      names,
+      transformsSecrets,
+    }));
+
+  it('finds each Liquid output reading secrets with its exact slice, including trim tags, filter args, and quoted braces', () => {
+    const text =
+      '{{- secrets.one -}} {{ inputs.secrets.x }} {{ secrets.my-key }} {{ "}}" | append: secrets.two }}';
+
+    expect(find(text)).toEqual([
+      { source: '{{- secrets.one -}}', names: ['one'], transformsSecrets: false },
+      { source: '{{ secrets.my-key }}', names: ['my-key'], transformsSecrets: false },
+      { source: '{{ "}}" | append: secrets.two }}', names: ['two'], transformsSecrets: true },
+    ]);
+    expect(find('${{ secrets.one }}')).toEqual([
+      { source: '{{ secrets.one }}', names: ['one'], transformsSecrets: false },
+    ]);
+    expect(find('{% if inputs.id %}{{ secrets.one }}{% endif %}')).toEqual([]);
+    expect(find('{{ secrets.one ')).toEqual([]);
   });
 });

@@ -82,7 +82,10 @@ and cannot be overridden:
   data stream is read, only the newest revision of each `id` per
   target is considered in every case (`METADATA _id, _index` are added when
   missing). An index outside the registry is read as-is on its own; in a query
-  that also reads a registered dest, the pipeline applies to every row.
+  that also reads a registered dest, the pipeline applies to every row. Only
+  the first 2,500 AI Indices of the space by id (`MAX_SEARCHABLE_AI_INDICES`)
+  count as registered here; reaching that limit logs a warning. `ai_index:*`
+  recall has the same limit.
 - **Space filter.** Documents are visible when they carry no
   `permissions.kibana.privileges` element (public), or when one is scoped to
   the request's space or to `*`. The space comes from the request URL
@@ -596,6 +599,8 @@ writes to or from traces.
   references to their turns, not their transcripts: each batch workflow loads its own with
   `context-engine.loadSessionTranscripts`, so a run carries no more than one batch of transcripts
   between steps, and a read returns at most 100 batches, ending earlier when its turns would make more.
+  Events saved in one request share a time, so `seq` orders the turns of a session among them. Events
+  without a `seq` come first, ordered by id.
 
 Both steps read as the internal user once they check that the workflow user can read AI
 indices in the space, and the memories they return are visible to the space, not to the user
@@ -638,7 +643,7 @@ last page stopped is the cursor, kept on the AI index document (`dreaming_cursor
   When such a run stops at a cap, the run it queues gets where it stopped as its own `since` and
   `after` inputs (the tie-breaker within that time), so no item saved at the same time is skipped.
   A manual run takes `after` only together with `since`. For transcripts, pass the `resume_from` and
-  `resume_after` of the same read. A malformed `after` fails the run, but a well-formed pair from
+  `resume_after` of the same read. A malformed `after` fails the run, but a well-formed value from
   another read is not detected and can skip events saved at `since`.
 - History (`workflow.getLastRun` and the last output) is read only when there is neither a `since`
   nor a saved cursor.
