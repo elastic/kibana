@@ -8,13 +8,17 @@
  */
 
 import { generateSecretsSchemaFromSpec } from '../../lib/generate_secrets_schema_from_spec';
-import { Centreon } from './centreon';
+import { CentreonInfraMonitoring } from './centreon_infra_monitoring';
 import { API_URL, makeCtx, NOT_CENTREON, PORTAL_PAGE, responding } from './test_helpers';
 
-describe('Centreon connector spec', () => {
+describe('Centreon Infra Monitoring connector spec', () => {
   it('keeps the forced status for workflows, and marks what each action changes', () => {
     expect(
-      Object.entries(Centreon.actions).map(([name, { scope, isTool }]) => [name, scope, isTool])
+      Object.entries(CentreonInfraMonitoring.actions).map(([name, { scope, isTool }]) => [
+        name,
+        scope,
+        isTool,
+      ])
     ).toEqual([
       ['listResources', 'read', true],
       ['getResource', 'read', true],
@@ -33,7 +37,7 @@ describe('Centreon connector spec', () => {
   });
 
   it('tells an agent to wait for a request before it changes what exists', () => {
-    const changing = Object.values(Centreon.actions).filter(
+    const changing = Object.values(CentreonInfraMonitoring.actions).filter(
       ({ scope, isTool }) => scope === 'destroy' && isTool
     );
     expect(changing).toHaveLength(3);
@@ -45,16 +49,16 @@ describe('Centreon connector spec', () => {
   it.each(['scheduleDowntime', 'addComment'])(
     'tells an agent to look for the result of %s before another try',
     (name) => {
-      expect(Centreon.actions[name].description).toContain('before you try again');
+      expect(CentreonInfraMonitoring.actions[name].description).toContain('before you try again');
     }
   );
 
   it('checks the URL against the allowed hosts', () => {
-    expect(Centreon.validateUrls).toEqual({ fields: ['url'] });
+    expect(CentreonInfraMonitoring.validateUrls).toEqual({ fields: ['url'] });
   });
 
   it('sends the token in the header of Centreon', () => {
-    const schema = generateSecretsSchemaFromSpec(Centreon.auth);
+    const schema = generateSecretsSchemaFromSpec(CentreonInfraMonitoring.auth);
     const secrets = { authType: 'api_key_header_with_tls', apiKey: 'token' };
     expect(schema.parse(secrets)).toEqual({ ...secrets, headerField: 'X-AUTH-TOKEN' });
     expect(schema.safeParse({ ...secrets, apiKey: '' }).success).toBe(false);
@@ -63,7 +67,7 @@ describe('Centreon connector spec', () => {
   describe('connection test', () => {
     it('reads one resource', async () => {
       const request = responding(200, { result: [], meta: { page: 1, limit: 1, total: 0 } });
-      await expect(Centreon.test.handler(makeCtx(request))).resolves.toEqual({});
+      await expect(CentreonInfraMonitoring.test.handler(makeCtx(request))).resolves.toEqual({});
       expect(request.mock.calls).toEqual([
         [{ method: 'GET', url: `${API_URL}/monitoring/resources`, params: { limit: 1 } }],
       ]);
@@ -71,7 +75,9 @@ describe('Centreon connector spec', () => {
 
     it('fails when a page responds in place of the API', async () => {
       const request = responding(200, PORTAL_PAGE);
-      await expect(Centreon.test.handler(makeCtx(request))).rejects.toThrow(NOT_CENTREON);
+      await expect(CentreonInfraMonitoring.test.handler(makeCtx(request))).rejects.toThrow(
+        NOT_CENTREON
+      );
     });
   });
 });

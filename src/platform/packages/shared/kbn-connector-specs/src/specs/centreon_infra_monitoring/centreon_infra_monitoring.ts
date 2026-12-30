@@ -8,7 +8,7 @@
  */
 
 /**
- * Centreon connector
+ * Centreon Infra Monitoring connector
  *
  * Hosts and services that a Centreon platform monitors, through its REST API v2. Every action sends
  * exactly one request and nothing is retried. Centreon responds to a change before its monitoring
@@ -22,13 +22,13 @@ import { readActions } from './read_actions';
 import { CentreonConfigSchema } from './types';
 import { writeActions } from './write_actions';
 
-export const Centreon: ConnectorSpec = {
+export const CentreonInfraMonitoring: ConnectorSpec = {
   metadata: {
-    id: '.centreon',
-    displayName: 'Centreon',
-    description: i18n.translate('connectorSpecs.centreon.metadata.description', {
+    id: '.centreon_infra_monitoring',
+    displayName: 'Centreon Infra Monitoring',
+    description: i18n.translate('connectorSpecs.centreonInfraMonitoring.metadata.description', {
       defaultMessage:
-        'Find Centreon hosts and services in trouble, acknowledge problems, schedule downtimes, and submit check results.',
+        'Find hosts and services in trouble, acknowledge problems, schedule downtimes, and submit check results in Centreon Infra Monitoring.',
     }),
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
@@ -44,25 +44,34 @@ export const Centreon: ConnectorSpec = {
         overrides: {
           meta: {
             apiKey: {
-              label: i18n.translate('connectorSpecs.centreon.auth.apiKey.label', {
+              label: i18n.translate('connectorSpecs.centreonInfraMonitoring.auth.apiKey.label', {
                 defaultMessage: 'API token',
               }),
-              helpText: i18n.translate('connectorSpecs.centreon.auth.apiKey.helpText', {
-                defaultMessage:
-                  'An API token from Administration > Authentication tokens in Centreon. Its contact needs the Realtime API access, an access group, and the rights of the actions you use.',
-              }),
+              helpText: i18n.translate(
+                'connectorSpecs.centreonInfraMonitoring.auth.apiKey.helpText',
+                {
+                  defaultMessage:
+                    'An API token from Administration > Authentication tokens in Centreon. Its contact needs the Realtime API access, an access group, and the rights of the actions you use.',
+                }
+              ),
             },
             caCert: {
-              helpText: i18n.translate('connectorSpecs.centreon.auth.caCert.helpText', {
-                defaultMessage:
-                  'Upload the certificate authority that signed the Centreon server certificate when it is not a public one.',
-              }),
+              helpText: i18n.translate(
+                'connectorSpecs.centreonInfraMonitoring.auth.caCert.helpText',
+                {
+                  defaultMessage:
+                    'Upload the certificate authority that signed the Centreon server certificate when it is not a public one.',
+                }
+              ),
             },
             verificationMode: {
-              helpText: i18n.translate('connectorSpecs.centreon.auth.verificationMode.helpText', {
-                defaultMessage:
-                  '"full" checks the certificate and the host name. Use "certificate" when the Centreon URL does not match the certificate name. "none" turns the checks off and is not recommended.',
-              }),
+              helpText: i18n.translate(
+                'connectorSpecs.centreonInfraMonitoring.auth.verificationMode.helpText',
+                {
+                  defaultMessage:
+                    '"full" checks the certificate and the host name. Use "certificate" when the Centreon URL does not match the certificate name. "none" turns the checks off and is not recommended.',
+                }
+              ),
             },
           },
         },
@@ -77,7 +86,7 @@ export const Centreon: ConnectorSpec = {
 
   test: {
     enabled: true,
-    description: i18n.translate('connectorSpecs.centreon.test.description', {
+    description: i18n.translate('connectorSpecs.centreonInfraMonitoring.test.description', {
       defaultMessage:
         'Reads one resource to check the URL, the certificate, the token, and the Realtime API access. It does not check the access to the Resources Status page or the rights to make changes.',
     }),
@@ -92,7 +101,7 @@ export const Centreon: ConnectorSpec = {
   },
 
   skill: [
-    '## Centreon',
+    '## Centreon Infra Monitoring',
     '',
     '- From an alert to a machine: listResources with hostName or hostAddress, then getResource and getTimeline for the one in trouble.',
     '- What needs attention: listResources with states set to unhandled_problems. A host that went down a moment ago is only in resources_problems, until Centreon confirms it.',

@@ -8,9 +8,9 @@
  */
 
 import { describeInputFormats } from '../../test/input_formats';
-import { Centreon } from './centreon';
+import { CentreonInfraMonitoring } from './centreon_infra_monitoring';
 
-describeInputFormats(Centreon, [
+describeInputFormats(CentreonInfraMonitoring, [
   ...['startTime', 'endTime'].map((field) => ({
     field,
     accepts: ['2026-12-29T03:00:13Z', '2026-12-29T07:02:07+02:00'],

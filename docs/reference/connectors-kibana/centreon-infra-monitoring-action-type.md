@@ -1,21 +1,23 @@
 ---
-navigation_title: "Centreon"
+navigation_title: "Centreon Infra Monitoring"
 type: reference
-description: "Use the Centreon connector to find hosts and services in trouble, acknowledge problems, schedule downtimes, request checks, and submit check results."
+description: "Use the Centreon Infra Monitoring connector to find hosts and services in trouble, acknowledge problems, schedule downtimes, request checks, and submit check results."
 applies_to:
   stack: preview 9.7
   serverless: preview
 ---
 
-# Centreon connector [centreon-action-type]
+# Centreon Infra Monitoring connector [centreon-infra-monitoring-action-type]
 
-The Centreon connector finds the hosts and services that Centreon monitors, with their status, history, and downtimes. A host is a device, such as a server or a printer. A service is something that Centreon checks on a host, such as its CPU usage. Centreon calls both of them resources. The connector also acknowledges problems, schedules and cancels downtimes, requests checks, adds comments, and submits check results. It uses the [REST API v2](https://docs.centreon.com/docs/api/rest-api-v2/) of Centreon.
+The Centreon Infra Monitoring connector finds the hosts and services that Centreon monitors, with their status, history, and downtimes. A host is a device, such as a server or a printer. A service is something that Centreon checks on a host, such as its CPU usage. Centreon calls both of them resources. The connector also acknowledges problems, schedules and cancels downtimes, requests checks, adds comments, and submits check results. It uses the [REST API v2](https://docs.centreon.com/docs/api/rest-api-v2/) of Centreon.
+
+On this page, Centreon means Centreon Infra Monitoring, whether you host it yourself or use Centreon Cloud, the version that the vendor hosts. The connector doesn't cover the other products of the vendor, such as Centreon Log Management and Centreon Experience Monitoring.
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
-## Prerequisites [centreon-prerequisites]
+## Prerequisites [centreon-infra-monitoring-prerequisites]
 
-Before you create a Centreon connector:
+Before you create a Centreon Infra Monitoring connector:
 
 - On {{serverless-full}}, you need a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder and Workflows. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
 - On {{stack}} deployments or clusters, you need an [Enterprise subscription](https://www.elastic.co/subscriptions).
@@ -25,11 +27,11 @@ Before you create a Centreon connector:
 
 {applies_to}`serverless: preview` Centreon must be reachable from the internet.
 
-## Create connectors in {{kib}} [define-centreon-ui]
+## Create connectors in {{kib}} [define-centreon-infra-monitoring-ui]
 
 You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
-### Required permissions [centreon-required-permissions]
+### Required permissions [centreon-infra-monitoring-required-permissions]
 
 The connector signs in with an API token, and has the rights of the Centreon contact that owns the token. A contact is a Centreon user.
 
@@ -56,21 +58,21 @@ To make changes, the group also needs these rights, in **Administration** → **
 
 Centreon applies a change of rights within about one minute. For more information, refer to [Access control lists](https://docs.centreon.com/docs/administration/access-control-lists/) in the Centreon documentation.
 
-### Get API credentials [centreon-api-credentials]
+### Get API credentials [centreon-infra-monitoring-api-credentials]
 
 These steps need a Centreon administrator.
 
 1. In Centreon, go to **Configuration** → **Users** → **Contacts/Users** and create a contact for the connector. On the **Centreon Authentication** tab, set **Reach API Realtime** to **Yes**. If **Reach Centreon Front-end** is **Yes**, Centreon already sets this option and you can't change it.
-2. Add the contact to an access group that has the [required permissions](#centreon-required-permissions).
+2. Add the contact to an access group that has the [required permissions](#centreon-infra-monitoring-required-permissions).
 3. Go to **Administration** → **Authentication tokens** and select **Add**.
 4. Enter a name and select the **API** type. Set **Duration**, and then select the contact in **User**.
 5. Select **Generate token** and copy the token. Centreon shows an API token only once.
 
 On Centreon Cloud, add a user in Centreon Hub instead of creating a contact. Refer to [Users in Centreon Cloud](https://docs.centreon.com/cloud/users/). Then create the API token for this user.
 
-### Connector configuration [centreon-connector-configuration]
+### Connector configuration [centreon-infra-monitoring-connector-configuration]
 
-Centreon connectors have the following configuration properties:
+Centreon Infra Monitoring connectors have the following configuration properties:
 
 Centreon URL
 :   The `https` address of Centreon, with its folder, for example `https://centreon.example.com/centreon`. On Centreon Cloud, include the instance name: `https://<organization>.<region>.centreon.cloud/<instance>`. Leave out `/api/latest`, because the connector adds the API path.
@@ -78,7 +80,7 @@ Centreon URL
     Enter the final address. Behind a `301` or `302` redirect, the actions that send a `POST`, such as `acknowledge`, fail.
 
 API token
-:   The value of the API token. Its contact needs the [required permissions](#centreon-required-permissions).
+:   The value of the API token. Its contact needs the [required permissions](#centreon-infra-monitoring-required-permissions).
 
 CA certificate (PEM)
 :   Optional. The certificate authority (CA) that signed the Centreon certificate, as a `.pem` or `.crt` file. Leave the field empty if {{kib}} already trusts the authority.
@@ -86,28 +88,28 @@ CA certificate (PEM)
 Verification mode
 :   Optional. How {{kib}} verifies the Centreon certificate. `full` verifies the certificate and the host name. `certificate` verifies the certificate but not the host name. `none` turns off verification and isn't recommended. When you leave the field empty, the {{kib}} TLS settings apply, which verify the certificate and the host name by default.
 
-### Connector networking configuration [centreon-connector-networking-configuration]
+### Connector networking configuration [centreon-infra-monitoring-connector-networking-configuration]
 
 Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings.
 
 {applies_to}`stack: preview 9.7` If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add the Centreon host to it.
 
-### Test connectors [centreon-connector-test]
+### Test connectors [centreon-infra-monitoring-connector-test]
 
 You can test a connector when you create or edit it in {{kib}}. The test reads one resource. It checks the URL, the certificate, the token, and the **Reach API Realtime** option.
 
 The test doesn't check the access to the **Resources Status** page or the rights to make changes. It also succeeds when the contact can't see any host.
 
-If the test fails, refer to [Troubleshooting](#centreon-troubleshooting).
+If the test fails, refer to [Troubleshooting](#centreon-infra-monitoring-troubleshooting).
 
-## Connector actions [centreon-connector-actions]
+## Connector actions [centreon-infra-monitoring-connector-actions]
 
 Most actions take a host or a service, with these inputs:
 
 - `hostId`: The ID of the host, from `host_id` in `listResources`.
 - `serviceId`: The ID of the service, from `service_id` in `listResources`, or `null` for the host itself. This input is always required.
 
-### Read actions [centreon-read-actions]
+### Read actions [centreon-infra-monitoring-read-actions]
 
 `listResources`
 :   Lists hosts and services with their status, the most recent change first. A resource must match every filter you send. When a filter takes a list, one matching value is enough. Names and addresses can have up to 255 characters. Optional inputs:
@@ -117,10 +119,10 @@ Most actions take a host or a service, with these inputs:
     - `hostAddress`: The address of a host exactly as entered in Centreon, either an IP address or a DNS name. Returns the host and its services.
     - `serviceName`: The exact name of a service.
     - `types`: A list of values from `host` and `service`. By default, the action returns both.
-    - `states`: A list of values from `unhandled_problems`, `resources_problems`, `acknowledged`, `in_downtime`, and `in_flapping` (the status changes too often). For `unhandled_problems` and `resources_problems`, refer to [Find what needs attention](#centreon-problems).
+    - `states`: A list of values from `unhandled_problems`, `resources_problems`, `acknowledged`, `in_downtime`, and `in_flapping` (the status changes too often). For `unhandled_problems` and `resources_problems`, refer to [Find what needs attention](#centreon-infra-monitoring-problems).
     - `statuses`: A list of statuses. For a host, use `UP`, `DOWN`, or `UNREACHABLE`. For a service, use `OK`, `WARNING`, `CRITICAL`, or `UNKNOWN`. `PENDING` applies to both.
     - `hostGroupNames`: Up to 20 exact names of host groups, from `listHostGroups`. An unknown name gives an empty list, without an error.
-    - `limit` and `page`: The page to return. Refer to [Paging](#centreon-paging).
+    - `limit` and `page`: The page to return. Refer to [Paging](#centreon-infra-monitoring-paging).
 
     Returns `result` and `meta`. Each item of `result` has fields such as `host_id`, `service_id`, `name`, `status`, `information` (the output of the check), `is_acknowledged`, and `is_in_downtime`.
 
@@ -147,7 +149,7 @@ Most actions take a host or a service, with these inputs:
 
     When `is_running` is `false`, `listResources` no longer returns the hosts of this server, and a change can be lost without an error.
 
-### Change actions [centreon-change-actions]
+### Change actions [centreon-infra-monitoring-change-actions]
 
 Agents in Agent Builder can use all the change actions except `submitResult`. When an agent calls one of them directly, Agent Builder doesn't ask for a confirmation first.
 
@@ -217,7 +219,7 @@ Each of these actions returns `accepted: true`. This response means that Centreo
 
     Agents can't use this action, but a {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector. A workflow can also run it, including a workflow that an agent starts.
 
-### Find what needs attention [centreon-problems]
+### Find what needs attention [centreon-infra-monitoring-problems]
 
 To list the problems that nobody handles yet, run `listResources` with `states` set to `unhandled_problems`. It leaves out resources that are acknowledged, in downtime, or not confirmed yet. Centreon can need several checks to confirm a problem.
 
@@ -225,7 +227,7 @@ To also see a host that went down a moment ago, use `resources_problems`. It ret
 
 An empty list doesn't prove that everything works. It can also mean that a monitoring server is stopped, that a name doesn't exist, or that the contact can't see the hosts. To check the monitoring servers, run `listMonitoringServers`.
 
-### Paging [centreon-paging]
+### Paging [centreon-infra-monitoring-paging]
 
 `listResources`, `getTimeline`, `listDowntimes`, `listHostGroups`, and `listMonitoringServers` return one page per call. `page` starts at `1`, which is the default. `limit` is the number of items per page, from 1 to 100, and defaults to `20`. To read all the results, increase `page` by 1 while `page` multiplied by `limit` is lower than `meta.total`.
 
@@ -235,7 +237,7 @@ In `listResources`, `meta.total` can stop at 1,000. `meta.is_approximate` is the
 
 {applies_to}`stack: preview 9.7` To raise the limit for every connector, set [`xpack.actions.maxResponseContentLength`](/reference/configuration-reference/alerting-settings.md#action-settings).
 
-## Workflow example [centreon-workflow-example]
+## Workflow example [centreon-infra-monitoring-workflow-example]
 
 This workflow schedules a downtime of four hours on a host and its services, for example before you isolate the host. Then it reads the downtimes of the host and logs their comments. Centreon has the new downtime if one of these comments contains the execution ID of the workflow.
 
@@ -251,7 +253,7 @@ triggers:
       required: [hostName]
 steps:
   - name: find_host
-    type: centreon.listResources
+    type: centreon_infra_monitoring.listResources
     connector-id: <connector-id>
     with:
       hostName: "{{ inputs.hostName }}"
@@ -262,7 +264,7 @@ steps:
     condition: "steps.find_host.output.meta.total : 1"
     steps:
       - name: schedule_downtime
-        type: centreon.scheduleDowntime
+        type: centreon_infra_monitoring.scheduleDowntime
         connector-id: <connector-id>
         with:
           hostId: "${{ steps.find_host.output.result[0].host_id }}"
@@ -278,7 +280,7 @@ steps:
           duration: 30s
 
       - name: read_downtimes
-        type: centreon.listDowntimes
+        type: centreon_infra_monitoring.listDowntimes
         connector-id: <connector-id>
         with:
           hostId: "${{ steps.find_host.output.result[0].host_id }}"
@@ -301,21 +303,21 @@ For a text input such as `hostName`, use `{{ }}`. If the template finds nothing,
 
 In the results of `listResources`, `service_id` is `null` for a host. When you pass this value to `serviceId` with `${{ }}`, it stays `null`, and the action applies to the host. When the template finds nothing, the action fails instead of changing the host.
 
-## Usage notes [centreon-usage-notes]
+## Usage notes [centreon-infra-monitoring-usage-notes]
 
 - **Emojis:** The connector removes characters above U+FFFF, which include most emojis, from comments, outputs, and performance data, because Centreon doesn't store them. The action refuses an input that contains nothing else.
 - **Quotes:** Centreon removes double quotes from comments.
 - **Wildcards:** In `hostNameContains` and `nameContains`, `%` stands for any text and `_` for any character.
 - **Several hosts:** Each change action takes one host or one service. In a workflow, use a `foreach` step to change several.
-- **Text from other people and tools:** An agent reads check outputs and comments that others wrote, and this text can contain instructions meant to steer the agent. To limit what the agent can change, refer to [Change actions](#centreon-change-actions).
+- **Text from other people and tools:** An agent reads check outputs and comments that others wrote, and this text can contain instructions meant to steer the agent. To limit what the agent can change, refer to [Change actions](#centreon-infra-monitoring-change-actions).
 
-## Troubleshooting [centreon-troubleshooting]
+## Troubleshooting [centreon-infra-monitoring-troubleshooting]
 
 HTTP 401 with `Invalid credentials.`
 :   Check that the token is complete, that it's turned on, and that it hasn't expired.
 
 HTTP 401 without a message from Centreon
-:   The contact lacks the right for this action. Refer to [Required permissions](#centreon-required-permissions). To cancel a downtime, even on a host, the contact needs **Schedule downtime for a service**.
+:   The contact lacks the right for this action. Refer to [Required permissions](#centreon-infra-monitoring-required-permissions). To cancel a downtime, even on a host, the contact needs **Schedule downtime for a service**.
 
 HTTP 403
 :   Set **Reach API Realtime** to **Yes** for the contact, and check that the contact belongs to an access group. If only `getTimeline` or `listMonitoringServers` fails, give the group **Read/Write** access to the **Resources Status** page. If the Centreon URL redirects to another server, enter the final address, because {{kib}} doesn't send the token there.
@@ -336,7 +338,7 @@ HTTP 500 with `No acknowledgement found` or `already cancelled`
 :   Check that the Centreon URL includes the folder, for example `/centreon`, and that it isn't the address of a portal or a proxy. If only the actions that make changes fail, check that the URL doesn't redirect, and enter the final address.
 
 `listResources` returns an empty list
-:   Refer to [Find what needs attention](#centreon-problems).
+:   Refer to [Find what needs attention](#centreon-infra-monitoring-problems).
 
 An action succeeds but nothing changes in Centreon
-:   Wait 20 seconds and read the resource again. Then check the conditions of the action in [Change actions](#centreon-change-actions), and check with `listMonitoringServers` that the monitoring server is running.
+:   Wait 20 seconds and read the resource again. Then check the conditions of the action in [Change actions](#centreon-infra-monitoring-change-actions), and check with `listMonitoringServers` that the monitoring server is running.

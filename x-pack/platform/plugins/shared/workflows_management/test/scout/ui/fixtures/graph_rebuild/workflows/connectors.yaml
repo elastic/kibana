@@ -87,8 +87,8 @@ steps:
       perPage: 50
 
   - name: list_centreon_resources
-    type: centreon.listResources
-    connector-id: __CENTREON_CONNECTOR_ID__
+    type: centreon_infra_monitoring.listResources
+    connector-id: __CENTREON_INFRA_MONITORING_CONNECTOR_ID__
     with:
       hostName: web01
       limit: 10

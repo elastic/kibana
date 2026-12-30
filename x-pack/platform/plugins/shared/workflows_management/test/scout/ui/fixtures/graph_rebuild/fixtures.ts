@@ -200,9 +200,9 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         },
       },
       {
-        placeholder: '__CENTREON_CONNECTOR_ID__',
-        name: 'scout-rebuild-centreon',
-        connectorTypeId: '.centreon',
+        placeholder: '__CENTREON_INFRA_MONITORING_CONNECTOR_ID__',
+        name: 'scout-rebuild-centreon-infra-monitoring',
+        connectorTypeId: '.centreon_infra_monitoring',
         config: { url: 'https://scout.example.com/centreon' },
         // Creating a connector does not call out, so Centreon is never reached.
         secrets: { authType: 'api_key_header_with_tls', apiKey: 'scout' },

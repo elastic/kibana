@@ -40,18 +40,21 @@ export const CentreonConfigSchema = lazySchema(() =>
       url: UISchemas.url('https://centreon.example.com/centreon')
         .max(2048)
         .refine(isCentreonAddress, {
-          message: i18n.translate('connectorSpecs.centreon.config.url.invalidErrorMessage', {
-            defaultMessage:
-              'Enter the https address of Centreon, without credentials, a query string, or a fragment.',
-          }),
+          message: i18n.translate(
+            'connectorSpecs.centreonInfraMonitoring.config.url.invalidErrorMessage',
+            {
+              defaultMessage:
+                'Enter the https address of Centreon, without credentials, a query string, or a fragment.',
+            }
+          ),
         })
         .describe('The https address of Centreon, with its folder')
         .meta({
           widget: 'text',
-          label: i18n.translate('connectorSpecs.centreon.config.url.label', {
+          label: i18n.translate('connectorSpecs.centreonInfraMonitoring.config.url.label', {
             defaultMessage: 'Centreon URL',
           }),
-          helpText: i18n.translate('connectorSpecs.centreon.config.url.helpText', {
+          helpText: i18n.translate('connectorSpecs.centreonInfraMonitoring.config.url.helpText', {
             defaultMessage:
               'The https address of Centreon, with its folder, for example https://centreon.example.com/centreon. On Centreon Cloud, include the instance name. The connector adds the API path. The host must be in the Kibana allowed hosts list.',
           }),
