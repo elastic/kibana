@@ -34,6 +34,23 @@ export const configSchema = schema.object({
     scheduledDelay,
   }),
   /**
+   * Decision models used for quick decisions, such as whether `trigger_mode: 'auto'` runs the agent.
+   * Providers are tried in order: the model picked in the Decision models section of the model
+   * settings, then Agent Builder's fast model.
+   */
+  decisionModel: schema.object({
+    /** How long the Elasticsearch `decision` task gets before the next provider is tried. */
+    decisionModelTimeoutMs: schema.number({ defaultValue: 1000, min: 100, max: 30000 }),
+    /** How long the fast model gets: an LLM call is slower than a decision model. */
+    fastModelTimeoutMs: schema.number({ defaultValue: 2000, min: 100, max: 30000 }),
+    /** How long the fast model is skipped after it reports it cannot answer, e.g. none is configured. */
+    unavailableTtlMs: schema.number({
+      defaultValue: 60 * 60 * 1000,
+      min: 60 * 1000,
+      max: 24 * 60 * 60 * 1000,
+    }),
+  }),
+  /**
    * Internal-only Deductive AI integration. `register` gates whether the built-in
    * `deductive.ai` agent and its Advanced Settings are registered at all. It is unset
    * (default `false`) on customer deployments, so they never see or expose the
