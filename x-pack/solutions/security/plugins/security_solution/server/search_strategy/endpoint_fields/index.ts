@@ -52,7 +52,6 @@ export const requestEndpointFieldsSearch = async (
   indexPatterns: DataViewsServerPluginStart
 ): Promise<IndexFieldsStrategyResponse> => {
   const isTAAdvancedModeFeatureFlagEnabled = context.experimentalFeatures.trustedAppsAdvancedMode;
-  const ccsEnabled = await context.isCcsEnabled();
   let parsedRequest = parseRequest(request);
 
   if (
@@ -94,12 +93,18 @@ export const requestEndpointFieldsSearch = async (
     throw new EndpointAuthorizationError();
   }
 
+  // The united index is built locally; remote copies are never needed.
+  if (parsedRequest.indices[0] === METADATA_UNITED_INDEX) {
+    return requestIndexFieldSearch(parsedRequest, deps, beatFields, indexPatterns, true);
+  }
+
+  const ccsEnabled = await context.isCcsEnabled();
   const ccsIndexPattern = prefixIndexPatternsWithCcs(parsedRequest.indices[0], ccsEnabled);
 
   parsedRequest = {
     ...parsedRequest,
-    // CCS prefixing yields `local,*:local`. The downstream existence check
-    // (`findExistingIndices`) runs `field_caps` with `allow_no_indices: false`, which
+    // CCS prefixing of the events pattern yields `local,*:local`. The downstream existence
+    // check (`findExistingIndices`) runs `field_caps` with `allow_no_indices: false`, which
     // errors on the local entry when all endpoint data lives on the remote cluster
     // (remote-output topology). Passing each pattern separately lets the remote (`*:`)
     // entry resolve on its own instead of the empty local entry failing the whole call.

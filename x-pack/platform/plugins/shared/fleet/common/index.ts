@@ -130,6 +130,8 @@ export {
   removeVersionSuffixFromPolicyId,
   buildPolicyIdOrVariantsKuery,
   buildPolicyIdsOrVariantsKuery,
+  // `_meta` key of the remote-cluster source indices removed from a transform
+  TRANSFORM_REMOVED_REMOTE_SOURCE_INDICES_META_KEY,
   buildPolicyBaseIdWithFallbackKuery,
   buildPolicyBaseIdsWithFallbackKuery,
   extractAgentIdsWithData,

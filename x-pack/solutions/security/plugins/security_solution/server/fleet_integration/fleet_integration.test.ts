@@ -30,10 +30,12 @@ import {
 import { buildManifestManagerMock } from '../endpoint/services/artifacts/manifest_manager/manifest_manager.mock';
 import {
   getAgentPolicyCreateCallback,
+  getAgentPolicyPostUpdateCallback,
   getAgentPolicyUpdateCallback,
   getPackagePolicyCreateCallback,
   getPackagePolicyDeleteCallback,
   getPackagePolicyPostCreateCallback,
+  getPackagePolicyPostUpdateCallback,
   getPackagePolicyUpdateCallback,
 } from './fleet_integration';
 import type { KibanaRequest, Logger, RequestHandlerContext } from '@kbn/core/server';
@@ -3440,6 +3442,245 @@ if (ctx._source.containsKey('tags')) {
         expect(
           endpointServicesMock.createLogger('endpointPolicyDeleteCallback').warn
         ).toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('remote search state refresh', () => {
+    let endpointServicesMock: ReturnType<typeof createMockEndpointAppContextService>;
+    let endpointPolicy: PackagePolicy;
+    let nonEndpointPolicy: PackagePolicy;
+
+    const expectRefreshed = ({ checkRequested = true }: { checkRequested?: boolean } = {}) => {
+      expect(endpointServicesMock.resetCcsCache).toHaveBeenCalledTimes(1);
+      expect(endpointServicesMock.requestMetadataTransformsCheck).toHaveBeenCalledTimes(
+        checkRequested ? 1 : 0
+      );
+    };
+
+    const expectNotRefreshed = () => {
+      expect(endpointServicesMock.resetCcsCache).not.toHaveBeenCalled();
+      expect(endpointServicesMock.requestMetadataTransformsCheck).not.toHaveBeenCalled();
+    };
+
+    beforeEach(() => {
+      endpointServicesMock = createMockEndpointAppContextService();
+      endpointServicesMock.getExceptionListsClient.mockReturnValue(exceptionListClient);
+      endpointPolicy = generator.generatePolicyPackagePolicy() as PackagePolicy;
+      nonEndpointPolicy = {
+        ...endpointPolicy,
+        package: { name: 'system', title: 'System', version: '1.0.0' },
+      };
+    });
+
+    describe('package policy post create', () => {
+      it('resets the CCS cache and requests a metadata transforms check for endpoint policies', async () => {
+        await getPackagePolicyPostCreateCallback(endpointServicesMock)(
+          endpointPolicy,
+          savedObjectsClientMock.create(),
+          endpointServicesMock.getInternalEsClient()
+        );
+
+        expectRefreshed();
+      });
+
+      it('does nothing for non-endpoint policies', async () => {
+        await getPackagePolicyPostCreateCallback(endpointServicesMock)(
+          nonEndpointPolicy,
+          savedObjectsClientMock.create(),
+          endpointServicesMock.getInternalEsClient()
+        );
+
+        expectNotRefreshed();
+      });
+    });
+
+    describe('package policy update', () => {
+      const invokeUpdate = async (update: Partial<PackagePolicy>) => {
+        await getPackagePolicyUpdateCallback(
+          endpointServicesMock,
+          cloudService,
+          productFeaturesService,
+          experimentalFeatures
+        )(
+          { ...endpointPolicy, ...update },
+          savedObjectsClientMock.create(),
+          elasticsearchServiceMock.createClusterClient().asInternalUser,
+          requestContextMock.convertContext(ctx),
+          req
+        );
+      };
+
+      beforeEach(() => {
+        licenseEmitter.next(Enterprise);
+        endpointServicesMock.getLicenseService.mockReturnValue(licenseService);
+        endpointPolicy.inputs[0].config!.policy.value = policyFactory();
+        (
+          endpointServicesMock.getInternalFleetServices().packagePolicy.get as jest.Mock
+        ).mockResolvedValue(endpointPolicy);
+      });
+
+      // Fleet saves the update after this callback, so the check is only recorded here
+      const expectCheckRecorded = () => {
+        expect(endpointServicesMock.addPendingMetadataTransformsCheck).toHaveBeenCalledTimes(1);
+        expect(endpointServicesMock.addPendingMetadataTransformsCheck).toHaveBeenCalledWith(
+          endpointPolicy.id,
+          expect.any(String)
+        );
+        expect(endpointServicesMock.requestMetadataTransformsCheck).not.toHaveBeenCalled();
+      };
+
+      const invokePostUpdate = async (savedPolicy: PackagePolicy) => {
+        await getPackagePolicyPostUpdateCallback(endpointServicesMock)(
+          savedPolicy,
+          savedObjectsClientMock.create(),
+          endpointServicesMock.getInternalEsClient()
+        );
+      };
+
+      it('requests the recorded check only for the save that has the recorded destination', async () => {
+        await invokeUpdate({ output_id: 'remote-es-output' });
+        const [[, recordedDestination]] = jest.mocked(
+          endpointServicesMock.addPendingMetadataTransformsCheck
+        ).mock.calls;
+
+        // an unrelated update of the same policy saved first keeps the current output
+        await invokePostUpdate(endpointPolicy);
+        await invokePostUpdate({ ...endpointPolicy, output_id: 'remote-es-output' });
+
+        const requestPending = jest.mocked(
+          endpointServicesMock.requestPendingMetadataTransformsCheck
+        );
+        expect(requestPending).toHaveBeenCalledTimes(2);
+        expect(requestPending.mock.calls[0][1]).not.toEqual(recordedDestination);
+        expect(requestPending).toHaveBeenLastCalledWith(endpointPolicy.id, recordedDestination);
+      });
+
+      it('does not record a metadata transforms check when only the order of the agent policies changes', async () => {
+        const policyIds = [...endpointPolicy.policy_ids, 'other-agent-policy'];
+        (
+          endpointServicesMock.getInternalFleetServices().packagePolicy.get as jest.Mock
+        ).mockResolvedValue({ ...endpointPolicy, policy_ids: policyIds });
+
+        await invokeUpdate({ policy_ids: [...policyIds].reverse() });
+
+        expect(endpointServicesMock.addPendingMetadataTransformsCheck).not.toHaveBeenCalled();
+      });
+
+      it('records a metadata transforms check when the output changes', async () => {
+        await invokeUpdate({ output_id: 'remote-es-output' });
+
+        expectCheckRecorded();
+      });
+
+      it('records a metadata transforms check when the output is reset to the agent policy one', async () => {
+        (
+          endpointServicesMock.getInternalFleetServices().packagePolicy.get as jest.Mock
+        ).mockResolvedValue({ ...endpointPolicy, output_id: 'remote-es-output' });
+
+        // the Fleet UI sends `null` to inherit the agent policy output
+        await invokeUpdate({ output_id: null });
+
+        expectCheckRecorded();
+      });
+
+      it('records a metadata transforms check when the agent policies change', async () => {
+        await invokeUpdate({ policy_ids: [...endpointPolicy.policy_ids, 'other-agent-policy'] });
+
+        expectCheckRecorded();
+      });
+
+      it('does not record a metadata transforms check when the output and agent policies are unchanged', async () => {
+        await invokeUpdate({});
+
+        expect(endpointServicesMock.addPendingMetadataTransformsCheck).not.toHaveBeenCalled();
+        expect(endpointServicesMock.requestMetadataTransformsCheck).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('package policy post update', () => {
+      it('resets the CCS cache and requests the check recorded for the saved endpoint policy', async () => {
+        await getPackagePolicyPostUpdateCallback(endpointServicesMock)(
+          endpointPolicy,
+          savedObjectsClientMock.create(),
+          endpointServicesMock.getInternalEsClient()
+        );
+
+        expectRefreshed({ checkRequested: false });
+        expect(endpointServicesMock.requestPendingMetadataTransformsCheck).toHaveBeenCalledWith(
+          endpointPolicy.id,
+          expect.any(String)
+        );
+      });
+
+      it('does nothing for non-endpoint policies', async () => {
+        await getPackagePolicyPostUpdateCallback(endpointServicesMock)(
+          nonEndpointPolicy,
+          savedObjectsClientMock.create(),
+          endpointServicesMock.getInternalEsClient()
+        );
+
+        expectNotRefreshed();
+        expect(endpointServicesMock.requestPendingMetadataTransformsCheck).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('package policy post delete', () => {
+      const invokeDelete = async (deleted: PostDeletePackagePoliciesResponse) => {
+        const soClientMock = endpointServicesMock.savedObjects.createInternalScopedSoClient();
+
+        (soClientMock.find as jest.Mock).mockResolvedValue({
+          total: 0,
+          saved_objects: [],
+          page: 1,
+          per_page: 10,
+        });
+        exceptionListClient.findExceptionListsItem = jest
+          .fn()
+          .mockResolvedValue({ data: [], total: 0 });
+
+        await getPackagePolicyDeleteCallback(endpointServicesMock)(
+          deleted,
+          soClientMock,
+          endpointServicesMock.getInternalEsClient()
+        );
+      };
+
+      it('resets the CCS cache and requests a metadata transforms check when an endpoint policy is deleted', async () => {
+        await invokeDelete(deletePackagePolicyMock());
+
+        expectRefreshed();
+      });
+
+      it('does nothing when no endpoint policy is deleted', async () => {
+        await invokeDelete(
+          deletePackagePolicyMock().map((deleted) => ({
+            ...deleted,
+            package: { name: 'system', title: 'System', version: '1.0.0' },
+          }))
+        );
+
+        expectNotRefreshed();
+      });
+    });
+
+    describe('agent policy post update', () => {
+      it('resets the CCS cache and requests a metadata transforms check when the agent policy holds an endpoint policy', async () => {
+        await getAgentPolicyPostUpdateCallback(endpointServicesMock)({
+          ...generator.generateAgentPolicy(),
+          package_policies: [nonEndpointPolicy, endpointPolicy],
+        });
+
+        expectRefreshed();
+      });
+
+      it('does nothing when the agent policy holds no endpoint policy', async () => {
+        await getAgentPolicyPostUpdateCallback(endpointServicesMock)({
+          ...generator.generateAgentPolicy(),
+          package_policies: [nonEndpointPolicy],
+        });
+
+        expectNotRefreshed();
       });
     });
   });

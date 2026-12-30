@@ -13,6 +13,7 @@ import type {
 } from '@kbn/core/server';
 import type { IndicesDataStream } from '@elastic/elasticsearch/lib/api/types';
 import { parse } from 'yaml';
+import { isNonLocalIndexName } from '@kbn/es-query';
 
 import { ElasticsearchAssetType } from '../../../../common';
 import type { Installation } from '../../../../common';
@@ -28,7 +29,6 @@ import { appContextService } from '../../app_context';
 import { airGappedUtils } from '../airgapped';
 import { getPathParts } from '../archive';
 import { isTopLevelPipeline } from '../elasticsearch/ingest_pipeline/helpers';
-import { isRemoteIndexExpression } from '../elasticsearch/transform/ccs_transform_source';
 import {
   getDestinationIndexAliases,
   isTransform,
@@ -167,7 +167,7 @@ function normalizeIndexExpressions(expression: string): string[] {
       while (normalized.startsWith('-')) {
         normalized = normalized.slice(1).trim();
       }
-      if (isRemoteIndexExpression(normalized)) {
+      if (isNonLocalIndexName(normalized)) {
         normalized = normalized.slice(normalized.indexOf(':') + 1).trim();
       }
       if (normalized.startsWith('<')) {

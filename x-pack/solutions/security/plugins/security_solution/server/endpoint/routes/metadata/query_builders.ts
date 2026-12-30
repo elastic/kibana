@@ -206,7 +206,6 @@ export async function buildUnitedIndexQuery(
   soClient: SavedObjectsClientContract,
   queryOptions: GetMetadataListRequestQuery,
   fleetAgentPolicyIds: string[] = [],
-  ccsEnabled: boolean = false,
   /** Set only when the read fans out, and carries the space it must be bounded to */
   cpsSpaceId?: string
 ): Promise<BuildUnitedIndexQueryResponse> {
@@ -251,8 +250,7 @@ export async function buildUnitedIndexQuery(
     runtime_mappings: runtimeMappings,
     from: page * pageSize,
     size: pageSize,
-    // CPS routes the read across projects on its own, and the two are not meant to be enabled
-    // together, so a fanned-out read does not also search CCS remote outputs
-    index: prefixIndexPatternsWithCcs(METADATA_UNITED_INDEX, ccsEnabled && !cpsSpaceId),
+    // Built locally by the metadata_united transform (which reads remote metadata itself); remote copies lack `united.agent` and are filtered out, so remotes are never searched
+    index: METADATA_UNITED_INDEX,
   };
 }

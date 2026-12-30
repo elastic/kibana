@@ -27,7 +27,13 @@ import { createAppContextStartContractMock } from '../../../../mocks';
 import type { InstallSource, PackageInstallContext } from '../../../../../common/types';
 import { FleetUnauthorizedError } from '../../../../errors';
 
+import { agentPolicyService } from '../../../agent_policy';
+
 import { installTransforms } from './install';
+
+const isPackageUsingRemoteElasticsearchOutputMock = jest
+  .spyOn(agentPolicyService, 'isPackageUsingRemoteElasticsearchOutput')
+  .mockResolvedValue(false);
 
 jest.mock('../../packages/get', () => {
   return { getInstallation: jest.fn(), getInstallationObject: jest.fn() };
@@ -1909,22 +1915,43 @@ describe('installTransforms - cross-cluster source indices', () => {
     dest: { index: '.metrics-endpoint.metadata_united_default' },
     pivot: { group_by: { 'agent.id': { terms: { field: 'agent.id' } } }, aggs: {} },
   });
+  const yamlTransformPath =
+    'endpoint-9.5.0-prerelease.1/elasticsearch/transform/metadata_united/transform.yml';
+  // The strip relies on Fleet setting `_meta.package.name` before the transform is installed
+  const yamlTransform = `source:
+  index:
+    - "metrics-endpoint.metadata_current_default*"
+    - "*:metrics-endpoint.metadata_current_default*"
+    - ".fleet-agents*"
+dest:
+  index: ".metrics-endpoint.metadata_united_default"
+pivot:
+  group_by:
+    agent.id:
+      terms:
+        field: "agent.id"
+  aggs: {}
+_meta:
+  fleet_transform_version: 1.0.0
+  managed: true`;
 
-  const installLegacyEndpointTransform = () =>
+  const installEndpointTransform = (path: string, content: string) =>
     installTransforms({
       installSource: 'registry',
       packageInstallContext: {
         packageInfo: { name: 'endpoint', version: '9.5.0-prerelease.1' },
-        paths: [legacyTransformPath],
-        archiveIterator: createArchiveIteratorFromMap(
-          new Map([[legacyTransformPath, Buffer.from(legacyTransformJson)]])
-        ),
+        paths: [path],
+        archiveIterator: createArchiveIteratorFromMap(new Map([[path, Buffer.from(content)]])),
       } as unknown as PackageInstallContext,
       esClient,
       savedObjectsClient,
       logger: loggerMock.create(),
       esReferences: [],
     });
+  const installLegacyEndpointTransform = () =>
+    installEndpointTransform(legacyTransformPath, legacyTransformJson);
+  const installYamlEndpointTransform = () =>
+    installEndpointTransform(yamlTransformPath, yamlTransform);
 
   beforeEach(() => {
     esClient = elasticsearchClientMock.createClusterClient().asInternalUser;
@@ -1976,8 +2003,9 @@ describe('installTransforms - cross-cluster source indices', () => {
     );
   });
 
-  it('keeps the `*:` source in putTransform on stateful (legacy json path)', async () => {
+  it('keeps the `*:` source on stateful when a Defend policy uses a remote ES output (legacy json path)', async () => {
     appContextService.start(createAppContextStartContractMock());
+    isPackageUsingRemoteElasticsearchOutputMock.mockResolvedValueOnce(true);
 
     await installLegacyEndpointTransform();
 
@@ -1985,6 +2013,63 @@ describe('installTransforms - cross-cluster source indices', () => {
     expect(esClient.transform.putTransform).toHaveBeenCalledWith(
       expect.objectContaining({
         source: expect.objectContaining({ index: sourceWithRemote }),
+      }),
+      expect.anything()
+    );
+  });
+
+  it('strips the `*:` source on stateful when no Defend policy uses a remote ES output (legacy json path)', async () => {
+    appContextService.start(createAppContextStartContractMock());
+    isPackageUsingRemoteElasticsearchOutputMock.mockResolvedValueOnce(false);
+
+    await installLegacyEndpointTransform();
+
+    expect(esClient.transform.putTransform).toHaveBeenCalledTimes(1);
+    expect(esClient.transform.putTransform).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: expect.objectContaining({
+          index: ['metrics-endpoint.metadata_current_default*', '.fleet-agents*'],
+        }),
+        _meta: expect.objectContaining({
+          fleet_removed_remote_source_indices: ['*:metrics-endpoint.metadata_current_default*'],
+        }),
+      }),
+      expect.anything()
+    );
+  });
+
+  it('keeps the `*:` source on stateful when a Defend policy uses a remote ES output (yaml path)', async () => {
+    appContextService.start(createAppContextStartContractMock());
+    isPackageUsingRemoteElasticsearchOutputMock.mockResolvedValueOnce(true);
+
+    await installYamlEndpointTransform();
+
+    expect(esClient.transform.putTransform).toHaveBeenCalledTimes(1);
+    expect(esClient.transform.putTransform).toHaveBeenCalledWith(
+      expect.objectContaining({
+        transform_id: 'logs-endpoint.metadata_united-default-1.0.0',
+        source: expect.objectContaining({ index: sourceWithRemote }),
+      }),
+      expect.anything()
+    );
+  });
+
+  it('strips the `*:` source on stateful when no Defend policy uses a remote ES output (yaml path)', async () => {
+    appContextService.start(createAppContextStartContractMock());
+    isPackageUsingRemoteElasticsearchOutputMock.mockResolvedValueOnce(false);
+
+    await installYamlEndpointTransform();
+
+    expect(esClient.transform.putTransform).toHaveBeenCalledTimes(1);
+    expect(esClient.transform.putTransform).toHaveBeenCalledWith(
+      expect.objectContaining({
+        transform_id: 'logs-endpoint.metadata_united-default-1.0.0',
+        source: expect.objectContaining({
+          index: ['metrics-endpoint.metadata_current_default*', '.fleet-agents*'],
+        }),
+        _meta: expect.objectContaining({
+          fleet_removed_remote_source_indices: ['*:metrics-endpoint.metadata_current_default*'],
+        }),
       }),
       expect.anything()
     );
