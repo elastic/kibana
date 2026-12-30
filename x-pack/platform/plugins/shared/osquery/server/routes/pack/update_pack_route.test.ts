@@ -4403,6 +4403,20 @@ describe('updatePackRoute', () => {
       expect(packagePolicyUpdate).not.toHaveBeenCalled();
     });
 
+    it('keeps an enabled pack with drifted references enabled when an edit round-trips `enabled: true`', async () => {
+      const { responseBody, storedAttributes, packagePolicyUpdate } = await runUpdate({
+        // No SO references, but the pack is still attached on the wire.
+        currentSO: buildCurrentSO({ enabled: true, policyIds: [] }),
+        packagePolicies: [buildPackagePolicy('package-policy-1', ['policy-1'], true)],
+        body: { description: 'Updated', enabled: true },
+      });
+
+      expect(storedAttributes.enabled).toBe(true);
+      expect(responseBody.data.enabled).toBe(true);
+      expect(responseBody.data.policy_ids).toEqual(['policy-1']);
+      expect(writtenPacksFor(packagePolicyUpdate, 'package-policy-1')).toHaveProperty(PACK_KEY);
+    });
+
     it('keeps an enabled global pack enabled when no Osquery integrations exist', async () => {
       const { responseBody, storedAttributes, packagePolicyUpdate } = await runUpdate({
         currentSO: buildCurrentSO({ enabled: true, policyIds: [] }),
