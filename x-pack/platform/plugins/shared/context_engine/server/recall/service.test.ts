@@ -477,6 +477,24 @@ describe('createRecallService', () => {
     };
     const allStores: RecallRequest['include'] = ['session_events', 'session_memory', 'ai_index:*'];
 
+    it('keeps session memories and events eligible when AI index search returns no matches', async () => {
+      search.mockResolvedValue([]);
+      searchSessionMemories.mockResolvedValue([memory()]);
+      searchSessionEvents.mockResolvedValue([sessionEvent()]);
+
+      const { response } = await recall({ include: allStores });
+
+      expect(search).toHaveBeenCalledTimes(1);
+      expect(rerank.mock.calls[0][0].candidates.map(({ id }) => id).sort()).toEqual([
+        'event-1',
+        'memory-1',
+      ]);
+      expect(response.results.map(({ source }) => source).sort()).toEqual([
+        'session_events',
+        'session_memory',
+      ]);
+    });
+
     it('reranks the candidates of every store together and returns them in the reranked order', async () => {
       crossStoreCandidates();
       const rankedIds = ['event-1', 'ki-1', 'memory-1'];
