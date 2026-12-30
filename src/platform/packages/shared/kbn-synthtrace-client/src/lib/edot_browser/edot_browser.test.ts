@@ -8,6 +8,7 @@
  */
 
 import { BROWSER_PROFILES, pickBrowserProfile, type BrowserProfile } from './browser_profiles';
+import type { EdotBrowserClient } from './edot_browser_client';
 import { planDocuments, type EdotBrowserRequest } from './edot_browser_session';
 import {
   HEALTH_PROFILES,
@@ -718,6 +719,32 @@ describe('edotBrowser', () => {
           expect(attributes).not.toHaveProperty(['user.id'])
         )
       );
+    });
+
+    it('stamps the custom attributes of the page and of the user, like setAttributes() and setUser()', () => {
+      const attributesOf = (userClient: EdotBrowserClient) =>
+        userClient.exception({ type: 'Error', message: 'boom', stacktrace: '' }).serialize()[0]
+          .attributes;
+      const app = edotBrowser.app({ serviceName: 'storefront-web' });
+      const page = app.client(BROWSER_PROFILES.chromeMacos, { sessionId: 'session-1' });
+      const withAttributes = app.client(BROWSER_PROFILES.chromeMacos, {
+        sessionId: 'session-1',
+        attributes: { account: 'acme', beta: true },
+      });
+
+      expect(attributesOf(page)).not.toHaveProperty(['elastic.attributes.account']);
+      expect(attributesOf(withAttributes)).toMatchObject({
+        'elastic.attributes.account': 'acme',
+        'elastic.attributes.beta': true,
+      });
+      // User attributes follow the user, and are not written without one
+      const user = withAttributes.withUser({ id: 'usr_1', attributes: { plan: 'pro' } });
+      expect(attributesOf(user)).toMatchObject({
+        'user.id': 'usr_1',
+        'elastic.user.attributes.plan': 'pro',
+        'elastic.attributes.account': 'acme',
+      });
+      expect(attributesOf(user.withUser())).not.toHaveProperty(['elastic.user.attributes.plan']);
     });
 
     it('stamps the location of the visitor on logs and spans, like the GeoIP processor', () => {
