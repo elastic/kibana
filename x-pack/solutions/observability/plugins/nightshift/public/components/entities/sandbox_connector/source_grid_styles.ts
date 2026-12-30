@@ -5,11 +5,16 @@
  * 2.0.
  */
 
-import { css } from '@emotion/react';
+import { css, type SerializedStyles } from '@emotion/react';
+import type { EuiThemeComputed } from '@elastic/eui';
 
-export const sourceGridStyles = css`
+export const sourceGridStyles = (euiTheme: EuiThemeComputed): SerializedStyles => css`
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  /* Fit at most two cards per row, with a single column when the panel is too narrow. */
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, max(220px, (100% - ${euiTheme.size.base}) / 2)), 1fr)
+  );
+  gap: ${euiTheme.size.base};
   align-items: stretch;
 `;

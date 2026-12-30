@@ -33,7 +33,12 @@ const renderStep = (execution: OnboardingSuggestionsExecution) =>
 
 const Step = ({ execution }: { execution: OnboardingSuggestionsExecution }) => (
   <I18nProvider>
-    <OnboardingFirstInvestigationStep execution={execution} onInvestigationStarted={jest.fn()} />
+    <OnboardingFirstInvestigationStep
+      execution={execution}
+      heading={<h2>Section heading</h2>}
+      paddingSize="xl"
+      onInvestigationStarted={jest.fn()}
+    />
   </I18nProvider>
 );
 
@@ -92,7 +97,7 @@ describe('OnboardingFirstInvestigationStep', () => {
       );
     });
 
-    it('shows three skeleton suggestions in the same card, above the compose card', () => {
+    it('shows three skeleton suggestions above the divider and question form', () => {
       renderStep({ execution_id: 'e1', status: 'running' });
 
       const skeleton = screen.getByTestId('nightshiftOnboardingSuggestionsSkeleton');
@@ -100,8 +105,10 @@ describe('OnboardingFirstInvestigationStep', () => {
       expect(
         within(skeleton).getAllByTestId('nightshiftOnboardingSuggestionSkeletonRow')
       ).toHaveLength(3);
+      const divider = screen.getByRole('separator');
       const compose = screen.getByTestId('nightshiftOnboardingCompose');
-      expect(skeleton.compareDocumentPosition(compose)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(skeleton.compareDocumentPosition(divider)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(divider.compareDocumentPosition(compose)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     });
 
     it('keeps the typed question in place when the suggestions arrive', () => {
@@ -117,6 +124,7 @@ describe('OnboardingFirstInvestigationStep', () => {
       );
 
       expect(screen.getByTestId('nightshiftOnboardingSuggestions')).toBeInTheDocument();
+      expect(screen.getByText('Section heading')).toBeInTheDocument();
       expect(
         screen.queryByTestId('nightshiftOnboardingSuggestionsSkeleton')
       ).not.toBeInTheDocument();
@@ -213,18 +221,22 @@ describe('OnboardingFirstInvestigationStep', () => {
   it.each<[string, OnboardingSuggestionsExecution]>([
     ['the run failed', { execution_id: 'e1', status: 'failed', error: 'boom' }],
     ['the run found nothing', { execution_id: 'e1', status: 'succeeded', suggestions: [] }],
-  ])('shows an empty state with a retry, and no suggestions or warning, when %s', (_, run) => {
-    renderStep(run);
+  ])(
+    'shows an empty state with a retry, and no section heading, suggestions or warning, when %s',
+    (_, run) => {
+      renderStep(run);
 
-    expect(screen.getByTestId('nightshiftOnboardingSuggestionsEmpty')).toHaveTextContent(
-      'No investigation suggestions found'
-    );
-    expect(screen.queryByTestId('nightshiftOnboardingSuggestions')).not.toBeInTheDocument();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftOnboardingCompose')).toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftOnboardingInvestigateButton')).toBeEnabled();
+      expect(screen.getByTestId('nightshiftOnboardingSuggestionsEmpty')).toHaveTextContent(
+        'No investigation suggestions found'
+      );
+      expect(screen.queryByText('Section heading')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('nightshiftOnboardingSuggestions')).not.toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByTestId('nightshiftOnboardingCompose')).toBeInTheDocument();
+      expect(screen.getByTestId('nightshiftOnboardingInvestigateButton')).toBeEnabled();
 
-    fireEvent.click(screen.getByTestId('nightshiftOnboardingRetryButton'));
-    expect(mockRetry).toHaveBeenCalled();
-  });
+      fireEvent.click(screen.getByTestId('nightshiftOnboardingRetryButton'));
+      expect(mockRetry).toHaveBeenCalled();
+    }
+  );
 });

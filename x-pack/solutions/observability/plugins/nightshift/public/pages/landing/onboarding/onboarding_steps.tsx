@@ -8,7 +8,7 @@
 import { getEbtProps } from '@kbn/ebt-click';
 import { css } from '@emotion/react';
 import React from 'react';
-import { EuiIcon, EuiLink, EuiPanel, EuiText, EuiTitle, useEuiTheme } from '@elastic/eui';
+import { EuiIcon, EuiLink, EuiText, EuiTitle, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 
@@ -53,27 +53,19 @@ export const ONBOARDING_STEP_IDS: OnboardingStepId[] = [
   'automate',
 ];
 
-/** The "Get started" card: a vertical stepper, then the current step's action. */
-export function OnboardingStepsCard({
+/** The "Get started" stepper and the current step's action. */
+export function OnboardingSteps({
   steps,
   action,
-  embedded = false,
 }: {
   steps: Record<OnboardingStepId, OnboardingStepState>;
   action?: React.ReactNode;
-  /** Drops the card's own border, for a stepper that sits inside another card. */
-  embedded?: boolean;
 }): React.ReactElement {
   const { euiTheme } = useEuiTheme();
   const indicatorSize = euiTheme.size.xl;
 
   return (
-    <EuiPanel
-      hasBorder={!embedded}
-      color={embedded ? 'transparent' : 'plain'}
-      paddingSize="l"
-      data-test-subj="nightshiftOnboardingSteps"
-    >
+    <div data-test-subj="nightshiftOnboardingSteps">
       <EuiTitle size="xs">
         <h2>
           {i18n.translate('xpack.nightshift.onboarding.getStartedTitle', {
@@ -170,7 +162,6 @@ export function OnboardingStepsCard({
                     font-weight: ${
                       isCurrent ? euiTheme.font.weight.semiBold : euiTheme.font.weight.regular
                     };
-                    ${hint ? '' : `line-height: ${indicatorSize};`}
                   `}
                 >
                   {onClick ? (
@@ -210,6 +201,6 @@ export function OnboardingStepsCard({
           {action}
         </div>
       )}
-    </EuiPanel>
+    </div>
   );
 }

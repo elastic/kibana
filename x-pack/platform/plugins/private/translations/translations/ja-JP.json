@@ -47397,7 +47397,6 @@
     "xpack.nightshift.onboarding.source.other": "信号",
     "xpack.nightshift.onboarding.source.slo": "SLO",
     "xpack.nightshift.onboarding.startErrorToastTitle": "最初の調査の検索を開始できませんでした",
-    "xpack.nightshift.onboarding.steps.analyzingHint": "データを分析しています...",
     "xpack.nightshift.onboarding.steps.automate": "最初の自動化を作成",
     "xpack.nightshift.onboarding.steps.investigate": "最初の調査を試す",
     "xpack.nightshift.pageTitle": "Nightshift",
