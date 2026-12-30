@@ -163,8 +163,8 @@ const mergeMinimalUrl = (
     }
     const given = inputOf(input);
     if (given === undefined) {
-      handlerDefaults.push(`${input} falls back to ${JSON.stringify(value)}`);
-    } else if (String(given) !== value) {
+      handlerDefaults.push(`${input} falls back to ${JSON.stringify(decodeURIComponent(value))}`);
+    } else if (![String(given), encodeURIComponent(String(given))].includes(value)) {
       fail('its URL depends on which inputs are set', 'request_variant');
     }
     return piece;
@@ -260,7 +260,8 @@ export const toRequest = (
             sent: templatize(sent.call[name], sent.context, formContext(name, sent.call)),
           })),
         },
-        name
+        formContext(name, full),
+        new Map(enums.map(({ templatePath, value }) => [templatePath, String(value)]))
       );
     }
     const where = formContext(name, minimal);
@@ -284,7 +285,8 @@ export const toRequest = (
         templatedUrl,
         fullUrl,
         { templatePath, value: encodeURIComponent(String(value)), others: urls },
-        'url'
+        'url',
+        new Map(enums.map((entry) => [entry.templatePath, encodeURIComponent(String(entry.value))]))
       );
     } catch {
       fail(`its URL depends on ${templatePath}, other than by its value`, 'request_variant');

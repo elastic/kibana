@@ -12,7 +12,10 @@ import { z } from '@kbn/zod/v4';
 import { portActions } from './port_actions';
 
 interface Context {
-  readonly client: { get: (url: string, config?: object) => Promise<{ data: unknown }> };
+  readonly client: {
+    get: (url: string, config?: object) => Promise<{ data: unknown }>;
+    post: (url: string, data: unknown) => Promise<{ data: unknown }>;
+  };
   readonly config: { readonly accountId: string };
 }
 
@@ -200,6 +203,88 @@ describe('portActions', () => {
         })
       );
       expect(extra.skipped.code).toBe('conditional_value');
+    });
+  });
+
+  describe('with inputs the request holds in another form', () => {
+    const port = async (input: z.ZodType, handler: (ctx: Context, given: any) => unknown) => {
+      const spec = {
+        metadata: { id: '.test' },
+        schema: z.object({ accountId: z.string() }),
+        actions: { run: { input, handler } },
+      } as unknown as ConnectorSpec;
+      const { actions, skippedActions } = await portActions(spec, ['bearer'], {}, false);
+      return { ported: actions.run?.declarative, skipped: skippedActions.run };
+    };
+    const url = 'https://x.test/items';
+
+    it('only templates the places that change with an enum', async () => {
+      const kind = z.enum(['user', 'team']);
+      const fixed = await port(z.object({ kind }), ({ client }, given) =>
+        client.get(`https://x.test/users/${given.kind}`)
+      );
+      expect(fixed.ported.request.url).toBe('https://x.test/users/{{ input.kind }}');
+
+      const both = await port(z.object({ from: kind, to: kind }), ({ client }, { from, to }) =>
+        client.get(`https://x.test/${to}/${from}`, { params: { q: `user ${from}-${to}` } })
+      );
+      expect(both.ported.request).toMatchObject({
+        url: 'https://x.test/{{ input.to }}/{{ input.from }}',
+        query: { q: 'user {{ input.from }}-{{ input.to }}' },
+      });
+    });
+
+    it('ports an enum value the URL has to encode', async () => {
+      const { ported } = await port(z.object({ kind: z.enum(['a b', 'c d']) }), (ctx, given) =>
+        ctx.client.get(`${url}/${encodeURIComponent(given.kind)}`)
+      );
+      expect(ported.request.url).toBe(`${url}/{{ input.kind }}`);
+    });
+
+    it('refuses a number enum a JSON body holds as text, but not a query', async () => {
+      const input = z.object({ level: z.literal([1, 2]) });
+      const body = await port(input, ({ client }, { level }) =>
+        client.post(url, { level: String(level) })
+      );
+      expect(body.skipped.code).toBe('template_filter');
+      const query = await port(input, ({ client }, { level }) =>
+        client.get(url, { params: { level: String(level) } })
+      );
+      expect(query.ported.request.query).toEqual({ level: '{{ input.level }}' });
+    });
+
+    it('refuses a date-time the handler converts', async () => {
+      const input = z.object({ from: z.iso.datetime().optional() });
+      const { skipped } = await port(input, ({ client }, { from }) =>
+        client.get(url, { params: { from: from ? new Date(from).getTime() : undefined } })
+      );
+      expect(skipped).toMatchObject({ code: expect.stringMatching(/template_filter|conditional/) });
+      const required = await port(z.object({ from: z.iso.datetime() }), ({ client }, { from }) =>
+        client.get(url, { params: { from: new Date(from).getTime() } })
+      );
+      expect(required.skipped.code).toBe('template_filter');
+    });
+
+    it('ports an input with one possible value', async () => {
+      const { ported } = await port(
+        z.object({ kind: z.literal('host'), id: z.string() }),
+        ({ client }, { kind, id }) => client.get(url, { params: { kind, id } })
+      );
+      expect(ported.request.query).toEqual({ kind: 'host', id: '{{ input.id }}' });
+      expect(ported.input.properties).toHaveProperty('kind');
+    });
+
+    it('leaves out a nested input that overrides a config field', async () => {
+      const { ported } = await port(
+        z.object({
+          id: z.string(),
+          location: z.object({ zone: z.string().optional() }).optional(),
+        }),
+        ({ client, config }, { id, location }) =>
+          client.get(`${url}/${location?.zone ?? config.accountId}/${id}`)
+      );
+      expect(ported.request.url).toBe(`${url}/{{ config.accountId }}/{{ input.id }}`);
+      expect(Object.keys(ported.input.properties ?? {})).toEqual(['id']);
     });
   });
 

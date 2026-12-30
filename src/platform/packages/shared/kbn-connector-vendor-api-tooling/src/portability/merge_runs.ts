@@ -66,23 +66,87 @@ export interface EnumRuns<T = unknown> {
 
 const TEMPLATE_PARTS = /(\{\{ [^}]+ \}\})/;
 
-/** Replaces `from` in the text around the templates of a value. */
-const replaceOutsideTemplates = (text: string, from: string, to: string): string =>
-  text
+// More places than a request has for one value; each doubles the combinations to try.
+const MAX_PLACES = 10;
+
+/** Where `value` is in the text around the templates. */
+const placesOf = (text: string, value: string): number[] => {
+  const places: number[] = [];
+  let start = 0;
+  for (const part of text.split(TEMPLATE_PARTS)) {
+    if (value !== '' && !TEMPLATE_PARTS.test(part)) {
+      for (let at = part.indexOf(value); at !== -1; at = part.indexOf(value, at + value.length)) {
+        places.push(start + at);
+      }
+    }
+    start += part.length;
+  }
+  return places;
+};
+
+const replaceAt = (text: string, places: readonly number[], length: number, to: string): string =>
+  [...places]
+    .reverse()
+    .reduce((result, at) => result.slice(0, at) + to + result.slice(at + length), text);
+
+/**
+ * The places of an enum's value in a text that change with it: a fixed part of the text, or another
+ * enum, may hold the same value.
+ */
+const changingPlaces = (
+  sent: string,
+  value: string,
+  others: ReadonlyArray<{ readonly value: string; readonly sent: unknown }>
+): number[] | undefined => {
+  const places = placesOf(sent, value);
+  if (places.length > MAX_PLACES) {
+    return undefined;
+  }
+  // From all of the places down, so a value that is only ever the enum's is found at once.
+  for (let chosen = 2 ** places.length - 1; chosen > 0; chosen--) {
+    const candidate = places.filter((_place, index) => Math.floor(chosen / 2 ** index) % 2 === 1);
+    if (
+      others.every((other) => other.sent === replaceAt(sent, candidate, value.length, other.value))
+    ) {
+      return candidate;
+    }
+  }
+  return undefined;
+};
+
+/** Puts `template` at the places of `sent` in `templated`, which has the templates of other enums. */
+const templateAt = (
+  templated: string,
+  places: readonly number[],
+  length: number,
+  template: string,
+  enumValues: ReadonlyMap<string, string>
+): string => {
+  let start = 0;
+  return templated
     .split(TEMPLATE_PARTS)
-    .map((part) => (TEMPLATE_PARTS.test(part) ? part : part.split(from).join(to)))
+    .map((part) => {
+      const from = start;
+      const replaced = TEMPLATE_PARTS.test(part) ? enumValues.get(part.slice(3, -3)) : undefined;
+      start += (replaced ?? part).length;
+      const within = places.filter((at) => at >= from && at < start).map((at) => at - from);
+      return replaced === undefined ? replaceAt(part, within, length, template) : part;
+    })
     .join('');
+};
 
 /**
  * One enum: `sent` is the request with the value every run gives it, and `others` with each other
  * value. Where they differ, the request must hold the enum's value itself, whole or within a text;
  * `templated`, which is `sent` with the templates found so far, gets the enum's template there.
+ * `enumValues` has the value of each enum that may be among those templates, as text.
  */
 export const mergeEnum = (
   templated: unknown,
   sent: unknown,
   { templatePath, value, others }: EnumRuns,
-  where: string
+  where: string,
+  enumValues: ReadonlyMap<string, string> = new Map()
 ): unknown => {
   if (others.every((other) => isEqual(other.sent, sent))) {
     return templated;
@@ -104,7 +168,8 @@ export const mergeEnum = (
             sent: (other.sent as unknown[])[index],
           })),
         },
-        where
+        where,
+        enumValues
       )
     );
   }
@@ -130,24 +195,33 @@ export const mergeEnum = (
             sent: (other.sent as Record<string, unknown>)[key],
           })),
         },
-        `${where}.${key}`
+        `${where}.${key}`,
+        enumValues
       );
     }
     return merged;
   }
   const template = `{{ ${templatePath} }}`;
-  // A query or form sends a number as text.
+  // A query or form sends a number as text, where a template in a JSON body keeps its type.
+  const isJson = /^body\b/.test(where);
   const isValue = (candidate: unknown, enumValue: unknown): boolean =>
-    candidate === enumValue || candidate === String(enumValue);
+    candidate === enumValue || (!isJson && candidate === String(enumValue));
   if (isValue(sent, value) && others.every((other) => isValue(other.sent, other.value))) {
     return template;
   }
   if (typeof sent === 'string' && typeof templated === 'string') {
-    const isWithin = others.every(
-      (other) => other.sent === replaceOutsideTemplates(sent, String(value), String(other.value))
+    const text = String(value);
+    const places = changingPlaces(
+      sent,
+      text,
+      others.map((other) => ({ value: String(other.value), sent: other.sent }))
     );
-    if (isWithin) {
-      return replaceOutsideTemplates(templated, String(value), template);
+    if (places && sent === text) {
+      // Only a number or boolean the handler made text of gets here.
+      fail(`it changes an input before sending it (${templatePath})`, 'template_filter');
+    }
+    if (places) {
+      return templateAt(templated, places, text.length, template, enumValues);
     }
   }
   return fail(

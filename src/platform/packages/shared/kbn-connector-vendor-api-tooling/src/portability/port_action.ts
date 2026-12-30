@@ -82,6 +82,10 @@ const dropInput = (input: DeclarativeSchema, inputPath: string): void => {
     if (parent.required?.length === 0) {
       delete parent.required;
     }
+    // An object without properties would take any.
+    if (segments.length > 1 && Object.keys(parent.properties).length === 0) {
+      dropInput(input, inputPath.slice(0, inputPath.lastIndexOf('.')));
+    }
   }
 };
 
@@ -113,18 +117,29 @@ interface UnsentInput {
   readonly isRequired: boolean;
 }
 
-/** The inputs, or fields of one, that a request has no template for. */
+/**
+ * The inputs, or fields of one, that a request has no template for, other than `dropped` ones and
+ * those with one possible value, which the request holds as is.
+ */
 const collectUnsent = (
   schema: DeclarativeSchema,
   templatePath: string,
   request: string,
+  dropped: readonly string[],
   isRequired = true
 ): UnsentInput[] => {
   const escaped = escapeRegExp(templatePath);
-  if (new RegExp(`\\{\\{ ${escaped}[? ]`).test(request)) {
+  if (
+    new RegExp(`\\{\\{ ${escaped}[? ]`).test(request) ||
+    dropped.includes(templatePath) ||
+    schema.enum?.length === 1
+  ) {
     return [];
   }
-  if (templatePath !== 'input' && !request.includes(`{{ ${templatePath}.`)) {
+  const isPartlyUsed =
+    request.includes(`{{ ${templatePath}.`) ||
+    dropped.some((inputPath) => inputPath.startsWith(`${templatePath}.`));
+  if (templatePath !== 'input' && !isPartlyUsed) {
     return [{ templatePath, isRequired }];
   }
   return Object.entries(schema.properties ?? {}).flatMap(([name, property]) =>
@@ -132,6 +147,7 @@ const collectUnsent = (
       property,
       `${templatePath}.${name}`,
       request,
+      dropped,
       isRequired && (schema.required ?? []).includes(name) && property.default === undefined
     )
   );
@@ -268,8 +284,11 @@ export const portAction = async (
   const baseUrlField = config.currentBaseField;
   const request = withStaticHeaders(ported, staticHeaders);
   // Before any input is left out, as the runs only make the same placeholders for the same input.
-  const unsent = collectUnsent(input, 'input', JSON.stringify(request)).filter(
-    ({ templatePath }) => !dropped.some((left) => left.input === templatePath)
+  const unsent = collectUnsent(
+    input,
+    'input',
+    JSON.stringify(request),
+    dropped.map(({ input: inputPath }) => inputPath)
   );
   for (const { templatePath, isRequired } of unsent) {
     const changed = await runAs({ requiredOnly: false, changedAt: templatePath });
