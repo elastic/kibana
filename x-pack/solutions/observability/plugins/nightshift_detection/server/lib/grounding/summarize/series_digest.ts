@@ -75,10 +75,6 @@ const precedingCounts = (buckets: readonly SeriesBucket[], split: number, minute
   const hour = HOUR_MS / MINUTE_MS;
   const length = Math.min(minutes, hour);
   const start = split - length * MINUTE_MS;
-  // Empty buckets are zero-filled even before the source starts reporting.
-  if (!buckets.some(({ period, matches }) => matches > 0 && Date.parse(period) <= start)) {
-    return {};
-  }
   const comparison = buckets.filter(({ period }) => Date.parse(period) >= start);
   if (
     comparison.length !== length + minutes ||
@@ -87,7 +83,10 @@ const precedingCounts = (buckets: readonly SeriesBucket[], split: number, minute
     return {};
   }
   const total = comparison.slice(0, length).reduce((sum, bucket) => sum + bucket.matches, 0);
-  return minutes >= hour ? { before_per_hour: total } : { before_same_minutes: total };
+  const counts = minutes >= hour ? { before_per_hour: total } : { before_same_minutes: total };
+  // Zero-filled buckets can precede the first source document.
+  const covered = buckets.some(({ period, matches }) => matches > 0 && Date.parse(period) <= start);
+  return covered ? { counts } : { unverifiedComparison: { start, counts } };
 };
 
 /**
@@ -103,6 +102,10 @@ export const toSeriesDigest = (
       digest: SeriesDigest;
       window_end?: string;
       since_change?: SinceChange;
+      unverifiedComparison?: {
+        start: number;
+        counts: Pick<SinceChange, 'before_per_hour' | 'before_same_minutes'>;
+      };
     }
   | undefined => {
   const inTimeOrder = readBuckets(table);
@@ -141,8 +144,15 @@ export const toSeriesDigest = (
       : inTimeOrder
           .filter(({ period }) => Date.parse(period) >= splitMs)
           .reduce((sum, { matches: count }) => sum + count, 0);
+  const comparison =
+    sinceMinutes > 0 && splitMs !== undefined
+      ? precedingCounts(inTimeOrder, splitMs, sinceMinutes)
+      : {};
   return {
     digest,
+    ...(comparison.unverifiedComparison && {
+      unverifiedComparison: comparison.unverifiedComparison,
+    }),
     ...(windowEnd === undefined ? {} : { window_end: windowEnd }),
     ...(sinceMinutes > 0 && splitMs !== undefined
       ? {
@@ -150,7 +160,7 @@ export const toSeriesDigest = (
             matches: sinceMatches,
             minutes: sinceMinutes,
             per_hour: Math.round((sinceMatches * (HOUR_MS / MINUTE_MS)) / sinceMinutes),
-            ...precedingCounts(inTimeOrder, splitMs, sinceMinutes),
+            ...comparison.counts,
           },
         }
       : {}),
