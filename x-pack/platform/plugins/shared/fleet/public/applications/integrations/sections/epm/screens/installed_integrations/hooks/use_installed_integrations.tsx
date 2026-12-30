@@ -63,9 +63,12 @@ function getIntegrationStatus(
   return item.status ?? 'not_installed';
 }
 
-export function useInstalledIntegrations(
+/**
+ * Installed packages with their UI status, filtered by the URL filters but not paginated, so a page
+ * can group them before paginating.
+ */
+export function useFilteredInstalledIntegrations(
   filters: InstalledIntegrationsFilter,
-  pagination: Pagination,
   upgradingIntegrations?: InstalledPackageUIPackageListItem[],
   uninstallingIntegrations?: InstalledPackageUIPackageListItem[],
   rollingbackIntegrations?: InstalledPackageUIPackageListItem[],
@@ -142,18 +145,40 @@ export function useInstalledIntegrations(
     }, 0);
   }, [internalInstalledPackages]);
 
+  return {
+    filteredPackages: internalInstalledPackagesFiltered,
+    countPerStatus,
+    customIntegrationsCount,
+    isInitialLoading,
+    isLoading,
+  };
+}
+
+export function useInstalledIntegrations(
+  filters: InstalledIntegrationsFilter,
+  pagination: Pagination,
+  upgradingIntegrations?: InstalledPackageUIPackageListItem[],
+  uninstallingIntegrations?: InstalledPackageUIPackageListItem[],
+  rollingbackIntegrations?: InstalledPackageUIPackageListItem[],
+  prereleaseIntegrationsEnabled?: boolean
+) {
+  const { filteredPackages, ...rest } = useFilteredInstalledIntegrations(
+    filters,
+    upgradingIntegrations,
+    uninstallingIntegrations,
+    rollingbackIntegrations,
+    prereleaseIntegrationsEnabled
+  );
+
   const installedPackages: InstalledPackageUIPackageListItem[] = useMemo(() => {
     // Pagination
     const startAt = (pagination.currentPage - 1) * pagination.pageSize;
-    return internalInstalledPackagesFiltered.slice(startAt, startAt + pagination.pageSize);
-  }, [internalInstalledPackagesFiltered, pagination.currentPage, pagination.pageSize]);
+    return filteredPackages.slice(startAt, startAt + pagination.pageSize);
+  }, [filteredPackages, pagination.currentPage, pagination.pageSize]);
 
   return {
-    total: internalInstalledPackagesFiltered.length,
-    countPerStatus,
-    customIntegrationsCount,
+    total: filteredPackages.length,
     installedPackages,
-    isInitialLoading,
-    isLoading,
+    ...rest,
   };
 }

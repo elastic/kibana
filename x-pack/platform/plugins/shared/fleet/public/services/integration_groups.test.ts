@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { groupIntegrations, INTEGRATION_GROUPS } from './integration_groups';
+import {
+  groupInstalledIntegrations,
+  groupIntegrations,
+  INTEGRATION_GROUPS,
+} from './integration_groups';
 
 interface Item {
   id: string;
@@ -83,5 +87,31 @@ describe('groupIntegrations', () => {
     ]);
 
     expect(groups.map(({ id }) => id)).toEqual(['nginx', 'redis']);
+  });
+});
+
+describe('groupInstalledIntegrations', () => {
+  it('groups by allowlisted group and schema, and keeps other packages as their own rows', () => {
+    const rows = groupInstalledIntegrations([
+      { name: 'nginx_otel', group: 'nginx' },
+      { name: 'nginx', group: 'nginx' },
+      { name: 'redis', group: 'redis' },
+      { name: 'aws' },
+      { name: 'unknown_otel', group: 'not_allowlisted' },
+    ]);
+
+    expect(
+      rows.map(({ id, packages, representative }) => [
+        id,
+        packages.map((p) => p.name),
+        representative.name,
+      ])
+    ).toEqual([
+      ['nginx:otel', ['nginx_otel'], 'nginx_otel'],
+      ['nginx:ecs', ['nginx'], 'nginx'],
+      ['redis:ecs', ['redis'], 'redis'],
+      ['aws:ecs', ['aws'], 'aws'],
+      ['unknown_otel:otel', ['unknown_otel'], 'unknown_otel'],
+    ]);
   });
 });
