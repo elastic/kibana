@@ -11,7 +11,6 @@ import { expect } from '@kbn/scout/api';
 
 import { apiTest } from '../fixtures';
 import type { EnrolledAgent } from '../fixtures';
-import { resolveOlderAgentVersion } from '../fixtures/real_fleet';
 import { uploadTestPackage } from '../fixtures/test_package';
 import type { UploadedTestPackage } from '../fixtures/test_package';
 
@@ -144,21 +143,12 @@ apiTest.describe(
 
     apiTest.beforeAll(async ({ kbnClient, realFleet }) => {
       apiTest.setTimeout(TEST_TIMEOUT_MS);
-      const current = semver.coerce(realFleet.agentVersion)!;
       const versions = [
         realFleet.agentVersion,
         // the minor of the conditions: met by `^9.3.0`, not by the patch-level `>=9.3.5`
-        await resolveOlderAgentVersion(
-          realFleet.agentVersion,
-          '9.3.x',
-          'FLEET_REAL_AGENT_CONDITION_MINOR_VERSION'
-        ),
+        await realFleet.resolveOlderVersion('9.3.x', 'FLEET_REAL_AGENT_CONDITION_MINOR_VERSION'),
         // a minor that no condition lets through
-        await resolveOlderAgentVersion(
-          realFleet.agentVersion,
-          `${current.major - 1}.x`,
-          'FLEET_REAL_AGENT_PREVIOUS_MAJOR_VERSION'
-        ),
+        await realFleet.previousMajorVersion,
       ];
 
       const { version: firstVersion } = PACKAGE_VERSIONS[0];

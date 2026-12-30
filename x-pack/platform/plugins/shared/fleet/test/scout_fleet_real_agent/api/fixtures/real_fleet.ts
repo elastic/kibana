@@ -56,6 +56,15 @@ export interface RealFleet {
     agentPolicyId: string,
     options?: { allowUnhealthy?: boolean; version?: string }
   ) => Promise<EnrolledAgent>;
+  /**
+   * The agent version of the newest minor older than the stack version that `range` accepts, see
+   * `resolveOlderAgentVersion`. Resolved once per `envVar`, and its image starts to be pulled.
+   */
+  resolveOlderVersion: (range: string, envVar: string) => Promise<string>;
+  /** The minor before the stack version, from the previous major for a `.0` stack. */
+  previousMinorVersion: Promise<string>;
+  /** The last minor of the previous major. */
+  previousMajorVersion: Promise<string>;
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -181,6 +190,44 @@ export const startRealFleet = async (
 ): Promise<{ realFleet: RealFleet; stop: () => Promise<void> }> => {
   await verifyDockerInstalled(log as any);
   const agentVersion = await getAgentVersion(kbnClient);
+
+  // Each agent image is pulled once, and the images of the versions the specs use are pulled in
+  // parallel while Fleet Server starts, instead of by the first `docker run` of each version.
+  const imagePulls = new Map<string, Promise<void>>();
+  const pullAgentImage = (version: string): Promise<void> => {
+    let pull = imagePulls.get(version);
+    if (!pull) {
+      pull = execa('docker', ['pull', '--quiet', `${AGENT_IMAGE}:${version}`]).then(
+        () => undefined,
+        // `docker run` pulls the image again and reports the error
+        (error) => log.warning(`[fleet_real_agent] pulling ${version}: ${error}`)
+      );
+      imagePulls.set(version, pull);
+    }
+    return pull;
+  };
+  const olderVersions = new Map<string, Promise<string>>();
+  const resolveOlderVersion = (range: string, envVar: string): Promise<string> => {
+    let version = olderVersions.get(envVar);
+    if (!version) {
+      version = resolveOlderAgentVersion(agentVersion, range, envVar);
+      // the error is thrown to the spec that awaits the version
+      version.then(pullAgentImage, () => undefined);
+      olderVersions.set(envVar, version);
+    }
+    return version;
+  };
+  const current = semver.coerce(agentVersion)!;
+  const stackImagePull = pullAgentImage(agentVersion);
+  const previousMinorVersion = resolveOlderVersion(
+    `<${current.major}.${current.minor}.0-0`,
+    'FLEET_REAL_AGENT_PREVIOUS_MINOR_VERSION'
+  );
+  const previousMajorVersion = resolveOlderVersion(
+    `${current.major - 1}.x`,
+    'FLEET_REAL_AGENT_PREVIOUS_MAJOR_VERSION'
+  );
+
   const agentContainers = new Set<string>();
   const agentVolumes = new Set<string>();
   // what is created in the shared Scout stack, removed by `stop`
@@ -287,6 +334,7 @@ export const startRealFleet = async (
     log.info(`[fleet_real_agent] starting Fleet Server ${agentVersion} at ${fleetServerUrl}`);
     await maybeCreateDockerNetwork(log as any);
     await removeContainer(FLEET_SERVER_CONTAINER);
+    await stackImagePull;
     await execa('docker', [
       'run',
       '--restart',
@@ -350,6 +398,7 @@ export const startRealFleet = async (
       agentVolumes.add(stateVolume);
 
       const runAgent = async (version: string) => {
+        await pullAgentImage(version);
         await removeContainer(hostname);
         await execa('docker', [
           'run',
@@ -423,7 +472,17 @@ export const startRealFleet = async (
       };
     };
 
-    return { realFleet: { fleetServerUrl, agentVersion, enrollAgent }, stop };
+    return {
+      realFleet: {
+        fleetServerUrl,
+        agentVersion,
+        enrollAgent,
+        resolveOlderVersion,
+        previousMinorVersion,
+        previousMajorVersion,
+      },
+      stop,
+    };
   } catch (error) {
     // do not leave the containers running and the port taken when the setup fails
     await stop();

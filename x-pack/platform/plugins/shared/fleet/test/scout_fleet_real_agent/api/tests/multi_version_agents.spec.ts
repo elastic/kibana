@@ -11,7 +11,6 @@ import { expect } from '@kbn/scout/api';
 
 import { apiTest } from '../fixtures';
 import type { EnrolledAgent } from '../fixtures';
-import { resolveOlderAgentVersion } from '../fixtures/real_fleet';
 import { uploadTestPackage } from '../fixtures/test_package';
 import type { UploadedTestPackage } from '../fixtures/test_package';
 
@@ -47,12 +46,21 @@ interface FleetPolicyDoc {
 }
 
 interface VersionedAgent {
+  /** The version the agent enrolled with, which names it in the assertions. */
+  enrolledVersion: string;
+  /** The version the agent runs, changed by upgrades and rollbacks. */
   version: string;
-  variantPolicyId: string;
-  /** Whether the agent version condition of the package lets the input through. */
-  conditionMet: boolean;
   agent: EnrolledAgent;
 }
+
+const toMinor = (version: string) => {
+  const { major, minor } = semver.coerce(version)!;
+  return `${major}.${minor}`;
+};
+
+/** Whether the condition lets the input through: Fleet evaluates it for the variant, at `major.minor.0`. */
+const isConditionMet = (version: string) =>
+  semver.satisfies(`${toMinor(version)}.0`, AGENT_VERSION_CONDITION);
 
 const getPackagePolicyBody = (agentPolicyId: string, packageName: string, interval: string) => ({
   name: PACKAGE_POLICY_NAME,
@@ -92,6 +100,8 @@ const getAgentDoc = async (esClient: EsClient, agentId: string) =>
 /**
  * Agents of several minor versions share one agent policy with an agent version condition: each is
  * moved to the policy of its minor version, compiled for its version, and edits reach all of them.
+ * Upgrades and rollbacks, done by replacing the image of an agent on the same agent state, move the
+ * agent to the policy of its new minor version.
  */
 apiTest.describe(
   'Agents of several versions on one policy with a real Fleet Server',
@@ -101,6 +111,8 @@ apiTest.describe(
     let packagePolicyId: string;
     let uploadedPackage: UploadedTestPackage;
     let agents: VersionedAgent[] = [];
+
+    const getVariantPolicyId = (version: string) => `${agentPolicyId}#${toMinor(version)}`;
 
     /** Latest `.fleet-policies` doc of every version specific policy of the agent policy. */
     const getVariantPolicyDocs = async (esClient: EsClient) => {
@@ -129,7 +141,8 @@ apiTest.describe(
           async () => {
             const variants = await getVariantPolicyDocs(esClient);
             return Promise.all(
-              agents.map(async ({ version, variantPolicyId, agent }) => {
+              agents.map(async ({ enrolledVersion, version, agent }) => {
+                const variantPolicyId = getVariantPolicyId(version);
                 const variant = variants.get(variantPolicyId);
                 const {
                   policy_id: policyId,
@@ -143,7 +156,7 @@ apiTest.describe(
                   policyId === variantPolicyId &&
                   (runningPolicyId === undefined || runningPolicyId === variantPolicyId) &&
                   revision === variant.revision_idx;
-                return `${version}: ${isOnLatest}`;
+                return `${enrolledVersion}: ${isOnLatest}`;
               })
             );
           },
@@ -153,28 +166,68 @@ apiTest.describe(
             message: 'each agent should acknowledge the latest revision of its variant',
           }
         )
-        .toStrictEqual(agents.map(({ version }) => `${version}: true`));
+        .toStrictEqual(agents.map(({ enrolledVersion }) => `${enrolledVersion}: true`));
       return getVariantPolicyDocs(esClient);
+    };
+
+    /**
+     * Waits until each agent runs the latest revision of the variant of its version, with the input
+     * only when the condition lets its version through, and a component for it.
+     */
+    const expectAgentsOnTheirVariants = async (esClient: EsClient) => {
+      const variants = await expectAgentsOnLatestVariantRevision(esClient);
+      expect(
+        agents.map(
+          ({ enrolledVersion, version }) =>
+            `${enrolledVersion}: ${
+              getPackageInput(variants.get(getVariantPolicyId(version))!) !== undefined
+            }`
+        )
+      ).toStrictEqual(
+        agents.map(
+          ({ enrolledVersion, version }) => `${enrolledVersion}: ${isConditionMet(version)}`
+        )
+      );
+
+      // the agents the condition lets through run the input of the package
+      await expect
+        .poll(
+          async () =>
+            Promise.all(
+              agents
+                .filter(({ version }) => isConditionMet(version))
+                .map(async ({ agent }) =>
+                  ((await getAgentDoc(esClient, agent.agentId)).components ?? []).some(
+                    ({ type }) => type === INPUT_TYPE
+                  )
+                )
+            ),
+          {
+            timeout: POLL_TIMEOUT_MS,
+            intervals: POLL_INTERVALS_MS,
+            message: `the agents should run a ${INPUT_TYPE} component`,
+          }
+        )
+        .not.toContain(false);
+    };
+
+    /** Replaces the image of the agents, as an upgrade or a rollback that keeps their agent id. */
+    const swapVersions = async (swaps: Array<{ agent: VersionedAgent; version: string }>) => {
+      await Promise.all(swaps.map(({ agent, version }) => agent.agent.swapVersion(version)));
+      for (const { agent, version } of swaps) {
+        agent.version = version;
+      }
     };
 
     apiTest.beforeAll(async ({ kbnClient, realFleet }) => {
       apiTest.setTimeout(TEST_TIMEOUT_MS);
-      const current = semver.coerce(realFleet.agentVersion)!;
-      const olderVersions = [
-        // the minor before the stack version, from the previous major for a `.0` stack
-        await resolveOlderAgentVersion(
+      const versions = [
+        ...new Set([
           realFleet.agentVersion,
-          `<${current.major}.${current.minor}.0-0`,
-          'FLEET_REAL_AGENT_PREVIOUS_MINOR_VERSION'
-        ),
-        // the last minor of the previous major
-        await resolveOlderAgentVersion(
-          realFleet.agentVersion,
-          `${current.major - 1}.x`,
-          'FLEET_REAL_AGENT_PREVIOUS_MAJOR_VERSION'
-        ),
+          await realFleet.previousMinorVersion,
+          await realFleet.previousMajorVersion,
+        ]),
       ];
-      const versions = [...new Set([realFleet.agentVersion, ...olderVersions])];
 
       uploadedPackage = await uploadTestPackage(kbnClient as any, PACKAGE_NAME, PACKAGE_VERSION);
       const { data: policy } = await kbnClient.request<{ item: { id: string } }>({
@@ -198,16 +251,11 @@ apiTest.describe(
 
       // the input cannot collect from a real service: the agents can be degraded
       agents = await Promise.all(
-        versions.map(async (version) => {
-          const { major, minor } = semver.coerce(version)!;
-          return {
-            version,
-            variantPolicyId: `${agentPolicyId}#${major}.${minor}`,
-            // Fleet evaluates the condition for the variant, at `major.minor.0`
-            conditionMet: semver.satisfies(`${major}.${minor}.0`, AGENT_VERSION_CONDITION),
-            agent: await realFleet.enrollAgent(agentPolicyId, { allowUnhealthy: true, version }),
-          };
-        })
+        versions.map(async (version) => ({
+          enrolledVersion: version,
+          version,
+          agent: await realFleet.enrollAgent(agentPolicyId, { allowUnhealthy: true, version }),
+        }))
       );
     });
 
@@ -237,40 +285,11 @@ apiTest.describe(
       async ({ esClient }) => {
         apiTest.setTimeout(TEST_TIMEOUT_MS);
         // the agents are of at least two minor versions, on both sides of the condition
-        expect(new Set(agents.map(({ variantPolicyId }) => variantPolicyId)).size).toBe(
-          agents.length
-        );
-        expect(agents.some(({ conditionMet }) => conditionMet)).toBe(true);
-        expect(agents.some(({ conditionMet }) => !conditionMet)).toBe(true);
+        expect(new Set(agents.map(({ version }) => toMinor(version))).size).toBe(agents.length);
+        expect(agents.some(({ version }) => isConditionMet(version))).toBe(true);
+        expect(agents.some(({ version }) => !isConditionMet(version))).toBe(true);
 
-        const variants = await expectAgentsOnLatestVariantRevision(esClient);
-        for (const { version, variantPolicyId, conditionMet } of agents) {
-          expect(
-            getPackageInput(variants.get(variantPolicyId)!) !== undefined,
-            `the variant of ${version} ${conditionMet ? 'has' : 'does not have'} the input`
-          ).toBe(conditionMet);
-        }
-
-        // the agents the condition lets through run the input of the package
-        await expect
-          .poll(
-            async () =>
-              Promise.all(
-                agents
-                  .filter(({ conditionMet }) => conditionMet)
-                  .map(async ({ agent }) =>
-                    ((await getAgentDoc(esClient, agent.agentId)).components ?? []).some(
-                      ({ type }) => type === INPUT_TYPE
-                    )
-                  )
-              ),
-            {
-              timeout: POLL_TIMEOUT_MS,
-              intervals: POLL_INTERVALS_MS,
-              message: `the agents should run a ${INPUT_TYPE} component`,
-            }
-          )
-          .not.toContain(false);
+        await expectAgentsOnTheirVariants(esClient);
       }
     );
 
@@ -280,7 +299,9 @@ apiTest.describe(
         apiTest.setTimeout(TEST_TIMEOUT_MS);
         const variantsBefore = await expectAgentsOnLatestVariantRevision(esClient);
         const minRevision = Math.max(
-          ...agents.map(({ variantPolicyId }) => variantsBefore.get(variantPolicyId)!.revision_idx)
+          ...agents.map(
+            ({ version }) => variantsBefore.get(getVariantPolicyId(version))!.revision_idx
+          )
         );
 
         await kbnClient.request({
@@ -293,15 +314,53 @@ apiTest.describe(
         const variants = await expectAgentsOnLatestVariantRevision(esClient, minRevision);
         // the edit is in the variants with the input, the others still have no input
         expect(
-          agents.map(({ version, variantPolicyId }) => {
-            const input = getPackageInput(variants.get(variantPolicyId)!);
-            return `${version}: ${input ? input.streams?.[0]?.interval : 'no input'}`;
+          agents.map(({ enrolledVersion, version }) => {
+            const input = getPackageInput(variants.get(getVariantPolicyId(version))!);
+            return `${enrolledVersion}: ${input ? input.streams?.[0]?.interval : 'no input'}`;
           })
         ).toStrictEqual(
           agents.map(
-            ({ version, conditionMet }) => `${version}: ${conditionMet ? '10m' : 'no input'}`
+            ({ enrolledVersion, version }) =>
+              `${enrolledVersion}: ${isConditionMet(version) ? '10m' : 'no input'}`
           )
         );
+      }
+    );
+
+    apiTest(
+      'moves upgraded and rolled back agents to the policy of their new version',
+      async ({ esClient, realFleet }) => {
+        apiTest.setTimeout(TEST_TIMEOUT_MS);
+        const stackMajor = semver.coerce(realFleet.agentVersion)!.major;
+        const olderAgents = agents.filter(({ version }) => version !== realFleet.agentVersion);
+        // the upgrade across the major adds or removes the input
+        expect(
+          olderAgents.some(
+            ({ version }) => isConditionMet(version) !== isConditionMet(realFleet.agentVersion)
+          )
+        ).toBe(true);
+
+        await apiTest.step('agents upgraded to the stack version', async () => {
+          await swapVersions(
+            olderAgents.map((agent) => ({ agent, version: realFleet.agentVersion }))
+          );
+          await expectAgentsOnTheirVariants(esClient);
+        });
+
+        // a rollback stays in the major: the agent of the previous major is not rolled back
+        const rolledBack = olderAgents.filter(
+          ({ enrolledVersion }) => semver.coerce(enrolledVersion)!.major === stackMajor
+        );
+        if (rolledBack.length === 0) {
+          return;
+        }
+
+        await apiTest.step('agent rolled back to the previous minor', async () => {
+          await swapVersions(
+            rolledBack.map((agent) => ({ agent, version: agent.enrolledVersion }))
+          );
+          await expectAgentsOnTheirVariants(esClient);
+        });
       }
     );
   }

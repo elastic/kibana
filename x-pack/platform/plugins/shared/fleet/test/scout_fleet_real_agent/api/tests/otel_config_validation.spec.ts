@@ -11,7 +11,6 @@ import { expect } from '@kbn/scout/api';
 
 import { apiTest } from '../fixtures';
 import { getCollectorConfig, validateCollectorConfig } from '../fixtures/otel_validate';
-import { resolveOlderAgentVersion } from '../fixtures/real_fleet';
 import { uploadTestPackage } from '../fixtures/test_package';
 import type { UploadedTestPackage } from '../fixtures/test_package';
 
@@ -124,21 +123,12 @@ apiTest.describe(
       'the agents of the stack version, the previous minor and the previous major accept it',
       async ({ esClient, realFleet }) => {
         apiTest.setTimeout(TEST_TIMEOUT_MS);
-        const current = semver.coerce(realFleet.agentVersion)!;
         // the newest patch of each minor: Kibana renders the same configuration for all patches
         const versions = [
           ...new Set([
             realFleet.agentVersion,
-            await resolveOlderAgentVersion(
-              realFleet.agentVersion,
-              `<${current.major}.${current.minor}.0-0`,
-              'FLEET_REAL_AGENT_PREVIOUS_MINOR_VERSION'
-            ),
-            await resolveOlderAgentVersion(
-              realFleet.agentVersion,
-              `${current.major - 1}.x`,
-              'FLEET_REAL_AGENT_PREVIOUS_MAJOR_VERSION'
-            ),
+            await realFleet.previousMinorVersion,
+            await realFleet.previousMajorVersion,
           ]),
         ];
 
