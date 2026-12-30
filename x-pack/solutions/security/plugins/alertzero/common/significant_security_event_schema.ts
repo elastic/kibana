@@ -9,10 +9,10 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import {
   HuntIoc,
   HuntIocType,
-  HuntUnlinkedMatch,
   huntEvidenceFieldsSchema,
   huntResultSchema,
   isoDatetimeSchema,
+  parseUnlinkedMatch,
 } from '@kbn/alertzero-common';
 import { ATTACHMENT_ENTITY_FIELDS } from './attachment_entity';
 import { alertZeroAttachmentDataSchema } from './attachment_data_schema';
@@ -303,15 +303,14 @@ const migrateBehavior = (value: unknown): unknown => {
     unlinked_match: unlinkedMatch,
     ...rest
   } = value;
+  const parsedMatch = parseUnlinkedMatch(unlinkedMatch);
   return {
     ...rest,
     ...(rest.title === undefined && ruleName !== undefined ? { title: ruleName } : {}),
     ...(rest.validated_esql === undefined && proposedEsqlRule !== undefined
       ? { validated_esql: proposedEsqlRule }
       : {}),
-    ...(HuntUnlinkedMatch.safeParse(unlinkedMatch).success
-      ? { unlinked_match: unlinkedMatch }
-      : {}),
+    ...(parsedMatch ? { unlinked_match: parsedMatch } : {}),
   };
 };
 
