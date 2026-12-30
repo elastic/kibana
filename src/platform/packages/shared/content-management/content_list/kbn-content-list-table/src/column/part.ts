@@ -162,7 +162,7 @@ const resolveCustomColumnSkeleton = (
  *   <Column
  *     id="status"
  *     name="Status"
- *     width="120px"
+ *     width="8em"
  *     render={(item) => {
  *       const status = item.status ?? 'draft';
  *       return <EuiBadge>{status}</EuiBadge>;

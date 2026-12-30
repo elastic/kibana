@@ -68,23 +68,8 @@ export type ContentListProviderProps = ContentListConfig & {
 };
 
 /**
- * Main provider component for content list functionality, including data fetching
- * (via React Query), sorting, search, and tags filtering.
- *
- * Props like `dataSource`, `features`, and `services` should be stable references to avoid
- * unnecessary re-renders. Initial sort, page size, and search state are resolved at mount.
- * Sort options follow the current `features.sorting` config. Use a different `key` to remount
- * the provider when the available sorts can change and the active sort needs to be revalidated.
- *
- * Service-dependent features wrap children with the appropriate context provider:
- *
- * - **Tags** (`services.tags`): wraps with `ContentManagementTagsProvider`, enabling tag
- *   display and filtering. The service's `parseSearchQuery` (if present) is passed through
- *   to support extracting tag filters from the search bar query text.
- * - **Favorites** (`services.favorites`): wraps with `FavoritesContextProvider`, enabling
- *   star buttons and starred filtering.
- * - **User profiles** (`services.userProfiles`): wraps with `ProfileCacheContext.Provider`,
- *   providing a shared {@link ProfileCache} for synchronous profile resolution.
+ * Provider for a Content List that fetches through `dataSource.findItems`.
+ * @see {@link https://github.com/elastic/kibana/blob/main/docs-dev/content-list/providers.md | Providers and data sources}
  */
 export const ContentListProvider = ({
   children,

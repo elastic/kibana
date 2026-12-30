@@ -103,8 +103,7 @@ describe('created by column builder', () => {
     // `TableListView` used 'Creator' for its header but 'Created by' for
     // its filter — switching this back to 'Creator' would re-introduce that
     // inconsistency *and* require backfilling fresh `de`/`fr`/`ja`/`zh`
-    // translations. See the package README's "Naming and translation
-    // backfill" notes before changing this assertion.
+    // translations.
     const result = buildCreatedByColumn({}, defaultContext);
     expect(result).toMatchObject({ name: 'Created by' });
   });

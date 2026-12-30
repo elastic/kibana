@@ -35,7 +35,7 @@ export interface TagsApi {
  * straight through without a guard:
  *
  * ```tsx
- * <ContentListClientProvider services={{ ...core, tags: createTagsService(api) }} />
+ * <ContentListClientProvider core={core} services={{ tags: createTagsService(api) }} />
  * ```
  */
 export const createTagsService = (

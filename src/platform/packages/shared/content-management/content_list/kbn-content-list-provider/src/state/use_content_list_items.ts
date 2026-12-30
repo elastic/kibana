@@ -10,29 +10,13 @@
 import { useContentListState } from './use_content_list_state';
 
 /**
- * Hook to access the current list of items and loading state.
+ * Hook to access the current list of items and loading state. Use `useContentListPhase` to
+ * branch on loading and empty states.
  *
  * @throws Error if used outside `ContentListProvider`.
  * @returns Object containing items, totalItems, isLoading, isFetching, error,
  *   hasNoItems, hasNoResults, hasActiveQuery, and refetch.
- *
- * @example
- * ```tsx
- * function MyList() {
- *   const { items, isLoading, isFetching, error, hasNoItems, hasNoResults, refetch } = useContentListItems();
- *
- *   if (isLoading) return <EuiLoadingSpinner />;
- *   if (error) return <ErrorCallout color="danger" title={error.message} />;
- *
- *   return (
- *     <ul>
- *       {items.map((item) => (
- *         <li key={item.id}>{item.title}</li>
- *       ))}
- *     </ul>
- *   );
- * }
- * ```
+ * @see {@link https://github.com/elastic/kibana/blob/main/docs-dev/content-list/states.md#render-phases | Render phases}
  */
 export const useContentListItems = () => {
   const { state, refetch } = useContentListState();

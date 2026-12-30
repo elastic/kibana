@@ -162,58 +162,9 @@ export type ContentListClientProviderProps = ContentListCoreConfig & {
 };
 
 /**
- * Client-side content list provider.
- *
- * Wraps an existing `TableListView`-style `findItems` function and provides
- * client-side sorting, filtering, and pagination. The strategy handles transformation
- * of `UserContentCommonSchema` items to `ContentListItem` format and caches the
- * full item set for use by `getFacets` implementations.
- *
- * When `services.tags` is provided, it constructs a `FilterFacetConfig<Tag>`
- * for `features.tags` that computes tag facets from the cached item set.
- * When `services.userProfiles` is provided, it constructs a
- * `FilterFacetConfig<UserProfileEntry>` for `features.userProfiles` the same way.
- *
- * Facet counts therefore describe the current cached snapshot rather than the
- * whole collection: they are bounded by `savedObjects:listingLimit`, and —
- * because tag filters are resolved server-side — narrowed by any active tag
- * selection. With a tag selected, the other tags' counts show their overlap
- * with it rather than their own totals.
- *
- * `core.uiSettings` is read once at mount to determine the default page size
- * from the `savedObjects:perPage` user setting. An explicit
- * `features.pagination.initialPageSize` takes priority over the uiSettings value.
- *
- * `core` and `services.savedObjectsTagging` feed an internal
- * `ContentEditorKibanaProvider`. Supplying `features.contentEditor` populates
- * the base provider's `features.contentEditor.open`; `<Action.ContentEditor />`
- * self-skips when it isn't wired, so consumers render it unconditionally.
- *
- * @example
- * ```tsx
- * <ContentListClientProvider
- *   id="my-dashboards"
- *   labels={{ entity: 'dashboard', entityPlural: 'dashboards' }}
- *   findItems={myExistingFindItems}
- *   core={coreStart}
- * >
- *   <MyContentList />
- * </ContentListClientProvider>
- * ```
- *
- * @example With content editor
- * ```tsx
- * <ContentListClientProvider
- *   id="my-dashboards"
- *   labels={{ entity: 'dashboard', entityPlural: 'dashboards' }}
- *   findItems={myExistingFindItems}
- *   core={coreStart}
- *   services={{ savedObjectsTagging }}
- *   features={{ contentEditor: { onSave: handleSave } }}
- * >
- *   <MyContentList />
- * </ContentListClientProvider>
- * ```
+ * Provider for saved-object searches that filters, sorts, and pages the returned hits in the
+ * browser.
+ * @see {@link https://github.com/elastic/kibana/blob/main/docs-dev/content-list/saved-object-listings.md | Saved-object listings}
  */
 export const ContentListClientProvider = (props: ContentListClientProviderProps): JSX.Element => {
   const { core, services } = props;

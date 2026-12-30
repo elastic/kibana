@@ -81,8 +81,8 @@ export interface Services {
 const TableListViewContext = React.createContext<Services | null>(null);
 
 /**
- * @deprecated Use `ContentListProvider` from `@kbn/content-list-provider` for new listings.
- * @see {@link https://github.com/elastic/kibana/blob/main/src/platform/packages/shared/content-management/content_list/kbn-content-list-provider-client/README.md#basic-migration-from-tablelistview | Content List migration guide}
+ * @deprecated Use `ContentListProvider` from `@kbn/content-list` for new listings.
+ * @see {@link https://github.com/elastic/kibana/blob/main/docs-dev/content-list/providers.md | Content List provider guide}
  */
 export const TableListViewProvider: FC<PropsWithChildren<Services>> = ({
   children,
@@ -199,7 +199,7 @@ export interface TableListViewKibanaDependencies {
 
 /**
  * @deprecated Use `ContentListClientProvider` from `@kbn/content-list-provider-client` for new listings.
- * @see {@link https://github.com/elastic/kibana/blob/main/src/platform/packages/shared/content-management/content_list/kbn-content-list-provider-client/README.md#basic-migration-from-tablelistview | Content List migration guide}
+ * @see {@link https://github.com/elastic/kibana/blob/main/docs-dev/content-list/saved-object-listings.md#supply-the-search-function | Content List saved-object listings guide}
  */
 export const TableListViewKibanaProvider: FC<
   PropsWithChildren<TableListViewKibanaDependencies>

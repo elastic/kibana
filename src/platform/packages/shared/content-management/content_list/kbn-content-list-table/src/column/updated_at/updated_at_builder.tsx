@@ -107,7 +107,7 @@ export const buildUpdatedAtColumn = (
  *   <Column.Name />
  *   <Column.UpdatedAt
  *     columnTitle="Modified"
- *     width="150px"
+ *     width="10em"
  *   />
  * </ContentListTable>
  * ```

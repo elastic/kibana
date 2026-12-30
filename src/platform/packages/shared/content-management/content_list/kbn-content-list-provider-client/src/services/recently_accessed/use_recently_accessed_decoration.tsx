@@ -125,35 +125,19 @@ const getSortFields = (hasHistory: boolean): ContentListSortFieldMap => {
 
 /**
  * Build the recently-accessed integration for a saved-object listing in one
- * call: a `findItems` decorator, the `features.flags` entry, and a
- * toolbar-ready `RecentsFilter` component.
+ * call: a `findItems` decorator, the `features.flags` entry, a
+ * toolbar-ready `RecentsFilter` component, and the recently viewed sort.
  *
  * The supplied `source` is closure-captured by the filter component, so
  * consumers don't have to forward it themselves. Pass any `{ get(): { id }[] }`
  * — typically a `RecentlyAccessed` from `@kbn/recently-accessed`.
  *
- * @example
- * ```tsx
- * const recents = useRecentlyAccessedDecoration(getDashboardRecentlyAccessedService());
- *
- * <ContentListClientProvider
- *   findItems={async (q, opts) => recents.decorate(await rawSearch(q, opts))}
- *   features={{ flags: [recents.flag] }}
- * >
- *   <ContentListToolbar>
- *     <Filters>
- *       <Filters.Starred />
- *       <recents.RecentsFilter />
- *       <Filters.Tags />
- *     </Filters>
- *   </ContentListToolbar>
- * </ContentListClientProvider>
- * ```
- *
  * The hook is stable across renders for a given `source` reference. When
  * the source identity changes the bound `RecentsFilter` is rebuilt — pass a
  * stable singleton (e.g. `getDashboardRecentlyAccessedService()`) in
  * practice.
+ *
+ * @see {@link https://github.com/elastic/kibana/blob/main/docs-dev/content-list/saved-object-listings.md#recently-accessed-items | Recently accessed items}
  */
 export const useRecentlyAccessedDecoration = (
   source: RecentlyAccessedHistorySource
