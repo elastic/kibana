@@ -25,6 +25,7 @@ const rewriteBodyRes: RewriteRequestCase<
   auth_mode: authMode,
   is_inbound_events_enabled: isInboundEventsEnabled,
   spec_version: specVersion,
+  is_outbound_actions_enabled: isOutboundActionsEnabled,
   ...res
 }) => ({
   ...res,
@@ -37,6 +38,7 @@ const rewriteBodyRes: RewriteRequestCase<
   ...(authMode !== undefined ? { authMode } : {}),
   ...(isInboundEventsEnabled !== undefined ? { isInboundEventsEnabled } : {}),
   ...(specVersion !== undefined ? { specVersion } : {}),
+  ...(isOutboundActionsEnabled !== undefined ? { isOutboundActionsEnabled } : {}),
 });
 
 export async function updateActionConnector({
@@ -47,7 +49,12 @@ export async function updateActionConnector({
   http: HttpSetup;
   connector: Pick<
     ActionConnectorWithoutId,
-    'name' | 'config' | 'secrets' | 'isInboundEventsEnabled' | 'specVersion'
+    | 'name'
+    | 'config'
+    | 'secrets'
+    | 'isInboundEventsEnabled'
+    | 'isOutboundActionsEnabled'
+    | 'specVersion'
   >;
   id: string;
 }): Promise<ActionConnector> {
@@ -62,6 +69,9 @@ export async function updateActionConnector({
           ? { is_inbound_events_enabled: connector.isInboundEventsEnabled }
           : {}),
         ...(connector.specVersion !== undefined ? { spec_version: connector.specVersion } : {}),
+        ...(connector.isOutboundActionsEnabled !== undefined
+          ? { is_outbound_actions_enabled: connector.isOutboundActionsEnabled }
+          : {}),
       }),
     }
   );

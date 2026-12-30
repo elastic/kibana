@@ -56,6 +56,7 @@ import { ActionTypeMenu } from '../action_type_menu';
 import type { ResetForm } from '../connector_form';
 import { ConnectorForm } from '../connector_form';
 import { useConnectorCreateForm } from '../use_connector_create_form';
+import { PreSubmitValidationError } from '../pre_submit_validation_error';
 import { useKibana } from '../../../../common/lib/kibana';
 import { ConnectorContext } from '../../../context/connector_context';
 import { EditConnectorFlyoutContent } from '../edit_connector_flyout';
@@ -145,6 +146,7 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
     defaultConnector,
     isSaving,
     isSubmitDisabled: disabled,
+    isOutboundActionsEnabled,
     showFormErrors,
     setShowFormErrors,
     preSubmitValidationErrorMessage,
@@ -215,7 +217,9 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
             isDeprecated: false,
             config: {},
             secrets: {},
-            ...(connectorTypeIsDual(id) ? { isInboundEventsEnabled: false } : {}),
+            ...(connectorTypeIsDual(id)
+              ? { isInboundEventsEnabled: false, isOutboundActionsEnabled: true }
+              : {}),
           },
         });
       }
@@ -664,7 +668,7 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
                       settingsTitleAction={settingsTitleAction}
                       hiddenSections={hiddenSections}
                     />
-                    {!!preSubmitValidationErrorMessage && <p>{preSubmitValidationErrorMessage}</p>}
+                    <PreSubmitValidationError message={preSubmitValidationErrorMessage} />
                   </>
                 )}
             </>
@@ -701,7 +705,7 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
           isSaving={isSaving || isRotating}
           onSubmit={onSubmit}
           testConnector={testConnector}
-          isTestable={isTestable}
+          isTestable={isTestable && isOutboundActionsEnabled !== false}
         />
       </EuiFlyout>
       {setupGuideFlyout}

@@ -12,7 +12,12 @@ import { waitFor, act, screen, within } from '@testing-library/react';
 import { createMockActionConnector } from '@kbn/alerts-ui-shared/src/common/test_utils/connector.mock';
 import { actionTypeRegistryMock } from '../../../action_type_registry.mock';
 import EditConnectorFlyout from '.';
-import type { ActionConnector, GenericValidationResult } from '../../../../types';
+import type {
+  ActionConnector,
+  GenericValidationResult,
+  UserConfiguredActionConnector,
+} from '../../../../types';
+import { parseRequestBody } from '../../../lib/request_body_test_utils';
 import { EditConnectorTabs } from '../../../../types';
 import type { AppMockRenderer } from '../../test_utils';
 import { createAppMockRenderer } from '../../test_utils';
@@ -956,6 +961,205 @@ describe('EditConnectorFlyout', () => {
     await waitFor(() => {
       expect(getByTestId('edit-connector-flyout-close-btn')).not.toBeDisabled();
       expect(getByTestId('edit-connector-flyout-save-btn')).toBeDisabled();
+    });
+  });
+
+  describe('dual outbound actions', () => {
+    const noDirectionMessage = /Turn on Receive events or Run actions to save this connector/;
+    const dualActionTypeModel = actionTypeRegistryMock.createMockActionTypeModel({
+      id: '.dual',
+      actionConnectorFields: lazy(() => import('../connector_mock')),
+      validateParams: (): Promise<GenericValidationResult<unknown>> =>
+        Promise.resolve({ errors: {} }),
+    });
+
+    const createDual = (
+      overrides: Partial<
+        UserConfiguredActionConnector<Record<string, unknown>, Record<string, unknown>>
+      > = {}
+    ) =>
+      createMockActionConnector({
+        id: 'dd-1',
+        name: 'Datadog',
+        actionTypeId: '.dual',
+        isInboundEventsEnabled: false,
+        isOutboundActionsEnabled: true,
+        config: { testTextField: 'site' },
+        secrets: {},
+        ...overrides,
+      });
+
+    const renderDual = (dualConnector: ActionConnector) =>
+      appMockRenderer.render(
+        <EditConnectorFlyout
+          actionTypeRegistry={actionTypeRegistry}
+          onClose={onClose}
+          connector={dualConnector}
+          onConnectorUpdated={onConnectorUpdated}
+        />
+      );
+
+    const renameAndSave = async () => {
+      await userEvent.clear(screen.getByTestId('nameInput'));
+      await userEvent.type(screen.getByTestId('nameInput'), 'Renamed');
+      await waitFor(() => {
+        expect(screen.getByTestId('edit-connector-flyout-save-btn')).toBeEnabled();
+      });
+      await userEvent.click(screen.getByTestId('edit-connector-flyout-save-btn'));
+    };
+
+    const putBody = () =>
+      parseRequestBody(jest.mocked(appMockRenderer.coreStart.http.put).mock.calls[0]);
+
+    beforeEach(() => {
+      actionTypeRegistry.get.mockReturnValue(dualActionTypeModel);
+      appMockRenderer.coreStart.actions.isInboundEventsEnabled = true;
+      appMockRenderer.coreStart.http.put = jest
+        .fn()
+        .mockImplementation((_path: string, opts?: { body?: string }) => {
+          const body = opts?.body ? JSON.parse(opts.body) : {};
+          return Promise.resolve({
+            ...updateConnectorResponse,
+            connector_type_id: '.dual',
+            name: body.name,
+            is_inbound_events_enabled: body.is_inbound_events_enabled === true,
+            is_outbound_actions_enabled: body.is_outbound_actions_enabled,
+          });
+        });
+    });
+
+    it('shows Run actions on, with the outbound fields and the Test tab', async () => {
+      renderDual(createDual());
+
+      expect(await screen.findByTestId('outbound-actions-enabled-switch')).toBeChecked();
+      expect(await screen.findByTestId('test-connector-text-field')).toBeInTheDocument();
+      expect(screen.getByTestId('testConnectorTab')).toBeInTheDocument();
+    });
+
+    it('shows Run actions off with no outbound fields when the connector loaded with it off', async () => {
+      renderDual(createDual({ isOutboundActionsEnabled: false, isInboundEventsEnabled: true }));
+
+      expect(await screen.findByTestId('outbound-actions-enabled-switch')).not.toBeChecked();
+      expect(screen.queryByTestId('test-connector-text-field')).not.toBeInTheDocument();
+    });
+
+    it('hides the Test tab for a connector that loaded with Run actions off', async () => {
+      renderDual(createDual({ isInboundEventsEnabled: true, isOutboundActionsEnabled: false }));
+
+      await screen.findByTestId('outbound-actions-enabled-switch');
+
+      expect(screen.queryByTestId('testConnectorTab')).not.toBeInTheDocument();
+    });
+
+    it('does not lock either switch when the other turns off', async () => {
+      renderDual(createDual({ isInboundEventsEnabled: true }));
+
+      await userEvent.click(await screen.findByTestId('outbound-actions-enabled-switch'));
+      expect(screen.getByTestId('inbound-events-enabled-switch')).toBeEnabled();
+      expect(screen.getByTestId('inbound-events-enabled-switch')).toBeChecked();
+
+      await userEvent.click(screen.getByTestId('inbound-events-enabled-switch'));
+      expect(screen.getByTestId('outbound-actions-enabled-switch')).toBeEnabled();
+      expect(screen.getByTestId('outbound-actions-enabled-switch')).not.toBeChecked();
+    });
+
+    it('blocks the save, with a message and no API call, when both directions are off', async () => {
+      renderDual(createDual());
+      await userEvent.click(await screen.findByTestId('outbound-actions-enabled-switch'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('edit-connector-flyout-save-btn')).toBeEnabled();
+      });
+      await userEvent.click(screen.getByTestId('edit-connector-flyout-save-btn'));
+
+      expect(await screen.findByText(noDirectionMessage)).toBeInTheDocument();
+      expect(appMockRenderer.coreStart.http.put).not.toHaveBeenCalled();
+      expect(onConnectorUpdated).not.toHaveBeenCalled();
+    });
+
+    it('blocks the save when Receive events turns off on a connector that runs no actions', async () => {
+      renderDual(createDual({ isInboundEventsEnabled: true, isOutboundActionsEnabled: false }));
+      await userEvent.click(await screen.findByTestId('inbound-events-enabled-switch'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('edit-connector-flyout-save-btn')).toBeEnabled();
+      });
+      await userEvent.click(screen.getByTestId('edit-connector-flyout-save-btn'));
+
+      expect(await screen.findByText(noDirectionMessage)).toBeInTheDocument();
+      expect(appMockRenderer.coreStart.http.put).not.toHaveBeenCalled();
+    });
+
+    it('can still save a connector that loaded off in both directions', async () => {
+      renderDual(createDual({ isInboundEventsEnabled: false, isOutboundActionsEnabled: false }));
+      await screen.findByTestId('outbound-actions-enabled-switch');
+
+      await renameAndSave();
+
+      await waitFor(() => expect(appMockRenderer.coreStart.http.put).toHaveBeenCalledTimes(1));
+      expect(screen.queryByText(noDirectionMessage)).not.toBeInTheDocument();
+      const body = putBody();
+      expect(body.name).toBe('Renamed');
+      expect(body.is_outbound_actions_enabled).toBe(false);
+      expect(body.is_inbound_events_enabled).toBe(false);
+    });
+
+    it('sends the saved config and no secrets when Run actions is off', async () => {
+      renderDual(createDual({ isInboundEventsEnabled: true, isOutboundActionsEnabled: false }));
+      await screen.findByTestId('outbound-actions-enabled-switch');
+
+      await renameAndSave();
+
+      await waitFor(() => expect(appMockRenderer.coreStart.http.put).toHaveBeenCalledTimes(1));
+      const body = putBody();
+      expect(body.is_outbound_actions_enabled).toBe(false);
+      expect(body.config).toEqual({ testTextField: 'site' });
+      expect(body.secrets).toEqual({});
+    });
+
+    it('sends is_outbound_actions_enabled true when Run actions stays on', async () => {
+      renderDual(createDual());
+      await screen.findByTestId('test-connector-text-field');
+
+      await renameAndSave();
+
+      await waitFor(() => expect(appMockRenderer.coreStart.http.put).toHaveBeenCalledTimes(1));
+      expect(putBody()).toMatchObject({ is_outbound_actions_enabled: true });
+    });
+
+    it('does not send is_outbound_actions_enabled when the cluster inbound flag is off', async () => {
+      appMockRenderer.coreStart.actions.isInboundEventsEnabled = false;
+      renderDual(createDual());
+      await screen.findByTestId('test-connector-text-field');
+      expect(screen.queryByTestId('outbound-actions-enabled-switch')).not.toBeInTheDocument();
+
+      await renameAndSave();
+
+      await waitFor(() => expect(appMockRenderer.coreStart.http.put).toHaveBeenCalledTimes(1));
+      expect(putBody()).not.toHaveProperty('is_outbound_actions_enabled');
+    });
+
+    it('explains that actions cannot be turned on when outbound is off and the cluster flag is off', async () => {
+      appMockRenderer.coreStart.actions.isInboundEventsEnabled = false;
+      renderDual(createDual({ isOutboundActionsEnabled: false }));
+
+      expect(await screen.findByTestId('outbound-actions-off-cluster-callout')).toBeInTheDocument();
+      expect(screen.queryByTestId('outbound-actions-enabled-switch')).not.toBeInTheDocument();
+    });
+
+    it('hides the Run actions switch when hiddenSections includes outbound', async () => {
+      appMockRenderer.render(
+        <EditConnectorFlyout
+          actionTypeRegistry={actionTypeRegistry}
+          onClose={onClose}
+          connector={createDual()}
+          onConnectorUpdated={onConnectorUpdated}
+          hiddenSections={['outbound']}
+        />
+      );
+
+      expect(await screen.findByTestId('inbound-events-enabled-switch')).toBeInTheDocument();
+      expect(screen.queryByTestId('outbound-actions-enabled-switch')).not.toBeInTheDocument();
     });
   });
 

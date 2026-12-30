@@ -9,10 +9,13 @@ import type { ActionConnectorWithoutId } from '../../../types';
 import { httpServiceMock } from '@kbn/core/public/mocks';
 import { updateActionConnector } from '.';
 import { createMockActionConnector } from '@kbn/alerts-ui-shared/src/common/test_utils/connector.mock';
+import { parseRequestBody } from '../request_body_test_utils';
 
 const http = httpServiceMock.createStartContract();
 
 beforeEach(() => jest.resetAllMocks());
+
+const requestBody = () => parseRequestBody(http.put.mock.calls[0]);
 
 describe('updateActionConnector', () => {
   test('should call the update API', async () => {
@@ -135,5 +138,80 @@ describe('updateActionConnector', () => {
         },
       ]
     `);
+  });
+
+  test('maps is_outbound_actions_enabled on the request and response', async () => {
+    http.put.mockResolvedValueOnce({
+      connector_type_id: '.dual',
+      name: 'My dual',
+      config: {},
+      id: '123',
+      is_outbound_actions_enabled: false,
+    });
+
+    const result = await updateActionConnector({
+      http,
+      id: '123',
+      connector: {
+        name: 'My dual',
+        config: {},
+        secrets: {},
+        isOutboundActionsEnabled: false,
+      },
+    });
+
+    expect(result).toMatchObject({ isOutboundActionsEnabled: false });
+    expect(result).not.toHaveProperty('is_outbound_actions_enabled');
+    expect(http.put).toHaveBeenCalledWith('/api/actions/connector/123', {
+      body: JSON.stringify({
+        name: 'My dual',
+        config: {},
+        secrets: {},
+        is_outbound_actions_enabled: false,
+      }),
+    });
+  });
+
+  test('sends saved config and no secrets when outbound is off', async () => {
+    http.put.mockResolvedValueOnce({
+      connector_type_id: '.dual',
+      name: 'My dual',
+      config: { site: 'datadoghq.com' },
+      id: '123',
+      is_outbound_actions_enabled: false,
+    });
+
+    await updateActionConnector({
+      http,
+      id: '123',
+      connector: {
+        name: 'My dual',
+        config: { site: 'datadoghq.com' },
+        secrets: {},
+        isOutboundActionsEnabled: false,
+      },
+    });
+
+    const body = requestBody();
+    expect(body.config).toEqual({ site: 'datadoghq.com' });
+    expect(body.secrets).toEqual({});
+  });
+
+  test('leaves is_outbound_actions_enabled out of the request when it is undefined', async () => {
+    http.put.mockResolvedValueOnce({
+      connector_type_id: 'test',
+      name: 'My test',
+      config: {},
+      id: '123',
+    });
+
+    const result = await updateActionConnector({
+      http,
+      id: '123',
+      connector: { name: 'My test', config: {}, secrets: {} },
+    });
+
+    expect(requestBody()).not.toHaveProperty('is_outbound_actions_enabled');
+    expect(result).not.toHaveProperty('isOutboundActionsEnabled');
   });
 });

@@ -103,6 +103,18 @@ describe('useCreateConnectorFlyout', () => {
     expect(result.current.createConnectorFlyout).not.toBeNull();
   });
 
+  it('hides the Run actions switch in the create connector flyout', () => {
+    const { result } = renderUseCreateConnectorFlyout();
+
+    act(() => {
+      result.current.openCreateFlyout();
+    });
+
+    expect(mockGetAddConnectorFlyout).toHaveBeenCalledWith(
+      expect.objectContaining({ hiddenSections: ['outbound'] })
+    );
+  });
+
   it('notifies the host with the new connector checked when a connector is created', () => {
     const onConnectorCreated = jest.fn();
     const { result } = renderUseCreateConnectorFlyout(onConnectorCreated);

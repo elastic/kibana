@@ -115,6 +115,51 @@ describe('fetchConnector', () => {
     expect(result).toMatchObject({ isInboundEventsEnabled: true });
   });
 
+  it.each([true, false])(
+    'should map is_outbound_actions_enabled %s to isOutboundActionsEnabled',
+    async (isOutboundActionsEnabled) => {
+      http.get.mockResolvedValueOnce({
+        id: 'test-connector',
+        name: 'Test',
+        connector_type_id: '.dual',
+        is_preconfigured: false,
+        is_deprecated: false,
+        is_missing_secrets: false,
+        is_system_action: false,
+        referenced_by_count: 0,
+        is_connector_type_deprecated: false,
+        is_outbound_actions_enabled: isOutboundActionsEnabled,
+        secrets: {},
+        config: {},
+      });
+
+      const result = await fetchConnector('test-connector', { http });
+
+      expect(result).toMatchObject({ isOutboundActionsEnabled });
+      expect(result).not.toHaveProperty('is_outbound_actions_enabled');
+    }
+  );
+
+  it('should leave isOutboundActionsEnabled unset when the API does not return it', async () => {
+    http.get.mockResolvedValueOnce({
+      id: 'test-connector',
+      name: 'Test',
+      connector_type_id: 'test',
+      is_preconfigured: false,
+      is_deprecated: false,
+      is_missing_secrets: false,
+      is_system_action: false,
+      referenced_by_count: 0,
+      is_connector_type_deprecated: false,
+      secrets: {},
+      config: {},
+    });
+
+    const result = await fetchConnector('test-connector', { http });
+
+    expect(result).not.toHaveProperty('isOutboundActionsEnabled');
+  });
+
   it('should encode the connector id in the request path', async () => {
     http.get.mockResolvedValueOnce({});
 

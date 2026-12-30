@@ -103,6 +103,17 @@ describe('ConnectorSelector', () => {
     expect(screen.getByTestId('addConnectorFlyout')).toBeInTheDocument();
   });
 
+  it('hides the Run actions switch in the connector flyout', async () => {
+    const user = userEvent.setup();
+    renderSelector();
+
+    await user.click(screen.getByTestId('singleStepWorkflowCreateConnectorLink'));
+
+    expect(mockGetAddConnectorFlyout).toHaveBeenCalledWith(
+      expect.objectContaining({ hiddenSections: ['outbound'] })
+    );
+  });
+
   it('renders the error and marks the selector invalid', () => {
     renderSelector({ error: 'Select a connector.' });
 

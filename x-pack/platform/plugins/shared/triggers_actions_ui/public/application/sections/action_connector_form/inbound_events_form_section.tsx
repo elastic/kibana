@@ -7,14 +7,8 @@
 
 import type { ReactNode } from 'react';
 import React, { memo } from 'react';
-import {
-  EuiCallOut,
-  EuiFormRow,
-  EuiHorizontalRule,
-  EuiSpacer,
-  EuiSwitch,
-  EuiTitle,
-} from '@elastic/eui';
+import { EuiFormRow, EuiHorizontalRule, EuiSpacer, EuiSwitch, EuiTitle } from '@elastic/eui';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import {
@@ -123,11 +117,9 @@ const InboundEventsFormSectionComponent: React.FC<InboundEventsFormSectionProps>
       {!switchOn && wasLive ? (
         <>
           <EuiSpacer size="s" />
-          <EuiCallOut
+          <KbnWarningCallout
             announceOnMount
             size="s"
-            color="danger"
-            iconType="warning"
             data-test-subj="inbound-events-disable-warning"
             title={i18n.translate(
               'xpack.triggersActionsUI.sections.actionConnectorForm.inboundEventsDisableWarningTitle',
@@ -138,7 +130,7 @@ const InboundEventsFormSectionComponent: React.FC<InboundEventsFormSectionProps>
               id="xpack.triggersActionsUI.sections.actionConnectorForm.inboundEventsDisableWarningDescription"
               defaultMessage="After save, the webhook URL stops working immediately. Workflows bound to this connector stop getting events. Outbound actions are unchanged."
             />
-          </EuiCallOut>
+          </KbnWarningCallout>
         </>
       ) : null}
     </>

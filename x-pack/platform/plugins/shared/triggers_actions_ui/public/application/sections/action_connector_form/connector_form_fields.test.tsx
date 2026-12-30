@@ -338,5 +338,156 @@ describe('ConnectorFormFields', () => {
         expect(result.getByTestId('test-connector-text-field')).toBeInTheDocument();
       });
     });
+
+    describe('Run actions switch', () => {
+      const renderDual = ({
+        defaultValue: value = dualDefaultValue,
+        hiddenSections,
+        savedIsOutboundActionsEnabled,
+        isEdit = false,
+      }: {
+        defaultValue?: Record<string, unknown>;
+        hiddenSections?: Array<'actions' | 'outbound'>;
+        savedIsOutboundActionsEnabled?: boolean;
+        isEdit?: boolean;
+      } = {}) =>
+        appMockRenderer.render(
+          <FormTestProvider onSubmit={onSubmit} defaultValue={value}>
+            <ConnectorFormFields
+              actionTypeModel={dualActionTypeModel}
+              isEdit={isEdit}
+              registerPreSubmitValidator={() => {}}
+              hiddenSections={hiddenSections}
+              savedIsOutboundActionsEnabled={savedIsOutboundActionsEnabled}
+            />
+          </FormTestProvider>
+        );
+
+      it('shows the switch on, with the outbound fields', async () => {
+        const result = renderDual();
+
+        expect(result.getByTestId('outbound-actions-enabled-switch')).toBeChecked();
+        await waitFor(() => {
+          expect(result.getByTestId('test-connector-text-field')).toBeInTheDocument();
+        });
+      });
+
+      it('hides the outbound fields when the switch turns off, and shows them when it turns on', async () => {
+        const result = renderDual();
+        await waitFor(() => {
+          expect(result.getByTestId('test-connector-text-field')).toBeInTheDocument();
+        });
+
+        await userEvent.click(result.getByTestId('outbound-actions-enabled-switch'));
+
+        expect(result.getByTestId('outbound-actions-enabled-switch')).not.toBeChecked();
+        expect(result.queryByTestId('test-connector-text-field')).not.toBeInTheDocument();
+        expect(result.queryByTestId('connector-settings-label')).not.toBeInTheDocument();
+
+        await userEvent.click(result.getByTestId('outbound-actions-enabled-switch'));
+
+        await waitFor(() => {
+          expect(result.getByTestId('test-connector-text-field')).toBeInTheDocument();
+        });
+      });
+
+      it('does not lock the inbound switch when Run actions is off', async () => {
+        const result = renderDual();
+
+        await userEvent.click(result.getByTestId('outbound-actions-enabled-switch'));
+
+        expect(result.getByTestId('inbound-events-enabled-switch')).toBeEnabled();
+        expect(result.getByTestId('inbound-events-enabled-switch')).not.toBeChecked();
+        await userEvent.click(result.getByTestId('inbound-events-enabled-switch'));
+        expect(result.getByTestId('inbound-events-enabled-switch')).toBeChecked();
+        expect(result.getByTestId('outbound-actions-enabled-switch')).toBeEnabled();
+        expect(result.getByTestId('outbound-actions-enabled-switch')).not.toBeChecked();
+
+        await userEvent.click(result.getByTestId('inbound-events-enabled-switch'));
+        expect(result.getByTestId('inbound-events-enabled-switch')).not.toBeChecked();
+        expect(result.getByTestId('outbound-actions-enabled-switch')).toBeEnabled();
+      });
+
+      it('keeps typed values in form memory across the toggle', async () => {
+        const result = renderDual();
+        await waitFor(() => {
+          expect(result.getByTestId('test-connector-text-field')).toBeInTheDocument();
+        });
+        await userEvent.click(result.getByTestId('test-connector-text-field'));
+        await userEvent.paste('My text field');
+        await userEvent.click(result.getByTestId('test-connector-secret-text-field'));
+        await userEvent.paste('My secret');
+        expect(result.getByTestId('test-connector-text-field')).toHaveValue('My text field');
+
+        await userEvent.click(result.getByTestId('outbound-actions-enabled-switch'));
+        await userEvent.click(result.getByTestId('outbound-actions-enabled-switch'));
+
+        await waitFor(() => {
+          expect(result.getByTestId('test-connector-text-field')).toHaveValue('My text field');
+        });
+        expect(result.getByTestId('test-connector-secret-text-field')).toHaveValue('My secret');
+      });
+
+      it('warns that credentials will be removed when a saved outbound connector turns off', async () => {
+        const result = renderDual({ isEdit: true, savedIsOutboundActionsEnabled: true });
+
+        expect(result.queryByTestId('outbound-actions-disable-warning')).not.toBeInTheDocument();
+        await userEvent.click(result.getByTestId('outbound-actions-enabled-switch'));
+
+        expect(result.getByTestId('outbound-actions-disable-warning')).toBeInTheDocument();
+      });
+
+      it('is hidden when hiddenSections includes outbound, and the fields stay', async () => {
+        const result = renderDual({ hiddenSections: ['outbound'] });
+
+        expect(result.queryByTestId('outbound-actions-enabled-switch')).not.toBeInTheDocument();
+        expect(result.getByTestId('inbound-events-enabled-switch')).toBeInTheDocument();
+        await waitFor(() => {
+          expect(result.getByTestId('test-connector-text-field')).toBeInTheDocument();
+        });
+      });
+
+      it('keeps the fields mounted when hidden, even if the form value is off', async () => {
+        const result = renderDual({
+          hiddenSections: ['outbound'],
+          defaultValue: { ...dualDefaultValue, isOutboundActionsEnabled: false },
+        });
+
+        expect(result.queryByTestId('outbound-actions-enabled-switch')).not.toBeInTheDocument();
+        await waitFor(() => {
+          expect(result.getByTestId('test-connector-text-field')).toBeInTheDocument();
+        });
+      });
+
+      it('is hidden when the cluster inbound flag is off', async () => {
+        appMockRenderer.coreStart.actions.isInboundEventsEnabled = false;
+
+        const result = renderDual();
+
+        expect(result.queryByTestId('outbound-actions-enabled-switch')).not.toBeInTheDocument();
+        await waitFor(() => {
+          expect(result.getByTestId('test-connector-text-field')).toBeInTheDocument();
+        });
+      });
+
+      it('is not shown for a connector that is not dual', async () => {
+        const result = appMockRenderer.render(
+          <FormTestProvider onSubmit={onSubmit} defaultValue={defaultValue}>
+            <ConnectorFormFields
+              actionTypeModel={actionTypeRegistryMock.createMockActionTypeModel({
+                actionConnectorFields: lazy(() => import('./connector_mock')),
+              })}
+              isEdit={false}
+              registerPreSubmitValidator={() => {}}
+            />
+          </FormTestProvider>
+        );
+
+        expect(result.queryByTestId('outbound-actions-enabled-switch')).not.toBeInTheDocument();
+        await waitFor(() => {
+          expect(result.getByTestId('test-connector-text-field')).toBeInTheDocument();
+        });
+      });
+    });
   });
 });

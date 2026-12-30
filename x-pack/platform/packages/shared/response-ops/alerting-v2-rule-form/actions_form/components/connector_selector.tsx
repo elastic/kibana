@@ -141,6 +141,7 @@ export const ConnectorSelector = ({
         <KibanaContextProvider services={connectorFlyoutServices}>
           {triggersActionsUi.getAddConnectorFlyout({
             initialConnector: { actionTypeId: connectorTypeId },
+            hiddenSections: ['outbound'],
             onClose: () => setIsCreateFlyoutOpen(false),
             onConnectorCreated: handleConnectorCreated,
             size: 'm',

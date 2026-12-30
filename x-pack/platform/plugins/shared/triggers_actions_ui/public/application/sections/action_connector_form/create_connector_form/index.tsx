@@ -18,6 +18,7 @@ import { i18n } from '@kbn/i18n';
 import type { ActionConnector, ActionTypeRegistryContract } from '../../../../types';
 import { ConnectorForm } from '../connector_form';
 import { useConnectorCreateForm } from '../use_connector_create_form';
+import { PreSubmitValidationError } from '../pre_submit_validation_error';
 
 export interface CreateConnectorFormProps {
   actionTypeRegistry: ActionTypeRegistryContract;
@@ -190,7 +191,7 @@ const CreateConnectorFormComponent: React.FC<CreateConnectorFormProps> = ({
               isEdit={false}
               onChange={setFormState}
             />
-            {!!preSubmitValidationErrorMessage && <p>{preSubmitValidationErrorMessage}</p>}
+            <PreSubmitValidationError message={preSubmitValidationErrorMessage} />
           </>
         )}
     </>

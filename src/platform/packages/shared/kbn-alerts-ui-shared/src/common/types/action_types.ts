@@ -35,7 +35,7 @@ export interface ConnectorValidationError {
 export type ConnectorValidationFunc = () => Promise<ConnectorValidationError | void | undefined>;
 
 /** Sections of the connector form that a host can ask to hide. */
-export type ConnectorFormHiddenSection = 'actions';
+export type ConnectorFormHiddenSection = 'actions' | 'outbound';
 
 export interface ActionConnectorFieldsProps {
   readOnly: boolean;
@@ -63,6 +63,8 @@ export interface ActionConnectorProps<Config, Secrets> {
   userAuthStatus?: ConnectorUserAuthStatus;
   isInboundEventsEnabled?: boolean;
   specVersion?: string;
+  /** False when a dual connector does not run outbound actions. Missing means on. */
+  isOutboundActionsEnabled?: boolean;
 }
 
 export type SystemAction = Omit<ActionConnectorProps<never, never>, 'config' | 'secrets'> & {
@@ -106,7 +108,7 @@ export type ConnectorFormSchema<
   Partial<
     Pick<
       UserConfiguredActionConnector<Config, Secrets>,
-      'id' | 'name' | 'authMode' | 'isInboundEventsEnabled'
+      'id' | 'name' | 'authMode' | 'isInboundEventsEnabled' | 'isOutboundActionsEnabled'
     >
   >;
 

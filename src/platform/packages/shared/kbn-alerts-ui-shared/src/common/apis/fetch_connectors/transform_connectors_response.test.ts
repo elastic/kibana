@@ -73,4 +73,40 @@ describe('transformConnectorsResponse', () => {
       },
     ]);
   });
+
+  test('should map is_outbound_actions_enabled to isOutboundActionsEnabled', () => {
+    const base = {
+      is_preconfigured: false,
+      is_deprecated: false,
+      is_missing_secrets: false,
+      is_system_action: false,
+      referenced_by_count: 0,
+      secrets: {},
+      config: {},
+      is_connector_type_deprecated: false,
+    };
+
+    const result = transformConnectorResponse([
+      {
+        ...base,
+        id: 'off',
+        name: 'Off',
+        connector_type_id: '.dual',
+        is_outbound_actions_enabled: false,
+      },
+      {
+        ...base,
+        id: 'on',
+        name: 'On',
+        connector_type_id: '.dual',
+        is_outbound_actions_enabled: true,
+      },
+      { ...base, id: 'unset', name: 'Unset', connector_type_id: 'test' },
+    ]);
+
+    expect(result[0]).toMatchObject({ id: 'off', isOutboundActionsEnabled: false });
+    expect(result[1]).toMatchObject({ id: 'on', isOutboundActionsEnabled: true });
+    expect(result[2]).not.toHaveProperty('isOutboundActionsEnabled');
+    expect(result[0]).not.toHaveProperty('is_outbound_actions_enabled');
+  });
 });

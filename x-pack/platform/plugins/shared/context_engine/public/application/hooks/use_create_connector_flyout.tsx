@@ -53,6 +53,7 @@ export const useCreateConnectorFlyout = ({
       isCreateFlyoutOpen
         ? triggersActionsUi.getAddConnectorFlyout({
             featureId: ContextEngineConnectorFeatureId,
+            hiddenSections: ['outbound'],
             size: 'm',
             onClose: handleCloseCreateFlyout,
             onConnectorCreated: handleConnectorCreated,

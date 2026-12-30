@@ -332,6 +332,55 @@ describe('action_type_model_utils', () => {
     });
   });
 
+  describe('connectorForm deserializer with outbound actions off', () => {
+    const typedDeserializer = () => {
+      const deserializer = transformSpecToActionTypeModel(minimalConnectorSpecForForm(), docLinks)
+        .connectorForm?.deserializer;
+      if (!deserializer) {
+        throw new Error('Expected the connector form to have a deserializer');
+      }
+      return deserializer;
+    };
+
+    const base = {
+      actionTypeId: 'test-connector',
+      isDeprecated: false,
+      name: 'My Connector',
+      secrets: {},
+    };
+
+    it('maps selectedActions [] to unset', () => {
+      const result = typedDeserializer()({
+        ...base,
+        config: { someField: 'value', selectedActions: [] },
+      });
+
+      expect(result.config).toEqual({ someField: 'value', selectedActions: null });
+    });
+
+    it('maps selectedActions [] to unset and still merges config.authType into secrets', () => {
+      const result = typedDeserializer()({
+        ...base,
+        config: { authType: 'api_key', selectedActions: [] },
+      });
+
+      expect(result.config).toEqual({ authType: 'api_key', selectedActions: null });
+      expect(result.secrets).toEqual({ authType: 'api_key' });
+    });
+
+    it('keeps a non-empty selectedActions list as it is', () => {
+      const data = { ...base, config: { selectedActions: ['action1'] } };
+
+      expect(typedDeserializer()(data)).toEqual(data);
+    });
+
+    it('does not add selectedActions when config has none', () => {
+      const data = { ...base, config: { someField: 'value' } };
+
+      expect(typedDeserializer()(data).config).toEqual({ someField: 'value' });
+    });
+  });
+
   describe('hideSettingsTitle', () => {
     it('hides the generic settings heading for inbound-only connectors', () => {
       const model = transformSpecToActionTypeModel(

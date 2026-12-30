@@ -6,11 +6,12 @@
  */
 
 import type { ReactNode } from 'react';
-import React, { memo, Suspense, useContext } from 'react';
+import React, { memo, Suspense, useCallback, useContext, useEffect, useState } from 'react';
 
 import { EuiFlexGroup, EuiFlexItem, EuiTitle, EuiSpacer, EuiErrorBoundary } from '@elastic/eui';
 import type { ConnectorFormHiddenSection } from '@kbn/alerts-ui-shared';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { useFormContext, useFormData } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
 import { connectorTypeIsDual } from '@kbn/connector-specs';
 
 import type { ActionTypeModel, ConnectorValidationFunc } from '../../../types';
@@ -21,6 +22,7 @@ import { useKibana } from '../../../common/lib/kibana';
 import { ConnectorContext } from '../../context/connector_context';
 import { ConnectorFormFieldsGlobal } from './connector_form_fields_global';
 import { InboundEventsFormSection, OutboundSectionTitle } from './inbound_events_form_section';
+import { OutboundActionsFormSection } from './outbound_actions_form_section';
 
 interface ConnectorFormFieldsProps {
   actionTypeModel: ActionTypeModel | null;
@@ -35,6 +37,8 @@ interface ConnectorFormFieldsProps {
   hiddenSections?: ConnectorFormHiddenSection[];
   /** Saved inbound setting. Used to warn when turning a live dual connector off. */
   savedIsInboundEventsEnabled?: boolean;
+  /** Saved outbound setting. Used to warn when turning a connector that runs actions off. */
+  savedIsOutboundActionsEnabled?: boolean;
   /** False on the add modal, which closes before a one-time ingest token can be shown. */
   showInboundEvents?: boolean;
 }
@@ -48,6 +52,7 @@ const ConnectorFormFieldsComponent: React.FC<ConnectorFormFieldsProps> = ({
   settingsTitleAction,
   hiddenSections,
   savedIsInboundEventsEnabled = false,
+  savedIsOutboundActionsEnabled = true,
   showInboundEvents = true,
 }) => {
   const services = useKibana().services;
@@ -70,8 +75,39 @@ const ConnectorFormFieldsComponent: React.FC<ConnectorFormFieldsProps> = ({
     !isDual &&
     (settingsContent != null || !Boolean(actionTypeModel?.connectorForm?.hideSettingsTitle));
 
+  // The Run actions switch lives next to the inbound switch. Off unmounts the outbound fields, so
+  // they are neither validated nor sent. Their values are held here and put back when it turns on.
+  const form = useFormContext();
+  const [{ isOutboundActionsEnabled }] = useFormData({ watch: ['isOutboundActionsEnabled'] });
+  const showOutboundSwitch = showDualInbound && !hiddenSections?.includes('outbound');
+  const showOutboundFields = !showOutboundSwitch || isOutboundActionsEnabled !== false;
+
+  const [heldValues, setHeldValues] = useState<Array<[string, unknown]> | null>(null);
+  const holdOutboundValues = useCallback(() => {
+    setHeldValues(
+      Object.entries(form.getFields())
+        .filter(([path]) => path.startsWith('config.') || path.startsWith('secrets.'))
+        .map(([path, field]) => [path, field.value])
+    );
+  }, [form]);
+
+  // The values go back only after the switch was turned on and the fields are mounted again.
+  // Waiting for the turn on matters, because the switch still reads as on right after it is
+  // turned off, and the values would be put back before the fields unmount.
+  const [isRestoreRequested, setIsRestoreRequested] = useState(false);
+  const requestRestoreOutboundValues = useCallback(() => setIsRestoreRequested(true), []);
+
+  useEffect(() => {
+    if (showOutboundFields && isRestoreRequested) {
+      const fields = form.getFields();
+      heldValues?.forEach(([path, value]) => fields[path]?.setValue(value));
+      setHeldValues(null);
+      setIsRestoreRequested(false);
+    }
+  }, [showOutboundFields, isRestoreRequested, heldValues, form]);
+
   const fieldsComponent =
-    FieldsComponent !== null ? (
+    FieldsComponent !== null && showOutboundFields ? (
       <EuiErrorBoundary>
         <Suspense
           fallback={
@@ -108,7 +144,16 @@ const ConnectorFormFieldsComponent: React.FC<ConnectorFormFieldsProps> = ({
             />
           ) : null}
           {isDual && showInboundEvents ? <OutboundSectionTitle /> : null}
-          {showSettingsTitle ? (
+          {showOutboundSwitch ? (
+            <OutboundActionsFormSection
+              canSave={canSave}
+              isEdit={isEdit}
+              wasEnabled={savedIsOutboundActionsEnabled}
+              onBeforeTurnOff={holdOutboundValues}
+              onTurnOn={requestRestoreOutboundValues}
+            />
+          ) : null}
+          {showSettingsTitle && showOutboundFields ? (
             <>
               <EuiFlexGroup
                 alignItems="center"
