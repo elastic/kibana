@@ -13,8 +13,10 @@ import { createStreamsRepositoryAdminClient } from './helpers/repository_client'
 import { disableStreams, enableStreams, executeEsql, putStream } from './helpers/requests';
 
 export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
+  const config = getService('config');
   const roleScopedSupertest = getService('roleScopedSupertest');
   const esClient = getService('es');
+  const isServerless = !!config.get('serverless');
 
   // Parentheses are valid in a stream name, and #306971 was reported on a name shaped like this one.
   const STREAM_NAME = 'logs-failure-selector-(gke)-stream';
@@ -24,7 +26,9 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
 
   let apiClient: StreamsSupertestRepositoryClient;
 
-  describe('Failure store ES|QL selector', () => {
+  // On serverless the failure store is configured through the streams plugin and this project does
+  // not let the test build one the same way, so what runs here is the stateful path.
+  (isServerless ? describe.skip : describe)('Failure store ES|QL selector', () => {
     before(async () => {
       apiClient = await createStreamsRepositoryAdminClient(roleScopedSupertest);
       await enableStreams(apiClient);
