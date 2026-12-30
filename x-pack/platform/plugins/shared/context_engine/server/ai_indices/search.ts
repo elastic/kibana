@@ -10,13 +10,13 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
 import { isEsqlUnknownIndexError } from '@kbn/storage-adapter';
 import { isIndexPattern } from '../../common/ai_index_dest';
-import { MAX_AI_INDEX_QUERY_LIMIT } from '../../common/constants';
-import type { AiIndexItem, QueryAiIndicesResponse } from '../../common/http_api/ai_indices';
+import { MAX_AI_INDEX_QUERY_LIMIT, MAX_SEARCHABLE_AI_INDICES } from '../../common/constants';
+import type { QueryAiIndicesResponse } from '../../common/http_api/ai_indices';
 import { isKiJsonObject } from '../../common/ki_lifecycle_status';
 import { AiIndexThrottledError } from './errors';
 import { probeAiIndices, type ProbedAiIndex } from './filter_readable_ai_indices';
 import { executeAiIndexQuery } from './query';
-import type { AiIndexService } from './service';
+import type { AiIndexSearchTarget, AiIndexService } from './service';
 
 export interface SearchAiIndicesRequest {
   readonly query: string;
@@ -28,7 +28,7 @@ export interface SearchAiIndicesRequest {
 
 export interface SearchAiIndicesParams extends SearchAiIndicesRequest {
   readonly esClient: ElasticsearchClient;
-  readonly aiIndexService: Pick<AiIndexService, 'list' | 'listByIds'>;
+  readonly aiIndexService: Pick<AiIndexService, 'listSearchTargets' | 'listByIds'>;
   readonly logger: Logger;
   readonly spaceId: string;
 }
@@ -71,7 +71,7 @@ const probeReadable = async ({
   logger,
 }: {
   esClient: ElasticsearchClient;
-  aiIndices: AiIndexItem[];
+  aiIndices: AiIndexSearchTarget[];
   logger: Logger;
 }): Promise<ProbedAiIndex[]> => {
   try {
@@ -85,7 +85,7 @@ const probeReadable = async ({
   }
 };
 
-const buildHybridQuery = (targets: readonly AiIndexItem[], size: number): string => {
+const buildHybridQuery = (targets: readonly AiIndexSearchTarget[], size: number): string => {
   const fromSources = targets.map(({ dest }) => JSON.stringify(dest.value)).join(', ');
   return [
     `FROM ${fromSources} METADATA _id, _index, _score`,
@@ -126,8 +126,13 @@ export const searchAiIndices = async ({
 
   const registry =
     aiIndexIds === undefined
-      ? await aiIndexService.list(spaceId)
+      ? await aiIndexService.listSearchTargets(spaceId, { size: MAX_SEARCHABLE_AI_INDICES })
       : await aiIndexService.listByIds(aiIndexIds, spaceId);
+  if (aiIndexIds === undefined && registry.length >= MAX_SEARCHABLE_AI_INDICES) {
+    logger.warn(
+      `Space '${spaceId}' reached the limit of ${MAX_SEARCHABLE_AI_INDICES} searchable AI indices. A search over all of them skips any beyond the limit.`
+    );
+  }
   const selected = registry.filter(({ dest }) => !isIndexPattern(dest.value));
   if (selected.length === 0) {
     return [];
@@ -139,7 +144,7 @@ export const searchAiIndices = async ({
     throw new AiIndexThrottledError(throttled.failure.reason);
   }
 
-  const targetsByDest = new Map<string, AiIndexItem>();
+  const targetsByDest = new Map<string, AiIndexSearchTarget>();
   for (const { aiIndex, failure, missing } of probed) {
     if (failure === undefined && !missing && !targetsByDest.has(aiIndex.dest.value)) {
       targetsByDest.set(aiIndex.dest.value, aiIndex);

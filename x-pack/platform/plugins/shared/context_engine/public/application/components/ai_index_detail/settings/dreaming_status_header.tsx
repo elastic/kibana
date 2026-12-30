@@ -87,7 +87,7 @@ const FailureSummary = ({
   );
 };
 
-const learnedTypes = ['fact.*', 'entity.*', 'memory.relationship'];
+const learnedTypes = ['fact.*', 'entity.*', 'relationship'];
 
 const Stat = ({
   label,
@@ -124,7 +124,7 @@ const Learned = ({ aiIndexId }: { aiIndexId: string }) => {
         values: {
           facts: sum((type) => type.startsWith('fact.')),
           entities: sum((type) => type.startsWith('entity.')),
-          links: sum((type) => type === 'memory.relationship'),
+          links: sum((type) => type === 'relationship'),
         },
       })}
     </>

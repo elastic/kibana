@@ -13,7 +13,7 @@ import {
 import {
   TRIAGE_DECISIONS_AI_INDEX_DEST,
   TRIAGE_DECISIONS_AI_INDEX_ID,
-} from '../../common/step_types/triage_decisions_index';
+} from '../../common/workers/alert_triage/triage_decisions_index';
 
 /** An AI index AlertZero registers with Context Engine. */
 export interface AlertZeroAiIndex<TId extends string = string> {
