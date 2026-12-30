@@ -167,6 +167,9 @@ export const UX_MESSAGES = Object.freeze({
         defaultMessage: 'Canceled',
       }
     ),
+    partial: i18n.translate('xpack.securitySolution.responseActionsList.list.item.badge.partial', {
+      defaultMessage: 'Partial',
+    }),
   },
   unenrolled: {
     hosts: i18n.translate(

@@ -23,6 +23,7 @@ describe('ResponseActionStatusBadge', () => {
     { status: 'failed', expectedText: 'Failed', expectedColor: 'danger' },
     { status: 'canceled', expectedText: 'Canceled', expectedColor: 'default' },
     { status: 'pending', expectedText: 'Pending', expectedColor: 'warning' },
+    { status: 'partial', expectedText: 'Partial', expectedColor: 'accent' },
   ] as const)(
     'should render "$expectedText" with color "$expectedColor" for status "$status"',
     ({ status, expectedText, expectedColor }) => {

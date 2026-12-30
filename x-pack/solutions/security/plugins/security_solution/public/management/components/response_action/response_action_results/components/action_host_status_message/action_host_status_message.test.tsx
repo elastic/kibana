@@ -34,6 +34,7 @@ describe('ActionHostStatusMessage component', () => {
           isCompleted: true,
           wasSuccessful: true,
           wasCanceled: false,
+          isExpired: false,
           completedAt: new Date().toISOString(),
           errors: undefined,
           ...state,
@@ -96,9 +97,24 @@ describe('ActionHostStatusMessage component', () => {
       expect(element.className).toContain('danger');
     });
 
-    it('should show expired message when action failed and is expired', () => {
-      setAgentState({ wasSuccessful: false });
-      action = { ...action, isExpired: true };
+    it('should show expired message with danger color when the agent action is expired', () => {
+      setAgentState({
+        isCompleted: false,
+        wasSuccessful: false,
+        isExpired: true,
+        completedAt: undefined,
+      });
+      render();
+
+      expect(renderResult.getByTestId(testId).textContent).toEqual(
+        OUTPUT_MESSAGES.hasExpired(consoleCommandName)
+      );
+      expect(renderResult.getByTestId(testId).className).toContain('danger');
+    });
+
+    it('should show expired message based on the agent state and not the top-level `isExpired`', () => {
+      setAgentState({ isCompleted: false, wasSuccessful: false, isExpired: true });
+      action = { ...action, isExpired: false };
       render();
 
       expect(renderResult.getByTestId(testId).textContent).toEqual(

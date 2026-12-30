@@ -137,6 +137,8 @@ export const getActionStatus = (status: ResponseActionStatus): string => {
     return UX_MESSAGES.badge.pending;
   } else if (status === 'canceled') {
     return UX_MESSAGES.badge.canceled;
+  } else if (status === 'partial') {
+    return UX_MESSAGES.badge.partial;
   }
   return '';
 };
