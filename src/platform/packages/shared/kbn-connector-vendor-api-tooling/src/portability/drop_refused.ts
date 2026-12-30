@@ -21,6 +21,11 @@ export interface DeclarativeTest {
   request: DeclarativeRequest;
 }
 
+/** Stands in for the test a connector has none of, so the parser still checks its actions. */
+const PLACEHOLDER_TEST: DeclarativeTest = {
+  request: { method: 'GET', url: 'https://example.com' },
+};
+
 type PortedActions = Record<string, PortedAction>;
 
 const refused = (message: string): Skipped => {
@@ -62,20 +67,19 @@ export const dropRefused = ({
     if (Object.keys(actions).length === 0) {
       return { actions, skippedActions, skipped: { reason: 'no action is portable' } };
     }
-    if (!test) {
+    const result = check(test ?? PLACEHOLDER_TEST, actions);
+    if (result.valid) {
       return {
         actions,
         skippedActions,
-        skipped: {
-          reason:
-            "no test request: the test handler isn't portable, and every read action needs an input",
-          code: 'no_test_request',
-        },
+        ...(!test && {
+          skipped: {
+            reason:
+              "no test request: the test handler isn't portable, and every read action needs an input",
+            code: 'no_test_request',
+          },
+        }),
       };
-    }
-    const result = check(test, actions);
-    if (result.valid) {
-      return { actions, skippedActions };
     }
     const { error } = result;
     const name = /Action "([^"]+)"/.exec(error)?.[1] ?? /actions\.([^.\s:]+)\./.exec(error)?.[1];
@@ -83,7 +87,7 @@ export const dropRefused = ({
     if (name !== undefined && name !== 'test' && actions[name]) {
       skippedActions[name] = refused(error);
       delete actions[name];
-    } else if (name === 'test' || /(^|[\s,])test\./.test(error)) {
+    } else if (test && (name === 'test' || /(^|[\s,])test\./.test(error))) {
       const next = fallbackTest(actions);
       test = isEqual(next, test) ? undefined : next;
     } else {

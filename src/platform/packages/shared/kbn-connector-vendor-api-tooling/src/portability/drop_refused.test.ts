@@ -41,11 +41,30 @@ describe('dropRefused', () => {
       actions,
       skippedActions: {},
       test: fallbackTest(actions),
-      check: () => ({ valid: false, error: 'test.request.url: refused' }),
+      check: ({ request }, checked) =>
+        request.url.startsWith('https://x.test')
+          ? { valid: false, error: 'test.request.url: refused' }
+          : { valid: true, actions: Object.keys(checked) },
     });
 
     expect(port.skipped?.code).toBe('no_test_request');
     expect(Object.keys(port.actions)).toEqual(['bad', 'good']);
+  });
+
+  it('still drops a refused action when the connector has no test', () => {
+    const port = dropRefused({
+      actions,
+      skippedActions: {},
+      test: undefined,
+      check: (_test, checked) =>
+        'bad' in checked
+          ? { valid: false, error: 'actions.bad.request.url: refused' }
+          : { valid: true, actions: Object.keys(checked) },
+    });
+
+    expect(Object.keys(port.actions)).toEqual(['good']);
+    expect(port.skippedActions.bad.reason).toContain('actions.bad.request.url: refused');
+    expect(port.skipped?.code).toBe('no_test_request');
   });
 
   it('throws when the parser names neither an action nor the test', () => {
