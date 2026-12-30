@@ -55,7 +55,7 @@ describe('createToolScope', () => {
     expect(tool.execute).toHaveBeenCalledWith({
       toolParams: { query: 'q' },
       source: 'agent',
-      isIntermediate: true,
+      ignoreStorageLimit: true,
     });
   });
 

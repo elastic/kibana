@@ -165,14 +165,9 @@ export interface ToolInvocationParams<TParams = Record<string, unknown>> {
    */
   source?: ToolCallSource;
   /**
-   * Marks a call made by another tool: its results go to that tool and are not stored, so the
-   * storage limit does not apply to them.
-   *
-   * Such calls are normally detected from the run context stack. This flag is a workaround for
-   * `toolScope`, whose tools are bound to the agent's runner and so look like they are called
-   * by the agent. Do not set it anywhere else.
+   * Set to true to skip the storage limit, for results that are not stored in a conversation.
    */
-  isIntermediate?: boolean;
+  ignoreStorageLimit?: boolean;
   /**
    * Optional event handler.
    */

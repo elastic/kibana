@@ -242,9 +242,9 @@ describe('runTool', () => {
   );
 
   it.each([
-    { origin: 'flagged as intermediate', isIntermediate: true, nested: false },
-    { origin: 'made by another tool', isIntermediate: undefined, nested: true },
-  ])('does not cap oversized results for calls $origin', async ({ isIntermediate, nested }) => {
+    { origin: 'that ignore the storage limit', ignoreStorageLimit: true, nested: false },
+    { origin: 'made by another tool', ignoreStorageLimit: undefined, nested: true },
+  ])('does not cap oversized results for calls $origin', async ({ ignoreStorageLimit, nested }) => {
     const bigData = { text: 'x'.repeat(3 * 1024 * 1024) };
     toolHandler.mockReturnValue({ results: [{ type: ToolResultType.other, data: bigData }] });
     const parentManager = nested
@@ -258,7 +258,12 @@ describe('runTool', () => {
       : runnerManager;
 
     const result = await runInternalTool({
-      toolExecutionParams: { tool, toolParams: { foo: 'bar' }, source: 'agent', isIntermediate },
+      toolExecutionParams: {
+        tool,
+        toolParams: { foo: 'bar' },
+        source: 'agent',
+        ignoreStorageLimit,
+      },
       parentManager,
     });
 
@@ -380,7 +385,7 @@ describe('runTool', () => {
     expect(subTool.execute).toHaveBeenCalledWith({
       toolParams: { q: 'x' },
       source: 'agent',
-      isIntermediate: true,
+      ignoreStorageLimit: true,
     });
   });
 
