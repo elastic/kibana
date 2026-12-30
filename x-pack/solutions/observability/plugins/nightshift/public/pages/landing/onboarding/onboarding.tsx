@@ -434,7 +434,7 @@ export function NightshiftOnboarding({
             ? AUTOMATE_SECTION_TITLE
             : undefined;
 
-  const stepsColumns = isMobile ? 'minmax(0, 1fr)' : 'minmax(0, 1fr) 280px';
+  const stepsColumns = isMobile ? 'minmax(0, 1fr)' : 'minmax(0, 1fr) 304px';
   const panelPadding = isMobile ? 'l' : 'xl';
   const showSuggestions = step === 'investigate' && !investigation && !isInitialLoading;
   const sectionHeading = sectionTitle && (
