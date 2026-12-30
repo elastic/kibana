@@ -12,6 +12,7 @@ import {
   taskMappings,
   apiKeyToInvalidateMappings,
   taskExecutionControlMapping,
+  executionCredentialMapping,
 } from './mappings';
 import { getMigrations } from './migrations';
 import { getOldestIdleActionTask } from '../queries/oldest_idle_action_task';
@@ -21,6 +22,7 @@ import {
   taskModelVersions,
   apiKeyToInvalidateModelVersions,
   taskExecutionControlModelVersions,
+  executionCredentialModelVersions,
 } from './model_versions';
 
 export {
@@ -33,6 +35,7 @@ export const TASK_SO_NAME = 'task';
 export const BACKGROUND_TASK_NODE_SO_NAME = 'background-task-node';
 export const INVALIDATE_API_KEY_SO_NAME = 'api_key_to_invalidate';
 export const TASK_EXECUTION_CONTROL_SO_NAME = 'task-execution-control';
+export const EXECUTION_CREDENTIAL_SO_NAME = 'execution-credential';
 
 export function setupSavedObjects(savedObjects: SavedObjectsServiceSetup) {
   savedObjects.registerType({
@@ -118,5 +121,21 @@ export function setupSavedObjects(savedObjects: SavedObjectsServiceSetup) {
     mappings: taskExecutionControlMapping,
     indexPattern: TASK_MANAGER_INDEX,
     modelVersions: taskExecutionControlModelVersions,
+  });
+
+  // Interim Task Manager ownership until the shared Response Ops execution credentials
+  // package lands (https://github.com/elastic/kibana/issues/312882).
+  // Intentionally omits `indexPattern` so credentials live in the default `.kibana`
+  // Saved Objects index rather than `.kibana_task_manager` — moving the type registration
+  // later requires no document data migration, though the `execution-credential` in-use
+  // checks in `invalidate_api_keys_task` and any pending `api_key_to_invalidate` markers
+  // live in Task Manager and must transition with the type.
+  savedObjects.registerType({
+    name: EXECUTION_CREDENTIAL_SO_NAME,
+    namespaceType: 'agnostic',
+    hidden: true,
+    mappings: executionCredentialMapping,
+    management: { importableAndExportable: false },
+    modelVersions: executionCredentialModelVersions,
   });
 }
