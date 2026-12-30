@@ -15,6 +15,7 @@ import {
   type ContentListFeatures,
 } from '@kbn/content-list';
 import { contentListQueryClient } from '@kbn/content-list-provider';
+import type { HttpFetchOptionsWithPath } from '@kbn/core-http-browser';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { EXTERNAL_SOURCE_TYPES } from '@kbn/alerting-v2-schemas';
@@ -30,6 +31,8 @@ import { ListPageTestProviders } from '../../test_utils/test_providers';
 import { ExternalSourcesTable } from './external_sources_table';
 
 const DELETE_PATH_PREFIX = `${ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH}/`;
+const toRequestPath = (request: string | HttpFetchOptionsWithPath): string =>
+  typeof request === 'string' ? request : request.path;
 const WRITE_CAPABILITIES = { alerting_v2_alerts: { read: true, all: true } };
 const READ_ONLY_CAPABILITIES = { alerting_v2_alerts: { read: true, all: false } };
 
@@ -295,7 +298,9 @@ describe('ExternalSourcesTable', () => {
       total: storedSources.length,
     }));
     mockHttp.delete.mockImplementation(async (path) => {
-      storedSources = storedSources.filter(({ id }) => path !== `${DELETE_PATH_PREFIX}${id}`);
+      storedSources = storedSources.filter(
+        ({ id }) => toRequestPath(path) !== `${DELETE_PATH_PREFIX}${id}`
+      );
       return undefined;
     });
     render(
