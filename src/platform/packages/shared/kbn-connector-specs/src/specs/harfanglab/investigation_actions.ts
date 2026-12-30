@@ -148,7 +148,7 @@ export const investigationActions: ConnectorSpec['actions'] = {
         type,
         value,
       }));
-      const [job] = await hflRequest<Array<{ id?: string }>>(ctx, {
+      const jobs = await hflRequest<Array<{ id?: string }> | null>(ctx, {
         method: 'POST',
         path: '/Job/',
         data: {
@@ -156,7 +156,7 @@ export const investigationActions: ConnectorSpec['actions'] = {
           actions: [{ value: 'IOCScan', params: { values } }],
         },
       });
-      return jobHandle(job, 'indicator');
+      return jobHandle(jobs?.[0], 'indicator');
     },
   },
 

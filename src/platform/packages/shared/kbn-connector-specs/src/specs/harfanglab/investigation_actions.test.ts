@@ -148,8 +148,10 @@ describe('HarfangLab EDR investigation actions', () => {
     ['searchForIndicator', { indicators: [{ type: 'hash', value: MD5 }] }, ''],
     ['searchForIndicator', { indicators: [{ type: 'hash', value: MD5 }] }, []],
     ['searchForIndicator', { indicators: [{ type: 'hash', value: MD5 }] }, [{}]],
+    ['searchForIndicator', { indicators: [{ type: 'hash', value: MD5 }] }, { id: JOB_ID }],
+    ['searchForIndicator', { indicators: [{ type: 'hash', value: MD5 }] }, null],
   ])(
-    '%s with %j fails when the manager answers %j, without a job ID',
+    '%s with %j fails when the manager answers %j, without a job ID where it is expected',
     async (name, input, answer) => {
       const { ctx, calls } = makeCtx(() => answer);
       await expect(
