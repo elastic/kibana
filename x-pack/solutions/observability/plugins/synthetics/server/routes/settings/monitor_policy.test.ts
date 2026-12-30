@@ -16,8 +16,8 @@ describe('monitor policy route', () => {
   const save = jest.spyOn(DefaultSyntheticsMultiSpaceSettingsRepository.prototype, 'save');
   const atSpaces = jest.fn();
   const globally = jest.fn();
-  const forbidden = jest.fn();
-  const conflict = jest.fn();
+  const forbidden = jest.fn().mockReturnValue({ status: 403 });
+  const conflict = jest.fn().mockReturnValue({ status: 409 });
 
   const put = (body: Record<string, unknown>, spaceId = 'marketing') => {
     const server = {

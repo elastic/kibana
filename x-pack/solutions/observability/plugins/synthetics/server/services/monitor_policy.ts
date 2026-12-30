@@ -54,3 +54,9 @@ export const getStoredMonitorPolicy = async (
     spaces: settings?.spaces ?? [],
   };
 };
+
+export const hasRestrictions = ({
+  allowedMonitorTypes,
+  minimumCheckIntervals,
+}: MonitorPolicy): boolean =>
+  allowedMonitorTypes.length > 0 || Object.values(minimumCheckIntervals).some(Boolean);

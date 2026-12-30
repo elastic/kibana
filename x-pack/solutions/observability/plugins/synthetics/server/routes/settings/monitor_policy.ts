@@ -22,7 +22,7 @@ import {
   getStoredMonitorPolicy,
 } from '../../services/monitor_policy';
 import type { SyntheticsServerSetup } from '../../types';
-import type { SyntheticsRestApiRouteFactory } from '../types';
+import type { RouteContext, SyntheticsRestApiRouteFactory } from '../types';
 
 const MAX_SHARED_SPACES = 500;
 // `0` removes the minimum, other values have to be a supported schedule.
@@ -69,6 +69,42 @@ const canManagePolicyInSpaces = async (
   return hasAllRequested;
 };
 
+/** The error response when the request may not change the policy or the spaces that share it. */
+export const getPolicySharingError = async (
+  { server, request, response, spaceId }: RouteContext,
+  storedSpaces: string[],
+  requestedSpaces: string[] = []
+) => {
+  // There is a single settings object, so saving from a space that does not share it would move the
+  // policy and silently remove it from the spaces that do.
+  const belongsToOtherSpaces =
+    storedSpaces.length > 0 &&
+    !storedSpaces.includes(spaceId) &&
+    !storedSpaces.includes(ALL_SPACES_ID);
+  if (belongsToOtherSpaces) {
+    return response.conflict({
+      body: {
+        message: i18n.translate('xpack.synthetics.server.monitorPolicy.otherSpaces', {
+          defaultMessage:
+            'These settings belong to other spaces. To apply them here, edit them from one of those spaces and add this space.',
+        }),
+      },
+    });
+  }
+
+  const affectedSpaces = [...new Set([...storedSpaces, ...requestedSpaces])];
+  if (!(await canManagePolicyInSpaces(server, request, affectedSpaces))) {
+    return response.forbidden({
+      body: {
+        message: i18n.translate('xpack.synthetics.server.monitorPolicy.missingSpacePrivileges', {
+          defaultMessage:
+            'You need the "Manage monitor policy" privilege in every space that shares the policy.',
+        }),
+      },
+    });
+  }
+};
+
 // Read-only view of the current policy + the spaces it applies to. Available to any
 // Synthetics reader so the settings UI and the monitor forms can render current state.
 export const getMonitorPolicyRoute: SyntheticsRestApiRouteFactory<MonitorPolicy> = () => ({
@@ -90,36 +126,13 @@ export const editMonitorPolicyRoute: SyntheticsRestApiRouteFactory<MonitorPolicy
   validate: {
     body: MonitorPolicySchema,
   },
-  handler: async ({ server, request, response, spaceId }) => {
+  handler: async (routeContext) => {
+    const { server, request } = routeContext;
     const { spaces, ...policy } = request.body as z.infer<typeof MonitorPolicySchema>;
     const { spaces: storedSpaces } = await getStoredMonitorPolicy(server);
-    // There is a single policy object, so saving from a space that does not share it would move the
-    // policy and silently remove it from the spaces that do.
-    const belongsToOtherSpaces =
-      storedSpaces.length > 0 &&
-      !storedSpaces.includes(spaceId) &&
-      !storedSpaces.includes(ALL_SPACES_ID);
-    if (belongsToOtherSpaces) {
-      return response.conflict({
-        body: {
-          message: i18n.translate('xpack.synthetics.server.monitorPolicy.otherSpaces', {
-            defaultMessage:
-              'These settings belong to other spaces. To apply them here, edit them from one of those spaces and add this space.',
-          }),
-        },
-      });
-    }
-
-    const affectedSpaces = new Set([...storedSpaces, ...(spaces ?? [])]);
-    if (!(await canManagePolicyInSpaces(server, request, [...affectedSpaces]))) {
-      return response.forbidden({
-        body: {
-          message: i18n.translate('xpack.synthetics.server.monitorPolicy.missingSpacePrivileges', {
-            defaultMessage:
-              'You need the "Manage monitor policy" privilege in every space that shares the policy.',
-          }),
-        },
-      });
+    const sharingError = await getPolicySharingError(routeContext, storedSpaces, spaces);
+    if (sharingError) {
+      return sharingError;
     }
 
     const repository = buildMultiSpaceSettingsRepository(server, request);
