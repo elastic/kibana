@@ -7,50 +7,91 @@
 
 import expect from '@kbn/expect';
 import type { DeploymentAgnosticFtrProviderContext } from '../../ftr_provider_context';
-import { executeEsql, indexDocument } from './helpers/requests';
+import { executeEsql } from './helpers/requests';
 
 export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
   const esClient = getService('es');
 
   // Parentheses are valid in a stream name, and #306971 was reported on a name shaped like this one.
-  const STREAM_NAME = 'logs-failure-selector_(gke)_stream';
+  const STREAM_NAME = 'logs-failure-selector-(gke)-stream';
+  const PIPELINE_NAME = 'streams-failure-selector@pipeline';
+  const COMPONENT_TEMPLATE_NAME = 'streams-failure-selector@mappings';
   const QUOTED_QUERY = `FROM "${STREAM_NAME}::failures" | STATS count = COUNT(*)`;
   const UNQUOTED_QUERY = `FROM ${STREAM_NAME}::failures | STATS count = COUNT(*)`;
 
+  /**
+   * Waits until a document has been rejected into the failure store. Failure store writes and the
+   * index behind `<data stream>::failures` are both created asynchronously, so the query below
+   * cannot run until this settles. Same approach as the dataset quality failure store suites.
+   */
+  const waitForFailureStoreDocument = async (dataStream: string, timeoutMs = 60000) => {
+    const deadline = Date.now() + timeoutMs;
+    let lastCount = 0;
+
+    while (Date.now() < deadline) {
+      await esClient.indices.refresh(
+        { index: `${dataStream}::failures`, ignore_unavailable: true, expand_wildcards: 'open' },
+        { ignore: [404] },
+      );
+      const { count } = await esClient.count(
+        { index: `${dataStream}::failures`, ignore_unavailable: true },
+        { ignore: [404] },
+      );
+      lastCount = count;
+      if (count > 0) {
+        return count;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+
+    throw new Error(
+      `No document reached the failure store of ${dataStream} within ${timeoutMs}ms (last count: ${lastCount})`,
+    );
+  };
+
   describe('Failure store ES|QL selector', () => {
     before(async () => {
+      // The pipeline rejects every document, which is how a document gets routed into the
+      // failure store, and the component template is what enables the failure store itself.
+      await esClient.ingest.putPipeline({
+        id: PIPELINE_NAME,
+        processors: [{ fail: { message: 'rejected by the failure store selector test' } }],
+      });
+      await esClient.cluster.putComponentTemplate({
+        name: COMPONENT_TEMPLATE_NAME,
+        template: { data_stream_options: { failure_store: { enabled: true } } },
+      });
       await esClient.indices.putIndexTemplate({
         name: STREAM_NAME,
         index_patterns: [STREAM_NAME],
-        data_stream: {},
-        template: {
-          settings: { 'index.default_pipeline': 'logs@default-pipeline' },
-          mappings: { properties: { count: { type: 'long' } } },
-        },
+        priority: 500,
+        composed_of: [COMPONENT_TEMPLATE_NAME, 'logs@mappings', 'logs@settings', 'ecs@mappings'],
+        allow_auto_create: true,
+        data_stream: { hidden: false },
+        template: { settings: { default_pipeline: PIPELINE_NAME } },
       });
       await esClient.indices.createDataStream({ name: STREAM_NAME });
-      await esClient.indices.putDataStreamOptions({
-        name: STREAM_NAME,
-        failure_store: { enabled: true },
-      });
     });
 
     after(async () => {
       await esClient.indices.deleteDataStream({ name: STREAM_NAME }).catch(() => {});
       await esClient.indices.deleteIndexTemplate({ name: STREAM_NAME }).catch(() => {});
+      await esClient.cluster
+        .deleteComponentTemplate({ name: COMPONENT_TEMPLATE_NAME })
+        .catch(() => {});
+      await esClient.ingest.deletePipeline({ id: PIPELINE_NAME }).catch(() => {});
     });
 
     it('accepts a quoted failure store selector for a stream name with parentheses', async () => {
-      // A document that does not match the mapping above, so the failure store has content.
-      await indexDocument(esClient, STREAM_NAME, {
-        '@timestamp': new Date().toISOString(),
-        count: 'not-a-number',
+      await esClient.index({
+        index: STREAM_NAME,
+        document: { '@timestamp': new Date().toISOString(), message: 'rejected on purpose' },
+        refresh: 'wait_for',
       });
+      await waitForFailureStoreDocument(STREAM_NAME);
 
       const { columns } = await executeEsql(esClient, QUOTED_QUERY);
 
-      // Failure store writes are asynchronous, so this asserts that Elasticsearch accepts the
-      // quoted selector and reads the failure store, not that the document above has landed.
       expect(columns.map(({ name }) => name)).to.eql(['count']);
     });
 
