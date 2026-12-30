@@ -78,8 +78,9 @@ export const fetchRuleIds = async ({
       perPage: maxRules,
       filter: query,
       page: undefined,
-      sortField: undefined,
-      sortOrder: undefined,
+      // Enabled rules go first, so `run` and `fill_gaps` fail fast before anything is scheduled
+      sortField: 'enabled',
+      sortOrder: 'desc',
       fields: ['id'],
       ruleIds: ruleIdsWithGaps,
     });
@@ -155,40 +156,29 @@ export const fetchRulesByIds = async ({
         );
       }
 
-      try {
-        const { data } = await findRules({
-          rulesClient,
-          perPage: ids.length,
-          filter: undefined,
-          page: undefined,
-          sortField: undefined,
-          sortOrder: undefined,
-          ruleIds: ids,
-        });
+      const { data } = await findRules({
+        rulesClient,
+        perPage: ids.length,
+        filter: undefined,
+        page: undefined,
+        sortField: undefined,
+        sortOrder: undefined,
+        ruleIds: ids,
+      });
 
-        const rulesById = new Map(data.map((rule) => [rule.id, rule]));
+      const rulesById = new Map(data.map((rule) => [rule.id, rule]));
 
-        return ids.reduce<PromisePoolOutcome<string, RuleAlertType>>(
-          (outcome, id) => {
-            const rule = rulesById.get(id);
-            if (rule) {
-              outcome.results.push({ item: id, result: rule });
-            } else {
-              outcome.errors.push({ item: id, error: new BulkActionRuleNotFoundError() });
-            }
-            return outcome;
-          },
-          { results: [], errors: [] }
-        );
-      } catch (error) {
-        // Errors reported per id to keep parity
-        return {
-          results: [],
-          errors: ids.map((id) => ({
-            item: id,
-            error: new Error(error.message || 'Error resolving the rule'),
-          })),
-        };
-      }
+      return ids.reduce<PromisePoolOutcome<string, RuleAlertType>>(
+        (outcome, id) => {
+          const rule = rulesById.get(id);
+          if (rule) {
+            outcome.results.push({ item: id, result: rule });
+          } else {
+            outcome.errors.push({ item: id, error: new BulkActionRuleNotFoundError() });
+          }
+          return outcome;
+        },
+        { results: [], errors: [] }
+      );
     }
   );

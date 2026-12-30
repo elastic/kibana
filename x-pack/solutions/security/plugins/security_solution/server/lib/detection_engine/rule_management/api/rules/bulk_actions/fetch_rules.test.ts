@@ -66,6 +66,16 @@ describe('fetchRuleIds', () => {
     });
   });
 
+  it('sorts enabled rules first, so they are processed in the first batch', async () => {
+    rulesClient.find.mockResolvedValue(findResult(['a', 'b']));
+
+    await fetchRuleIds({ query: undefined, ids: undefined, rulesClient, maxRules: 100 });
+
+    expect(rulesClient.find).toHaveBeenCalledWith({
+      options: expect.objectContaining({ sortField: 'enabled', sortOrder: 'desc' }),
+    });
+  });
+
   it('throws a BadRequestError when more rules match than maxRules', async () => {
     rulesClient.find.mockResolvedValue(findResult(['a', 'b'], 101));
 
@@ -118,25 +128,11 @@ describe('fetchRulesByIds', () => {
     expect(results.map(({ item }) => item)).toEqual(['a', 'a']);
   });
 
-  it('returns a plain error for every id when the search throws', async () => {
-    rulesClient.find.mockRejectedValue(Boom.forbidden('Unauthorized'));
+  it('throws the original error when the search fails', async () => {
+    const error = Boom.forbidden('Unauthorized');
+    rulesClient.find.mockRejectedValue(error);
 
-    const { results, errors } = await fetchRulesByIds({ rulesClient, ids: ['a', 'b'] });
-
-    expect(results).toEqual([]);
-    expect(errors.map(({ item }) => item)).toEqual(['a', 'b']);
-    errors.forEach(({ error }) => {
-      expect(error).not.toBeInstanceOf(BulkActionRuleNotFoundError);
-      expect(error).toEqual(new Error('Unauthorized'));
-    });
-  });
-
-  it('falls back to a generic message when the search error has none', async () => {
-    rulesClient.find.mockRejectedValue(new Error(''));
-
-    const { errors } = await fetchRulesByIds({ rulesClient, ids: ['a'] });
-
-    expect(errors[0].error).toEqual(new Error('Error resolving the rule'));
+    await expect(fetchRulesByIds({ rulesClient, ids: ['a', 'b'] })).rejects.toBe(error);
   });
 
   it(`throws when given more than ${MAX_IDS_PER_FETCH} ids`, async () => {

@@ -17,7 +17,10 @@ import { RULES_API_ALL, RULES_API_READ } from '@kbn/security-solution-features/c
 import { SecurityRuleChangeTrackingAction } from '../../../../../../../common/detection_engine/rule_management/rule_change_tracking';
 import { validateRuleResponseActions } from '../../../../../../endpoint/services';
 import { transformAlertToRuleResponseAction } from '../../../../../../../common/detection_engine/transform_actions';
-import type { PerformRulesBulkActionResponse } from '../../../../../../../common/api/detection_engine/rule_management';
+import type {
+  BulkActionType,
+  PerformRulesBulkActionResponse,
+} from '../../../../../../../common/api/detection_engine/rule_management';
 import {
   BulkActionTypeEnum,
   PerformRulesBulkActionRequestBody,
@@ -30,6 +33,7 @@ import {
 } from '../../../../../../../common/constants';
 import type { SetupPlugins } from '../../../../../../plugin';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
+import type { PromisePoolOutcome } from '../../../../../../utils/promise_pool';
 import { initPromisePool } from '../../../../../../utils/promise_pool';
 import { routeLimitedConcurrencyTag } from '../../../../../../utils/route_limited_concurrency_tag';
 import { buildMlAuthz } from '../../../../../machine_learning/authz';
@@ -74,6 +78,12 @@ const MAX_RULES_IDS_FOR_BULK_ACTION = 1000;
 const BATCH_SIZE = MAX_IDS_PER_FETCH;
 // Per Kibana instance, limit concurrent calls to _bulk_actions
 const MAX_ROUTE_CONCURRENCY = 5;
+// These only act on runnable rules (enabled and passing the ML check), which the UI caps at 100 per action.
+// With so few rules to act on, a failed batch returns the original error (e.g. a 400 for bad dates), not partial results.
+const FAIL_FAST_ACTIONS: readonly BulkActionType[] = [
+  BulkActionTypeEnum.run,
+  BulkActionTypeEnum.fill_gaps,
+];
 
 interface ValidationError {
   body: string;
@@ -562,7 +572,8 @@ export const performBulkActionRoute = (
 
           // Note that list of `ids` are a snapshot. Changes to rules during processing will not affect it.
           // There is also no rollback across batches, partial bulk changes stay applied.
-          // If a batch throws, processing stops and its rules and the remaining ids are reported as errors.
+          // If a batch throws, processing stops and its rules and the remaining ids are reported as errors,
+          // except for FAIL_FAST_ACTIONS, which return the original error instead.
           // If query produces no matching rules, then there are no batches, and the response is an empty summary for every action.
           // A batch where no rules load still runs the action, which must treat empty `rules` as a no-op.
           const batches = chunk(ids, BATCH_SIZE);
@@ -571,31 +582,36 @@ export const performBulkActionRoute = (
               throw new AbortError('Bulk action was aborted');
             }
 
-            const fetched = await fetchRulesByIds({ rulesClient, ids: batch });
-            addOutcome(totals, getFetchOutcome(body.action, fetched.errors), isDryRun);
-
-            const rules = fetched.results.map(({ result }) => result);
+            let fetched: PromisePoolOutcome<string, RuleAlertType> | undefined;
             let outcome: BulkActionOutcome;
             try {
+              fetched = await fetchRulesByIds({ rulesClient, ids: batch });
+              addOutcome(totals, getFetchOutcome(body.action, fetched.errors), isDryRun);
+
+              const rules = fetched.results.map(({ result }) => result);
               outcome = await processBatch(rules);
             } catch (error) {
-              // Whole-batch failure: stop, attribute the error to each rule in this batch, and report
-              // remaining ids as not processed. Earlier batches stay applied and are kept in the response,
-              // so the client gets a partial-failure response (500) rather than a bare error.
               if (error instanceof AbortError) {
                 throw error;
               }
               logger.error(
-                `Bulk ${body.action} stopped after a batch of ${rules.length} rules failed: ${error.message}`
+                `Bulk ${body.action} stopped after a batch of ${batch.length} rules failed: ${error.message}`
               );
+              if (FAIL_FAST_ACTIONS.includes(body.action)) {
+                throw error;
+              }
+              // Whole-batch failure: stop, attribute the error to each rule in this batch, and report
+              // remaining ids as not processed. Earlier batches stay applied and are kept in the response,
+              // so the client gets a partial-failure response (500) rather than a bare error.
+              // What failed, the fetch or the processing?
+              const failed = fetched
+                ? fetched.results.map(({ result }) => ({ item: result, error }))
+                : batch.map((id) => ({ item: id, error }));
               const rest = batches.slice(index + 1).flat();
               const notProcessed = new Error(
                 'Not processed: bulk action stopped after an earlier batch failed'
               );
-              const errors = [
-                ...rules.map((rule) => ({ item: rule, error })),
-                ...rest.map((id) => ({ item: id, error: notProcessed })),
-              ];
+              const errors = [...failed, ...rest.map((id) => ({ item: id, error: notProcessed }))];
               addOutcome(totals, { errors }, isDryRun);
               break;
             }

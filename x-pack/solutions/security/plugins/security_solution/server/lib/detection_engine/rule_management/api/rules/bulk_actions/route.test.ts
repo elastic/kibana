@@ -1385,31 +1385,6 @@ describe('Perform bulk action route', () => {
       );
     });
 
-    it('keeps results from other batches when one batch fails to load', async () => {
-      clients.rulesClient.find
-        .mockResolvedValueOnce(allRules)
-        .mockResolvedValueOnce(allRules)
-        .mockRejectedValueOnce(new Error('Search failed'));
-
-      const response = await server.inject(
-        getBulkDisableRuleActionRequest(),
-        requestContextMock.convertContext(context)
-      );
-
-      expect(response.status).toEqual(500);
-      expect(response.body.attributes.summary).toEqual({
-        failed: 1000,
-        skipped: 0,
-        succeeded: 5000,
-        total: rulesNumber,
-      });
-      expect(response.body.attributes.errors).toEqual([
-        expect.objectContaining({ message: 'Search failed', rules: expect.any(Array) }),
-      ]);
-      expect(response.body.attributes.errors[0].rules).toHaveLength(1000);
-      expect(clients.rulesClient.bulkDisableRules).toHaveBeenCalledTimes(5);
-    });
-
     describe('when a batch fails', () => {
       const notProcessed = 'Not processed: bulk action stopped after an earlier batch failed';
       const unavailable = Object.assign(new Error('Cluster unavailable'), { statusCode: 503 });
@@ -1453,6 +1428,38 @@ describe('Perform bulk action route', () => {
         expect(rest.rules).toHaveLength(4000);
         expect(rest.rules[0]).toEqual({ id: 'rule-2000' });
         expect(clients.rulesClient.bulkDisableRules).toHaveBeenCalledTimes(2);
+      });
+
+      it('stops the same way when a batch fails to load', async () => {
+        clients.rulesClient.find
+          .mockResolvedValueOnce(allRules)
+          .mockResolvedValueOnce(allRules)
+          .mockRejectedValueOnce(unavailable);
+
+        const response = await server.inject(
+          getBulkDisableRuleActionRequest(),
+          requestContextMock.convertContext(context)
+        );
+
+        expect(response.status).toEqual(500);
+        expect(response.body.message).toEqual('Bulk edit partially failed');
+        expect(response.body.attributes.summary).toEqual({
+          failed: 5000,
+          skipped: 0,
+          succeeded: 1000,
+          total: rulesNumber,
+        });
+        expect(response.body.attributes.errors).toEqual([
+          expect.objectContaining({ message: 'Cluster unavailable', status_code: 503 }),
+          expect.objectContaining({ message: notProcessed, status_code: 500 }),
+        ]);
+
+        const [failed, rest] = response.body.attributes.errors;
+        expect(failed.rules).toHaveLength(1000);
+        expect(failed.rules[0]).toEqual({ id: 'rule-1000' });
+        expect(rest.rules).toHaveLength(4000);
+        expect(clients.rulesClient.find).toHaveBeenCalledTimes(3);
+        expect(clients.rulesClient.bulkDisableRules).toHaveBeenCalledTimes(1);
       });
 
       it('reports no remaining ids when the last batch fails', async () => {
@@ -1536,6 +1543,33 @@ describe('Perform bulk action route', () => {
         });
         expect(response.body.attributes.results.deleted).toHaveLength(2000);
         expect(clients.detectionRulesClient.bulkDeleteRules).toHaveBeenCalledTimes(3);
+      });
+
+      it.each([
+        { action: BulkActionTypeEnum.run, method: 'scheduleBackfill' },
+        { action: BulkActionTypeEnum.fill_gaps, method: 'bulkFillGapsByRuleIds' },
+      ] as const)('returns the original error for $action', async ({ action, method }) => {
+        const enabled = rules.map((rule) => ({ ...rule, enabled: true }));
+        clients.rulesClient.find.mockResolvedValue(
+          getFindResultWithMultiHits({ data: enabled, total: rulesNumber })
+        );
+        clients.rulesClient[method].mockRejectedValue(
+          Object.assign(new Error('Invalid backfill'), { statusCode: 400 })
+        );
+        const date = new Date().toISOString();
+
+        const response = await server.inject(
+          requestMock.create({
+            method: 'patch',
+            path: DETECTION_ENGINE_RULES_BULK_ACTION,
+            body: { query: '', action, [action]: { start_date: date, end_date: date } },
+          }),
+          requestContextMock.convertContext(context)
+        );
+
+        expect(response.status).toEqual(400);
+        expect(response.body).toEqual({ message: 'Invalid backfill', status_code: 400 });
+        expect(clients.rulesClient[method]).toHaveBeenCalledTimes(1);
       });
     });
 
