@@ -207,6 +207,29 @@ const documentOf = (
 export const specYaml = (document: object): string =>
   stringify(document, { lineWidth: 0 }).replace(/^version: "1.0"$/m, 'version: 1.0');
 
+/**
+ * The auth most actions use: a rewrite, or none when they leave auth to the auth type, which also
+ * wins a tie as it keeps the connector's own auth types. `otherAuth` names the other actions.
+ */
+export const pickAuth = (
+  actions: Readonly<Record<string, Pick<PortedAction, 'authRewrite'>>>
+): { rewrite: AuthRewrite | undefined; otherAuth: string[] } => {
+  const byAuth = new Map<string, { rewrite: AuthRewrite | undefined; names: string[] }>([
+    ['', { rewrite: undefined, names: [] }],
+  ]);
+  for (const [name, { authRewrite }] of Object.entries(actions)) {
+    const key = authRewrite ? JSON.stringify(authRewrite) : '';
+    const group = byAuth.get(key) ?? { rewrite: authRewrite, names: [] };
+    group.names.push(name);
+    byAuth.set(key, group);
+  }
+  // The sort is stable, so the first of equally common ones wins.
+  const [{ rewrite }, ...others] = [...byAuth.values()].sort(
+    (a, b) => b.names.length - a.names.length
+  );
+  return { rewrite, otherAuth: others.flatMap(({ names }) => names) };
+};
+
 const authTypesOf = (spec: ConnectorSpec): string =>
   (spec.auth?.types ?? []).map(authTypeIdOf).join(', ') || 'none';
 
@@ -252,27 +275,17 @@ export const portConnector = async (spec: ConnectorSpec): Promise<ConnectorPort>
   const actions = { ...recorded.actions };
   const skippedActions = { ...recorded.skippedActions };
 
-  // Handlers that send a key as is: their auth becomes api_key_query or api_key_header, and an
-  // action that needs another auth is left out.
-  const rewrites = [
-    ...new Set(
-      Object.values(actions)
-        .map(({ authRewrite }) => authRewrite && JSON.stringify(authRewrite))
-        .filter((rewrite): rewrite is string => Boolean(rewrite))
-    ),
-  ];
-  let rewrite: AuthRewrite | undefined;
-  if (rewrites.length > 0) {
-    rewrite = JSON.parse(rewrites[0]) as AuthRewrite;
-    for (const [name, { authRewrite }] of Object.entries(actions)) {
-      if (JSON.stringify(authRewrite) !== rewrites[0]) {
-        skippedActions[name] = {
-          reason: `it needs other auth than the actions that send the key as ${rewrite.type} (${JSON.stringify(rewrite.defaults)})`,
-          code: 'custom_auth',
-        };
-        delete actions[name];
-      }
-    }
+  // Handlers that send a key as is: their auth becomes api_key_query or api_key_header. A spec has
+  // one or the other, so the auth most actions use is kept, and the others' actions are left out.
+  const { rewrite, otherAuth } = pickAuth(actions);
+  for (const name of otherAuth) {
+    skippedActions[name] = {
+      reason: rewrite
+        ? `it needs other auth than the actions that send the key as ${rewrite.type} (${JSON.stringify(rewrite.defaults)})`
+        : "it sends the key itself, and most actions leave auth to the connector's auth type",
+      code: 'custom_auth',
+    };
+    delete actions[name];
   }
   const ownAuthTypes = new Set(Object.values(actions).flatMap(({ ownAuth }) => ownAuth));
   const keptAuth: AuthEntry[] = rewrite
