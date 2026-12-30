@@ -3418,6 +3418,35 @@ components:
               description: |
                 The template version to apply. Omit to use (and pin) the latest version.
               minimum: 1
+    case_response_assignees:
+      type: array
+      description: An array containing users that are assigned to the case. The server fills in `username`, `full_name`, and `email` from the user profile when the assignee is saved. They are missing or null for assignees saved before Kibana 9.5.1, when the profile could not be found, or when `xpack.cases.assigneeIdentity.enabled` is `false`.
+      maxItems: 10
+      nullable: true
+      items:
+        type: object
+        required:
+          - uid
+        properties:
+          uid:
+            type: string
+            description: A unique identifier for the user profile. These identifiers can be found by using the suggest user profile API.
+            example: u_0wpfV1MqYDaXzLtRVY-gLMrddKDEmfz51Fszhj7hWC8_0
+          username:
+            type: string
+            description: The username of the assignee.
+            example: elastic
+            nullable: true
+          full_name:
+            type: string
+            description: The full name of the assignee.
+            example: null
+            nullable: true
+          email:
+            type: string
+            description: The email address of the assignee.
+            example: null
+            nullable: true
     case_response_closed_by_properties:
       title: Case response properties for closed_by
       type: object
@@ -3847,7 +3876,7 @@ components:
         - version
       properties:
         assignees:
-          $ref: '#/components/schemas/assignees'
+          $ref: '#/components/schemas/case_response_assignees'
         category:
           type: string
           description: The case category.
@@ -5045,7 +5074,7 @@ components:
         - version
       properties:
         assignees:
-          $ref: '#/components/schemas/assignees'
+          $ref: '#/components/schemas/case_response_assignees'
         category:
           type: string
           description: The case category.

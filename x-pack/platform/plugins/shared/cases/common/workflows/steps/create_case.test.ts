@@ -108,6 +108,29 @@ describe('create_case common step definition', () => {
     });
   });
 
+  it('keeps assignee identity fields on the output payload', () => {
+    const assignees = [
+      { uid: 'u_1', username: 'jdoe', full_name: 'Jane Doe', email: 'jdoe@example.com' },
+      { uid: 'u_2', username: null, full_name: null, email: null },
+      { uid: 'u_3' },
+    ];
+
+    const result = OutputSchema.parse({ case: { ...createCaseResponseFixture, assignees } });
+
+    expect(result.case.assignees).toEqual(assignees);
+  });
+
+  it('drops assignee identity fields from the input because the server fills them in', () => {
+    const result = InputSchema.parse({
+      ...createCaseRequestFixture,
+      assignees: [
+        { uid: 'u_1', username: 'jdoe', full_name: 'Jane Doe', email: 'jdoe@example.com' },
+      ],
+    });
+
+    expect(result.assignees).toEqual([{ uid: 'u_1' }]);
+  });
+
   it('rejects invalid output payload', () => {
     const invalidOutput = {
       case: {
