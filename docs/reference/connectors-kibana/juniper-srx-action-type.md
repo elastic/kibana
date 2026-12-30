@@ -81,7 +81,7 @@ You can test connectors as you're creating or editing the connector in {{kib}}. 
 
 ## Connector actions [juniper-srx-connector-actions]
 
-Each action sends one request to the device. The actions that change the configuration don't read it first: they send the change, and the device's own errors and warnings come back in the result. A `delete` of something that isn't there returns the warning `statement not found`. To check the device state before or after a change, chain a read action in a workflow.
+Each action sends one request to the device, except `blockApplication`, which sends two: it first reads the candidate configuration to confirm the policy exists, because a `set` on a missing policy would create one. The other actions that change the configuration don't read it first: they send the change, and the device's own errors and warnings come back in the result. A `delete` of something that isn't there returns the warning `statement not found`. To check the device state before or after a change, chain a read action in a workflow.
 
 ### Block and unblock an address [juniper-srx-block-address]
 
