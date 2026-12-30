@@ -20,26 +20,38 @@ import {
   AGENT_POLICY_SENTINEL_VERSION,
   AGENT_POLICY_VERSION_SEPARATOR,
 } from '../../common/constants';
+import { getPatchVariantVersions } from '../../common/services/otel_component_versions';
 
 const INDEX = 'test-fleet-policies-backfill';
 const DOC_COUNT = 40;
 const DOC_SIZE_BYTES = 2 * 1024 * 1024;
 // Below the source of all the documents (80 MB), above the source of a batch of 10 (20 MB)
 const REQUEST_BREAKER_LIMIT = '50mb';
+const [PATCH_VARIANT_VERSION] = getPatchVariantVersions();
+// A patch version that is not a variant: the suffix is part of the base id
+const OTHER_PATCH_VERSION = '9.4.1';
 const POLICY_IDS = [
   'policy1',
   `policy1#9.4`,
+  `policy1#${PATCH_VARIANT_VERSION}`,
+  `policy1#${OTHER_PATCH_VERSION}`,
   `policy1#${AGENT_POLICY_SENTINEL_VERSION}`,
   'other#v2',
 ];
 const BASE_IDS: Record<string, string> = {
   policy1: 'policy1',
   'policy1#9.4': 'policy1',
+  [`policy1#${PATCH_VARIANT_VERSION}`]: 'policy1',
+  [`policy1#${OTHER_PATCH_VERSION}`]: `policy1#${OTHER_PATCH_VERSION}`,
   [`policy1#${AGENT_POLICY_SENTINEL_VERSION}`]: 'policy1',
   'other#v2': 'other#v2',
 };
 
 describe('policy_base_id backfill on large documents', () => {
+  it('uses a patch version that is not a variant', () => {
+    expect(getPatchVariantVersions()).not.toContain(OTHER_PATCH_VERSION);
+  });
+
   let esServer: TestElasticsearchUtils;
   let esClient: Client;
 
@@ -114,6 +126,7 @@ describe('policy_base_id backfill on large documents', () => {
           params: {
             separator: AGENT_POLICY_VERSION_SEPARATOR,
             sentinelVersion: AGENT_POLICY_SENTINEL_VERSION,
+            patchVersions: getPatchVariantVersions(),
           },
         },
         query: { bool: { must_not: [{ exists: { field: 'policy_base_id' } }] } },
