@@ -120,7 +120,7 @@ components:
       nullable: true
 
     Enabled:
-      description: 'Enables the pack.'
+      description: 'Enables the pack. A pack with no target agent policies is stored disabled, even when this is true.'
       example: true
       type: boolean
 

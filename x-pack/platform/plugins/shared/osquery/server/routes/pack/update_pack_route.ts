@@ -125,7 +125,7 @@ export const updatePackRoute = (router: IRouter, osqueryContext: OsqueryAppConte
           name,
           description,
           queries: rawQueries,
-          enabled,
+          enabled: rawEnabled,
           policy_ids,
           shards = {},
           schedule_type: rawScheduleType,
@@ -321,6 +321,17 @@ export const updatePackRoute = (router: IRouter, osqueryContext: OsqueryAppConte
             body: `The following policy ids are invalid: ${invalidPolicies.join(', ')}`,
           });
         }
+
+        // Retargeting to no policies disables a pack that would end up enabled (sent `true`,
+        // or omitted while enabled); the disable branch below removes it from Fleet (#288929).
+        // Otherwise `enabled` is kept as sent, `undefined` included, so edit-only saves
+        // (e.g. on drifted references) keep their state and early return.
+        const enabled =
+          targetingChangeRequested &&
+          policiesList.length === 0 &&
+          (rawEnabled ?? currentPackSO.attributes.enabled)
+            ? false
+            : rawEnabled;
 
         const agentPolicies = await agentPolicyService?.getByIds(spaceScopedClient, policiesList);
 

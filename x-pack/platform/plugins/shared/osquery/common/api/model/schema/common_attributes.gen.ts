@@ -128,7 +128,7 @@ export const PackIdOrUndefined = lazySchema(() => PackId.nullable());
 export type PackIdOrUndefined = z.infer<typeof PackIdOrUndefined>;
 
 /**
- * Enables the pack.
+ * Enables the pack. A pack with no target agent policies is stored disabled, even when this is true.
  */
 export const Enabled = lazySchema(() => z.boolean());
 export type Enabled = z.infer<typeof Enabled>;

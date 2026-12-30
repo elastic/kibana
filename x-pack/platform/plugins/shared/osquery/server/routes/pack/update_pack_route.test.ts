@@ -4222,6 +4222,218 @@ describe('updatePackRoute', () => {
     });
   });
 
+  describe('zero-policy auto-deactivation', () => {
+    const PACK_KEY = 'default--my-pack';
+
+    const buildPackagePolicy = (id: string, policyIds: string[], withPack: boolean) => ({
+      id,
+      name: id,
+      policy_ids: policyIds,
+      package: { name: 'osquery_manager', version: '1.0.0' },
+      inputs: [
+        {
+          type: 'osquery',
+          streams: [],
+          config: {
+            osquery: {
+              value: {
+                packs: withPack
+                  ? {
+                      [PACK_KEY]: {
+                        shard: 100,
+                        pack_id: 'pack-id',
+                        default_native_schedule: { interval: 60 },
+                        queries: {},
+                      },
+                    }
+                  : {},
+              },
+            },
+          },
+        },
+      ],
+    });
+
+    const buildCurrentSO = ({
+      enabled,
+      policyIds,
+      shards = [],
+    }: {
+      enabled: boolean;
+      policyIds: string[];
+      shards?: Array<{ key: string; value: number }>;
+    }): typeof basePackSO => ({
+      ...basePackSO,
+      references: policyIds.map((id) => ({
+        id,
+        name: id,
+        type: LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE,
+      })),
+      attributes: { ...basePackSO.attributes, name: 'my-pack', enabled, shards },
+    });
+
+    // Echoes the written attributes and references back on the post-write read, so
+    // assertions see what the route actually persisted. Undefined keys are dropped,
+    // as a real partial saved-object update would.
+    const buildStatefulClient = (currentSO: typeof basePackSO) => {
+      let stored = currentSO;
+
+      return {
+        get: jest.fn().mockImplementation(() => Promise.resolve(stored)),
+        find: jest.fn().mockResolvedValue({ saved_objects: [] }),
+        update: jest
+          .fn()
+          .mockImplementation(
+            (
+              _type: string,
+              _id: string,
+              attributes: Partial<PackSavedObject>,
+              options?: { references?: typeof basePackSO.references }
+            ) => {
+              const definedAttributes = Object.fromEntries(
+                Object.entries(attributes).filter(([, value]) => value !== undefined)
+              );
+              stored = {
+                ...stored,
+                attributes: { ...stored.attributes, ...definedAttributes },
+                references: options?.references ?? stored.references,
+              };
+
+              return Promise.resolve(stored);
+            }
+          ),
+      };
+    };
+
+    const runUpdate = async ({
+      currentSO,
+      packagePolicies,
+      body,
+    }: {
+      currentSO: typeof basePackSO;
+      packagePolicies: unknown[];
+      body: Record<string, unknown>;
+    }) => {
+      setupRoute();
+      const mockClient = buildStatefulClient(currentSO);
+      const packagePolicyUpdate = jest.fn().mockResolvedValue({});
+      (createInternalSavedObjectsClientForSpaceId as jest.Mock).mockResolvedValue(mockClient);
+      jest.mocked(mockOsqueryContext.service.getAgentPolicyService).mockReturnValue({
+        getByIds: jest
+          .fn()
+          .mockImplementation((_client: unknown, ids: string[]) =>
+            Promise.resolve(ids.map((id) => ({ id, name: id })))
+          ),
+      } as unknown as ReturnType<typeof mockOsqueryContext.service.getAgentPolicyService>);
+      jest.mocked(mockOsqueryContext.service.getPackagePolicyService).mockReturnValue({
+        fetchAllItems: mockFetchAllItems(packagePolicies),
+        update: packagePolicyUpdate,
+      } as unknown as ReturnType<typeof mockOsqueryContext.service.getPackagePolicyService>);
+
+      const request = httpServerMock.createKibanaRequest({
+        params: { id: 'pack-id' },
+        body: { name: 'my-pack', queries: {}, ...body },
+      });
+      const response = httpServerMock.createResponseFactory();
+      await routeHandler(buildMockContext() as Parameters<RequestHandler>[0], request, response);
+
+      expect(response.ok).toHaveBeenCalledTimes(1);
+      const responseBody = response.ok.mock.calls[0][0]?.body as {
+        data: { enabled?: boolean; policy_ids?: string[] };
+      };
+      expect(() => updatePackResponseSchema.validate(responseBody)).not.toThrow();
+      const storedAttributes = mockClient.update.mock.calls[0][2] as Partial<PackSavedObject>;
+
+      return { responseBody, storedAttributes, packagePolicyUpdate };
+    };
+
+    const writtenPacksFor = (packagePolicyUpdate: jest.Mock, packagePolicyId: string) => {
+      const call = packagePolicyUpdate.mock.calls.find(([, , id]) => id === packagePolicyId);
+
+      return call?.[3].inputs[0].config.osquery.value.packs;
+    };
+
+    it('deactivates an enabled pack when an edit removes its last policy (issue #288929)', async () => {
+      const { responseBody, storedAttributes, packagePolicyUpdate } = await runUpdate({
+        currentSO: buildCurrentSO({ enabled: true, policyIds: ['policy-1'] }),
+        packagePolicies: [buildPackagePolicy('package-policy-1', ['policy-1'], true)],
+        // What the edit form sends: `enabled` round-tripped, policies cleared.
+        body: { enabled: true, policy_ids: [], shards: {} },
+      });
+
+      expect(storedAttributes.enabled).toBe(false);
+      expect(responseBody.data.enabled).toBe(false);
+      expect(responseBody.data.policy_ids).toEqual([]);
+      expect(writtenPacksFor(packagePolicyUpdate, 'package-policy-1')).not.toHaveProperty(PACK_KEY);
+    });
+
+    it('deactivates an enabled pack when policies are cleared without sending `enabled`', async () => {
+      const { responseBody, storedAttributes, packagePolicyUpdate } = await runUpdate({
+        currentSO: buildCurrentSO({ enabled: true, policyIds: ['policy-1'] }),
+        packagePolicies: [buildPackagePolicy('package-policy-1', ['policy-1'], true)],
+        body: { policy_ids: [], shards: {} },
+      });
+
+      expect(storedAttributes.enabled).toBe(false);
+      expect(responseBody.data.enabled).toBe(false);
+      expect(writtenPacksFor(packagePolicyUpdate, 'package-policy-1')).not.toHaveProperty(PACK_KEY);
+    });
+
+    it('refuses to enable a disabled pack that has no policies', async () => {
+      const { responseBody, storedAttributes, packagePolicyUpdate } = await runUpdate({
+        currentSO: buildCurrentSO({ enabled: false, policyIds: [] }),
+        packagePolicies: [buildPackagePolicy('package-policy-1', ['policy-1'], false)],
+        body: { enabled: true, policy_ids: [], shards: {} },
+      });
+
+      expect(storedAttributes.enabled).toBe(false);
+      expect(responseBody.data.enabled).toBe(false);
+      expect(packagePolicyUpdate).not.toHaveBeenCalled();
+    });
+
+    it('keeps an enabled pack enabled when an edit leaves at least one policy', async () => {
+      const { responseBody, storedAttributes, packagePolicyUpdate } = await runUpdate({
+        currentSO: buildCurrentSO({ enabled: true, policyIds: ['policy-1', 'policy-2'] }),
+        packagePolicies: [
+          buildPackagePolicy('package-policy-1', ['policy-1'], true),
+          buildPackagePolicy('package-policy-2', ['policy-2'], true),
+        ],
+        body: { enabled: true, policy_ids: ['policy-2'], shards: {} },
+      });
+
+      expect(storedAttributes.enabled).toBe(true);
+      expect(responseBody.data.enabled).toBe(true);
+      expect(responseBody.data.policy_ids).toEqual(['policy-2']);
+      expect(writtenPacksFor(packagePolicyUpdate, 'package-policy-1')).not.toHaveProperty(PACK_KEY);
+    });
+
+    it('keeps an enabled global pack enabled when it targets policies only through a `*` shard', async () => {
+      const { responseBody, storedAttributes } = await runUpdate({
+        currentSO: buildCurrentSO({
+          enabled: true,
+          policyIds: ['policy-1'],
+          shards: [{ key: '*', value: 100 }],
+        }),
+        packagePolicies: [buildPackagePolicy('package-policy-1', ['policy-1'], true)],
+        body: { enabled: true, policy_ids: [], shards: { '*': 100 } },
+      });
+
+      expect(storedAttributes.enabled).toBe(true);
+      expect(responseBody.data.enabled).toBe(true);
+    });
+
+    it('keeps an enabled pack enabled on an edit-only save that omits policy_ids and shards', async () => {
+      const { responseBody, storedAttributes } = await runUpdate({
+        currentSO: buildCurrentSO({ enabled: true, policyIds: ['policy-1'] }),
+        packagePolicies: [buildPackagePolicy('package-policy-1', ['policy-1'], true)],
+        body: { description: 'edit only' },
+      });
+
+      expect(storedAttributes.enabled).not.toBe(false);
+      expect(responseBody.data.enabled).toBe(true);
+    });
+  });
+
   describe('V5: pack-level execution defaults on update', () => {
     const makeBaseSOWithDefaults = (
       overrides: Partial<PackSavedObject> = {}

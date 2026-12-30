@@ -20,6 +20,7 @@ import { useErrorToast } from '../common/hooks/use_error_toast';
 import type { PackSavedObject, ClearableExecutionDefaults } from './types';
 import type { SharedIntegrationWarning } from '../../common/api/packs/shared_integration_warning';
 import { addSharedIntegrationWarningToasts } from './shared_integration_warning_toast';
+import { addPackDeactivatedToast } from './pack_deactivated_toast';
 
 interface UseUpdatePackProps {
   withRedirect?: boolean;
@@ -62,7 +63,7 @@ export const useUpdatePack = ({ withRedirect, options }: UseUpdatePackProps) => 
       onError: (error) => {
         setErrorToast(error, { title: error?.body?.error, toastMessage: error?.body?.message });
       },
-      onSuccess: (response, { id }) => {
+      onSuccess: (response, { id, enabled }) => {
         queryClient.invalidateQueries([PACKS_ID]);
         // Also the single pack: usePack keeps previous data, so the edit page
         // would otherwise show pre-update queries until a hard reload.
@@ -79,6 +80,12 @@ export const useUpdatePack = ({ withRedirect, options }: UseUpdatePackProps) => 
             },
           })
         );
+        addPackDeactivatedToast({
+          requestedEnabled: enabled,
+          responseEnabled: response?.data?.enabled,
+          packName: response?.data?.name ?? '',
+          toasts,
+        });
         addSharedIntegrationWarningToasts({
           warnings: response?.warnings,
           packId: id,
