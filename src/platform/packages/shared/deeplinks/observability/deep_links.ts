@@ -115,6 +115,7 @@ export type StreamsLinkId = 'overview';
 
 export type NightshiftLinkId =
   | 'overview'
+  | 'investigations'
   | 'automations'
   | 'detections'
   | 'knowledge'

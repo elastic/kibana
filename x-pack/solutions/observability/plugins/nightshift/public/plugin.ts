@@ -102,6 +102,15 @@ export class NightshiftPlugin implements Plugin<
           keywords: ['overview', 'significant events'],
         },
         {
+          id: 'investigations' satisfies NightshiftLinkId,
+          title: i18n.translate('xpack.nightshift.investigationsDeepLinkTitle', {
+            defaultMessage: 'Investigations',
+          }),
+          path: '/investigations',
+          visibleIn: [],
+          keywords: ['investigations', 'significant events'],
+        },
+        {
           id: 'automations' satisfies NightshiftLinkId,
           title: i18n.translate('xpack.nightshift.automationsDeepLinkTitle', {
             defaultMessage: 'Automations',

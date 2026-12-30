@@ -17,6 +17,13 @@ const nightshiftPageTitle = i18n.translate('xpack.nightshift.pageTitle', {
   defaultMessage: 'Elastic nightshift',
 });
 
+export const INVESTIGATIONS_PAGE_TITLE = i18n.translate(
+  'xpack.nightshift.investigationsPageTitle',
+  {
+    defaultMessage: 'Investigations',
+  }
+);
+
 const automationsLabel = i18n.translate('xpack.nightshift.automationsLabel', {
   defaultMessage: 'Automations',
 });
@@ -78,7 +85,14 @@ const applyEbtProps = (
 };
 
 export interface NightshiftAppHeaderProps {
-  page?: 'landing' | 'automations' | 'detection' | 'knowledge' | 'settings' | 'sources';
+  page?:
+    | 'landing'
+    | 'investigations'
+    | 'automations'
+    | 'detection'
+    | 'knowledge'
+    | 'settings'
+    | 'sources';
   hideMenu?: boolean;
   onSourcesClick?: () => void | Promise<void>;
   sourcesHref?: string;
@@ -167,15 +181,17 @@ export function NightshiftAppHeader({
       title={
         page === 'automations'
           ? automationsLabel
-          : isDetectionPage
-            ? DETECTION_PAGE_TITLE
-            : page === 'knowledge'
-              ? KNOWLEDGE_PAGE_TITLE
-              : page === 'settings'
-                ? SETTINGS_PAGE_TITLE
-                : page === 'sources'
-                  ? SOURCES_PAGE_TITLE
-                  : nightshiftPageTitle
+          : page === 'investigations'
+            ? INVESTIGATIONS_PAGE_TITLE
+            : isDetectionPage
+              ? DETECTION_PAGE_TITLE
+              : page === 'knowledge'
+                ? KNOWLEDGE_PAGE_TITLE
+                : page === 'settings'
+                  ? SETTINGS_PAGE_TITLE
+                  : page === 'sources'
+                    ? SOURCES_PAGE_TITLE
+                    : nightshiftPageTitle
       }
       back={back}
       tabs={tabs}
