@@ -112,6 +112,7 @@ function MetricCell({
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
         <Sparkline
+          compact
           color={color}
           series={series?.value ?? null}
           comparisonSeries={series?.comparison}
@@ -305,8 +306,8 @@ export function getBuiltInColumns({
       sortable: ({ latency }: TransactionGroup) => latency.value ?? -Infinity,
       name: getLatencyColumnLabel(latencyAggregationType),
       align: RIGHT_ALIGNMENT,
-      width: showSparklines ? '15em' : '10em',
-      maxWidth: showSparklines ? '15em' : '10em',
+      width: showSparklines ? '13em' : '8em',
+      maxWidth: showSparklines ? '13em' : '8em',
       className: 'eui-textNoWrap',
       render: (_: unknown, { latency }: TransactionGroup) => (
         <MetricCell
@@ -326,8 +327,8 @@ export function getBuiltInColumns({
         defaultMessage: 'Throughput',
       }),
       align: RIGHT_ALIGNMENT,
-      width: showSparklines ? '15em' : '10em',
-      maxWidth: showSparklines ? '15em' : '10em',
+      width: showSparklines ? '13em' : '8em',
+      maxWidth: showSparklines ? '13em' : '8em',
       className: 'eui-textNoWrap',
       render: (_: unknown, { throughput }: TransactionGroup) => (
         <MetricCell
@@ -344,8 +345,8 @@ export function getBuiltInColumns({
       field: 'errorRate',
       sortable: ({ errorRate }: TransactionGroup) => errorRate.value ?? -Infinity,
       align: RIGHT_ALIGNMENT,
-      width: showSparklines ? '15em' : '10em',
-      maxWidth: showSparklines ? '15em' : '10em',
+      width: showSparklines ? '13em' : '8em',
+      maxWidth: showSparklines ? '13em' : '8em',
       className: 'eui-textNoWrap',
       name: i18n.translate('apmUiShared.transactionsTable.errorRateColumnLabel', {
         defaultMessage: 'Failed transaction rate',

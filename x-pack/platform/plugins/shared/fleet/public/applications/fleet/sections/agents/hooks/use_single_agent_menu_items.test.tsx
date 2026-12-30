@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import React from 'react';
+
 import type { Agent, AgentPolicy } from '../../../types';
 import { ExperimentalFeaturesService } from '../../../services';
 import type { LicenseService } from '../../../../../../common/services';
@@ -265,6 +267,37 @@ describe('useSingleAgentMenuItems', () => {
       const rollbackItem = upgradeManagement?.children?.find((item) => item.id === 'rollback');
       expect(rollbackItem).toBeDefined();
       expect(rollbackItem?.disabled).toBe(true);
+    });
+
+    it('should enable rollback when agent is in upgrade watching state', () => {
+      mockedExperimentalFeaturesService.get.mockReturnValue({
+        enableAgentPrivilegeLevelChange: true,
+        enableAgentRollback: true,
+      } as any);
+
+      const validUntil = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      const { result } = renderer.renderHook(() =>
+        useSingleAgentMenuItems({
+          agent: createMockAgent({
+            status: 'updating',
+            upgrade_started_at: new Date().toISOString(),
+            upgrade_details: {
+              state: 'UPG_WATCHING',
+              target_version: '8.9.0',
+              action_id: 'action-1',
+            },
+            upgrade: { rollbacks: [{ valid_until: validUntil, version: '8.7.0' }] },
+            local_metadata: { elastic: { agent: { version: '8.9.0', upgradeable: true } } },
+          }),
+          agentPolicy: createMockAgentPolicy(),
+          callbacks: mockCallbacks,
+        })
+      );
+
+      const upgradeManagement = result.current.find((item) => item.id === 'upgrade-management');
+      const rollbackItem = upgradeManagement?.children?.find((item) => item.id === 'rollback');
+      expect(rollbackItem).toBeDefined();
+      expect(rollbackItem?.disabled).toBe(false);
     });
 
     it('should enable rollback when agent is not upgrading and has valid rollback', () => {
@@ -599,5 +632,21 @@ describe('useSingleAgentMenuItems', () => {
     );
     expect(result.current).toHaveLength(1);
     expect(result.current[0].id).toBe('view-json');
+  });
+
+  it('should label the view-json item "View collector JSON" for OPAMP agent', () => {
+    const { result } = renderer.renderHook(() =>
+      useSingleAgentMenuItems({
+        agent: createMockAgent({ type: 'OPAMP' }),
+        agentPolicy: createMockAgentPolicy(),
+        callbacks: mockCallbacks,
+      })
+    );
+    const viewJson = result.current.find((item) => item.id === 'view-json');
+    expect(viewJson?.['data-test-subj']).toBe('viewAgentDetailsJsonBtn');
+
+    const { getByText, queryByText } = renderer.render(<>{viewJson?.name}</>);
+    expect(getByText('View collector JSON')).toBeInTheDocument();
+    expect(queryByText('View agent JSON')).not.toBeInTheDocument();
   });
 });

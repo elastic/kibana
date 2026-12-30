@@ -172,14 +172,13 @@ export const WorkflowStepExecutionDetails = React.memo<WorkflowStepExecutionDeta
       ];
     }, [isTriggerPseudoStep, hasError, hasInput, hasOutput, triggerType]);
 
-    const defaultTabId = isWaitingForInput ? 'input' : tabs[0]?.id ?? 'input';
+    const defaultTabId = isWaitingForInput ? 'input' : (tabs[0]?.id ?? 'input');
     const [selectedTabId, setSelectedTabId] = useState<string>(defaultTabId);
 
     useEffect(() => {
       // reset the tab to the default one on step change
-      setSelectedTabId(isWaitingForInput ? 'input' : tabs[0]?.id ?? 'input');
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [stepExecution?.stepId, stepExecution?.status, tabs[0].id]);
+      setSelectedTabId(defaultTabId);
+    }, [stepExecution?.stepId, defaultTabId]);
 
     if (!stepExecution) {
       return (

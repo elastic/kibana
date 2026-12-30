@@ -329,6 +329,35 @@ describe('ActionPolicyClient', () => {
 
       expect(apiKeyService.markApiKeysForInvalidation).toHaveBeenCalledWith(['encoded-es-api-key']);
     });
+
+    it("does not invalidate the caller's own API key when id already exists", async () => {
+      apiKeyService.create.mockResolvedValueOnce({
+        apiKey: 'caller-api-key',
+        owner: 'test-user',
+        createdByUser: true,
+      });
+      mockSavedObjectsClient.create.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createConflictError(
+          ACTION_POLICY_SAVED_OBJECT_TYPE,
+          'policy-id-conflict'
+        )
+      );
+
+      await expect(
+        client.createActionPolicy({
+          data: {
+            name: 'my-policy',
+            description: 'my-policy description',
+            destinations: [{ type: 'workflow', id: 'my-workflow' }],
+          },
+          options: { id: 'policy-id-conflict' },
+        })
+      ).rejects.toMatchObject({
+        output: { statusCode: 409 },
+      });
+
+      expect(apiKeyService.markApiKeysForInvalidation).not.toHaveBeenCalled();
+    });
   });
 
   describe('getActionPolicy', () => {
@@ -1292,6 +1321,50 @@ describe('ActionPolicyClient', () => {
       expect(apiKeyService.markApiKeysForInvalidation).toHaveBeenCalledWith(['encoded-es-api-key']);
     });
 
+    it("does not invalidate the caller's own API key when version is stale", async () => {
+      apiKeyService.create.mockResolvedValueOnce({
+        apiKey: 'caller-api-key',
+        owner: 'test-user',
+        createdByUser: true,
+      });
+      mockSavedObjectsClient.get.mockResolvedValueOnce({
+        id: 'policy-id-update-1',
+        type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+        references: [],
+        version: 'WzEsMV0=',
+        attributes: {
+          name: 'original-policy',
+          description: 'original-policy description',
+          enabled: true,
+          destinations: [{ type: 'workflow', id: 'original-workflow' }],
+          apiKey: 'old-api-key',
+          apiKeyOwner: 'old-user',
+          apiKeyCreatedByUser: false,
+          createdBy: 'creator_profile_uid',
+          createdAt: '2024-12-01T00:00:00.000Z',
+          updatedBy: 'updater_profile_uid',
+          updatedAt: '2024-12-01T00:00:00.000Z',
+        },
+      });
+      mockSavedObjectsClient.update.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createConflictError(
+          ACTION_POLICY_SAVED_OBJECT_TYPE,
+          'policy-id-update-1'
+        )
+      );
+
+      await expect(
+        client.updateActionPolicy({
+          data: { name: 'updated-policy' },
+          options: { id: 'policy-id-update-1', version: 'WzEsMV0=' },
+        })
+      ).rejects.toMatchObject({
+        output: { statusCode: 409 },
+      });
+
+      expect(apiKeyService.markApiKeysForInvalidation).not.toHaveBeenCalled();
+    });
+
     it('does not call invalidation on success when decrypted policy has no apiKey', async () => {
       const existingAttributes: ActionPolicySavedObjectAttributes = {
         name: 'original-policy',
@@ -1598,6 +1671,28 @@ describe('ActionPolicyClient', () => {
         ]);
         expect(apiKeyService.markApiKeysForInvalidation).not.toHaveBeenCalledWith(['old-api-key']);
       });
+
+      it("does not invalidate the caller's own API key when version is stale", async () => {
+        apiKeyService.create.mockResolvedValueOnce({
+          apiKey: 'caller-api-key',
+          owner: 'test-user',
+          createdByUser: true,
+        });
+        mockSavedObjectsClient.update.mockRejectedValueOnce(
+          SavedObjectsErrorHelpers.createConflictError(
+            ACTION_POLICY_SAVED_OBJECT_TYPE,
+            'policy-id-update-1'
+          )
+        );
+
+        await expect(
+          client.upsertActionPolicy({ id: 'policy-id-update-1', data: baseUpsertData })
+        ).rejects.toMatchObject({
+          output: { statusCode: 409 },
+        });
+
+        expect(apiKeyService.markApiKeysForInvalidation).not.toHaveBeenCalled();
+      });
     });
 
     it('rethrows non-not-found errors from the existing-policy lookup', async () => {
@@ -1730,6 +1825,28 @@ describe('ActionPolicyClient', () => {
       ).rejects.toThrow('storage error');
 
       expect(apiKeyService.markApiKeysForInvalidation).toHaveBeenCalledWith(['encoded-es-api-key']);
+    });
+
+    it("does not invalidate the caller's own API key when update fails", async () => {
+      apiKeyService.create.mockResolvedValueOnce({
+        apiKey: 'caller-api-key',
+        owner: 'test-user',
+        createdByUser: true,
+      });
+      mockSavedObjectsClient.get.mockResolvedValueOnce({
+        id: 'policy-id-update-key-1',
+        type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+        references: [],
+        version: 'WzEsMV0=',
+        attributes: existingAttributes,
+      });
+      mockSavedObjectsClient.update.mockRejectedValueOnce(new Error('storage error'));
+
+      await expect(
+        client.updateActionPolicyApiKey({ id: 'policy-id-update-key-1' })
+      ).rejects.toThrow('storage error');
+
+      expect(apiKeyService.markApiKeysForInvalidation).not.toHaveBeenCalled();
     });
 
     it('throws 409 conflict when saved object version conflict occurs', async () => {

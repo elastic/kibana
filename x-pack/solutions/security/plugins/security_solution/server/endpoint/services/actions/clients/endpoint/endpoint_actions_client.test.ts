@@ -22,7 +22,10 @@ import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-ser
 import { BaseDataGenerator } from '../../../../../../common/endpoint/data_generators/base_data_generator';
 import { Readable } from 'stream';
 import { EndpointActionGenerator } from '../../../../../../common/endpoint/data_generators/endpoint_action_generator';
-import type { ResponseActionsRequestBody } from '../../../../../../common/api/endpoint';
+import type {
+  ResponseActionGetFileRequestBody,
+  ResponseActionsRequestBody,
+} from '../../../../../../common/api/endpoint';
 import { AgentNotFoundError } from '@kbn/fleet-plugin/server';
 import { ALLOWED_ACTION_REQUEST_TAGS } from '../../constants';
 import { EndpointMetadataGenerator } from '../../../../../../common/endpoint/data_generators/endpoint_metadata_generator';
@@ -70,17 +73,13 @@ describe('EndpointActionsClient', () => {
     );
 
     // @ts-expect-error mocking this for testing purposes
-    classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointMemoryDump =
-      true;
+    classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointMemoryDump = true;
     // @ts-expect-error mocking this for testing purposes
-    classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointRunScript =
-      true;
+    classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointRunScript = true;
     // @ts-expect-error mocking this for testing purposes
-    classConstructorOptions.endpointService.experimentalFeatures.responseActionsScriptLibraryManagement =
-      true;
+    classConstructorOptions.endpointService.experimentalFeatures.responseActionsScriptLibraryManagement = true;
     // @ts-expect-error mocking this for testing purposes
-    classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointCancel =
-      true;
+    classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointCancel = true;
   });
 
   it('should validate endpoint ids and log those that are invalid', async () => {
@@ -639,6 +638,83 @@ describe('EndpointActionsClient', () => {
   });
 
   describe('#getFile()', () => {
+    // NOTE: the options mock merges its defaults (which include `path`), so `parameters` is
+    //       set explicitly here to be able to test `paths` on its own.
+    const createGetFileOptions = (parameters: ResponseActionGetFileRequestBody['parameters']) => ({
+      ...responseActionsClientMock.createGetFileOptions(getCommonResponseActionOptions()),
+      parameters,
+    });
+
+    describe('when `paths` parameter is defined', () => {
+      it('should throw error when endpoint does not support `get_file_multi_path` capability', async () => {
+        const generator = new EndpointMetadataGenerator('seed');
+
+        applyEsClientSearchMock({
+          esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+          index: metadataCurrentIndexPattern,
+          response: generator.toEsSearchResponse([
+            generator.toEsSearchHit(generator.generate({ Endpoint: { capabilities: [] } })),
+          ]),
+        });
+
+        await expect(
+          endpointActionsClient.getFile(createGetFileOptions({ paths: ['/one', '/two'] }))
+        ).rejects.toThrow('The following agent IDs do not support the get-file `paths` parameter');
+      });
+
+      it('should succeed when endpoint supports the `get_file_multi_path` capability', async () => {
+        const generator = new EndpointMetadataGenerator('seed');
+
+        applyEsClientSearchMock({
+          esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+          index: metadataCurrentIndexPattern,
+          response: generator.toEsSearchResponse([
+            generator.toEsSearchHit(
+              generator.generate({ Endpoint: { capabilities: ['get_file_multi_path'] } })
+            ),
+          ]),
+        });
+
+        await expect(
+          endpointActionsClient.getFile(createGetFileOptions({ paths: ['/one', '/two'] }))
+        ).resolves.toBeDefined();
+      });
+
+      it('should send `paths` to the endpoint in the action request', async () => {
+        const generator = new EndpointMetadataGenerator('seed');
+
+        applyEsClientSearchMock({
+          esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+          index: metadataCurrentIndexPattern,
+          response: generator.toEsSearchResponse([
+            generator.toEsSearchHit(
+              generator.generate({ Endpoint: { capabilities: ['get_file_multi_path'] } })
+            ),
+          ]),
+        });
+
+        await endpointActionsClient.getFile(createGetFileOptions({ paths: ['/one', '/two'] }));
+
+        const fleetActionsClient =
+          await classConstructorOptions.endpointService.getFleetActionsClient();
+
+        expect(fleetActionsClient.create as jest.Mock).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({
+              command: 'get-file',
+              parameters: { paths: ['/one', '/two'] },
+            }),
+          })
+        );
+      });
+    });
+
+    it('should succeed without checking capability when only `path` is defined', async () => {
+      await expect(
+        endpointActionsClient.getFile(createGetFileOptions({ path: '/some/file' }))
+      ).resolves.toBeDefined();
+    });
+
     describe('when `force` parameter is set to `true`', () => {
       it('should throw error when endpoint does not support `get_file_force` capability', async () => {
         const generator = new EndpointMetadataGenerator('seed');
@@ -793,8 +869,7 @@ describe('EndpointActionsClient', () => {
   describe('#memoryDump()', () => {
     it('should error when feature flag is false', async () => {
       // @ts-expect-error mocking this for testing purposes
-      classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointMemoryDump =
-        false;
+      classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointMemoryDump = false;
 
       await expect(
         endpointActionsClient.memoryDump(
@@ -823,8 +898,7 @@ describe('EndpointActionsClient', () => {
 
         if (memoryDumpParameters.type === 'raw') {
           // @ts-expect-error update of readonly property is ok here
-          classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointMemoryDumpRaw =
-            true;
+          classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointMemoryDumpRaw = true;
         }
 
         await expect(
@@ -842,8 +916,7 @@ describe('EndpointActionsClient', () => {
 
     it('should validate that agent supports memory dump of raw', async () => {
       // @ts-expect-error mocking this for testing purposes
-      classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointMemoryDumpRaw =
-        true;
+      classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointMemoryDumpRaw = true;
 
       const generator = new EndpointMetadataGenerator('seed');
 
@@ -869,8 +942,7 @@ describe('EndpointActionsClient', () => {
 
     it('should error when `raw` type is used but the feature flag is disabled', async () => {
       // @ts-expect-error mocking this for testing purposes
-      classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointMemoryDumpRaw =
-        false;
+      classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointMemoryDumpRaw = false;
 
       await expect(
         endpointActionsClient.memoryDump(
@@ -884,8 +956,7 @@ describe('EndpointActionsClient', () => {
 
     it('should process `raw` memory dump when the agent supports it', async () => {
       // @ts-expect-error mocking this for testing purposes
-      classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointMemoryDumpRaw =
-        true;
+      classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointMemoryDumpRaw = true;
 
       const generator = new EndpointMetadataGenerator('seed');
 
@@ -940,8 +1011,7 @@ describe('EndpointActionsClient', () => {
 
     it('should error when feature flag is false', async () => {
       // @ts-expect-error mocking this for testing purposes
-      classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointCancel =
-        false;
+      classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointCancel = false;
 
       await expect(
         endpointActionsClient.cancel(
@@ -1028,8 +1098,7 @@ describe('EndpointActionsClient', () => {
   describe('#runscript()', () => {
     it('should error if feature flag is disabled', async () => {
       // @ts-expect-error mocking this for testing purposes
-      classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointRunScript =
-        false;
+      classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointRunScript = false;
 
       await expect(
         endpointActionsClient.runscript(endpointActionClientMock.createRunScriptOptions())

@@ -132,6 +132,7 @@ dependsOn:
   - '@kbn/human-readable-id'
   - '@kbn/elastic-agent-condition-language'
   - '@kbn/app-header'
+  - '@kbn/security-plugin-types-server'
 tags:
   - plugin
   - prod

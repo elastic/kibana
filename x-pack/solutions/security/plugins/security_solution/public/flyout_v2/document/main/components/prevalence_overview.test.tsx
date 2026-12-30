@@ -282,4 +282,25 @@ describe('<PrevalenceOverview />', () => {
       })
     );
   });
+
+  it('should fetch prevalence data when the investigation fields are resolved', () => {
+    renderPrevalenceOverview();
+
+    expect(usePrevalence).toHaveBeenCalledWith(expect.objectContaining({ enabled: true }));
+  });
+
+  it('should wait for the investigation fields before fetching prevalence data', () => {
+    render(
+      <TestProviders>
+        <PrevalenceOverview
+          hit={buildDataTableRecord(mockSearchHit as EsHitRecord)}
+          investigationFields={[]}
+          isLoadingInvestigationFields
+          onShowPrevalenceDetails={mockNavigateToLeftPanel}
+        />
+      </TestProviders>
+    );
+
+    expect(usePrevalence).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
+  });
 });

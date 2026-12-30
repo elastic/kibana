@@ -40,7 +40,7 @@ steps:
           no_cone: true
           paths:
             - '/.buildkite/'
-            - '/.node-version'
+            - '/.nvmrc'
             - '/package.json'
             - '/tsconfig.base.json'
             - '/versions.json'
@@ -137,24 +137,6 @@ steps:
       preemptible: true
       spotZones: asia-south2-a,asia-south2-b,asia-south2-c,southamerica-east1-a,southamerica-east1-b,southamerica-east1-c
     key: linting_with_types
-    timeout_in_minutes: 60
-    retry:
-      automatic:
-        - exit_status: '-1'
-          limit: 3
-
-  - command: .buildkite/scripts/steps/lint_with_oxlint.sh
-    label: 'Linting (with oxlint)'
-    agents:
-      image: family/kibana-ubuntu-2404
-      imageProject: elastic-images-prod
-      provider: gcp
-      machineType: n4-standard-4
-      diskType: hyperdisk-balanced
-      preemptible: true
-      spotZones: asia-south2-a,asia-south2-b,asia-south2-c,southamerica-east1-a,southamerica-east1-b,southamerica-east1-c
-      diskSizeGb: 105
-    key: linting_with_oxlint
     timeout_in_minutes: 60
     retry:
       automatic:

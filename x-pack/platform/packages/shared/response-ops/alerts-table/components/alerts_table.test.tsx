@@ -36,6 +36,7 @@ import type {
 import { AlertsField } from '../types';
 import { AlertsTable } from './alerts_table';
 import { AlertsDataGrid } from './alerts_data_grid';
+import { alertsTableQueryClient } from '../query_client';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { createCasesServiceMock, getCasesMock } from '../mocks/cases.mock';
 import { getMaintenanceWindowsMock } from '../mocks/maintenance_windows.mock';
@@ -237,7 +238,7 @@ describe('AlertsTable', () => {
   let refresh: RenderContext<AdditionalContext>['refresh'];
   let refreshSpy: jest.SpyInstance<void, []>;
 
-  mockAlertsDataGrid.mockImplementation((props) => {
+  const realAlertsDataGridMockImplementation = (props: AlertsDataGridProps) => {
     const { AlertsDataGrid: ActualAlertsDataGrid } = jest.requireActual('./alerts_data_grid');
     onPageIndexChange = props.renderContext.onPageIndexChange;
     onToggleColumn = props.onToggleColumn;
@@ -245,7 +246,9 @@ describe('AlertsTable', () => {
     refresh = props.renderContext.refresh;
     refreshSpy = jest.spyOn(props.renderContext, 'refresh');
     return <ActualAlertsDataGrid {...props} />;
-  });
+  };
+
+  mockAlertsDataGrid.mockImplementation(realAlertsDataGridMockImplementation);
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -254,8 +257,24 @@ describe('AlertsTable', () => {
   });
 
   describe('Columns', () => {
-    // FLAKY: https://github.com/elastic/kibana/issues/253350
-    describe.skip('with no saved configuration', () => {
+    describe('with no saved configuration', () => {
+      beforeAll(() => {
+        mockAlertsDataGrid.mockImplementation((props) => {
+          onToggleColumn = props.onToggleColumn;
+          onResetColumns = props.onResetColumns;
+          return (
+            <div>
+              {props.columnVisibility.visibleColumns.map((columnId: string) => (
+                <div key={columnId} data-test-subj={`dataGridHeaderCell-${columnId}`} />
+              ))}
+            </div>
+          );
+        });
+      });
+
+      afterAll(() => {
+        mockAlertsDataGrid.mockImplementation(realAlertsDataGridMockImplementation);
+      });
       it('should show the default columns if the columns prop is not set', async () => {
         render(<AlertsTable {...tableProps} columns={undefined} />);
 
@@ -988,6 +1007,36 @@ describe('AlertsTable', () => {
         refresh();
       });
       expect(mockSearchAlerts).toHaveBeenLastCalledWith(expect.objectContaining({ pageIndex: 0 }));
+    });
+
+    it('refetches the alerts index fields on refresh, so a newly mapped field becomes sortable', async () => {
+      // The query client is shared by all tables, so start from an empty cache
+      alertsTableQueryClient.clear();
+      const { http } = tableProps.services;
+      jest.mocked(http.get).mockResolvedValue({ fields: [{ name: AlertsField.name }] });
+      const fieldsRequests = () =>
+        jest.mocked(http.get).mock.calls.filter(([path]) => String(path).endsWith('/fields'))
+          .length;
+
+      render(
+        <AlertsTable
+          {...tableProps}
+          browserFields={{
+            kibana: {
+              fields: {
+                [AlertsField.name]: { category: 'kibana', name: AlertsField.name },
+              },
+            },
+          }}
+        />
+      );
+      await waitFor(() => expect(fieldsRequests()).toBe(1));
+
+      act(() => {
+        refresh();
+      });
+
+      await waitFor(() => expect(fieldsRequests()).toBe(2));
     });
 
     it('should fetch a new page if the expanded alert index is in the next page', async () => {

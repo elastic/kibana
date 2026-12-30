@@ -208,7 +208,7 @@ export class ActionPolicyClient {
         attributes,
       });
     } catch (e) {
-      this.markApiKeysForInvalidation(attributes.apiKey, false);
+      this.markApiKeysForInvalidation(apiKeyAttrs.apiKey, apiKeyAttrs.createdByUser);
       if (SavedObjectsErrorHelpers.isConflictError(e)) {
         const conflictId = params.options?.id ?? 'unknown';
         throw Boom.conflict(`Action policy with id "${conflictId}" already exists`, {
@@ -292,7 +292,7 @@ export class ActionPolicyClient {
         version: params.options.version,
       });
     } catch (e) {
-      this.markApiKeysForInvalidation(apiKeyAttrs.apiKey, false);
+      this.markApiKeysForInvalidation(apiKeyAttrs.apiKey, apiKeyAttrs.createdByUser);
       throw e;
     }
 
@@ -442,7 +442,7 @@ export class ActionPolicyClient {
         },
       });
     } catch (e) {
-      this.markApiKeysForInvalidation(apiKeyAttrs.apiKey, false);
+      this.markApiKeysForInvalidation(apiKeyAttrs.apiKey, apiKeyAttrs.createdByUser);
       throw e;
     }
 
@@ -699,9 +699,8 @@ export class ActionPolicyClient {
     const userProfileUid = await this.userService.getCurrentUserProfileUid();
     const now = new Date().toISOString();
 
-    const { attrs: existingAttrs, version: existingVersion } = await this.getExistingActionPolicy(
-      id
-    );
+    const { attrs: existingAttrs, version: existingVersion } =
+      await this.getExistingActionPolicy(id);
 
     // The API key is rotated on every replace; the old key is invalidated
     // only after the SO write succeeds, so a failed replace doesn't leave
@@ -733,7 +732,7 @@ export class ActionPolicyClient {
         version: existingVersion,
       });
     } catch (e) {
-      this.markApiKeysForInvalidation(apiKeyAttrs.apiKey, false);
+      this.markApiKeysForInvalidation(apiKeyAttrs.apiKey, apiKeyAttrs.createdByUser);
       throw e;
     }
 

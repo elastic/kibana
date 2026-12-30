@@ -97,6 +97,7 @@ export class LifecycleQuery extends BaseResolverQuery {
     const body = await esClient.search({
       body: this.query(validNodes),
       index: this.indexPatterns,
+      ignore_unavailable: true,
     });
 
     /**

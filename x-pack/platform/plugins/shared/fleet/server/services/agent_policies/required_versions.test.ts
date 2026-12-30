@@ -10,7 +10,7 @@ import { AgentPolicyInvalidError, FleetUnauthorizedError } from '../../errors';
 
 import { licenseService } from '..';
 
-import { validateRequiredVersions } from './required_versions';
+import { isAutomaticAgentUpgradesAvailable, validateRequiredVersions } from './required_versions';
 
 describe('validateRequiredVersions', () => {
   it('should throw error if feature flag is disabled', () => {
@@ -216,5 +216,20 @@ describe('validateRequiredVersions', () => {
         ]
       );
     });
+  });
+});
+
+describe('isAutomaticAgentUpgradesAvailable', () => {
+  it.each([
+    [true, true, true],
+    [false, true, false],
+    [true, false, false],
+  ])('flag %s, enterprise %s -> %s', (flag, isEnterprise, expected) => {
+    jest
+      .spyOn(appContextService, 'getExperimentalFeatures')
+      .mockReturnValue({ enableAutomaticAgentUpgrades: flag } as any);
+    jest.spyOn(licenseService, 'isEnterprise').mockReturnValue(isEnterprise);
+
+    expect(isAutomaticAgentUpgradesAvailable()).toBe(expected);
   });
 });

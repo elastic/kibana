@@ -7,7 +7,7 @@
 
 import Boom from '@hapi/boom';
 
-import type { IKibanaResponse, kibanaResponseFactory } from '@kbn/core/server';
+import type { IKibanaResponse, KibanaRequest, kibanaResponseFactory } from '@kbn/core/server';
 import type { JobId, ReportApiJSON } from '@kbn/reporting-common/types';
 import { i18n } from '@kbn/i18n';
 import type { Counters } from '..';
@@ -25,6 +25,7 @@ type JobManagementResponseHandler = (doc: ReportApiJSON) => Promise<IKibanaRespo
  */
 export const jobManagementPreRouting = async (
   reporting: ReportingCore,
+  req: KibanaRequest,
   res: typeof kibanaResponseFactory,
   jobId: JobId,
   user: ReportingUser,
@@ -34,7 +35,7 @@ export const jobManagementPreRouting = async (
 ) => {
   const jobsQuery = jobsQueryFactory(reporting, { isInternal });
 
-  const doc = await jobsQuery.get(user, jobId);
+  const doc = await jobsQuery.get(req, user, jobId);
   if (!doc) {
     return res.notFound();
   }

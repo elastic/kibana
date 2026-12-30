@@ -21,6 +21,11 @@ describe('checkFleetServerVersion', () => {
     expect(() => checkFleetServerVersion('8.4.1-SNAPSHOT', fleetServers, false)).not.toThrowError();
   });
 
+  it('should not throw if no force is specified and patch is double-digit', () => {
+    const fleetServers = [{ local_metadata: { elastic: { agent: { version: '9.4.2' } } } }] as any;
+    expect(() => checkFleetServerVersion('9.4.10', fleetServers, false)).not.toThrow();
+  });
+
   it('should throw if no force is specified and minor is newer', () => {
     const fleetServers = [
       { local_metadata: { elastic: { agent: { version: '8.3.0' } } } },
@@ -58,6 +63,11 @@ describe('isAgentVersionLessThanFleetServer', () => {
       { local_metadata: { elastic: { agent: { version: '8.4.0' } } } },
     ] as any;
     expect(isAgentVersionLessThanFleetServer('8.3.0', fleetServers)).toBe(true);
+  });
+
+  it('should return true if version only has a higher double-digit patch', () => {
+    const fleetServers = [{ local_metadata: { elastic: { agent: { version: '9.4.2' } } } }] as any;
+    expect(isAgentVersionLessThanFleetServer('9.4.10', fleetServers)).toBe(true);
   });
 
   it('should return false if version is more than fleet server ', () => {

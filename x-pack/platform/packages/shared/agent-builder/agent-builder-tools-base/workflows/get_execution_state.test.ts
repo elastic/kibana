@@ -17,14 +17,16 @@ jest.mock('./get_workflow_output', () => ({
 const getWorkflowOutputMock = jest.mocked(getWorkflowOutput);
 
 describe('getExecutionState', () => {
+  const canReadManagedExecution = jest.fn();
   beforeEach(() => {
     jest.clearAllMocks();
+    canReadManagedExecution.mockResolvedValue(true);
   });
 
   const createWorkflowApi = () =>
     ({
       getWorkflowExecution: jest.fn(),
-    } as unknown as Parameters<typeof getExecutionState>[0]['workflowApi']);
+    }) as unknown as Parameters<typeof getExecutionState>[0]['workflowApi'];
 
   it('returns null when execution is not found', async () => {
     const workflowApi = createWorkflowApi();
@@ -34,9 +36,69 @@ describe('getExecutionState', () => {
       executionId: 'exec-1',
       spaceId: 'default',
       workflowApi,
+      canReadManagedExecution,
     });
 
     expect(state).toBeNull();
+  });
+
+  describe('managed executions', () => {
+    const managedExecution = {
+      managed: true,
+      status: ExecutionStatus.RUNNING,
+      workflowId: 'managed-workflow',
+      startedAt: '2026-01-01T00:00:00.000Z',
+      workflowDefinition: { name: 'Managed', steps: [] },
+      stepExecutions: [],
+    };
+
+    it('returns null when the caller cannot read managed executions', async () => {
+      const workflowApi = createWorkflowApi();
+      workflowApi.getWorkflowExecution = jest.fn().mockResolvedValue(managedExecution);
+      canReadManagedExecution.mockResolvedValue(false);
+
+      const state = await getExecutionState({
+        executionId: 'exec-1',
+        spaceId: 'default',
+        workflowApi,
+        canReadManagedExecution,
+      });
+
+      expect(state).toBeNull();
+      expect(canReadManagedExecution).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns the state when the caller can read managed executions', async () => {
+      const workflowApi = createWorkflowApi();
+      workflowApi.getWorkflowExecution = jest.fn().mockResolvedValue(managedExecution);
+
+      const state = await getExecutionState({
+        executionId: 'exec-1',
+        spaceId: 'default',
+        workflowApi,
+        canReadManagedExecution,
+      });
+
+      expect(state).toEqual(
+        expect.objectContaining({ execution_id: 'exec-1', workflow_id: 'managed-workflow' })
+      );
+    });
+
+    it('does not check the managed privilege for an unmanaged execution', async () => {
+      const workflowApi = createWorkflowApi();
+      workflowApi.getWorkflowExecution = jest
+        .fn()
+        .mockResolvedValue({ ...managedExecution, managed: false });
+
+      await getExecutionState({
+        executionId: 'exec-1',
+        spaceId: 'default',
+        workflowApi,
+        canReadManagedExecution,
+      });
+
+      expect(canReadManagedExecution).not.toHaveBeenCalled();
+    });
   });
 
   it('includes output for completed execution', async () => {
@@ -56,6 +118,7 @@ describe('getExecutionState', () => {
       executionId: 'exec-1',
       spaceId: 'default',
       workflowApi,
+      canReadManagedExecution,
     });
 
     expect(state).toEqual({
@@ -86,6 +149,7 @@ describe('getExecutionState', () => {
       executionId: 'exec-2',
       spaceId: 'default',
       workflowApi,
+      canReadManagedExecution,
     });
 
     expect(state).toEqual({
@@ -115,6 +179,7 @@ describe('getExecutionState', () => {
       executionId: 'exec-3',
       spaceId: 'default',
       workflowApi,
+      canReadManagedExecution,
     });
 
     expect(state).toEqual({
@@ -169,6 +234,7 @@ describe('getExecutionState', () => {
         executionId: 'exec-w1',
         spaceId: 'default',
         workflowApi,
+        canReadManagedExecution,
       });
 
       expect(state?.status).toBe(ExecutionStatus.WAITING_FOR_INPUT);
@@ -216,6 +282,7 @@ describe('getExecutionState', () => {
         executionId: 'exec-w2',
         spaceId: 'default',
         workflowApi,
+        canReadManagedExecution,
       });
 
       expect(state?.waiting_input).toEqual({
@@ -261,6 +328,7 @@ describe('getExecutionState', () => {
         executionId: 'exec-w3',
         spaceId: 'default',
         workflowApi,
+        canReadManagedExecution,
       });
 
       expect(state?.waiting_input).toEqual({
@@ -305,6 +373,7 @@ describe('getExecutionState', () => {
         executionId: 'exec-loop',
         spaceId: 'default',
         workflowApi,
+        canReadManagedExecution,
       });
 
       expect(state?.waiting_input?.step_execution_id).toBe('step-exec-iter-1-waiting');
@@ -328,6 +397,7 @@ describe('getExecutionState', () => {
         executionId: 'exec-w4',
         spaceId: 'default',
         workflowApi,
+        canReadManagedExecution,
       });
 
       expect(state?.waiting_input).toBeUndefined();

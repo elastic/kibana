@@ -303,7 +303,7 @@ const reportGenerationSuccessTelemetry = ({
 
   const discoveriesGenerated =
     orchestrationOutcome.outcome === 'validation_succeeded'
-      ? orchestrationOutcome.generationResult.attackDiscoveries?.length ?? 0
+      ? (orchestrationOutcome.generationResult.attackDiscoveries?.length ?? 0)
       : 0;
 
   const alertsContextCount =
@@ -416,14 +416,14 @@ const handleGenerationFailure = async ({
     err instanceof PipelineStepError
       ? err.errorCategory
       : err instanceof AttackDiscoveryError
-      ? err.errorCategory
-      : undefined;
+        ? err.errorCategory
+        : undefined;
   const failedWorkflowId =
     err instanceof PipelineStepError
       ? err.failedWorkflowId
       : err instanceof AttackDiscoveryError
-      ? err.workflowId
-      : undefined;
+        ? err.workflowId
+        : undefined;
 
   if (analytics != null && parsedApiConfig != null) {
     reportWorkflowError({
@@ -603,8 +603,12 @@ export async function executeGenerationWorkflow({
 
     authenticatedUser = createAuthenticatedUserForEventLogging({ authenticationInfo });
 
+    // The anonymization fields index is Kibana-owned configuration, not user data.
+    // It is read with the internal user, as the AI Assistant `_find` route does, so
+    // callers are not required to hold index privileges on it. The caller was
+    // already authorized above, and every alert read still runs as the caller.
     const anonymizationFields = await fetchAnonymizationFields({
-      esClient,
+      esClient: coreStart.elasticsearch.client.asInternalUser,
       logger,
       spaceId,
     });

@@ -93,12 +93,12 @@ export class ComboBoxService extends FtrService {
 
     // Find options by visible text content.
     const optionsWithText = await Promise.all(
-      (
-        await this.find.allByCssSelector(`.euiComboBoxOption`, this.WAIT_FOR_EXISTS_TIME)
-      ).map(async (e) => {
-        const text = (await e.getVisibleText()) ?? '';
-        return { element: e, text, formattedText: text.toLowerCase().trim() };
-      })
+      (await this.find.allByCssSelector(`.euiComboBoxOption`, this.WAIT_FOR_EXISTS_TIME)).map(
+        async (e) => {
+          const text = (await e.getVisibleText()) ?? '';
+          return { element: e, text, formattedText: text.toLowerCase().trim() };
+        }
+      )
     );
 
     const exactMatch = optionsWithText.find(({ formattedText }) => formattedText === trimmedValue);
@@ -202,11 +202,10 @@ export class ComboBoxService extends FtrService {
     comboBoxElement: WebElementWrapper,
     filterValue: string
   ): Promise<void> {
-    const input = await comboBoxElement.findByTagName('input');
-
+    // Re-resolve the input on each attempt: combobox re-renders, staling a captured
+    // handle so that retrying type on a fixed reference cannot recover.
     await this.retry.try(async () => {
-      // Wait for the input to not be disabled before typing into it (otherwise
-      // typing will sometimes trigger the global search bar instead)
+      const input = await comboBoxElement.findByTagName('input');
       expect(await input.isEnabled()).to.equal(true);
 
       // Some Kibana comboboxes force state to not be clearable, so we can't use `input.clearValue()`.

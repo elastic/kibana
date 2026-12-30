@@ -164,6 +164,7 @@ export async function scheduleBackfill(
     gaps,
     ruleTypeRegistry: context.ruleTypeRegistry,
     spaceId: context.spaceId,
+    namespace: context.namespace,
     unsecuredSavedObjectsClient: context.unsecuredSavedObjectsClient,
     eventLogClient: await context.getEventLogClient(),
     internalSavedObjectsRepository: context.internalSavedObjectsRepository,

@@ -123,6 +123,11 @@ export interface GetAxiosInstanceWithAuthFnOpts {
 export type GetAxiosInstanceWithAuthFn = (
   opts: GetAxiosInstanceWithAuthFnOpts
 ) => Promise<AxiosInstance>;
+const getChangedHeaderNames = (
+  before: Record<string, unknown>,
+  after: Record<string, unknown>
+): string[] => Object.keys(after).filter((name) => after[name] !== before[name]);
+
 export const getAxiosInstanceWithAuth = ({
   authTypeRegistry,
   cloud,
@@ -149,11 +154,18 @@ export const getAxiosInstanceWithAuth = ({
       const { maxContentLength, timeout: settingsTimeout } =
         configurationUtilities.getResponseSettings();
 
+      // Filled once the auth type has set its headers; the redirect hook reads it on each redirect.
+      const authHeaderNames: string[] = [];
       const axiosInstance = axios.create({
         maxContentLength: maxContentLengthOverride ?? maxContentLength,
         // should we allow a way for a connector type to specify a timeout override?
         timeout: settingsTimeout,
-        beforeRedirect: getBeforeRedirectFn(configurationUtilities),
+        beforeRedirect: getBeforeRedirectFn(
+          configurationUtilities,
+          logger,
+          undefined,
+          authHeaderNames
+        ),
         signal,
       });
       const configuredMaxContentLength = maxContentLengthOverride ?? maxContentLength;
@@ -208,10 +220,16 @@ export const getAxiosInstanceWithAuth = ({
       };
 
       // use the registered auth type to configure authentication for the axios instance
+      const headersBeforeAuth = { ...axiosInstance.defaults.headers.common };
       const configuredAxiosInstance = await authType.configure(
         configureCtx,
         axiosInstance,
         secrets
+      );
+      // Auth types such as api_key_header store secrets under configurable header names, which
+      // may be on the cross-origin safe list, so those headers are always dropped on such redirects.
+      authHeaderNames.push(
+        ...getChangedHeaderNames(headersBeforeAuth, configuredAxiosInstance.defaults.headers.common)
       );
       configuredAxiosInstance.interceptors.response.use(undefined, (error: unknown) => {
         logMaxContentLengthError({
