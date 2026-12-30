@@ -5,8 +5,17 @@
  * 2.0.
  */
 
+import execa from 'execa';
+import fs from 'fs/promises';
+import os from 'os';
+import path from 'path';
 import { AGENTS_INDEX } from '@kbn/fleet-plugin/common';
 import type { FtrProviderContext } from '../api_integration/ftr_provider_context';
+
+const TEST_PACKAGES_DIR = path.resolve(
+  __dirname,
+  '../fleet_api_integration/apis/fixtures/test_packages'
+);
 
 export async function createAgentDoc(
   providerContext: FtrProviderContext,
@@ -75,4 +84,37 @@ export async function cleanupAgentDocs(providerContext: FtrProviderContext) {
     const { count } = await es.count({ index: AGENTS_INDEX, ignore_unavailable: true });
     return count === 0;
   });
+}
+
+/**
+ * Uploads a package of the Fleet API integration tests into a space, for packages with agent
+ * version conditions: the suite has no package registry that serves them.
+ */
+export async function uploadTestPackage(
+  providerContext: FtrProviderContext,
+  packageName: string,
+  packageVersion: string,
+  spaceId?: string
+) {
+  const supertest = providerContext.getService('supertest');
+  const workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'fleet-tasks-package-'));
+  try {
+    const packageDirName = `${packageName}-${packageVersion}`;
+    await fs.cp(
+      path.join(TEST_PACKAGES_DIR, packageName, packageVersion),
+      path.join(workDir, packageDirName),
+      { recursive: true }
+    );
+    const { stdout: archive } = await execa('tar', ['-czf', '-', '-C', workDir, packageDirName], {
+      encoding: null,
+    });
+    await supertest
+      .post(`${spaceId ? `/s/${spaceId}` : ''}/api/fleet/epm/packages`)
+      .set('kbn-xsrf', 'xxxx')
+      .type('application/gzip')
+      .send(archive)
+      .expect(200);
+  } finally {
+    await fs.rm(workDir, { recursive: true, force: true });
+  }
 }
