@@ -57,6 +57,7 @@ describe('CancelActionResults', () => {
       agentState: {
         'agent-a': {
           isCompleted: false,
+          isExpired: false,
           wasSuccessful: false,
           wasCanceled: false,
           completedAt: undefined,
@@ -81,6 +82,7 @@ describe('CancelActionResults', () => {
       agentState: {
         'agent-a': {
           isCompleted: true,
+          isExpired: false,
           wasSuccessful: false,
           wasCanceled: false,
           completedAt: new Date().toISOString(),
@@ -105,6 +107,7 @@ describe('CancelActionResults', () => {
       agentState: {
         'agent-a': {
           isCompleted: true,
+          isExpired: false,
           wasSuccessful: true,
           wasCanceled: false,
           completedAt: new Date().toISOString(),
@@ -136,6 +139,7 @@ describe('CancelActionResults', () => {
       agentState: {
         'agent-a': {
           isCompleted: true,
+          isExpired: false,
           wasSuccessful: true,
           wasCanceled: false,
           completedAt: new Date().toISOString(),
@@ -167,6 +171,7 @@ describe('CancelActionResults', () => {
       agentState: {
         'agent-a': {
           isCompleted: true,
+          isExpired: false,
           wasSuccessful: true,
           wasCanceled: false,
           completedAt: new Date().toISOString(),
@@ -204,6 +209,7 @@ describe('CancelActionResults', () => {
       agentState: {
         'agent-a': {
           isCompleted: true,
+          isExpired: false,
           wasSuccessful: true,
           wasCanceled: false,
           completedAt: new Date().toISOString(),
@@ -211,6 +217,7 @@ describe('CancelActionResults', () => {
         },
         'agent-b': {
           isCompleted: true,
+          isExpired: false,
           wasSuccessful: true,
           wasCanceled: false,
           completedAt: new Date().toISOString(),
@@ -250,6 +257,7 @@ describe('CancelActionResults', () => {
       agentState: {
         'agent-a': {
           isCompleted: true,
+          isExpired: false,
           wasSuccessful: true,
           wasCanceled: false,
           completedAt: new Date().toISOString(),
@@ -257,6 +265,7 @@ describe('CancelActionResults', () => {
         },
         'agent-b': {
           isCompleted: true,
+          isExpired: false,
           wasSuccessful: true,
           wasCanceled: false,
           completedAt: new Date().toISOString(),

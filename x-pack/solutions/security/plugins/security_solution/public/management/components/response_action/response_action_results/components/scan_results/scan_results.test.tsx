@@ -46,6 +46,7 @@ describe('ScanResults component', () => {
       agentState: {
         'agent-a': {
           isCompleted: false,
+          isExpired: false,
           wasSuccessful: false,
           wasCanceled: false,
           completedAt: undefined,
@@ -65,6 +66,7 @@ describe('ScanResults component', () => {
       agentState: {
         'agent-a': {
           isCompleted: true,
+          isExpired: false,
           wasSuccessful: true,
           wasCanceled: false,
           completedAt: new Date().toISOString(),
@@ -85,6 +87,7 @@ describe('ScanResults component', () => {
       agentState: {
         'agent-a': {
           isCompleted: true,
+          isExpired: false,
           wasSuccessful: false,
           wasCanceled: false,
           completedAt: new Date().toISOString(),
@@ -108,6 +111,7 @@ describe('ScanResults component', () => {
       agentState: {
         'agent-a': {
           isCompleted: true,
+          isExpired: false,
           wasSuccessful: true,
           wasCanceled: false,
           completedAt: new Date().toISOString(),
@@ -115,6 +119,7 @@ describe('ScanResults component', () => {
         },
         'agent-b': {
           isCompleted: true,
+          isExpired: false,
           wasSuccessful: false,
           wasCanceled: false,
           completedAt: new Date().toISOString(),
