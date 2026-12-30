@@ -2535,10 +2535,6 @@ describe('WorkflowStepExecutionTree', () => {
                     executionId: 'child-exec-1',
                     status: ExecutionStatus.FAILED,
                     stepExecutions: [childStep],
-                    workflowDefinition: createMockDefinition({
-                      name: 'Child Workflow',
-                      steps: [{ name: 'fetch', type: 'http', with: { url: 'http://child' } }],
-                    }),
                   },
                 ],
               ])
@@ -2560,7 +2556,7 @@ describe('WorkflowStepExecutionTree', () => {
         executionId: 'child-exec-1',
         calledBy: { workflowId: 'workflow-123', executionId: 'exec-123', stepId: 'call' },
       });
-      expect(contextPackage.stepYaml).toMatchObject({ with: { url: 'http://child' } });
+      expect(contextPackage.stepYaml).toBeNull();
     });
   });
 

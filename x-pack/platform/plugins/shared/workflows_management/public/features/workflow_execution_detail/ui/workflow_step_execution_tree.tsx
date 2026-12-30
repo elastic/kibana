@@ -1382,7 +1382,8 @@ export const WorkflowStepExecutionTree = ({
     (stepExecution: WorkflowStepExecutionDto) => {
       if (!execution) return;
       onBeforeDiagnose?.();
-      // A step of a child workflow run belongs to that run.
+      // A step of a child workflow run belongs to that run. The agent loads the child definition
+      // itself, so the children endpoint does not return it to every poll.
       const childRun =
         stepExecution.workflowRunId === execution.id
           ? undefined
@@ -1392,7 +1393,7 @@ export const WorkflowStepExecutionTree = ({
       const contextPackage = buildDiagnosisContextPackage({
         failedStep: stepExecution,
         allStepExecutions: childRun?.stepExecutions ?? execution.stepExecutions,
-        definition: childRun ? (childRun.workflowDefinition ?? null) : definition,
+        definition: childRun ? null : definition,
         workflowId: childRun?.workflowId ?? execution.workflowId ?? '',
         executionId: childRun?.executionId ?? execution.id,
         calledBy: childRun && {
