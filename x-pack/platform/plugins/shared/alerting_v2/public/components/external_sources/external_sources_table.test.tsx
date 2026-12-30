@@ -9,14 +9,18 @@ import React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { copyToClipboard } from '@elastic/eui';
-import { I18nProvider } from '@kbn/i18n-react';
-import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import { ContentListProvider, type ContentListFeatures } from '@kbn/content-list';
+import { contentListQueryClient } from '@kbn/content-list-provider';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { EXTERNAL_SOURCE_TYPES } from '@kbn/alerting-v2-schemas';
 import { ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH } from '../../constants';
-import type { ExternalSourceListItem } from '../../hooks/use_fetch_external_sources';
-import { filterExternalSourcesByName, ExternalSourcesTable } from './external_sources_table';
+import {
+  toExternalSourceContentListItem,
+  type ExternalSourceListItem,
+} from '../../lib/external_sources/external_source_list_item';
+import { ListPageTestProviders } from '../../test_utils/test_providers';
+import { ExternalSourcesTable } from './external_sources_table';
 
 const WRITE_CAPABILITIES = { alerting_v2_alerts: { read: true, all: true } };
 const READ_ONLY_CAPABILITIES = { alerting_v2_alerts: { read: true, all: false } };
@@ -24,6 +28,7 @@ const READ_ONLY_CAPABILITIES = { alerting_v2_alerts: { read: true, all: false } 
 let mockHttp = httpServiceMock.createStartContract();
 const mockNotifications = notificationServiceMock.createStartContract();
 let mockCapabilities: Record<string, Record<string, boolean>> = WRITE_CAPABILITIES;
+const mockFindItems = jest.fn();
 
 jest.mock('@elastic/eui', () => ({
   ...jest.requireActual('@elastic/eui'),
@@ -62,6 +67,13 @@ jest.mock('../external_source_form/external_source_flyout', () => ({
   ),
 }));
 
+const FEATURES: ContentListFeatures = {
+  sorting: { initialSort: { field: 'name', direction: 'asc' }, fields: [{ field: 'name', name: 'Name' }],
+  },
+  search: true,
+  selection: false,
+};
+
 const listItem = (
   overrides: Pick<ExternalSourceListItem, 'id' | 'name'> & Partial<ExternalSourceListItem>
 ): ExternalSourceListItem => ({
@@ -78,14 +90,25 @@ const items: ExternalSourceListItem[] = [
   listItem({ id: 'source-2', name: 'Staging', connectorId: 'connector-2' }),
 ];
 
-const renderTable = (tableItems: ExternalSourceListItem[] = items) =>
+const renderTable = async (tableItems: ExternalSourceListItem[] = items) => {
+  mockFindItems.mockResolvedValue({
+    items: tableItems.map(toExternalSourceContentListItem),
+    total: tableItems.length,
+  });
   render(
-    <I18nProvider>
-      <QueryClientProvider client={new QueryClient()}>
-        <ExternalSourcesTable isLoading={false} items={tableItems} />
-      </QueryClientProvider>
-    </I18nProvider>
+    <ListPageTestProviders>
+      <ContentListProvider
+        id="externalSourcesTableTest"
+        labels={{ entity: 'external source', entityPlural: 'external sources' }}
+        dataSource={{ findItems: mockFindItems, debounceMs: 0 }}
+        features={FEATURES}
+      >
+        <ExternalSourcesTable />
+      </ContentListProvider>
+    </ListPageTestProviders>
   );
+  await screen.findByText(tableItems[0].name);
+};
 
 const openActionsMenu = async (sourceId: string) => {
   await userEvent.click(screen.getByTestId(`externalSourceActionsButton-${sourceId}`));
@@ -94,30 +117,29 @@ const openActionsMenu = async (sourceId: string) => {
 describe('ExternalSourcesTable', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    contentListQueryClient.clear();
     mockCapabilities = WRITE_CAPABILITIES;
     mockHttp = httpServiceMock.createStartContract();
     mockHttp.delete.mockResolvedValue(undefined);
   });
 
-  it('shows the type under the name of each external source', () => {
-    renderTable();
+  it('shows the type under the name of each external source', async () => {
+    await renderTable();
 
-    const nameCell = screen.getByText('Production Datadog').closest('td');
-    expect(nameCell).not.toBeNull();
-    expect(
-      within(nameCell as HTMLElement).getByTestId('externalSourceType-source-1')
-    ).toHaveTextContent('Datadog');
+    const typeLabel = screen.getByTestId('externalSourceType-source-1');
+    expect(typeLabel).toHaveTextContent('Datadog');
+    expect(screen.getByText('Production Datadog').closest('td')).toContainElement(typeLabel);
     expect(screen.queryByRole('columnheader', { name: 'Type' })).not.toBeInTheDocument();
   });
 
-  it.each(EXTERNAL_SOURCE_TYPES)('shows a label for the %s type', (type) => {
-    renderTable([listItem({ id: 'source', name: 'Source', type })]);
+  it.each(EXTERNAL_SOURCE_TYPES)('shows a label for the %s type', async (type) => {
+    await renderTable([listItem({ id: 'source', name: 'Source', type })]);
 
     expect(screen.getByTestId('externalSourceType-source').textContent?.trim()).toBeTruthy();
   });
 
-  it('offers one three-dot actions button per external source', () => {
-    renderTable();
+  it('offers one three-dot actions button per external source', async () => {
+    await renderTable();
 
     expect(screen.getAllByRole('button', { name: 'More actions' })).toHaveLength(2);
     expect(screen.getByTestId('externalSourceActionsButton-source-1')).toBeInTheDocument();
@@ -125,7 +147,7 @@ describe('ExternalSourcesTable', () => {
   });
 
   it('offers editing, copying the webhook URL and deleting to a user who can write alerts', async () => {
-    renderTable();
+    await renderTable();
 
     await openActionsMenu('source-1');
 
@@ -138,7 +160,7 @@ describe('ExternalSourcesTable', () => {
 
   it('offers only copying the webhook URL to a user who cannot write alerts', async () => {
     mockCapabilities = READ_ONLY_CAPABILITIES;
-    renderTable();
+    await renderTable();
 
     await openActionsMenu('source-1');
 
@@ -148,7 +170,7 @@ describe('ExternalSourcesTable', () => {
   });
 
   it('opens the edit flyout for the chosen external source and closes it', async () => {
-    renderTable();
+    await renderTable();
 
     expect(screen.queryByTestId('mockExternalSourceFlyout')).not.toBeInTheDocument();
 
@@ -172,7 +194,7 @@ describe('ExternalSourcesTable', () => {
       mockHttp = httpServiceMock.createStartContract({
         publicBaseUrl: 'https://kibana.example.com',
       });
-      renderTable();
+      await renderTable();
 
       await copyWebhookUrl('source-2');
 
@@ -184,7 +206,7 @@ describe('ExternalSourcesTable', () => {
 
     it('copies a path relative to the Kibana host, with the server base path, without a public base URL', async () => {
       mockHttp = httpServiceMock.createStartContract({ basePath: '/abc' });
-      renderTable();
+      await renderTable();
 
       await copyWebhookUrl('source-1');
 
@@ -193,7 +215,7 @@ describe('ExternalSourcesTable', () => {
 
     it('reports a failed copy', async () => {
       jest.mocked(copyToClipboard).mockReturnValueOnce(false);
-      renderTable();
+      await renderTable();
 
       await copyWebhookUrl('source-1');
 
@@ -205,7 +227,7 @@ describe('ExternalSourcesTable', () => {
   });
 
   it('deletes the external source after the user confirms', async () => {
-    renderTable();
+    await renderTable();
 
     await openActionsMenu('source-1');
     await userEvent.click(screen.getByTestId('externalSourceDeleteAction-source-1'));
@@ -227,7 +249,7 @@ describe('ExternalSourcesTable', () => {
   });
 
   it('does not delete the external source when the user cancels', async () => {
-    renderTable();
+    await renderTable();
 
     await openActionsMenu('source-1');
     await userEvent.click(screen.getByTestId('externalSourceDeleteAction-source-1'));
@@ -239,19 +261,5 @@ describe('ExternalSourcesTable', () => {
 
     expect(screen.queryByTestId('deleteExternalSourceConfirmModal')).not.toBeInTheDocument();
     expect(mockHttp.delete).not.toHaveBeenCalled();
-  });
-});
-
-describe('filterExternalSourcesByName', () => {
-  it('returns every external source for a blank search', () => {
-    expect(filterExternalSourcesByName(items, '  ')).toEqual(items);
-  });
-
-  it('matches the name case-insensitively', () => {
-    expect(filterExternalSourcesByName(items, 'PROD')).toEqual([items[0]]);
-  });
-
-  it('does not match on the type', () => {
-    expect(filterExternalSourcesByName(items, 'datadog')).toEqual([items[0]]);
   });
 });

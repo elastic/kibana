@@ -12,6 +12,7 @@ import { CoreStart, useService } from '@kbn/core-di-browser';
 import { isHttpFetchError } from '@kbn/core-http-browser';
 import { i18n } from '@kbn/i18n';
 import { enrichHttpErrorMessage } from '../utils/enrich_http_error';
+import { invalidateExternalSourcesContentList } from './invalidate_external_sources_content_list';
 import { externalSourceKeys } from './query_key_factory';
 import {
   ALERTS_PRIVILEGE_LABEL,
@@ -56,6 +57,7 @@ export const useCreateExternalSource = () => {
       }),
     onSuccess: (_source, { metadata: { name } }) => {
       queryClient.invalidateQueries({ queryKey: externalSourceKeys.all });
+      invalidateExternalSourcesContentList();
       toasts.addSuccess(
         i18n.translate('xpack.alertingV2.externalSources.createSuccess', {
           defaultMessage: 'Connected external source "{name}"',

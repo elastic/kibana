@@ -12,8 +12,13 @@ import { CoreStart } from '@kbn/core-di-browser';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { createDiTestWrapper } from '../test_utils/di_test_wrapper';
+import { invalidateExternalSourcesContentList } from './invalidate_external_sources_content_list';
 import { externalSourceKeys } from './query_key_factory';
 import { useCreateExternalSource } from './use_create_external_source';
+
+jest.mock('./invalidate_external_sources_content_list', () => ({
+  invalidateExternalSourcesContentList: jest.fn(),
+}));
 
 const payload: CreateExternalSourceData = {
   type: 'datadog',
@@ -29,6 +34,10 @@ const createHttpFetchError = (status: number, body?: { message: string }) =>
   });
 
 describe('useCreateExternalSource', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
   const renderUseCreateExternalSource = () => {
     const http = httpServiceMock.createStartContract();
     const notifications = notificationServiceMock.createStartContract();
@@ -69,6 +78,7 @@ describe('useCreateExternalSource', () => {
       'Connected external source "Production Datadog"'
     );
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: externalSourceKeys.all });
+    expect(invalidateExternalSourcesContentList).toHaveBeenCalledTimes(1);
   });
 
   it('neither shows a success toast nor refreshes the list when the create fails', async () => {
@@ -81,6 +91,7 @@ describe('useCreateExternalSource', () => {
 
     expect(notifications.toasts.addSuccess).not.toHaveBeenCalled();
     expect(invalidateQueries).not.toHaveBeenCalled();
+    expect(invalidateExternalSourcesContentList).not.toHaveBeenCalled();
   });
 
   it('names both privileges in the toast when the request is forbidden', async () => {

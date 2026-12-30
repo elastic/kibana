@@ -7,7 +7,7 @@
 
 import { isEqual, pickBy } from 'lodash';
 import type { CreateExternalSourceData, UpdateExternalSourceData } from '@kbn/alerting-v2-schemas';
-import type { ExternalSourceListItem } from '../../hooks/use_fetch_external_sources';
+import type { ExternalSourceListItem } from '../../lib/external_sources/external_source_list_item';
 import type { ExternalSourceFormState, ExternalSourceFormValues } from './types';
 
 /**

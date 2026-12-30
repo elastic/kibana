@@ -22,7 +22,7 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import React, { useCallback, useState } from 'react';
 import { FormProvider } from 'react-hook-form';
 import { useCreateExternalSource } from '../../hooks/use_create_external_source';
-import type { ExternalSourceListItem } from '../../hooks/use_fetch_external_sources';
+import type { ExternalSourceListItem } from '../../lib/external_sources/external_source_list_item';
 import { useRotateExternalSourceToken } from '../../hooks/use_rotate_external_source_token';
 import { useUpdateExternalSource } from '../../hooks/use_update_external_source';
 import { ConfirmExternalSourceClose } from './confirm_external_source_close';

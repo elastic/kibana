@@ -8,12 +8,31 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import type { ListExternalSourceTypesResponse } from '@kbn/alerting-v2-schemas';
+import { contentListQueryClient } from '@kbn/content-list-provider';
+import { toExternalSourceContentListItem } from '../../lib/external_sources/external_source_list_item';
 import { createTestQueryClient, ListPageTestProviders } from '../../test_utils/test_providers';
 import { ExternalSourcesPage } from './external_sources_page';
 
-jest.mock('../../hooks/use_fetch_external_sources', () => ({
-  useFetchExternalSources: () => ({ data: [], isLoading: false, error: null }),
+const mockFindItems = jest.fn();
+
+jest.mock('./external_sources_data_source', () => ({
+  useExternalSourcesDataSource: () => ({ findItems: mockFindItems, debounceMs: 0 }),
 }));
+
+const sourcePage = {
+  items: [
+    toExternalSourceContentListItem({
+      id: 'source-1',
+      name: 'Production Datadog',
+      type: 'datadog',
+      kind: 'alert',
+      tags: [],
+      routingTags: [],
+      connectorId: 'connector-1',
+    }),
+  ],
+  total: 1,
+};
 
 const mockPrivileges = { canWriteAlerts: true, canCreateConnectors: true };
 
@@ -88,12 +107,18 @@ const renderPage = () => {
 };
 
 describe('ExternalSourcesPage', () => {
+  beforeEach(() => {
+    contentListQueryClient.clear();
+    mockFindItems.mockResolvedValue(sourcePage);
+  });
+
   afterEach(() => {
     mockTypeAvailability.data = availableTypes;
   });
 
   // `AppHeader` renders its menu behind a `React.lazy` boundary: resolve it once here so every test can query the menu synchronously.
   beforeAll(async () => {
+    mockFindItems.mockResolvedValue(sourcePage);
     renderPage();
     await screen.findByTestId('connectExternalSourceButton');
     cleanup();
@@ -107,6 +132,16 @@ describe('ExternalSourcesPage', () => {
     expect(screen.getByTestId('alertingV2ExperimentalBadge')).toHaveTextContent('Experimental');
     expect(screen.getByTestId('connectExternalSourceButton')).toHaveTextContent('Connect source');
     expect(screen.queryByTestId('mockExternalSourceFlyout')).not.toBeInTheDocument();
+  });
+
+  it('shows the empty prompt instead of the table when there is no external source', async () => {
+    mockFindItems.mockResolvedValue({ items: [], total: 0 });
+    renderPage();
+
+    expect(await screen.findByTestId('externalSourcesEmptyPrompt')).toHaveTextContent(
+      'No external sources yet. Add an external source to start receiving alerts.'
+    );
+    expect(screen.queryByTestId('mockExternalSourcesTable')).not.toBeInTheDocument();
   });
 
   it('opens the flyout from the Connect source button', () => {

@@ -11,8 +11,13 @@ import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH } from '../constants';
+import { invalidateExternalSourcesContentList } from './invalidate_external_sources_content_list';
 import { externalSourceKeys } from './query_key_factory';
 import { deleteExternalSource, useDeleteExternalSource } from './use_delete_external_source';
+
+jest.mock('./invalidate_external_sources_content_list', () => ({
+  invalidateExternalSourcesContentList: jest.fn(),
+}));
 
 const mockHttp = httpServiceMock.createStartContract();
 const mockNotifications = notificationServiceMock.createStartContract();
@@ -73,6 +78,7 @@ describe('useDeleteExternalSource', () => {
       `${ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH}/source-1`
     );
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: externalSourceKeys.all });
+    expect(invalidateExternalSourcesContentList).toHaveBeenCalledTimes(1);
     expect(mockNotifications.toasts.addError).not.toHaveBeenCalled();
   });
 
@@ -90,6 +96,7 @@ describe('useDeleteExternalSource', () => {
       });
     });
     expect(invalidateQueries).not.toHaveBeenCalled();
+    expect(invalidateExternalSourcesContentList).not.toHaveBeenCalled();
     expect(mockNotifications.toasts.addSuccess).not.toHaveBeenCalled();
   });
 });

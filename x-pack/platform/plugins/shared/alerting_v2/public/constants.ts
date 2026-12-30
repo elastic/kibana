@@ -11,6 +11,9 @@ export const RULES_CONTENT_LIST_ID = 'alerting-v2-rules';
 /** Stable Content List `id` / query-key scope for the rule library page. */
 export const RULE_TEMPLATES_CONTENT_LIST_ID = 'alerting-v2-rule-templates';
 
+/** Stable Content List `id` / query-key scope for the external sources page. */
+export const EXTERNAL_SOURCES_CONTENT_LIST_ID = 'alerting-v2-external-sources';
+
 export {
   ALERTING_V2_RULE_API_PATH,
   ALERTING_V2_INTERNAL_RULE_API_PATH,
