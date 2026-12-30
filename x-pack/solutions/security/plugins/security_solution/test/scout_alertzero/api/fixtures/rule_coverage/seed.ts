@@ -15,8 +15,10 @@ import { GAP_INDICATOR_INDEX } from './common';
 
 export const GAP_PROCESS_NAME = 'ncat';
 const GAP_EVENT_COUNT = 2;
-/** Errors ELSER returns until it can embed: while it downloads, then while its deployment starts. */
+/** Errors ELSER returns until it can embed: before and while it downloads, then while its deployment starts. */
 const ELSER_NOT_READY = [
+  // On a fresh install, until the first request starts the download.
+  'model cannot be found',
   'Model download task is currently running',
   'not allocated to any nodes',
   'timed out',
