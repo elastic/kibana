@@ -58,7 +58,7 @@ export const textAttachmentDataSchema = lazySchema(() =>
 export interface TextAttachmentData {
   /** text content of the attachment */
   content: string;
-  /** original file name with extension, when the text comes from a file */
+  /** file name with extension: of an uploaded file, or set by the agent */
   name?: string;
 }
 

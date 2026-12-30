@@ -133,6 +133,21 @@ export class RulesAdapterV2 implements IRulesManagementClient {
     });
   }
 
+  async updateExistingRule(
+    id: string,
+    definition: SignificantEventsRuleDefinition
+  ): Promise<boolean> {
+    try {
+      await this.updateRuleWithoutFallback(id, definition);
+      return true;
+    } catch (error) {
+      if (isBoom(error) && error.output.statusCode === 404) {
+        return false;
+      }
+      throw error;
+    }
+  }
+
   async bulkDeleteRules(ids: string[]): Promise<void> {
     const { failures } = await deleteRules(this.rulesClient, ids);
     if (failures.length > 0) {
