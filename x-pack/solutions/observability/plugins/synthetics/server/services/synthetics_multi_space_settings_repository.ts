@@ -77,8 +77,6 @@ export class DefaultSyntheticsMultiSpaceSettingsRepository implements Synthetics
     settings: SyntheticsMultiSpaceSettings,
     spaces?: string[]
   ): Promise<SyntheticsMultiSpaceSettingsWithSpaces> {
-    const merged = this.applyDefaults(settings);
-
     // Search globally so a save from any space updates the existing singleton instead of
     // creating a second document when a space-scoped find would have returned nothing.
     const existing = await this.findExistingSettingsObject();
@@ -90,17 +88,16 @@ export class DefaultSyntheticsMultiSpaceSettingsRepository implements Synthetics
       // scope the client to one of the SO's existing namespaces so the writes succeed.
       const writeClient = this.scopedWriteClient(existing.namespaces);
 
-      // Merge over the existing attributes rather than replacing them: this singleton is
-      // shared by independent settings groups (CCS remote clusters, monitor-type policy),
-      // so a caller that only touches one group must not reset the others.
-      const updated = this.mergeForUpdate(existing.attributes, settings);
-
       await writeClient.update<SyntheticsMultiSpaceSettings>(
         SYNTHETICS_SETTINGS_MULTI_SPACE_SO_TYPE,
         existing.id,
-        updated
+        settings
       );
 
+      const { attributes } = await writeClient.get<SyntheticsMultiSpaceSettings>(
+        SYNTHETICS_SETTINGS_MULTI_SPACE_SO_TYPE,
+        existing.id
+      );
       const effectiveSpaces = await this.reconcileSpaces(
         writeClient,
         existing.id,
@@ -108,9 +105,10 @@ export class DefaultSyntheticsMultiSpaceSettingsRepository implements Synthetics
         spaces
       );
 
-      return { ...updated, spaces: effectiveSpaces };
+      return { ...this.applyDefaults(attributes), spaces: effectiveSpaces };
     }
 
+    const merged = this.applyDefaults(settings);
     const initialNamespaces = spaces?.length
       ? normalizeSharedSpaces(spaces)
       : [this.currentNamespace()];
@@ -206,20 +204,6 @@ export class DefaultSyntheticsMultiSpaceSettingsRepository implements Synthetics
         settings.allowedMonitorTypes ?? DEFAULT_MULTI_SPACE_SETTINGS.allowedMonitorTypes,
       minimumCheckIntervals:
         settings.minimumCheckIntervals ?? DEFAULT_MULTI_SPACE_SETTINGS.minimumCheckIntervals,
-    };
-  }
-
-  // Preserve stored values for any field the caller did not explicitly provide.
-  private mergeForUpdate(
-    existing: Partial<SyntheticsMultiSpaceSettings>,
-    incoming: SyntheticsMultiSpaceSettings
-  ): SyntheticsMultiSpaceSettings {
-    const base = this.applyDefaults(existing);
-    return {
-      useAllRemoteClusters: incoming.useAllRemoteClusters ?? base.useAllRemoteClusters,
-      selectedRemoteClusters: incoming.selectedRemoteClusters ?? base.selectedRemoteClusters,
-      allowedMonitorTypes: incoming.allowedMonitorTypes ?? base.allowedMonitorTypes,
-      minimumCheckIntervals: incoming.minimumCheckIntervals ?? base.minimumCheckIntervals,
     };
   }
 }

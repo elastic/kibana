@@ -218,15 +218,17 @@ export class UpdateMonitorAPI {
       return;
     }
 
+    const previousSpaces = decryptedMonitor.namespaces ?? prevAttrs[ConfigKey.KIBANA_SPACES];
+    const requestedSpaces = normalizedMonitor[ConfigKey.KIBANA_SPACES];
     const validation = validateMonitor(
       normalizedMonitor,
       this.routeContext.spaceId,
       undefined,
       undefined,
       {
-        spaces: this.policy?.spaces,
-        minimumCheckIntervals: this.policy?.minimumCheckIntervals,
-        previousMonitor: prevAttrs,
+        ...this.policy,
+        monitorSpaces: requestedSpaces?.length ? requestedSpaces : previousSpaces,
+        previousMonitor: { ...prevAttrs, [ConfigKey.KIBANA_SPACES]: previousSpaces },
       }
     );
     if (!validation.valid || !validation.decodedMonitor) {

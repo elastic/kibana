@@ -7,7 +7,7 @@
 import type { KibanaRequest } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
 import { ALL_SPACES_ID } from '@kbn/spaces-plugin/common/constants';
-import { z } from '@kbn/zod';
+import { lazySchema, z } from '@kbn/zod';
 import { MANAGE_MONITOR_POLICY_API } from '../../feature';
 import { MonitorTypeEnum, type MonitorPolicy } from '../../../common/runtime_types';
 import { SYNTHETICS_API_URLS } from '../../../common/constants';
@@ -26,27 +26,31 @@ import type { RouteContext, SyntheticsRestApiRouteFactory } from '../types';
 
 const MAX_SHARED_SPACES = 500;
 // `0` removes the minimum, other values have to be a supported schedule.
-const minimumIntervalSchema = z.literal([
-  0,
-  ...[...ALLOWED_SCHEDULES_IN_SECONDS, ...ALLOWED_SCHEDULES_IN_MINUTES].map(
-    getScheduleOptionSeconds
-  ),
-]);
+const minimumIntervalSchema = lazySchema(() =>
+  z.literal([
+    0,
+    ...[...ALLOWED_SCHEDULES_IN_SECONDS, ...ALLOWED_SCHEDULES_IN_MINUTES].map(
+      getScheduleOptionSeconds
+    ),
+  ])
+);
 
-export const MonitorPolicySchema = z.strictObject({
-  allowedMonitorTypes: z.array(z.enum(MonitorTypeEnum)).max(10).optional(),
-  // Every type is required, so that the saved object update overwrites each stored minimum.
-  minimumCheckIntervals: z
-    .strictObject({
-      [MonitorTypeEnum.ICMP]: minimumIntervalSchema,
-      [MonitorTypeEnum.TCP]: minimumIntervalSchema,
-      [MonitorTypeEnum.HTTP]: minimumIntervalSchema,
-      [MonitorTypeEnum.BROWSER]: minimumIntervalSchema,
-    })
-    .optional(),
-  // Spaces the policy should apply to. `*` means all spaces. Omitted keeps the current set.
-  spaces: z.array(z.string().min(1).max(256)).min(1).max(MAX_SHARED_SPACES).optional(),
-});
+export const MonitorPolicySchema = lazySchema(() =>
+  z.strictObject({
+    allowedMonitorTypes: z.array(z.enum(MonitorTypeEnum)).max(10).optional(),
+    // Every type is required, so that the saved object update overwrites each stored minimum.
+    minimumCheckIntervals: z
+      .strictObject({
+        [MonitorTypeEnum.ICMP]: minimumIntervalSchema,
+        [MonitorTypeEnum.TCP]: minimumIntervalSchema,
+        [MonitorTypeEnum.HTTP]: minimumIntervalSchema,
+        [MonitorTypeEnum.BROWSER]: minimumIntervalSchema,
+      })
+      .optional(),
+    // Spaces the policy should apply to. `*` means all spaces. Omitted keeps the current set.
+    spaces: z.array(z.string().min(1).max(256)).min(1).max(MAX_SHARED_SPACES).optional(),
+  })
+);
 
 /**
  * A change applies to every space that shares the policy, before or after it, so the user needs the

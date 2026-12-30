@@ -1514,6 +1514,55 @@ describe('validateMonitor', () => {
       ).toMatchObject({ valid });
     });
 
+    it.each([
+      ['enters the policy', ['marketing'], ['default'], ['default', 'marketing'], false],
+      [
+        'enters another covered space',
+        ['marketing', 'sales'],
+        ['default', 'marketing'],
+        ['default', 'marketing', 'sales'],
+        false,
+      ],
+      ['widens to all spaces', ['*'], ['default'], ['*'], false],
+      ['keeps its covered spaces', ['marketing'], ['default', 'marketing'], ['*'], true],
+      ['keeps its all-spaces assignment', ['*'], ['*'], ['*'], true],
+    ])('checks an existing monitor that %s', (_, spaces, previousSpaces, nextSpaces, valid) => {
+      const previousMonitor = {
+        [ConfigKey.MONITOR_TYPE]: monitorType,
+        [ConfigKey.SCHEDULE]: minutes('3'),
+        [ConfigKey.KIBANA_SPACES]: previousSpaces,
+      };
+      const monitor = {
+        ...(getJsonPayload() as MonitorFields),
+        [ConfigKey.SCHEDULE]: minutes('3'),
+        [ConfigKey.KIBANA_SPACES]: nextSpaces,
+      };
+
+      expect(
+        validateMonitor(monitor, 'default', false, true, {
+          spaces,
+          previousMonitor,
+          minimumCheckIntervals: { [monitorType]: 300 },
+        })
+      ).toMatchObject(
+        valid
+          ? { valid }
+          : { valid, reason: 'Monitor schedule is shorter than the minimum check interval' }
+      );
+
+      expect(
+        validateMonitor(monitor, 'default', false, true, {
+          spaces,
+          previousMonitor,
+          allowedMonitorTypes: Object.values(MonitorTypeEnum).filter(
+            (type) => type !== monitorType
+          ),
+        })
+      ).toMatchObject(
+        valid ? { valid } : { valid, reason: 'Monitor type is not allowed in this space' }
+      );
+    });
+
     it('checks the shortest gap of a cron schedule', () => {
       const testMonitor = {
         ...(getJsonPayload() as MonitorFields),

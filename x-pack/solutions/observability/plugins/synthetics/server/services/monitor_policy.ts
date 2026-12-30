@@ -6,6 +6,7 @@
  */
 import type { KibanaRequest } from '@kbn/core/server';
 import { SECURITY_EXTENSION_ID } from '@kbn/core-saved-objects-server';
+import { ALL_SPACES_ID } from '@kbn/spaces-plugin/common/constants';
 import type { MonitorPolicy } from '../../common/runtime_types';
 import type { SyntheticsServerSetup } from '../types';
 import { DefaultSyntheticsMultiSpaceSettingsRepository } from './synthetics_multi_space_settings_repository';
@@ -24,16 +25,23 @@ export const buildMultiSpaceSettingsRepository = (
   return new DefaultSyntheticsMultiSpaceSettingsRepository(soClient);
 };
 
-/** The monitor policy that applies to the request's space, and the spaces that share it. */
+/** The policy in the request's space and the assignments visible to the caller. */
 export const getMonitorPolicy = async (
   server: SyntheticsServerSetup,
   request: KibanaRequest
 ): Promise<MonitorPolicy> => {
   const settings = await buildMultiSpaceSettingsRepository(server, request).get();
+  let spaces = settings.spaces;
+  if (spaces.length > 1 && !spaces.includes(ALL_SPACES_ID)) {
+    const spacesClient = server.spaces?.spacesService.createSpacesClient(request);
+    const accessibleSpaces = spacesClient ? await spacesClient.getAll() : [{ id: request.spaceId }];
+    const accessibleIds = new Set<string>(accessibleSpaces.map(({ id }) => id));
+    spaces = spaces.filter((id) => accessibleIds.has(id));
+  }
   return {
     allowedMonitorTypes: settings.allowedMonitorTypes ?? [],
     minimumCheckIntervals: settings.minimumCheckIntervals ?? {},
-    spaces: settings.spaces,
+    spaces,
   };
 };
 

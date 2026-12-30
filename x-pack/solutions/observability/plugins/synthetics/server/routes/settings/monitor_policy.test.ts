@@ -6,7 +6,12 @@
  */
 
 import { DefaultSyntheticsMultiSpaceSettingsRepository } from '../../services/synthetics_multi_space_settings_repository';
-import { editMonitorPolicyRoute, MonitorPolicySchema } from './monitor_policy';
+import type { RouteContext } from '../types';
+import {
+  editMonitorPolicyRoute,
+  getMonitorPolicyRoute,
+  MonitorPolicySchema,
+} from './monitor_policy';
 
 describe('monitor policy route', () => {
   const getStored = jest.spyOn(
@@ -72,6 +77,39 @@ describe('monitor policy route', () => {
 
     expect(conflict).toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it('returns the policy and only the space IDs accessible to the reader', async () => {
+    const get = jest
+      .spyOn(DefaultSyntheticsMultiSpaceSettingsRepository.prototype, 'get')
+      .mockResolvedValue({
+        allowedMonitorTypes: ['http'],
+        minimumCheckIntervals: { http: 300 },
+        spaces: ['marketing', 'private-space'],
+      });
+    const request = { spaceId: 'marketing' };
+    const createSpacesClient = jest.fn().mockReturnValue({
+      getAll: jest.fn().mockResolvedValue([{ id: 'marketing' }, { id: 'other-space' }]),
+    });
+
+    try {
+      const result = await getMonitorPolicyRoute().handler({
+        request,
+        server: {
+          coreStart: { savedObjects: { getScopedClient: jest.fn() } },
+          spaces: { spacesService: { createSpacesClient } },
+        },
+      } as unknown as RouteContext);
+
+      expect(createSpacesClient).toHaveBeenCalledWith(request);
+      expect(result).toEqual({
+        allowedMonitorTypes: ['http'],
+        minimumCheckIntervals: { http: 300 },
+        spaces: ['marketing'],
+      });
+    } finally {
+      get.mockRestore();
+    }
   });
 
   it.each([

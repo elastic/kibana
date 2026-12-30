@@ -79,6 +79,12 @@ describe('DefaultSyntheticsMultiSpaceSettingsRepository', () => {
   beforeEach(() => {
     soClient = savedObjectsClientMock.create();
     soClient.asScopedToNamespace.mockImplementation(() => soClient);
+    soClient.get.mockResolvedValue({
+      id: 'existing-id',
+      type: SYNTHETICS_SETTINGS_MULTI_SPACE_SO_TYPE,
+      attributes: DEFAULT_MULTI_SPACE_SETTINGS,
+      references: [],
+    });
     repository = new DefaultSyntheticsMultiSpaceSettingsRepository(soClient);
   });
 
@@ -363,8 +369,6 @@ describe('DefaultSyntheticsMultiSpaceSettingsRepository', () => {
           {
             useAllRemoteClusters: true,
             selectedRemoteClusters: ['cluster-a'],
-            allowedMonitorTypes: [],
-            minimumCheckIntervals: {},
           }
         );
         expect(soClient.create).not.toHaveBeenCalled();
@@ -425,6 +429,18 @@ describe('DefaultSyntheticsMultiSpaceSettingsRepository', () => {
           )
         );
         soClient.update.mockResolvedValueOnce({} as any);
+        const savedAttributes = {
+          ...DEFAULT_MULTI_SPACE_SETTINGS,
+          useAllRemoteClusters: true,
+          selectedRemoteClusters: ['cluster-x'],
+          minimumCheckIntervals: { http: 300 },
+        };
+        soClient.get.mockResolvedValueOnce({
+          id: 'existing-id',
+          type: SYNTHETICS_SETTINGS_MULTI_SPACE_SO_TYPE,
+          attributes: savedAttributes,
+          references: [],
+        });
 
         const result = await repository.save({
           useAllRemoteClusters: true,
@@ -437,19 +453,11 @@ describe('DefaultSyntheticsMultiSpaceSettingsRepository', () => {
           {
             useAllRemoteClusters: true,
             selectedRemoteClusters: ['cluster-x'],
-            allowedMonitorTypes: [],
-            minimumCheckIntervals: {},
           }
         );
         expect(soClient.updateObjectsSpaces).not.toHaveBeenCalled();
         expect(soClient.create).not.toHaveBeenCalled();
-        expect(result).toEqual({
-          useAllRemoteClusters: true,
-          selectedRemoteClusters: ['cluster-x'],
-          allowedMonitorTypes: [],
-          minimumCheckIntervals: {},
-          spaces: ['default', 'marketing'],
-        });
+        expect(result).toEqual({ ...savedAttributes, spaces: ['default', 'marketing'] });
       });
 
       it('reconciles spaces via updateObjectsSpaces using a set diff', async () => {
@@ -568,11 +576,23 @@ describe('DefaultSyntheticsMultiSpaceSettingsRepository', () => {
           {
             useAllRemoteClusters: false,
             selectedRemoteClusters: ['cluster-a'],
-            allowedMonitorTypes: [],
-            minimumCheckIntervals: {},
           }
         );
         expect(soClient.create).not.toHaveBeenCalled();
+      });
+
+      it('sends disjoint updates when both saves read the same settings', async () => {
+        const existing = buildFindResponseWith('existing-id', DEFAULT_MULTI_SPACE_SETTINGS);
+        soClient.find.mockResolvedValue(existing);
+        const policy = { minimumCheckIntervals: { http: 300 } };
+        const clusters = { selectedRemoteClusters: ['cluster-a'] };
+
+        await Promise.all([repository.save(policy), repository.save(clusters)]);
+
+        expect(soClient.update.mock.calls.map(([, , attributes]) => attributes)).toEqual([
+          policy,
+          clusters,
+        ]);
       });
     });
   });

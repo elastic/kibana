@@ -188,4 +188,24 @@ apiTest.describe('SyntheticsAPISecurity', { tag: ['@local-stateful-classic'] }, 
       }
     }
   });
+
+  apiTest(
+    'requires the Manage monitor policy privilege to update policy',
+    async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser({
+        elasticsearch: { cluster: [] },
+        kibana: [{ base: [], feature: { uptime: ['read'] }, spaces: [spaceId] }],
+      });
+      const res = await apiClient.put(`s/${spaceId}${COMMON_API_URLS.MONITOR_POLICY}`, {
+        headers: mergeSyntheticsApiHeaders(cookieHeader),
+        body: { minimumCheckIntervals: { icmp: 0, tcp: 0, http: 300, browser: 0 } },
+        responseType: 'json',
+      });
+
+      expect(res).toHaveStatusCode(403);
+      expect(res.body).toMatchObject({
+        message: expect.stringContaining('[manage-monitor-policy]'),
+      });
+    }
+  );
 });

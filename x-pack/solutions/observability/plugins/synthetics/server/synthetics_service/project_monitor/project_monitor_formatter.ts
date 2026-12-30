@@ -51,6 +51,7 @@ export interface ExistingMonitor {
 
 export interface PreviousMonitorForUpdate extends ExistingMonitor {
   updated_at?: string;
+  [ConfigKey.KIBANA_SPACES]?: string[];
 }
 
 export const CANNOT_UPDATE_MONITOR_TO_DIFFERENT_TYPE = i18n.translate(
@@ -250,6 +251,7 @@ export class ProjectMonitorFormatter {
         return null;
       }
 
+      const requestedSpaces = normalizedMonitor[ConfigKey.KIBANA_SPACES];
       /* Validates that the normalized monitor is a valid monitor saved object type */
       const { valid: isNormalizedMonitorValid, decodedMonitor } = this.validateMonitor({
         validationResult: validateMonitor(
@@ -258,10 +260,10 @@ export class ProjectMonitorFormatter {
           isServerless,
           isSecretConnectionsEnabled(this.server.config),
           {
-            // Existing monitors stay valid when the allow-list is tightened after their creation.
-            spaces: this.policy?.spaces,
-            allowedMonitorTypes: isNewMonitor ? this.policy?.allowedMonitorTypes : undefined,
-            minimumCheckIntervals: this.policy?.minimumCheckIntervals,
+            ...this.policy,
+            monitorSpaces: requestedSpaces?.length
+              ? requestedSpaces
+              : previousMonitor?.[ConfigKey.KIBANA_SPACES],
             previousMonitor,
           }
         ),
@@ -319,6 +321,7 @@ export class ProjectMonitorFormatter {
     return result.saved_objects.map<PreviousMonitorForUpdate>((monitor) => {
       return {
         ...monitor.attributes,
+        [ConfigKey.KIBANA_SPACES]: monitor.namespaces,
         updated_at: monitor.updated_at,
       };
     });

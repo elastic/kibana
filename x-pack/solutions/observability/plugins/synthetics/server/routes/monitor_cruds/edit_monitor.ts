@@ -160,13 +160,24 @@ export const editSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () => (
         }
       }
 
-      const { spaces, minimumCheckIntervals } = await getStoredMonitorPolicy(server);
+      const policy = await getStoredMonitorPolicy(server);
+      const previousSpaces =
+        decryptedMonitorPrevMonitor.namespaces ??
+        normalizedPreviousMonitor[ConfigKey.KIBANA_SPACES];
       const validationResult = validateMonitor(
         editedMonitor as MonitorFields,
         spaceId,
         undefined,
         isSecretConnectionsEnabled(server.config),
-        { spaces, minimumCheckIntervals, previousMonitor: normalizedPreviousMonitor }
+        {
+          ...policy,
+          monitorSpaces:
+            (editedMonitor as MonitorFields)[ConfigKey.KIBANA_SPACES] ?? previousSpaces,
+          previousMonitor: {
+            ...normalizedPreviousMonitor,
+            [ConfigKey.KIBANA_SPACES]: previousSpaces,
+          },
+        }
       );
 
       if (!validationResult.valid || !validationResult.decodedMonitor) {

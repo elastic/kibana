@@ -5,6 +5,7 @@
  * 2.0.
  */
 import { i18n } from '@kbn/i18n';
+import { ALL_SPACES_ID } from '@kbn/spaces-plugin/common/constants';
 
 import { omit, isEmpty } from 'lodash';
 import { z } from '@kbn/zod';
@@ -95,19 +96,23 @@ export interface MonitorPolicyCheck {
   spaces?: string[];
   allowedMonitorTypes?: string[];
   minimumCheckIntervals?: MinimumCheckIntervals;
-  /** The saved monitor when updating, its unchanged schedule stays valid. */
+  /** Effective monitor spaces when the write keeps the saved assignment. */
+  monitorSpaces?: string[];
   previousMonitor?: {
     [ConfigKey.MONITOR_TYPE]: string;
     [ConfigKey.SCHEDULE]: SyntheticsMonitorSchedule;
+    [ConfigKey.KIBANA_SPACES]?: string[];
   };
 }
 
-// A policy applies to a monitor that is written from, or shared into, one of its spaces.
-const isPolicyInScope = (policySpaces: string[], monitorSpaces: string[]): boolean => {
-  if (policySpaces.includes('*') || monitorSpaces.includes('*')) {
-    return policySpaces.length > 0;
+const getCoveredSpaces = (policySpaces: string[], monitorSpaces: string[]): string[] => {
+  if (policySpaces.includes(ALL_SPACES_ID)) {
+    return monitorSpaces;
   }
-  return monitorSpaces.some((space) => policySpaces.includes(space));
+  if (monitorSpaces.includes(ALL_SPACES_ID)) {
+    return policySpaces;
+  }
+  return monitorSpaces.filter((space) => policySpaces.includes(space));
 };
 
 const isSameSchedule = (
@@ -248,14 +253,30 @@ export function validateMonitor(
     };
   }
 
-  const scopedPolicy =
-    !policy.spaces || isPolicyInScope(policy.spaces, [spaceId, ...(kSpaces ?? [])]) ? policy : {};
+  const { spaces: policySpaces = [ALL_SPACES_ID], previousMonitor } = policy;
+  const previousSpaces = getCoveredSpaces(policySpaces, [
+    spaceId,
+    ...(previousMonitor?.[ConfigKey.KIBANA_SPACES] ?? []),
+  ]);
+  const coveredSpaces = getCoveredSpaces(policySpaces, [
+    spaceId,
+    ...(policy.monitorSpaces ?? kSpaces ?? []),
+  ]);
+  const retainsPolicySpaces =
+    previousSpaces.includes(ALL_SPACES_ID) ||
+    coveredSpaces.every((space) => previousSpaces.includes(space));
+  const grandfatheredMonitor =
+    retainsPolicySpaces && previousMonitor?.[ConfigKey.MONITOR_TYPE] === monitorType
+      ? previousMonitor
+      : undefined;
+  const scopedPolicy = coveredSpaces.length > 0 ? policy : {};
 
   // Per-space allow-list: an empty/undefined list means no restriction.
   const { allowedMonitorTypes } = scopedPolicy;
   if (
     allowedMonitorTypes &&
     allowedMonitorTypes.length > 0 &&
+    !grandfatheredMonitor &&
     !allowedMonitorTypes.includes(monitorType)
   ) {
     return {
@@ -367,7 +388,7 @@ export function validateMonitor(
   const minimumIntervalError = getMinimumIntervalError(
     monitorFields,
     shortestCronGapSeconds ?? scheduleToSeconds(monitorFields[ConfigKey.SCHEDULE]),
-    scopedPolicy
+    { ...scopedPolicy, previousMonitor: grandfatheredMonitor }
   );
   if (minimumIntervalError) {
     return minimumIntervalError;
