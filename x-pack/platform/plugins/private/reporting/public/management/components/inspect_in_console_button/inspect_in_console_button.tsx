@@ -56,6 +56,10 @@ const InspectInConsoleButtonUi: React.FC<PropsUI> = (props) => {
       key="download"
       icon="wrench"
       onClick={handleDevToolsLinkClick}
+      toolTipContent={i18n.translate('xpack.reporting.reportInfoFlyout.openInConsoleTooltip', {
+        defaultMessage:
+          'Shows the generated Elasticsearch query (DSL only). Available after the report has run. Changes made in Console do not update the schedule.',
+      })}
     >
       {i18n.translate('xpack.reporting.reportInfoFlyout.openInConsole', {
         defaultMessage: 'Inspect query in Console',

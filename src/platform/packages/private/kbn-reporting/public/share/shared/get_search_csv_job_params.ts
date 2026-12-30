@@ -28,6 +28,7 @@ export type CsvSearchModeParams =
       reportType: typeof CSV_JOB_TYPE;
       searchSource: SerializedSearchSourceFields;
       columns: string[] | undefined;
+      locatorParams?: LocatorParams[];
     }
   | {
       reportType: typeof CSV_JOB_TYPE_V2;
@@ -74,6 +75,7 @@ export const getSearchCsvJobParams = ({
       ...commonJobParams,
       columns: searchModeParams.columns,
       searchSource: searchModeParams.searchSource,
+      ...(searchModeParams.locatorParams ? { locatorParams: searchModeParams.locatorParams } : {}),
     }),
   };
 };

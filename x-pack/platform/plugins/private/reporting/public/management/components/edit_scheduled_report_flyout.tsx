@@ -11,6 +11,7 @@ import { convertToRRule } from '@kbn/response-ops-recurring-schedule-form/utils/
 import { useKibana } from '@kbn/reporting-public';
 import type { Rrule } from '@kbn/task-manager-plugin/server/task';
 import { mountReactNode } from '@kbn/core-mount-utils-browser-internal';
+import type { LocatorParams } from '@kbn/reporting-common/types';
 import { transformEmailNotification } from '../utils';
 import type { ReportTypeData, ScheduledReport } from '../../types';
 import type { FormData } from './scheduled_report_form';
@@ -21,12 +22,16 @@ import * as i18n from '../translations';
 export interface ScheduledReportFlyoutProps {
   scheduledReport: Partial<ScheduledReport>;
   availableReportTypes: ReportTypeData[];
+  locatorParams?: LocatorParams[];
+  openInApp?: () => void;
   onClose: () => void;
 }
 
 export const EditScheduledReportFlyout = ({
   scheduledReport,
   availableReportTypes,
+  locatorParams,
+  openInApp,
   onClose,
 }: ScheduledReportFlyoutProps) => {
   const {
@@ -104,6 +109,8 @@ export const EditScheduledReportFlyout = ({
     >
       <ScheduledReportForm
         scheduledReport={scheduledReport}
+        locatorParams={locatorParams}
+        openInApp={openInApp}
         availableReportTypes={availableReportTypes}
         onClose={onClose}
         onSubmitForm={onSubmit}

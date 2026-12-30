@@ -22,6 +22,12 @@ export * from './constants';
 interface BaseParamsCSV {
   searchSource: SerializedSearchSourceFields;
   columns?: string[];
+  /**
+   * Optional Discover locator params describing the search that produced this job. Not used to
+   * generate the CSV (CSV v1 uses `searchSource`); stored so Reporting can show the query and
+   * link back to Discover.
+   */
+  locatorParams?: LocatorParams[];
 }
 
 interface BaseParamsCsvV2 {

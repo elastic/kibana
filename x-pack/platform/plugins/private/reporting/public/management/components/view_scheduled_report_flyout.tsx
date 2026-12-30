@@ -7,18 +7,23 @@
 
 import React from 'react';
 import { EuiFlyout } from '@elastic/eui';
+import type { LocatorParams } from '@kbn/reporting-common/types';
 import type { ReportTypeData, ScheduledReport } from '../../types';
 import { ScheduledReportForm } from './scheduled_report_form';
 
 export interface ScheduledReportFlyoutProps {
   scheduledReport: Partial<ScheduledReport>;
   availableReportTypes?: ReportTypeData[];
+  locatorParams?: LocatorParams[];
+  openInApp?: () => void;
   onClose: () => void;
 }
 
 export const ViewScheduledReportFlyout = ({
   scheduledReport,
   availableReportTypes,
+  locatorParams,
+  openInApp,
   onClose,
 }: ScheduledReportFlyoutProps) => {
   return (
@@ -33,6 +38,8 @@ export const ViewScheduledReportFlyout = ({
     >
       <ScheduledReportForm
         scheduledReport={scheduledReport}
+        locatorParams={locatorParams}
+        openInApp={openInApp}
         onClose={onClose}
         availableReportTypes={availableReportTypes}
         readOnly
