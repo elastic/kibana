@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { buildPath } from '@kbn/core-http-browser';
 import type { HttpSetup } from '@kbn/core/public';
 import type { SortOrder } from '@elastic/elasticsearch/lib/api/types';
 import type {
@@ -79,7 +80,7 @@ export const loadExecutionLogAggregations = async ({
   const filter = getFilter({ outcomeFilter, message, ruleTypeIds });
 
   const result = await http.get<AsApiContract<IExecutionLogResult>>(
-    `${INTERNAL_BASE_ALERTING_API_PATH}/rule/${id}/_execution_log`,
+    buildPath(`${INTERNAL_BASE_ALERTING_API_PATH}/rule/{id}/_execution_log`, { id }),
     {
       query: {
         date_start: dateStart,

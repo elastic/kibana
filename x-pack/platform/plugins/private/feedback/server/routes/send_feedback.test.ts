@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { registerSendFeedbackRoute } from './send_feedback';
+import { feedbackBodySchema, registerSendFeedbackRoute } from './send_feedback';
 import { httpServerMock, analyticsServiceMock, coreMock } from '@kbn/core/server/mocks';
 import { mockRouter } from '@kbn/core-http-router-server-mocks';
 import { FEEDBACK_SUBMITTED_EVENT_TYPE } from '../src';
@@ -14,6 +14,95 @@ const mockAnalytics = analyticsServiceMock.createAnalyticsServiceSetup();
 const router = mockRouter.create();
 
 const mockUserProfileId = 'test-user-id';
+
+describe('feedbackBodySchema', () => {
+  const validFeedback = {
+    app_id: 'discover',
+    solution: 'classic',
+    allow_email_contact: false,
+    url: '/app/discover',
+    csat_score: 3,
+  };
+
+  it.each(['Kibana', 'security_account', 'management:cases', 'apm:service-map'])(
+    'accepts the app or deep-link ID %s',
+    (appId) => {
+      expect(() => feedbackBodySchema.validate({ ...validFeedback, app_id: appId })).not.toThrow();
+    }
+  );
+
+  it.each(['not an app', 'dashboards*'])('rejects malformed app ID %s', (appId) => {
+    expect(() => feedbackBodySchema.validate({ ...validFeedback, app_id: appId })).toThrow(
+      /app_id.*must be a valid Kibana app or deep-link ID/
+    );
+  });
+
+  it.each(['classic', 'es', 'search', 'oblt', 'observability', 'security'])(
+    'accepts the solution %s',
+    (solution) => {
+      expect(() => feedbackBodySchema.validate({ ...validFeedback, solution })).not.toThrow();
+    }
+  );
+
+  it('rejects an unknown solution even when a score is present', () => {
+    expect(() => feedbackBodySchema.validate({ ...validFeedback, solution: 'unknown' })).toThrow(
+      /solution.*must be a known Kibana solution/
+    );
+  });
+
+  it.each(['/base/s/my-space/app/discover', '/security/account', '/app/discover/my%20view'])(
+    'accepts the Kibana pathname %s',
+    (url) => {
+      expect(() => feedbackBodySchema.validate({ ...validFeedback, url })).not.toThrow();
+    }
+  );
+
+  it.each([
+    'https://example.com/app/discover',
+    '//example.com/app/discover',
+    '/app/discover#view',
+    '/app/discover?mode=1',
+  ])('rejects the non-pathname URL %s', (url) => {
+    expect(() => feedbackBodySchema.validate({ ...validFeedback, url })).toThrow(
+      /url.*must be a Kibana pathname/
+    );
+  });
+
+  it.each([0, 2.5, 6])('rejects the invalid CSAT score %s', (csatScore) => {
+    expect(() => feedbackBodySchema.validate({ ...validFeedback, csat_score: csatScore })).toThrow(
+      /csat_score/
+    );
+  });
+
+  it('accepts a score with placeholder answers', () => {
+    expect(() =>
+      feedbackBodySchema.validate({
+        ...validFeedback,
+        questions: [{ id: 'q1', question: 'How was it?', answer: 'N/A' }],
+      })
+    ).not.toThrow();
+  });
+
+  it('accepts an answer without a score', () => {
+    expect(() =>
+      feedbackBodySchema.validate({
+        ...validFeedback,
+        csat_score: undefined,
+        questions: [{ id: 'q1', question: 'How was it?', answer: 'Great!' }],
+      })
+    ).not.toThrow();
+  });
+
+  it.each([
+    { kind: 'omitted', questions: undefined },
+    { kind: 'empty', questions: [] },
+    { kind: 'blank', questions: [{ id: 'q1', question: 'How was it?', answer: '  ' }] },
+  ])('rejects $kind answers without a score', ({ questions }) => {
+    expect(() =>
+      feedbackBodySchema.validate({ ...validFeedback, csat_score: undefined, questions })
+    ).toThrow('Feedback must include a score or an answer');
+  });
+});
 
 describe('registerSendFeedbackRoute', () => {
   beforeEach(() => {
@@ -26,7 +115,7 @@ describe('registerSendFeedbackRoute', () => {
     const [config] = router.post.mock.calls[0];
 
     expect(config.path).toBe('/internal/feedback/send');
-    expect(config.validate).toBeDefined();
+    expect(config.validate).toEqual({ body: feedbackBodySchema });
     expect(config.options?.access).toBe('internal');
   });
 

@@ -141,6 +141,13 @@ export interface ReportSource {
    */
   jobtype: string; // refers to `ExportTypeDefinition.jobType`
   created_by: string | false; // username or `false` if security is disabled. Used for ensuring users can only access the reports they've created.
+  /**
+   * Realm-aware IDs of the creator (profile UID and realm/username key). Reports that have this or
+   * `created_by_api_key_id` are matched on it rather than on `created_by`.
+   */
+  created_by_id?: string[];
+  /** ID of the API key that created the report, which restricts that key to its own reports. */
+  created_by_api_key_id?: string;
   payload: BasePayload;
   meta: {
     // for telemetry
@@ -191,7 +198,10 @@ export interface ReportDocument extends ReportDocumentHead {
  * report query results do not include `payload.headers` or `output.content`,
  * which can be long strings of meaningless text
  */
-interface ReportSimple extends Omit<ReportSource, 'payload' | 'output'> {
+interface ReportSimple extends Omit<
+  ReportSource,
+  'payload' | 'output' | 'created_by_id' | 'created_by_api_key_id'
+> {
   payload: Omit<ReportSource['payload'], 'headers'>;
   output?: Omit<ReportOutput, 'content'>; // is undefined for report jobs that are not completed
   queue_time_ms?: number;

@@ -18,6 +18,8 @@ import { getScopeFromPath } from '../../../../sourcerer/containers/sourcerer_pat
 import { getAllFieldsByName } from '../../../../common/containers/source';
 import { isLensSupportedType } from '../../../../common/utils/lens';
 import { useBrowserFields } from '../../../../data_view_manager/hooks/use_browser_fields';
+import type { UseDataViewReturnValue } from '../../../../data_view_manager/hooks/use_data_view';
+import { useDataView } from '../../../../data_view_manager/hooks/use_data_view';
 
 export interface UseInspectButtonParams extends Pick<GlobalTimeArgs, 'setQuery' | 'deleteQuery'> {
   response: string;
@@ -95,6 +97,12 @@ export function getAggregatableFields(
   }
   return result;
 }
+
+/** Returns the data view of the page the KPI panel is rendered on, and its load status. */
+export const usePageDataView = (): UseDataViewReturnValue => {
+  const { pathname } = useLocation();
+  return useDataView(getScopeFromPath(pathname));
+};
 
 export const useStackByFields = (useLensCompatibleFields?: boolean) => {
   const { pathname } = useLocation();

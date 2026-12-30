@@ -9,7 +9,7 @@ pageLoadAssetSize:
   agentContextLayer: 2194
   aiAssistantManagementSelection: 11569
   aiops: 18400
-  alerting: 22371
+  alerting: 22495
   alertingVTwo: 56591
   apm: 66875
   apmSourcesAccess: 2278
@@ -147,7 +147,7 @@ pageLoadAssetSize:
   queryActivity: 4326
   reindexService: 3469
   remoteClusters: 10170
-  reporting: 48178
+  reporting: 48325
   rollup: 12692
   runtimeFields: 11828
   sampleDataIngest: 2640

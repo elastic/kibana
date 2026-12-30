@@ -5,7 +5,13 @@
  * 2.0.
  */
 
-import { getArtifactName, parseArtifactName, DEFAULT_ELSER } from './artifact';
+import {
+  getArtifactName,
+  parseArtifactName,
+  DEFAULT_ELSER,
+  getSecurityLabsArtifactName,
+  parseSecurityLabsArtifactName,
+} from './artifact';
 
 describe('getArtifactName', () => {
   it('builds the name based on the provided product name and version', () => {
@@ -131,5 +137,36 @@ describe('parseArtifactName', () => {
       productVersion: '8.16',
       inferenceId: '.multilingual-e5-small-elasticsearch',
     });
+  });
+});
+
+describe('Security Labs artifact names', () => {
+  it('builds plaintext and encrypted names', () => {
+    expect(getSecurityLabsArtifactName({ version: '2026.12.04' })).toEqual(
+      'security-labs-2026.12.04.zip'
+    );
+    expect(getSecurityLabsArtifactName({ version: '2026.12.04', encrypted: true })).toEqual(
+      'security-labs-encrypted-2026.12.04.zip'
+    );
+  });
+
+  it('parses plaintext and encrypted date-only names', () => {
+    expect(parseSecurityLabsArtifactName('security-labs-2026.12.04.zip')).toEqual({
+      version: '2026.12.04',
+      encrypted: false,
+      resourceType: 'security_labs',
+    });
+    expect(parseSecurityLabsArtifactName('security-labs-encrypted-2026.12.04.zip')).toEqual({
+      version: '2026.12.04',
+      encrypted: true,
+      resourceType: 'security_labs',
+    });
+  });
+
+  it('ignores timestamped names, which this version cannot parse', () => {
+    expect(parseSecurityLabsArtifactName('security-labs-2026.12.04-161524.zip')).toBeUndefined();
+    expect(
+      parseSecurityLabsArtifactName('security-labs-encrypted-2026.12.04-161524.zip')
+    ).toBeUndefined();
   });
 });

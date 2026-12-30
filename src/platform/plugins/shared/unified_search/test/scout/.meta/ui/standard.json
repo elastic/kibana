@@ -1,5 +1,5 @@
 {
-  "sha1": "ef382040cc74ce782adc0b3d1955384513161d10",
+  "sha1": "b7db5bf337c6c1bf5a6c6a412bd946df37434c13",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -63,8 +63,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/unified_search/test/scout/ui/tests/saved_query_menu_crud.spec.ts",
-        "line": 26,
-        "column": 64
+        "line": 28,
+        "column": 23
       }
     },
     {

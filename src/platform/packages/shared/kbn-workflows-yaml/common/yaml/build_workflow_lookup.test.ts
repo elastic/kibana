@@ -626,4 +626,21 @@ steps:
     expect(result.steps.step1.stepId).toBe('step1');
     expect(result.steps.step1.stepType).toBe('console');
   });
+
+  it('keeps a step named __proto__', () => {
+    const yaml = `
+steps:
+  - name: __proto__
+    type: elasticsearch.indices.delete
+    steps:
+      - name: child
+        type: console
+`;
+    const lineCounter = new LineCounter();
+    const result = buildWorkflowLookup(parseDocument(yaml, { lineCounter }), lineCounter);
+
+    expect(Object.keys(result.steps).sort()).toEqual(['__proto__', 'child']);
+    expect(result.steps.__proto__.stepType).toBe('elasticsearch.indices.delete');
+    expect(result.steps.child.parentStepId).toBe('__proto__');
+  });
 });

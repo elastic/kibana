@@ -34,9 +34,16 @@ import {
   extractAndUpdateFleetServerHostsSecrets,
   isSecretStorageEnabled,
 } from './secrets';
+import { getAllSpaceIds, isSpaceAwarenessEnabled } from './spaces/helpers';
+import { FleetUnauthorizedError } from '../errors';
 
 jest.mock('./app_context');
 jest.mock('./agent_policy');
+jest.mock('./spaces/helpers', () => ({
+  ...jest.requireActual('./spaces/helpers'),
+  isSpaceAwarenessEnabled: jest.fn(),
+  getAllSpaceIds: jest.fn(),
+}));
 jest.mock('./agents');
 jest.mock('./secrets');
 
@@ -358,6 +365,74 @@ describe('create', () => {
       expect.objectContaining({ is_default: false })
     );
   });
+
+  describe('default host authorization', () => {
+    const mockRequest = {} as any;
+    const mockAtSpaces = jest.fn();
+    const newDefault = {
+      name: 'New Default',
+      host_urls: ['https://fleet.example.com:8220'],
+      is_default: true,
+      is_preconfigured: false,
+    };
+
+    beforeEach(() => {
+      // A role with Fleet privileges in the default space only.
+      mockAtSpaces.mockImplementation(async (spaceIds: string[]) => ({
+        hasAllRequested: spaceIds.every((id) => id === 'default'),
+      }));
+      jest.mocked(mockedAppContextService.getSecurity).mockReturnValue({
+        authz: {
+          mode: { useRbacForRequest: jest.fn().mockReturnValue(true) },
+          actions: { api: { get: (name: string) => `api:${name}` } },
+          checkPrivilegesWithRequest: jest.fn().mockReturnValue({ atSpaces: mockAtSpaces }),
+        },
+      } as any);
+      jest
+        .mocked(getAllSpaceIds)
+        .mockResolvedValue({ spaceIds: new Set(['default', 'space-a']), truncated: false });
+    });
+
+    it('rejects creating a default host for a role scoped to one space when space awareness is on', async () => {
+      jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(true);
+      const soClientMock = getMockedSoClient();
+
+      await expect(
+        fleetServerHostService.create(
+          soClientMock,
+          elasticsearchServiceMock.createInternalClient(),
+          newDefault,
+          { id: 'new-host', request: mockRequest }
+        )
+      ).rejects.toThrow(FleetUnauthorizedError);
+      expect(soClientMock.create).not.toHaveBeenCalled();
+    });
+
+    it('lets a role scoped to the default space create a default host when space awareness is off', async () => {
+      jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(false);
+      const soClientMock = getMockedSoClient();
+      const esoClientMock = getMockedEncryptedSoClient();
+      (isSecretStorageEnabled as jest.Mock).mockResolvedValue(false);
+      soClientMock.find.mockResolvedValue({ saved_objects: [] } as any);
+      esoClientMock.getDecryptedAsInternalUser.mockResolvedValue({
+        id: 'new-host',
+        type: FLEET_SERVER_HOST_SAVED_OBJECT_TYPE,
+        references: [],
+        attributes: newDefault,
+      } as any);
+
+      await expect(
+        fleetServerHostService.create(
+          soClientMock,
+          elasticsearchServiceMock.createInternalClient(),
+          newDefault,
+          { id: 'new-host', request: mockRequest }
+        )
+      ).resolves.toBeDefined();
+      expect(soClientMock.create).toHaveBeenCalled();
+      expect(mockAtSpaces).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe('bulkCreateForPreconfiguration', () => {
@@ -494,6 +569,10 @@ describe('delete fleetServerHost', () => {
     }
 
     beforeEach(() => {
+      jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(true);
+      jest
+        .mocked(getAllSpaceIds)
+        .mockResolvedValue({ spaceIds: new Set(['default']), truncated: false });
       mockAtSpaces.mockReset();
       jest.mocked(agentPolicyService.getSpacesForPoliciesUsingFleetServerHost).mockResolvedValue({
         spaceIds: new Set(['default']),

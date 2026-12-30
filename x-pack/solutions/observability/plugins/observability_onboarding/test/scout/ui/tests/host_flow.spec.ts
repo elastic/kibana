@@ -8,6 +8,7 @@
 import { expect } from '@kbn/scout-oblt/ui';
 import { tags } from '@kbn/scout-oblt';
 import { test } from '../fixtures';
+import { mockPackageInstalls } from '../fixtures/mocks';
 
 const V2_FF_ID = 'observability.addDataPageV2Enabled';
 
@@ -21,7 +22,8 @@ test.describe.serial(
       });
     });
 
-    test.beforeEach(async ({ browserAuth }) => {
+    test.beforeEach(async ({ browserAuth, page }) => {
+      await mockPackageInstalls(page);
       await browserAuth.loginAsAdmin();
     });
 

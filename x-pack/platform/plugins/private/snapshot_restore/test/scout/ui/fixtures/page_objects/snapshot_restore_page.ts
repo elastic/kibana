@@ -10,33 +10,22 @@ import type { ScoutPage } from '@kbn/scout';
 export class SnapshotRestorePage {
   constructor(private readonly page: ScoutPage) {}
 
-  async waitForSnapshotsTab({
+  async goto({
     state = 'noRepos',
   }: { state?: 'noRepos' | 'noSnapshots' | 'hasSnapshots' | 'loaded' } = {}) {
-    // noRepos     → RepositoryEmptyPrompt renders registerRepositoryButton
-    // noSnapshots → SnapshotEmptyPrompt renders emptyPrompt (repos exist, no snapshots yet)
-    // hasSnapshots → snapshotList table
-    // loaded      → either emptyPrompt or snapshotList — a repository exists but the snapshot count
-    //               is irrelevant. Use this when the test only needs a repository present: the
-    //               empty-snapshots count is global across all repositories, and on ECH the managed
-    //               `found-snapshots` repository continuously accrues SLM snapshots, so `noSnapshots`
-    //               never resolves there.
-    if (state === 'loaded') {
-      // `emptyPrompt` and `snapshotList` are mutually exclusive in the DOM (snapshot_list.tsx
-      // renders one or the other), so the combined locator resolves to a single element.
-      await this.page.testSubj
+    // `loaded` accepts either empty-or-populated snapshots: the count is global across all
+    // repositories, so on ECH `noSnapshots` never resolves.
+    const readyWhenByState = {
+      noRepos: this.page.testSubj.locator('registerRepositoryButton'),
+      noSnapshots: this.page.testSubj.locator('emptyPrompt'),
+      hasSnapshots: this.page.testSubj.locator('snapshotList'),
+      loaded: this.page.testSubj
         .locator('emptyPrompt')
-        .or(this.page.testSubj.locator('snapshotList'))
-        .waitFor({ state: 'visible' });
-      return;
-    }
-
-    const selectorMap = {
-      noRepos: 'registerRepositoryButton',
-      noSnapshots: 'emptyPrompt',
-      hasSnapshots: 'snapshotList',
+        .or(this.page.testSubj.locator('snapshotList')),
     };
-    await this.page.testSubj.waitForSelector(selectorMap[state], { state: 'visible' });
+    await this.page.gotoApp('management/data/snapshot_restore', {
+      readyWhen: readyWhenByState[state],
+    });
   }
 
   async navToRepositories() {

@@ -8,6 +8,7 @@
 import { expect } from '@kbn/scout-oblt/ui';
 import { tags } from '@kbn/scout-oblt';
 import { test } from '../fixtures';
+import { mockPackageInstalls } from '../fixtures/mocks';
 
 // Cold mount after a full-page `gotoApp` reload can exceed the default 10s
 // `expect` timeout under CI load, so post-reload render waits get a larger budget.
@@ -17,7 +18,8 @@ test.describe.serial(
   'Kubernetes Onboarding',
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
-    test.beforeEach(async ({ browserAuth }) => {
+    test.beforeEach(async ({ browserAuth, page }) => {
+      await mockPackageInstalls(page);
       await browserAuth.loginAsAdmin();
     });
 

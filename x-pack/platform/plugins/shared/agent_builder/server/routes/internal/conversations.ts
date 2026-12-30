@@ -6,6 +6,10 @@
  */
 
 import { schema } from '@kbn/config-schema';
+import {
+  CONVERSATION_ID_MAX_LENGTH,
+  CONVERSATION_TITLE_MAX_LENGTH,
+} from '@kbn/agent-builder-common';
 import type { RouteDependencies } from '../types';
 import { getHandlerWrapper } from '../wrap_handler';
 import type {
@@ -28,10 +32,10 @@ export function registerInternalConversationRoutes({
       path: `${internalApiPath}/conversations/{conversation_id}/_rename`,
       validate: {
         params: schema.object({
-          conversation_id: schema.string(),
+          conversation_id: schema.string({ maxLength: CONVERSATION_ID_MAX_LENGTH }),
         }),
         body: schema.object({
-          title: schema.string(),
+          title: schema.string({ maxLength: CONVERSATION_TITLE_MAX_LENGTH }),
         }),
       },
       options: { access: 'internal' },
@@ -67,7 +71,7 @@ export function registerInternalConversationRoutes({
       path: `${internalApiPath}/conversations/{conversation_id}/_mark_read`,
       validate: {
         params: schema.object({
-          conversation_id: schema.string({ maxLength: 256 }),
+          conversation_id: schema.string({ maxLength: CONVERSATION_ID_MAX_LENGTH }),
         }),
         body: schema.object({
           read: schema.boolean(),

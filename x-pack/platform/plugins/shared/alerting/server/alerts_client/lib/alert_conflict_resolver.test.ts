@@ -561,6 +561,29 @@ describe('alert_conflict_resolver', () => {
       expect(esClient.bulk).not.toHaveBeenCalled();
     });
 
+    test('a delete conflict, which is not retried', async () => {
+      const { bulkRequest, bulkResponse } = getReqRes('dc is');
+
+      const result = await resolveAlertConflicts({
+        logger,
+        esClient,
+        bulkRequest,
+        bulkResponse,
+        ruleId,
+        ruleName,
+        ruleType,
+      });
+
+      expect(result).toEqual({ ...noUnresolvedErrors, permanentCount: 1 });
+      expect(esClient.mget).not.toHaveBeenCalled();
+      expect(esClient.bulk).not.toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledWith(
+        `Error writing alerts ${ruleInfo}: 1 successful, 0 conflicts, 1 errors: hallo`,
+        logTags
+      );
+    });
+
     test('server errors and missing indices, which are not retried', async () => {
       const { bulkRequest, bulkResponse } = getReqRes('ix in is');
 
@@ -954,6 +977,7 @@ interface GetReqResResult {
  * - cc: create with conflict
  * - cr: create with retryable error
  * - d: delete with success
+ * - dc: conditional delete with conflict
  * - dr: delete with retryable error
  * - is: index with success
  * - ic: index with conflict
@@ -1010,6 +1034,15 @@ function getReqRes(bulkOps: string): GetReqResResult {
       case 'd':
         bulkRequest.operations.push(getDeleteOp(id));
         bulkResponse.items.push(getResponseItem('delete', id, false, 200));
+        break;
+
+      // conditional delete with conflict
+      case 'dc':
+        bulkResponse.errors = true;
+        bulkRequest.operations.push(getConditionalDeleteOp(id));
+        bulkResponse.items.push(
+          getResponseItem('delete', id, true, 409, 'version_conflict_engine_exception')
+        );
         break;
 
       // delete with retryable error
@@ -1121,6 +1154,16 @@ function getDeleteOp(id: number) {
     delete: {
       _id: `id-${id}`,
       _index: `index-${id}`,
+    },
+  };
+}
+
+function getConditionalDeleteOp(id: number) {
+  return {
+    delete: {
+      ...getDeleteOp(id).delete,
+      if_seq_no: 17,
+      if_primary_term: 1,
     },
   };
 }

@@ -29,6 +29,7 @@ dependsOn:
   - '@kbn/stdio-dev-helpers'
   - '@kbn/utils'
   - '@kbn/std'
+  - '@kbn/plugin-generator'
 tags:
   - shared-server
   - package

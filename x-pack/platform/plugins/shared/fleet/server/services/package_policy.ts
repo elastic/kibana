@@ -20,6 +20,7 @@ import type {
   SavedObjectsBulkCreateObject,
   SavedObjectsBulkUpdateObject,
   SavedObject,
+  SavedObjectsUpdateResponse,
   SavedObjectsFindResponse,
   SavedObjectsFindResult,
 } from '@kbn/core/server';
@@ -82,6 +83,7 @@ import type {
   ListResult,
   UpgradePackagePolicyDryRunResponseItem,
   RegistryDataStream,
+  RegistryVarsEntry,
   Installation,
   DeletePackagePoliciesResponse,
   SecretReference,
@@ -258,6 +260,7 @@ import {
   hasAgentVersionConditionInInputTemplate,
 } from './utils/version_specific_policies';
 import { recompileInputsWithAgentVersion } from './agent_policies/package_policies_to_agent_inputs';
+import { getDataStreamAllowedIndexPrivileges } from './agent_policies/data_stream_index_privileges';
 import {
   findInputForMigration,
   applyInputLevelMigration,
@@ -334,8 +337,9 @@ function keepsAgentVersionConditions({
   assetsMap: PackagePolicyAssetsMap;
 }): boolean {
   // The update writes the manifest condition, so a stale stored one (left by an upgrade before
-  // #294439) gets cleared. `inputs_for_versions` is only rewritten when `hasAgentVersionCondition`
-  // holds. (Un)assigning changes which agent policies count this package policy's conditions.
+  // #294439) gets cleared. A stale `inputs_for_versions` is cleared by
+  // `clearStaleInputsForVersions`, which forces a recompute separately. (Un)assigning changes
+  // which agent policies count this package policy's conditions.
   return (
     oldPackagePolicy.package?.name === newPackage?.name &&
     oldPackagePolicy.package?.version === newPackage?.version &&
@@ -982,6 +986,79 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
     );
   }
 
+  /**
+   * An upgrade to a package that dropped its agent version condition leaves the `inputs_for_versions`
+   * of the old version behind, so agents keep receiving the stale inputs and the agent policy keeps
+   * its version conditions. Clears the cache of the given package policies whose package has no
+   * condition, with a single read and write. Returns whether any cache was cleared, so the caller
+   * recomputes the agent version conditions of their agent policies.
+   *
+   * Best effort, like the read path backfill: a clear that loses a version conflict to a concurrent
+   * edit is only logged. The next update of that package policy finds the cache again and clears it.
+   */
+  private async clearStaleInputsForVersions(
+    soClient: SavedObjectsClientContract,
+    candidates: Array<{
+      packagePolicyId: string;
+      packageInfo: PackageInfo;
+      assetsMap: PackagePolicyAssetsMap;
+    }>
+  ): Promise<boolean> {
+    if (!appContextService.getExperimentalFeatures().enableVersionSpecificPolicies) {
+      return false;
+    }
+    const withoutCondition = candidates.filter(
+      ({ packageInfo, assetsMap }) => !hasAgentVersionCondition(packageInfo, assetsMap)
+    );
+    if (withoutCondition.length === 0) {
+      return false;
+    }
+    const logger = appContextService.getLogger();
+    const savedObjectType = await getPackagePolicySavedObjectType();
+    // Runs after the package policies were saved: failing here would skip deploying them.
+    try {
+      const { saved_objects: packagePolicySOs } = await soClient.bulkGet<PackagePolicySOAttributes>(
+        withoutCondition.map(({ packagePolicyId }) => ({
+          type: savedObjectType,
+          id: packagePolicyId,
+          fields: ['inputs_for_versions'],
+        }))
+      );
+      const stale = packagePolicySOs.filter(
+        (so): so is SavedObject<PackagePolicySOAttributes> =>
+          !isSavedObjectErrorResult(so) &&
+          Object.keys(so.attributes?.inputs_for_versions ?? {}).length > 0
+      );
+      if (stale.length === 0) {
+        return false;
+      }
+      // Pass the version so a concurrent edit is not overwritten.
+      const { saved_objects: clearResults } = await soClient.bulkUpdate<PackagePolicySOAttributes>(
+        stale.map(({ id, version }) => ({
+          type: savedObjectType,
+          id,
+          attributes: { inputs_for_versions: {} },
+          version,
+        }))
+      );
+      // Bulk operations report per object failures in the results instead of rejecting.
+      const failedClears = clearResults.filter(isSavedObjectErrorResult);
+      for (const { id, error } of failedClears) {
+        logger.warn(
+          `Failed to clear the stale inputs_for_versions of package policy [${id}], it is cleared on its next update: ${error?.message}`
+        );
+      }
+      return failedClears.length < stale.length;
+    } catch (error) {
+      logger.warn(
+        `Failed to clear the stale inputs_for_versions of package policies [${withoutCondition
+          .map(({ packagePolicyId }) => packagePolicyId)
+          .join(', ')}], they are cleared on their next update: ${error.message}`
+      );
+      return false;
+    }
+  }
+
   private async bumpAgentPoliciesRevision(
     deps: { soClient: SavedObjectsClientContract; esClient: ElasticsearchClient },
     policyIds: string[],
@@ -1204,7 +1281,12 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
             )
           : inputs;
 
-        const elasticsearch = pkgInfo?.elasticsearch;
+        // Only package-level privileges belong on the package policy (read back to build the agent
+        // API key role descriptors). Always assigned so any incoming value is overwritten.
+        const elasticsearchPrivileges = pkgInfo?.elasticsearch?.privileges;
+        const elasticsearch = elasticsearchPrivileges
+          ? { privileges: elasticsearchPrivileges }
+          : undefined;
 
         const requiresRoot = isRootPrivilegesRequired(pkgInfo);
         if (packagePolicy.package && requiresRoot) {
@@ -1291,8 +1373,9 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       const pkgInfo = packageInfos.get(
         `${newSo.attributes.package?.name}-${newSo.attributes.package?.version}`
       )!;
-      const assetsMap = packageInfosandAssetsMap.get(`${pkgInfo.name}-${pkgInfo.version}`)
-        ?.assetsMap!;
+      const assetsMap = packageInfosandAssetsMap.get(
+        `${pkgInfo.name}-${pkgInfo.version}`
+      )?.assetsMap!;
       agentVersionConditionsUnchanged &&= addsNoAgentVersionConditions(pkgInfo, assetsMap);
       await this.compilePackagePolicyForVersions(
         soClient,
@@ -1359,7 +1442,10 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       ? await _compilePackagePolicyInputs(pkgInfo, packagePolicy.vars || {}, inputs, assetsMap)
       : inputs;
 
-    const elasticsearch = pkgInfo?.elasticsearch;
+    const elasticsearchPrivileges = pkgInfo?.elasticsearch?.privileges;
+    const elasticsearch = elasticsearchPrivileges
+      ? { privileges: elasticsearchPrivileges }
+      : undefined;
 
     return {
       id: packagePolicy.id,
@@ -2088,6 +2174,9 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       }
     }
 
+    const clearedInputsForVersions = await this.clearStaleInputsForVersions(soClient, [
+      { packagePolicyId: newPolicy.id, packageInfo: pkgInfo, assetsMap },
+    ]);
     await this.compilePackagePolicyForVersions(soClient, pkgInfo, assetsMap, newPolicy);
 
     // Bump revision of all associated agent policies (old and new), unless the
@@ -2113,13 +2202,15 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       ? this.bumpAgentPoliciesRevision({ soClient, esClient }, [...associatedPolicyIds], {
           user: options?.user,
           asyncDeploy: options?.asyncDeploy,
-          agentVersionConditionsUnchanged: keepsAgentVersionConditions({
-            oldPackagePolicy,
-            newPackage: newPolicy.package,
-            newPolicyIds: newPolicy.policy_ids,
-            pkgInfo,
-            assetsMap,
-          }),
+          agentVersionConditionsUnchanged:
+            !clearedInputsForVersions &&
+            keepsAgentVersionConditions({
+              oldPackagePolicy,
+              newPackage: newPolicy.package,
+              newPolicyIds: newPolicy.policy_ids,
+              pkgInfo,
+              assetsMap,
+            }),
           updatedPackageNames: newPolicy.package ? [newPolicy.package.name] : [],
           removeProtectionFn: (policyId) => {
             const isEndpointPolicy = newPolicy.package?.name === 'endpoint';
@@ -2629,17 +2720,37 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       .bulkUpdate<PackagePolicySOAttributes>(policiesToUpdate)
       .catch(catchAndSetErrorStackTrace.withMessage(`Saved objects bulk update failed`));
 
-    for (const updatedPolicy of updatedPolicies) {
-      if (isSavedObjectErrorResult(updatedPolicy)) {
-        continue;
-      }
+    const savedPolicies = updatedPolicies.filter(
+      (updatedPolicy): updatedPolicy is SavedObjectsUpdateResponse<PackagePolicySOAttributes> =>
+        !isSavedObjectErrorResult(updatedPolicy)
+    );
+    const toAssets = (updatedPolicy: SavedObjectsUpdateResponse<PackagePolicySOAttributes>) => {
       const pkgInfo = packageInfos.get(
         `${updatedPolicy.attributes.package?.name}-${updatedPolicy.attributes.package?.version}`
       )!;
+      return {
+        pkgInfo,
+        assetsMap: packageInfosandAssetsMap.get(`${pkgInfo.name}-${pkgInfo.version}`)?.assetsMap!,
+      };
+    };
+    // A cleared cache changes the agent policies' conditions, so they must be recomputed.
+    if (
+      await this.clearStaleInputsForVersions(
+        soClient,
+        savedPolicies.map((updatedPolicy) => {
+          const { pkgInfo, assetsMap } = toAssets(updatedPolicy);
+          return { packagePolicyId: updatedPolicy.id, packageInfo: pkgInfo, assetsMap };
+        })
+      )
+    ) {
+      agentVersionConditionsUnchanged = false;
+    }
+    for (const updatedPolicy of savedPolicies) {
+      const { pkgInfo, assetsMap } = toAssets(updatedPolicy);
       await this.compilePackagePolicyForVersions(
         soClient,
         pkgInfo,
-        packageInfosandAssetsMap.get(`${pkgInfo.name}-${pkgInfo.version}`)?.assetsMap!,
+        assetsMap,
         mapPackagePolicySavedObjectToPackagePolicy(updatedPolicy as any)
       );
     }
@@ -2668,7 +2779,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
     });
 
     const bumpPromise =
-      options?.bumpRevision ?? true
+      (options?.bumpRevision ?? true)
         ? this.bumpAgentPoliciesRevision({ soClient, esClient }, [...associatedPolicyIds], {
             user: options?.user,
             asyncDeploy: options?.asyncDeploy,
@@ -3508,22 +3619,25 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
 
   public async removeOutputFromAll(
     esClient: ElasticsearchClient,
-    outputId: string,
-    options?: { force?: boolean }
+    outputId: string | string[],
+    options?: { force?: boolean; validateOnly?: boolean }
   ) {
+    const outputIds = [outputId].flat();
     const savedObjectType = await getPackagePolicySavedObjectType();
-    const packagePolicies = (
-      await appContextService
-        .getInternalUserSOClientWithoutSpaceExtension()
-        .find<PackagePolicySOAttributes>({
-          type: savedObjectType,
-          fields: ['name', 'enabled', 'policy_ids', 'inputs', 'output_id', 'vars', 'package'],
-          searchFields: ['output_id'],
-          search: escapeSearchQueryPhrase(outputId),
-          perPage: SO_SEARCH_LIMIT,
-          namespaces: ['*'],
-        })
-    ).saved_objects.map((so) => mapPackagePolicySavedObjectToPackagePolicy(so));
+    const internalSoClient = appContextService.getInternalUserSOClientWithoutSpaceExtension();
+    const found = await pMap(outputIds, (id) =>
+      internalSoClient.find<PackagePolicySOAttributes>({
+        type: savedObjectType,
+        fields: ['name', 'enabled', 'policy_ids', 'inputs', 'output_id', 'vars', 'package'],
+        searchFields: ['output_id'],
+        search: escapeSearchQueryPhrase(id),
+        perPage: SO_SEARCH_LIMIT,
+        namespaces: ['*'],
+      })
+    );
+    const packagePolicies = [
+      ...new Map(found.flatMap((r) => r.saved_objects).map((so) => [so.id, so])).values(),
+    ].map((so) => mapPackagePolicySavedObjectToPackagePolicy(so));
 
     if (packagePolicies.length > 0) {
       const getPackagePolicyUpdate = (packagePolicy: PackagePolicy) => ({
@@ -3532,7 +3646,9 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
         policy_ids: packagePolicy.policy_ids,
         inputs: packagePolicy.inputs,
         vars: packagePolicy.vars,
-        output_id: packagePolicy.output_id === outputId ? null : packagePolicy.output_id,
+        output_id: outputIds.includes(packagePolicy.output_id ?? '')
+          ? null
+          : packagePolicy.output_id,
         package: packagePolicy.package,
       });
 
@@ -3569,6 +3685,14 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
           concurrency: MAX_CONCURRENT_AGENT_POLICIES_OPERATIONS,
         }
       );
+      if (options?.validateOnly) {
+        this.getLogger('removeOutputFromAll').debug(
+          `Validated removal of output(s) ${JSON.stringify(outputIds)} from ${
+            packagePolicies.length
+          } package policies, skipping update (validate only)`
+        );
+        return;
+      }
       await pMap(
         packagePolicies,
         (packagePolicy) => {
@@ -4263,6 +4387,40 @@ function _compileAndMergeTemplatePaths(
   return compiled;
 }
 
+// Legacy package policies may omit optional `type` on stored vars; restore `type: 'yaml'`
+// only when the package manifest explicitly defines the variable as a `yaml` secret so
+// `compileTemplate` never parses untrusted `yaml` objects on non-YAML or non-secret vars.
+export function withYamlSecretVarTypes(
+  templateVars: PackagePolicyConfigRecord,
+  ...varDefLists: Array<RegistryVarsEntry[] | undefined>
+): PackagePolicyConfigRecord {
+  // Iterate in ascending precedence order (package -> input -> stream) so a narrower scope
+  // overrides a broader scope when variable names collide.
+  const yamlSecretVarNames = new Set<string>();
+  for (const varDefs of varDefLists) {
+    for (const varDef of varDefs ?? []) {
+      if (varDef.type === 'yaml' && varDef.secret === true) {
+        yamlSecretVarNames.add(varDef.name);
+      } else {
+        yamlSecretVarNames.delete(varDef.name);
+      }
+    }
+  }
+  if (yamlSecretVarNames.size === 0) {
+    return templateVars;
+  }
+  let updated: PackagePolicyConfigRecord | undefined;
+  for (const [name, entry] of Object.entries(templateVars)) {
+    if (entry && !entry.type && entry.value?.isSecretRef === true && yamlSecretVarNames.has(name)) {
+      if (!updated) {
+        updated = { ...templateVars };
+      }
+      updated[name] = { ...entry, type: 'yaml' };
+    }
+  }
+  return updated ?? templateVars;
+}
+
 function _compilePackagePolicyInput(
   pkgInfo: PackageInfo,
   vars: PackagePolicy['vars'],
@@ -4293,7 +4451,11 @@ function _compilePackagePolicyInput(
     );
   }
 
-  const templateVars = Object.assign({}, vars, input.vars);
+  const templateVars = withYamlSecretVarTypes(
+    Object.assign({}, vars, input.vars),
+    pkgInfo.vars,
+    packageInput.vars
+  );
   const metaVars = getMetaVariables(pkgInfo, input, undefined, agentVersion);
 
   if (packageInput.template_paths?.length) {
@@ -4369,15 +4531,7 @@ export function _applyIndexPrivileges(
     return streamOut;
   }
 
-  const isServerless = appContextService.getCloud()?.isServerlessEnabled;
-  const DATA_STREAM_ALLOWED_INDEX_PRIVILEGES = new Set([
-    'auto_configure',
-    'create_doc',
-    'maintenance',
-    'monitor',
-    'read',
-    ...(isServerless ? [] : ['read_cross_cluster']),
-  ]);
+  const DATA_STREAM_ALLOWED_INDEX_PRIVILEGES = getDataStreamAllowedIndexPrivileges();
   const [valid, invalid] = partition(indexPrivileges, (permission) =>
     DATA_STREAM_ALLOWED_INDEX_PRIVILEGES.has(permission)
   );
@@ -4468,7 +4622,20 @@ function _compilePackageStream(
   }
 
   const datasetPath = packageDataStream.path;
-  const templateVars = Object.assign({}, vars, input.vars, stream.vars);
+  const packagePolicyTemplate = input.policy_template
+    ? pkgInfo.policy_templates?.find(
+        (policyTemplate) => policyTemplate.name === input.policy_template
+      )
+    : pkgInfo.policy_templates?.[0];
+  const packageInput = packagePolicyTemplate
+    ? getNormalizedInputs(packagePolicyTemplate).find((pkgInput) => pkgInput.type === input.type)
+    : undefined;
+  const templateVars = withYamlSecretVarTypes(
+    Object.assign({}, vars, input.vars, stream.vars),
+    pkgInfo.vars,
+    packageInput?.vars,
+    streamFromPkg.vars
+  );
 
   // Inject data_stream.dataset for composable integrations: the dataset is fixed by the
   // integration (not user-configurable) so it is absent from stream.vars, but input-package
@@ -4660,10 +4827,10 @@ export function updatePackageInputs(
       const policyInputEffectiveId = getInputEffectiveName(input);
       const policyTemplateStillIncludesInput = isInputOnlyPolicyTemplate(policyTemplate)
         ? policyTemplate.input === input.type
-        : policyTemplate.inputs?.some(
+        : (policyTemplate.inputs?.some(
             (policyTemplateInput) =>
               getInputEffectiveName(policyTemplateInput) === policyInputEffectiveId
-          ) ?? false;
+          ) ?? false);
       return policyTemplateStillIncludesInput;
     }),
   ];
