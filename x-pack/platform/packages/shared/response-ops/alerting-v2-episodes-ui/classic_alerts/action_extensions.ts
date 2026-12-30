@@ -339,22 +339,21 @@ export const classicActionExtensions: Array<EpisodeActionExtension<any>> = [
       const targetsToUnsnooze = toSnoozeTargets(epsToUnsnooze);
 
       if (targetsToUnsnooze.length > 0) {
-        const results = await Promise.allSettled(
-          targetsToUnsnooze.map(({ ruleId, instanceId }) =>
-            unsnoozeAlertInstance({ http, id: ruleId, instanceId })
-          )
+        await Promise.allSettled(
+          groupTargetsByRuleId(targetsToUnsnooze).map(async (sameRuleTargets) => {
+            for (const { episode, ruleId, instanceId } of sameRuleTargets) {
+              // Already counted as failed in the unmute path above
+              const skipCount = unmuteFailed && episode.is_muted === true;
+              try {
+                await unsnoozeAlertInstance({ http, id: ruleId, instanceId });
+                if (!skipCount) succeeded++;
+              } catch (e) {
+                if (!skipCount) failed++;
+                errors.push(getErrorMessage(e));
+              }
+            }
+          })
         );
-        for (let i = 0; i < results.length; i++) {
-          const r = results[i];
-          // Already counted as failed in the unmute path above
-          const skipCount = unmuteFailed && targetsToUnsnooze[i].episode.is_muted === true;
-          if (r.status === 'fulfilled') {
-            if (!skipCount) succeeded++;
-          } else {
-            if (!skipCount) failed++;
-            errors.push(getErrorMessage(r.reason));
-          }
-        }
       }
 
       return { succeeded, failed, errors };
