@@ -140,6 +140,51 @@ describe('TriagerReplayRoute', () => {
     });
   });
 
+  it('titles each unrelated simulated event after its own signal in template mode', async () => {
+    const { route, readNewest, response } = setup('template', undefined, undefined, true);
+    const readings = [
+      { service: 'checkout', title: 'Checkout errors', importance: 90 },
+      { service: 'billing', title: 'Billing latency', importance: 50 },
+      { service: 'search', title: 'Search timeouts', importance: 40 },
+    ];
+    readNewest.mockResolvedValue(
+      readings.map(({ service, title, importance }) => ({
+        ...signal,
+        group_hash: service,
+        data: {
+          ...signal.data,
+          entity: { type: 'service', name: service },
+          fingerprint: service,
+          title,
+          importance,
+          compare_with_normal: false,
+        },
+      }))
+    );
+
+    await route.handle();
+
+    expect(response.ok).toHaveBeenCalledWith({
+      body: expect.objectContaining({
+        calls: 0,
+        events: [
+          expect.objectContaining({
+            title: 'Checkout errors (checkout)',
+            members: ['Checkout errors'],
+          }),
+          expect.objectContaining({
+            title: 'Billing latency (billing)',
+            members: ['Billing latency'],
+          }),
+          expect.objectContaining({
+            title: 'Search timeouts (search)',
+            members: ['Search timeouts'],
+          }),
+        ],
+      }),
+    });
+  });
+
   it('applies each dry-run outcome before building the next case, even after the tick timeout', async () => {
     const updatedNarrative = {
       title: 'Checkout and payment errors',
