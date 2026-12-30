@@ -84,7 +84,14 @@ export const getAutomationsRunCountsRoute = createNightshiftInvestigationsServer
       }),
     })
   ),
-  handler: async ({ request, params, getAutomationsSoClient, getWorkflowsManagement, context }) => {
+  handler: async ({
+    request,
+    params,
+    getAutomationsSoClient,
+    getWorkflowsManagement,
+    context,
+    logger,
+  }) => {
     const workflowsManagement = getWorkflowsManagement();
     if (!workflowsManagement) {
       throw serverUnavailable(getWorkflowsManagementUnavailableMessage());
@@ -150,12 +157,16 @@ export const getAutomationsRunCountsRoute = createNightshiftInvestigationsServer
           runCounts.skipped += skipped;
 
           // The dispatch run only starts the investigation and finishes, so it counts as
-          // succeeded even when the investigation it started did not finish.
+          // succeeded even when the investigation it started did not finish. When that cannot be
+          // read, the runs stay counted as succeeded, as in the run list.
           const unsuccessful = await findUnsuccessfulInvestigationExecutions({
             management: workflowsManagement.management,
             executionIds: [...investigationExecutionIds.values()],
             request,
             spaceId,
+          }).catch((error) => {
+            logger.debug(`Failed to read automation run investigation outcomes: ${error.message}`);
+            return new Map<string, ExecutionStatus>();
           });
           const investigationFailed = await countCompleted(
             [...investigationExecutionIds].flatMap(([runId, executionId]) =>

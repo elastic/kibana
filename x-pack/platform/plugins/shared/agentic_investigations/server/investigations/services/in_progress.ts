@@ -30,6 +30,9 @@ const toUnsuccessfulRunStatus = (
 
 const MAX_FAILURE_REASON_LENGTH = 1_000;
 
+/** `error.type` of a run whose step exceeded its `timeout`. */
+const STEP_TIMEOUT_ERROR_TYPE = 'TimeoutError';
+
 /** How an investigation's latest run ended, when it did not finish its work. */
 export interface UnsuccessfulRun {
   status: InvestigationRunFailureStatus;
@@ -39,6 +42,12 @@ export interface UnsuccessfulRun {
   reason?: string;
   /** The `title` input the run started with, for investigations Agent Builder has not titled. Read by `addRunDetails`. */
   title?: string;
+  /**
+   * For a cancelled run: the run of another registered workflow recorded just before it, when that
+   * run failed. A step that runs a workflow cancels it when the step times out, so `addRunDetails`
+   * reads this run to report the timeout instead of the cancellation.
+   */
+  precedingFailedExecutionId?: string;
 }
 
 export interface RunState {
@@ -108,6 +117,7 @@ export class InProgressResolver {
       candidates.flatMap(({ executionIds }) => executionIds)
     );
     const statusById = new Map(executions.map(({ id, status }) => [id, status]));
+    const workflowIdById = new Map(executions.map(({ id, workflowId }) => [id, workflowId]));
     const investigationRunIds = new Set(
       executions
         .filter(({ workflowId }) => this.deps.isInvestigationRun(workflowId, spaceId))
@@ -138,7 +148,19 @@ export class InProgressResolver {
         latestExecutionId === undefined ? undefined : statusById.get(latestExecutionId)
       );
       if (latestExecutionId !== undefined && status !== undefined) {
-        state.lastUnsuccessfulRun = { status, executionId: latestExecutionId };
+        const precedingFailedExecutionId =
+          status === 'cancelled'
+            ? findPrecedingFailedRun(executionIds, latestExecutionId, {
+                isInvestigationRun: (executionId) => investigationRunIds.has(executionId),
+                statusById,
+                workflowIdById,
+              })
+            : undefined;
+        state.lastUnsuccessfulRun = {
+          status,
+          executionId: latestExecutionId,
+          ...(precedingFailedExecutionId && { precedingFailedExecutionId }),
+        };
       }
     }
     return includeDetails ? this.addRunDetails(request, spaceId, states) : states;
@@ -163,15 +185,29 @@ export class InProgressResolver {
         if (!lastUnsuccessfulRun) {
           return;
         }
-        const details = await this.readRunDetails(
-          workflowsManagement,
-          request,
-          spaceId,
-          lastUnsuccessfulRun.executionId
-        );
+        const { precedingFailedExecutionId } = lastUnsuccessfulRun;
+        const [{ errorType, ...details }, preceding] = await Promise.all([
+          this.readRunDetails(
+            workflowsManagement,
+            request,
+            spaceId,
+            lastUnsuccessfulRun.executionId
+          ),
+          precedingFailedExecutionId
+            ? this.readRunDetails(workflowsManagement, request, spaceId, precedingFailedExecutionId)
+            : undefined,
+        ]);
+        const timedOut = preceding?.errorType === STEP_TIMEOUT_ERROR_TYPE;
         withDetails.set(id, {
           inProgress,
-          lastUnsuccessfulRun: { ...lastUnsuccessfulRun, ...details },
+          lastUnsuccessfulRun: timedOut
+            ? {
+                ...lastUnsuccessfulRun,
+                ...details,
+                status: 'timed_out',
+                ...(preceding.reason !== undefined && { reason: preceding.reason }),
+              }
+            : { ...lastUnsuccessfulRun, ...details },
         });
       })
     );
@@ -233,7 +269,7 @@ export class InProgressResolver {
     request: KibanaRequest,
     spaceId: string,
     executionId: string
-  ): Promise<Pick<UnsuccessfulRun, 'reason' | 'title'>> {
+  ): Promise<Pick<UnsuccessfulRun, 'reason' | 'title'> & { errorType?: string }> {
     try {
       const execution = await workflowsManagement.getWorkflowExecution(executionId, spaceId, {
         omitStepExecutions: true,
@@ -241,9 +277,11 @@ export class InProgressResolver {
       });
       const reason = execution?.error?.message?.trim();
       const title = readTitleInput(execution?.context?.inputs);
+      const errorType = execution?.error?.type;
       return {
         ...(reason && { reason: reason.slice(0, MAX_FAILURE_REASON_LENGTH) }),
         ...(title !== undefined && { title }),
+        ...(errorType && { errorType }),
       };
     } catch (error) {
       this.deps.logger.debug(`Could not read workflow execution details: ${errorMessage(error)}`);
@@ -251,6 +289,34 @@ export class InProgressResolver {
     }
   }
 }
+
+/**
+ * The run of another registered workflow recorded just before the given one, when it failed. A
+ * workflow that runs another as a step is recorded before it, so this is the run that started it.
+ */
+const findPrecedingFailedRun = (
+  executionIds: string[],
+  executionId: string,
+  {
+    isInvestigationRun,
+    statusById,
+    workflowIdById,
+  }: {
+    isInvestigationRun: (executionId: string) => boolean;
+    statusById: Map<string, ExecutionStatus>;
+    workflowIdById: Map<string, string>;
+  }
+): string | undefined => {
+  const preceding = executionIds
+    .slice(0, executionIds.indexOf(executionId))
+    .reverse()
+    .find(isInvestigationRun);
+  return preceding !== undefined &&
+    workflowIdById.get(preceding) !== workflowIdById.get(executionId) &&
+    statusById.get(preceding) === ExecutionStatus.FAILED
+    ? preceding
+    : undefined;
+};
 
 const readTitleInput = (inputs: unknown): string | undefined => {
   const title =

@@ -15,6 +15,8 @@ import { InProgressResolver, type InProgressCandidate } from './in_progress';
 const request = httpServerMock.createKibanaRequest();
 const SPACE_ID = 'space-1';
 const INVESTIGATION_WORKFLOW_ID = 'investigation-workflow';
+/** A registered workflow that runs the investigation workflow as a step, like a space entry point. */
+const ENTRY_WORKFLOW_ID = 'entry-workflow';
 
 const investigation = (
   id: string,
@@ -50,7 +52,7 @@ const setup = ({
   descendants?: Descendant[];
   withWorkflowsManagement?: boolean;
   /** `error` and `title` input of readable executions, by id. */
-  details?: Record<string, { error?: string; title?: string } | Error>;
+  details?: Record<string, { error?: string; errorType?: string; title?: string } | Error>;
   /** Workflow of each execution, by id. Unlisted ones run the registered investigation workflow. */
   workflowIds?: Record<string, string>;
 } = {}) => {
@@ -61,7 +63,7 @@ const setup = ({
     }
     return {
       id,
-      ...(detail?.error && { error: { type: 'Error', message: detail.error } }),
+      ...(detail?.error && { error: { type: detail.errorType ?? 'Error', message: detail.error } }),
       context: { inputs: { ...(detail?.title && { title: detail.title }) } },
     };
   });
@@ -102,7 +104,7 @@ const setup = ({
           } as unknown as WorkflowsServerPluginSetup['management'])
         : undefined,
     isInvestigationRun: (workflowId, spaceId) =>
-      workflowId === INVESTIGATION_WORKFLOW_ID && spaceId === SPACE_ID,
+      [INVESTIGATION_WORKFLOW_ID, ENTRY_WORKFLOW_ID].includes(workflowId) && spaceId === SPACE_ID,
     logger,
   });
   return {
@@ -431,6 +433,50 @@ describe('InProgressResolver', () => {
       expect(states.get('triaged')).toEqual({ inProgress: false });
       expect(states.get('triaging')).toEqual({ inProgress: true });
       expect(states.get('failed')?.lastUnsuccessfulRun?.executionId).toBe('investigation-failed');
+    });
+
+    it('reads a run cancelled by the step timeout of the run that started it as timed out', async () => {
+      const { resolver } = setup({
+        statuses: {
+          'entry-timed-out': ExecutionStatus.FAILED,
+          'child-of-timed-out': ExecutionStatus.CANCELLED,
+          'entry-failed': ExecutionStatus.FAILED,
+          'child-of-failed': ExecutionStatus.CANCELLED,
+          'entry-cancelled': ExecutionStatus.CANCELLED,
+          'child-of-cancelled': ExecutionStatus.CANCELLED,
+        },
+        workflowIds: {
+          'entry-timed-out': ENTRY_WORKFLOW_ID,
+          'entry-failed': ENTRY_WORKFLOW_ID,
+          'entry-cancelled': ENTRY_WORKFLOW_ID,
+        },
+        details: {
+          'entry-timed-out': {
+            error: 'Step execution exceeded the configured timeout of 20s.',
+            errorType: 'TimeoutError',
+          },
+          'entry-failed': { error: 'Sub-workflow execution cancelled: Cancelled by user' },
+        },
+      });
+
+      const states = await resolver.findRunStates(request, SPACE_ID, [
+        investigation('timed-out', {
+          workflow_execution_ids: ['entry-timed-out', 'child-of-timed-out'],
+        }),
+        investigation('child-cancelled', {
+          workflow_execution_ids: ['entry-failed', 'child-of-failed'],
+        }),
+        investigation('cancelled', {
+          workflow_execution_ids: ['entry-cancelled', 'child-of-cancelled'],
+        }),
+      ]);
+
+      expect(states.get('timed-out')?.lastUnsuccessfulRun).toMatchObject({
+        status: 'timed_out',
+        reason: 'Step execution exceeded the configured timeout of 20s.',
+      });
+      expect(states.get('child-cancelled')?.lastUnsuccessfulRun?.status).toBe('cancelled');
+      expect(states.get('cancelled')?.lastUnsuccessfulRun?.status).toBe('cancelled');
     });
 
     it('skips executions that cannot be read when finding the latest run', async () => {
