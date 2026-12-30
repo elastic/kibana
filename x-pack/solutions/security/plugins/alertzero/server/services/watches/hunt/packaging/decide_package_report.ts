@@ -14,7 +14,7 @@ import {
   MAX_SUMMARY_PROPOSAL_BULLETS,
   type PackageReportBehavior,
   type PackageReportInput,
-} from '../../../../../common/step_types/package_report';
+} from '../../../../../common/workers/continuous_threat_hunt/package_report';
 import { buildProposalSubjectKey, PROPOSAL_SUBJECT_UUID_NAMESPACE } from '../../../proposals/dedup';
 import {
   buildMatchReviewComment,
@@ -37,6 +37,7 @@ import type {
   DecidePackageReportResult,
   Subject,
   SubjectKind,
+  UnconfirmedFinding,
   UnconfirmedMatch,
   UnresolvedMintPayload,
 } from './types';
@@ -377,12 +378,18 @@ const buildRecommendationProposal = ({
 });
 
 /**
- * One per Investigation and set of matched techniques. A rerun with other techniques opens its
- * own, because a pending recommendation's text is never revised.
+ * One per Investigation and set of matched techniques, with the severity of each Suspected hit. A
+ * rerun that reads a match differently opens its own, because a pending recommendation's text is never revised.
  */
 const buildMatchReviewSubjectKey = (conversationId: string, matches: UnconfirmedMatch[]): string =>
   uuidv5(
-    `${conversationId}|match_review|${[...new Set(matches.map(({ techniqueId }) => techniqueId))]
+    `${conversationId}|match_review|${[
+      ...new Set(
+        matches.map(({ techniqueId, suspectedSeverity }) =>
+          suspectedSeverity ? `${techniqueId}:${suspectedSeverity}` : techniqueId
+        )
+      ),
+    ]
       .sort()
       .join(',')}`,
     PROPOSAL_SUBJECT_UUID_NAMESPACE
@@ -411,12 +418,12 @@ export const buildMatchReviewProposal = ({
 export const collectUnconfirmedMatches = ({
   behaviors = [],
   corroboratedTechniques = [],
-  findingHosts,
+  findings,
 }: {
   behaviors?: PackageReportBehavior[];
   corroboratedTechniques?: string[];
-  /** Hosts each "Needs review" finding names, by technique. */
-  findingHosts: Record<string, string[]>;
+  /** What each unconfirmed finding names, by technique. */
+  findings: Record<string, UnconfirmedFinding>;
 }): UnconfirmedMatch[] =>
   behaviors.flatMap(({ technique_id: techniqueId, technique_name: techniqueName, execution }) =>
     execution && isUnlinkedExecution(execution) && !corroboratedTechniques.includes(techniqueId)
@@ -426,7 +433,7 @@ export const collectUnconfirmedMatches = ({
             ...(techniqueName ? { techniqueName } : {}),
             rowCount: execution.row_count,
             rowLimitReached: execution.row_limit_reached === true,
-            ...(findingHosts[techniqueId] ? { hosts: findingHosts[techniqueId] } : {}),
+            ...findings[techniqueId],
           },
         ]
       : []

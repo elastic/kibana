@@ -8,7 +8,6 @@
 import React from 'react';
 
 import type { Agent, AgentPolicy } from '../../../types';
-import { ExperimentalFeaturesService } from '../../../services';
 import type { LicenseService } from '../../../../../../common/services';
 import { useAuthz } from '../../../../../hooks/use_authz';
 import { useLicense } from '../../../../../hooks/use_license';
@@ -17,11 +16,9 @@ import { createFleetTestRendererMock } from '../../../../../mock';
 import { useSingleAgentMenuItems } from './use_single_agent_menu_items';
 import type { SingleAgentMenuCallbacks } from './use_single_agent_menu_items';
 
-jest.mock('../../../../../services/experimental_features');
 jest.mock('../../../../../hooks/use_authz');
 jest.mock('../../../../../hooks/use_license');
 
-const mockedExperimentalFeaturesService = jest.mocked(ExperimentalFeaturesService);
 const mockedUseAuthz = jest.mocked(useAuthz);
 const mockedUseLicense = useLicense as jest.MockedFunction<typeof useLicense>;
 
@@ -65,9 +62,6 @@ describe('useSingleAgentMenuItems', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockedExperimentalFeaturesService.get.mockReturnValue({
-      enableAgentPrivilegeLevelChange: true,
-    } as any);
     mockedUseLicense.mockReturnValue({
       hasAtLeast: () => true,
     } as unknown as LicenseService);
@@ -241,11 +235,6 @@ describe('useSingleAgentMenuItems', () => {
     });
 
     it('should disable rollback when agent is upgrading', () => {
-      mockedExperimentalFeaturesService.get.mockReturnValue({
-        enableAgentPrivilegeLevelChange: true,
-        enableAgentRollback: true,
-      } as any);
-
       const validUntil = new Date(Date.now() + 60 * 60 * 1000).toISOString();
       const { result } = renderer.renderHook(() =>
         useSingleAgentMenuItems({
@@ -272,11 +261,6 @@ describe('useSingleAgentMenuItems', () => {
     });
 
     it('should enable rollback when agent is in upgrade watching state', () => {
-      mockedExperimentalFeaturesService.get.mockReturnValue({
-        enableAgentPrivilegeLevelChange: true,
-        enableAgentRollback: true,
-      } as any);
-
       const validUntil = new Date(Date.now() + 60 * 60 * 1000).toISOString();
       const { result } = renderer.renderHook(() =>
         useSingleAgentMenuItems({
@@ -303,11 +287,6 @@ describe('useSingleAgentMenuItems', () => {
     });
 
     it('should enable rollback when agent is not upgrading and has valid rollback', () => {
-      mockedExperimentalFeaturesService.get.mockReturnValue({
-        enableAgentPrivilegeLevelChange: true,
-        enableAgentRollback: true,
-      } as any);
-
       const validUntil = new Date(Date.now() + 60 * 60 * 1000).toISOString();
       const { result } = renderer.renderHook(() =>
         useSingleAgentMenuItems({
@@ -691,11 +670,7 @@ describe('useSingleAgentMenuItems', () => {
   });
 
   describe('Privilege level change action', () => {
-    it('should include privilege change when feature flag is enabled and agent is eligible', () => {
-      mockedExperimentalFeaturesService.get.mockReturnValue({
-        enableAgentPrivilegeLevelChange: true,
-      } as any);
-
+    it('should include privilege change when agent is eligible', () => {
       const { result } = renderer.renderHook(() =>
         useSingleAgentMenuItems({
           agent: createMockAgent({
@@ -714,31 +689,6 @@ describe('useSingleAgentMenuItems', () => {
       const security = result.current.find((item) => item.id === 'security');
       const privilegeChange = security?.children?.find((item) => item.id === 'remove-root');
       expect(privilegeChange).toBeDefined();
-    });
-
-    it('should NOT include privilege change when feature flag is disabled', () => {
-      mockedExperimentalFeaturesService.get.mockReturnValue({
-        enableAgentPrivilegeLevelChange: false,
-      } as any);
-
-      const { result } = renderer.renderHook(() =>
-        useSingleAgentMenuItems({
-          agent: createMockAgent({
-            agent: { id: 'agent-1', version: '9.3.0' },
-            local_metadata: { elastic: { agent: { unprivileged: false } } },
-          }),
-          agentPolicy: createMockAgentPolicy({
-            package_policies: [
-              { package: { name: 'some-integration', requires_root: false } },
-            ] as any,
-          }),
-          callbacks: mockCallbacks,
-        })
-      );
-
-      const security = result.current.find((item) => item.id === 'security');
-      const privilegeChange = security?.children?.find((item) => item.id === 'remove-root');
-      expect(privilegeChange).toBeUndefined();
     });
   });
 

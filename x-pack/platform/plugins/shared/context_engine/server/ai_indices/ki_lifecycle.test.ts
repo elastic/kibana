@@ -17,19 +17,16 @@ const STATUS =
 const EXPIRY = 'WHERE expires_at IS NULL OR expires_at > NOW()';
 const DROP = 'DROP governance.*';
 const LIFECYCLE = `${STATUS} | ${EXPIRY} | ${DROP}`;
-const latestRevision = (...streams: string[]) =>
-  [
-    'EVAL id = COALESCE(id, _id)',
-    'EVAL ki_revision_time = COALESCE(@timestamp, TO_DATETIME("1970-01-01T00:00:00Z"))',
-    `EVAL ki_target = CASE(${streams
-      .map((stream) => `_index LIKE ".ds-${stream}-????.??.??-*", "${stream}"`)
-      .join(', ')}, _index)`,
-    'INLINE STATS latest = MAX(ki_revision_time) BY ki_target, id',
-    'WHERE ki_revision_time == latest',
-    'INLINE STATS latest_doc = MAX(_id) BY ki_target, id',
-    'WHERE _id == latest_doc',
-    'DROP latest, latest_doc, ki_revision_time, ki_target',
-  ].join(' | ');
+const LATEST_REVISION = [
+  'EVAL id = COALESCE(id, _id)',
+  'EVAL ki_revision_time = COALESCE(@timestamp, TO_DATETIME("1970-01-01T00:00:00Z"))',
+  String.raw`EVAL ki_target = REPLACE(_index, "^\\.ds-(.+)-\\d{4}\\.\\d{2}\\.\\d{2}-\\d+$", "$1")`,
+  'INLINE STATS latest = MAX(ki_revision_time) BY ki_target, id',
+  'WHERE ki_revision_time == latest',
+  'INLINE STATS latest_doc = MAX(_id) BY ki_target, id',
+  'WHERE _id == latest_doc',
+  'DROP latest, latest_doc, ki_revision_time, ki_target',
+].join(' | ');
 
 const flat = (query: string) => query.replace(/\s+/g, ' ').replace(/\( /g, '(');
 
@@ -80,23 +77,20 @@ describe('applyKiLifecycle', () => {
     );
 
     expect(result).toBe(
-      `FROM ai-index-ds-support METADATA _id, _index | ${latestRevision(
-        'ai-index-ds-support'
-      )} | ${LIFECYCLE} | KEEP title`
+      `FROM ai-index-ds-support METADATA _id, _index | ${LATEST_REVISION} | ${LIFECYCLE} | KEEP title`
     );
     expect(Parser.parse(result).errors).toEqual([]);
   });
 
-  it('keys the collapse by every matched data stream when several targets are read', () => {
+  it('adds the same collapse however many data streams are read', () => {
+    const streams = Array.from({ length: 200 }, (_, n) => dataStream(`ai-index-ds-${n}`));
     const result = flat(
-      applyKiLifecycle('FROM ai-index-* | KEEP id', [
-        dataStream('ai-index-ds-a'),
-        index('ai-index-idx-b'),
-        dataStream('ai-index-ds-c'),
-      ])
+      applyKiLifecycle('FROM ai-index-* | KEEP id', [index('ai-index-idx-b'), ...streams])
     );
 
-    expect(result).toContain(latestRevision('ai-index-ds-a', 'ai-index-ds-c'));
+    expect(result).toBe(
+      `FROM ai-index-* METADATA _id, _index | ${LATEST_REVISION} | ${LIFECYCLE} | KEEP id`
+    );
     expect(Parser.parse(result).errors).toEqual([]);
   });
 
@@ -200,9 +194,7 @@ describe('applyKiLifecycle', () => {
     const result = flat(applyKiLifecycle(own, [dataStream('ai-index-ds-support')]));
 
     expect(result).toBe(
-      `FROM ai-index-ds-support METADATA _id, _index | ${latestRevision(
-        'ai-index-ds-support'
-      )} | WHERE governance.lifecycle.status == "deleted" AND expires_at IS NULL | KEEP id`
+      `FROM ai-index-ds-support METADATA _id, _index | ${LATEST_REVISION} | WHERE governance.lifecycle.status == "deleted" AND expires_at IS NULL | KEEP id`
     );
   });
 
