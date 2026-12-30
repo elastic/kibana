@@ -150,6 +150,12 @@ export interface BulkUpdateOpts {
   options?: ApiKeyOptions;
 }
 
+export interface GetOptions {
+  /** Defaults to `true`. Set `false` to skip the decryption round trip when the caller only
+   * needs the task's own fields; `apiKey` and `uiamApiKey` are then omitted from the result. */
+  decryptApiKeys?: boolean;
+}
+
 export type BulkUpdateResult = Result<ConcreteTaskInstance, ErrorOutput>;
 
 export type PartialBulkUpdateResult = Result<PartialConcreteTaskInstance, ErrorOutput>;
@@ -1464,18 +1470,23 @@ export class TaskStore {
   }
 
   /**
-   * Gets a task by id
+   * Gets a task by id. Pass `{ decryptApiKeys: false }` to skip the decryption round trip (and
+   * its refresh-and-retry on a miss) when the caller only needs the task's own fields, e.g. to
+   * poll for completion; the result then omits `apiKey` and `uiamApiKey` rather than returning
+   * them encrypted.
    *
    * @param {string} id
+   * @param {GetOptions} [options]
    * @returns {Promise<ConcreteTaskInstance>}
    */
-  public async get(id: string): Promise<ConcreteTaskInstance> {
-    return this.executionContextRunner.run(() => this._get(id), {
+  public async get(id: string, options?: GetOptions): Promise<ConcreteTaskInstance> {
+    return this.executionContextRunner.run(() => this._get(id, options), {
       id: 'get',
     });
   }
 
-  private async _get(id: string): Promise<ConcreteTaskInstance> {
+  private async _get(id: string, options?: GetOptions): Promise<ConcreteTaskInstance> {
+    const { decryptApiKeys = true } = options ?? {};
     let result;
     try {
       result = await this.savedObjectsRepository.get<SerializedConcreteTaskInstance>('task', id);
@@ -1484,6 +1495,11 @@ export class TaskStore {
       throw e;
     }
     const taskInstance = savedObjectToConcreteTaskInstance(result);
+    if (!decryptApiKeys) {
+      // Dropped rather than left as-is: the saved object repository doesn't decrypt, so these
+      // would otherwise come back as their encrypted (ciphertext) values.
+      return omit(taskInstance, 'apiKey', 'uiamApiKey') as ConcreteTaskInstance;
+    }
     const tasksWithDecryptedApiKeys = await this.bulkGetAndMergeTasksWithDecryptedApiKey([
       taskInstance,
     ]);

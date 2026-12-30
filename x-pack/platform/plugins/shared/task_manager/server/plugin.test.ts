@@ -210,6 +210,20 @@ describe('TaskManagerPlugin', () => {
       expect(TaskPollingLifecycle as jest.Mock<TaskPollingLifecycleClass>).toHaveBeenCalledTimes(1);
     });
 
+    test('exposes waitForTaskCompletion on the start contract', async () => {
+      const pluginInitializerContext = coreMock.createPluginInitializerContext<TaskManagerConfig>(
+        pluginInitializerContextParams
+      );
+      const taskManagerPlugin = new TaskManagerPlugin(pluginInitializerContext);
+      taskManagerPlugin.setup(coreMock.createSetup(), { usageCollection: undefined });
+      const startContract = taskManagerPlugin.start(coreStart, {
+        cloud: cloudMock.createStart(),
+        licensing: licensingMock.createStart(),
+      });
+
+      expect(startContract.waitForTaskCompletion).toEqual(expect.any(Function));
+    });
+
     test('should not initialize task polling lifecycle if node.roles.backgroundTasks is false', async () => {
       const pluginInitializerContext = coreMock.createPluginInitializerContext<TaskManagerConfig>(
         pluginInitializerContextParams
