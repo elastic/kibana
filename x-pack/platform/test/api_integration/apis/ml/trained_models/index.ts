@@ -19,5 +19,6 @@ export default function ({ loadTestFile }: FtrProviderContext) {
     loadTestFile(require.resolve('./model_downloads'));
     loadTestFile(require.resolve('./get_all_pipelines'));
     loadTestFile(require.resolve('./create_inference_pipeline'));
+    loadTestFile(require.resolve('./pipeline_models_space_check'));
   });
 }
