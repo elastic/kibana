@@ -65,6 +65,16 @@ const NOT_SET_UP_STATUS: SessionsStatusResponse = {
 /** A range whose previous period is always older than the summaries, so it has no comparison. */
 const NO_COMPARISON_TIME_RANGE = { rangeFrom: 'now-20d', rangeTo: 'now' };
 
+/** The layout the mobile Overview tests run at. */
+const WIDE_VIEWPORT = { width: 1800, height: 900 };
+
+/** The mobile Overview of the application that the summaries hold sessions for. */
+const MOBILE_OVERVIEW_QUERY = {
+  ...SUMMARIES_TIME_RANGE,
+  source: 'otel',
+  applicationType: 'mobile',
+};
+
 test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENCE_TAGS }, () => {
   test.beforeAll(async ({ apiServices }) => {
     await apiServices.core.settings(FLAG_ON_OVERRIDE);
@@ -114,7 +124,7 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     });
 
     await test.step('opens the mobile page, which keeps its EDOT source and type on reload', async () => {
-      await page.setViewportSize({ width: 1800, height: 900 });
+      await page.setViewportSize(WIDE_VIEWPORT);
       await digitalExperience.mobileApplicationLink(SUMMARIES_APP).click();
 
       await expect(page).toHaveURL(/applicationType=mobile/);
@@ -124,6 +134,15 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
       await expect(page).toHaveURL(/applicationType=mobile/);
       await expect(digitalExperience.mobileKpis).toBeVisible();
     });
+  });
+
+  test('shows the KPIs of every platform on the mobile page', async ({
+    page,
+    pageObjects: { digitalExperience },
+  }) => {
+    await page.setViewportSize(WIDE_VIEWPORT);
+    await digitalExperience.gotoApplication(SUMMARIES_APP, MOBILE_OVERVIEW_QUERY);
+    await digitalExperience.waitForMobileKpisLoaded();
 
     await test.step('shows the KPIs of every platform', async () => {
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(
@@ -144,6 +163,15 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
       const { violations } = await page.checkA11y({ include: ['main'] });
       expect(violations).toHaveLength(0);
     });
+  });
+
+  test('applies and excludes an OS from the quick filter, and removes it from its pill', async ({
+    page,
+    pageObjects: { digitalExperience },
+  }) => {
+    await page.setViewportSize(WIDE_VIEWPORT);
+    await digitalExperience.gotoApplication(SUMMARIES_APP, MOBILE_OVERVIEW_QUERY);
+    await digitalExperience.waitForMobileKpisLoaded();
 
     await test.step('applies the OS immediately while the quick filter is open', async () => {
       await digitalExperience.mobileFilter('os').click();
@@ -175,32 +203,37 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
         String(SUMMARIES_EXPECTED.sessions)
       );
     });
+  });
 
-    await test.step('explains a missing comparison only with Compare on, kept across a reload', async () => {
-      // Whether the summaries hold the last day's previous period depends on the weekday.
-      await digitalExperience.gotoApplication(SUMMARIES_APP, {
-        ...NO_COMPARISON_TIME_RANGE,
-        source: 'otel',
-        applicationType: 'mobile',
-      });
-      const noComparison = page.getByTestId('digitalExperienceMobileSummariesNoComparison');
-      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(
-        String(SUMMARIES_EXPECTED.sessions)
-      );
-      await expect(noComparison).toBeHidden();
-
-      await digitalExperience.toggleMobileCompare();
-      await expect(page).toHaveURL(/compare=true/);
-      await expect(noComparison).toBeVisible();
-      await expect(digitalExperience.mobileKpiChange('Sessions')).toBeHidden();
-
-      await page.reload();
-      await expect(noComparison).toBeVisible();
-
-      await digitalExperience.toggleMobileCompare();
-      await expect(page).not.toHaveURL(/compare=/);
-      await expect(noComparison).toBeHidden();
+  test('explains a missing comparison only with Compare on, kept across a reload', async ({
+    page,
+    pageObjects: { digitalExperience },
+  }) => {
+    await page.setViewportSize(WIDE_VIEWPORT);
+    // Whether the summaries hold the last day's previous period depends on the weekday.
+    await digitalExperience.gotoApplication(SUMMARIES_APP, {
+      ...NO_COMPARISON_TIME_RANGE,
+      source: 'otel',
+      applicationType: 'mobile',
     });
+    await digitalExperience.waitForMobileKpisLoaded();
+    const noComparison = page.getByTestId('digitalExperienceMobileSummariesNoComparison');
+    await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(
+      String(SUMMARIES_EXPECTED.sessions)
+    );
+    await expect(noComparison).toBeHidden();
+
+    await digitalExperience.toggleMobileCompare();
+    await expect(page).toHaveURL(/compare=true/);
+    await expect(noComparison).toBeVisible();
+    await expect(digitalExperience.mobileKpiChange('Sessions')).toBeHidden();
+
+    await page.reload();
+    await expect(noComparison).toBeVisible();
+
+    await digitalExperience.toggleMobileCompare();
+    await expect(page).not.toHaveURL(/compare=/);
+    await expect(noComparison).toBeHidden();
   });
 
   test('shows the release health and app starts of an application with enough sessions, drawn', async ({
@@ -326,11 +359,7 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     page,
     pageObjects: { digitalExperience },
   }) => {
-    await digitalExperience.gotoApplication(SUMMARIES_APP, {
-      ...SUMMARIES_TIME_RANGE,
-      source: 'otel',
-      applicationType: 'mobile',
-    });
+    await digitalExperience.gotoApplication(SUMMARIES_APP, MOBILE_OVERVIEW_QUERY);
     const allSessions = String(SUMMARIES_EXPECTED.sessions);
     await digitalExperience.waitForMobileKpisLoaded();
     await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(allSessions);
