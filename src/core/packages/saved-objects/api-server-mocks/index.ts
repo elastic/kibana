@@ -14,5 +14,5 @@ export {
   savedObjectsExtensionsMock,
   createOlsTestExtension,
   type OlsTestExtensionParams,
-  type OlsTestStoredChange,
+  type OlsTestAuditedChange,
 } from './src';

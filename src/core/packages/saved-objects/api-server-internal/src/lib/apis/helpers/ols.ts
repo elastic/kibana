@@ -18,6 +18,7 @@ import {
   getOlsObjectKey,
   type ISavedObjectsOlsExtension,
   type ISavedObjectTypeRegistry,
+  type OlsCommitAudit,
   type OlsRepositoryOperation,
   type SavedObjectsRawDocSource,
 } from '@kbn/core-saved-objects-server';
@@ -309,7 +310,7 @@ export class OlsHelper {
     namespace: string | undefined,
     { type, id, source }: OlsHelperObject,
     change: AclChange
-  ): Promise<{ next: StoredAcl; warnings: AclWarning[]; commitAudit: () => void }> {
+  ): Promise<{ next: StoredAcl; warnings: AclWarning[]; commitAudit: OlsCommitAudit }> {
     this.ensureAclSupported(type);
     // An object without its stored document has no ACL to read. Changing it as an object without
     // an ACL would let the caller claim it, so it would fail open.

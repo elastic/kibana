@@ -15,7 +15,7 @@ jest.mock('./utils/find_shared_origin_objects', () => ({
   findSharedOriginObjects: jest.fn().mockImplementation(async () => new Map()),
 }));
 
-import type { estypes } from '@elastic/elasticsearch';
+import { errors as esErrors, type estypes } from '@elastic/elasticsearch';
 import { esql } from '@elastic/esql';
 import {
   buildAclReadFilter,
@@ -1498,7 +1498,10 @@ describe('object-level security in the repository', () => {
       const READ_VERSION = encodeHitVersion(SEQ_NO_PROPS);
 
       /** Authorizes the change, and records when the extension writes its audit events. */
-      const mockAuthorizedChange = (commitAudit = () => void events.push('ols_update')) =>
+      /** Records the change's audit events as `ols_update`, or `ols_update:unknown`. */
+      const recordChangeEvents = (outcome?: 'success' | 'unknown') =>
+        void events.push(outcome === 'unknown' ? 'ols_update:unknown' : 'ols_update');
+      const mockAuthorizedChange = (commitAudit = recordChangeEvents) =>
         olsExtension.authorizeAclChange.mockResolvedValue({
           next: NEXT_ACL,
           warnings: [],
@@ -1669,6 +1672,8 @@ describe('object-level security in the repository', () => {
           refresh: 'wait_for',
           require_alias: true,
         });
+        // A retry would send the same sequence number, and report a stored change as a conflict.
+        expect(client.index.mock.calls[0][1]).toMatchObject({ maxRetries: 0 });
         expect(events).toEqual(['ols_decided:0', `write:${ACL_TYPE}:visible`, 'ols_update']);
         expect(result).toEqual({
           type: ACL_TYPE,
@@ -1697,7 +1702,7 @@ describe('object-level security in the repository', () => {
         expect(events).toEqual(['ols_decided:0']);
       });
 
-      it('audits no change when the write fails', async () => {
+      it('audits no change when Elasticsearch refuses the write', async () => {
         client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'visible', { acl: RUN_ONLY_ACL }));
         mockAuthorizedChange();
         client.index.mockRejectedValueOnce(new Error('write failed'));
@@ -1708,6 +1713,25 @@ describe('object-level security in the repository', () => {
 
         expect(events).toEqual(['ols_decided:0']);
       });
+
+      it.each([
+        ['a timeout', new esErrors.TimeoutError('Request timed out')],
+        ['a lost connection', new esErrors.ConnectionError('socket hang up')],
+      ])(
+        'audits the change with an unknown outcome when the reply is lost to %s',
+        async (_, transportError) => {
+          client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'visible', { acl: RUN_ONLY_ACL }));
+          mockAuthorizedChange();
+          client.index.mockRejectedValueOnce(transportError);
+
+          // The write may be stored, so the change is audited, but not as stored.
+          await expect(
+            createRepository().changeAcl(ACL_TYPE, 'visible', CHANGE, { version: READ_VERSION })
+          ).rejects.toMatchObject({ output: { statusCode: 503 } });
+
+          expect(events).toEqual(['ols_decided:0', 'ols_update:unknown']);
+        }
+      );
 
       it('returns the stored change when its audit events cannot be written', async () => {
         client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'visible', { acl: RUN_ONLY_ACL }));

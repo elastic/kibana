@@ -12,6 +12,7 @@ import { isSupportedEsServer } from '@kbn/core-elasticsearch-server-internal';
 import { encodeHitVersion } from '@kbn/core-saved-objects-base-server-internal';
 import {
   SavedObjectsErrorHelpers,
+  type OlsCommitAudit,
   type SavedObjectsRawDocSource,
 } from '@kbn/core-saved-objects-server';
 import type {
@@ -124,32 +125,37 @@ export const performChangeAcl = async (
     )
   );
   const response = await client
-    .index({
-      id: body._id,
-      index: commonHelper.getIndexForType(type),
-      document: { ...source, [ACL_FIELD]: toAclSource(next) },
-      if_seq_no: body._seq_no,
-      if_primary_term: body._primary_term,
-      refresh: options.refresh ?? 'wait_for',
-      require_alias: true,
-    })
+    .index(
+      {
+        id: body._id,
+        index: commonHelper.getIndexForType(type),
+        document: { ...source, [ACL_FIELD]: toAclSource(next) },
+        if_seq_no: body._seq_no,
+        if_primary_term: body._primary_term,
+        refresh: options.refresh ?? 'wait_for',
+        require_alias: true,
+      },
+      // A retry would send the same sequence number. If the first attempt was stored, the retry
+      // reports a conflict for the caller's own change. Without retries, a lost reply is an
+      // unavailable error, whose result is unknown.
+      { maxRetries: 0 }
+    )
     .catch((error) => {
       if (SavedObjectsErrorHelpers.isConflictError(error)) {
-        // The write is bound to the document that was read, so it changed in between.
+        // Elasticsearch refused the write, because the document changed after it was read. The
+        // change is not stored, so it is not audited.
         throw createStaleWriteConflictError(type, id);
+      }
+      if (SavedObjectsErrorHelpers.isEsUnavailableError(error)) {
+        // The write may be stored even though its reply was lost, so the change is audited with
+        // an unknown outcome.
+        commitAuditSafely(commitAudit, 'unknown');
       }
       throw error;
     });
 
-  // The change is audited only once it is stored. It is stored by now, so a failure to log it must
-  // not fail the call.
-  try {
-    commitAudit();
-  } catch (error) {
-    logger.error(
-      `Failed to write the audit events of the access change of ${type}:${id}: ${error.message}`
-    );
-  }
+  // The change is stored, so it is audited.
+  commitAuditSafely(commitAudit, 'success');
 
   return {
     type,
@@ -158,4 +164,18 @@ export const performChangeAcl = async (
     acl: next,
     warnings,
   };
+
+  /**
+   * Writes the audit events of the change. The write was sent by then, so a failure to log them
+   * must not fail the call.
+   */
+  function commitAuditSafely(commit: OlsCommitAudit, outcome: 'success' | 'unknown') {
+    try {
+      commit(outcome);
+    } catch (error) {
+      logger.error(
+        `Failed to write the audit events of the access change of ${type}:${id}: ${error.message}`
+      );
+    }
+  }
 };

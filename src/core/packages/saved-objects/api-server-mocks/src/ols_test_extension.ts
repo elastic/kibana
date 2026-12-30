@@ -25,10 +25,10 @@ import {
 } from '@kbn/core-saved-objects-server';
 
 /**
- * An access change that the repository stored, as {@link OlsTestExtensionParams.onCommitAudit}
+ * An access change that the repository audited, as {@link OlsTestExtensionParams.onCommitAudit}
  * receives it.
  */
-export interface OlsTestStoredChange {
+export interface OlsTestAuditedChange {
   /** The type of the object. */
   type: string;
   /** The ID of the object. */
@@ -37,6 +37,8 @@ export interface OlsTestStoredChange {
   change: AclChange;
   /** The caller who made the change, if any. */
   principal?: Principal;
+  /** `success` when the change is stored, `unknown` when the result of the write is not known. */
+  outcome: 'success' | 'unknown';
 }
 
 /**
@@ -50,10 +52,10 @@ export interface OlsTestExtensionParams {
   /** Whether the caller has recovery authority for every type and space. */
   recovery?: boolean;
   /**
-   * Called when the repository calls `commitAudit`, that is, once an access change is stored. A
-   * test uses it to make sure that only stored changes are audited.
+   * Called when the repository calls `commitAudit`: once an access change is stored, or when the
+   * result of its write is not known. A test uses it to make sure which changes are audited.
    */
-  onCommitAudit?: (change: OlsTestStoredChange) => void;
+  onCommitAudit?: (change: OlsTestAuditedChange) => void;
 }
 
 /**
@@ -109,7 +111,8 @@ export const createOlsTestExtension = ({
         return {
           next,
           warnings: [],
-          commitAudit: () => onCommitAudit?.({ type, id, change, principal }),
+          commitAudit: (outcome = 'success') =>
+            onCommitAudit?.({ type, id, change, principal, outcome }),
         };
       } catch (error) {
         if (!(error instanceof AclChangeError)) {

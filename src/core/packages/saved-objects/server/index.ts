@@ -143,6 +143,7 @@ export {
   type OlsObject,
   type OlsRepositoryOperation,
   type ISavedObjectsOlsExtension,
+  type OlsCommitAudit,
 } from './src/extensions/ols';
 export type { SavedObjectsExtensions } from './src/extensions/extensions';
 export {
