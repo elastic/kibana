@@ -9,10 +9,15 @@
 
 import typeDetect from 'type-detect';
 import { internals } from '../internals';
+import { META_FIELD_X_OAS_INTEGER } from '../oas_meta_fields';
 import type { TypeOptions } from './type';
 import { Type } from './type';
 
 export type NumberOptions = TypeOptions<number> & {
+  meta?: {
+    /** Document this number as an integer in OpenAPI without changing runtime validation. */
+    integer?: boolean;
+  };
   min?: number;
   max?: number;
   /**
@@ -36,6 +41,9 @@ export class NumberType extends Type<number> {
       }
       if (options.unsafe === true) {
         schema = schema.unsafe(true);
+      }
+      if (options.meta?.integer) {
+        schema = schema.meta({ [META_FIELD_X_OAS_INTEGER]: true });
       }
       return schema;
     }, options);

@@ -48,6 +48,8 @@ const walkSchema = (ctx: IContext, schema: Schema): void => {
       });
     }
     mutations.processObject(schema);
+  } else if (type === 'number') {
+    mutations.processNumber(schema);
   } else if (type === 'string') {
     mutations.processString(schema);
   } else if (type === 'record') {

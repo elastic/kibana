@@ -21,6 +21,13 @@ import {
 import { createLargeSchema } from './lib.test.util';
 
 describe('convert', () => {
+  test('documents integer numbers only when requested', () => {
+    const count = schema.number({ min: 1, meta: { integer: true, description: 'Count' } });
+    expect(convert(count).schema).toEqual({ type: 'integer', minimum: 1, description: 'Count' });
+    expect(convert(schema.number()).schema).toEqual({ type: 'number' });
+    expect(convert(schema.number({ meta: { integer: false } })).schema).toEqual({ type: 'number' });
+  });
+
   test('base case', () => {
     expect(convert(createLargeSchema())).toEqual({
       schema: {

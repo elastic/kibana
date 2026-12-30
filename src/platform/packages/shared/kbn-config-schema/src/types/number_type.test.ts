@@ -9,6 +9,10 @@
 
 import { schema } from '../..';
 
+test('integer metadata does not change runtime validation', () => {
+  expect(schema.number({ meta: { integer: true } }).validate(1.5)).toBe(1.5);
+});
+
 test('returns value by default', () => {
   expect(schema.number().validate(4)).toBe(4);
 });
