@@ -7,7 +7,27 @@ description: "Choose which user actions to record in Kibana, name events, and wr
 
 Would someone reading their activity log recognize the event as something they chose to do? Record the decision, not every operation it triggered.
 
-Check the [action registry](https://github.com/elastic/kibana/blob/main/src/core/packages/user-activity/server/src/user_activity_actions.ts) before adding an action. See the [User Activity service README](https://github.com/elastic/kibana/blob/main/src/core/packages/user-activity/server/README.md) for how to register an action and use `trackUserAction`.
+## Record an action from a server plugin
+
+Both `setup` and `start` expose `core.userActivity.trackUserAction`. Use an ID from the [action registry](https://github.com/elastic/kibana/blob/main/src/core/packages/user-activity/server/src/user_activity_actions.ts). If no ID fits, [register a new action](https://github.com/elastic/kibana/blob/main/src/core/packages/user-activity/server/README.md#changing-the-action-registry).
+
+For example, after a user manually refreshes a dashboard:
+
+```ts
+core.userActivity.trackUserAction({
+  message: 'User refreshed dashboard "Web traffic" (id: dash-123).',
+  event: { action: 'dashboard_refresh', type: ['access'], outcome: 'success' },
+  object: { id: 'dash-123', name: 'Web traffic', type: 'dashboard', tags: ['production'] },
+  kibana: {
+    dashboard: {
+      panel_count: 12,
+      refresh_interval: 60000,
+    },
+  },
+});
+```
+
+For failures, set `event.outcome` to `failure` and supply ECS `error` fields. If you omit `event.outcome`, it defaults to `unknown`.
 
 ## What to record
 

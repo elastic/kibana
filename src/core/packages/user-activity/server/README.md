@@ -1,28 +1,16 @@
 # @kbn/core-user-activity-server
 
-Server plugins can record deliberate user actions during setup and start. Use an ID from the [action registry](src/user_activity_actions.ts).
+User Activity records who did what to which object in structured log events. It is separate from the [Kibana audit log](/docs/reference/kibana-audit-events.md).
 
-```ts
-core.userActivity.trackUserAction({
-  message: 'User refreshed dashboard "Web traffic" (id: dash-123).',
-  event: { action: 'dashboard_refresh', type: ['access'], outcome: 'success' },
-  object: { id: 'dash-123', name: 'Web traffic', type: 'dashboard', tags: ['production'] },
-  kibana: {
-    dashboard: {
-      panel_count: 12,
-      refresh_interval: 60000,
-    },
-  },
-});
-```
+User Activity is off by default. Set `user_activity.enabled: true` in `kibana.yml`. The `user_activity.event` logger uses `user_activity.appenders` (JSON on the console by default), not the appenders from `logging.root`. If an action is missing, check the [filters](/docs/reference/user-activity.md#filters).
 
-The [service](src/user_activity_service.ts) adds request context from `AsyncLocalStorage` when available. `object` becomes `kibana.object`, and each metadata bucket becomes `kibana.<bucket>`. Coordinate new buckets in [UserActivityKibanaMetadata](src/types.ts) with `@elastic/kibana-core`.
+The [service](src/user_activity_service.ts) adds request context from `AsyncLocalStorage` when available. In the [log schema](/docs/reference/user-activity.md#logs-schema), `object` becomes `kibana.object`, and each metadata bucket becomes `kibana.<bucket>`. Coordinate new buckets in [UserActivityKibanaMetadata](src/types.ts) with `@elastic/kibana-core`.
 
-For failures, set `event.outcome` to `failure` and supply ECS `error` fields. Omitted outcomes default to `unknown`. See [configuration and filters](/docs/reference/user-activity.md#configuration) and the [log schema](/docs/reference/user-activity.md#logs-schema).
+See the [instrumentation guide](/docs/extend/contributing/codebase/user-activity.md) for a `trackUserAction` example, what to record, and how to name actions and format messages. Update the guide when changing these conventions or the instrumentation contract.
 
 ## Changing the action registry
 
-See the [user activity instrumentation guidelines](/docs/extend/contributing/codebase/user-activity.md) for what to record, naming conventions, approved verbs and message formatting. Update the guide when changing these conventions or the instrumentation contract.
+Both active and retired IDs live in the [action registry](src/user_activity_actions.ts).
 
 - To add an action, include `description`, `ownerTeam`, `groupName` and `versionAddedAt` in its `userActivityActions` entry.
 - To retire an action, move it to `removedUserActivityActions` and add `versionRemovedAt`.
