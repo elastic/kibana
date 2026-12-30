@@ -448,9 +448,10 @@ export class HuntWatchClient {
   }
 
   /**
-   * Frees the slot; the engine cancels the sweep's child workflows with it. Model
-   * calls already started go on, because the hunt route runs them detached. A failed
-   * cancel is only logged: `waitForFreeSlot` still guards the next trigger.
+   * Frees the slot; the engine cancels the sweep's child workflows with it. Hunts
+   * already started still finish, with their remaining model calls, because the hunt
+   * route runs them detached. A failed cancel is only logged: `waitForFreeSlot` still
+   * guards the next trigger.
    */
   private async cancelSweep(executionId: string): Promise<void> {
     try {

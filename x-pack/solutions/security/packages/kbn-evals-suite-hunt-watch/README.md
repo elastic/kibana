@@ -254,8 +254,8 @@ The sweep waits for any running Worker sweep (such as the scheduled one) to fini
 triggers, and triggers again if its own sweep is dropped. All sweeps share one slot-wait budget
 and one time budget; hunts that could not run are recorded as invalid and fail the run at the end.
 A sweep that runs out of time is cancelled, so the next one can start. Its hunts are recorded as
-invalid. Model calls they already started still run to the end, because the product has no way to
-stop them.
+invalid. Hunts already started still run to the end, including their remaining model calls, because
+the product has no way to stop them.
 A hunt that needs Tier 2 and reports `catalog_unavailable` is recorded as invalid unless it has a
 confirmed hit; with a hit it is scored, and the techniques the catalog could not verify are left
 out of recall.
