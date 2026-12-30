@@ -115,6 +115,7 @@ export const KbnDataGridAdapter = <TRow extends object>({
         renderCell,
         getTextValue,
         actions,
+        visibleCellActions,
         renderDetails,
         getDetailsWarning,
       }) =>
@@ -133,6 +134,7 @@ export const KbnDataGridAdapter = <TRow extends object>({
                 const action = resolve({ row, rowId, columnId });
                 return action ? [toDataGridCellAction(action)] : [];
               })),
+          visibleActions: visibleCellActions,
           renderDetails: ({ row, rowId, columnId }) => {
             const context = { row, rowId, columnId };
             const warning = getDetailsWarning?.(context);

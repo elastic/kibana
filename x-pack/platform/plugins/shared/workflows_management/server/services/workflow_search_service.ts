@@ -34,6 +34,9 @@ import type { GetWorkflowAggsOptions, GetWorkflowsParams } from '../api/workflow
 import type { WorkflowProperties } from '../storage/workflow_storage';
 import { workflowIndexName } from '../storage/workflow_storage';
 
+const DEFAULT_AGG_SIZE = 100;
+const TAGS_AGG_SIZE = 1000;
+
 const ES_SORT_FIELDS: Record<WorkflowSortField, string> = {
   name: 'name.keyword',
   enabled: 'enabled',
@@ -325,19 +328,15 @@ export class WorkflowSearchService {
       sort: esSort,
     });
 
-    const workflows = searchResponse.hits.hits
-      .map<WorkflowListItemDto>((hit) => {
-        if (!hit._source) {
-          throw new Error('Missing _source in search result');
-        }
-        const workflow = transformStorageDocumentToWorkflowDto(hit._id, hit._source);
-        return {
-          ...workflow,
-          description: workflow.description || '',
-          definition: workflow.definition,
-        };
-      })
-      .filter((workflow): workflow is NonNullable<typeof workflow> => workflow !== null);
+    const workflows = searchResponse.hits.hits.map((hit): WorkflowListItemDto => {
+      if (!hit._source) {
+        throw new Error('Missing _source in search result');
+      }
+      const workflow = transformStorageDocumentToWorkflowDto(hit._id, hit._source);
+      return Object.assign(workflow, {
+        description: workflow.description || '',
+      });
+    });
 
     if (options?.includeExecutionHistory && workflows.length > 0) {
       const workflowIds = workflows
@@ -421,7 +420,7 @@ export class WorkflowSearchService {
       aggs[field] = {
         terms: {
           field: field === 'name' ? 'name.keyword' : field,
-          size: 100,
+          size: field === 'tags' ? TAGS_AGG_SIZE : DEFAULT_AGG_SIZE,
         },
         ...(field === CREATED_BY_FIELD ? { aggs: CREATOR_SUB_AGGS } : {}),
       };

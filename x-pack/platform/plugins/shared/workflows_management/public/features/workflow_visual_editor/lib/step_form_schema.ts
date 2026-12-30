@@ -289,7 +289,7 @@ const ADVANCED_WITH_KEYS: Readonly<Record<string, ReadonlySet<string>>> = {
 };
 
 /**
- * For dense Elasticsearch APIs: keys NOT listed here are treated as advanced.
+ * For steps with many optional keys: keys NOT listed here are treated as advanced.
  * TODO: replace with per-field meta.advanced on overrides.
  */
 const PRIMARY_WITH_KEYS: Readonly<Record<string, ReadonlySet<string>>> = {
@@ -310,6 +310,7 @@ const PRIMARY_WITH_KEYS: Readonly<Record<string, ReadonlySet<string>>> = {
   'elasticsearch.indices.create': new Set(['index', 'body', 'mappings', 'settings']),
   'elasticsearch.indices.delete': new Set(['index']),
   'elasticsearch.indices.exists': new Set(['index']),
+  'slack2.sendMessage': new Set(['channel', 'text']),
 };
 
 /**

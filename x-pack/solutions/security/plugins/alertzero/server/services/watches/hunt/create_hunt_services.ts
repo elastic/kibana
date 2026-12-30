@@ -7,10 +7,15 @@
 
 import type { WorkerServerContext } from '../../../workers/types';
 import type { HuntServices } from './types';
+import { MATCH_VALIDATION_FEATURE_FLAG } from './validation/validate_unlinked_matches';
 
 type HuntServicesContext = Pick<
   WorkerServerContext,
-  'getProposalsPlugin' | 'getInference' | 'getSearchInferenceEndpoints' | 'getMitreDataClient'
+  | 'getProposalsPlugin'
+  | 'getInference'
+  | 'getSearchInferenceEndpoints'
+  | 'getMitreDataClient'
+  | 'getFeatureFlag'
 >;
 
 /** Builds Hunt's services from the Worker context; each resolves only when read. */
@@ -19,11 +24,13 @@ export const createHuntServices = ({
   getInference,
   getSearchInferenceEndpoints,
   getMitreDataClient,
+  getFeatureFlag,
 }: HuntServicesContext): HuntServices => ({
   getProposalsService: () => getProposalsPlugin().getProposalsService(),
   getProposalPrivileges: () => getProposalsPlugin().getProposalPrivileges(),
   getInference,
   getSearchInferenceEndpoints,
+  isMatchValidationEnabled: () => getFeatureFlag(MATCH_VALIDATION_FEATURE_FLAG),
   get mitreDataClient() {
     return getMitreDataClient();
   },

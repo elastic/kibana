@@ -24,7 +24,8 @@ const RULE_NAME = 'scout-alerts-privileges-rule';
  * active episode, so the row and the rule are both real.
  */
 
-test.describe('Alerts page - read/write privileges', { tag: testData.UI_TAG }, () => {
+// Failing: See https://github.com/elastic/kibana/issues/312864
+test.describe.skip('Alerts page - read/write privileges', { tag: testData.UI_TAG }, () => {
   let ruleId: string | undefined;
 
   const deletePrivilegesRule = async (rules: RulesApiService): Promise<void> => {

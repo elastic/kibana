@@ -13,7 +13,7 @@ import {
   IGNORED_KIBANA_FETCHER_SETTING_MESSAGE,
   validateStepNameUniqueness,
 } from '@kbn/workflows';
-import type { ValidateWorkflowResponseDto, WorkflowYaml } from '@kbn/workflows';
+import type { RunAsMode, ValidateWorkflowResponseDto, WorkflowYaml } from '@kbn/workflows';
 import { isGraphBuildError, WorkflowGraph } from '@kbn/workflows/graph';
 import type { WorkflowDiagnostic } from '@kbn/workflows/types/v1';
 import type { CalledWorkflowOutputs, WorkflowContextRegistry } from '@kbn/workflows-yaml';
@@ -22,15 +22,14 @@ import {
   InvalidYamlSchemaError,
   isDynamicValue,
   isRecord,
-  parseWorkflowYamlToJSON,
   validateLiquidTemplate,
 } from '@kbn/workflows-yaml';
 import type { z } from '@kbn/zod/v4';
 import { collectStepExposureDiagnostics } from './collect_step_exposure_diagnostics';
 import { collectVariableDiagnostics } from './collect_variable_diagnostics';
-import { connectorParamsSchemaResolver } from './connector_params_schema_resolver';
 import { collectEsqlDiagnostics } from './esql_validation/collect_esql_diagnostics';
 import { findSecretProblems } from './find_secret_problems';
+import { parseWorkflowYaml } from './parse_workflow_yaml';
 import {
   collectServiceAccountDiagnostics,
   type ServiceAccountLookup,
@@ -96,6 +95,8 @@ export interface ValidateWorkflowYamlOptions {
    * while `applyYamlUpdate` preview keeps parsing drafts for impact checks.
    */
   checkRunAsModeAvailability?: boolean;
+  /** Run as modes accepted when `checkRunAsModeAvailability` is enabled. */
+  availableRunAsModes?: readonly RunAsMode[];
   /**
    * Looks up the service account named by `settings.run_as` to report missing,
    * unavailable, or unverifiable accounts (`serviceAccountNotFound`,
@@ -324,9 +325,7 @@ export async function validateWorkflowYaml(
   zodSchema: z.ZodType,
   options: ValidateWorkflowYamlOptions = {}
 ): Promise<ValidateWorkflowResponseDto> {
-  const parseResult = parseWorkflowYamlToJSON(yaml, zodSchema, {
-    connectorParamsSchemaResolver,
-  });
+  const parseResult = parseWorkflowYaml(yaml, zodSchema);
 
   let parsedWorkflow: WorkflowYaml | undefined;
   let parsed: DiagnosticsResult;
@@ -339,6 +338,7 @@ export async function validateWorkflowYaml(
 
   const serviceAccountDiagnostics = await collectServiceAccountDiagnostics(parseResult.document, {
     checkRunAsModeAvailability: options.checkRunAsModeAvailability,
+    availableRunAsModes: options.availableRunAsModes,
     lookupServiceAccount: options.lookupServiceAccount,
   });
 

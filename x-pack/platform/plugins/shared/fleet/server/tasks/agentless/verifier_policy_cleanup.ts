@@ -19,16 +19,9 @@ export const VERIFICATION_TTL_MS = 5 * 60 * 1000;
  * Delete verifier agent policies (`is_verifier: true`) whose `created_at` age
  * exceeds {@link VERIFICATION_TTL_MS}. Shared by the verify-permissions task and
  * the dedicated cleanup task.
- *
- * No-ops when `enableOTelVerifier` is disabled (same as verify task).
  */
 export async function runVerifierPolicyCleanup(signal: AbortSignal): Promise<void> {
   const logger = appContextService.getLogger().get('otel-verifier');
-
-  if (!appContextService.getExperimentalFeatures()?.enableOTelVerifier) {
-    logger.debug(`${CLEANUP_TASK_LOG} OTel verifier is disabled, skipping verifier cleanup`);
-    return;
-  }
 
   const soClient = appContextService.getInternalUserSOClientWithoutSpaceExtension();
   const esClient = appContextService.getInternalUserESClient();

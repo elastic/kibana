@@ -82,6 +82,7 @@ export const FileUploadWidget: React.FC<FileUploadWidgetProps> = ({
         return (
           <EuiFormRow
             label={fieldConfig.label}
+            labelAppend={fieldProps.labelAppend as React.ReactNode}
             helpText={fieldProps.helpText as string | undefined}
             error={readError ? [readError] : errors}
             isInvalid={isInvalid}
