@@ -112,7 +112,6 @@ describe('allowedExperimentalValues', () => {
   const legacyExperimentalFeatures = [
     'showExperimentalShipperOptions',
     'useSpaceAwareness',
-    'enablePackageRollback',
     'installIntegrationsKnowledge',
     'disableAgentlessLegacyAPI',
     'enableAgentlessPoliciesUI',

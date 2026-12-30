@@ -53,7 +53,7 @@ import { useSpaceSettingsContext } from '../../../../../../../hooks/use_space_se
 import { KeepPoliciesUpToDateSwitch, NamespaceCustomizationSection } from '../components';
 import { useChangelog } from '../hooks';
 
-import { ExperimentalFeaturesService, isAgentlessPoliciesUIEnabled } from '../../../../../services';
+import { isAgentlessPoliciesUIEnabled } from '../../../../../services';
 
 import { DeprecationCallout, DeprecatedFeaturesCallout } from '../overview/deprecation_callout';
 
@@ -130,7 +130,6 @@ export const SettingsPage: React.FC<Props> = memo(
     const [isChangelogModalOpen, setIsChangelogModalOpen] = useState(false);
     const [isBreakingChangesUnderstood, setIsBreakingChangesUnderstood] = useState(false);
     const [isBreakingChangesFlyoutOpen, setIsBreakingChangesFlyoutOpen] = useState(false);
-    const { enablePackageRollback } = ExperimentalFeaturesService.get();
     const toggleChangelogModal = useCallback(() => {
       setIsChangelogModalOpen(!isChangelogModalOpen);
     }, [isChangelogModalOpen]);
@@ -721,39 +720,37 @@ export const SettingsPage: React.FC<Props> = memo(
                         </EuiFlexItem>
                       </EuiFlexGroup>
                       <EuiSpacer size="l" />
-                      {enablePackageRollback && (
-                        <>
-                          <EuiFlexGroup direction="column" gutterSize="m">
-                            <EuiFlexItem>
-                              <EuiTitle>
-                                <h4>
-                                  <FormattedMessage
-                                    id="xpack.fleet.integrations.settings.packageRollbackTitle"
-                                    defaultMessage="Rollback"
-                                  />
-                                </h4>
-                              </EuiTitle>
-                            </EuiFlexItem>
-                            <EuiFlexItem>
-                              <FormattedMessage
-                                id="xpack.fleet.integrations.settings.packageRollbackDescription"
-                                defaultMessage="Rollback integration to the previous version."
-                              />
-                            </EuiFlexItem>
-                            <EuiFlexItem grow={false}>
-                              <div>
-                                <BulkActionContextProvider>
-                                  <RollbackButton
-                                    packageInfo={packageInfo}
-                                    isCustomPackage={isCustomPackage}
-                                  />
-                                </BulkActionContextProvider>
-                              </div>
-                            </EuiFlexItem>
-                          </EuiFlexGroup>
-                          <EuiSpacer size="l" />
-                        </>
-                      )}
+                      <>
+                        <EuiFlexGroup direction="column" gutterSize="m">
+                          <EuiFlexItem>
+                            <EuiTitle>
+                              <h4>
+                                <FormattedMessage
+                                  id="xpack.fleet.integrations.settings.packageRollbackTitle"
+                                  defaultMessage="Rollback"
+                                />
+                              </h4>
+                            </EuiTitle>
+                          </EuiFlexItem>
+                          <EuiFlexItem>
+                            <FormattedMessage
+                              id="xpack.fleet.integrations.settings.packageRollbackDescription"
+                              defaultMessage="Rollback integration to the previous version."
+                            />
+                          </EuiFlexItem>
+                          <EuiFlexItem grow={false}>
+                            <div>
+                              <BulkActionContextProvider>
+                                <RollbackButton
+                                  packageInfo={packageInfo}
+                                  isCustomPackage={isCustomPackage}
+                                />
+                              </BulkActionContextProvider>
+                            </div>
+                          </EuiFlexItem>
+                        </EuiFlexGroup>
+                        <EuiSpacer size="l" />
+                      </>
                     </>
                   )}
                 </div>
