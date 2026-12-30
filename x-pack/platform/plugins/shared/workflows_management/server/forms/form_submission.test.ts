@@ -17,7 +17,6 @@ import {
   toFormDefinition,
 } from './form_submission';
 import type { FormSubmissionDeps } from './form_submission';
-import { FORM_VALUE_MAX_STRING_LENGTH } from './form_value_bounds';
 import type { ResolveWorkflowFormResult } from '../lib/resolve_workflow_form';
 import type { WorkflowProperties } from '../storage/workflow_storage';
 
@@ -474,7 +473,7 @@ describe('submitForm', () => {
     const deps = setup();
 
     const result = await submitForm(deps, request, {
-      summary: 'x'.repeat(FORM_VALUE_MAX_STRING_LENGTH + 1),
+      summary: 'x'.repeat(10_001),
     });
 
     expect(result).toEqual(

@@ -476,20 +476,20 @@ ${authenticationStep}`,
         const { id, path } = await createPublishedForm(apiClient);
         // Under the 64 KB body cap, and valid for the author's schema, which sets no maxLength.
         const tooLong = await submit(apiClient, path, { summary: 'x'.repeat(10_001) });
-        // An undeclared field is dropped, but its value is still bounded.
+        // The limits are checked before the type of the field.
         const tooDeep = await submit(apiClient, path, {
           summary: 'Login fails',
-          extra: JSON.parse('['.repeat(20) + ']'.repeat(20)),
+          count: JSON.parse('['.repeat(20) + ']'.repeat(20)),
         });
         const tooMany = await submit(apiClient, path, {
           summary: 'Login fails',
-          extra: Array.from({ length: 1_001 }, () => 1),
+          count: Array.from({ length: 1_001 }, () => 1),
         });
 
         for (const [response, field, message] of [
           [tooLong, 'summary', 'too long'],
-          [tooDeep, 'extra', 'nested levels'],
-          [tooMany, 'extra', 'too many items'],
+          [tooDeep, 'count', 'nested levels'],
+          [tooMany, 'count', 'too many items'],
         ] as const) {
           expect(response, JSON.stringify(response.body)).toHaveStatusCode(400);
           expect(response.body.attributes.issues).toStrictEqual([

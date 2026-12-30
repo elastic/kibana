@@ -9,6 +9,7 @@
 
 import { buildFieldsZodValidator } from './build_fields_zod_validator';
 import { getAllConditionalFields, resolveConditionalSchema } from './conditional_inputs';
+import { checkFormValueBounds } from './form_value_bounds';
 import type { FormInputs } from '../schema/triggers/form_trigger_schema';
 
 export interface FormInputIssue {
@@ -22,6 +23,9 @@ export type FormInputValidation =
   | { success: false; issues: FormInputIssue[] };
 
 export const FORM_INPUT_REQUIRED_MESSAGE = 'This field is required';
+
+/** The most issues one check returns, so an invalid list of objects cannot make a very large 400. */
+export const FORM_INPUT_MAX_ISSUES = 100;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -46,7 +50,8 @@ const getEmptyRequiredLists = (schema: FormInputs | undefined, values: Record<st
 /**
  * Validates form values against the form inputs, with the `if`/`then`/`else` rules applied. The
  * values of fields that the inputs do not declare, or that only an inactive branch declares, are
- * dropped. The server and the form both use it, so they report the same issues.
+ * dropped. A value over the limits of `checkFormValueBounds` fails before the schema check reads
+ * it. The server and the form both use it, so they report the same issues.
  */
 export const validateFormInputs = (
   schema: FormInputs | undefined,
@@ -60,6 +65,10 @@ export const validateFormInputs = (
       .filter((name) => Object.hasOwn(input, name) && input[name] !== undefined)
       .map((name) => [name, input[name]])
   );
+  const boundIssues = checkFormValueBounds(schema, picked);
+  if (boundIssues.length > 0) {
+    return { success: false, issues: boundIssues.slice(0, FORM_INPUT_MAX_ISSUES) };
+  }
   const result = buildFieldsZodValidator(schema).safeParse(picked);
   // Checked on the parsed values too, so a `default: []` does not fill a required list. The
   // branches come from the parsed values: a default that the check fills can pick another branch.
@@ -84,5 +93,5 @@ export const validateFormInputs = (
     const isMissing = issue.path.length > 0 && getAt(picked, issue.path) === undefined;
     addIssue(issue.path.map(String), isMissing ? FORM_INPUT_REQUIRED_MESSAGE : issue.message);
   }
-  return { success: false, issues: [...issues.values()] };
+  return { success: false, issues: [...issues.values()].slice(0, FORM_INPUT_MAX_ISSUES) };
 };

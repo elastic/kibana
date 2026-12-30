@@ -7,7 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { FORM_INPUT_REQUIRED_MESSAGE, validateFormInputs } from './form_inputs';
+import {
+  FORM_INPUT_MAX_ISSUES,
+  FORM_INPUT_REQUIRED_MESSAGE,
+  validateFormInputs,
+} from './form_inputs';
 import type { FormInputs } from '../schema/triggers/form_trigger_schema';
 
 const bugSchema: FormInputs = {
@@ -97,5 +101,66 @@ describe('validateFormInputs', () => {
       success: true,
       data: { toString: 'x' },
     });
+  });
+
+  it('rejects a value over the limits before the schema check, and ignores an undeclared one', () => {
+    const long = 'x'.repeat(10_001);
+
+    expect(validateFormInputs(bugSchema, { summary: long, severity: 'nope' })).toEqual({
+      success: false,
+      issues: [{ path: ['summary'], message: expect.stringContaining('10,000 characters') }],
+    });
+    expect(
+      validateFormInputs(bugSchema, { summary: 'Login fails', severity: 'high', extra: long })
+        .success
+    ).toBe(true);
+  });
+
+  it('accepts a string up to the maxLength of its field, over the default limit', () => {
+    const schema = {
+      type: 'object',
+      properties: { logs: { type: 'string', maxLength: 20_000 } },
+    } as FormInputs;
+
+    expect(validateFormInputs(schema, { logs: 'x'.repeat(15_000) }).success).toBe(true);
+    expect(validateFormInputs(schema, { logs: 'x'.repeat(20_001) })).toEqual({
+      success: false,
+      issues: [{ path: ['logs'], message: expect.stringContaining('20,000 characters') }],
+    });
+  });
+
+  it('accepts a long string in the branch that allows it, and rejects it in the other', () => {
+    const schema = {
+      type: 'object',
+      properties: { kind: { type: 'string' } },
+      if: { properties: { kind: { const: 'crash' } }, required: ['kind'] },
+      then: { properties: { details: { type: 'string', maxLength: 20_000 } } },
+      else: { properties: { details: { type: 'string', maxLength: 50 } } },
+    } as FormInputs;
+    const details = 'x'.repeat(15_000);
+
+    expect(validateFormInputs(schema, { kind: 'crash', details }).success).toBe(true);
+    expect(validateFormInputs(schema, { kind: 'idea', details }).success).toBe(false);
+  });
+
+  it('returns at most 100 issues', () => {
+    const fields = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'];
+    const schema = {
+      type: 'object',
+      properties: {
+        rows: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: Object.fromEntries(fields.map((name) => [name, { type: 'string' }])),
+            required: fields,
+          },
+        },
+      },
+    } as FormInputs;
+
+    const result = validateFormInputs(schema, { rows: Array.from({ length: 1000 }, () => ({})) });
+
+    expect(result.success === false && result.issues).toHaveLength(FORM_INPUT_MAX_ISSUES);
   });
 });
