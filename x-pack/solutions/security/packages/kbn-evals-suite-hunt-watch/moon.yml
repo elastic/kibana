@@ -30,6 +30,9 @@ dependsOn:
   - '@kbn/security-solution-plugin'
   - '@kbn/alertzero-plugin'
   - '@kbn/utility-types'
+  - '@kbn/agent-builder-server'
+  - '@kbn/inference-common'
+  - '@kbn/inference-langchain'
 tags:
   - functional-tests
   - package

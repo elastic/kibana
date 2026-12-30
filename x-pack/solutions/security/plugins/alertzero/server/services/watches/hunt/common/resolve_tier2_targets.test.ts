@@ -152,6 +152,7 @@ describe('resolveTier2Targets', () => {
         datasets: [oktaDataset],
         report,
         logger,
+        onEmptyAnswer: expect.any(Function),
       });
       expect(result).toEqual({
         tier2_targets: ['logs-okta.system-*', 'logs-endpoint.events.process-default*'],
@@ -222,6 +223,41 @@ describe('resolveTier2Targets', () => {
       });
     });
 
+    it.each([['named_nothing'], ['named_unusable'], ['no_datasets']] as const)(
+      'carries what an empty answer meant (%s) beside the result',
+      async (answer) => {
+        matchDatasetsWithModelMock.mockImplementationOnce(async ({ onEmptyAnswer }) => {
+          onEmptyAnswer?.(answer);
+          return { status: 'empty' };
+        });
+
+        const result = await resolveTier2Targets({
+          scope: emptyScope,
+          tier1: hits(),
+          report,
+          model,
+          logger,
+        });
+
+        expect(result.dataset_match).toEqual({ status: 'empty' });
+        expect(result.empty_answer).toBe(answer);
+      }
+    );
+
+    it('carries no empty answer when the model matched or failed', async () => {
+      matchDatasetsWithModelMock.mockResolvedValueOnce({ status: 'failed', message: 'down' });
+
+      const result = await resolveTier2Targets({
+        scope: emptyScope,
+        tier1: hits(),
+        report,
+        model,
+        logger,
+      });
+
+      expect(result).not.toHaveProperty('empty_answer');
+    });
+
     it('contributes nothing, and reads failed with the message, when the model call failed', async () => {
       matchDatasetsWithModelMock.mockResolvedValueOnce({
         status: 'failed',
@@ -263,6 +299,7 @@ describe('resolveTier2Targets', () => {
 
   describe('bounding the union', () => {
     it('collapses a union that does not fit onto one pattern per dataset and reads degraded', async () => {
+      const collapseLogger = loggerMock.create();
       const datasets = MAX_SCOPE_TARGETS / 2;
       const reportMatches = Array.from({ length: datasets }, (_, index) => [
         `logs-vendor${index}.stream-default*`,
@@ -273,13 +310,19 @@ describe('resolveTier2Targets', () => {
       const result = await resolveTier2Targets({
         scope: { ...emptyScope, report_matches: reportMatches },
         tier1: hits(),
-        logger,
+        logger: collapseLogger,
       });
 
       expect(result.tier2_targets).toHaveLength(datasets);
       expect(result.tier2_targets).toContain('logs-vendor0.stream-*');
       expect(result.tier2_target_sources).toEqual(['report_match']);
       expect(result.degraded).toBe(true);
+      expect(collapseLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('over the request-size bound')
+      );
+      expect(collapseLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('broader pattern(s)')
+      );
     });
 
     it('drops a union that cannot fit even as vendor wildcards, and reads degraded', async () => {

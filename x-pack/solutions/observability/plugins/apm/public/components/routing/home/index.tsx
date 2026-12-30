@@ -6,7 +6,7 @@
  */
 import { i18n } from '@kbn/i18n';
 import { Outlet } from '@kbn/typed-react-router-config';
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import type { ComponentProps } from 'react';
 import React from 'react';
 import { dynamic } from '@kbn/shared-ux-utility';
@@ -163,6 +163,20 @@ export const homeRoute = {
           <TraceOverview searchBar={<SearchBar showEnvironmentFilter />}>
             <Outlet />
           </TraceOverview>
+        ),
+        // The selection of the latency map. Strings, read by `parseLatencyMapQuery`: a value
+        // that says nothing is no selection, not a page that fails to load.
+        params: lazySchema(() =>
+          z.object({
+            query: z.object({
+              latencyMapFrom: z.string().optional(),
+              latencyMapTo: z.string().optional(),
+              latencyMapMinDuration: z.string().optional(),
+              latencyMapMaxDuration: z.string().optional(),
+              latencyMapSelectionFailedOnly: z.string().optional(),
+              latencyMapFailedOnly: z.string().optional(),
+            }),
+          })
         ),
         children: {
           '/traces': {

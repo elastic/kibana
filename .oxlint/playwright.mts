@@ -17,7 +17,7 @@ const PLAYWRIGHT_FILE_GLOBS = ['**/kbn-scout*/src/playwright/**/*.ts', ...SCOUT_
 export const playwrightSettings: OxlintConfig['settings'] = {
   playwright: {
     globalAliases: {
-      test: ['test', 'spaceTest', 'apiTest'],
+      test: ['test', 'spaceTest', 'apiTest', 'upgradeTest'],
     },
   },
 };
