@@ -49,6 +49,7 @@ import {
 } from '@kbn/detections-response-ftr-services';
 import {
   getEqlCommandRuleForAlertTesting,
+  getEqlRuleForAlertTesting,
   getAlerts,
   getPreviewAlerts,
   previewRule,
@@ -310,6 +311,28 @@ export default ({ getService }: FtrProviderContext) => {
         size: maxAlerts * 2,
       });
       expect(previewAlerts).toHaveLength(maxAlerts);
+    });
+
+    it('alerts on the same, most recent, events as the EQL rule type when there are more than max_alerts', async () => {
+      const getEventIds = async (rule: Parameters<typeof previewRule>[0]['rule']) => {
+        const { previewId } = await previewRule({ supertest, rule });
+        const previewAlerts = await getPreviewAlerts({ es, previewId });
+        return previewAlerts
+          .map((alert) => (alert._source?.[ALERT_ANCESTORS] as Ancestor[])[0].id)
+          .sort();
+      };
+
+      const eqlRuleEventIds = await getEventIds({
+        ...getEqlRuleForAlertTesting(['auditbeat-*']),
+        max_signals: 5,
+      });
+      const esqlRuleEventIds = await getEventIds({
+        ...getEqlCommandRuleForAlertTesting(['auditbeat-*']),
+        max_signals: 5,
+      });
+
+      kbnExpect(eqlRuleEventIds.length).eql(5);
+      kbnExpect(esqlRuleEventIds).eql(eqlRuleEventIds);
     });
 
     it('generates max alerts warning when circuit breaker is hit', async () => {
@@ -818,6 +841,33 @@ export default ({ getService }: FtrProviderContext) => {
             { field: 'suppression_key', value: hostName.toUpperCase() },
           ]);
         });
+      });
+
+      it('uses the value a later command gives to a field of the event', async () => {
+        const { previewAlerts } = await getSequences({
+          ...sequenceRule,
+          query: `${sequenceRule.query} | EVAL host.name = "shared"`,
+        });
+
+        kbnExpect(previewAlerts.length).to.be.greaterThan(0);
+        previewAlerts.forEach((alert) => {
+          kbnExpect(alert._source?.['host.name'] ?? get(alert._source, 'host.name')).eql('shared');
+        });
+      });
+
+      it('does not alert on a sequence that a later command cut', async () => {
+        const anySequenceRule = getEqlCommandRuleForAlertTesting(
+          ['auditbeat-*'],
+          'sequence by host.name [any where true] [any where true]'
+        );
+        const { sequences, previewAlerts } = await getSequences({
+          ...anySequenceRule,
+          query: `${anySequenceRule.query} | SORT _sequence DESC, _sequence_stage DESC | LIMIT 3`,
+        });
+
+        // 3 rows: both events of the last sequence, and one event of the sequence before it
+        kbnExpect(sequences.map((sequence) => sequence.split(' > ').length)).eql([2]);
+        kbnExpect(previewAlerts.length).eql(3);
       });
 
       it('runs a query that starts with a comment', async () => {

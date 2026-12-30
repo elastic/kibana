@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { castArray, cloneDeep, omit, sortBy } from 'lodash';
+import { castArray, cloneDeep, isEqual, omit, sortBy, uniq } from 'lodash';
 import type { LicensingPluginSetup } from '@kbn/licensing-plugin/server';
 import type { EqlSequence, SearchTypes } from '../../../../../common/detection_engine/types';
 import type {
@@ -32,7 +32,7 @@ import {
 } from '../utils/get_is_alert_suppression_active';
 import type { FetchedDocument } from './fetch_source_documents';
 import { getSourceDocument } from './utils';
-import { robustGet } from '../utils/source_fields_merging/utils/robust_field_access';
+import { robustGet, robustUnset } from '../utils/source_fields_merging/utils/robust_field_access';
 
 /**
  * Columns the ES|QL `EQL` source command adds to each row of a sequence query. They describe the
@@ -76,12 +76,15 @@ const getJoinKeys = (row: EsqlRow): SearchTypes[] => {
   return castArray(joinKeys);
 };
 
+/** the values of a field or of a column, in a form in which the two can be compared */
+const toComparableValues = (value: unknown): string[] => uniq(castArray(value).map(String)).sort();
+
 /**
- * Adds to the source the columns that a command after the `EQL` command computed (`| EVAL ...`):
- * the columns with a value that are neither in the source nor in the fields of the document. The
- * fields of the document itself stay as they are in the source, as in the EQL rule type.
+ * Writes to the source the columns that a command after the `EQL` command computed or changed
+ * (`| EVAL ...`): the columns whose value is not the value the document has for that field. The
+ * fields the query did not change stay as they are in the source, as in the EQL rule type.
  */
-const addComputedColumns = ({
+const applyComputedColumns = ({
   source,
   fields = {},
   columns,
@@ -91,11 +94,15 @@ const addComputedColumns = ({
   columns: EsqlRow;
 }): void => {
   Object.entries(columns).forEach(([column, value]) => {
-    const isFieldOfDocument =
-      column in fields || robustGet({ key: column, document: source }) != null;
-    if (value != null && !isFieldOfDocument) {
-      source[column] = value;
+    const isValueOfDocument =
+      column in fields && isEqual(toComparableValues(fields[column]), toComparableValues(value));
+    if (value == null || isValueOfDocument) {
+      return;
     }
+    if (robustGet({ key: column, document: source }) != null) {
+      robustUnset({ key: column, document: source });
+    }
+    source[column] = value;
   });
 };
 
@@ -119,7 +126,7 @@ const buildSequenceEvent = (
   // given, so each event gets its own copy. Without the document, the event is the row itself.
   const source = cloneDeep(sourceDocument?._source);
   if (source != null) {
-    addComputedColumns({ source, fields: sourceDocument?.fields, columns });
+    applyComputedColumns({ source, fields: sourceDocument?.fields, columns });
   }
 
   return {
@@ -188,13 +195,17 @@ export const wrapEsqlSequences = ({
   }, []);
 
 /**
- * Every sequence of a query has one event for each stage. A last sequence with fewer events than
- * the first one was cut off by a row limit below the one requested: the cluster can cap the rows
- * of an ES|QL response (`esql.query.result_truncation_max_size`) without saying so.
+ * Every sequence of a query has one event for each stage. A sequence with fewer events lost rows:
+ * to a row limit of the cluster below the one requested (`esql.query.result_truncation_max_size`,
+ * applied without notice), or to a command after the `EQL` command (`| LIMIT ...`). An alert for
+ * a part of a sequence would be wrong, so only the complete sequences are kept.
  */
-export const isLastSequenceShorter = (sequences: Array<EqlSequence<SignalSource>>): boolean =>
-  sequences.length > 1 &&
-  sequences[sequences.length - 1].events.length < sequences[0].events.length;
+export const getCompleteSequences = (
+  sequences: Array<EqlSequence<SignalSource>>
+): Array<EqlSequence<SignalSource>> => {
+  const stages = Math.max(0, ...sequences.map(({ events }) => events.length));
+  return sequences.filter(({ events }) => events.length === stages);
+};
 
 /**
  * Creates the alerts of an `EQL` sequence query: for each sequence a shell alert and its
@@ -221,11 +232,9 @@ export const createEqlSequenceAlerts = async ({
   licensing: LicensingPluginSetup;
 }): Promise<number> => {
   const { completeRule, tuple, ruleExecutionLogger } = sharedParams;
-  const allSequences = buildSequencesFromEsqlRows({ rows, sourceDocuments });
-  const isLastSequenceCut = rows.length >= rowLimit || isLastSequenceShorter(allSequences);
-  if (isLastSequenceCut) {
-    allSequences.pop();
-  }
+  const foundSequences = buildSequencesFromEsqlRows({ rows, sourceDocuments });
+  const allSequences = getCompleteSequences(foundSequences);
+  const areRowsCut = rows.length >= rowLimit || allSequences.length < foundSequences.length;
   // The EQL engine returns the most recent sequences, oldest first. The extra sequence requested
   // to detect the limit is therefore the oldest one: keep the most recent ones, as the EQL rule
   // type does.
@@ -264,7 +273,7 @@ export const createEqlSequenceAlerts = async ({
     }
   }
 
-  if (isLastSequenceCut || allSequences.length > tuple.maxSignals) {
+  if (areRowsCut || allSequences.length > tuple.maxSignals) {
     result.warningMessages.push(getMaxSignalsWarning());
   }
 

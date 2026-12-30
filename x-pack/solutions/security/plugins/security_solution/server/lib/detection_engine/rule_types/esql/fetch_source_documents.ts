@@ -6,7 +6,7 @@
  */
 
 import { performance } from 'perf_hooks';
-import { chunk } from 'lodash';
+import { chunk, uniqBy } from 'lodash';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { estypes } from '@elastic/elasticsearch';
 import type { Filter } from '@kbn/es-query';
@@ -58,7 +58,8 @@ export const fetchSourceDocuments = async (
   args: FetchSourceDocumentsArgs
 ): Promise<Record<string, FetchedDocument[]>> => {
   const documents: Record<string, FetchedDocument[]> = {};
-  for (const results of chunk(args.results, MAX_RESULTS_PER_SEARCH)) {
+  // each id is searched for once, so that a later part never replaces the documents of an earlier one
+  for (const results of chunk(uniqBy(args.results, '_id'), MAX_RESULTS_PER_SEARCH)) {
     Object.assign(documents, await fetchSourceDocumentsOfResults({ ...args, results }));
   }
   return documents;

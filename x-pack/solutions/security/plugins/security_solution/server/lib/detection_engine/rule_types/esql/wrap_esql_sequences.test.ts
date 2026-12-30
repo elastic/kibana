@@ -9,7 +9,7 @@ import type { FetchedDocument } from './fetch_source_documents';
 import {
   buildSequencesFromEsqlRows,
   isEqlSequenceResponse,
-  isLastSequenceShorter,
+  getCompleteSequences,
 } from './wrap_esql_sequences';
 
 const buildDocument = (id: string): FetchedDocument => ({
@@ -126,20 +126,34 @@ describe('buildSequencesFromEsqlRows with commands after the EQL command', () =>
         },
       ],
       sourceDocuments: {
-        a: [{ ...buildDocument('a'), fields: { 'host.name.keyword': ['host-a'] } }],
+        a: [
+          {
+            ...buildDocument('a'),
+            fields: { 'host.name': ['host-a'], 'host.name.keyword': ['host-a'] },
+          },
+        ],
       },
     });
 
     expect(events[0]._source).toEqual({ host: { name: 'host-a' }, suppression_key: 'HOST-A' });
   });
+
+  it('takes the value a later command gave to a field of the document', () => {
+    const [{ events }] = buildSequencesFromEsqlRows({
+      rows: [{ _id: 'a', _index: 'logs', _sequence: 0, _sequence_stage: 0, 'host.name': 'shared' }],
+      sourceDocuments: { a: [{ ...buildDocument('a'), fields: { 'host.name': ['host-a'] } }] },
+    });
+
+    expect(events[0]._source).toEqual({ 'host.name': 'shared' });
+  });
 });
 
-describe('isLastSequenceShorter', () => {
+describe('getCompleteSequences', () => {
   const buildSequences = (...stages: number[][]) =>
     buildSequencesFromEsqlRows({
       rows: stages.flatMap((sequenceStages, sequence) =>
         sequenceStages.map((stage) => ({
-          _id: 'a',
+          _id: `${sequence}-${stage}`,
           _index: 'logs',
           _sequence: sequence,
           _sequence_stage: stage,
@@ -147,16 +161,21 @@ describe('isLastSequenceShorter', () => {
       ),
       sourceDocuments,
     });
+  const getIds = (sequences: ReturnType<typeof buildSequences>) =>
+    sequences.map(({ events }) => events.map(({ _id }) => _id));
 
-  it('is true when the rows of the last sequence were cut off', () => {
-    expect(isLastSequenceShorter(buildSequences([0, 1, 2], [0, 1]))).toBe(true);
+  it('leaves out a last sequence whose rows were cut off', () => {
+    expect(getIds(getCompleteSequences(buildSequences([0, 1, 2], [0, 1])))).toEqual([
+      ['0-0', '0-1', '0-2'],
+    ]);
   });
 
-  it('is false when the last sequence is complete', () => {
-    expect(isLastSequenceShorter(buildSequences([0, 1, 2], [0, 1, 2]))).toBe(false);
+  it('leaves out an earlier sequence that lost rows to a later command', () => {
+    expect(getIds(getCompleteSequences(buildSequences([1], [0, 1])))).toEqual([['1-0', '1-1']]);
   });
 
-  it('is false for a single sequence', () => {
-    expect(isLastSequenceShorter(buildSequences([0]))).toBe(false);
+  it('keeps all sequences when they are complete', () => {
+    expect(getCompleteSequences(buildSequences([0, 1], [0, 1]))).toHaveLength(2);
+    expect(getCompleteSequences([])).toEqual([]);
   });
 });

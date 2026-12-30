@@ -111,6 +111,25 @@ const getQueryRunSettings = ({
   };
 };
 
+/**
+ * The EQL engine returns the most recent events, oldest first, and when there are more alerts
+ * than the rule may create, the last ones are left out. The rows of a query with the `EQL` source
+ * command that are over the limit, the oldest ones, are therefore moved to the end: the rule then
+ * keeps the most recent events, in the order of the engine, as the EQL rule type does.
+ */
+const putMostRecentRowsFirst = <T>({
+  isEqlQuery,
+  rows,
+  maxSignals,
+}: {
+  isEqlQuery: boolean;
+  rows: T[];
+  maxSignals: number;
+}): T[] =>
+  isEqlQuery && rows.length > maxSignals
+    ? [...rows.slice(-maxSignals), ...rows.slice(0, -maxSignals)]
+    : rows;
+
 /** a query with the `EQL` source command does not exclude earlier found documents */
 const getInitialExcludedDocuments = (
   isEqlQuery: boolean,
@@ -271,7 +290,11 @@ export const esqlExecutor = async ({
           `ES|QL query iteration\nIteration: ${iteration}. Search took: ${esqlSearchDuration}ms.`
         );
 
-        const results = response.values.map((row) => rowToDocument(response.columns, row));
+        const results = putMostRecentRowsFirst({
+          isEqlQuery,
+          rows: response.values.map((row) => rowToDocument(response.columns, row)),
+          maxSignals: tuple.maxSignals,
+        });
         totalEventsFound += results.length;
         getReservedMetadataColumns(results).forEach((column) => removedMetadataColumns.add(column));
         const index = getIndexListFromEsqlQuery(completeRule.ruleParams.query);

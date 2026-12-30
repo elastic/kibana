@@ -77,6 +77,15 @@ describe('fetchSourceDocuments', () => {
     expect(Object.keys(result)).toEqual(['id-0', 'id-5000']);
   });
 
+  it('should search for an id once, also when it is in more than one row', async () => {
+    const results = Array.from({ length: 5001 }, (_, i) => ({ _id: `id-${i % 5000}` }));
+
+    await fetchSourceDocuments({ ...defaultArgs, results });
+
+    expect(mockEsClient.search).toHaveBeenCalledTimes(1);
+    expect(mockEsClient.search.mock.calls[0][0]?.size).toBe(10000);
+  });
+
   it('should return empty object when results have no _id', async () => {
     const result = await fetchSourceDocuments({
       ...defaultArgs,
