@@ -42,6 +42,7 @@ import {
 
 import type { Moment } from 'moment';
 import moment from 'moment';
+import { isEqlSourceQuery } from '@kbn/securitysolution-utils';
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import {
   isEqlRule,
@@ -182,7 +183,14 @@ const EditExceptionFlyoutComponent: React.FC<EditExceptionFlyoutProps> = ({
       // When editing an item outside the context of a specific rule,
       // we won't block but should communicate to the user that large value lists
       // won't be applied to all rule types.
-      return !isEqlRule(rule.type) && !isThresholdRule(rule.type) && !isNewTermsRule(rule.type);
+      // an ES|QL rule that runs an EQL query with the `EQL` source command is treated as an EQL rule
+      const isEsqlRuleWithEqlQuery = rule.type === 'esql' && isEqlSourceQuery(rule.query);
+      return (
+        !isEqlRule(rule.type) &&
+        !isThresholdRule(rule.type) &&
+        !isNewTermsRule(rule.type) &&
+        !isEsqlRuleWithEqlQuery
+      );
     } else {
       return true;
     }

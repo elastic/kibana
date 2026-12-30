@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { isEqlSourceQuery } from '@kbn/securitysolution-utils';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import dateMath from '@kbn/datemath';
 import type { OnTimeChangeProps } from '@elastic/eui';
@@ -25,6 +26,7 @@ import type { List } from '@kbn/securitysolution-io-ts-list-types';
 import type { Type } from '@kbn/securitysolution-io-ts-alerting-types';
 
 import { isEqual } from 'lodash';
+import { isEsqlRule } from '../../../../../common/detection_engine/utils';
 import * as i18n from './translations';
 import { usePreviewRoute } from './use_preview_route';
 import { PreviewHistogram } from './preview_histogram';
@@ -96,7 +98,9 @@ const RulePreviewComponent: React.FC<RulePreviewProps> = ({
   scheduleRuleData,
   exceptionsList,
 }) => {
-  const { indexPattern, ruleType } = defineRuleData;
+  const { indexPattern, ruleType, queryBar } = defineRuleData;
+  const isEqlSourceQueryRule =
+    isEsqlRule(ruleType) && isEqlSourceQuery(String(queryBar?.query?.query ?? ''));
   const { spaces } = useKibana().services;
   const isRulePreviewAttachmentEnabled = useIsExperimentalFeatureEnabled(
     'rulePreviewAttachmentEnabled'
@@ -358,6 +362,7 @@ const RulePreviewComponent: React.FC<RulePreviewProps> = ({
       {!isPreviewRequestInProgress && previewId && spaceId && (
         <PreviewHistogram
           ruleType={ruleType}
+          isEqlSourceQuery={isEqlSourceQueryRule}
           previewId={previewId}
           addNoiseWarning={addNoiseWarning}
           spaceId={spaceId}

@@ -32,6 +32,8 @@ interface PreviewHistogramProps {
   addNoiseWarning: () => void;
   spaceId: string;
   ruleType: Type;
+  /** true for an ES|QL rule that runs an EQL query with the `EQL` source command */
+  isEqlSourceQuery?: boolean;
   indexPattern: DataViewBase | undefined;
   timeframeOptions: TimeframePreviewOptions;
 }
@@ -43,6 +45,7 @@ const PreviewHistogramComponent = ({
   addNoiseWarning,
   spaceId,
   ruleType,
+  isEqlSourceQuery = false,
   indexPattern,
   timeframeOptions,
 }: PreviewHistogramProps) => {
@@ -51,7 +54,10 @@ const PreviewHistogramComponent = ({
     [timeframeOptions]
   );
   const endDate = useMemo(() => timeframeOptions.timeframeEnd.toISOString(), [timeframeOptions]);
-  const isEqlRule = useMemo(() => ruleType === 'eql', [ruleType]);
+  const isEqlRule = useMemo(
+    () => ruleType === 'eql' || isEqlSourceQuery,
+    [ruleType, isEqlSourceQuery]
+  );
   const isMlRule = useMemo(() => ruleType === 'machine_learning', [ruleType]);
 
   const timerange = useMemo(() => ({ from: startDate, to: endDate }), [startDate, endDate]);
