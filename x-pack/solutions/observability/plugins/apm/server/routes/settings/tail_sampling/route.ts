@@ -45,7 +45,9 @@ async function throwNotFoundIfUnavailable({
  * first save replaces it.
  */
 function isCleared(stored: StoredTailSampling): boolean {
-  return stored.config.policies.length === 0;
+  // Only a disabled config counts. An enabled one with no policies would be dropping every
+  // trace, so it must stay visible as saved and on.
+  return !stored.enabled && stored.config.policies.length === 0;
 }
 
 function toResponse(stored: StoredTailSampling | undefined): TailSamplingResponse {

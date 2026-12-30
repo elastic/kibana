@@ -439,6 +439,32 @@ describe('TailBasedSamplingSettings', () => {
       expect(screen.getByTestId('apmTailBasedSamplingStatusOn')).toBeInTheDocument();
     });
 
+    it('does not claim the newer policies run when applying them again failed', async () => {
+      mockCallApmApi.mockResolvedValueOnce({
+        ...savedAndEnabled,
+        version: 'newer',
+        policyState: 'failed',
+      });
+      renderPage();
+
+      deletePolicy(0);
+      deletePolicy(0);
+      deletePolicy(0);
+      fireEvent.click(screen.getByTestId('confirmModalConfirmButton'));
+
+      await waitFor(() =>
+        expect(mockToasts.addWarning).toHaveBeenCalledWith(
+          expect.objectContaining({
+            text: expect.stringContaining('could not be applied'),
+          })
+        )
+      );
+      expect(mockToasts.addWarning).not.toHaveBeenCalledWith(
+        expect.stringContaining('Sampling is still on with their policies')
+      );
+      expect(mockToasts.addSuccess).not.toHaveBeenCalled();
+    });
+
     it('sends the cleared config version on the next first save', async () => {
       mockCallApmApi
         .mockResolvedValueOnce({ ...notSaved, version: 'cleared' })

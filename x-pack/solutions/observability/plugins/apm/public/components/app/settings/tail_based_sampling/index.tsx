@@ -173,7 +173,19 @@ export function TailBasedSamplingSettings() {
       });
       setCurrent(response);
       setDraft(undefined);
-      if (response.saved && response.enabled) {
+      if (response.saved && response.enabled && response.policyState === 'failed') {
+        // Someone saved new policies while this delete ran, but applying them again failed, so
+        // it isn't known whether sampling runs with them.
+        toasts.addWarning({
+          title: i18n.translate('xpack.apm.tailBasedSampling.clear.newerSaveNotAppliedTitle', {
+            defaultMessage: 'Someone saved new policies while you were deleting',
+          }),
+          text: i18n.translate('xpack.apm.tailBasedSampling.clear.newerSaveNotApplied', {
+            defaultMessage:
+              'Their policies were kept but could not be applied, so sampling may not be running with them.',
+          }),
+        });
+      } else if (response.saved && response.enabled) {
         // Someone saved new policies while this delete ran. Their save wins and sampling stays on.
         toasts.addWarning(
           i18n.translate('xpack.apm.tailBasedSampling.clear.newerSave', {

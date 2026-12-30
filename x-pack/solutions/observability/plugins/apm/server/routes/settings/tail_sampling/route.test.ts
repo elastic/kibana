@@ -172,6 +172,15 @@ describe('tail sampling routes', () => {
         version: cleared.version,
       });
     });
+
+    it('returns an enabled config with no policies as saved and on, not as cleared', async () => {
+      await store.save({ ...stored, enabled: true, config: { policies: [] } });
+      expect(await route.handler(getResources())).toMatchObject({
+        saved: true,
+        enabled: true,
+        config: { policies: [] },
+      });
+    });
   });
 
   describe('POST /internal/tail_sampling/_validate', () => {
