@@ -11250,6 +11250,18 @@
             "description": "How many times this API has been called without the `createNewCopiesEnabled` option."
           }
         },
+        "apiCalls.savedObjectsResolveImportErrors.compatibilityModeEnabled.yes": {
+          "type": "long",
+          "_meta": {
+            "description": "How many times this API has been called with the `compatibilityMode` option."
+          }
+        },
+        "apiCalls.savedObjectsResolveImportErrors.compatibilityModeEnabled.no": {
+          "type": "long",
+          "_meta": {
+            "description": "How many times this API has been called without the `compatibilityMode` option."
+          }
+        },
         "apiCalls.savedObjectsExport.total": {
           "type": "long",
           "_meta": {
@@ -12296,6 +12308,12 @@
           "type": "boolean",
           "_meta": {
             "description": "Enables AlertZero for this space."
+          }
+        },
+        "securitySolution:alertzeroHuntTechnologyGate": {
+          "type": "boolean",
+          "_meta": {
+            "description": "Skips the Hunt Watch hunt for a report when this space has no data for its technology."
           }
         },
         "search:includeFrozen": {

@@ -190,6 +190,17 @@ export type MatchDatasetsWithModelResult =
   | { status: 'empty' }
   | { status: 'failed'; message?: string };
 
+/**
+ * What an `empty` answer meant, reported through `onEmptyAnswer`. Only `named_nothing` supports
+ * "no data": `named_unusable` is a dataset the code dropped, `no_datasets` means the model was
+ * never called, and `input_truncated` means the prompt cut part of the report.
+ */
+export type EmptyDatasetAnswer =
+  | 'named_nothing'
+  | 'named_unusable'
+  | 'no_datasets'
+  | 'input_truncated';
+
 /** Keeps the failure detail short enough for a narrative; the full text stays in the warn log. */
 const MAX_FAILURE_MESSAGE_CHARS = 200;
 
@@ -269,6 +280,8 @@ export const matchDatasetsWithModel = async ({
   datasets,
   report,
   logger,
+  onEmptyAnswer,
+  signal,
 }: {
   model: ScopedModel;
   /** Tier model used when the gateway rejects the pinned template. */
@@ -276,8 +289,15 @@ export const matchDatasetsWithModel = async ({
   datasets: DiscoveredDataset[];
   report: HuntScopeReportContext;
   logger?: Logger;
+  /** Called with what an `empty` result meant, just before it is returned. */
+  onEmptyAnswer?: (answer: EmptyDatasetAnswer) => void;
+  /** Stops the model call when the caller's deadline passes. */
+  signal?: AbortSignal;
 }): Promise<MatchDatasetsWithModelResult> => {
-  if (datasets.length === 0) return { status: 'empty' };
+  if (datasets.length === 0) {
+    onEmptyAnswer?.('no_datasets');
+    return { status: 'empty' };
+  }
 
   const ranked = rankOptionsForModel(datasets, report);
   const options =
@@ -288,6 +308,25 @@ export const matchDatasetsWithModel = async ({
     );
   }
 
+  const datasetsText = options
+    .map((dataset) => `${dataset.dataset} | ${dataset.index_pattern}`)
+    .join('\n');
+  const iocsText = (report.iocs ?? [])
+    .slice(0, MAX_PROMPT_IOCS)
+    .map((ioc) => ioc.value)
+    .join(', ');
+  const techniquesText = (report.techniques ?? []).join(', ');
+  // Whatever the model did not see, an empty answer says nothing about it.
+  const inputTruncated =
+    options.length < datasets.length ||
+    (report.text?.length ?? 0) > HUNT_DATASET_MATCH_REPORT_TEXT_MAX_CHARS ||
+    (report.iocs?.length ?? 0) > MAX_PROMPT_IOCS ||
+    iocsText.length > HUNT_DATASET_MATCH_IOCS_MAX_CHARS ||
+    datasetsText.length > HUNT_DATASET_MATCH_DATASETS_MAX_CHARS ||
+    techniquesText.length > HUNT_DATASET_MATCH_TECHNIQUES_MAX_CHARS ||
+    (report.vendor?.length ?? 0) > HUNT_DATASET_MATCH_VENDOR_MAX_CHARS ||
+    (report.product?.length ?? 0) > HUNT_DATASET_MATCH_PRODUCT_MAX_CHARS;
+
   let output: DatasetMatchOutput | undefined;
   try {
     output = await invokeHuntStructured({
@@ -296,6 +335,7 @@ export const matchDatasetsWithModel = async ({
       schema: datasetMatchSchema,
       prompt: buildPrompt(options, report),
       logger,
+      signal,
       template: {
         id: HUNT_DATASET_MATCH_TEMPLATE_ID,
         version: HUNT_PROMPT_TEMPLATE_VERSION,
@@ -305,21 +345,12 @@ export const matchDatasetsWithModel = async ({
             report.product ?? '',
             HUNT_DATASET_MATCH_PRODUCT_MAX_CHARS
           ),
-          datasets: clampHuntTemplateString(
-            options.map((dataset) => `${dataset.dataset} | ${dataset.index_pattern}`).join('\n'),
-            HUNT_DATASET_MATCH_DATASETS_MAX_CHARS
-          ),
+          datasets: clampHuntTemplateString(datasetsText, HUNT_DATASET_MATCH_DATASETS_MAX_CHARS),
           techniques: clampHuntTemplateString(
-            (report.techniques ?? []).join(', '),
+            techniquesText,
             HUNT_DATASET_MATCH_TECHNIQUES_MAX_CHARS
           ),
-          iocs: clampHuntTemplateString(
-            (report.iocs ?? [])
-              .slice(0, MAX_PROMPT_IOCS)
-              .map((ioc) => ioc.value)
-              .join(', '),
-            HUNT_DATASET_MATCH_IOCS_MAX_CHARS
-          ),
+          iocs: clampHuntTemplateString(iocsText, HUNT_DATASET_MATCH_IOCS_MAX_CHARS),
           report_text: clampHuntTemplateString(
             report.text ?? '',
             HUNT_DATASET_MATCH_REPORT_TEXT_MAX_CHARS
@@ -371,6 +402,13 @@ export const matchDatasetsWithModel = async ({
     if (hallucinated === 0 && belowThreshold === 0) {
       logger?.debug('Hunt dataset model matching returned no datasets');
     }
+    onEmptyAnswer?.(
+      output.datasets.length > 0
+        ? 'named_unusable'
+        : inputTruncated
+          ? 'input_truncated'
+          : 'named_nothing'
+    );
     return { status: 'empty' };
   }
 

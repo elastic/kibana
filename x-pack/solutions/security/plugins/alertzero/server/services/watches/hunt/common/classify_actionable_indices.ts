@@ -19,6 +19,10 @@ import {
 } from './discover_hunt_datasets';
 import { fitsRequestPath, vendorWildcards } from './scope_bounds';
 
+/** Explanatory text for JSON readers: `actionable_indices` is not the hunt scope. */
+export const ACTIONABLE_INDICES_NOTE =
+  'Not the hunt scope: IOC Hunt searches index_patterns. actionable_indices lists only the indices whose mapping has process.entity_id or process.pid, where a hit can become an Elastic Defend response action. A long list is collapsed to broader patterns to fit a request-size bound, which does not change what IOC Hunt searches.';
+
 /**
  * The mapping fields that let a hit become a Defend response action: a process identity
  * a kill-process / suspend-process action can target. Either one is enough.
@@ -94,12 +98,17 @@ export const collapseToDataSourcePattern = (name: string): string | undefined =>
   return joinRemoteCluster({ cluster, index: `${family}-${dataset}-*` });
 };
 
-const isInternalPattern = (pattern: string): boolean => {
+/** Local denylist: dashed space ids leak into the dataset; `otel_custom` must not match. */
+const isAgentBuilderOtelDataset = (dataset: string): boolean =>
+  dataset === 'agent_builder.otel' ||
+  dataset.startsWith('agent_builder.otel.') ||
+  dataset.startsWith('agent_builder.otel-');
+
+const isExcludedFromActionable = (pattern: string): boolean => {
   const parsed = parseDataStreamName(withoutWildcard(pattern));
-  return (
-    parsed !== undefined &&
-    INTERNAL_DATASET_PREFIXES.some((prefix) => parsed.dataset.startsWith(prefix))
-  );
+  if (parsed === undefined) return false;
+  if (INTERNAL_DATASET_PREFIXES.some((prefix) => parsed.dataset.startsWith(prefix))) return true;
+  return isAgentBuilderOtelDataset(parsed.dataset);
 };
 
 /**
@@ -147,9 +156,9 @@ export const boundTargetPatterns = (
  * Names the indices where a hit can become a Defend response action, from what the
  * customer's mappings say rather than a seed list: every index in the universe whose
  * mapping carries `process.entity_id` or `process.pid`. Returned as `*`-suffixed
- * stream / index patterns, agent-internal datasets dropped. This is a mapping
- * classifier, not an enrollment check: whether a Fleet agent owns the host is decided
- * later, at packaging.
+ * stream / index patterns. Agent-internal and Agent Builder otel datasets are dropped
+ * here only (not via INTERNAL_DATASET_PREFIXES). This is a mapping classifier, not an
+ * enrollment check: whether a Fleet agent owns the host is decided later, at packaging.
  *
  * A list that does not fit the request path collapses to one pattern per dataset, then to
  * one wildcard pair per vendor, and reads `degraded`. Any error is logged once and
@@ -196,7 +205,7 @@ export const classifyActionableIndices = async ({
   }
 
   const patterns = uniqSorted(Array.from(named).map(collapseIndexName)).filter(
-    (pattern) => !isInternalPattern(pattern)
+    (pattern) => !isExcludedFromActionable(pattern)
   );
   const bounded = boundTargetPatterns(patterns);
   if (!bounded.collapsed) return { patterns: bounded.patterns, degraded: false };
@@ -207,12 +216,12 @@ export const classifyActionableIndices = async ({
     // non-actionable with nothing recording the cut. `resolveTier2Targets` already drops a list
     // that does not fit for the same reason; this one was keeping it.
     logger?.warn(
-      `Actionable indices named ${patterns.length} pattern(s), more than a request may carry even as vendor wildcards; naming none this run`
+      `Defend-actionable pattern list has ${patterns.length} pattern(s), over the request-size bound even as vendor wildcards; naming none this run. IOC Hunt search patterns are unchanged`
     );
     return { patterns: [], degraded: true };
   }
   logger?.warn(
-    `Actionable indices named ${patterns.length} pattern(s), more than a request may carry; collapsed to ${bounded.patterns.length}`
+    `Defend-actionable pattern list has ${patterns.length} pattern(s), over the request-size bound; collapsed to ${bounded.patterns.length} broader pattern(s). IOC Hunt search patterns are unchanged`
   );
   return { patterns: bounded.patterns, degraded: true };
 };

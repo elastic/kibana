@@ -39,10 +39,18 @@ export const INVESTIGATION_SEVERITIES = ['low', 'medium', 'high', 'critical'] as
 /** Severity filter value for investigations whose severity has not been set. */
 export const INVESTIGATION_SEVERITY_NONE = 'none' as const;
 
+/** Assignee filter value for investigations without assignees. */
+export const INVESTIGATION_ASSIGNEE_NONE = 'none' as const;
+
 /** `metadata.status` values. A missing status reads as open. */
 export const INVESTIGATION_METADATA_STATUSES = ['open', 'closed'] as const;
 
-export const INVESTIGATIONS_SORT_FIELDS = ['created_at', 'updated_at', 'severity'] as const;
+export const INVESTIGATIONS_SORT_FIELDS = [
+  'created_at',
+  'updated_at',
+  'severity',
+  'title',
+] as const;
 
 export const MAX_INVESTIGATIONS_PAGE_SIZE = 100;
 
