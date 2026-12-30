@@ -300,6 +300,42 @@ describe('get_data_telemetry', () => {
       ]);
     });
 
+    test('reads data_stream.* from a subobjects: false mapping (flat keys)', async () => {
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      esClient.indices.getMapping.mockResolvedValueOnce({
+        '.ds-metrics-anthropic_metrics.usage-default-2026.12.28-000001': {
+          mappings: {
+            _meta: { package: { name: 'anthropic_metrics' }, managed_by: 'fleet' },
+            properties: {
+              'data_stream.dataset': {
+                type: 'constant_keyword',
+                value: 'anthropic_metrics.usage',
+              },
+              'data_stream.type': { type: 'constant_keyword', value: 'metrics' },
+            },
+          },
+        },
+      });
+      // @ts-expect-error
+      esClient.indices.stats.mockResolvedValueOnce({});
+      await expect(getDataTelemetry(esClient)).resolves.toStrictEqual([
+        {
+          data_stream: { dataset: 'anthropic_metrics.usage', type: 'metrics' },
+          package: { name: 'anthropic_metrics' },
+          index_count: 1,
+          ecs_index_count: 0,
+        },
+      ]);
+      expect(esClient.indices.getMapping).toHaveBeenCalledWith(
+        expect.objectContaining({
+          filter_path: expect.arrayContaining([
+            '*.mappings.properties.data_stream\\.type.value',
+            '*.mappings.properties.data_stream\\.dataset.value',
+          ]),
+        })
+      );
+    });
+
     test('return empty array when there is an error', async () => {
       const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
       esClient.indices.getMapping.mockRejectedValue(new Error('Something went terribly wrong'));
