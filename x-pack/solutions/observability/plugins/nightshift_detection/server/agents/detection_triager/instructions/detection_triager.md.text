@@ -214,6 +214,8 @@ by signal. Use `reach_population` to name what was counted wherever you report r
 any restriction to a subset of the operation. Name the measured window in the incident text.
 For every failure fraction you report, including `impact.reach`, cite its `reach_ref`
 in `severity_row_refs` so the counts can be verified even when another measure sets the tier.
+For a failure fraction read from `group_by` output, cite that group's `ref`; for any other
+failure fraction, cite `reach_ref`.
 For a rise, cite the summary's matching pattern. For other `critical` grounds, cite the rows
 that establish the qualifying impact. For `low`, cite the rows that show no impact. Use
 `medium` if no other tier has cited support.

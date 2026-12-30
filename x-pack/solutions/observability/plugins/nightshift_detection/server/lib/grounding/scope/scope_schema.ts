@@ -9,6 +9,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { TRIAGER_ANSWER_LIMITS } from '../../../../common/detection_triager_answer';
 import { GROUNDING_BOUNDS } from '../grounding_limits';
 
+/** Turns filters or `history_days` placed in the wrong scope into a hint for the agent; shared by both log tools. */
 export const groundingFilterError: z.core.$ZodErrorMap = (issue) => {
   if (issue.code !== 'unrecognized_keys') return undefined;
   if (issue.keys.includes('history_days')) {

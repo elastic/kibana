@@ -77,7 +77,17 @@ const createReadTracker = (tools: TriagerToolUsage) => {
   const groups = new Set<string>();
   const seen: Array<{ toolId: string; args: object }> = [];
   const failed: Array<{ target: object; group: string }> = [];
-  return (toolId: string, params: unknown, group: string | undefined, unsuccessful: boolean) => {
+  return ({
+    toolId,
+    params,
+    group,
+    isUnsuccessful,
+  }: {
+    toolId: string;
+    params: unknown;
+    group: string | undefined;
+    isUnsuccessful: boolean;
+  }) => {
     if (toolId === attachmentTools.read) return;
     if (group) groups.add(group);
     tools.explorationRounds =
@@ -97,7 +107,7 @@ const createReadTracker = (tools: TriagerToolUsage) => {
       tools.possibleRetries += 1;
     }
     if (previous >= 0) failed.splice(previous, 1);
-    if (unsuccessful && group) failed.push({ target, group });
+    if (isUnsuccessful && group) failed.push({ target, group });
     seen.push(read);
   };
 };
@@ -274,13 +284,21 @@ export const createTriagerAgentRunner = ({
         const refused = statuses.some(
           (status) => typeof status === 'string' && TOOL_REFUSALS.has(status)
         );
-        if (failed) tools.failures += 1;
-        else if (refused) tools.refusals += 1;
+        if (failed) {
+          tools.failures += 1;
+        } else if (refused) {
+          tools.refusals += 1;
+        }
         const historyTimedOut = results.some(
           ({ data }) =>
             isRecord(data) && isRecord(data.history) && data.history.reason === 'timed_out'
         );
-        trackRead(toolId, params, group, failed || refused || historyTimedOut);
+        trackRead({
+          toolId,
+          params,
+          group,
+          isUnsuccessful: failed || refused || historyTimedOut,
+        });
         if (
           toolId === DETECTION_SUMMARIZE_LOGS_TOOL_ID &&
           isRecord(params) &&

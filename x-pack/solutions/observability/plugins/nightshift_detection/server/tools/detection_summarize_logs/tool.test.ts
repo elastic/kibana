@@ -98,11 +98,11 @@ describe('detection_summarize_logs', () => {
     expect(summarizeLogsInputSchema.safeParse({ scope, history_days: 3 }).success).toBe(true);
   });
 
-  it.each([0, 8, 1.5])('rejects a history window of %s days', (history_days) => {
+  it.each([0, 8, 1.5])('rejects a history window of %s days', (historyDays) => {
     expect(
       summarizeLogsInputSchema.safeParse({
         scope: { type: 'evidence', evidence_id: 'E1' },
-        history_days,
+        history_days: historyDays,
       }).success
     ).toBe(false);
   });

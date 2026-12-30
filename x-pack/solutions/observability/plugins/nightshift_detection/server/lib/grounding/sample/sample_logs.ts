@@ -278,10 +278,11 @@ export const sampleLogs = async ({
     fields: settings.fields,
   });
   const shown = new Set(rows.flatMap(({ row }) => Object.keys(row)));
+  const oldestColumns = opposite?.result === 'read' ? (opposite.table.columns ?? []) : [];
   const fieldTypes = Object.fromEntries(
-    (run.table.columns ?? [])
-      .flatMap(({ name, type }) => (type && shown.has(name) ? [[name, type]] : []))
-      .slice(0, GROUNDING_BOUNDS.max_sample_fields)
+    [...(run.table.columns ?? []), ...oldestColumns].flatMap(({ name, type }) =>
+      type && shown.has(name) ? [[name, type]] : []
+    )
   );
   const partial = run.partial || (opposite && (opposite.result === 'error' || opposite.partial));
 

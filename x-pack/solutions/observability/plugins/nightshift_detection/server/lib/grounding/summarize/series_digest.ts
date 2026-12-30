@@ -71,10 +71,17 @@ const windowEndOf = (inTimeOrder: readonly SeriesBucket[]): string | undefined =
 };
 
 // Compare with actual consecutive minutes immediately before the change, never a scaled peak.
-const precedingCounts = (buckets: readonly SeriesBucket[], split: number, minutes: number) => {
+interface PrecedingCountsParams {
+  buckets: readonly SeriesBucket[];
+  /** The split time in epoch milliseconds. */
+  splitMs: number;
+  minutes: number;
+}
+
+const precedingCounts = ({ buckets, splitMs, minutes }: PrecedingCountsParams) => {
   const hour = HOUR_MS / MINUTE_MS;
   const length = Math.min(minutes, hour);
-  const start = split - length * MINUTE_MS;
+  const start = splitMs - length * MINUTE_MS;
   // Empty buckets are zero-filled even before the source starts reporting.
   if (!buckets.some(({ period, matches }) => matches > 0 && Date.parse(period) <= start)) {
     return {};
@@ -150,7 +157,7 @@ export const toSeriesDigest = (
             matches: sinceMatches,
             minutes: sinceMinutes,
             per_hour: Math.round((sinceMatches * (HOUR_MS / MINUTE_MS)) / sinceMinutes),
-            ...precedingCounts(inTimeOrder, splitMs, sinceMinutes),
+            ...precedingCounts({ buckets: inTimeOrder, splitMs, minutes: sinceMinutes }),
           },
         }
       : {}),

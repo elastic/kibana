@@ -169,6 +169,7 @@ interface GroupedLogs {
   truncated: boolean;
 }
 
+/** Counts rows per combination of fields, dropping the smallest groups to fit the response budget and reporting that as `truncated`. */
 export const groupLogs = async ({
   scope,
   fields,
