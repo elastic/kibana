@@ -1,0 +1,4200 @@
+{
+  "components": {
+    "securitySchemes": {
+      "QualysBasic": {
+        "scheme": "basic",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "Qualys VM and PA API"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/msp/ticket_edit.php": {
+      "post": {
+        "operationId": "editTickets",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "add_comment": {
+                    "type": "string"
+                  },
+                  "asset_groups": {
+                    "type": "string"
+                  },
+                  "change_assignee": {
+                    "type": "string"
+                  },
+                  "change_state": {
+                    "type": "string"
+                  },
+                  "dns_contains": {
+                    "type": "string"
+                  },
+                  "host_id": {
+                    "type": "string"
+                  },
+                  "invalid": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "ips": {
+                    "type": "string"
+                  },
+                  "modified_since_datetime": {
+                    "type": "string"
+                  },
+                  "netbios_contains": {
+                    "type": "string"
+                  },
+                  "overdue": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "potential_vuln_severities": {
+                    "type": "string"
+                  },
+                  "qids": {
+                    "type": "string"
+                  },
+                  "reopen_ignored_days": {
+                    "type": "string"
+                  },
+                  "show_host_id": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "since_ticket_number": {
+                    "type": "string"
+                  },
+                  "states": {
+                    "type": "string"
+                  },
+                  "ticket_assignee": {
+                    "type": "string"
+                  },
+                  "ticket_numbers": {
+                    "type": "string"
+                  },
+                  "unmodified_since_datetime": {
+                    "type": "string"
+                  },
+                  "until_ticket_number": {
+                    "type": "string"
+                  },
+                  "vendor_ref_contains": {
+                    "type": "string"
+                  },
+                  "vuln_details_contains": {
+                    "type": "string"
+                  },
+                  "vuln_severities": {
+                    "type": "string"
+                  },
+                  "vuln_title_contains": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "CODE": {
+                          "type": "string"
+                        },
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "ITEM_LIST": {
+                          "properties": {
+                            "ITEM": {
+                              "items": {
+                                "properties": {
+                                  "KEY": {
+                                    "type": "string"
+                                  },
+                                  "VALUE": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "TEXT": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "SIMPLE_RETURN"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/msp/ticket_list.php": {
+      "get": {
+        "operationId": "listTickets",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_vuln_details",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "exclude_history_list",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ticket_numbers",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since_ticket_number",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until_ticket_number",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ticket_assignee",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "overdue",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "invalid",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "states",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "modified_since_datetime",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "unmodified_since_datetime",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ips",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "asset_groups",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dns_contains",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "netbios_contains",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "host_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_host_id",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "vuln_severities",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "potential_vuln_severities",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "qids",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "vuln_title_contains",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "vuln_details_contains",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "vendor_ref_contains",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "HEADER": {
+                      "properties": {
+                        "COMPANY": {
+                          "type": "string"
+                        },
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "USER_LOGIN": {
+                          "type": "string"
+                        },
+                        "WHERE": {
+                          "properties": {
+                            "IPS": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "TICKET_LIST": {
+                      "properties": {
+                        "TICKET": {
+                          "items": {
+                            "properties": {
+                              "ASSIGNEE": {
+                                "properties": {
+                                  "EMAIL": {
+                                    "type": "string"
+                                  },
+                                  "LOGIN": {
+                                    "type": "string"
+                                  },
+                                  "NAME": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "CREATION_DATETIME": {
+                                "type": "string"
+                              },
+                              "CURRENT_STATE": {
+                                "type": "string"
+                              },
+                              "CURRENT_STATUS": {
+                                "type": "string"
+                              },
+                              "DETECTION": {
+                                "properties": {
+                                  "DNSNAME": {
+                                    "type": "string"
+                                  },
+                                  "IP": {
+                                    "type": "string"
+                                  },
+                                  "PORT": {
+                                    "type": "string"
+                                  },
+                                  "PROTOCOL": {
+                                    "type": "string"
+                                  },
+                                  "SERVICE": {
+                                    "type": "string"
+                                  },
+                                  "SSL": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "DUE_DATETIME": {
+                                "type": "string"
+                              },
+                              "HISTORY_LIST": {
+                                "properties": {
+                                  "HISTORY": {
+                                    "items": {
+                                      "properties": {
+                                        "ACTOR": {
+                                          "type": "string"
+                                        },
+                                        "COMMENT": {
+                                          "type": "string"
+                                        },
+                                        "DATETIME": {
+                                          "type": "string"
+                                        },
+                                        "STATE": {
+                                          "properties": {
+                                            "NEW": {
+                                              "type": "string"
+                                            },
+                                            "OLD": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "type": "object"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "INVALID": {
+                                "type": "string"
+                              },
+                              "NUMBER": {
+                                "type": "string"
+                              },
+                              "STATS": {
+                                "properties": {
+                                  "FIRST_FOUND_DATETIME": {
+                                    "type": "string"
+                                  },
+                                  "LAST_FOUND_DATETIME": {
+                                    "type": "string"
+                                  },
+                                  "LAST_IGNORED_DATETIME": {
+                                    "type": "string"
+                                  },
+                                  "LAST_OPEN_DATETIME": {
+                                    "type": "string"
+                                  },
+                                  "LAST_SCAN_DATETIME": {
+                                    "type": "string"
+                                  },
+                                  "TIMES_FOUND": {
+                                    "type": "string"
+                                  },
+                                  "TIMES_NOT_FOUND": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "VULNINFO": {
+                                "properties": {
+                                  "QID": {
+                                    "type": "string"
+                                  },
+                                  "SEVERITY": {
+                                    "type": "string"
+                                  },
+                                  "STANDARD_SEVERITY": {
+                                    "type": "string"
+                                  },
+                                  "TITLE": {
+                                    "type": "string"
+                                  },
+                                  "TYPE": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "REMEDIATION_TICKETS"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "CODE": {
+                          "type": "string"
+                        },
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "ITEM_LIST": {
+                          "properties": {
+                            "ITEM": {
+                              "items": {
+                                "properties": {
+                                  "KEY": {
+                                    "type": "string"
+                                  },
+                                  "VALUE": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "TEXT": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "SIMPLE_RETURN"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "QualysBasic": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://{host}",
+      "variables": {
+        "host": {
+          "default": "qualysapi.qualys.com"
+        }
+      }
+    }
+  ],
+  "x-ms-paths": {
+    "/api/2.0/fo/asset/group/?action=list": {
+      "get": {
+        "operationId": "listAssetGroups",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "enum": [
+                "list"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "output_format",
+            "required": false,
+            "schema": {
+              "enum": [
+                "csv",
+                "xml"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "echo_request",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ids",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "id_min",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "id_max",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "truncation_limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "network_ids",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "unit_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "title",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_attributes",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "CODE": {
+                          "type": "string"
+                        },
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "ITEM_LIST": {
+                          "properties": {
+                            "ITEM": {
+                              "items": {
+                                "properties": {
+                                  "KEY": {
+                                    "type": "string"
+                                  },
+                                  "VALUE": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "TEXT": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "SIMPLE_RETURN"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/2.0/fo/asset/ip/?action=add": {
+      "post": {
+        "operationId": "addIps",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "enum": [
+                "add"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "ag_title": {
+                    "type": "string"
+                  },
+                  "comment": {
+                    "type": "string"
+                  },
+                  "echo_request": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "enable_certview": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "enable_pc": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "enable_sca": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "enable_vm": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "ips": {
+                    "type": "string"
+                  },
+                  "owner": {
+                    "type": "string"
+                  },
+                  "tracking_method": {
+                    "type": "string"
+                  },
+                  "ud1": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "enable_vm",
+                  "enable_pc",
+                  "enable_sca",
+                  "ips"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "ITEM_LIST": {
+                          "properties": {
+                            "ITEM": {
+                              "items": {
+                                "properties": {
+                                  "KEY": {
+                                    "type": "string"
+                                  },
+                                  "VALUE": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "TEXT": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "SIMPLE_RETURN"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "CODE": {
+                          "type": "string"
+                        },
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "ITEM_LIST": {
+                          "properties": {
+                            "ITEM": {
+                              "items": {
+                                "properties": {
+                                  "KEY": {
+                                    "type": "string"
+                                  },
+                                  "VALUE": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "TEXT": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "SIMPLE_RETURN"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/3.0/fo/report/?action=fetch": {
+      "get": {
+        "operationId": "fetchReport",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "enum": [
+                "fetch"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "echo_request",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "CODE": {
+                          "type": "string"
+                        },
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "ITEM_LIST": {
+                          "properties": {
+                            "ITEM": {
+                              "items": {
+                                "properties": {
+                                  "KEY": {
+                                    "type": "string"
+                                  },
+                                  "VALUE": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "TEXT": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "SIMPLE_RETURN"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/3.0/fo/report/?action=launch": {
+      "post": {
+        "operationId": "launchReport",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "enum": [
+                "launch"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "asset_group_ids": {
+                    "type": "string"
+                  },
+                  "assignee_type": {
+                    "enum": [
+                      "User",
+                      "All"
+                    ],
+                    "type": "string"
+                  },
+                  "domain": {
+                    "type": "string"
+                  },
+                  "echo_request": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "fqdns": {
+                    "type": "string"
+                  },
+                  "hide_header": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "host_id": {
+                    "type": "string"
+                  },
+                  "instance_string": {
+                    "type": "string"
+                  },
+                  "ip_restriction": {
+                    "type": "string"
+                  },
+                  "ips": {
+                    "type": "string"
+                  },
+                  "ips_network_id": {
+                    "type": "string"
+                  },
+                  "output_format": {
+                    "type": "string"
+                  },
+                  "pdf_password": {
+                    "type": "string"
+                  },
+                  "policy_id": {
+                    "type": "string"
+                  },
+                  "recipient_group": {
+                    "type": "string"
+                  },
+                  "recipient_group_id": {
+                    "type": "string"
+                  },
+                  "report_refs": {
+                    "type": "string"
+                  },
+                  "report_title": {
+                    "type": "string"
+                  },
+                  "report_type": {
+                    "type": "string"
+                  },
+                  "template_id": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "ITEM_LIST": {
+                          "properties": {
+                            "ITEM": {
+                              "items": {
+                                "properties": {
+                                  "KEY": {
+                                    "type": "string"
+                                  },
+                                  "VALUE": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "TEXT": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "SIMPLE_RETURN"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "CODE": {
+                          "type": "string"
+                        },
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "ITEM_LIST": {
+                          "properties": {
+                            "ITEM": {
+                              "items": {
+                                "properties": {
+                                  "KEY": {
+                                    "type": "string"
+                                  },
+                                  "VALUE": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "TEXT": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "SIMPLE_RETURN"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/3.0/fo/report/?action=list": {
+      "get": {
+        "operationId": "listReports",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "enum": [
+                "list"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "echo_request",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "user_login",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expires_before_datetime",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "client_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "client_name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fqdns",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "report_type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "REPORT_LIST": {
+                          "properties": {
+                            "REPORT": {
+                              "items": {
+                                "properties": {
+                                  "EXPIRATION_DATETIME": {
+                                    "type": "string"
+                                  },
+                                  "ID": {
+                                    "type": "string"
+                                  },
+                                  "LAUNCH_DATETIME": {
+                                    "type": "string"
+                                  },
+                                  "OUTPUT_FORMAT": {
+                                    "type": "string"
+                                  },
+                                  "SIZE": {
+                                    "type": "string"
+                                  },
+                                  "STATUS": {
+                                    "properties": {
+                                      "MESSAGE": {
+                                        "type": "string"
+                                      },
+                                      "PERCENT": {
+                                        "type": "string"
+                                      },
+                                      "STATE": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "TITLE": {
+                                    "type": "string"
+                                  },
+                                  "TYPE": {
+                                    "type": "string"
+                                  },
+                                  "USER_LOGIN": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "REPORT_LIST_OUTPUT"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "CODE": {
+                          "type": "string"
+                        },
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "ITEM_LIST": {
+                          "properties": {
+                            "ITEM": {
+                              "items": {
+                                "properties": {
+                                  "KEY": {
+                                    "type": "string"
+                                  },
+                                  "VALUE": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "TEXT": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "SIMPLE_RETURN"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/3.0/fo/scan/?action=cancel": {
+      "post": {
+        "operationId": "cancelScan",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "enum": [
+                "cancel"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "client_id": {
+                    "type": "string"
+                  },
+                  "client_name": {
+                    "type": "string"
+                  },
+                  "echo_request": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "ips": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "enum": [
+                      "brief",
+                      "extended"
+                    ],
+                    "type": "string"
+                  },
+                  "output_format": {
+                    "enum": [
+                      "csv",
+                      "json",
+                      "csv_extended",
+                      "json_extended"
+                    ],
+                    "type": "string"
+                  },
+                  "scan_ref": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "scan_ref"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "ITEM_LIST": {
+                          "properties": {
+                            "ITEM": {
+                              "items": {
+                                "properties": {
+                                  "KEY": {
+                                    "type": "string"
+                                  },
+                                  "VALUE": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "TEXT": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "SIMPLE_RETURN"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "CODE": {
+                          "type": "string"
+                        },
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "ITEM_LIST": {
+                          "properties": {
+                            "ITEM": {
+                              "items": {
+                                "properties": {
+                                  "KEY": {
+                                    "type": "string"
+                                  },
+                                  "VALUE": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "TEXT": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "SIMPLE_RETURN"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/3.0/fo/scan/?action=fetch": {
+      "get": {
+        "operationId": "fetchScanResults",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "enum": [
+                "fetch"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "echo_request",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scan_ref",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ips",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "enum": [
+                "brief",
+                "extended"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "output_format",
+            "required": false,
+            "schema": {
+              "enum": [
+                "csv",
+                "json",
+                "csv_extended",
+                "json_extended"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "client_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "client_name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "CODE": {
+                          "type": "string"
+                        },
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "ITEM_LIST": {
+                          "properties": {
+                            "ITEM": {
+                              "items": {
+                                "properties": {
+                                  "KEY": {
+                                    "type": "string"
+                                  },
+                                  "VALUE": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "TEXT": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "SIMPLE_RETURN"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/3.0/fo/scan/?action=launch": {
+      "post": {
+        "operationId": "launchScan",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "enum": [
+                "launch"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "asset_group_ids": {
+                    "type": "string"
+                  },
+                  "asset_groups": {
+                    "type": "string"
+                  },
+                  "client_id": {
+                    "type": "string"
+                  },
+                  "client_name": {
+                    "type": "string"
+                  },
+                  "connector_name": {
+                    "type": "string"
+                  },
+                  "default_scanner": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "ec2_endpoint": {
+                    "type": "string"
+                  },
+                  "ec2_instance_ids": {
+                    "type": "string"
+                  },
+                  "echo_request": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "exclude_ip_per_scan": {
+                    "type": "string"
+                  },
+                  "fqdn": {
+                    "type": "string"
+                  },
+                  "include_agent_targets": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "ip": {
+                    "type": "string"
+                  },
+                  "ip_network_id": {
+                    "type": "string"
+                  },
+                  "iscanner_id": {
+                    "type": "string"
+                  },
+                  "iscanner_name": {
+                    "type": "string"
+                  },
+                  "option_id": {
+                    "type": "string"
+                  },
+                  "option_title": {
+                    "type": "string"
+                  },
+                  "priority": {
+                    "type": "string"
+                  },
+                  "runtime_http_header": {
+                    "type": "string"
+                  },
+                  "scan_title": {
+                    "type": "string"
+                  },
+                  "scan_type": {
+                    "type": "string"
+                  },
+                  "scanners_in_ag": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "scanners_in_network": {
+                    "type": "string"
+                  },
+                  "scanners_in_tagset": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "tag_exclude_selector": {
+                    "enum": [
+                      "all",
+                      "any"
+                    ],
+                    "type": "string"
+                  },
+                  "tag_include_selector": {
+                    "enum": [
+                      "all",
+                      "any"
+                    ],
+                    "type": "string"
+                  },
+                  "tag_set_by": {
+                    "enum": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "string"
+                  },
+                  "tag_set_exclude": {
+                    "type": "string"
+                  },
+                  "tag_set_include": {
+                    "type": "string"
+                  },
+                  "target_from": {
+                    "enum": [
+                      "assets",
+                      "tags"
+                    ],
+                    "type": "string"
+                  },
+                  "use_ip_nt_range_tags": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "use_ip_nt_range_tags_exclude": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "use_ip_nt_range_tags_include": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "ITEM_LIST": {
+                          "properties": {
+                            "ITEM": {
+                              "items": {
+                                "properties": {
+                                  "KEY": {
+                                    "type": "string"
+                                  },
+                                  "VALUE": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "TEXT": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "SIMPLE_RETURN"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "CODE": {
+                          "type": "string"
+                        },
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "ITEM_LIST": {
+                          "properties": {
+                            "ITEM": {
+                              "items": {
+                                "properties": {
+                                  "KEY": {
+                                    "type": "string"
+                                  },
+                                  "VALUE": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "TEXT": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "SIMPLE_RETURN"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/3.0/fo/scan/?action=list": {
+      "get": {
+        "operationId": "listScans",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "enum": [
+                "list"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "echo_request",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scan_ref",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scan_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "processed",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "user_login",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "launched_after_datetime",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "launched_before_datetime",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "client_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "client_name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_ags",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_op",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_last",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pci_only",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ignore_target",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "SCAN_LIST": {
+                          "properties": {
+                            "SCAN": {
+                              "items": {
+                                "properties": {
+                                  "DURATION": {
+                                    "type": "string"
+                                  },
+                                  "LAUNCH_DATETIME": {
+                                    "type": "string"
+                                  },
+                                  "PROCESSED": {
+                                    "type": "string"
+                                  },
+                                  "PROCESSING_PRIORITY": {
+                                    "type": "string"
+                                  },
+                                  "REF": {
+                                    "type": "string"
+                                  },
+                                  "STATUS": {
+                                    "properties": {
+                                      "STATE": {
+                                        "type": "string"
+                                      },
+                                      "SUB_STATE": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "TARGET": {
+                                    "type": "string"
+                                  },
+                                  "TITLE": {
+                                    "type": "string"
+                                  },
+                                  "TYPE": {
+                                    "type": "string"
+                                  },
+                                  "USER_LOGIN": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "SCAN_LIST_OUTPUT"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "CODE": {
+                          "type": "string"
+                        },
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "ITEM_LIST": {
+                          "properties": {
+                            "ITEM": {
+                              "items": {
+                                "properties": {
+                                  "KEY": {
+                                    "type": "string"
+                                  },
+                                  "VALUE": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "TEXT": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "SIMPLE_RETURN"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/4.0/fo/knowledge_base/vuln/?action=list": {
+      "post": {
+        "operationId": "listKnowledgeBaseVulnerabilities",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "enum": [
+                "list"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "cloud_agent_scan_type": {
+                    "type": "string"
+                  },
+                  "code_modified_after": {
+                    "type": "string"
+                  },
+                  "code_modified_before": {
+                    "type": "string"
+                  },
+                  "details": {
+                    "enum": [
+                      "Basic",
+                      "All",
+                      "None"
+                    ],
+                    "type": "string"
+                  },
+                  "discovery_auth_types": {
+                    "type": "string"
+                  },
+                  "discovery_method": {
+                    "type": "string"
+                  },
+                  "echo_request": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "id_max": {
+                    "type": "string"
+                  },
+                  "id_min": {
+                    "type": "string"
+                  },
+                  "ids": {
+                    "type": "string"
+                  },
+                  "is_patchable": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "last_modified_after": {
+                    "type": "string"
+                  },
+                  "last_modified_before": {
+                    "type": "string"
+                  },
+                  "last_modified_by_service_after": {
+                    "type": "string"
+                  },
+                  "last_modified_by_service_before": {
+                    "type": "string"
+                  },
+                  "last_modified_by_user_after": {
+                    "type": "string"
+                  },
+                  "last_modified_by_user_before": {
+                    "type": "string"
+                  },
+                  "published_after": {
+                    "type": "string"
+                  },
+                  "published_before": {
+                    "type": "string"
+                  },
+                  "show_disabled_flag": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "show_pci_reasons": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "show_qid_change_log": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  },
+                  "show_supported_modules_info": {
+                    "enum": [
+                      "0",
+                      "1"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "VULN_LIST": {
+                          "properties": {
+                            "VULN": {
+                              "items": {
+                                "properties": {
+                                  "CATEGORY": {
+                                    "type": "string"
+                                  },
+                                  "CODE_MODIFIED_DATETIME": {
+                                    "type": "string"
+                                  },
+                                  "CONSEQUENCE": {
+                                    "type": "string"
+                                  },
+                                  "CORRELATION": {
+                                    "properties": {
+                                      "EXPLOITS": {
+                                        "properties": {
+                                          "EXPLT_SRC": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "CVE_LIST": {
+                                    "properties": {
+                                      "CVE": {
+                                        "items": {
+                                          "properties": {
+                                            "ID": {
+                                              "type": "string"
+                                            },
+                                            "URL": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "type": "object"
+                                        },
+                                        "type": "array"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "DIAGNOSIS": {
+                                    "type": "string"
+                                  },
+                                  "DISCOVERY": {
+                                    "properties": {
+                                      "ADDITIONAL_INFO": {
+                                        "type": "string"
+                                      },
+                                      "AUTH_TYPE_LIST": {
+                                        "properties": {
+                                          "AUTH_TYPE": {
+                                            "items": {
+                                              "type": "string"
+                                            },
+                                            "type": "array"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      "REMOTE": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "LAST_SERVICE_MODIFICATION_DATETIME": {
+                                    "type": "string"
+                                  },
+                                  "PATCHABLE": {
+                                    "type": "string"
+                                  },
+                                  "PATCH_PUBLISHED_DATE": {
+                                    "type": "string"
+                                  },
+                                  "PCI_FLAG": {
+                                    "type": "string"
+                                  },
+                                  "PUBLISHED_DATETIME": {
+                                    "type": "string"
+                                  },
+                                  "QID": {
+                                    "type": "string"
+                                  },
+                                  "SEVERITY_LEVEL": {
+                                    "type": "string"
+                                  },
+                                  "SOFTWARE_LIST": {
+                                    "properties": {
+                                      "SOFTWARE": {
+                                        "items": {
+                                          "properties": {
+                                            "PRODUCT": {
+                                              "type": "string"
+                                            },
+                                            "VENDOR": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "type": "object"
+                                        },
+                                        "type": "array"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "SOLUTION": {
+                                    "type": "string"
+                                  },
+                                  "THREAT_INTELLIGENCE": {
+                                    "properties": {
+                                      "THREAT_INTEL": {
+                                        "items": {
+                                          "properties": {
+                                            "id": {
+                                              "type": "string",
+                                              "xml": {
+                                                "attribute": true
+                                              }
+                                            }
+                                          },
+                                          "type": "object"
+                                        },
+                                        "type": "array"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "TITLE": {
+                                    "type": "string"
+                                  },
+                                  "VENDOR_REFERENCE_LIST": {
+                                    "properties": {
+                                      "VENDOR_REFERENCE": {
+                                        "items": {
+                                          "properties": {
+                                            "ID": {
+                                              "type": "string"
+                                            },
+                                            "URL": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "type": "object"
+                                        },
+                                        "type": "array"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "VULN_TYPE": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "KNOWLEDGE_BASE_VULN_LIST_OUTPUT"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "CODE": {
+                          "type": "string"
+                        },
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "ITEM_LIST": {
+                          "properties": {
+                            "ITEM": {
+                              "items": {
+                                "properties": {
+                                  "KEY": {
+                                    "type": "string"
+                                  },
+                                  "VALUE": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "TEXT": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "SIMPLE_RETURN"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/6.0/fo/asset/host/?action=list": {
+      "get": {
+        "operationId": "listHosts",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "enum": [
+                "list"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "os_hostname",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "echo_request",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_asset_id",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "details",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "os_pattern",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "truncation_limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ips",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ipv6",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ag_ids",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ag_titles",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ids",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "id_min",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "id_max",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "network_ids",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "compliance_enabled",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cloud_agent_activationkey",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "no_vm_scan_since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "vm_scan_since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scap_scan_since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "no_scap_scan_since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "use_tags",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag_set_by",
+            "required": false,
+            "schema": {
+              "enum": [
+                "id",
+                "name"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag_include_selector",
+            "required": false,
+            "schema": {
+              "enum": [
+                "any",
+                "all"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag_exclude_selector",
+            "required": false,
+            "schema": {
+              "enum": [
+                "any",
+                "all"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag_set_include",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag_set_exclude",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_tags",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_ars",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ars_min",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ars_max",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_ars_factors",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_trurisk",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "trurisk_min",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "trurisk_max",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_trurisk_factors",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "host_metadata",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "host_metadata_fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_cloud_tags",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "HOST_LIST": {
+                          "properties": {
+                            "HOST": {
+                              "items": {
+                                "properties": {
+                                  "AGENT_ACTIVATION_KEY": {
+                                    "type": "string"
+                                  },
+                                  "AGENT_ACTIVATION_TITLE": {
+                                    "type": "string"
+                                  },
+                                  "AGENT_STATUS": {
+                                    "type": "string"
+                                  },
+                                  "CLOUD_AGENT_RUNNING_ON": {
+                                    "type": "string"
+                                  },
+                                  "DNS": {
+                                    "type": "string"
+                                  },
+                                  "DNS_DATA": {
+                                    "properties": {
+                                      "DOMAIN": {
+                                        "type": "string"
+                                      },
+                                      "FQDN": {
+                                        "type": "string"
+                                      },
+                                      "HOSTNAME": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "FIRST_FOUND_DATE": {
+                                    "type": "string"
+                                  },
+                                  "HARDWARE_UUID": {
+                                    "type": "string"
+                                  },
+                                  "ID": {
+                                    "type": "string"
+                                  },
+                                  "IP": {
+                                    "type": "string"
+                                  },
+                                  "LAST_ACTIVITY": {
+                                    "type": "string"
+                                  },
+                                  "LAST_BOOT": {
+                                    "type": "string"
+                                  },
+                                  "LAST_COMPLIANCE_SCAN_DATETIME": {
+                                    "type": "string"
+                                  },
+                                  "LAST_VM_AUTH_SCANNED_DATE": {
+                                    "type": "string"
+                                  },
+                                  "LAST_VM_SCANNED_DATE": {
+                                    "type": "string"
+                                  },
+                                  "LAST_VM_SCANNED_DURATION": {
+                                    "type": "string"
+                                  },
+                                  "LAST_VULN_SCAN_DATETIME": {
+                                    "type": "string"
+                                  },
+                                  "NETBIOS": {
+                                    "type": "string"
+                                  },
+                                  "NETWORK_ID": {
+                                    "type": "string"
+                                  },
+                                  "OS": {
+                                    "type": "string"
+                                  },
+                                  "QG_HOSTID": {
+                                    "type": "string"
+                                  },
+                                  "SERIAL_NUMBER": {
+                                    "type": "string"
+                                  },
+                                  "TRACKING_METHOD": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "HOST_LIST_OUTPUT"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "CODE": {
+                          "type": "string"
+                        },
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "ITEM_LIST": {
+                          "properties": {
+                            "ITEM": {
+                              "items": {
+                                "properties": {
+                                  "KEY": {
+                                    "type": "string"
+                                  },
+                                  "VALUE": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "TEXT": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "SIMPLE_RETURN"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/6.0/fo/asset/host/vm/detection/?action=list": {
+      "get": {
+        "operationId": "listHostDetections",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "enum": [
+                "list"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "os_hostname",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "echo_request",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_asset_id",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_host_service",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "arf_filter_keys",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_arf_data",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_vuln_type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_results",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_reopened_info",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "arf_kernel_filter",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1",
+                "2",
+                "3",
+                "4"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "arf_service_filter",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1",
+                "2",
+                "3",
+                "4"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "arf_config_filter",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1",
+                "2",
+                "3",
+                "4"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "active_kernels_only",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1",
+                "2",
+                "3"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "output_format",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "truncation_limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_ignored",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_disabled",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ids",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "id_min",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "id_max",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ips",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ipv6",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ag_ids",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ag_titles",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "network_ids",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "network_name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "vm_scan_since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "no_vm_scan_since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "vm_scan_date_after",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "compliance_enabled",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "os_pattern",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "qids",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "severities",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_igs",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_search_list_titles",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "exclude_search_list_titles",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_search_list_ids",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "exclude_search_list_ids",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter_superseded_qids",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "use_tags",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag_set_by",
+            "required": false,
+            "schema": {
+              "enum": [
+                "id",
+                "name"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag_include_selector",
+            "required": false,
+            "schema": {
+              "enum": [
+                "any",
+                "all"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag_exclude_selector",
+            "required": false,
+            "schema": {
+              "enum": [
+                "any",
+                "all"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag_set_include",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag_set_exclude",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_tags",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_qds",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "qds_min",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "qds_max",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_qds_factors",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "host_metadata",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "host_metadata_fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show_cloud_tags",
+            "required": false,
+            "schema": {
+              "enum": [
+                "0",
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cloud_tag_fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "HOST_LIST": {
+                          "properties": {
+                            "HOST": {
+                              "items": {
+                                "properties": {
+                                  "ASSET_GROUP_LIST": {
+                                    "type": "string"
+                                  },
+                                  "DETECTION_LIST": {
+                                    "properties": {
+                                      "DETECTION": {
+                                        "items": {
+                                          "properties": {
+                                            "FIRST_FOUND_DATETIME": {
+                                              "type": "string"
+                                            },
+                                            "IS_DISABLED": {
+                                              "type": "string"
+                                            },
+                                            "IS_IGNORED": {
+                                              "type": "string"
+                                            },
+                                            "LAST_FIXED_DATETIME": {
+                                              "type": "string"
+                                            },
+                                            "LAST_FOUND_DATETIME": {
+                                              "type": "string"
+                                            },
+                                            "LAST_PROCESSED_DATETIME": {
+                                              "type": "string"
+                                            },
+                                            "LAST_TEST_DATETIME": {
+                                              "type": "string"
+                                            },
+                                            "LAST_UPDATE_DATETIME": {
+                                              "type": "string"
+                                            },
+                                            "PORT": {
+                                              "type": "string"
+                                            },
+                                            "PROTOCOL": {
+                                              "type": "string"
+                                            },
+                                            "QID": {
+                                              "type": "string"
+                                            },
+                                            "RESULTS": {
+                                              "type": "string"
+                                            },
+                                            "SEVERITY": {
+                                              "type": "string"
+                                            },
+                                            "SSL": {
+                                              "type": "string"
+                                            },
+                                            "STATUS": {
+                                              "type": "string"
+                                            },
+                                            "TIMES_FOUND": {
+                                              "type": "string"
+                                            },
+                                            "TYPE": {
+                                              "type": "string"
+                                            },
+                                            "UNIQUE_VULN_ID": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "type": "object"
+                                        },
+                                        "type": "array"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "DNS": {
+                                    "type": "string"
+                                  },
+                                  "DNS_DATA": {
+                                    "properties": {
+                                      "DOMAIN": {
+                                        "type": "string"
+                                      },
+                                      "FQDN": {
+                                        "type": "string"
+                                      },
+                                      "HOSTNAME": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "ID": {
+                                    "type": "string"
+                                  },
+                                  "IP": {
+                                    "type": "string"
+                                  },
+                                  "LAST_PC_SCANNED_DATE": {
+                                    "type": "string"
+                                  },
+                                  "LAST_SCAN_DATETIME": {
+                                    "type": "string"
+                                  },
+                                  "LAST_VM_AUTH_SCANNED_DATE": {
+                                    "type": "string"
+                                  },
+                                  "LAST_VM_AUTH_SCANNED_DURATION": {
+                                    "type": "string"
+                                  },
+                                  "LAST_VM_SCANNED_DATE": {
+                                    "type": "string"
+                                  },
+                                  "LAST_VM_SCANNED_DURATION": {
+                                    "type": "string"
+                                  },
+                                  "NETBIOS": {
+                                    "type": "string"
+                                  },
+                                  "NETWORK_ID": {
+                                    "type": "string"
+                                  },
+                                  "NETWORK_NAME": {
+                                    "type": "string"
+                                  },
+                                  "OS": {
+                                    "type": "string"
+                                  },
+                                  "TRACKING_METHOD": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "HOST_LIST_VM_DETECTION_OUTPUT"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "properties": {
+                    "RESPONSE": {
+                      "properties": {
+                        "CODE": {
+                          "type": "string"
+                        },
+                        "DATETIME": {
+                          "type": "string"
+                        },
+                        "ITEM_LIST": {
+                          "properties": {
+                            "ITEM": {
+                              "items": {
+                                "properties": {
+                                  "KEY": {
+                                    "type": "string"
+                                  },
+                                  "VALUE": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "TEXT": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object",
+                  "xml": {
+                    "name": "SIMPLE_RETURN"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
