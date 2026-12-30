@@ -47,9 +47,8 @@ const renderModal = (props: Partial<ApprovalModalProps> = {}) =>
  * `proposal`/`isSubmitting`/`currentActorName`/`alwaysAllow`/`onDismiss` straight through
  * unchanged. Everything those props drive — the badge, caption, comment, decision/outcome banner,
  * always-allow checkbox, and the built-in decline flow — is `ApprovalContent`'s own behavior and
- * is exhaustively covered by `approval_content.test.tsx`. This file only covers what belongs to
- * `ApprovalModal` itself: the `EuiModal` chrome (close button, Escape, `aria-labelledby`) and the
- * one prop it renames on the way in (`onConfirm` becomes `ApprovalContent`'s `onApprove`).
+ * is covered by `approval_content.test.tsx`. This file covers the dialog behavior, the approval
+ * callback, and the impact caption for Nightshift proposals.
  */
 describe('ApprovalModal', () => {
   beforeEach(() => {
@@ -98,6 +97,29 @@ describe('ApprovalModal', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByRole('dialog')).toHaveAccessibleName('Apply monitored exception');
   });
+
+  it.each([
+    ['nightshift', 'low', 'Configure • Expires on'],
+    ['nightshift', 'medium', 'Configure • Expires on'],
+    ['nightshift', 'high', 'Configure • Expires on'],
+    ['nightshift', 'critical', 'Configure • Expires on'],
+    ['alertzero', 'low', 'Configure • Low impact • Expires on'],
+  ] as const)(
+    'shows the expected caption for %s proposals with %s impact',
+    (origin, impact, caption) => {
+      renderModal({
+        proposal: {
+          ...mockProposal,
+          origin,
+          impact,
+          category: 'configure',
+          expiresAt: '2999-01-05T17:00:00.000Z',
+        },
+      });
+
+      expect(screen.getByText(new RegExp(`^${caption} `))).toBeInTheDocument();
+    }
+  );
 
   it('wires aria-labelledby to the rendered title', () => {
     renderModal();

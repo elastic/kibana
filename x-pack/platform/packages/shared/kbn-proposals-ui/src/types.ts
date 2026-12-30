@@ -82,4 +82,5 @@ export type ApprovalProposal = Pick<
   | 'rationale'
   | 'executionError'
   | 'previousExecutionError'
->;
+> &
+  Partial<Pick<ProposalWithMetadata, 'origin'>>;

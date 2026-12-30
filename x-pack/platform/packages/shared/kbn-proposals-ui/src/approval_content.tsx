@@ -44,6 +44,10 @@ export interface ApprovalContentProps {
    */
   proposal: ApprovalProposal;
   titleId?: string;
+  /** Hides the impact in the header caption. */
+  hideImpact?: boolean;
+  /** Caption text for a proposal without an action type or reversibility. */
+  actionTypeFallback?: string;
   /**
    * Whether this proposal's approve/decline is currently in flight. Sourced from the host's own
    * mutation cache (e.g. `useIsMutating`) rather than tracked here — a local `useState` would not
@@ -119,6 +123,8 @@ export const ApprovalContent = memo<ApprovalContentProps>(
   ({
     proposal,
     titleId,
+    hideImpact,
+    actionTypeFallback,
     isSubmitting,
     currentActorName,
     alwaysAllow,
@@ -317,6 +323,7 @@ export const ApprovalContent = memo<ApprovalContentProps>(
 
     // The outcome banner says who decided and when. A decided proposal with no banner (a replaced
     // or expired one) keeps that in the header instead.
+    const captionOptions = { includeRiskDetails: !isReplaced, hideImpact, actionTypeFallback };
     const headerCaption =
       !banner && decision?.actorName ? (
         <>
@@ -328,8 +335,8 @@ export const ApprovalContent = memo<ApprovalContentProps>(
           <ApprovalActorTime actorName={decision.actorName} at={decision.decidedAt} />
         </>
       ) : (
-        getProposalCaption(proposal, { includeRiskDetails: !isReplaced }) && (
-          <ProposalCaption proposal={proposal} includeRiskDetails={!isReplaced} />
+        getProposalCaption(proposal, captionOptions) && (
+          <ProposalCaption proposal={proposal} {...captionOptions} />
         )
       );
 

@@ -64,10 +64,22 @@ export interface ProposalCaptionPart {
   isIrreversible?: boolean;
 }
 
+export interface ProposalCaptionOptions {
+  /** Adds the impact and the decision deadline. */
+  includeRiskDetails?: boolean;
+  /** Hides the impact while keeping the decision deadline. */
+  hideImpact?: boolean;
+  actionTypeFallback?: string;
+}
+
 /** Returns the parts of the caption line, in display order. See {@link getProposalCaption}. */
 export const getProposalCaptionParts = (
   proposal: ApprovalProposal,
-  { includeRiskDetails = false }: { includeRiskDetails?: boolean } = {}
+  {
+    includeRiskDetails = false,
+    hideImpact = false,
+    actionTypeFallback,
+  }: ProposalCaptionOptions = {}
 ): ProposalCaptionPart[] => {
   const category = proposal.action?.category ?? proposal.category;
   const isReversible = proposal.action?.reversible;
@@ -80,14 +92,17 @@ export const getProposalCaptionParts = (
               ? APPROVAL_MODAL_TRANSLATIONS.todoCategory
               : toSentenceCase(category),
         },
+    category === undefined && isReversible === undefined && actionTypeFallback
+      ? { text: actionTypeFallback }
+      : undefined,
     isReversible === undefined
       ? undefined
       : isReversible
         ? { text: APPROVAL_MODAL_TRANSLATIONS.reversible }
         : { text: APPROVAL_MODAL_TRANSLATIONS.irreversible, isIrreversible: true },
     ...(includeRiskDetails
-      ? [impactCaptionPart(proposal), deadlineCaptionPart(proposal)].map((text) =>
-          text === undefined ? undefined : { text }
+      ? [hideImpact ? undefined : impactCaptionPart(proposal), deadlineCaptionPart(proposal)].map(
+          (text) => (text === undefined ? undefined : { text })
         )
       : []),
   ];
@@ -105,7 +120,7 @@ export const getProposalCaptionParts = (
  */
 export const getProposalCaption = (
   proposal: ApprovalProposal,
-  options: { includeRiskDetails?: boolean } = {}
+  options: ProposalCaptionOptions = {}
 ): string | undefined => {
   const parts = getProposalCaptionParts(proposal, options);
   return parts.length > 0 ? parts.map(({ text }) => text).join(' • ') : undefined;
