@@ -47,7 +47,7 @@ export function RequestFlyoutLevel(props: RequestFlyoutLevelProps) {
     return <RequestFlyoutLevelContent {...props} />;
   }
   return (
-    <RequestFlyoutMapSelectionProvider>
+    <RequestFlyoutMapSelectionProvider resetKey={props.childFlyoutKey}>
       <RequestFlyoutLevelContent {...props} />
     </RequestFlyoutMapSelectionProvider>
   );

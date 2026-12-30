@@ -57,6 +57,12 @@ describe('latencyMapSelectionKuery', () => {
       'span.duration.us >= 1500 and span.duration.us < 2001 and event.outcome : "failure"'
     );
   });
+
+  it('rounds a fractional lower bound up so spans below the selection stay out', () => {
+    expect(latencyMapSelectionKuery({ ...selection, minDuration: 1_500_001 }, false)).toBe(
+      'span.duration.us >= 1501 and span.duration.us < 2001'
+    );
+  });
 });
 
 describe('connectionMapFilters', () => {

@@ -91,6 +91,26 @@ describe('RequestFlyoutContent', () => {
     expect(screen.getByText('operations')).toBeInTheDocument();
   });
 
+  it('keeps the key metrics of a grouped edge, whose resources cannot follow a selection', () => {
+    renderInRequestFlyout(content, {
+      connection: {
+        ...connection,
+        groupedResources: [{ resource: 'a', spanType: 'external', spanSubtype: 'http' }],
+      },
+      deps: {
+        ...TEST_CONTEXT.deps,
+        core: {
+          featureFlags: { useBooleanValue: () => true },
+        } as unknown as CoreStart,
+      },
+    });
+
+    expect(screen.queryByTestId('latencyMapMetricsViewToggle')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('requestFlyoutLatencyMap')).not.toBeInTheDocument();
+    expect(screen.getByText('red metrics')).toBeInTheDocument();
+    expect(screen.getByText('resources')).toBeInTheDocument();
+  });
+
   it('does not render the metrics of a connection whose resources are unknown', () => {
     renderInRequestFlyout(content, {
       connection: { ...connection, dependencies: [], dependencyName: undefined },

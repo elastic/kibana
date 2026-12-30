@@ -16,12 +16,15 @@ import {
 import { mergeKueries } from '../../../../common/utils/kuery_utils';
 import { getTimeZone } from '../charts/helper/timezone';
 import { useApmPluginContext } from '../../../context/apm_plugin/use_apm_plugin_context';
+import { useTimeRangeId } from '../../../context/time_range_id/use_time_range_id';
 import { useAdHocApmDataView } from '../../../hooks/use_adhoc_apm_data_view';
+import {
+  NS_PER_US,
+  clipSelectionToRange,
+  isSelectionInRange,
+} from '../../app/top_traces_overview/latency_map/latency_map_query';
 import { RequestFlyoutContextProvider, useRequestFlyoutContext } from './request_flyout_context';
 import type { RequestFlyoutFilters } from './request_flyout_context';
-
-/** The map counts durations in nanoseconds. Exit spans store them in microseconds. */
-const NS_PER_US = 1000;
 
 /** The KQL of a latency map filter. Empty when the map narrows nothing. */
 export const latencyMapSelectionKuery = (
@@ -30,7 +33,7 @@ export const latencyMapSelectionKuery = (
 ): string => {
   const duration = selection
     ? [
-        `span.duration.us >= ${Math.floor(selection.minDuration / NS_PER_US)}`,
+        `span.duration.us >= ${Math.ceil(selection.minDuration / NS_PER_US)}`,
         `span.duration.us < ${Math.ceil(selection.maxDuration / NS_PER_US)}`,
       ]
     : [];
@@ -54,47 +57,75 @@ const RequestFlyoutMapSelectionContext = createContext<RequestFlyoutMapSelection
  * Publishes a latency map selection as the flyout's time range and kuery, so the tables and the
  * child flyouts follow it without each one learning about the map.
  */
-export function RequestFlyoutMapSelectionProvider({ children }: { children: React.ReactNode }) {
+export function RequestFlyoutMapSelectionProvider({
+  children,
+  resetKey,
+}: {
+  children: React.ReactNode;
+  /** Changing this drops the selection. The direction switch passes its child flyout key. */
+  resetKey?: string;
+}) {
   const parent = useRequestFlyoutContext();
   const [selection, setSelection] = useState<LatencyMapSelection | undefined>();
   const [failedOnly, setFailedOnly] = useState(false);
+  const [trackedKey, setTrackedKey] = useState(resetKey);
+  const reset = resetKey !== trackedKey;
+  if (reset) {
+    setTrackedKey(resetKey);
+    setSelection(undefined);
+    setFailedOnly(false);
+  } else if (
+    selection &&
+    !isSelectionInRange(selection, { start: parent.filters.start, end: parent.filters.end })
+  ) {
+    setSelection(undefined);
+  }
+
+  const activeFailedOnly = reset ? false : failedOnly;
+  const { start, end } = parent.filters;
+  const activeSelection = useMemo(() => {
+    if (reset || !selection || !isSelectionInRange(selection, { start, end })) {
+      return undefined;
+    }
+    return clipSelectionToRange(selection, { start, end });
+  }, [reset, selection, start, end]);
 
   const value = useMemo<RequestFlyoutMapSelection>(
     () => ({
       baseFilters: parent.filters,
-      selection,
+      selection: activeSelection,
       setSelection,
-      failedOnly,
+      failedOnly: activeFailedOnly,
       setFailedOnly,
       clear: () => {
         setSelection(undefined);
         setFailedOnly(false);
       },
     }),
-    [parent.filters, selection, failedOnly]
+    [parent.filters, activeSelection, activeFailedOnly]
   );
 
   const narrowed = useMemo(() => {
     const kuery = mergeKueries([
       parent.filters.kuery ?? '',
-      latencyMapSelectionKuery(selection, failedOnly),
+      latencyMapSelectionKuery(activeSelection, activeFailedOnly),
     ]);
     return {
       ...parent,
       filters: {
-        ...(selection
+        ...(activeSelection
           ? {
               ...parent.filters,
-              start: selection.from,
-              end: selection.to,
-              rangeFrom: selection.from,
-              rangeTo: selection.to,
+              start: activeSelection.from,
+              end: activeSelection.to,
+              rangeFrom: activeSelection.from,
+              rangeTo: activeSelection.to,
             }
           : parent.filters),
         ...(kuery ? { kuery } : {}),
       },
     };
-  }, [parent, selection, failedOnly]);
+  }, [parent, activeSelection, activeFailedOnly]);
 
   return (
     <RequestFlyoutMapSelectionContext.Provider value={value}>
@@ -160,6 +191,8 @@ export function RequestFlyoutLatencyMap() {
     connection.dependencies
   );
   const timeZone = getTimeZone(core.uiSettings);
+  // Refresh and auto-refresh bump this without moving an absolute time range.
+  const { timeRangeId } = useTimeRangeId();
 
   const runEsql = useCallback<RunEsql>(
     async (query, options) => {
@@ -180,8 +213,9 @@ export function RequestFlyoutLatencyMap() {
       timeRange: { from: start, to: end },
       filters: connectionMapFilters(environment),
       ...(apmIndices?.span ? { indexPattern: apmIndices.span } : {}),
+      contextKey: String(timeRangeId),
     }),
-    [start, end, environment, apmIndices?.span]
+    [start, end, environment, apmIndices?.span, timeRangeId]
   );
 
   if (!selectionCondition) {

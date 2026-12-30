@@ -67,7 +67,10 @@ export function RequestFlyoutBody() {
   const hasResources = connection.dependencies.length > 0;
   const isGroupedEdge = !!connection.groupedResources?.length;
   const isServiceToService = !!connection.targetServiceName;
-  const showLatencyMap = latencyMapEnabled && hasResources && view === 'latencyMap';
+  // A grouped edge lists resources from destination metrics, which have no span duration, so a
+  // selection cannot narrow that table. The map stays off until it can.
+  const showLatencyMap =
+    latencyMapEnabled && hasResources && !isGroupedEdge && view === 'latencyMap';
 
   return (
     <>
@@ -85,7 +88,7 @@ export function RequestFlyoutBody() {
 
       <EuiSpacer size="m" />
 
-      {latencyMapEnabled && hasResources ? (
+      {latencyMapEnabled && hasResources && !isGroupedEdge ? (
         <EuiButtonGroup
           legend={i18n.translate('xpack.apm.latencyMap.metricsViewGroupAriaLabel', {
             defaultMessage: 'Key metrics or latency map',
