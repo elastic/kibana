@@ -282,7 +282,12 @@ export class SessionTimeout {
         createSessionExpirationModal(this.startServices, this.sessionState$, onExtend, onClose)
       );
     } else if (!canBeExtended && !this.warningToast) {
-      const toast = createSessionExpirationToast(this.startServices, this.sessionState$, onClose);
+      const toast = createSessionExpirationToast(
+        this.startServices,
+        this.sessionState$,
+        onClose,
+        this.notifications.screenReader.notify
+      );
       this.warningToast = this.notifications.toasts.add(toast);
     }
   };
