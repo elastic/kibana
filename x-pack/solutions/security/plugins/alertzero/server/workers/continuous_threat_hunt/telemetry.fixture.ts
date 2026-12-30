@@ -26,6 +26,8 @@ export const CONTINUOUS_THREAT_HUNT_EVENT_FIXTURES: ContinuousThreatHuntTelemetr
     proposals_prepared: 0,
     tier2_invoked: false,
     unlinked_matches: 0,
+    unlinked_matches_check_failed: 0,
+    unlinked_matches_suspected: 0,
     watch_tag: 'watch-hunt',
     worker_id: 'system-security-hunt-continuous-threat-hunt',
   },

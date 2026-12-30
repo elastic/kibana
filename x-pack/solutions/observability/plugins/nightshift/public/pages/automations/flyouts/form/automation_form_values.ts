@@ -40,6 +40,10 @@ export type TriggerFormValues =
       severities: AlertSeverity[];
       alertSources: string[];
       alertSourceMode: AlertSourceMode;
+      ruleTypeIds: string[];
+      actionGroups: string[];
+      messageFilter: string;
+      messageFilterRegex: boolean;
     }
   | {
       kind: 'significant_event';
@@ -110,6 +114,10 @@ export const createTriggerFormValues = (kind: TriggerFormValues['kind']): Trigge
       severities: [],
       alertSources: [],
       alertSourceMode: 'include',
+      ruleTypeIds: [],
+      actionGroups: [],
+      messageFilter: '',
+      messageFilterRegex: false,
     };
   }
   if (kind === 'significant_event') {
@@ -181,6 +189,10 @@ const toTriggerFormValues = (
       severities: row.severities ?? [],
       alertSources: row.alertSources ?? [],
       alertSourceMode: row.alertSourceMode ?? 'include',
+      ruleTypeIds: row.ruleTypeIds ?? [],
+      actionGroups: row.actionGroups ?? [],
+      messageFilter: row.messageFilter ?? '',
+      messageFilterRegex: row.messageFilterMatchMode === 'regex',
     };
   }
   if (row.kind === 'significant_event') {

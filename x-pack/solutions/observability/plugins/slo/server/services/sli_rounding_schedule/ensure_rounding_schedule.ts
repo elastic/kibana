@@ -32,6 +32,18 @@ interface Params {
 
 type NextInternalState = InternalRoundingState & { roundingSchedule: RoundingSchedule };
 
+/** The installer state a schedule write replaced, and the saved object version that write produced. */
+export interface RoundingScheduleWrite {
+  previous: InternalRoundingState;
+  version: string | undefined;
+}
+
+export interface EnsuredRoundingSchedule {
+  schedule: RoundingSchedule;
+  // Set when the schedule was written, so the caller can restore the previous one.
+  write?: RoundingScheduleWrite;
+}
+
 // Returns the internal state to write, or undefined when the stored schedule is up to date.
 const computeInternalState = async (
   { requested, internal }: RoundingState,
@@ -69,7 +81,7 @@ export const ensureRoundingSchedule = async ({
   logger,
   measure,
   now,
-}: Params): Promise<RoundingSchedule> => {
+}: Params): Promise<EnsuredRoundingSchedule> => {
   let volume: Promise<SliVolume> | undefined;
   const measureOnce = () => (volume ??= measure());
 
@@ -77,13 +89,13 @@ export const ensureRoundingSchedule = async ({
     const state = await repository.getRoundingState();
     const next = await computeInternalState(state, measureOnce, now, logger);
     if (next === undefined) {
-      return state.internal.roundingSchedule ?? [];
+      return { schedule: state.internal.roundingSchedule ?? [] };
     }
 
     try {
-      await repository.saveInternal(next, state.version);
+      const version = await repository.saveInternal(next, state.version);
       logger.info(`SLI index rounding schedule set to ${JSON.stringify(next.roundingSchedule)}`);
-      return next.roundingSchedule;
+      return { schedule: next.roundingSchedule, write: { previous: state.internal, version } };
     } catch (err) {
       if (!SavedObjectsErrorHelpers.isConflictError(err) || attempt >= MAX_WRITE_ATTEMPTS) {
         throw err;
