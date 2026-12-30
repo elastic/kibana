@@ -355,6 +355,20 @@ describe('tail sampling routes', () => {
       expect(apply).not.toHaveBeenCalled();
     });
 
+    it('returns 400 for an empty policy list even when the control API would accept it', async () => {
+      // The real control API treats an empty list as a valid enabled config.
+      const validate = jest
+        .spyOn(getControlApi(), 'validate')
+        .mockResolvedValue({ valid: true, diagnostics: [], hash: 'empty' });
+      const apply = jest.spyOn(getControlApi(), 'apply');
+      await expect(
+        route.handler(getSaveResources({ body: saveBody({ config: { policies: [] } }) }))
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+      expect(validate).not.toHaveBeenCalled();
+      expect(store.save).not.toHaveBeenCalled();
+      expect(apply).not.toHaveBeenCalled();
+    });
+
     it('saves when the version matches', async () => {
       const first = await store.save(stored);
       const result = await route.handler(

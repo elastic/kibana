@@ -185,6 +185,14 @@ const saveTailSamplingRoute = createApmServerRoute({
     await throwNotFoundIfUnavailable(resources);
     await assertDeploymentWideTailSamplingWrite(resources);
     const { processor, config, version } = resources.params.body;
+    // Sampling on with no policies drops every trace. The control API accepts that, so Kibana
+    // checks it here rather than relying on the validator. A stored config with no policies
+    // also reads as cleared (nothing saved), so it must never be written as enabled.
+    if (config.policies.length === 0) {
+      throw Boom.badRequest(
+        'Add at least one policy. To stop tail-based sampling, delete the last policy or turn sampling off.'
+      );
+    }
     const controlApi = getTailSamplingControlApi(resources.logger);
 
     const validation = await controlApi.validate(config);
