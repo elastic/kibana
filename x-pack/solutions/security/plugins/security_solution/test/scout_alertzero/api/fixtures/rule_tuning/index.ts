@@ -10,6 +10,7 @@ export {
   APPLIED_TAG,
   DISMISSED_TAG,
   RULE_TUNING_REVIEW_WORKFLOW_ID,
+  RULE_TUNING_SWEEP_WORKFLOW_ID,
   TUNING_ENTRY_PROPOSAL_TITLE,
 } from './common';
 export { tuningCleanUpSteps } from './cleanup';

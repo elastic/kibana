@@ -12,7 +12,6 @@ import { getPackagePolicySavedObjectType } from '@kbn/fleet-plugin/server/servic
 import { isEmpty } from 'lodash';
 import { queryBoolean, routeId } from '../zod_query';
 import { editMonitorRequestBody } from './monitor_request_body';
-import { syntheticsMonitorSavedObjectType } from '../../../common/types/saved_objects';
 import { invalidOriginError } from './add_monitor';
 import {
   InvalidLocationError,
@@ -220,26 +219,14 @@ export const editSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () => (
         revision: (previousMonitor.attributes[ConfigKey.REVISION] || 0) + 1,
       };
 
-      const {
-        publicSyncErrors,
-        failedPolicyUpdates,
-        editedMonitor: editedMonitorSavedObject,
-      } = await syncEditedMonitor({
-        routeContext,
-        decryptedPreviousMonitor: decryptedMonitorPrevMonitor,
-        normalizedMonitor: monitorWithRevision,
-        spaceId,
-      });
-      if (failedPolicyUpdates && failedPolicyUpdates.length > 0) {
-        const hasError = failedPolicyUpdates.find((update) => update.error);
-        await rollbackUpdate({
+      const { publicSyncErrors, editedMonitor: editedMonitorSavedObject } = await syncEditedMonitor(
+        {
           routeContext,
-          configId: monitorId,
-          attributes: decryptedMonitorPrevMonitor.attributes,
-        });
-        throw hasError?.error;
-      }
-
+          decryptedPreviousMonitor: decryptedMonitorPrevMonitor,
+          normalizedMonitor: monitorWithRevision,
+          spaceId,
+        }
+      );
       // Return service sync errors in OK response
       if (publicSyncErrors && publicSyncErrors.length > 0) {
         return response.ok({
@@ -289,32 +276,6 @@ export const editSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () => (
   },
 });
 
-const rollbackUpdate = async ({
-  routeContext,
-  configId,
-  attributes,
-}: {
-  attributes: SyntheticsMonitorWithSecretsAttributes;
-  configId: string;
-  routeContext: RouteContext;
-}) => {
-  const { savedObjectsClient, server } = routeContext;
-  try {
-    await savedObjectsClient.update<MonitorFields>(
-      syntheticsMonitorSavedObjectType,
-      configId,
-      attributes
-    );
-  } catch (error) {
-    server.logger.error(
-      `Unable to rollback edit for Synthetics monitor with id ${configId}, Error: ${error.message}`,
-      {
-        error,
-      }
-    );
-  }
-};
-
 export const syncEditedMonitor = async ({
   normalizedMonitor,
   decryptedPreviousMonitor,
@@ -339,39 +300,51 @@ export const syncEditedMonitor = async ({
     type: packagePolicySoType,
   }));
 
+  const monitorWithId = {
+    ...normalizedMonitor,
+    [ConfigKey.MONITOR_QUERY_ID]: normalizedMonitor[ConfigKey.CUSTOM_HEARTBEAT_ID] || monitorId,
+    [ConfigKey.CONFIG_ID]: monitorId,
+    [ConfigKey.KIBANA_SPACES]:
+      normalizedMonitor[ConfigKey.KIBANA_SPACES] || decryptedPreviousMonitor.namespaces,
+  };
+  const formattedMonitor = formatSecrets(monitorWithId);
+
+  const monitorSpaces = (monitorWithId as MonitorFields)[ConfigKey.KIBANA_SPACES] ?? [];
+  const namespacesForLookup = [...new Set([spaceId, ...monitorSpaces])].filter(Boolean);
+  const internalClient = server.coreStart.savedObjects.createInternalRepository();
+  const allPrivateLocations = await getPrivateLocationsForNamespaces(
+    internalClient,
+    namespacesForLookup
+  );
+  // Fleet can reject before the write finishes. Roll back only a successful write, using its version.
+  const [write, sync] = await Promise.allSettled([
+    monitorConfigRepository.update(
+      monitorId,
+      formattedMonitor,
+      decryptedPreviousMonitor,
+      references.length > 0 ? references : undefined
+    ),
+    syntheticsMonitorClient.editMonitors(
+      [{ monitor: monitorWithId as MonitorFields, id: monitorId, decryptedPreviousMonitor }],
+      allPrivateLocations,
+      spaceId
+    ),
+  ]);
+  if (write.status === 'rejected') {
+    throw write.reason;
+  }
+  const editedMonitorSavedObject = write.value;
   try {
-    const monitorWithId = {
-      ...normalizedMonitor,
-      [ConfigKey.MONITOR_QUERY_ID]: normalizedMonitor[ConfigKey.CUSTOM_HEARTBEAT_ID] || monitorId,
-      [ConfigKey.CONFIG_ID]: monitorId,
-      [ConfigKey.KIBANA_SPACES]:
-        normalizedMonitor[ConfigKey.KIBANA_SPACES] || decryptedPreviousMonitor.namespaces,
-    };
-    const formattedMonitor = formatSecrets(monitorWithId);
-
-    const monitorSpaces = (monitorWithId as MonitorFields)[ConfigKey.KIBANA_SPACES] ?? [];
-    const namespacesForLookup = [...new Set([spaceId, ...monitorSpaces])].filter(Boolean);
-    const internalClient = server.coreStart.savedObjects.createInternalRepository();
-    const allPrivateLocations = await getPrivateLocationsForNamespaces(
-      internalClient,
-      namespacesForLookup
-    );
-
-    const [editedMonitorSavedObject, { publicSyncErrors, failedPolicyUpdates }] = await Promise.all(
-      [
-        monitorConfigRepository.update(
-          monitorId,
-          formattedMonitor,
-          decryptedPreviousMonitor,
-          references.length > 0 ? references : undefined
-        ),
-        syntheticsMonitorClient.editMonitors(
-          [{ monitor: monitorWithId as MonitorFields, id: monitorId, decryptedPreviousMonitor }],
-          allPrivateLocations,
-          spaceId
-        ),
-      ]
-    );
+    if (sync.status === 'rejected') {
+      throw sync.reason;
+    }
+    const { publicSyncErrors, failedPolicyUpdates } = sync.value;
+    if (failedPolicyUpdates?.length) {
+      throw (
+        failedPolicyUpdates.find((update) => update.error)?.error ??
+        new Error('Failed to sync monitor to Fleet')
+      );
+    }
 
     sendTelemetryEvents(
       server.logger,
@@ -386,7 +359,6 @@ export const syncEditedMonitor = async ({
     );
 
     return {
-      failedPolicyUpdates,
       publicSyncErrors,
       editedMonitor: {
         ...editedMonitorSavedObject,
@@ -397,12 +369,19 @@ export const syncEditedMonitor = async ({
       },
     };
   } catch (e) {
-    await rollbackUpdate({
-      routeContext,
-      configId: decryptedPreviousMonitor.id,
-      attributes: decryptedPreviousMonitor.attributes,
-    });
-
+    // The full schedule is authenticated with the secrets. Merging can retain keys from the failed edit.
+    await routeContext.savedObjectsClient
+      .update(editedMonitorSavedObject.type, monitorId, decryptedPreviousMonitor.attributes, {
+        mergeAttributes: false,
+        references: decryptedPreviousMonitor.references,
+        version: editedMonitorSavedObject.version,
+      })
+      .catch((error) => {
+        server.logger.error(
+          `Unable to roll back edit for Synthetics monitor with id ${monitorId}, Error: ${error.message}`,
+          { error }
+        );
+      });
     throw e;
   }
 };

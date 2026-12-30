@@ -123,6 +123,7 @@ export const CaseViewSimilarCases = ({ caseData }: CaseViewSimilarCasesProps) =>
         </EuiFlexItem>
       </EuiFlexGroup>
       <SimilarCasesTable
+        sourceCaseId={caseData.id}
         isLoading={isLoadingCases}
         cases={data.cases}
         pagination={pagination}

@@ -8,18 +8,16 @@
 import { getOr } from 'lodash/fp';
 import memoizeOne from 'memoize-one';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { KibanaServices } from '../../../common/lib/kibana';
 import { useAppToasts } from '../../../common/hooks/use_app_toasts';
 import type {
-  GetTimelinesResponse,
   PageInfoTimeline,
   SortTimeline,
   TimelineResponse,
 } from '../../../../common/api/timeline';
 import { TimelineTypeEnum } from '../../../../common/api/timeline';
-import { INTERNAL_TIMELINES_BY_IDS_URL } from '../../../../common/constants';
 import { getTimelineQueryTypes } from '../../../timelines/containers/helpers';
 import type { OpenTimelineResult } from '../../../timelines/components/open_timeline/types';
+import { fetchTimelinesByIds } from './api';
 import { TIMELINE_ERROR_TITLE } from './translations';
 
 // Local copy of the mapper in `timelines/containers/all` so this module does not
@@ -139,14 +137,7 @@ export const useGetTimelinesByIds = ({
     setState((prev) => ({ ...prev, loading: true }));
 
     try {
-      const response = await KibanaServices.get().http.post<GetTimelinesResponse>(
-        INTERNAL_TIMELINES_BY_IDS_URL,
-        {
-          body: JSON.stringify(body),
-          version: '1',
-          signal: abortCtrl.signal,
-        }
-      );
+      const response = await fetchTimelinesByIds(body, abortCtrl.signal);
       if (requestKeyRef.current !== key) return;
 
       const timelines = toOpenTimelineResults(

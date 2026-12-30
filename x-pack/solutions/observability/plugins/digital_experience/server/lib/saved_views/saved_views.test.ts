@@ -158,6 +158,31 @@ describe('listSavedViews', () => {
     ]);
   });
 
+  it('reads the experience filter back into the Sessions view, as kept in v3 or in the view itself', async () => {
+    const inView = encode({ experience: 'good', version: 1 });
+    client.find.mockResolvedValue({
+      saved_objects: [
+        {
+          ...savedObject('a', {
+            name: 'A',
+            sessions: encode({ version: 1 }),
+            sessionsExperience: 'good',
+          } as SavedViewAttributes),
+          score: 0,
+        },
+        { ...savedObject('b', { name: 'B', sessions: inView }), score: 0 },
+      ],
+      total: 2,
+      per_page: SAVED_VIEWS_MAX,
+      page: 1,
+    });
+
+    expect((await listSavedViews(client)).map(({ sessions: view }) => view)).toEqual([
+      inView,
+      inView,
+    ]);
+  });
+
   it('keeps what it knows of a view and ignores what it does not', async () => {
     client.find.mockResolvedValue({
       saved_objects: [
@@ -226,6 +251,26 @@ describe('createSavedView', () => {
       updatedAt: UPDATED_AT,
     });
     expect(client.create).toHaveBeenCalledWith(SAVED_VIEW_TYPE, { name: 'Safari', kuery: 'a: b' });
+  });
+
+  it('keeps the experience filter beside the Sessions view, and gives it back inside it', async () => {
+    const stored = {
+      name: 'Frustrated in DE',
+      sessions: encode({ country: 'DE', version: 1 }),
+      sessionsExperience: 'frustrated' as const,
+    };
+    client.create.mockResolvedValue(savedObject('new', stored));
+    const attributes = {
+      name: 'Frustrated in DE',
+      sessions: encode({ country: 'DE', experience: 'frustrated', version: 1 }),
+    };
+
+    await expect(createSavedView(client, attributes)).resolves.toEqual({
+      id: 'new',
+      ...attributes,
+      updatedAt: UPDATED_AT,
+    });
+    expect(client.create).toHaveBeenCalledWith(SAVED_VIEW_TYPE, stored);
   });
 
   it('refuses a name another view has, whatever its case and spaces', async () => {

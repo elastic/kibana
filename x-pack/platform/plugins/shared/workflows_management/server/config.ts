@@ -131,6 +131,14 @@ const configSchema = schema.object({
     admission: formsAdmissionSchema,
   }),
   /**
+   * Run as Owner and Initiator, set next to the workflow's access control. Off by default while
+   * the feature is in development. It gates choosing a mode and storing owner keys, never how an
+   * existing workflow runs. Enable with `workflowsManagement.runAsModes.enabled: true`.
+   */
+  runAsModes: schema.object({
+    enabled: schema.boolean({ defaultValue: false }),
+  }),
+  /**
    * Workflow import (`POST /api/workflows`, which also serves the import conflict check).
    */
   import: schema.object({

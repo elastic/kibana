@@ -56,7 +56,11 @@ export const usageRouteRepository = createDigitalExperienceServerRoute({
       : null;
     // Read on every request, so a changed T applies to past data at once.
     const { savedObjects } = await resources.context.core;
-    const apdexThreshold = await getApdexThreshold(savedObjects.client, search.serviceName);
+    const apdexThreshold = await getApdexThreshold(
+      savedObjects.client,
+      search.serviceName,
+      resources.logger
+    );
     return getOtelUsage({ ...search, withSegments, summaries, apdexThreshold });
   },
 });

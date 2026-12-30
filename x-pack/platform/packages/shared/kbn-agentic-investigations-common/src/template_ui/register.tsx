@@ -161,7 +161,7 @@ export const registerAgenticInvestigationTemplateUI = ({
 
   conversationTemplates.registerTemplateUIDefinition(
     templateId,
-    ({ openFullscreenConversation, getConversationUrl }) => ({
+    ({ openSidebarConversation, getConversationUrl }) => ({
       name,
       icon,
       tabs: [overviewTabId],
@@ -188,15 +188,8 @@ export const registerAgenticInvestigationTemplateUI = ({
             renderStatus,
             renderSeverity,
             renderLiveState,
-            // The chat is the investigation's own record, so it opens full screen, with the
-            // conversation list collapsed to give it the width.
-            onOpenChat: ({ conversationId, agentId }) =>
-              openFullscreenConversation({
-                conversationId,
-                agentId,
-                openDetails: true,
-                collapseSidebar: true,
-              }),
+            // Opens beside the flyout, so the investigation's details stay in view while chatting.
+            onOpenChat: ({ conversationId }) => openSidebarConversation(conversationId),
             renderEscalationModal,
             context,
           });

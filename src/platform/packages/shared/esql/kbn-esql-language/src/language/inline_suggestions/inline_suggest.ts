@@ -150,7 +150,7 @@ function getCachedRecommendedTemplateSuggestions(
   categorizationField: string | undefined,
   range: InlineSuggestionItem['range']
 ): InlineSuggestionItem[] {
-  const cacheKey = `${fromCommand}:${timeField}:${categorizationField}`;
+  const cacheKey = `templates:${fromCommand}:${timeField}:${categorizationField}`;
   const cached = fromCache<InlineSuggestionItem[]>(cacheKey);
   if (cached) {
     // Update range for cached results since range can change
@@ -201,7 +201,7 @@ async function getCachedTimeAndCategorizationFields(
   fromCommand: string,
   callbacks?: ESQLCallbacks
 ): Promise<{ timeField: string; categorizationField: string | undefined }> {
-  const cacheKey = `${fromCommand}`;
+  const cacheKey = `fields:${fromCommand}`;
   const cached = fromCache<{ timeField: string; categorizationField: string | undefined }>(
     cacheKey
   );

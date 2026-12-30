@@ -100,7 +100,7 @@ function createDefaultRule(order: number): FilteringRule {
 }
 
 export interface ConnectorFilteringLogicProps {
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export const ConnectorFilteringLogic = kea<

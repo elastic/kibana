@@ -13,7 +13,7 @@ import {
   formatStepParityReport,
   type RewrittenStep,
 } from './workflow_step_parity.test_helpers';
-import { ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW } from '../alertzero/floor_alert_analysis';
+import { ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW } from '../alertzero/alert_triage/floor_alert_analysis';
 
 interface AlertAnalysisCopy {
   /** Shown in the test name. */

@@ -17,7 +17,7 @@ import {
   createScoutEndpointPolicy,
   deleteScoutEndpointPolicy,
   getCreatedPackagePolicy,
-} from '../../../edr_artifacts/ui/fixtures/endpoint_policy';
+} from '../../../edr_response_actions/common/endpoint_policy';
 import { extendPageObjects } from './page_objects';
 import type { PolicyPageObjects } from './page_objects';
 

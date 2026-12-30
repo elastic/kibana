@@ -8,12 +8,14 @@
 import type { DiagnosticResult } from '@elastic/elasticsearch';
 import { errors } from '@elastic/elasticsearch';
 import type { AlertEventSeverity } from '@kbn/alerting-v2-schemas';
+import { toWorkflowPayload } from '../workflow_payload';
 import { FetchAlertsStep, parseAlerts } from './fetch_alerts_step';
 import { createQueryService } from '../../services/query_service/query_service.mock';
 import { createLoggerService } from '../../services/logger_service/logger_service.mock';
 import { ALERTING_LOG_CODES } from '../../errors/error_codes';
 import { createDispatchableAlertEventsResponse } from '../fixtures/dispatcher';
 import {
+  createActionGroup,
   createAlert,
   createDispatcherConfigService,
   createDispatcherPipelineState,
@@ -432,5 +434,43 @@ describe('parseAlerts', () => {
     expect(result[0].alert_url).toBe(
       'https://kibana.example.com/s/space-a/app/observability/alerting/alerts/e1'
     );
+  });
+
+  it('keeps routing.tags from the latest event and omits a missing or empty list', () => {
+    const base = {
+      last_event_timestamp: '2026-01-22T07:10:00.000Z',
+      rule_id: 'r1',
+      source: 'internal',
+      space_id: 'default',
+      group_hash: 'h1',
+      alert_id: 'e1',
+      alert_status: 'active' as const,
+      severity: null,
+    };
+
+    const [withTags, withOneTag, withoutTags, withEmptyTags] = parseAlerts(
+      [
+        { ...base, 'routing.tags': ['sre', 'payments'] },
+        { ...base, alert_id: 'e2', 'routing.tags': 'sre' },
+        { ...base, alert_id: 'e3', 'routing.tags': null },
+        { ...base, alert_id: 'e4', 'routing.tags': [] },
+      ],
+      MOCK_KIBANA_BASE_URL
+    );
+
+    expect(withTags.routing).toEqual({ tags: ['sre', 'payments'] });
+    expect(withOneTag.routing).toEqual({ tags: ['sre'] });
+    expect(withoutTags).not.toHaveProperty('routing');
+    expect(withEmptyTags).not.toHaveProperty('routing');
+  });
+
+  it('leaves routing.tags off the workflow payload', () => {
+    const payload = toWorkflowPayload(
+      createActionGroup({
+        alerts: [createAlert({ routing: { tags: ['payments'] } })],
+      })
+    );
+
+    expect(payload.alerts[0]).not.toHaveProperty('routing');
   });
 });

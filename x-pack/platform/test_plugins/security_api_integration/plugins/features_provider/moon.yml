@@ -20,7 +20,6 @@ dependsOn:
   - '@kbn/core'
   - '@kbn/features-plugin'
   - '@kbn/alerting-plugin'
-  - '@kbn/config-schema'
 tags:
   - plugin
   - prod

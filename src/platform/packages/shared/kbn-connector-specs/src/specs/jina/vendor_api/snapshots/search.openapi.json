@@ -698,6 +698,9 @@
               }
             ]
           },
+          "ldJson": {
+            "nullable": true
+          },
           "links": {
             "anyOf": [
               {
@@ -736,10 +739,25 @@
           "numPages": {
             "type": "number"
           },
+          "pageshot": {
+            "format": "binary",
+            "type": "string"
+          },
           "pageshotUrl": {
             "type": "string"
           },
           "publishedTime": {
+            "type": "string"
+          },
+          "responseHeaders": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "properties": {},
+            "type": "object"
+          },
+          "screenshot": {
+            "format": "binary",
             "type": "string"
           },
           "screenshotUrl": {

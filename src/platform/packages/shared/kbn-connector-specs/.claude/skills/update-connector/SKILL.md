@@ -49,7 +49,7 @@ first. The connector's entry in the report has:
   follow "A newer vendor version" below, as the outcome doesn't count it. Otherwise say so on the issue
   and stop: the pipeline closes the issue on its next run, and refreshes in its bot PR.
 
-The [States](../../../src/test/vendor_api/README.md#states) section of the vendor API README defines each
+The [States](../../../../kbn-connector-vendor-api-tooling/README.md#states) section of the vendor API README defines each
 of these.
 
 ## Step 2: Fix What the Check Found
@@ -67,12 +67,26 @@ that changed the connector without rerunning the recording is the usual cause.
 ### Unreachable or `unknown`: a spec didn't load
 
 The vendor moved or stopped publishing the spec. Find the current URL on the vendor's docs or in its
-own repository (the source rules in `review-connector`'s "Vendor API Artifacts" apply), then move the
+own repository (the source rules in `review-connector`'s "Vendor API Artifacts" apply), searching in the
+order of "Find the vendor's specification" in `create-connector/SKILL.md`: a machine-readable spec, then an
+`llms.txt`, then the HTML reference with the format the source already uses or another existing converter.
+If a source's HTML format no longer reads the page, say so on the issue and offer the user a fix to the
+converter, rather than loosening the recording. Then move the
 source, keeping its name:
 
 ```bash
 node scripts/connector_vendor_api --connector $0 --source <name>=<new url>
 ```
+
+The command keeps the source's format. When the new location is not the same kind of document (an
+`llms.txt` instead of an OpenAPI file, HTML instead of a spec, or another HTML converter), also set the
+format with `--format <name>=<format>` (`databricks-markdown`, `brave-markdown`, an HTML format, or
+`graphql`), and for an `llms.txt` limit the pages fetched with `--pages <name>=<prefix>` (repeatable).
+`--format` can't name `openapi`: a spec's format is read from the document. To move a Markdown or HTML
+source back to a spec, first change that source's `format` in `vendor_api/manifest.json` to `openapi`
+(and delete its `pages`), then run the command above. Check with `--inspect` that the source
+loads before recording. See "Converting vendor references" in the
+[`@kbn/connector-vendor-api-tooling` README](../../../../kbn-connector-vendor-api-tooling/README.md).
 
 If the vendor no longer publishes any spec, stop and say so on the issue. Existing connectors can't be
 added to `vendor_api_exemptions.json`, so that needs a decision from the owning team.
@@ -177,7 +191,7 @@ handler changes.
 Run each check and fix every failure for this connector:
 
 ```bash
-node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/test/vendor_api/connector_spec_vendor_api_contract.test.ts
+node scripts/jest src/platform/packages/shared/kbn-connector-vendor-api-tooling/src/record_connectors/connector_spec_vendor_api_contract.test.ts
 node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/connector_spec_quality_contract.test.ts
 node scripts/jest <connector folder>
 node scripts/type_check --project src/platform/packages/shared/kbn-connector-specs/tsconfig.json

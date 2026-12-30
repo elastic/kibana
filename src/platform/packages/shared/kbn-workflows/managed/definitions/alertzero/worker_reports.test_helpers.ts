@@ -17,6 +17,7 @@ import {
   ALERTZERO_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_WORKFLOW_ID,
 } from '.';
 import { ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID } from './constants';
+import { ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID } from './create_proposal';
 import type { ManagedWorkflowDefinition, ManagedWorkflowTemplateValuesById } from '../..';
 import { getManagedWorkflowDefinitions } from '../..';
 import { createWorkflowLiquidEngine } from '../../../common/utils';
@@ -53,6 +54,9 @@ export const CLOSE_EVENT = 'worker_investigation_closed';
  * shipped-YAML contract tests use the same value.
  */
 export const INVESTIGATION_ID = '50e2f8ae-f562-86bd-853f-8e0e1f72b9dd';
+
+/** The id the proposal gate returns in these runs. */
+export const PROPOSAL_ID = '0b6c1f9e-3a2d-4c5e-8f7a-9d1b2c3e4f5a';
 
 /** Configured like the engine's templating engine: a missing value renders as `''`. */
 export const liquid = createWorkflowLiquidEngine({ strictFilters: true, strictVariables: false });
@@ -195,6 +199,17 @@ const stepLists = (steps: YamlStep[]): YamlStep[][] => [
 
 /** Every step at any depth. */
 export const allSteps = (steps: YamlStep[]): YamlStep[] => stepLists(steps).flat();
+
+/** Names of the steps that create a proposal, except the proposal to allow analysis. */
+export const changeProposalSteps = (steps: YamlStep[]): string[] =>
+  allSteps(steps)
+    .filter(
+      ({ name, type, with: input }) =>
+        type === 'workflow.execute' &&
+        input?.['workflow-id'] === ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID &&
+        name !== 'propose_entry'
+    )
+    .map(({ name }) => name);
 
 /**
  * How a step closes an Investigation: an `ai.conversation.metadata.patch`, whose output lists the

@@ -601,6 +601,100 @@ export const fetchBranchCounts = async (
   return byTest;
 };
 
+/** The recent builds rule: failed builds needed among the newest builds of a branch. */
+export type RecentBuildsThresholds = Required<
+  Pick<FlakyTestReportThresholds, 'recentBuilds' | 'minRecentFailedBuilds'>
+>;
+
+/**
+ * Per branch, the newest `recentBuilds` builds of the given tests of one execution model and the
+ * ones among them that failed, for the branches with at least `minRecentFailedBuilds` of those.
+ */
+export const buildRecentBuildsQuery = (
+  scope: FlakyTestQueryScope,
+  frameworks: readonly TestFramework[],
+  testIds: readonly string[],
+  { recentBuilds, minRecentFailedBuilds }: RecentBuildsThresholds
+): string => {
+  const [model] = buildExecutionModels(frameworks);
+  const judged = judgedBy(scope);
+
+  return [
+    `FROM ${SCOUT_TEST_EVENTS_INDEX_PATTERN}`,
+    `WHERE ${[
+      ...scopeClauses(scope),
+      model.executionFilter,
+      `test.id IN (${inList(testIds)})`,
+    ].join(' AND ')}`,
+    `EVAL ${[`failed = ${model.failedExpression}`, ...judged.eval].join(', ')}`,
+    'STATS failed = MAX(failed), ran_at = MIN(@timestamp)' +
+      ` BY test.id, ${judged.by}, buildkite.build.id`,
+    `INLINE STATS newest = TOP(ran_at, ${recentBuilds}, "desc") BY test.id, ${judged.by}`,
+    'WHERE ran_at >= MV_MIN(newest)',
+    'STATS builds = COUNT(*), failed_builds = SUM(failed),' +
+      ' failed_build_ids = VALUES(CASE(failed == 1, buildkite.build.id, NULL))' +
+      ` BY test.id, ${judged.by}`,
+    `WHERE failed_builds >= ${minRecentFailedBuilds}`,
+    'RENAME test.id AS test_id, buildkite.branch AS branch',
+    `LIMIT ${ESQL_ROW_LIMIT}`,
+  ].join(' | ');
+};
+
+/** The newest builds of one test on one branch, or one branch of a pipeline judged on its own. */
+export interface RecentBuildsRow extends JudgedScope {
+  builds: number;
+  /** The builds among them the test failed in. */
+  failedBuildIds: string[];
+}
+
+/**
+ * The newest builds of the given tests on the branches clearing the recent builds rule, keyed by
+ * test id. Fails on the row limit, like `fetchBranchCounts`.
+ */
+export const fetchRecentBuilds = async (
+  es: ESClient,
+  scope: FlakyTestQueryScope,
+  tests: ReadonlyArray<{ testId: string; framework: TestFramework }>,
+  thresholds: RecentBuildsThresholds
+): Promise<Map<string, RecentBuildsRow[]>> => {
+  if (tests.length === 0) {
+    return new Map();
+  }
+
+  const results = await Promise.all(
+    groupByExecutionModel(tests).map(({ frameworks, testIds }) =>
+      runEsql<{
+        test_id: string;
+        branch: string | null;
+        judged_pipeline?: string | null;
+        builds: number;
+        failed_build_ids: string | string[] | null;
+      }>(es, buildRecentBuildsQuery(scope, frameworks, testIds, thresholds))
+    )
+  );
+  if (results.some((records) => records.length >= ESQL_ROW_LIMIT)) {
+    throw new Error(
+      `Recent builds query hit the ${ESQL_ROW_LIMIT} row limit; narrow the scope with --branches`
+    );
+  }
+
+  const byTest = new Map<string, RecentBuildsRow[]>();
+  for (const record of results.flat()) {
+    if (record.branch === null) continue;
+    const pipeline = judgedPipeline(record.judged_pipeline);
+    byTest.set(record.test_id, [
+      ...(byTest.get(record.test_id) ?? []),
+      {
+        branch: record.branch,
+        ...(pipeline ? { pipeline } : {}),
+        builds: record.builds,
+        failedBuildIds: asArray(record.failed_build_ids),
+      },
+    ]);
+  }
+  return byTest;
+};
+
 /**
  * One row per build of the given tests of one execution model, per branch and setup (pipeline,
  * scope, config file and Scout target): whether the test failed and passed in the build, on a

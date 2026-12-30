@@ -144,7 +144,7 @@ const overviewRoute = createDigitalExperienceServerRoute({
     // Read on every request, so a changed T applies to past data at once.
     const [summaries, apdexThreshold] = await Promise.all([
       getSummariesReachFor({ indices, getSessionsServices, logger }),
-      getApdexThreshold(savedObjects.client, serviceName),
+      getApdexThreshold(savedObjects.client, serviceName, logger),
     ]);
     const esClient = elasticsearch.client.asCurrentUser;
     const signal = getRequestAbortedSignal(request.events.aborted$);
@@ -217,7 +217,7 @@ const overviewKpisRoute = createDigitalExperienceServerRoute({
     // Read on every request, so a changed T applies to past data at once.
     const [summaries, apdexThreshold] = await Promise.all([
       getSummariesReachFor({ indices: search.indices, getSessionsServices, logger }),
-      getApdexThreshold(savedObjects.client, params.path.serviceName),
+      getApdexThreshold(savedObjects.client, params.path.serviceName, logger),
     ]);
     return getOtelOverviewKpis({
       ...search,

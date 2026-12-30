@@ -7,7 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { AS_CODE_DATA_VIEW_SPEC_TYPE } from '@kbn/as-code-data-views-schema';
+import {
+  AS_CODE_DATA_VIEW_REFERENCE_TYPE,
+  AS_CODE_DATA_VIEW_SPEC_TYPE,
+} from '@kbn/as-code-data-views-schema';
 import type { MetricVisualizationState, TermsIndexPatternColumn } from '@kbn/lens-common';
 
 import { validator } from '../utils/validator';
@@ -24,6 +27,8 @@ import {
   selectorColorByValueAttributes,
   defaultColorByValueAttributes,
   dynamicColorsMetricAttributes,
+  singleBandMetricAttributes,
+  tsvbSingleRuleMetricAttributes,
 } from './lens_state_config.mock';
 import {
   simpleMetricAPIAttributes,
@@ -107,6 +112,49 @@ describe('Metric', () => {
 
     it('should convert a metric with a terms agg ranked by secondary metric', () => {
       validator.metric.fromApi(metricAPIWithTermsRankedBySecondary);
+    });
+  });
+
+  describe('compare palette round trip', () => {
+    const getComparePalette = (palette: string) => {
+      const builder = new LensConfigBuilder(undefined, true);
+      const config = {
+        ...baseMetric,
+        metrics: [
+          ...baseMetric.metrics,
+          {
+            type: 'secondary',
+            operation: 'count',
+            compare: { to: 'baseline', baseline: 0, palette },
+          },
+        ],
+      } as MetricConfig;
+      const apiOutput = builder.toAPIFormat(builder.fromAPIFormat(config)) as MetricConfig;
+      const secondary = apiOutput.metrics.find(({ type }) => type === 'secondary');
+      return (secondary as { compare?: { palette?: string } }).compare?.palette;
+    };
+
+    it.each([
+      ['compare_to', 'compare_to'],
+      ['compare_to_reversed', 'compare_to_reversed'],
+      ['compare_to_reversed_reversed', 'compare_to_reversed'],
+    ])('should write %s back as %s', (palette, expected) => {
+      expect(getComparePalette(palette)).toBe(expected);
+    });
+
+    it('should normalise a very long run of _reversed suffixes quickly', () => {
+      const start = Date.now();
+      expect(getComparePalette('compare_to' + '_reversed'.repeat(10000))).toBe(
+        'compare_to_reversed'
+      );
+      expect(Date.now() - start).toBeLessThan(2000);
+    });
+
+    it('should not strip _reversed tokens that are followed by another character', () => {
+      const palette = '_reversed'.repeat(10000) + 'x';
+      const start = Date.now();
+      expect(getComparePalette(palette)).toBe(palette);
+      expect(Date.now() - start).toBeLessThan(2000);
     });
   });
 
@@ -714,6 +762,77 @@ describe('Metric', () => {
       expect(outViz.palette?.params?.continuity).toBe('all');
       expect(outViz.palette?.params?.stops).toBeUndefined();
       expect(outViz.palette?.params?.colorStops).toBeUndefined();
+    });
+  });
+
+  describe('single band color by value', () => {
+    const builder = new LensConfigBuilder();
+
+    it.each([
+      ['above', { gte: 2000 }],
+      ['none', { gte: 2000, lte: 3000 }],
+      ['below', { lte: 3000 }],
+    ] as const)(
+      '(SO -> API) exports a band made in the editor with continuity %s as one step',
+      (continuity, step) => {
+        const attributes = singleBandMetricAttributes[continuity];
+        validator.metric.fromState(attributes);
+        const apiOutput = metricConfigSchema.parse(builder.toAPIFormat(attributes));
+        expect(apiOutput.metrics[0].color).toEqual({
+          type: 'dynamic',
+          range: 'absolute',
+          steps: [{ ...step, color: '#24c292' }],
+        });
+      }
+    );
+
+    it('(SO -> API -> SO) keeps the max typed in the editor, as a dashboard save does', () => {
+      const { state } = builder.fromAPIFormat(builder.toAPIFormat(singleBandMetricAttributes.none));
+
+      expect(state.visualization).toMatchObject({
+        palette: { params: { continuity: 'none', rangeMin: 2000, rangeMax: 3000 } },
+      });
+    });
+
+    it('(SO -> API) exports a TSVB color rule converted to Lens as one step', () => {
+      validator.metric.fromState(tsvbSingleRuleMetricAttributes);
+      const apiOutput = metricConfigSchema.parse(
+        builder.toAPIFormat(tsvbSingleRuleMetricAttributes)
+      );
+      expect(apiOutput.metrics[0].color).toEqual({
+        type: 'dynamic',
+        range: 'absolute',
+        steps: [{ gte: 1000, color: '#24c292' }],
+      });
+    });
+
+    it('(API -> SO -> API) keeps a single step with no upper bound', () => {
+      // The panel from the issue, as the dashboards API parses it
+      const config = metricConfigSchema.parse({
+        type: 'metric',
+        data_source: {
+          type: AS_CODE_DATA_VIEW_REFERENCE_TYPE,
+          ref_id: '90943e30-9a47-11e8-b64d-95841ca0b247',
+        },
+        metrics: [
+          {
+            empty_as_null: true,
+            operation: 'count',
+            type: 'primary',
+            color: { type: 'dynamic', range: 'absolute', steps: [{ gte: 11, color: '#24c292' }] },
+            apply_color_to: 'value',
+          },
+        ],
+        breakdown_by: {
+          operation: 'terms',
+          fields: ['agent.keyword'],
+          limit: 9,
+          rank_by: { type: 'metric', metric_index: 0, direction: 'desc' },
+          columns: 3,
+        },
+      });
+
+      validator.metric.fromApi(config);
     });
   });
 

@@ -10,7 +10,7 @@ import { createApiLogic } from '../api_logic/create_api_logic';
 
 export interface ConvertConnectorApiLogicArgs {
   connectorId: string;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export interface ConvertConnectorApiLogicResponse {
@@ -23,7 +23,7 @@ export const convertConnector = async ({
 }: ConvertConnectorApiLogicArgs): Promise<ConvertConnectorApiLogicResponse | undefined> => {
   const route = `/internal/content_connectors/connectors/${encodeURIComponent(connectorId)}/native`;
 
-  return await http?.put<{ updated: boolean }>(route, {
+  return await http.put<{ updated: boolean }>(route, {
     body: JSON.stringify({ is_native: false }),
   });
 };

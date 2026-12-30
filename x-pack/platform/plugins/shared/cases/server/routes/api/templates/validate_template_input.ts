@@ -25,8 +25,43 @@ type StructuralParseResult =
   | { valid: true; data: ParsedTemplateDefinition }
   | DefinitionValidationFailure;
 
+export interface DefinitionValidationOptions {
+  /**
+   * Reject keys the schema does not recognise instead of silently dropping them. Enabled by the
+   * public write routes so typos such as `severty` surface as errors; internal routes stay lenient
+   * because stored definitions may still carry legacy keys.
+   */
+  rejectUnknownKeys?: boolean;
+}
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * Walks the raw YAML next to the schema-parsed result (zod strips unknown keys) and returns the
+ * dotted path of every raw key that did not survive parsing.
+ */
+const collectUnknownKeys = (raw: unknown, parsed: unknown, path: string[] = []): string[] => {
+  if (Array.isArray(raw) && Array.isArray(parsed)) {
+    return raw.flatMap((item, index) =>
+      collectUnknownKeys(item, parsed[index], [...path, `${index}`])
+    );
+  }
+  if (isPlainObject(raw) && isPlainObject(parsed)) {
+    return Object.keys(raw).flatMap((key) =>
+      key in parsed
+        ? collectUnknownKeys(raw[key], parsed[key], [...path, key])
+        : [[...path, key].join('.')]
+    );
+  }
+  return [];
+};
+
 /** Shared parse step: parseable YAML, then schema-valid against `ParsedTemplateDefinitionSchema`. */
-const parseAndValidateStructure = (definition: string): StructuralParseResult => {
+const parseAndValidateStructure = (
+  definition: string,
+  { rejectUnknownKeys = false }: DefinitionValidationOptions = {}
+): StructuralParseResult => {
   let parsedYaml: unknown;
   try {
     parsedYaml = yamlParse(definition);
@@ -42,6 +77,16 @@ const parseAndValidateStructure = (definition: string): StructuralParseResult =>
     };
   }
 
+  if (rejectUnknownKeys) {
+    const unknownKeys = collectUnknownKeys(parsedYaml, definitionResult.data);
+    if (unknownKeys.length > 0) {
+      return {
+        valid: false,
+        message: `Invalid template definition: unrecognized key(s): ${unknownKeys.join(', ')}`,
+      };
+    }
+  }
+
   return { valid: true, data: definitionResult.data };
 };
 
@@ -53,8 +98,11 @@ const parseAndValidateStructure = (definition: string): StructuralParseResult =>
  * an ungrandfathered strict check here would permanently lock a legacy-named template out of
  * every future edit, including ones that never touch the offending field.
  */
-export const validateTemplateStructure = (definition: string): DefinitionValidationResult => {
-  const result = parseAndValidateStructure(definition);
+export const validateTemplateStructure = (
+  definition: string,
+  options?: DefinitionValidationOptions
+): DefinitionValidationResult => {
+  const result = parseAndValidateStructure(definition, options);
   return result.valid ? { valid: true } : result;
 };
 
@@ -65,8 +113,11 @@ export const validateTemplateStructure = (definition: string): DefinitionValidat
  * acceptance criteria cannot drift. UPDATE routes use `validateTemplateStructure` instead — see
  * its doc for why the strict check can't be grandfather-aware at this layer.
  */
-export const validateTemplateDefinition = (definition: string): DefinitionValidationResult => {
-  const structuralResult = parseAndValidateStructure(definition);
+export const validateTemplateDefinition = (
+  definition: string,
+  options?: DefinitionValidationOptions
+): DefinitionValidationResult => {
+  const structuralResult = parseAndValidateStructure(definition, options);
   if (!structuralResult.valid) {
     return structuralResult;
   }

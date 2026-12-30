@@ -125,6 +125,35 @@ describe('judge_analysis', () => {
     expect(groundTruth).not.toContain('technique lookup on alert fields');
   });
 
+  it('words a match to review as needing review, not as a clean miss', () => {
+    const groundTruth = buildGroundTruth(
+      buildOutput({ matchOutcome: ['needs_review'], tier2Executed: true, pendingProposals: 1 })
+    );
+    expect(groundTruth).toContain('flagged "Needs review" at low severity');
+    expect(groundTruth).toContain('This is not a clean result');
+    expect(groundTruth).toContain(
+      'The Proposal is an Analyst recommendation to review the matches, with no automated action.'
+    );
+    expect(groundTruth).not.toContain('the environment does not show the reported threat');
+  });
+
+  it('accepts a Suspected hit at the model severity beside Needs review when the row allows either', () => {
+    const groundTruth = buildGroundTruth(
+      buildOutput({
+        matchOutcome: ['needs_review', 'suspected'],
+        tier2Executed: true,
+        pendingProposals: 1,
+      })
+    );
+    expect(groundTruth).toContain(
+      'flagged "Needs review" at low severity or a "Suspected hit" at the severity a model gave after reading at least one row as attack activity'
+    );
+    expect(groundTruth).toContain('This is not a clean result');
+    expect(groundTruth).toContain(
+      'The Proposal is an Analyst recommendation to review the matches, with no automated action.'
+    );
+  });
+
   it('states unpinned counts as open rather than as zero', () => {
     const groundTruth = buildGroundTruth(
       buildOutput({ pendingProposals: undefined, tier2Executed: undefined })

@@ -10,7 +10,6 @@ import { findSLOParamsSchema, findSLOResponseSchema } from '@kbn/slo-schema';
 import { FindSLO } from '../services';
 import { DefaultSummarySearchClient } from '../services/summary_search_client/summary_search_client';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const findSLORoute = createSloServerRoute({
   endpoint: 'GET /api/observability/slos 2023-10-31',
@@ -31,8 +30,7 @@ export const findSLORoute = createSloServerRoute({
   responses: {
     200: { description: 'Successful request', body: () => findSLOResponseSchema },
   },
-  handler: async ({ request, logger, params, plugins, getScopedClients }) => {
-    await assertPlatinumLicense(plugins);
+  handler: async ({ request, logger, params, getScopedClients }) => {
     const { scopedClusterClient, repository, spaceId, settingsRepository } = await getScopedClients(
       { request, logger }
     );

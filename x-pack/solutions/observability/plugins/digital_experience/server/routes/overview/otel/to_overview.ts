@@ -36,22 +36,35 @@ export const toTrend = (buckets: TrendBucket[], sessions?: SessionsTrend): Overv
 /**
  * One application's Overview vitals and trend. Missing aggregations are the empty data of indices
  * that do not exist: counts are zero, and percentiles without samples are `null`. `webVitals`, from
- * the session summaries, replaces the logs' when set.
+ * the session summaries, replaces the logs' when set. `scoredSessions` rates the trend's sessions
+ * even when `sessions` is left out for its page loads, as a session's rating needs no vitals.
  */
 export const toOverview = (
   serviceName: string,
   percentile: OverviewPercentile,
   trendHistogram: HistogramBuckets,
   logs?: OverviewLogsAggregations,
-  webVitals?: WebVitals,
-  sessions?: SessionsTrend,
-  apdexThreshold?: ApdexThreshold
+  {
+    webVitals,
+    sessions,
+    scoredSessions = sessions,
+    apdexThreshold,
+  }: {
+    webVitals?: WebVitals;
+    /** The summaries' trend, for the page loads. */
+    sessions?: SessionsTrend;
+    /** The summaries' trend, for the Session Apdex; `sessions` by default. */
+    scoredSessions?: SessionsTrend;
+    apdexThreshold?: ApdexThreshold;
+  } = {}
 ): ApplicationOverview => {
   const metrics = logs?.inEnvironment;
   const events = metrics?.pageLoads.trend.buckets ?? [];
-  const estimated = sessions && mergeTrendBuckets(sessions, events);
-  const trend = toTrend(estimated ?? events, sessions);
-  const loadTime = estimated ? sessions?.loadTime : metrics?.pageLoads.loadTime;
+  // Without the events' aggregations, e.g. their index gone, the summaries are the only trend.
+  const trendSessions = sessions ?? (metrics ? undefined : scoredSessions);
+  const estimated = trendSessions && mergeTrendBuckets(trendSessions, events);
+  const trend = toTrend(estimated ?? events, scoredSessions);
+  const loadTime = estimated ? trendSessions?.loadTime : metrics?.pageLoads.loadTime;
   return {
     serviceName,
     percentile,

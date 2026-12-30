@@ -19,8 +19,8 @@ import { SaveRuleFlyout } from './save_rule_flyout';
 
 /** A rule or profile to create or edit. Without one, the flyout creates it. */
 export type SaveTarget =
-  | { kind: 'profile'; profile?: BoostProfile }
-  | { kind: 'rule'; rule?: BoostRule; profileName?: string }
+  | { kind: 'profile'; profile?: BoostProfile; duplicateOf?: BoostProfile }
+  | { kind: 'rule'; rule?: BoostRule; profileName?: string; duplicateOf?: BoostRule }
   | { kind: 'projectDefault'; type: BoostProfileType };
 
 /** Only the profile of a default rule can change, which the project default flyout does. */
@@ -41,6 +41,7 @@ export const SaveFlyout = ({ target, onOpen, onClose }: SaveFlyoutProps) => {
       return (
         <SaveProfileFlyout
           profile={target.profile}
+          duplicateOf={target.duplicateOf}
           onCreateRule={(profileName) => onOpen({ kind: 'rule', profileName })}
           onClose={onClose}
         />
@@ -50,6 +51,7 @@ export const SaveFlyout = ({ target, onOpen, onClose }: SaveFlyoutProps) => {
         <SaveRuleFlyout
           rule={target.rule}
           initialProfileName={target.profileName}
+          duplicateOf={target.duplicateOf}
           onClose={onClose}
         />
       );

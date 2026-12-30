@@ -22,6 +22,7 @@ import {
   WorkflowChangeHistoryAction,
 } from '../../common/lib/workflow_change_history/constants';
 import { getWorkflowZodSchema } from '../../common/schema';
+import { getRunAsModeUnavailableMessage } from '../api/lib/workflow_prepare';
 import { WorkflowChangeHistoryDisabledError } from '../lib/workflow_change_history_disabled_error';
 import { WorkflowHistoryEventNotFoundError } from '../lib/workflow_history_event_not_found_error';
 import type { WorkflowProperties } from '../storage/workflow_storage';
@@ -293,7 +294,18 @@ describe('WorkflowCrudService.restoreWorkflowVersion integration', () => {
     bulk: jest.fn(),
   });
 
-  const makeIntegrationService = (snapshotYaml: string) => {
+  const makeIntegrationService = (snapshotYaml: string, caller?: string) => {
+    const core = coreMock.createStart();
+    if (caller) {
+      jest.mocked(core.security.authc.getPrincipal).mockReturnValue({
+        type: 'user',
+        username: caller,
+        userProfileId: `u_${caller}`,
+      });
+      jest
+        .mocked(core.security.authc.getCurrentUser)
+        .mockReturnValue(securityServiceMock.createMockAuthenticatedUser({ username: caller }));
+    }
     const client = makeStorageClient();
     const scopedChangeHistory = { logBulk: jest.fn().mockResolvedValue(undefined) };
     const changeHistoryService = makeChangeHistoryService({
@@ -305,7 +317,11 @@ describe('WorkflowCrudService.restoreWorkflowVersion integration', () => {
               id: 'wf-1',
               type: WORKFLOW_CHANGE_HISTORY_OBJECT_TYPE,
               sequence: 3,
-              snapshot: { yaml: snapshotYaml },
+              snapshot: {
+                yaml: snapshotYaml,
+                run_as_owner: { username: 'bob', realm: 'native' },
+                run_as_activation_id: 'old',
+              },
               hash: 'hash',
               fields: { hashed: [], redacted: [] },
             },
@@ -336,7 +352,8 @@ describe('WorkflowCrudService.restoreWorkflowVersion integration', () => {
         getWorkflowExecutions: jest.fn().mockResolvedValue({ total: 0, results: [] }),
       } as unknown as WorkflowExecutionQueryService,
       validationService,
-      getCoreStart: () => coreMock.createStart(),
+      getCoreStart: () => core,
+      runAsModesEnabled: Boolean(caller),
       changeHistoryService,
       workflowExecutionsDataClient: {
         deleteByQuery: jest.fn().mockResolvedValue({ deleted: 0 }),
@@ -344,6 +361,7 @@ describe('WorkflowCrudService.restoreWorkflowVersion integration', () => {
       stepExecutionsDataClient: {
         deleteByQuery: jest.fn().mockResolvedValue({ deleted: 0 }),
       } as any,
+      secretsEnabled: false,
     };
 
     client.search.mockResolvedValue({
@@ -351,7 +369,11 @@ describe('WorkflowCrudService.restoreWorkflowVersion integration', () => {
         hits: [
           {
             _id: 'wf-1',
-            _source: makeSource(),
+            _source: makeSource({
+              workflowUid: 'uid',
+              run_as_owner: { username: 'alice', realm: 'native', profile_uid: 'u_alice' },
+              run_as_activation_id: 'current',
+            }),
             _seq_no: 7,
             _primary_term: 1,
           },
@@ -382,6 +404,8 @@ describe('WorkflowCrudService.restoreWorkflowVersion integration', () => {
         id: 'wf-1',
         document: expect.objectContaining({
           yaml: workflowYamlV1,
+          run_as_owner: { username: 'alice', realm: 'native', profile_uid: 'u_alice' },
+          run_as_activation_id: 'current',
           enabled: true,
           tags: ['v1-tag'],
           valid: true,
@@ -395,6 +419,38 @@ describe('WorkflowCrudService.restoreWorkflowVersion integration', () => {
         }),
       })
     );
+  });
+
+  it('uses the live creator and a new private activation when restoring Owner', async () => {
+    const snapshot = `${workflowYamlV1}\nsettings:\n  run_as: owner`;
+    const caller = httpServerMock.createKibanaRequest({ spaceId: 'default' });
+    const editor = makeIntegrationService(snapshot, 'bob');
+    await expect(
+      editor.service.restoreWorkflowVersion('wf-1', 'event-v3', 'default', caller)
+    ).rejects.toThrow('Only alice');
+    expect(editor.client.index).not.toHaveBeenCalled();
+    const creator = makeIntegrationService(snapshot, 'alice');
+    await creator.service.restoreWorkflowVersion('wf-1', 'event-v3', 'default', caller);
+    const { document } = creator.client.index.mock.calls[0][0];
+    expect(document).toMatchObject({
+      run_as_owner: { username: 'alice' },
+      run_as_activation_id: expect.any(String),
+      access_control: { access_mode: 'private' },
+      owner_id: 'u_alice',
+    });
+    expect(['old', 'current']).not.toContain(document.run_as_activation_id);
+  });
+
+  it('refuses a snapshot with settings.run_as: owner and keeps the stored version', async () => {
+    const { service, client, scopedChangeHistory } = makeIntegrationService(
+      `${workflowYamlV1}\nsettings:\n  run_as: owner`
+    );
+
+    await expect(
+      service.restoreWorkflowVersion('wf-1', 'event-v3', 'default', request)
+    ).rejects.toThrow(getRunAsModeUnavailableMessage('owner'));
+    expect(client.index).not.toHaveBeenCalled();
+    expect(scopedChangeHistory.logBulk).not.toHaveBeenCalled();
   });
 
   it('restores enabled:false from a snapshot logged after a toggle-only update', async () => {

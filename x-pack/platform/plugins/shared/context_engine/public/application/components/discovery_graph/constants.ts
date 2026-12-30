@@ -74,5 +74,5 @@ export const KI_PACK_WEIGHT_SPREAD = 1.4;
 const CANVAS_HEIGHT_OFFSET_PX = 400;
 const CANVAS_MIN_HEIGHT_PX = 360;
 
-/** Shared by the canvas, its loading skeleton and the empty state so they all match. */
+/** Shared by the canvas, the side panel and the empty state so they all match. */
 export const CANVAS_HEIGHT = `max(${CANVAS_MIN_HEIGHT_PX}px, calc(100vh - ${CANVAS_HEIGHT_OFFSET_PX}px))`;

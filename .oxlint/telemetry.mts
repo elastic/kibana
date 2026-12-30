@@ -27,7 +27,7 @@ export const telemetryOverrides: OxlintOverride[] = [
     files: [
       'x-pack/solutions/search/**/*.tsx',
       'x-pack/platform/plugins/shared/content_connectors/**/*.{ts,tsx}',
-      'x-pack/platform/plugins/shared/search_inference_endpoints/**/*.{ts,tsx}',
+      'x-pack/platform/plugins/shared/inference_management/**/*.{ts,tsx}',
     ],
     rules: {
       '@kbn/telemetry/event_generating_elements_should_be_instrumented': 'warn',

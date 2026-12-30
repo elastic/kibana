@@ -56,7 +56,7 @@ describe('GET /internal/digital_experience/applications/{serviceName}/usage', ()
       isCrossProjectSearch: () => false,
     });
 
-    expect(getApdexThreshold).toHaveBeenCalledWith({}, 'shop');
+    expect(getApdexThreshold).toHaveBeenCalledWith({}, 'shop', expect.anything());
     expect(getOtelUsage).toHaveBeenCalledWith(
       expect.objectContaining({ apdexThreshold: THRESHOLD })
     );

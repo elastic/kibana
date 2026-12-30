@@ -187,6 +187,7 @@ export const MAX_REPORTERS_FILTER_LENGTH = 100 as const;
 export const MAX_USER_ACTION_AUTHORS_FILTER_LENGTH = 100 as const;
 export const MAX_USER_ACTION_SOURCES_FILTER_LENGTH = 10 as const;
 export const MAX_SUPPORTED_CONNECTORS_RETURNED = 1000 as const;
+export const CASE_OBSERVABLE_VALUE_SEARCH_FIELD = `${CASE_SAVED_OBJECT}.observables.value` as const;
 
 /**
  * Validation
@@ -552,6 +553,14 @@ export const MAX_OBSERVABLES_FIND_TYPE_KEYS = 100;
  * control character to six characters, so the base64 cursor needs room for six times that.
  */
 export const MAX_OBSERVABLES_CURSOR_LENGTH = 4 * Math.ceil((6 * 32_766 + 1_024) / 3);
+
+/**
+ * Most cases a search for the cases holding some observables keeps from `cases-observables`
+ * objects: those holding the most, then those with the newest match. Every candidate id goes into
+ * the case search, which stays far below Elasticsearch's 65,536 terms and buckets; past the cap the
+ * total is a minimum.
+ */
+export const MAX_CASES_BY_OBSERVABLES_CANDIDATES = 10_000;
 
 /**
  * EBT events

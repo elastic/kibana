@@ -124,9 +124,9 @@ describe('publishFinishedWorkflowExecution', () => {
       spaceId: 'default',
       context: {},
       defaultTriggeredBy: 'scheduled',
-      authenticatedUser: {
-        executedBy: 'user-1',
-        user: { name: 'User One', username: 'user-1' },
+      starter: {
+        type: 'user',
+        identity: { executedBy: 'user-1', user: { name: 'User One', username: 'user-1' } },
       },
       now: new Date('2026-01-01T00:00:00.000Z'),
       maxEventChainDepth: 10,

@@ -15,6 +15,7 @@ import { hasPartialReadAccess } from './get_partial_access';
 import { getMobileApplications } from './mobile/get_mobile_applications';
 import { getSessionsApplications } from './otel/get_sessions_applications';
 import { APPLICATIONS_ENDPOINT, applicationsRouteRepository } from './route';
+import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
 
 jest.mock('./classic/get_classic_applications');
 jest.mock('./otel/get_sessions_applications');
@@ -22,6 +23,20 @@ jest.mock('./get_partial_access');
 jest.mock('./mobile/get_mobile_applications');
 jest.mock('./classic/create_apm_event_client');
 jest.mock('../../lib/create_digital_experience_traced_es_client');
+jest.mock('../../lib/helpers/get_summaries_reach_for');
+
+// No saved Apdex threshold: every application has the default.
+const savedObjectsClient = {
+  getCurrentNamespace: () => undefined,
+  bulkGet: jest.fn(async (objects: Array<{ type: string; id: string }>) => ({
+    saved_objects: objects.map(({ type, id }) => ({
+      type,
+      id,
+      error: { statusCode: 404, error: 'Not Found', message: 'Not found' },
+    })),
+  })),
+};
+const LOCAL_REACH = { until: 2, lagThresholdMs: 1, from: 0, summarizedFrom: null };
 
 const mockedPartialAccess = jest.mocked(hasPartialReadAccess);
 const mockedClassic = jest.mocked(getClassicApplications);
@@ -47,16 +62,7 @@ const runHandler = ({
     core: Promise.resolve({
       featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
       elasticsearch: { client: { asCurrentUser: {}, asInternalUser: {} } },
-      // No saved Apdex threshold: every application has the default.
-      savedObjects: {
-        client: {
-          getCurrentNamespace: () => undefined,
-          createPointInTimeFinder: () => ({
-            async *find() {},
-            close: jest.fn(),
-          }),
-        },
-      },
+      savedObjects: { client: savedObjectsClient },
       uiSettings: { client: { get: jest.fn().mockResolvedValue(false) } },
     }),
   };
@@ -106,6 +112,20 @@ describe('GET /internal/digital_experience/applications', () => {
       sessionsOverTime: null,
     });
     jest.mocked(getMobileApplications).mockResolvedValue({ applications: [], environments: [] });
+    jest.mocked(getSummariesReachFor).mockResolvedValue(LOCAL_REACH);
+  });
+
+  it("rates the web applications on the view's reach, and reads their thresholds from the space's settings", async () => {
+    await runHandler({ isServerless: false }).result;
+
+    const [[{ summaries, getApdexThresholds }]] = mockedOtel.mock.calls;
+    await expect(summaries).resolves.toBe(LOCAL_REACH);
+
+    const thresholdOf = await getApdexThresholds(['shop-web']);
+    expect(savedObjectsClient.bulkGet).toHaveBeenCalledWith([
+      expect.objectContaining({ type: 'digital-experience-application-settings' }),
+    ]);
+    expect(thresholdOf('shop-web')).toEqual({ thresholdMs: 3000, isDefault: true });
   });
 
   it('queries the mobile source, on serverless too', async () => {

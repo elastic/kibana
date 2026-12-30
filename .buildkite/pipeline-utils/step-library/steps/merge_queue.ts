@@ -42,7 +42,6 @@ export const spoofStatusChecks = (...extraChecks: readonly string[]): readonly S
         'prbot:release note labels',
         'prbot:update required',
         'security/snyk (Application Experience)',
-        'buildkite/docs-build-pr',
         'evals gate',
         ...extraChecks,
         '',

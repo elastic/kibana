@@ -9,6 +9,7 @@ import type { AlertingV2PublicSetup, AlertingV2PublicStart } from './types';
 
 const createSetupContract = (): AlertingV2PublicSetup => ({
   registerRuleBuilder: jest.fn(),
+  registerEpisodeDetailsExtension: jest.fn(() => jest.fn()),
 });
 
 const createStartContract = (): AlertingV2PublicStart => ({

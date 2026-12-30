@@ -16,6 +16,11 @@ import type { ApplicationOverviewKpisResponse } from '../../../../../common/type
 import type { OverviewDiscoverHrefs } from '../hooks/use_overview_discover_hrefs';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { createUiSettingsMock } from '../../../../test_utils/ui_settings_mock';
+import {
+  NO_PAGE_FILTER_SCOPE,
+  type PageFilterScope,
+} from '../../../../../common/page_filter_scope';
+import { PageFilterScopeProvider } from '../../../../hooks/use_page_filter_scope';
 import { OverviewKpis } from './overview_kpis';
 
 jest.mock('../../../../hooks/use_kibana_services');
@@ -89,8 +94,10 @@ const renderKpis = ({
   discoverHrefs = {},
   alertContext,
   hasPageFilterOrQuery = false,
+  pageFilterScope = NO_PAGE_FILTER_SCOPE,
   onApdexThresholdSaved = jest.fn(),
 }: {
+  pageFilterScope?: PageFilterScope;
   onApdexThresholdSaved?: () => void;
   hasPageFilterOrQuery?: boolean;
   alertContext?: ComponentProps<typeof OverviewKpis>['alertContext'];
@@ -103,17 +110,19 @@ const renderKpis = ({
   render(
     <I18nProvider>
       <EuiProvider>
-        <OverviewKpis
-          serviceName="shop"
-          onApdexThresholdSaved={onApdexThresholdSaved}
-          kpis={isLoading ? undefined : kpis}
-          percentile={percentile}
-          discoverHrefs={discoverHrefs}
-          isComparing={isComparing}
-          isLoading={isLoading}
-          alertContext={alertContext}
-          hasPageFilterOrQuery={hasPageFilterOrQuery}
-        />
+        <PageFilterScopeProvider value={pageFilterScope}>
+          <OverviewKpis
+            serviceName="shop"
+            onApdexThresholdSaved={onApdexThresholdSaved}
+            kpis={isLoading ? undefined : kpis}
+            percentile={percentile}
+            discoverHrefs={discoverHrefs}
+            isComparing={isComparing}
+            isLoading={isLoading}
+            alertContext={alertContext}
+            hasPageFilterOrQuery={hasPageFilterOrQuery}
+          />
+        </PageFilterScopeProvider>
       </EuiProvider>
     </I18nProvider>
   );
@@ -402,6 +411,34 @@ describe('OverviewKpis', () => {
     expect(kpi('RequestLatencyChange')).toHaveAttribute('data-color', 'success');
     // Unchanged reads as none.
     expect(kpi('PageLoadsChange')).toHaveTextContent('0%');
+  });
+
+  it('says what a page route leaves out: the requests belong to no page, and so do failed ones', () => {
+    renderKpis({ pageFilterScope: { hasPageFilter: true, hasUrlText: false } });
+
+    expect(kpi('SessionsScopeNote')).toHaveTextContent('Sessions that viewed the page.');
+    expect(kpi('FailedHttpScopeNote')).toHaveTextContent('Not narrowed by the page filter');
+    expect(kpi('RequestLatencyScopeNote')).toHaveTextContent('Not narrowed by the page filter');
+    expect(kpi('ErrorFreeSessionsScopeNote')).toHaveTextContent(
+      'Failed requests belong to no page'
+    );
+    // JS errors carry the route, so the route narrows them
+    expect(
+      screen.queryByTestId('digitalExperienceOverviewJsErrorsScopeNote')
+    ).not.toBeInTheDocument();
+  });
+
+  it('says what URL contains leaves out: the JS errors carry no URL, so the share of error-free sessions is unknown', () => {
+    renderKpis({ pageFilterScope: { hasPageFilter: true, hasUrlText: true } });
+
+    expect(kpi('JsErrorsScopeNote')).toHaveTextContent('not narrowed by URL contains');
+    expect(kpi('ErrorFreeSessionsScopeNote')).toHaveTextContent('Not known with URL contains');
+  });
+
+  it('has no notes without a page filter', () => {
+    renderKpis();
+
+    expect(screen.queryByTestId(/ScopeNote$/)).not.toBeInTheDocument();
   });
 
   it('shows no values while loading', () => {

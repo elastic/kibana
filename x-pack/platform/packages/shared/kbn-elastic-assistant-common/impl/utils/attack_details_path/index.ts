@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-const SECURITY_APP_PATH = '/app/security' as const;
+import { addSpaceIdToPath } from '@kbn/core-spaces-common';
+
+/**
+ * The path the Security app is served at, relative to the space
+ */
+export const SECURITY_APP_PATH = '/app/security' as const;
 
 /**
  * The Security app route that opens the Attacks page with the flyout of a single attack
@@ -32,18 +37,28 @@ export const buildAttackDetailPath = ({
 };
 
 /**
- * Same as `buildAttackDetailPath`, prefixed with the space and the Security app path,
- * for links that are stored or shared outside the app (e.g. `kibana.alert.url`).
+ * Same as `buildAttackDetailPath`, prefixed with the Security app path and, for a non-default space,
+ * the space, for links that are stored or shared outside the app (e.g. `kibana.alert.url`).
+ *
+ * Pass `publicBaseUrl` (`server.publicBaseUrl`, which includes `server.basePath`) to get an absolute
+ * URL that resolves when opened from outside Kibana. Without it the result is a path that is
+ * relative to the Kibana origin and does not include the server base path.
  */
 export const getAttackDetailsUrl = ({
   attackId,
   index,
+  publicBaseUrl,
   spaceId,
   timestamp,
 }: {
   attackId: string;
   index: string;
+  publicBaseUrl?: string;
   spaceId: string;
   timestamp?: string | null;
 }): string =>
-  `/s/${spaceId}${SECURITY_APP_PATH}${buildAttackDetailPath({ attackId, index, timestamp })}`;
+  addSpaceIdToPath(
+    publicBaseUrl,
+    spaceId,
+    `${SECURITY_APP_PATH}${buildAttackDetailPath({ attackId, index, timestamp })}`
+  );

@@ -52,6 +52,7 @@ import type { SessionsListUrlQuery } from '../../../utils/sessions_list_query';
 import {
   DURATION_LABEL,
   DURATION_OPTIONS,
+  EXPERIENCE_FILTER_OPTIONS,
   REPLAY_LABEL,
   SessionsFiltersFlyout,
   exceedsFacetLimit,
@@ -73,6 +74,7 @@ const CONFIG: FacetConfig<SessionFacetName> = {
   elements: {
     browser: SESSIONS_EBT_ELEMENTS.BROWSER_FILTER,
     os: SESSIONS_EBT_ELEMENTS.OS_FILTER,
+    device: SESSIONS_EBT_ELEMENTS.DEVICE_FILTER,
     country: SESSIONS_EBT_ELEMENTS.COUNTRY_FILTER,
     appVersion: SESSIONS_EBT_ELEMENTS.APP_VERSION_FILTER,
     entryPage: SESSIONS_EBT_ELEMENTS.ENTRY_PAGE_FILTER,
@@ -85,13 +87,17 @@ const FILTER_BADGES: ReadonlyArray<{
     | 'frustrationTarget'
     | 'frustrationPage'
     | 'visitedPage'
+    | 'sessionIds'
     | 'duration'
     | 'experience'
     | 'withReplay'
     | 'withoutUser';
   dataTestSubj: string;
   ebtElement: string;
-  label: (value: string) => string;
+  /** Its text, from its value and the sessions the list found, once it found them. */
+  label: (value: string, found?: number) => string;
+  /** A hint beyond its text, when there is one. */
+  hint?: (value: string, found?: number) => string | undefined;
 }> = [
   {
     param: 'duration',
@@ -158,6 +164,32 @@ const FILTER_BADGES: ReadonlyArray<{
         defaultMessage: 'Viewed: {page}',
         values: { page },
       }),
+  },
+  {
+    param: 'sessionIds',
+    dataTestSubj: 'digitalExperienceSessionsPill-sessionIds',
+    ebtElement: SESSIONS_EBT_ELEMENTS.SESSION_IDS_FILTER,
+    // The list finds a session once it is summarized, so the newest of a journey's can be missing.
+    label: (ids, found) => {
+      const count = ids.split(',').length;
+      return found !== undefined && found < count
+        ? i18n.translate('xpack.digitalExperience.sessions.filters.sessionIdsPillPartialLabel', {
+            defaultMessage:
+              'From a journey: {found} of {count, plural, one {# session} other {# sessions}}',
+            values: { found, count },
+          })
+        : i18n.translate('xpack.digitalExperience.sessions.filters.sessionIdsPillLabel', {
+            defaultMessage: 'From a journey: {count, plural, one {# session} other {# sessions}}',
+            values: { count },
+          });
+    },
+    hint: (ids, found) =>
+      found !== undefined && found < ids.split(',').length
+        ? i18n.translate('xpack.digitalExperience.sessions.filters.sessionIdsPillPartialHint', {
+            defaultMessage:
+              'The list shows the sessions that are summarized, in its time range and filters: a session the journey read can still be waiting to be summarized.',
+          })
+        : undefined,
   },
 ];
 
@@ -303,7 +335,7 @@ export function SessionsFilters({
                       data-test-subj="digitalExperienceSessionsExperienceFilter"
                       ebtElement={SESSIONS_EBT_ELEMENTS.EXPERIENCE_FILTER}
                       label={EXPERIENCE_LABEL}
-                      options={EXPERIENCE_OPTIONS}
+                      options={EXPERIENCE_FILTER_OPTIONS}
                       selected={state.experience ?? ''}
                       isActive={state.experience !== undefined}
                       onChange={(value) => onChange({ experience: value || undefined })}
@@ -347,12 +379,15 @@ export function SessionsFilters({
             }}
             showClear
           >
-            {FILTER_BADGES.map(({ param, dataTestSubj, ebtElement, label }) => {
+            {FILTER_BADGES.map(({ param, dataTestSubj, ebtElement, label, hint }) => {
               const value = state[param];
               if (!value) {
                 return null;
               }
-              const text = label(String(value));
+              // While the list loads, a badge does not know what it found.
+              const found = isLoading ? undefined : response?.total;
+              const text = label(String(value), found);
+              const hintText = hint?.(String(value), found);
               return (
                 <EuiFlexItem grow={false} key={param} css={{ maxInlineSize: '100%' }}>
                   <EuiBadge
@@ -365,7 +400,7 @@ export function SessionsFilters({
                       'xpack.digitalExperience.sessions.filters.removeFilterBadgeLabel',
                       { defaultMessage: 'Remove {filter}', values: { filter: text } }
                     )}
-                    title={text}
+                    title={hintText ? `${text}. ${hintText}` : text}
                     css={{ maxInlineSize: 'min(28em, 100%)' }}
                     {...getEbtProps({
                       action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,

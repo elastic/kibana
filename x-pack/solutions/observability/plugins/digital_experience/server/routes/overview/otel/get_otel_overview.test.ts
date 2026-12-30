@@ -476,7 +476,7 @@ describe('getOtelOverview', () => {
         ]);
       });
 
-      it('reads the full trend from events when crossing sessions invalidate the vitals', async () => {
+      it('reads the page loads from events but keeps the Session Apdex when crossing sessions invalidate the vitals', async () => {
         const esClient = withTrend([trendBucket(start, 5, 400)], {
           vitals: sessionsResult(300, 3),
         });
@@ -484,7 +484,8 @@ describe('getOtelOverview', () => {
 
         expect(overview.trendFromSummaries).toBeUndefined();
         expect(overview.trend).toEqual([
-          { timestamp: start, pageLoads: 5, loadTimePercentileMs: 400, experienceScore: null },
+          // (8 + 2 / 2) / 10
+          { timestamp: start, pageLoads: 5, loadTimePercentileMs: 400, experienceScore: 0.9 },
         ]);
         const [logsRequest] = esClient.search.mock.calls[3];
         const metrics = logsRequest?.aggs?.inEnvironment?.aggs;

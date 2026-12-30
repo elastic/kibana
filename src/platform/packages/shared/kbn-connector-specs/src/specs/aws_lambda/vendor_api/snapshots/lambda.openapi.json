@@ -1391,7 +1391,8 @@
           "ReservedFunctionConcurrentInvocationLimitExceeded",
           "ReservedFunctionInvocationRateLimitExceeded",
           "CallerRateLimitExceeded",
-          "ConcurrentSnapshotCreateLimitExceeded"
+          "ConcurrentSnapshotCreateLimitExceeded",
+          "ConcurrentJobLimitExceeded"
         ],
         "type": "string"
       },

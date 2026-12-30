@@ -23,7 +23,7 @@
     "@kbn/core-notifications-browser",
     "@kbn/core-application-browser",
     "@kbn/core-application-browser-internal",
-    "@kbn/core-mount-utils-browser-internal",
+    "@kbn/core-mount-utils-browser",
     "@kbn/core-http-browser-internal",
     "@kbn/core-application-browser-mocks",
     "@kbn/core-injected-metadata-browser-mocks",
