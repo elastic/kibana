@@ -10,12 +10,20 @@ import { escapeKuery, escapeQuotes } from '@kbn/es-query';
 import { AGENT_POLICY_SENTINEL_VERSION, AGENT_POLICY_VERSION_SEPARATOR } from '../constants';
 import type { AgentPolicy } from '../types';
 
+import { getPatchVariantVersions } from './otel_component_versions';
+
 const DEFAULT_POLICY_ID_FIELD = 'policy_id';
 
-// Agent version part of a suffix, e.g. `9.2` in 'policy123#9.2'.
-const AGENT_VERSION_PATTERN = '[0-9]+\\.[0-9]+';
+// Agent version part of a suffix: a minor, e.g. `9.2` in 'policy123#9.2', or one of the patch
+// versions that get their own variant, e.g. `9.4.6` in 'policy123#9.4.6'. Other patch versions are
+// not matched, so that agent policies created with ids like 'policy123#9.4.1' stay base policies.
+// Also used in an Elasticsearch `regexp` query: groups are not capturing there, `(?:` is not supported.
+const AGENT_VERSION_PATTERN = [
+  '[0-9]+\\.[0-9]+',
+  ...getPatchVariantVersions().map((version) => version.replaceAll('.', '\\.')),
+].join('|');
 
-// 'policy123#9.2' or the sentinel 'policy123#sentinel'
+// 'policy123#9.2', 'policy123#9.4.6' or the sentinel 'policy123#sentinel'
 const VERSION_SUFFIX_REGEX = new RegExp(
   `${AGENT_POLICY_VERSION_SEPARATOR}(${AGENT_VERSION_PATTERN}|${AGENT_POLICY_SENTINEL_VERSION})$`
 );
@@ -25,7 +33,7 @@ const VERSION_SUFFIX_REGEX = new RegExp(
  * 'policy123#9.2', but not the sentinel or ids that only contain a '#'. Keep in sync with
  * {@link classifyPolicyId}. `#` is a reserved character in Lucene regexps, so it is escaped.
  */
-export const AGENT_VERSION_SUFFIX_ES_REGEXP = `.*\\${AGENT_POLICY_VERSION_SEPARATOR}${AGENT_VERSION_PATTERN}`;
+export const AGENT_VERSION_SUFFIX_ES_REGEXP = `.*\\${AGENT_POLICY_VERSION_SEPARATOR}(${AGENT_VERSION_PATTERN})`;
 
 export type ClassifiedPolicyId =
   | { kind: 'base'; baseId: string; version: null }
@@ -37,7 +45,8 @@ export type ClassifiedPolicyId =
  * comparing suffixes themselves:
  * - `base`: no version suffix, e.g. 'policy123' (or 'policy#123', a '#' that is not a suffix)
  * - `sentinel`: 'policy123#sentinel', the non-version-specific copy of a policy
- * - `agentVersion`: 'policy123#9.2', a policy variant for agents of that version
+ * - `agentVersion`: 'policy123#9.2' or 'policy123#9.4.6' (a patch version of `getPatchVariantVersions`),
+ *   a policy variant for agents of that version
  */
 export function classifyPolicyId(policyId: string): ClassifiedPolicyId {
   const match = policyId ? VERSION_SUFFIX_REGEX.exec(policyId) : null;

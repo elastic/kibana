@@ -60,6 +60,7 @@ import {
   syncDataStreamTypeFromVar,
   validateFleetSavedObjectId,
   isPackageNameFipsIncompatible,
+  packageInfoHasOtelInputs,
 } from '../../common/services';
 import {
   SO_SEARCH_LIMIT,
@@ -353,6 +354,9 @@ function keepsAgentVersionConditions({
     (oldPackagePolicy.package_agent_version_condition ?? '') ===
       (pkgInfo.conditions?.agent?.version ?? '') &&
     !hasAgentVersionCondition(pkgInfo, assetsMap) &&
+    // Policies with OpenTelemetry collector inputs get version-specific policies, and an update can
+    // enable or disable those inputs.
+    !packageInfoHasOtelInputs(pkgInfo) &&
     xor(oldPackagePolicy.policy_ids, newPolicyIds).length === 0
   );
 }
@@ -366,7 +370,12 @@ function addsNoAgentVersionConditions(
   assetsMap: PackagePolicyAssetsMap
 ): boolean {
   // The manifest condition counts even when `hasAgentVersionCondition` is gated off.
-  return !pkgInfo.conditions?.agent?.version && !hasAgentVersionCondition(pkgInfo, assetsMap);
+  // Policies with OpenTelemetry collector inputs get version-specific policies.
+  return (
+    !pkgInfo.conditions?.agent?.version &&
+    !hasAgentVersionCondition(pkgInfo, assetsMap) &&
+    !packageInfoHasOtelInputs(pkgInfo)
+  );
 }
 
 export async function getPackagePolicySavedObjectType() {

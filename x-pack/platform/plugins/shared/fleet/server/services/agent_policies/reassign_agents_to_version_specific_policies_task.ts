@@ -13,6 +13,7 @@ import type {
 import { v4 as uuidv4 } from 'uuid';
 
 import pMap from 'p-map';
+import { coerce } from 'semver';
 import { escapeQuotes } from '@kbn/es-query';
 
 import { appContextService } from '..';
@@ -26,7 +27,45 @@ import {
   buildAgentVersionVariantsKueryFragment,
 } from '../../../common/services/version_specific_policies_utils';
 
+import {
+  getPatchVariantVersionsForMinors,
+  resolveVariantVersion,
+} from '../../../common/services/otel_component_versions';
+
 const TASK_TYPE = 'fleet:reassign_agents_to_version_specific_policies';
+
+// Distinct agent versions read for a minor: its patch versions, prereleases included
+const MAX_AGENT_VERSIONS_PER_MINOR = 200;
+
+const getMinorVersion = (version: string): string | null => {
+  const coerced = coerce(version);
+  return coerced ? `${coerced.major}.${coerced.minor}` : null;
+};
+
+/**
+ * Versions of the agents matching the kuery that are served by the given variant version.
+ */
+const getAgentVersionsOfVariant = async (
+  kuery: string,
+  variantVersion: string
+): Promise<string[]> => {
+  const esClient = appContextService.getInternalUserESClient();
+  const soClient = appContextService.getInternalUserSOClientWithoutSpaceExtension();
+  const { aggregations } = await AgentService.getAgentsByKuery(esClient, soClient, {
+    kuery,
+    showInactive: false,
+    perPage: 0,
+    aggregations: {
+      agent_versions: { terms: { field: 'agent.version', size: MAX_AGENT_VERSIONS_PER_MINOR } },
+    },
+  });
+  const buckets =
+    (aggregations?.agent_versions as { buckets?: Array<{ key: string }> } | undefined)?.buckets ??
+    [];
+  return buckets
+    .map(({ key }) => key)
+    .filter((agentVersion) => resolveVariantVersion(agentVersion) === variantVersion);
+};
 
 export function registerReassignAgentsToVersionSpecificPoliciesTask(
   taskManagerSetup: TaskManagerSetupContract
@@ -96,14 +135,36 @@ export async function reassignAgentsToVersionSpecificPolicies(versionedAgentPoli
   const soClient = appContextService.getInternalUserSOClientWithoutSpaceExtension();
 
   const { baseId: agentPolicyId, version } = splitVersionSuffixFromPolicyId(versionedAgentPolicyId);
+  const minorVersion = getMinorVersion(version ?? '');
+  if (!version || !minorVersion) {
+    return;
+  }
   // agents enrolled to parent policy or agents using child policy but upgraded to new version
-  const kueryToReassignAgents = `((policy_id:("${escapeQuotes(agentPolicyId)}" or "${escapeQuotes(
-    getSentinelVersionPolicyId(agentPolicyId)
-  )}") AND agent.version:${version}.*) OR (${buildAgentVersionVariantsKueryFragment(
-    agentPolicyId
-  )} AND agent.version:${version}.* AND upgraded_at:*)) AND ${NOT_OPAMP_AGENT_KUERY}`;
+  const buildKuery = (agentVersionClause: string) =>
+    `((policy_id:("${escapeQuotes(agentPolicyId)}" or "${escapeQuotes(
+      getSentinelVersionPolicyId(agentPolicyId)
+    )}") AND ${agentVersionClause}) OR (${buildAgentVersionVariantsKueryFragment(
+      agentPolicyId
+    )} AND ${agentVersionClause} AND upgraded_at:*)) AND ${NOT_OPAMP_AGENT_KUERY}`;
+  const minorKuery = buildKuery(`agent.version:${minorVersion}.*`);
 
+  let kueryToReassignAgents = minorKuery;
   try {
+    // A minor with patch variants is served by several variants: only reassign the agents whose
+    // version maps to this one. Matching the whole minor would move agents back and forth between them.
+    if (getPatchVariantVersionsForMinors([minorVersion]).length > 0) {
+      const agentVersions = await getAgentVersionsOfVariant(minorKuery, version);
+      if (agentVersions.length === 0) {
+        appContextService
+          .getLogger()
+          .debug(`No agents to reassign for versioned policy ${versionedAgentPolicyId}`);
+        return;
+      }
+      kueryToReassignAgents = buildKuery(
+        `agent.version:(${agentVersions.map((v) => `"${escapeQuotes(v)}"`).join(' or ')})`
+      );
+    }
+
     const { total } = await AgentService.getAgentsByKuery(esClient, soClient, {
       kuery: kueryToReassignAgents,
       showInactive: false,

@@ -9,7 +9,15 @@ import type { Output, FullAgentPolicyInput, TemplateAgentPolicyInput } from '../
 
 import { OTEL_COLLECTOR_INPUT_TYPE, outputType, otlpProtocol } from '../../../common/constants';
 
-import { generateOtelcolConfig } from './otel_collector';
+import { generateOtelcolConfig as generateOtelcolConfigForAgentVersion } from './otel_collector';
+
+// Renders for an agent that accepts every collector setting. Settings that depend on the agent
+// version are tested in `describe('agent version')`.
+const AGENT_VERSION = '9.7.0';
+const generateOtelcolConfig = (
+  options: Parameters<typeof generateOtelcolConfigForAgentVersion>[0]
+): ReturnType<typeof generateOtelcolConfigForAgentVersion> =>
+  generateOtelcolConfigForAgentVersion({ agentVersion: AGENT_VERSION, ...options });
 
 describe('generateOtelcolConfig', () => {
   const defaultOutput: Output = {
@@ -3604,6 +3612,79 @@ describe('generateOtelcolConfig', () => {
         string,
         unknown
       >;
+
+    describe('agent version', () => {
+      const getExporterForAgentVersion = (agentVersion: string | undefined) =>
+        generateOtelcolConfigForAgentVersion({ inputs, dataOutput: defaultOutput, agentVersion })
+          .exporters?.['elasticsearch/default'] as Record<string, any>;
+
+      const VERSION_DEPENDENT_KEYS = [
+        'bulk_response_filter_path',
+        'suppress_conflict_errors',
+        'include_source_on_error',
+        'logs_dynamic_pipeline',
+      ];
+      const DOCUMENT_RETRY_STATUSES = [429, 500, 501, 502, 503, 504, 505, 506, 507, 508, 510, 511];
+
+      it.each(['9.6.0', '9.5.2', '9.4.6', '8.19.20'])(
+        'sets every setting for an agent on %s',
+        (agentVersion) => {
+          const exporter = getExporterForAgentVersion(agentVersion);
+          for (const key of VERSION_DEPENDENT_KEYS) {
+            expect(exporter).toHaveProperty(key);
+          }
+          expect(exporter.sending_queue.batch.sizer).toBe('items');
+          expect(exporter.retry.retry_on_document_status).toEqual(DOCUMENT_RETRY_STATUSES);
+          expect(exporter.retry.retry_on_status).toContain(400);
+        }
+      );
+
+      it.each(['9.5.1', '9.4.5', '9.3.0'])(
+        'leaves out retry_on_document_status for an agent on %s and only retries 429 and 5xx',
+        (agentVersion) => {
+          const { retry } = getExporterForAgentVersion(agentVersion);
+          expect(retry).not.toHaveProperty('retry_on_document_status');
+          expect(retry.retry_on_status).toEqual(DOCUMENT_RETRY_STATUSES);
+        }
+      );
+
+      it('leaves out the settings that a 9.1 agent rejects', () => {
+        const exporter = getExporterForAgentVersion('9.1.5');
+        expect(exporter).not.toHaveProperty('bulk_response_filter_path');
+        expect(exporter).not.toHaveProperty('suppress_conflict_errors');
+        expect(exporter.sending_queue.batch).not.toHaveProperty('sizer');
+        expect(exporter).toHaveProperty('include_source_on_error', true);
+        expect(exporter).toHaveProperty('logs_dynamic_pipeline', { enabled: true });
+      });
+
+      it('leaves out the settings that a 9.0 agent rejects', () => {
+        const exporter = getExporterForAgentVersion('9.0.8');
+        expect(exporter).not.toHaveProperty('include_source_on_error');
+        expect(exporter).not.toHaveProperty('logs_dynamic_pipeline');
+      });
+
+      it('leaves out every version dependent setting without an agent version', () => {
+        const exporter = getExporterForAgentVersion(undefined);
+        for (const key of VERSION_DEPENDENT_KEYS) {
+          expect(exporter).not.toHaveProperty(key);
+        }
+        expect(exporter.sending_queue.batch).not.toHaveProperty('sizer');
+        expect(exporter.retry).not.toHaveProperty('retry_on_document_status');
+        expect(exporter.retry.retry_on_status).toEqual(DOCUMENT_RETRY_STATUSES);
+      });
+
+      it('keeps the settings of otel_exporter_config_yaml whatever the agent version', () => {
+        const exporter = generateOtelcolConfigForAgentVersion({
+          inputs,
+          dataOutput: {
+            ...defaultOutput,
+            otel_exporter_config_yaml: 'suppress_conflict_errors: true',
+          },
+          agentVersion: '9.0.0',
+        }).exporters?.['elasticsearch/default'] as Record<string, unknown>;
+        expect(exporter).toHaveProperty('suppress_conflict_errors', true);
+      });
+    });
 
     it('should translate the balanced preset', () => {
       expect(getExporter(defaultOutput)).toMatchObject({

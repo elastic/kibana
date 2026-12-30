@@ -84,6 +84,7 @@ export function generateOtelcolConfig({
   logger,
   defaultPackageInfo,
   standalone = false,
+  agentVersion,
 }: {
   inputs: FullAgentPolicyInput[] | TemplateAgentPolicyInput[];
   dataOutput?: Output;
@@ -95,6 +96,11 @@ export function generateOtelcolConfig({
   defaultPackageInfo?: PackageInfo;
   /** Standalone policies get API key placeholders, as Fleet Server can't inject the key. */
   standalone?: boolean;
+  /**
+   * Version of the agents the config is rendered for. Settings that older collectors reject are
+   * left out without it, see `OTEL_FEATURE_MIN_AGENT_VERSIONS`.
+   */
+  agentVersion?: string;
 }): OTelCollectorConfig {
   // Pipeline IDs grouped by the output ID they route to. Built during the per-stream pass
   // and consumed by attachOtelcolExporter to emit per-output fan-in pipelines. Sets dedupe
@@ -313,7 +319,8 @@ export function generateOtelcolConfig({
     pipelineIdsByOutputId,
     proxy,
     logger,
-    standalone
+    standalone,
+    agentVersion
   );
 }
 
@@ -723,10 +730,17 @@ function attachOtelcolExporter(
   pipelineIdsByOutputId: Map<string, Set<OTelCollectorPipelineID>>,
   proxy?: FleetProxy,
   logger?: Logger,
-  standalone = false
+  standalone = false,
+  agentVersion?: string
 ): OTelCollectorConfig {
   for (const [outputId, output] of outputsById) {
-    const { extensions, exporters } = generateOtelcolExporter(output, proxy, logger, standalone);
+    const { extensions, exporters } = generateOtelcolExporter(
+      output,
+      proxy,
+      logger,
+      standalone,
+      agentVersion
+    );
 
     config.connectors = {
       ...config.connectors,
@@ -794,7 +808,8 @@ function generateOtelcolExporter(
   dataOutput: Output,
   proxy?: FleetProxy,
   logger?: Logger,
-  standalone = false
+  standalone = false,
+  agentVersion?: string
 ): {
   extensions: Record<OTelCollectorComponentID, any>;
   exporters: Record<OTelCollectorComponentID, any>;
@@ -812,7 +827,9 @@ function generateOtelcolExporter(
       // User-supplied exporter YAML wins over the translated values at the individual field
       // level (deep merge). Arrays in the user YAML are replaced wholesale rather than merged
       // position-by-position (e.g. retry_on_status is replaced, not extended).
-      const outputExporterConfig = buildOtelEsExporterConfig(dataOutput);
+      // Settings that older collectors reject are only set for agents that accept them. Settings
+      // in `otel_exporter_config_yaml` are passed as is: the user is responsible for them.
+      const outputExporterConfig = buildOtelEsExporterConfig(dataOutput, agentVersion);
       // Deep-merge: translated settings are the base; user YAML overrides individual fields;
       // arrays from user YAML replace rather than position-merge. endpoints/auth are forced
       // last so they always take precedence regardless of what the user YAML contains.

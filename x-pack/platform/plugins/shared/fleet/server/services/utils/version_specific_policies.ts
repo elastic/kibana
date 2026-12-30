@@ -24,6 +24,7 @@ import {
   AGENT_POLICY_VERSION_SEPARATOR,
   AGENTS_INDEX,
 } from '../../../common/constants';
+import { getPatchVariantVersionsForMinors } from '../../../common/services/otel_component_versions';
 import {
   splitVersionSuffixFromPolicyId,
   hasAgentVersionSuffix,
@@ -241,11 +242,48 @@ export async function getAgentVersionsForVersionSpecificPolicies(): Promise<stri
       }
     }
   }
+  // Patch versions of those minors that get their own variant, e.g. `9.4.6` next to `9.4`
+  commonVersions.push(...getPatchVariantVersionsForMinors(commonVersions));
   appContextService
     .getLogger()
     .debug(`Common agent versions for version specific policies: ${commonVersions.join(', ')}`);
   return commonVersions;
 }
+
+// Root keys of the full agent policy that hold the OpenTelemetry collector config
+const OTEL_COLLECTOR_ROOT_KEYS = [
+  'extensions',
+  'receivers',
+  'processors',
+  'connectors',
+  'exporters',
+  'service',
+] as const;
+
+const hasOtelCollectorConfig = (fullPolicy: FullAgentPolicy): boolean =>
+  OTEL_COLLECTOR_ROOT_KEYS.some((key) => fullPolicy[key] !== undefined);
+
+/**
+ * The OpenTelemetry collector config of a variant, rendered for its agent version. Keys of the base
+ * policy that the variant does not render are removed rather than inherited.
+ */
+const withVariantOtelCollectorConfig = (
+  baseData: FleetServerPolicy['data'],
+  variantPolicy: FullAgentPolicy | null
+): FleetServerPolicy['data'] => {
+  if (!variantPolicy) {
+    return baseData;
+  }
+  const data: FleetServerPolicy['data'] = { ...baseData };
+  for (const key of OTEL_COLLECTOR_ROOT_KEYS) {
+    if (variantPolicy[key] !== undefined) {
+      data[key] = variantPolicy[key];
+    } else {
+      delete data[key];
+    }
+  }
+  return data;
+};
 
 function getInputsForVersion(inputs: FullAgentPolicyInput[], ver: string) {
   return inputs.filter((input) => {
@@ -267,8 +305,13 @@ export async function getVersionSpecificPolicies(
   for (const version of agentVersions ?? (await getAgentVersionsForVersionSpecificPolicies())) {
     let updatedFullPolicy: FullAgentPolicy | null = null;
 
-    // if some of the inputs have template level conditions, we have to recreate the full agent policy with agent version
-    if (fullPolicy.inputs.some((input) => !input.meta?.package?.agentVersion)) {
+    // if some of the inputs have template level conditions, we have to recreate the full agent policy with agent version.
+    // The OpenTelemetry collector config is rendered at the root of the policy, not in `inputs`, and
+    // depends on the agent version too.
+    if (
+      fullPolicy.inputs.some((input) => !input.meta?.package?.agentVersion) ||
+      hasOtelCollectorConfig(fullPolicy)
+    ) {
       // read compiled template for agent version from package policy SO
       updatedFullPolicy = await agentPolicyService.getFullAgentPolicy(soClient, fullPolicy.id, {
         agentVersion: version,
@@ -281,7 +324,7 @@ export async function getVersionSpecificPolicies(
       policy_id: versionedPolicyId,
       policy_base_id: fullPolicy.id,
       data: {
-        ...fleetServerPolicy.data,
+        ...withVariantOtelCollectorConfig(fleetServerPolicy.data, updatedFullPolicy),
         // The agent reports the policy id from `data.id` on checkin, so it must carry the
         // version suffix too. Otherwise the agent reports the base id, fleet-server sees a
         // mismatch against the versioned `agent.policy_id`, and the agent churns on

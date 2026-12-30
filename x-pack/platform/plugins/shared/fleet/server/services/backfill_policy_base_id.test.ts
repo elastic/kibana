@@ -14,6 +14,7 @@ import {
   AGENTS_INDEX,
 } from '../../common/constants';
 import { POLICY_ID_FIXTURES } from '../../common/services/version_specific_policy_id_fixtures';
+import { getPatchVariantVersions } from '../../common/services/otel_component_versions';
 
 import {
   BACKFILL_SCRIPT,
@@ -31,6 +32,7 @@ const runBackfillScriptPort = (source: Record<string, any>) => {
   const params = {
     separator: AGENT_POLICY_VERSION_SEPARATOR,
     sentinelVersion: AGENT_POLICY_SENTINEL_VERSION,
+    patchVersions: getPatchVariantVersions(),
   };
   const ctx: { _source: Record<string, any>; op?: string } = { _source: { ...source } };
   if (
@@ -46,7 +48,7 @@ const runBackfillScriptPort = (source: Record<string, any>) => {
     const suffix = pid.substring(sepIdx + 1);
     const dotIdx = suffix.indexOf('.');
     let isVersion = dotIdx > 0 && suffix.length > dotIdx + 1;
-    if (suffix === params.sentinelVersion) {
+    if (suffix === params.sentinelVersion || params.patchVersions.includes(suffix)) {
       isVersion = true;
     } else if (isVersion) {
       for (let i = 0; i < suffix.length; i++) {
@@ -77,7 +79,7 @@ describe('BACKFILL_SCRIPT', () => {
           String suffix = pid.substring(sepIdx + 1);
           int dotIdx = suffix.indexOf('.');
           boolean isVersion = dotIdx > 0 && suffix.length() > dotIdx + 1;
-          if (suffix == params.sentinelVersion) {
+          if (suffix == params.sentinelVersion || params.patchVersions.contains(suffix)) {
             isVersion = true;
           } else if (isVersion) {
             for (int i = 0; i < suffix.length(); i++) {

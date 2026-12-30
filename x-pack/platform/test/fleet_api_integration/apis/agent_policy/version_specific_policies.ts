@@ -7,6 +7,7 @@
 import semver from 'semver';
 import expect from '@kbn/expect';
 import { hasSentinelVersionSuffix } from '@kbn/fleet-plugin/common/services';
+import { getPatchVariantVersionsForMinors } from '@kbn/fleet-plugin/common/services/otel_component_versions';
 import { INGEST_SAVED_OBJECT_INDEX } from '@kbn/fleet-plugin/server/constants';
 import { skipIfNoDockerRegistry } from '../../helpers';
 import type { FtrProviderContext } from '../../../api_integration/ftr_provider_context';
@@ -35,6 +36,16 @@ export default function (providerContext: FtrProviderContext) {
     const actionDoc = actionSearchResponse.hits.hits[0]._source as any;
     expect(actionDoc.data.policy_id).to.eql(`${agentPolicyId}#${versionSuffix}`);
     expect(actionDoc.type).to.eql('POLICY_REASSIGN');
+  }
+
+  // Common agent versions are the current minor, the previous minor and the latest minor of the
+  // previous major, plus the patch variants of those minors.
+  function expectCommonAgentVersions(versions: string[]) {
+    const minors = versions.filter((version) => version.split('.').length === 2);
+    expect(minors.length).to.eql(3);
+    expect(versions.filter((version) => !minors.includes(version)).sort()).to.eql(
+      [...getPatchVariantVersionsForMinors(minors)].sort()
+    );
   }
 
   describe('fleet_version_specific_policies', () => {
@@ -170,7 +181,9 @@ export default function (providerContext: FtrProviderContext) {
             !hasSentinelVersionSuffix((hit._source as any).policy_id) &&
             (hit._source as any).policy_id.startsWith(agentPolicyWithPPId)
         );
-        expect(versionedPolicies.length).to.eql(3);
+        expectCommonAgentVersions(
+          versionedPolicies.map((hit) => (hit._source as any).policy_id.split('#')[1])
+        );
 
         versionedPolicies.forEach((policy) => {
           const source = policy._source as any;
@@ -347,7 +360,7 @@ export default function (providerContext: FtrProviderContext) {
           path: `/${INGEST_SAVED_OBJECT_INDEX}/_doc/fleet-package-policies:${packagePolicyId}`,
         });
         const inputsForVersions = res._source?.['fleet-package-policies']?.inputs_for_versions;
-        expect(Object.keys(inputsForVersions).length).to.eql(3);
+        expectCommonAgentVersions(Object.keys(inputsForVersions));
         for (const ver of Object.keys(inputsForVersions)) {
           if (ver >= '9.3') {
             expect(inputsForVersions[ver][0].streams[0].compiled_stream.program).to.not.be(
@@ -370,7 +383,9 @@ export default function (providerContext: FtrProviderContext) {
             !hasSentinelVersionSuffix((hit._source as any).policy_id) &&
             (hit._source as any).policy_id.startsWith(agentPolicyWithPPId)
         );
-        expect(versionedPolicies.length).to.eql(3);
+        expectCommonAgentVersions(
+          versionedPolicies.map((hit) => (hit._source as any).policy_id.split('#')[1])
+        );
 
         versionedPolicies.forEach((policy) => {
           const source = policy._source as any;

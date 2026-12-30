@@ -232,6 +232,10 @@ export async function getFullAgentPolicy(
     proxy: dataOutputProxy,
     logger,
     standalone: standalone && !options?.kubernetes,
+    // Standalone agents are not assigned to version-specific policies: render for the agents of
+    // this Kibana version rather than for the oldest supported agent.
+    agentVersion:
+      options?.agentVersion ?? (standalone ? appContextService.getKibanaVersion() : undefined),
   });
 
   const getOutputProxy = (output: Output) =>

@@ -13,6 +13,7 @@ import type { BaseSSLSecrets, MonitoringType, SecretReference, ValueOf } from '.
 import type { PackagePolicy } from './package_policy';
 import type { Output } from './output';
 import type { CloudProvider } from './cloud_connector';
+import type { OTelCollectorConfig } from './epm';
 export type AgentPolicyStatus = typeof agentPolicyStatuses;
 
 // adding a property here? If it should be cloned when duplicating a policy, add it to `agentPolicyService.copy`
@@ -251,7 +252,8 @@ export interface FullAgentPolicyDownload {
   };
 }
 
-export interface FullAgentPolicy {
+// The OpenTelemetry collector config is rendered at the root of the policy
+export interface FullAgentPolicy extends OTelCollectorConfig {
   id: string;
   namespaces?: string[];
   outputs: {
