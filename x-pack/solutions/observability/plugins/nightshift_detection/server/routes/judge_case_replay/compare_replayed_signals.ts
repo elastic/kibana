@@ -10,56 +10,8 @@ import type { BaselineComparisonResult } from '../../../common/baseline_comparis
 import type { DetectionSignal } from '../../../common/detection_signal';
 import { compareWithNormal } from '../../lib/triage/baseline/compare_with_normal';
 import { BASELINE_SETTINGS } from '../../lib/triage/baseline/constants';
-import { getUnitProfile } from '../../lib/triage/baseline/unit_profiles';
-import { getSeriesKey } from '../../lib/strategies/series_key';
 import type { DetectionSignalStore } from '../../lib/signals/signal_store';
-import { MINUTE_MS } from '../../../common/time';
-import { readCoveredMinutes } from './read_covered_minutes';
-
-/** Reads the prior readings and evaluated minutes for one replayed signal's series. */
-export async function readReplayBaselineInputs({
-  signal,
-  store,
-  esClient,
-  spaceId,
-  abortSignal,
-}: {
-  signal: DetectionSignal;
-  store: DetectionSignalStore;
-  esClient: ElasticsearchClient;
-  spaceId: string;
-  abortSignal?: AbortSignal;
-}): Promise<Pick<Parameters<typeof compareWithNormal>[0], 'history' | 'evaluatedMinutes'>> {
-  const { data } = signal;
-  const to = data.bucket_start;
-  const from = to - BASELINE_SETTINGS.history_buckets * MINUTE_MS;
-  const series = { fingerprint: data.fingerprint, source_id: data.source_id };
-  const history = await store.readHistory({
-    spaceId,
-    strategy: data.strategy,
-    strategyVersion: data.strategy_version,
-    series: [series],
-    from,
-    to,
-    abortSignal,
-  });
-
-  // Only minutes the strategy evaluated can fill a gap with zero.
-  const evaluatedMinutes = getUnitProfile(data.unit).zero_fill
-    ? await readCoveredMinutes({
-        esClient,
-        spaceId,
-        strategy: data.strategy,
-        from,
-        to,
-        abortSignal,
-      })
-    : Array.from(
-        { length: BASELINE_SETTINGS.history_buckets },
-        (_, index) => from + index * MINUTE_MS
-      );
-  return { history: history.get(getSeriesKey(series)) ?? [], evaluatedMinutes };
-}
+import { readBaselineInputs } from '../../lib/triage/baseline/read_baseline_inputs';
 
 /**
  * Compares each signal with the last hour of its own series. Assumes no event was open: the real
@@ -87,7 +39,7 @@ export const compareReplayedSignals = async ({
     signals.map(async (signal) => {
       const { data } = signal;
       try {
-        const inputs = await readReplayBaselineInputs({
+        const inputs = await readBaselineInputs({
           signal,
           store,
           esClient,

@@ -15,7 +15,6 @@ import { inject, injectable, optional } from 'inversify';
 import type { ActivityRecord } from '../../../common/activity';
 import { ActivityLog } from '../activity/activity_log';
 import { getErrorMessage } from '../errors/get_error_message';
-import { toSingleLine } from '../errors/to_single_line';
 import { AvailabilityService } from '../availability/availability_service';
 import { ManagedRuleReader } from '../rules/managed_rule_reader';
 import { RuleEventsWriter } from '../rules/rule_events_writer';
@@ -30,23 +29,20 @@ import { SpaceRunLock } from './space_run_lock';
 import type { StrategyRunResult, TickResult } from '../../../common/tick';
 import { createRunSummary } from '../runs/create_run_summary';
 import { RunSummaryStore } from '../runs/run_summary_store';
+import { ScheduledTriage } from '../triage/scheduled_triage';
 import { DetectionEngineDataClient, KnowledgeIndicators, RunContext, Sources } from './tokens';
 
 /**
- * Deadline for the generators of one tick, counted from taking the space's run lock, so a slow
+ * Deadline for generation and triage, counted from taking the space's run lock, so a slow
  * read of the generator state or the sources leaves them less time. A generator still running
  * when it passes is aborted and reported with an error, and its generator state does not move.
  * JavaScript cannot kill a generator that ignores its signal: it runs on, but nothing it returns
- * is used. Only generators are cut off: the reads before them and the signal writes after them
- * are not, so a slow cluster can keep the tick, and the lock, past the workflow's five-minute
- * timeout. The minute between the two is the margin for them.
+ * is used. Triage stops before accepting more queue work. In-flight writes are awaited so a
+ * slow cluster can keep the tick and its lock past the workflow's five-minute timeout.
  */
 export const RUN_BUDGET_MS = 4 * 60_000;
 
 /** What stopping a strategy at a run-open check says, as opposed to a failure that happened to follow the end. */
-/** How many signal write failures a warning names, so a bad batch doesn't flood the log. */
-const MAX_LOGGED_FAILURES = 3;
-
 const RUN_ENDED_MESSAGE = 'the run ended before the result could be stored';
 
 function assertRunOpen(runSignal: AbortSignal): void {
@@ -70,7 +66,7 @@ const describeFailure = ({
   error: string;
 }): string => {
   if (storedSignals !== undefined) {
-    return `Stored ${storedSignals} signal(s) of ${span}, but could not save where the window ended: ${error}. The window is read again next run.`;
+    return `Queued ${storedSignals} signal(s) of ${span}, but could not save where the window ended: ${error}. The window is read again next run.`;
   }
   const action = step === 'generate' ? 'cover' : 'store the result of';
   return `Could not ${action} ${span}: ${error}. The window is read again next run.`;
@@ -127,6 +123,7 @@ export class EngineRunner {
     @inject(RuleEventsWriter) private readonly ruleEvents: RuleEventsWriter,
     @inject(ActivityLog) private readonly activity: ActivityLog,
     @inject(RunSummaryStore) private readonly runSummaries: Pick<RunSummaryStore, 'write'>,
+    @inject(ScheduledTriage) private readonly triage: Pick<ScheduledTriage, 'enqueue' | 'run'>,
     @inject(CoreLogger) private readonly logger: Logger,
     @inject(PluginSetup<CPSServerSetup>('cps'))
     @optional()
@@ -143,8 +140,8 @@ export class EngineRunner {
    * 2. Take the space's run lock, or report that another run holds it.
    * 3. Plan a window for every strategy that is due.
    * 4. Run the due strategies in parallel within the run budget.
-   * 5. Store each strategy's signals and move its generator state when nothing was lost.
-   * 6. Triage and lifecycle (not built yet).
+   * 5. Queue each strategy's signals and move its generator state when nothing was lost.
+   * 6. Triage and publish queue readings in order.
    * 7. Release the run lock.
    *
    * Strategies that are not due are left out of the result. A strategy that fails or runs out of
@@ -164,6 +161,7 @@ export class EngineRunner {
     const startedAt = Date.now();
     let result: TickResult | undefined;
     let error: unknown;
+    const judge = { calls: 0, template_fallbacks: 0 };
     try {
       // 1. Availability: nothing is read or written while the engine is off for this deployment.
       // A check that throws says nothing about that, so its run is summarized as failed.
@@ -181,7 +179,7 @@ export class EngineRunner {
       // 2. One run per space at a time. The lock is released when the callback ends, however it ends.
       const outcome = await this.spaceRunLock.run({
         spaceId,
-        callback: () => this.runLocked({ now, skipBacklog, abortSignal }),
+        callback: () => this.runLocked({ now, skipBacklog, abortSignal, judge }),
       });
       result = outcome.ran ? outcome.result : { run_id: runId, status: 'busy', strategies: [] };
       return result;
@@ -199,6 +197,7 @@ export class EngineRunner {
             endedAt: Date.now(),
             result,
             error,
+            judge,
           })
         );
       }
@@ -209,10 +208,12 @@ export class EngineRunner {
     now,
     skipBacklog,
     abortSignal,
+    judge,
   }: {
     now: number;
     skipBacklog: boolean;
     abortSignal?: AbortSignal;
+    judge: { calls: number; template_fallbacks: number };
   }): Promise<Extract<TickResult, { status: 'completed' }>> {
     const { runId, spaceId } = this.runContext;
     const budget = new AbortController();
@@ -234,15 +235,40 @@ export class EngineRunner {
 
       // 4 and 5. Every due strategy runs on its own; one failing does not stop the others.
       const sources = windows.length > 0 ? await this.sources.list({ enabledOnly: true }) : [];
+      const coveredWindows = new Map<string, { from: number; to: number }>();
       const results = await Promise.all(
         windows.map((window) =>
-          this.runStrategy({ window, sources, runSignal: budget.signal, callerSignal: abortSignal })
+          this.runStrategy({
+            window,
+            sources,
+            runSignal: budget.signal,
+            callerSignal: abortSignal,
+            coveredWindows,
+          })
         )
       );
 
-      await this.triageAndLifecycle(results);
+      if (budget.signal.aborted) {
+        return { run_id: runId, status: 'completed', strategies: results };
+      }
+      const { signals, ...triage } = await this.triage.run({
+        now,
+        signal: budget.signal,
+        coveredWindows,
+        judge,
+      });
+      const byStrategy = new Map(results.map((result) => [result.id, result]));
+      for (const { strategy, bucketStart, breached } of signals) {
+        const result = byStrategy.get(strategy);
+        if (result && result.from <= bucketStart && bucketStart < result.to) {
+          result.signals++;
+          if (breached) {
+            result.breached++;
+          }
+        }
+      }
 
-      return { run_id: runId, status: 'completed', strategies: results };
+      return { run_id: runId, status: 'completed', strategies: results, triage };
     } finally {
       clearTimeout(budgetTimer);
       abortSignal?.removeEventListener('abort', abortRun);
@@ -251,26 +277,21 @@ export class EngineRunner {
     }
   }
 
-  /**
-   * Triage and lifecycle run here, after the signals are stored: nightshift-program#2080 and
-   * #2084 fill this in. Called on every tick so the later phases need no change to the loop.
-   * Persist each reading's outcome using its series and bucket so retries do not judge it again.
-   */
-  private async triageAndLifecycle(_results: StrategyRunResult[]): Promise<void> {}
-
   private async runStrategy({
     window,
     sources,
     runSignal,
     callerSignal,
+    coveredWindows,
   }: {
     window: PlannedWindow;
     sources: NightshiftSource[];
     runSignal: AbortSignal;
     /** The caller's own signal: the run budget also aborts `runSignal`, which is not a cancellation. */
     callerSignal?: AbortSignal;
+    coveredWindows: Map<string, { from: number; to: number }>;
   }): Promise<StrategyRunResult> {
-    const { spaceId, runId, scheduledMinute } = this.runContext;
+    const { spaceId, scheduledMinute } = this.runContext;
     const { strategy, from, to, skipped_minutes: skippedMinutes } = window;
     const strategyId = strategy.descriptor.id;
     const notes: string[] = [];
@@ -394,53 +415,32 @@ export class EngineRunner {
       // is free and another node may be running this space. Nothing is stored or advanced from here.
       assertRunOpen(runSignal);
 
-      const { written, failures } = await this.signalStore.write(signals);
-      result.signals = written;
-
-      if (failures.length > 0) {
-        // Reading the window again would write the signals that did go in a second time, but a
-        // lost signal cannot be recovered later.
-        // The notes reach readers without Elasticsearch privileges, so the reasons go to the activity
-        // log and, in case that best-effort write fails too, a bounded sample to the server log.
-        notes.push(
-          `${strategyId}: could not store ${failures.length} signal(s), the reasons are in the activity log`
-        );
-        this.logger.warn(
-          `Could not store ${failures.length} signal(s) of ${strategyId} in space ${spaceId}, run ${runId}: ${failures
-            .slice(0, MAX_LOGGED_FAILURES)
-            .map(({ fingerprint, reason }) => toSingleLine(`${fingerprint}: ${reason}`))
-            .join('; ')}`
-        );
-        result.error = `${failures.length} signal(s) could not be stored`;
-        record({
-          step: 'write',
-          action: 'failed',
-          message: `Stored ${written} signal(s) of ${span}, ${failures.length} could not be stored; the window is read again next run.`,
-          count: failures.length,
-          notes: failures.map(({ fingerprint, reason }) => `${fingerprint}: ${reason}`),
-        });
-        return result;
-      }
-
-      // The write returned, so these signals are stored even if the run ended in the meantime.
-      storedSignals = written;
-      result.breached = signals.filter(({ status }) => status === 'breached').length;
+      await this.triage.enqueue(signals);
+      storedSignals = signals.length;
       assertRunOpen(runSignal);
+      if (!generated.truncated) {
+        coveredWindows.set(strategyId, { from, to });
+      }
       record({
         step: 'write',
-        action: 'stored',
-        message: `Stored ${written} signal(s) of ${span}.`,
-        count: written,
+        action: 'queued',
+        message: `Queued ${storedSignals} signal(s) of ${span} for triage.`,
+        count: storedSignals,
       });
       await this.state.advanceGeneratorState({ spaceId, strategyId, processedUntil: to });
     } catch (error) {
-      result.error = getErrorMessage(error);
+      const message = getErrorMessage(error);
+      const enqueueFailed =
+        step === 'write' && storedSignals === undefined && message !== RUN_ENDED_MESSAGE;
+      result.error = enqueueFailed ? 'could not queue all signals' : message;
       // Only the generator and the run-open checks stop for a cancellation: a signal or checkpoint
       // write that fails after the caller left failed on its own.
       if (callerSignal?.aborted && (step === 'generate' || result.error === RUN_ENDED_MESSAGE)) {
         result.aborted = true;
       }
-      this.logger.warn(`Strategy ${strategyId} failed in space ${spaceId}: ${result.error}`);
+      this.logger.warn(
+        `Strategy ${strategyId} failed in space ${spaceId}, run ${this.runContext.runId}: ${message}`
+      );
       record({
         step,
         action: step === 'generate' && controller.signal.aborted ? 'aborted' : 'failed',

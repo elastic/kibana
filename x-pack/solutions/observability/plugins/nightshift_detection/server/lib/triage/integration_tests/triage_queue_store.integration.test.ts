@@ -14,6 +14,8 @@ import type { DataStreamsStart } from '@kbn/core-data-streams-server';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { DETECTION_SIGNAL_SOURCE } from '../../../../common/constants';
 import type { DetectionSignal } from '../../../../common/detection_signal';
+import { EventStore } from '../../events/event_store';
+import { applyTriageOutcome } from '../apply_triage_outcome';
 import { triageQueueDataStream } from '../triage_queue_data_stream';
 import { TriageQueueStore } from '../triage_queue_store';
 
@@ -100,6 +102,7 @@ describe('TriageQueueStore data stream', () => {
     const lower = await store.enqueue(makeSignal(spaceId, 'search', 20));
     const higher = await store.enqueue(makeSignal(spaceId, 'checkout', 80));
     const [highPending, lowPending] = (await store.readReady({ limit: 10 })).entries;
+    const addedSince = new Date(lowPending['@timestamp']).getTime() + 1;
     await store.transition(highPending, { type: 'defer', runId: 'high-run' });
     await store.transition(lowPending, { type: 'defer', runId: 'low-run' });
     const [highDeferred] = (await store.readReady({ limit: 1 })).entries;
@@ -122,5 +125,39 @@ describe('TriageQueueStore data stream', () => {
     await expect(store.readReady({ limit: 1, after: second.after })).resolves.toEqual({
       entries: [],
     });
+    const recent = await store.readReady({ limit: 10, phase: 'pending', addedSince });
+    expect(recent.entries).toMatchObject([
+      { queue_id: lower, retries: 1, status: { phase: 'pending' } },
+    ]);
+  });
+
+  it('only accepts a matching version of a working event', async () => {
+    const spaceId = 'event-writes';
+    const store = new EventStore(esClient);
+    const signal = makeSignal(spaceId, 'checkout', 60);
+    const created = applyTriageOutcome({
+      signal,
+      triage: { comparison: 'not_compared', outcome: 'new_event', event_id: 'incident' },
+      threshold: null,
+      nodes: [],
+      readingId: 'first',
+      now: bucketStart,
+    });
+    if (!created) {
+      throw new Error('Expected the reading to open an event');
+    }
+    const version = await store.write(created);
+    await store.write({ ...created, last_reading_id: 'second' }, version);
+    await expect(
+      store.write({ ...created, last_reading_id: 'stale' }, version)
+    ).rejects.toMatchObject({
+      name: 'StateConflictError',
+    });
+    await expect(store.readById(spaceId, 'incident')).resolves.toMatchObject({
+      event: { last_reading_id: 'second' },
+    });
+    const stored = await store.read({ spaceId, series: ['checkout'] });
+    expect(stored.map(({ event }) => event.event_id)).toEqual(['incident']);
+    expect((await store.countOpenedSince(spaceId, bucketStart)).get(signal.data.strategy)).toBe(1);
   });
 });

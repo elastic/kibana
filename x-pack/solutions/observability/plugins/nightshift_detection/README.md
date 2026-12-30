@@ -244,24 +244,27 @@ Two clients, two identities:
   registered with Core, which installs a stream's template only on its first `initializeClient`, so
   their writes go through Core's data stream client: the same kibana_system user.
 
-Events live in `.rule-events`. The hidden `.nightshift-detection_engine-triage-queue` data stream
-retains immutable queue revisions for 30 days. Core scopes writes and searches to the run's space.
-Each series and bucket progresses from pending to decided to published. A delayed enqueue cannot
-outrank a saved decision or publication. Resume the saved decision on retry.
+The tick queues generated readings in `.nightshift-detection_engine-triage-queue` before advancing
+the generator checkpoint. Core scopes those immutable revisions to the run's space and retains them
+for 30 days. Under the space's run lock, a tick recovers saved decisions first, then triages by oldest
+minute and highest importance. The tick can defer a reading at its capacity limit for up to five
+attempts. A delayed enqueue cannot outrank a saved decision or publication.
+After a complete scan, the tick saves its starting time. The next tick searches recent revisions
+with overlap and still resolves the latest state of each matching reading across the stream.
 
-Deduplicate `queue_id` across pages within each tick. After rollover, replaying a reading with a
-different priority can place it on another page. Deferred entries stay eligible for later ticks.
-
-Run triage under the existing `SpaceRunLock`. Concurrent appends cannot enforce exclusive ownership.
-Before tick integration, verify the replay window fits retention and handle ambiguous publication
-acknowledgements.
+The tick saves the outcome and intended working event update before publication. It updates
+`.nightshift-detection_engine-events` using optimistic concurrency and publishes the final signal,
+including `data.triage`, through Alerting v2 to `.rule-events`. A retry uses the saved outcome,
+checks the working event's last applied reading, and looks for the signal's stable ID across
+`.rule-events` backing indices. Readings with `unmatched_supporting` have no event ID.
+Publication as a significant event is handled separately by #2083.
 
 ## Activity log
 
 Every run records what it decided, in words for people, in the hidden
 `.nightshift-detection_engine-activity` data stream (30 days). A tick records, per strategy, the window
 it `generate`d (`covered`, `failed`, `aborted`, `backlog_skipped`) and what it could `write`
-(`stored`, `dropped`, `failed`); a rule reconciliation records one `rules` entry per rule it created,
+(`queued`, `dropped`, `failed`) before recording triage decisions; a rule reconciliation records one `rules` entry per rule it created,
 deleted, turned on or off, skipped or failed to change, and per strategy whose resources failed. A
 reconciliation has a run id of its own, returned by `_reconcile`. Entries carry a `sequence`, their
 order within the run.
@@ -351,7 +354,8 @@ The account's role must exist, and the engine never creates it:
 
 - Stateful: create `nightshift_detection` with `ensureNightshiftServiceAccountRoles` from
   `@kbn/nightshift-shared` (tests, evals and local development do).
-- Serverless: the role `_nightshift_detection` is predefined.
+- Serverless: the role `_nightshift_detection` is predefined. Judge mode requires its Agent Builder
+  `invoke_bound_agents` privilege because the tick invokes the triager as the detection account.
 
 ## Watching ticks
 

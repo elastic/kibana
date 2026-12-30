@@ -5,12 +5,9 @@
  * 2.0.
  */
 
-// TEMPORARY (#2080): covered minutes are read back from the activity log until the run hands them
-// to the comparison. Remove with compare_replayed_signals.ts.
-
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { MINUTE_MS } from '../../../common/time';
-import { ACTIVITY_DATA_STREAM } from '../../lib/activity/activity_data_stream';
+import { MINUTE_MS } from '../../../../common/time';
+import { ACTIVITY_DATA_STREAM } from '../../activity/activity_data_stream';
 
 const MAX_WINDOWS = 500;
 
@@ -42,6 +39,8 @@ export const readCoveredMinutes = async ({
     {
       index: ACTIVITY_DATA_STREAM,
       size: MAX_WINDOWS,
+      ignore_unavailable: true,
+      allow_partial_search_results: false,
       track_total_hits: true,
       sort: [{ 'window.from': 'asc' }],
       _source: ['window'],
@@ -62,6 +61,9 @@ export const readCoveredMinutes = async ({
   );
 
   // A cut list would read covered minutes as unevaluated, so a truncated read fails.
+  if (response.timed_out) {
+    throw new Error('Covered minute search timed out');
+  }
   const { total } = response.hits;
   const totalHits = typeof total === 'number' ? total : total?.value;
   if (totalHits !== undefined && totalHits > response.hits.hits.length) {

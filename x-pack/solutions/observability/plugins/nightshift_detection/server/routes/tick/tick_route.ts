@@ -69,9 +69,10 @@ export class TickRoute extends BaseEngineRoute<DetectionEngineTickBody> {
     try {
       return await this.runAsAccount({
         account: this.account,
-        fn: ({ accountRequest, spaceId, abortSignal }) =>
+        fn: ({ accountRequest, accountId, spaceId, abortSignal }) =>
           this.tick.run({
             accountRequest,
+            accountId,
             spaceId,
             runId,
             skipBacklog: this.request.body.skip_backlog,

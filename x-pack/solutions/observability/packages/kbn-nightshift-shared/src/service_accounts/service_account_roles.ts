@@ -126,6 +126,8 @@ export const NIGHTSHIFT_STATEFUL_SERVICE_ACCOUNT_ROLES: Readonly<Record<string, 
           'feature_slo.read',
           // The KI extraction `ai.agent` step runs agents as the account.
           'feature_agentBuilder.read',
+          // The scheduled tick invokes the triager bound to this account.
+          'feature_agentBuilder.invoke_bound_agents',
           // The stack connectors a run may name: the LLM lookup lists them through Actions, and a
           // connector it cannot list is reported as not found.
           'feature_actions.read',
