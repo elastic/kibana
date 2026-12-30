@@ -29,7 +29,7 @@ fi
 RIVER_URL="${RIVER_URL:-https://river.kibana.dev}"
 SERVICE_ACCOUNT="kibana-ci"
 REPO="elastic/kibana"
-RIVER_MODEL="${RIVER_MODEL:-openai/gpt-6.2-astra}"
+RIVER_MODEL="${RIVER_MODEL:-openai/gpt-6.3-astra}"
 RIVER_REASONING_EFFORT="${RIVER_REASONING_EFFORT:-high}"
 RUN_TIMEOUT_MINUTES="${RUN_TIMEOUT_MINUTES:-75}"
 if [[ ! "$RUN_TIMEOUT_MINUTES" =~ ^[1-9][0-9]*$ ]]; then
