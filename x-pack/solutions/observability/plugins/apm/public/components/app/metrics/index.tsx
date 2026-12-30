@@ -7,7 +7,8 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { i18n } from '@kbn/i18n';
-import { EuiCallOut, EuiEmptyPrompt, EuiLoadingLogo, EuiSpacer } from '@elastic/eui';
+import { KbnDangerCallout } from '@kbn/ui-callout';
+import { EuiEmptyPrompt, EuiLoadingLogo, EuiSpacer } from '@elastic/eui';
 import { isElasticAgentName, isJRubyAgentName } from '@kbn/elastic-agent-utils/src/agent_guards';
 import { isAWSLambdaAgentName } from '../../../../common/agent_name';
 import type { IngestionTimeRanges } from '../../../../common/metrics_types';
@@ -161,10 +162,9 @@ export function Metrics() {
         <>
           {mixedAgentCallout}
           {mixedAgentCallout && <EuiSpacer size="m" />}
-          <EuiCallOut
+          <KbnDangerCallout
             announceOnMount
-            color="danger"
-            iconType="error"
+            data-test-subj="apmMetricsDataViewError"
             title={i18n.translate('xpack.apm.metrics.dataViewError', {
               defaultMessage: 'Unable to load the data view for the metrics dashboard.',
             })}

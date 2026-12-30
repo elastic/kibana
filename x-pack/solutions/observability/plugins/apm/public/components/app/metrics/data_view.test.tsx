@@ -92,9 +92,10 @@ describe('Metrics with the ad hoc APM data view', () => {
     request.mockRejectedValueOnce(new Error(message));
     render(<Metrics />);
 
-    expect(
-      await screen.findByText('Unable to load the data view for the metrics dashboard.')
-    ).toBeInTheDocument();
+    const error = await screen.findByText(
+      'Unable to load the data view for the metrics dashboard.'
+    );
+    expect(error.closest('[data-test-subj="apmMetricsDataViewError"]')).toBeInTheDocument();
     expect(screen.queryByRole('progressbar')).toBeNull();
     expect(screen.getByText('Mixed agents')).toBeInTheDocument();
     expect(mockAddDanger).toHaveBeenCalledTimes(toastCount);
