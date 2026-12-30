@@ -634,4 +634,41 @@ describe('buildFieldsZodValidator', () => {
     expect(validator.safeParse({ enabled: 'yes' }).success).toBe(false);
     expect(validator.safeParse({ enabled: true }).success).toBe(true);
   });
+
+  describe('a pattern that RE2 can not compile', () => {
+    const lookahead = { type: 'string', pattern: '^(?=.*[0-9])[a-z0-9]+$' };
+    const schema = {
+      type: 'object',
+      properties: {
+        code: lookahead,
+        codes: { type: 'array', items: lookahead },
+        nested: { type: 'object', properties: { code: lookahead } },
+        byKey: { type: 'object', additionalProperties: lookahead },
+        fromRef: { $ref: '#/definitions/code' },
+      },
+      definitions: { code: lookahead },
+    } as Parameters<typeof buildFieldsZodValidator>[0];
+    const values = [
+      { code: 'abc1' },
+      { codes: ['abc1'] },
+      { nested: { code: 'abc1' } },
+      { byKey: { first: 'abc1' } },
+      { fromRef: 'abc1' },
+    ];
+
+    it.each(values)('rejects every value by default: %j', (value) => {
+      expect(buildFieldsZodValidator(schema).safeParse(value).success).toBe(false);
+      expect(
+        buildFieldsZodValidator(schema, { unsupportedPattern: 'reject' }).safeParse(value).success
+      ).toBe(false);
+    });
+
+    it.each(values)('matches with JavaScript RegExp in native mode: %j', (value) => {
+      const validator = buildFieldsZodValidator(schema, { unsupportedPattern: 'native' });
+      expect(validator.safeParse(value).success).toBe(true);
+      expect(
+        validator.safeParse(JSON.parse(JSON.stringify(value).replace('abc1', 'abc'))).success
+      ).toBe(false);
+    });
+  });
 });

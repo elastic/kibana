@@ -213,7 +213,9 @@ const getFieldValidator = (schema: FieldSchema, inputsSchema: InputsSchema): Val
   let validator = byRoot.get(inputsSchema);
   if (validator === undefined) {
     try {
-      validator = convertJsonSchemaToZodWithRefs(schema, inputsSchema);
+      validator = convertJsonSchemaToZodWithRefs(schema, inputsSchema, {
+        unsupportedPattern: 'native',
+      });
     } catch {
       // Schemas the converter can't compile are not checked, the same as in the editor.
       validator = null;

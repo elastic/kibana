@@ -23,10 +23,13 @@ import { parseLiteral } from './parse_literal';
 import { parseObject } from './parse_object';
 import { parseArray } from './parse_array';
 import { parseUnion } from './parse_union';
+import type { UnsupportedPatternMode } from './re2_pattern';
 import { inlineRootJsonSchemaRef, normalizeJsonSchemaTypeArrays } from '../json_schema_utils';
 
 export type { JsonSchema } from './types';
 export { extractMeta as extractUiMeta } from './meta_utils';
+export { getUnsupportedJsonSchemaPatterns, MAX_PATTERN_PROGRAM_SIZE } from './re2_pattern';
+export type { UnsupportedJsonSchemaPattern, UnsupportedPatternMode } from './re2_pattern';
 
 export interface FromJSONSchemaOptions {
   /**
@@ -36,6 +39,15 @@ export interface FromJSONSchemaOptions {
    * actually need metadata-driven UI behavior.
    */
   preserveMeta?: boolean;
+  /**
+   * What to do with a `pattern` that RE2 can't compile (lookarounds, backreferences, repeat
+   * counts over 1000) or compiles to a program over `MAX_PATTERN_PROGRAM_SIZE`. `reject` fails
+   * every value of the field; `native` matches with JavaScript `RegExp`, which can backtrack.
+   *
+   * Defaults to `reject`, so a caller that validates untrusted input is safe without the option.
+   * Pass `native` only where the caller is authenticated.
+   */
+  unsupportedPattern?: UnsupportedPatternMode;
 }
 
 /**
@@ -47,7 +59,7 @@ export function fromJSONSchema(
   jsonSchema: Record<string, unknown>,
   options: FromJSONSchemaOptions = {}
 ): z.ZodType | undefined {
-  const { preserveMeta = false } = options;
+  const { preserveMeta = false, unsupportedPattern = 'reject' } = options;
 
   try {
     const normalizedSchema = inlineRootJsonSchemaRef(
@@ -55,7 +67,12 @@ export function fromJSONSchema(
     ) as JsonSchema;
 
     const parseJsonSchema = (schema: JsonSchema): z.ZodType => {
-      const zodSchema = parseSchemaByType(schema, parseJsonSchema, preserveMeta);
+      const zodSchema = parseSchemaByType(
+        schema,
+        parseJsonSchema,
+        preserveMeta,
+        unsupportedPattern
+      );
 
       if (preserveMeta) {
         const meta = extractMeta(schema);
@@ -76,7 +93,8 @@ export function fromJSONSchema(
 function parseSchemaByType(
   schema: JsonSchema,
   parseJsonSchema: (schema: JsonSchema) => z.ZodType,
-  preserveMeta: boolean
+  preserveMeta: boolean,
+  unsupportedPattern: UnsupportedPatternMode
 ): z.ZodType {
   let zodSchema: z.ZodType;
 
@@ -89,7 +107,7 @@ function parseSchemaByType(
   } else {
     switch (schema.type) {
       case 'string':
-        zodSchema = parseString(schema);
+        zodSchema = parseString(schema, unsupportedPattern);
         break;
       case 'number':
       case 'integer':

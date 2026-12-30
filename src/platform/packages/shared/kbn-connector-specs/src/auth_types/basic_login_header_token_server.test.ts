@@ -317,11 +317,24 @@ describe('BasicLoginHeaderTokenAuth', () => {
     );
   });
 
+  it.each(['/', '/a', '/api/login', '/api/v1/auth/generate-token'])(
+    'accepts the login path %j',
+    (loginPath) => {
+      expect(BasicLoginHeaderTokenAuth.schema.safeParse({ ...SECRET, loginPath }).success).toBe(
+        true
+      );
+    }
+  );
+
   it.each([
+    '',
     'api/login',
+    '//a',
     '//evil.example/login',
     '/\\evil.example/login',
     '/api\\login',
+    '/a?b',
+    '/a b',
     '/api/login?x=1',
     '/api/login#a',
   ])('rejects invalid login path %j', (loginPath) => {

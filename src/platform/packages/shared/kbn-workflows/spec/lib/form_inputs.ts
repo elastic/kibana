@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { FieldsZodValidatorOptions } from './build_fields_zod_validator';
 import { buildFieldsZodValidator } from './build_fields_zod_validator';
 import { getAllConditionalFields, resolveConditionalSchema } from './conditional_inputs';
 import type { FormInputs } from '../schema/triggers/form_trigger_schema';
@@ -47,10 +48,14 @@ const getEmptyRequiredLists = (schema: FormInputs | undefined, values: Record<st
  * Validates form values against the form inputs, with the `if`/`then`/`else` rules applied. The
  * values of fields that the inputs do not declare, or that only an inactive branch declares, are
  * dropped. The server and the form both use it, so they report the same issues.
+ *
+ * A `pattern` that RE2 can't compile fails every value by default (`reject`), because the values
+ * of a public form are untrusted. A form for signed-in users passes `native`.
  */
 export const validateFormInputs = (
   schema: FormInputs | undefined,
-  values: unknown
+  values: unknown,
+  options: FieldsZodValidatorOptions = {}
 ): FormInputValidation => {
   const input = isRecord(values) ? values : {};
   // The fields of every branch: the validator drops the values of the inactive branches.
@@ -60,7 +65,7 @@ export const validateFormInputs = (
       .filter((name) => Object.hasOwn(input, name) && input[name] !== undefined)
       .map((name) => [name, input[name]])
   );
-  const result = buildFieldsZodValidator(schema).safeParse(picked);
+  const result = buildFieldsZodValidator(schema, options).safeParse(picked);
   // Checked on the parsed values too, so a `default: []` does not fill a required list. The
   // branches come from the parsed values: a default that the check fills can pick another branch.
   const checked = result.success ? result.data : picked;

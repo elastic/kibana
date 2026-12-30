@@ -327,6 +327,19 @@ describe('validateWorkflowInputs', () => {
     expect(result).toBe(true);
   });
 
+  it('matches a lookahead pattern, which RE2 can not compile, with JavaScript RegExp', () => {
+    setInputsSchema({
+      properties: {
+        tagPrefix: { type: 'string', pattern: '^(?=.*[a-zA-Z0-9])[a-zA-Z0-9._-]+$' },
+      },
+    });
+
+    expect(callValidate(createWorkflowExecution({ inputs: { tagPrefix: 'alert-analysis' } }))).toBe(
+      true
+    );
+    expect(callValidate(createWorkflowExecution({ inputs: { tagPrefix: '._-' } }))).toBe(false);
+  });
+
   it('should apply defaults before validation', () => {
     setInputsSchema({
       properties: {

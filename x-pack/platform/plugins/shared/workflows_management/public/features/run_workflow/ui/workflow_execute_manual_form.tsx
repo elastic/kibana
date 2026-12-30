@@ -88,7 +88,10 @@ export const WorkflowExecuteManualForm = ({
   errors,
   setErrors,
 }: WorkflowExecuteManualFormProps): React.JSX.Element => {
-  const inputsValidator = useMemo(() => buildFieldsZodValidator(inputs), [inputs]);
+  const inputsValidator = useMemo(
+    () => buildFieldsZodValidator(inputs, { unsupportedPattern: 'native' }),
+    [inputs]
+  );
 
   /** Same root merge as workflow YAML Monaco schema so `#/kibana/definitions/*` $ref resolves. */
   const monacoInputsJsonSchema = useMemo(() => {

@@ -98,4 +98,59 @@ describe('validateFormInputs', () => {
       data: { toString: 'x' },
     });
   });
+
+  it('rejects every value of a field whose pattern RE2 can not compile', () => {
+    const schema = {
+      type: 'object',
+      properties: { code: { type: 'string', pattern: '^(?=.*[0-9])[a-z0-9]+$' } },
+    } as FormInputs;
+
+    const result = validateFormInputs(schema, { code: 'abc1' });
+
+    expect(result).toEqual({
+      success: false,
+      issues: [{ path: ['code'], message: expect.stringContaining('is not supported') }],
+    });
+  });
+
+  it('matches a pattern RE2 can not compile with RegExp in native mode', () => {
+    const schema = {
+      type: 'object',
+      properties: { code: { type: 'string', pattern: '^(?=.*[0-9])[a-z0-9]+$' } },
+    } as FormInputs;
+    const options = { unsupportedPattern: 'native' } as const;
+
+    expect(validateFormInputs(schema, { code: 'abc1' }, options)).toEqual({
+      success: true,
+      data: { code: 'abc1' },
+    });
+    expect(validateFormInputs(schema, { code: 'abc' }, options).success).toBe(false);
+  });
+
+  it('rejects every value of a field whose pattern compiles to a too large RE2 program', () => {
+    const schema = {
+      type: 'object',
+      properties: { code: { type: 'string', pattern: '^[a-z]{1,1000}[a-z]{1,1000}$' } },
+    } as FormInputs;
+
+    const result = validateFormInputs(schema, { code: 'abc' });
+
+    expect(result).toEqual({
+      success: false,
+      issues: [{ path: ['code'], message: expect.stringContaining('is too large') }],
+    });
+  });
+
+  it('matches a pattern with nested quantifiers without backtracking', () => {
+    const schema = {
+      type: 'object',
+      properties: { code: { type: 'string', pattern: '^(a+)+$' } },
+    } as FormInputs;
+
+    const start = performance.now();
+    const result = validateFormInputs(schema, { code: `${'a'.repeat(40)}b` });
+
+    expect(performance.now() - start).toBeLessThan(100);
+    expect(result.success).toBe(false);
+  });
 });

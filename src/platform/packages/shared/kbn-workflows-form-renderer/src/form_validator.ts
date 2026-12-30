@@ -19,6 +19,7 @@ import type {
 } from '@rjsf/utils';
 import { ErrorSchemaBuilder, toErrorList } from '@rjsf/utils';
 import type { JSONSchema7 } from 'json-schema';
+import type { FieldsZodValidatorOptions } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
 import { convertJsonSchemaToZod } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
 import type { FormInputIssue } from '@kbn/workflows/spec/lib/form_inputs';
 import { validateFormInputs } from '@kbn/workflows/spec/lib/form_inputs';
@@ -46,8 +47,14 @@ export const toErrorSchema = (issues: FormInputIssue[]): ErrorSchema<WorkflowFor
  * the same issues.
  */
 export class FormValidator implements ValidatorType<WorkflowFormData, RJSFSchema> {
-  /** @param inputs The form inputs. RJSF passes its own copy of the schema, which this ignores. */
-  constructor(private readonly inputs: FormInputs | undefined) {}
+  /**
+   * @param inputs The form inputs. RJSF passes its own copy of the schema, which this ignores.
+   * @param options What a `pattern` that RE2 can't compile does. The default rejects every value.
+   */
+  constructor(
+    private readonly inputs: FormInputs | undefined,
+    private readonly options?: FieldsZodValidatorOptions
+  ) {}
 
   private readonly fieldIssues = new Map<string, FormInputIssue>();
 
@@ -71,7 +78,7 @@ export class FormValidator implements ValidatorType<WorkflowFormData, RJSFSchema
     transformErrors?: ErrorTransformer<WorkflowFormData, RJSFSchema>,
     uiSchema?: UiSchema<WorkflowFormData, RJSFSchema>
   ): ValidationData<WorkflowFormData> {
-    const result = validateFormInputs(this.inputs, formData);
+    const result = validateFormInputs(this.inputs, formData, this.options);
     const fieldIssues = [...this.fieldIssues.values()];
     const issues = [
       ...(result.success ? [] : result.issues).filter(
@@ -95,11 +102,11 @@ export class FormValidator implements ValidatorType<WorkflowFormData, RJSFSchema
 
   /** RJSF calls it to match `oneOf` and `anyOf` options. */
   isValid(schema: RJSFSchema, formData: WorkflowFormData | undefined): boolean {
-    return convertJsonSchemaToZod(schema as JSONSchema7).safeParse(formData).success;
+    return convertJsonSchemaToZod(schema as JSONSchema7, this.options).safeParse(formData).success;
   }
 
   rawValidation<Result = unknown>(_schema: RJSFSchema, formData?: WorkflowFormData) {
-    const result = validateFormInputs(this.inputs, formData);
+    const result = validateFormInputs(this.inputs, formData, this.options);
     return { errors: (result.success ? [] : result.issues) as Result[] };
   }
 }

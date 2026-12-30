@@ -57,7 +57,10 @@ export interface WorkflowExecuteHistoricalFormProps {
 export const WorkflowExecuteHistoricalForm = React.memo<WorkflowExecuteHistoricalFormProps>(
   ({ workflowId, initialExecutionId, value, setValue, errors, setErrors, inputs }) => {
     const { euiTheme } = useEuiTheme();
-    const inputsValidator = useMemo(() => buildFieldsZodValidator(inputs), [inputs]);
+    const inputsValidator = useMemo(
+      () => buildFieldsZodValidator(inputs, { unsupportedPattern: 'native' }),
+      [inputs]
+    );
 
     const [selectedExecutionId, setSelectedExecutionId] = useState<string | null>(
       initialExecutionId ?? null

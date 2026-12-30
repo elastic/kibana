@@ -107,7 +107,10 @@ export function getWorkflowContextSchema(
   const outputs = extractFieldFromYaml(definition.outputs, yamlDocument, 'outputs');
 
   const normalizedInputs = normalizeFieldsToJsonSchema(inputs);
-  const inputsZodSchema: z.ZodType<Record<string, unknown>> = buildFieldsZodShape(normalizedInputs);
+  const inputsZodSchema: z.ZodType<Record<string, unknown>> = buildFieldsZodShape(
+    normalizedInputs,
+    { unsupportedPattern: 'native' }
+  );
   const normalizedOutputs = normalizeFieldsToJsonSchema(outputs);
 
   const eventSchema = buildEventSchemaFromTriggers(registry, triggers ?? [], inputsZodSchema);
@@ -117,9 +120,11 @@ export function getWorkflowContextSchema(
     inputs: inputsZodSchema,
     // Form submissions are untrusted, so they get their own `form.inputs` key, apart from `inputs`.
     ...(formTrigger && {
-      form: z.object({ inputs: buildFieldsZodShape(formTrigger.inputs) }),
+      form: z.object({
+        inputs: buildFieldsZodShape(formTrigger.inputs, { unsupportedPattern: 'native' }),
+      }),
     }),
-    output: buildFieldsZodShape(normalizedOutputs),
+    output: buildFieldsZodShape(normalizedOutputs, { unsupportedPattern: 'native' }),
     consts: z.object({
       ...Object.fromEntries(
         Object.entries(definition.consts ?? {}).map(([key, value]) => [

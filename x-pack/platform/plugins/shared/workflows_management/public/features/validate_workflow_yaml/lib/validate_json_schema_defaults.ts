@@ -379,7 +379,9 @@ function validateTriggerInputDefaults(
       }
 
       // Validate the default value against the property schema
-      const zodSchema = convertJsonSchemaToZod(propertyInfo.schema);
+      const zodSchema = convertJsonSchemaToZod(propertyInfo.schema, {
+        unsupportedPattern: 'native',
+      });
       const result = zodSchema.safeParse(node.value);
 
       if (!result.success) {

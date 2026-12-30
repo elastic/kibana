@@ -200,6 +200,32 @@ describe('validateToolCalls', () => {
     ]);
   });
 
+  it('matches a pattern that RE2 does not support with the native RegExp engine', () => {
+    const runValidation = (foo: string) =>
+      validateToolCalls({
+        logger,
+        toolCalls: [
+          {
+            function: { name: 'my_function', arguments: JSON.stringify({ foo }) },
+            toolCallId: '1',
+          },
+        ],
+        tools: {
+          my_function: {
+            description: 'description',
+            schema: asToolSchema({
+              type: 'object',
+              properties: { foo: { type: 'string', pattern: '^(?=.*a).+$' } },
+              required: ['foo'],
+            }),
+          },
+        },
+      });
+
+    expect(runValidation('cat')[0].function.arguments).toEqual({ foo: 'cat' });
+    expect(() => runValidation('dog')).toThrow();
+  });
+
   describe('when an object or array argument is sent as a JSON string', () => {
     const tools = {
       my_function: {

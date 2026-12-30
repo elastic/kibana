@@ -171,7 +171,8 @@ const getCalledWorkflowOutputSchema = (
     (name) => !declaredNames.includes(name)
   );
   const declaredSchema = buildFieldsZodShape(
-    openNestedObjects(declaredOutputs) as typeof declaredOutputs
+    openNestedObjects(declaredOutputs) as typeof declaredOutputs,
+    { unsupportedPattern: 'native' }
   );
   if (undeclaredNames.length > 0 && !(declaredSchema instanceof z.ZodObject)) {
     return undefined;
@@ -209,7 +210,9 @@ export const getOutputSchemaForStepType = (
     if (jsonSchema) {
       try {
         // A form collects the fields of every `if`/`then`/`else` branch too.
-        const zodSchema = fromJSONSchema(getAllConditionalFields(jsonSchema));
+        const zodSchema = fromJSONSchema(getAllConditionalFields(jsonSchema), {
+          unsupportedPattern: 'native',
+        });
         if (zodSchema) {
           return z.object({
             response: zodSchema as z.ZodSchema,

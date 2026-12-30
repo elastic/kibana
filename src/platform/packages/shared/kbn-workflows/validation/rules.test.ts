@@ -62,6 +62,7 @@ describe('workflow validation rules registry', () => {
         "unknownSecret",
         "unknownVariableType",
         "unsupportedConnectorAction",
+        "unsupportedPattern",
         "unsupportedSlackChannel",
         "variablePathParseError",
         "yamlSyntaxError",

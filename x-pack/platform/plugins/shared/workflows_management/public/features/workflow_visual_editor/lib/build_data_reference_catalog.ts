@@ -400,7 +400,7 @@ const schemaToItems = (
 const buildManualInputsSchema = (definition: WorkflowYaml): z.ZodType => {
   const inputs = extractNormalizedInputsFromYaml(definition);
   const normalized = normalizeFieldsToJsonSchema(inputs);
-  return buildFieldsZodShape(normalized);
+  return buildFieldsZodShape(normalized, { unsupportedPattern: 'native' });
 };
 
 /** Per-trigger event schema, merged the way validation and autocomplete merge it. */
@@ -429,7 +429,9 @@ const buildTriggerItems = (
   const eventSchema = buildEventSchemaForTrigger(registry, trigger, manualInputsSchema);
   const eventItems = schemaToItems(unwrapSchema(eventSchema) as z.ZodType, 'event', originLabel);
   if (!isFormTrigger(trigger)) return eventItems;
-  const formSchema = z.object({ inputs: buildFieldsZodShape(trigger.inputs) });
+  const formSchema = z.object({
+    inputs: buildFieldsZodShape(trigger.inputs, { unsupportedPattern: 'native' }),
+  });
   return [...eventItems, ...schemaToItems(formSchema, 'form', originLabel)];
 };
 

@@ -46,6 +46,18 @@ describe('FormValidator', () => {
     expect(errorSchema.steps?.__errors).toEqual(['This field is required']);
   });
 
+  it('rejects every value of a pattern RE2 can not compile, unless the mode is native', () => {
+    const lookahead: FormInputs = {
+      type: 'object',
+      properties: { code: { type: 'string', pattern: '^(?=.*[0-9])[a-z0-9]+$' } },
+    };
+    const validate = (formValidator: FormValidator) =>
+      formValidator.validateFormData({ code: 'abc1' }, formSchema).errors;
+
+    expect(validate(new FormValidator(lookahead))).toHaveLength(1);
+    expect(validate(new FormValidator(lookahead, { unsupportedPattern: 'native' }))).toEqual([]);
+  });
+
   it('matches a const option for RJSF', () => {
     expect(validator.isValid({ const: 'a' } as RJSFSchema, 'a' as never)).toBe(true);
     expect(validator.isValid({ const: 'a' } as RJSFSchema, 'b' as never)).toBe(false);

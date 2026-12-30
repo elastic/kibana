@@ -422,7 +422,9 @@ export const getMcpToolType = ({
               (tool) => tool.name === config.tool_name
             )?.inputSchema;
             if (inputSchema) {
-              const zodSchema = fromJSONSchema(inputSchema as Record<string, unknown>);
+              const zodSchema = fromJSONSchema(inputSchema as Record<string, unknown>, {
+                unsupportedPattern: 'native',
+              });
               return (zodSchema ?? z.object({})) as z.ZodObject<any>;
             }
             return z.object({});

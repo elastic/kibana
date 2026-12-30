@@ -13,6 +13,7 @@ import type { IChangeEvent } from '@rjsf/core';
 import Form from '@rjsf/core/lib/components/Form.js';
 import type { ErrorSchema } from '@rjsf/utils';
 import React, { useMemo } from 'react';
+import type { FieldsZodValidatorOptions } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
 import type { FormInputs, FormUi } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 import { toActiveInputs, toFormSchema, toFormUiSchema } from './form_schema';
 import type { FormContext } from './form_templates';
@@ -39,6 +40,11 @@ export interface WorkflowFormProps {
   formId?: string;
   /** Hides the form's own submit button, for a host that renders its own. */
   hideSubmit?: boolean;
+  /**
+   * What a `pattern` that RE2 can't compile does. The default `reject` fails every value, as the
+   * server does for a public form. A form for signed-in users passes `native`.
+   */
+  unsupportedPattern?: FieldsZodValidatorOptions['unsupportedPattern'];
 }
 
 const ignoreValidationErrors = (): void => {};
@@ -58,6 +64,7 @@ export const WorkflowFormContent = ({
   serverErrors,
   formId,
   hideSubmit = false,
+  unsupportedPattern,
 }: WorkflowFormProps) => {
   // The `if`/`then`/`else` rules pick the fields to show. The text key keeps the schema the same
   // object while the picked fields do not change, so RJSF does not rebuild the form on each key.
@@ -67,7 +74,10 @@ export const WorkflowFormContent = ({
     [activeSchemaKey]
   ) as typeof schema;
   const formSchema = useMemo(() => toFormSchema(activeSchema), [activeSchema]);
-  const validator = useMemo(() => new FormValidator(schema), [schema]);
+  const validator = useMemo(
+    () => new FormValidator(schema, { unsupportedPattern }),
+    [schema, unsupportedPattern]
+  );
   const uiSchema = useMemo(() => {
     const resolved = toFormUiSchema(activeSchema, ui);
     return hideSubmit

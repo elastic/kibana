@@ -150,7 +150,7 @@ export const ResumeExecutionButton: React.FC<ResumeExecutionButtonProps> = ({
     if (!resumeSchema || isApprovalMode) return undefined;
     try {
       const jsonSchema = resumeSchema as JSONSchema7;
-      const zodSchema = convertJsonSchemaToZod(jsonSchema);
+      const zodSchema = convertJsonSchemaToZod(jsonSchema, { unsupportedPattern: 'native' });
       const defaults = generateSampleFromJsonSchema(jsonSchema);
       return {
         schema: zodSchema,

@@ -25,7 +25,9 @@ export class ZodJsonSchemaValidator implements JsonSchemaValidatorProvider {
    * conversion happens here rather than inside the returned validator.
    */
   getValidator<T>(schema: JsonSchemaType): JsonSchemaValidator<T> {
-    const zodSchema = fromJSONSchema(schema as Record<string, unknown>);
+    const zodSchema = fromJSONSchema(schema as Record<string, unknown>, {
+      unsupportedPattern: 'native',
+    });
 
     if (!zodSchema) {
       // `fromJSONSchema` returns undefined for schemas it cannot represent (for example

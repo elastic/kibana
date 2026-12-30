@@ -321,6 +321,7 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
               onSubmit={handleFormSubmit}
               formId={formId}
               hideSubmit
+              unsupportedPattern="native"
             />
           </div>
         ) : (

@@ -685,7 +685,9 @@ describe('MCP tool_type', () => {
             subActionParams: {},
           },
         });
-        expect(mockFromJSONSchema).toHaveBeenCalledWith(mockToolsResponse.tools[0].inputSchema);
+        expect(mockFromJSONSchema).toHaveBeenCalledWith(mockToolsResponse.tools[0].inputSchema, {
+          unsupportedPattern: 'native',
+        });
         expect(schema).toBe(mockZodSchema);
       });
 

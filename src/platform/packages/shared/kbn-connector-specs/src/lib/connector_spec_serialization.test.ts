@@ -8,7 +8,7 @@
  */
 
 import { z } from '@kbn/zod/v4';
-import { fromJSONSchema } from '@kbn/zod/v4/from_json_schema';
+import { fromJSONSchema, getUnsupportedJsonSchemaPatterns } from '@kbn/zod/v4/from_json_schema';
 import * as connectorsSpecs from '../all_specs';
 import { serializeConnectorSpec } from './serialize_connector_spec';
 import { getMeta } from '../connector_spec_ui';
@@ -86,6 +86,32 @@ describe('connector spec serialization integration tests', () => {
         const combinedZod = fromJSONSchema(serialized.schema);
         expect(combinedZod).toBeDefined();
       }
+    });
+
+    it('uses only RE2-compatible patterns, so round-tripped schemas accept valid values', () => {
+      const unsupported = Object.entries(connectorsSpecs).flatMap(([specName, spec]) =>
+        getUnsupportedJsonSchemaPatterns(serializeConnectorSpec(spec).schema).map(
+          ({ path, pattern }) => `${specName} ${path.join('.')}: ${pattern}`
+        )
+      );
+      expect(unsupported).toEqual([]);
+    });
+
+    it.each([
+      ['AwsEks', connectorsSpecs.AwsEks],
+      ['AwsSsmConnector', connectorsSpecs.AwsSsmConnector],
+    ])('keeps the %s region check after round-trip', (_name, spec) => {
+      const configSchema = fromJSONSchema(serializeConnectorSpec(spec).schema) as unknown as {
+        shape: { config: z.ZodType };
+      };
+      const isValidRegion = (region: string) =>
+        configSchema.shape.config.safeParse({ region }).success;
+
+      expect(isValidRegion('us-east-1')).toBe(true);
+      expect(isValidRegion('us-gov-west-1')).toBe(true);
+      expect(isValidRegion('cn-north-1')).toBe(false);
+      expect(isValidRegion('us-iso-east-1')).toBe(false);
+      expect(isValidRegion('us-isob-east-1')).toBe(false);
     });
 
     it('preserves validation behavior after round-trip', () => {
