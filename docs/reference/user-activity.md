@@ -27,7 +27,7 @@ user_activity:
         type: json
   filters:
     - policy: keep
-      actions: [user_logged_in]
+      actions: [log_in_user]
 ```
 
 - `user_activity.enabled`: Enables or disables emitting user activity events.
