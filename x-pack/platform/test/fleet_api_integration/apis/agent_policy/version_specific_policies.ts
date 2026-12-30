@@ -571,6 +571,166 @@ export default function (providerContext: FtrProviderContext) {
       });
     });
 
+    describe('package rollback to a version without the agent version condition', () => {
+      // `agent_version_condition` 1.0.0 has no agent version condition, 1.1.0 requires `^9.3.0`
+      const pkgName = 'agent_version_condition';
+      let agentPolicyId: string;
+      let packagePolicyId: string;
+      const agentId = `agent-rollback-${Date.now()}`;
+
+      async function getInputsForVersions() {
+        const res: any = await es.transport.request({
+          method: 'GET',
+          path: `/${INGEST_SAVED_OBJECT_INDEX}/_doc/fleet-package-policies:${packagePolicyId}`,
+        });
+        return res._source?.['fleet-package-policies']?.inputs_for_versions ?? {};
+      }
+
+      async function getAgentPolicyId() {
+        const { body } = await supertest.get(`/api/fleet/agents/${agentId}`).expect(200);
+        return body.item.policy_id;
+      }
+
+      /** The version suffixes of the `.fleet-policies` docs of the agent policy, `#sentinel` included. */
+      async function getVariantSuffixes() {
+        const res = await es.search<{ policy_id: string }>({
+          index: '.fleet-policies',
+          size: 100,
+          query: { term: { policy_base_id: agentPolicyId } },
+          _source: ['policy_id'],
+        });
+        return [
+          ...new Set(
+            res.hits.hits
+              .map((hit) => hit._source?.policy_id ?? '')
+              .filter((id) => id.includes('#'))
+              .map((id) => id.split('#')[1])
+          ),
+        ].sort();
+      }
+
+      before(async () => {
+        await esArchiver.load('x-pack/platform/test/fixtures/es_archives/fleet/empty_fleet_server');
+        await kibanaServer.savedObjects.cleanStandardList();
+        await fleetAndAgents.setup();
+
+        await supertest
+          .post(`/api/fleet/epm/packages/${pkgName}/1.0.0`)
+          .set('kbn-xsrf', 'xxxx')
+          .send({ force: true })
+          .expect(200);
+
+        const { body: agentPolicyResponse } = await supertest
+          .post(`/api/fleet/agent_policies`)
+          .set('kbn-xsrf', 'xxxx')
+          .send({ name: 'VSP rollback policy', namespace: 'default', force: true })
+          .expect(200);
+        agentPolicyId = agentPolicyResponse.item.id;
+
+        await fleetAndAgents.generateAgent(
+          'online',
+          agentId,
+          agentPolicyId,
+          previousMinorVersion,
+          undefined,
+          undefined,
+          true
+        );
+
+        const { body: packagePolicyResponse } = await supertest
+          .post(`/api/fleet/package_policies`)
+          .set('kbn-xsrf', 'xxxx')
+          .send({
+            name: `${pkgName}-rollback`,
+            namespace: 'default',
+            policy_id: agentPolicyId,
+            enabled: true,
+            inputs: [
+              {
+                policy_template: pkgName,
+                type: 'test_input',
+                enabled: true,
+                streams: [
+                  {
+                    enabled: true,
+                    data_stream: { type: 'logs', dataset: `${pkgName}.test_stream` },
+                  },
+                ],
+              },
+            ],
+            package: { name: pkgName, version: '1.0.0' },
+          })
+          .expect(200);
+        packagePolicyId = packagePolicyResponse.item.id;
+
+        // Upgrade to the version with the condition: the package policy keeps its 1.0.0 revision
+        // for the rollback
+        await supertest
+          .post(`/api/fleet/epm/packages/${pkgName}/1.1.0`)
+          .set('kbn-xsrf', 'xxxx')
+          .send({ force: true })
+          .expect(200);
+        const { body: upgradeResponse } = await supertest
+          .post(`/api/fleet/package_policies/upgrade`)
+          .set('kbn-xsrf', 'xxxx')
+          .send({ packagePolicyIds: [packagePolicyId] })
+          .expect(200);
+        expect(upgradeResponse[0].success).to.eql(true);
+      });
+
+      after(async () => {
+        await supertest.delete(`/api/fleet/agents/${agentId}`).set('kbn-xsrf', 'xxxx').expect(200);
+        await retry.tryForTime(20000, async () => {
+          await supertest
+            .post(`/api/fleet/agent_policies/delete`)
+            .set('kbn-xsrf', 'xxxx')
+            .send({ agentPolicyId })
+            .expect(200);
+        });
+        await supertest
+          .delete(`/api/fleet/epm/packages/${pkgName}`)
+          .set('kbn-xsrf', 'xxxx')
+          .send({ force: true });
+      });
+
+      it('should remove the variants and move the agents back to the base policy', async () => {
+        const { body: upgraded } = await supertest
+          .get(`/api/fleet/agent_policies/${agentPolicyId}`)
+          .expect(200);
+        expect(upgraded.item.has_agent_version_conditions).to.eql(true);
+        expect(Object.keys(await getInputsForVersions()).length).to.be.greaterThan(0);
+        // Wait for the variants to be deployed and the reassignment task to move the agent to its
+        // version-specific policy, so it can't race with the reassignment back to the base policy
+        // that the rollback does.
+        await retry.tryForTime(20000, async () => {
+          expect(await getVariantSuffixes()).to.contain(previousMinor);
+          expect(await getAgentPolicyId()).to.eql(`${agentPolicyId}#${previousMinor}`);
+        });
+
+        await supertest
+          .post(`/api/fleet/epm/packages/${pkgName}/rollback`)
+          .set('kbn-xsrf', 'xxxx')
+          .expect(200);
+
+        const { body: rolledBack } = await supertest
+          .get(`/api/fleet/package_policies/${packagePolicyId}`)
+          .expect(200);
+        expect(rolledBack.item.package.version).to.eql('1.0.0');
+        expect(Object.keys(await getInputsForVersions()).length).to.eql(0);
+
+        const { body: after } = await supertest
+          .get(`/api/fleet/agent_policies/${agentPolicyId}`)
+          .expect(200);
+        expect(after.item.has_agent_version_conditions).to.eql(false);
+        expect(await getAgentPolicyId()).to.eql(agentPolicyId);
+        // only the `#sentinel` docs, written while the policy had no version conditions, are left,
+        // also once the deployments that the upgrade started are done
+        await retry.tryForTime(20000, async () => {
+          expect(await getVariantSuffixes()).to.eql(['sentinel']);
+        });
+      });
+    });
+
     describe('version specific policies telemetry', () => {
       let policyWithPackageConditionsId: string;
       let policyWithTemplateConditionsId: string;
