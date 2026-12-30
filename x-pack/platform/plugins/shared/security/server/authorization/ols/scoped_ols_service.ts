@@ -275,20 +275,23 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
     );
 
     // The login action is what lets a role use Kibana in a space at all. Without it, nothing
-    // counts, neither an operation nor recovery, as in every other Kibana privilege check.
-    const { privileges } = await this.params.authz
-      .checkPrivilegesWithRequest(this.request)
-      .atSpace(spaceId, {
-        kibana: [
-          ...new Set([
-            ...[...operationActions.values()].flat(),
-            ...(enabled ? [recoveryAction] : []),
-            authzActions.login,
-          ]),
-        ],
-      });
+    // counts, neither an operation nor recovery, as in every other Kibana privilege check. A request
+    // without credentials holds no privileges, so it makes no privilege request.
+    const kibanaPrivileges = this.hasNoCredentials()
+      ? []
+      : (
+          await this.params.authz.checkPrivilegesWithRequest(this.request).atSpace(spaceId, {
+            kibana: [
+              ...new Set([
+                ...[...operationActions.values()].flat(),
+                ...(enabled ? [recoveryAction] : []),
+                authzActions.login,
+              ]),
+            ],
+          })
+        ).privileges.kibana;
     const granted = new Set(
-      privileges.kibana.filter(({ authorized }) => authorized).map(({ privilege }) => privilege)
+      kibanaPrivileges.filter(({ authorized }) => authorized).map(({ privilege }) => privilege)
     );
     const canAccessSpace = granted.has(authzActions.login);
 

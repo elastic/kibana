@@ -787,6 +787,29 @@ describe('ScopedOlsService', () => {
     const evaluate = (acl: StoredAcl | undefined, olsService = createOlsService()) =>
       olsService.asScoped(request).getPermissions({ type: TYPE, spaceId: 'default', acl });
 
+    it.each([
+      [
+        'a fake request without credentials',
+        () => kibanaRequestFactory({ headers: {}, path: '/' }),
+      ],
+      [
+        'a real request that Kibana did not authenticate',
+        () => httpServerMock.createKibanaRequest({ auth: { isAuthenticated: false } }),
+      ],
+    ])('grants nothing to %s, without a privilege request', async (_, createRequest) => {
+      // Elasticsearch can't authenticate such a request, so an access change gets 404, not 401.
+      request = createRequest();
+      const olsService = createOlsService({
+        getAuthenticatedPrincipal: jest.fn().mockReturnValue(null),
+      });
+
+      const decision = await evaluate(PRIVATE_ACL, olsService);
+
+      expect([...decision.operations]).toEqual([]);
+      expect([...decision.operationsViaRecovery]).toEqual([]);
+      expect(authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
+    });
+
     it('checks feature privileges and recovery in one privilege request', async () => {
       await evaluate(PRIVATE_ACL);
 
