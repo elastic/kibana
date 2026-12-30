@@ -85,6 +85,7 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
     toolParams: initialToolParams,
     toolCallId = generateFakeToolCallId(),
     source = 'unknown',
+    isIntermediate = parentManager.context.stack.at(-1)?.type === 'tool',
   } = toolExecutionParams;
 
   const context = forkContextForToolRun({
@@ -221,8 +222,9 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
           tool_result_id: result.tool_result_id ?? getToolResultId(),
         }) as ToolResult
     );
-    // Storage guardrail: cap the total persisted size, except for direct calls, which store nothing
-    const limited = isDirectCall(source) ? undefined : enforceResultSizeLimit(resultsWithIds);
+    // Storage guardrail: cap the total persisted size of the results that can be stored
+    const limited =
+      isIntermediate || isDirectCall(source) ? undefined : enforceResultSizeLimit(resultsWithIds);
     const guardedResults = limited?.results ?? resultsWithIds;
     runToolReturn = { results: guardedResults };
 
@@ -390,7 +392,7 @@ const reportToolCallTelemetry = ({
   toolCallId: string;
   source: string;
   results: ToolResult[];
-  /** Size of the results before the storage limit; not measured for direct calls. */
+  /** Size of the results before the storage limit; not measured for direct and intermediate calls. */
   resultBytes?: number;
   resultTruncated?: boolean;
   duration: number;

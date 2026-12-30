@@ -6,8 +6,11 @@
  */
 
 import type { ToolCallWithResult, ToolResult } from '@kbn/agent-builder-common';
+import { ToolResultType } from '@kbn/agent-builder-common';
+import { isErrorResult } from '@kbn/agent-builder-common/tools';
 import type { ToolRegistry } from '@kbn/agent-builder-server';
 import type { ToolManager } from '@kbn/agent-builder-server/runner';
+import { hasSizeLimitedResult } from '../../runner/utils/enforce_result_size_limit';
 
 const SUMMARY_MARKER = '_summary';
 
@@ -52,25 +55,38 @@ export interface ToolSummarizationDeps {
   toolRegistry: ToolRegistry;
 }
 
+/** Errors are kept as they are, so the model still sees that the call failed. */
+const summarizeSizeLimitedResults = (results: ToolResult[]): ToolResult[] | undefined => {
+  if (results.some(isErrorResult)) {
+    return undefined;
+  }
+  return results.map(({ tool_result_id }) => ({
+    tool_result_id,
+    type: ToolResultType.other,
+    data: {
+      summary:
+        'This result was too large and only partly saved. If you need it, call the tool again with a narrower request.',
+    },
+  }));
+};
+
 export const tryToolSummarization = async (
   toolCall: ToolCallWithResult,
   toolManager: ToolManager,
   toolRegistry: ToolRegistry
 ): Promise<ToolResult[] | undefined> => {
-  const managerSummarizer = toolManager.getSummarizer(toolCall.tool_id);
-  if (managerSummarizer) {
-    const summarizedResults = managerSummarizer(toolCall);
-    return summarizedResults ?? undefined;
-  }
-
   try {
-    const tool = await toolRegistry.get(toolCall.tool_id);
-    if (!tool?.summarizeToolReturn) {
+    const summarizer =
+      toolManager.getSummarizer(toolCall.tool_id) ??
+      (await toolRegistry.get(toolCall.tool_id))?.summarizeToolReturn;
+    if (!summarizer) {
       return undefined;
     }
-
-    const summarizedResults = tool.summarizeToolReturn(toolCall);
-    return summarizedResults ?? undefined;
+    // A cut result lost the structure the tool's summarizer reads.
+    if (hasSizeLimitedResult(toolCall.results)) {
+      return summarizeSizeLimitedResults(toolCall.results);
+    }
+    return summarizer(toolCall) ?? undefined;
   } catch {
     return undefined;
   }

@@ -165,6 +165,12 @@ export interface ToolInvocationParams<TParams = Record<string, unknown>> {
    */
   source?: ToolCallSource;
   /**
+   * Set to true when the results go to another tool instead of a conversation. They are not
+   * stored, so the storage limit does not apply to them. Calls made through the runner or the
+   * tool provider of a tool's context are detected without it.
+   */
+  isIntermediate?: boolean;
+  /**
    * Optional event handler.
    */
   onEvent?: ToolEventHandlerFn;

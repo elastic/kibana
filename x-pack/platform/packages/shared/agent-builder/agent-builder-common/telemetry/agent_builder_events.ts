@@ -1934,7 +1934,7 @@ const TOOL_CALL_SUCCESS_EVENT: AgentBuilderTelemetryEvent = {
       type: 'long',
       _meta: {
         description:
-          'Serialized size in bytes of the results the tool returned, before the storage limit. Absent for direct calls from MCP or HTTP API clients.',
+          'Serialized size in bytes of the results the tool returned, before the storage limit. Absent for direct calls from MCP or HTTP API clients, and for calls made by another tool.',
         optional: true,
       },
     },
@@ -1942,7 +1942,7 @@ const TOOL_CALL_SUCCESS_EVENT: AgentBuilderTelemetryEvent = {
       type: 'boolean',
       _meta: {
         description:
-          'Whether the results exceeded the storage limit and were truncated. Absent for direct calls from MCP or HTTP API clients.',
+          'Whether the results exceeded the storage limit and were truncated. Absent for direct calls from MCP or HTTP API clients, and for calls made by another tool.',
         optional: true,
       },
     },

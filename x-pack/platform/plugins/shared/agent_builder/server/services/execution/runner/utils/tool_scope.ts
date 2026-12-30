@@ -30,6 +30,6 @@ export const createToolScope = ({ toolManager }: { toolManager: ToolManager }): 
     if (origin === ToolOrigin.internal) {
       throw new Error(`tool '${toolId}' can't be called via bash`);
     }
-    return tool.execute({ toolParams, source: 'agent' });
+    return tool.execute({ toolParams, source: 'agent', isIntermediate: true });
   },
 });

@@ -19,6 +19,12 @@ const otherResult = (data: unknown): ToolResult => ({
   data: data as Record<string, unknown>,
 });
 
+const errorResult = (message: string, metadata?: Record<string, unknown>): ToolResult => ({
+  tool_result_id: 'error-1',
+  type: ToolResultType.error,
+  data: { message, metadata },
+});
+
 const serializedBytes = (results: ToolResult[]): number =>
   Buffer.byteLength(JSON.stringify({ results }), 'utf8');
 
@@ -48,6 +54,7 @@ describe('enforceResultSizeLimit', () => {
     const content = (capped[0].data as { content: string }).content;
     expect(content).toContain('Tool result truncated');
     expect(content).toContain('exceeded the 128 KB storage limit');
+    expect(content).toContain('call the tool again with a narrower request');
     // Soft ceiling: content is around the limit (notice + wrapper add a little on top).
     expect(Buffer.byteLength(content, 'utf8')).toBeLessThan(MAX_TOOL_RESULT_BYTES + 1024);
   });
@@ -72,6 +79,43 @@ describe('enforceResultSizeLimit', () => {
     expect(capped[0].type).toBe(ToolResultType.other);
   });
 
+  it('keeps an oversized error an error, with its message', () => {
+    const results = [
+      errorResult('Command exited with code 1', { stdout: 'x'.repeat(MAX_TOOL_RESULT_BYTES) }),
+    ];
+
+    const { results: capped, truncated } = enforceResultSizeLimit(results);
+
+    expect(truncated).toBe(true);
+    expect(capped).toHaveLength(1);
+    expect(capped[0]).toMatchObject({
+      type: ToolResultType.error,
+      data: {
+        message: 'Command exited with code 1',
+        metadata: { content: expect.stringContaining('Tool result truncated') },
+      },
+    });
+  });
+
+  it('shortens an oversized error message', () => {
+    const { results: capped } = enforceResultSizeLimit([
+      errorResult('x'.repeat(MAX_TOOL_RESULT_BYTES * 2)),
+    ]);
+
+    expect(capped[0].type).toBe(ToolResultType.error);
+    expect((capped[0].data as { message: string }).message.length).toBeLessThan(2_000);
+  });
+
+  it('caps errors mixed with other results into one `other` result', () => {
+    const { results: capped } = enforceResultSizeLimit([
+      errorResult('partial failure'),
+      otherResult({ text: 'x'.repeat(MAX_TOOL_RESULT_BYTES) }),
+    ]);
+
+    expect(capped).toHaveLength(1);
+    expect(capped[0].type).toBe(ToolResultType.other);
+  });
+
   it('leaves a result set that is just under the limit unchanged', () => {
     // Keep well clear of the limit accounting for JSON envelope overhead.
     const results = [otherResult({ text: 'z'.repeat(MAX_TOOL_RESULT_BYTES - 1024) })];
@@ -87,7 +131,15 @@ describe('hasSizeLimitedResult', () => {
     expect(hasSizeLimitedResult(results)).toBe(true);
   });
 
+  it('recognizes errors that were capped', () => {
+    const { results } = enforceResultSizeLimit([
+      errorResult('failed', { stdout: 'x'.repeat(MAX_TOOL_RESULT_BYTES) }),
+    ]);
+    expect(hasSizeLimitedResult(results)).toBe(true);
+  });
+
   it('does not flag results that were stored whole', () => {
+    expect(hasSizeLimitedResult([errorResult('failed')])).toBe(false);
     expect(hasSizeLimitedResult([otherResult({ content: 'all of it' })])).toBe(false);
     expect(hasSizeLimitedResult([])).toBe(false);
   });

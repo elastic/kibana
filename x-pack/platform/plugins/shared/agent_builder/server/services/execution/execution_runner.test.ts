@@ -55,6 +55,7 @@ import { inferenceMock } from '@kbn/inference-plugin/server/mocks';
 import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import { UserAttributes } from '@kbn/inference-tracing';
+import { CANCELLATION_DEADLINE_MS } from './constants';
 import { collectAndWriteEvents, handleAgentExecution, setUserAttributes } from './execution_runner';
 import {
   createAgentsServiceStartMock,
@@ -2348,6 +2349,56 @@ describe('handleAgentExecution — interrupted executions', () => {
       );
     }
   );
+
+  it('reports the size once when a cancelled run still has a save in progress', async () => {
+    const conversationClient = echoingClient();
+    const save = conversationClient.replaceRoundEvents.getMockImplementation()!;
+    let finishFirstSave = () => {};
+    conversationClient.replaceRoundEvents.mockImplementationOnce(
+      (...args) =>
+        new Promise((resolve) => {
+          finishFirstSave = () => resolve(save(...args));
+        })
+    );
+    stubResolveServices(conversationClient);
+    mockAgentStream([makeRoundStartedEvent(), makeRoundCompleteEvent()], 'asyncShared');
+    const telemetry = createTelemetryMocks();
+    const abortController = new AbortController();
+
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask'] });
+    try {
+      const events$ = await handleAgentExecution({
+        execution: {
+          executionId: 'execution-1',
+          executionMode: AgentExecutionMode.conversation,
+          owner: { id: 'owner-1', username: 'owner' },
+          agentParams: {
+            agentId: 'test-agent',
+            conversationId: 'conversation-1',
+            roundId: 'round-1',
+            conversationOperation: 'UPDATE',
+            receivedAt: '2024-01-01T00:00:00.000Z',
+            nextInput: { message: 'Hello' },
+          },
+        } as never,
+        deps: createDeps({ conversationClient, telemetry }),
+        request: { headers: {} } as never,
+        abortSignal: abortController.signal,
+      });
+      const collected = collect(events$);
+      await jest.advanceTimersByTimeAsync(10);
+      abortController.abort();
+      await jest.advanceTimersByTimeAsync(CANCELLATION_DEADLINE_MS);
+      await collected;
+      finishFirstSave();
+      await flushMicrotasks();
+    } finally {
+      jest.useRealTimers();
+    }
+
+    expect(conversationClient.replaceRoundEvents).toHaveBeenCalledTimes(2);
+    expect(telemetry.analyticsService.reportConversationSize).toHaveBeenCalledTimes(1);
+  });
 
   it('storeConversation=false: nothing is written and the error surfaces unchanged in kind', async () => {
     const conversationClient = createConversationClientMock();

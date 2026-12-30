@@ -5,9 +5,9 @@
  * 2.0.
  */
 
-import { ToolResultType } from '@kbn/agent-builder-common';
 import type { ToolResult } from '@kbn/agent-builder-common';
-import { createOtherResult } from '@kbn/agent-builder-server';
+import { isErrorResult, isOtherResult } from '@kbn/agent-builder-common/tools';
+import { createErrorResult, createOtherResult } from '@kbn/agent-builder-server';
 import { truncateBytes } from '@kbn/agent-builder-genai-utils/tools/utils/token_count';
 
 /**
@@ -18,8 +18,10 @@ import { truncateBytes } from '@kbn/agent-builder-genai-utils/tools/utils/token_
  */
 export const MAX_TOOL_RESULT_BYTES = 128 * 1024;
 
+const MAX_ERROR_MESSAGE_LENGTH = 1_000;
+
 export interface SizeLimitedResults {
-  /** The results to store: the input when it fits, otherwise a single truncated `other` result. */
+  /** The results to store: the input when it fits, otherwise a single truncated result. */
   results: ToolResult[];
   /** Serialized size of the results the tool returned, before any truncation. */
   originalBytes: number;
@@ -28,8 +30,9 @@ export interface SizeLimitedResults {
 
 /**
  * Returns `results` unchanged when their combined serialized size is within the limit;
- * otherwise returns a single `other` result carrying a truncation notice and the first
- * `MAX_TOOL_RESULT_BYTES` of the serialized results. Pure function.
+ * otherwise returns a single result carrying a truncation notice and the first
+ * `MAX_TOOL_RESULT_BYTES` of the serialized results. That result is an `error` when all the
+ * results were errors, so the call still counts as failed, and `other` otherwise.
  */
 export const enforceResultSizeLimit = (results: ToolResult[]): SizeLimitedResults => {
   const stringified = JSON.stringify({ results });
@@ -40,9 +43,18 @@ export const enforceResultSizeLimit = (results: ToolResult[]): SizeLimitedResult
   const observedKb = Math.ceil(originalBytes / 1024);
   const limitKb = MAX_TOOL_RESULT_BYTES / 1024;
   const preview = truncateBytes(stringified, MAX_TOOL_RESULT_BYTES);
-  const content = `[Tool result truncated: original size ~${observedKb} KB exceeded the ${limitKb} KB storage limit; showing the first ${limitKb} KB.]\n${preview}`;
+  const content = `[Tool result truncated: original size ~${observedKb} KB exceeded the ${limitKb} KB storage limit; showing the first ${limitKb} KB. To get the rest, call the tool again with a narrower request.]\n${preview}`;
+  const truncatedData = { content, storage_truncated: true };
+  const [firstResult] = results;
   return {
-    results: [createOtherResult({ content, storage_truncated: true })],
+    results: [
+      isErrorResult(firstResult) && results.every(isErrorResult)
+        ? createErrorResult({
+            message: firstResult.data.message.slice(0, MAX_ERROR_MESSAGE_LENGTH),
+            metadata: truncatedData,
+          })
+        : createOtherResult(truncatedData),
+    ],
     originalBytes,
     truncated: true,
   };
@@ -50,8 +62,9 @@ export const enforceResultSizeLimit = (results: ToolResult[]): SizeLimitedResult
 
 /** Whether `results` were cut by {@link enforceResultSizeLimit}, so what is stored is partial. */
 export const hasSizeLimitedResult = (results: ToolResult[]): boolean =>
-  results.some(
-    ({ type, data }) =>
-      type === ToolResultType.other &&
-      (data as { storage_truncated?: boolean }).storage_truncated === true
-  );
+  results.some((result) => {
+    if (isErrorResult(result)) {
+      return result.data.metadata?.storage_truncated === true;
+    }
+    return isOtherResult(result) && result.data.storage_truncated === true;
+  });

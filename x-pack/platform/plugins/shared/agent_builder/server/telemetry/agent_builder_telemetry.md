@@ -377,8 +377,8 @@ Fired after a tool call completes successfully.
 | `origin` | keyword | no | External system the conversation came from. See [Conversation origin](#conversation-origin). |
 | `model` | keyword | no | LLM model that requested the tool call. |
 | `result_types` | keyword[] | yes | Types of result entries returned by the tool. |
-| `result_bytes` | long | no | Serialized size of the results the tool returned, before the storage limit. Absent for direct calls from MCP or HTTP API clients, whose results are not stored. |
-| `result_truncated` | boolean | no | Whether the results exceeded the storage limit (`MAX_TOOL_RESULT_BYTES`) and were truncated. Absent for direct calls from MCP or HTTP API clients. |
+| `result_bytes` | long | no | Serialized size of the results the tool returned, before the storage limit. Absent for direct calls from MCP or HTTP API clients and for calls made by another tool, whose results are not stored. |
+| `result_truncated` | boolean | no | Whether the results exceeded the storage limit (`MAX_TOOL_RESULT_BYTES`) and were truncated. Absent in the same cases as `result_bytes`. |
 | `duration_ms` | integer | yes | Tool execution time in milliseconds. |
 
 ### `agent_builder_tool_call_error`

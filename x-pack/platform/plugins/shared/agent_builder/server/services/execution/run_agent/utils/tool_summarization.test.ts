@@ -10,6 +10,10 @@ import { ToolResultType } from '@kbn/agent-builder-common';
 import type { ToolManager } from '@kbn/agent-builder-server/runner';
 import type { ToolRegistry } from '@kbn/agent-builder-server';
 import {
+  enforceResultSizeLimit,
+  MAX_TOOL_RESULT_BYTES,
+} from '../../runner/utils/enforce_result_size_limit';
+import {
   areAllResultsCleaned,
   createSummarizationTransformer,
   isSummaryResult,
@@ -101,6 +105,70 @@ describe('tryToolSummarization', () => {
     );
     expect(registrySummarizer).toHaveBeenCalled();
     expect(out?.[0].data).toEqual({ summary: 'registry' });
+  });
+
+  it.each(['manager', 'registry'])(
+    'does not run the %s summarizer on a result cut by the storage limit',
+    async (owner) => {
+      const summarizer = jest.fn((call: ToolCallWithResult) => [
+        otherResult('s', { count: (call.results[0].data as { alerts: unknown[] }).alerts.length }),
+      ]);
+      const { results } = enforceResultSizeLimit([
+        otherResult('r', { alerts: ['x'.repeat(MAX_TOOL_RESULT_BYTES)] }),
+      ]);
+
+      const out = await tryToolSummarization(
+        makeToolCall('search', results),
+        createMockToolManager(owner === 'manager' ? new Map([['search', summarizer]]) : new Map()),
+        createMockToolRegistry(new Map([['search', { summarizeToolReturn: summarizer }]]))
+      );
+
+      expect(summarizer).not.toHaveBeenCalled();
+      expect(out).toEqual([
+        {
+          tool_result_id: results[0].tool_result_id,
+          type: ToolResultType.other,
+          data: { summary: expect.stringContaining('only partly saved') },
+        },
+      ]);
+    }
+  );
+
+  it('keeps an error cut by the storage limit as is', async () => {
+    const { results } = enforceResultSizeLimit([
+      {
+        tool_result_id: 'r',
+        type: ToolResultType.error,
+        data: { message: 'failed', metadata: { stdout: 'x'.repeat(MAX_TOOL_RESULT_BYTES) } },
+      },
+    ]);
+
+    const out = await tryToolSummarization(
+      makeToolCall('search', results),
+      createMockToolManager(new Map([['search', () => [otherResult('s', {})]]])),
+      createMockToolRegistry(new Map())
+    );
+
+    expect(out).toBeUndefined();
+  });
+
+  it('returns undefined when the manager summarizer throws', async () => {
+    const out = await tryToolSummarization(
+      makeToolCall('search', [otherResult('r', {})]),
+      createMockToolManager(
+        new Map([
+          [
+            'search',
+            () => {
+              throw new Error('unexpected result');
+            },
+          ],
+        ])
+      ),
+      createMockToolRegistry(new Map())
+    );
+
+    expect(out).toBeUndefined();
   });
 
   it('returns undefined when no summarizer applies', async () => {

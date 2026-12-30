@@ -34,7 +34,7 @@ import {
 } from '@kbn/inference-tracing';
 import { TOOL_CALL_SOURCE_ATTR } from '../../../tracing/attributes';
 import { RunnerManager } from './runner';
-import { createSkillLoadLog, forkContextForAgentRun } from './utils';
+import { createSkillLoadLog, forkContextForAgentRun, forkContextForToolRun } from './utils';
 import { runTool, runInternalTool } from './run_tool';
 import {
   ToolResultType,
@@ -241,6 +241,52 @@ describe('runTool', () => {
     }
   );
 
+  it.each([
+    { origin: 'flagged as intermediate', isIntermediate: true, nested: false },
+    { origin: 'made by another tool', isIntermediate: undefined, nested: true },
+  ])('does not cap oversized results for calls $origin', async ({ isIntermediate, nested }) => {
+    const bigData = { text: 'x'.repeat(3 * 1024 * 1024) };
+    toolHandler.mockReturnValue({ results: [{ type: ToolResultType.other, data: bigData }] });
+    const parentManager = nested
+      ? runnerManager.createChild(
+          forkContextForToolRun({
+            parentContext: runnerManager.context,
+            toolId: 'outer-tool',
+            source: 'agent',
+          })
+        )
+      : runnerManager;
+
+    const result = await runInternalTool({
+      toolExecutionParams: { tool, toolParams: { foo: 'bar' }, source: 'agent', isIntermediate },
+      parentManager,
+    });
+
+    expect(result.results![0].data).toEqual(bigData);
+  });
+
+  it('caps oversized results for calls of an agent run by a tool', async () => {
+    toolHandler.mockReturnValue({
+      results: [{ type: ToolResultType.other, data: { text: 'x'.repeat(3 * 1024 * 1024) } }],
+    });
+    const toolContext = forkContextForToolRun({
+      parentContext: runnerManager.context,
+      toolId: 'run-subagent',
+      source: 'agent',
+    });
+
+    const result = await runInternalTool({
+      toolExecutionParams: { tool, toolParams: { foo: 'bar' }, source: 'agent' },
+      parentManager: runnerManager.createChild(
+        forkContextForAgentRun({ parentContext: toolContext, agentId: 'subagent' })
+      ),
+    });
+
+    expect((result.results![0].data as { content: string }).content).toContain(
+      'Tool result truncated'
+    );
+  });
+
   describe('tracing', () => {
     let spanExporter: InMemorySpanExporter;
 
@@ -331,7 +377,11 @@ describe('runTool', () => {
       parentManager: runnerManager,
     });
 
-    expect(subTool.execute).toHaveBeenCalledWith({ toolParams: { q: 'x' }, source: 'agent' });
+    expect(subTool.execute).toHaveBeenCalledWith({
+      toolParams: { q: 'x' },
+      source: 'agent',
+      isIntermediate: true,
+    });
   });
 
   it('records attachment changes made by the tool handler under its tool call id', async () => {

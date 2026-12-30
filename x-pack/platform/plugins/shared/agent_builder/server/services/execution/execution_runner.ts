@@ -273,7 +273,13 @@ const handleConversationExecution = async ({
   const roundOrigin = origin ? { type: origin.type } : undefined;
   const telemetryOrigin = resolveTelemetryOrigin({ conversation, requestOrigin: origin?.type });
 
-  const onPersisted = (persisted: Conversation) =>
+  let sizeReported = false;
+  const onPersisted = (persisted: Conversation) => {
+    // A cancelled run can be saved twice: a save cut by the abort deadline still finishes.
+    if (sizeReported) {
+      return;
+    }
+    sizeReported = true;
     reportConversationSize({
       conversation: persisted,
       agentId,
@@ -281,6 +287,7 @@ const handleConversationExecution = async ({
       analyticsService,
       logger,
     });
+  };
 
   // From here on the receipt-time `user_message` is stored (fresh round) or a pending round is
   // being resumed: any rejection before the stream exists would leave it dangling, so the setup
