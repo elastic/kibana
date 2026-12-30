@@ -31,6 +31,15 @@ requestBody:
               - finance
             configuration:
               pattern: financial_*
+        createWorkflowToolRequest:
+          description: "Create a tool that runs a saved workflow in the background. Replace workflow-monthly-report with the workflow ID in your space."
+          value:
+            id: finance.run_monthly_report
+            type: workflow
+            description: Run the monthly financial report in the background.
+            configuration:
+              workflow_id: workflow-monthly-report
+              wait_for_completion: false
 responses:
   200:
     description: "Indicates a successful response"

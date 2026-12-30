@@ -27,6 +27,13 @@ import { AGENT_BUILDER_READ_SECURITY, TOOLS_WRITE_SECURITY } from './route_secur
 import { AGENT_SOCKET_TIMEOUT_MS } from './utils';
 import { asError } from '../utils/as_error';
 
+const toolConfigurationFields = [
+  'For `esql`, provide `query` and `params`. Map each parameter name to its `type` and `description`. Use `"params": {}` for a query with no parameters. Set `optional` to `true` to allow a `defaultValue`. You can also set `include_frozen`.',
+  'For `index_search`, provide a `pattern` that matches at least one index, alias, or data stream. You can also set `row_limit`, `custom_instructions`, and `include_frozen`.',
+  'For `workflow`, provide the `workflow_id` of a saved workflow. Set `wait_for_completion` to `false` to return the execution ID immediately. The default is `true`, which waits up to 120 seconds for the output.',
+  'For `mcp`, provide the MCP connector ID in `connector_id` and the remote tool name in `tool_name`. You can also set `include_metadata`.',
+].join('\n\n');
+
 export function registerToolsRoutes({
   router,
   getInternalServices,
@@ -161,9 +168,7 @@ export function registerToolsRoutes({
               ),
               // actual config validation is done in the tool service
               configuration: schema.recordOf(schema.string(), schema.any(), {
-                meta: {
-                  description: 'Tool-specific configuration parameters. See examples for details.',
-                },
+                meta: { description: toolConfigurationFields },
               }),
               confirmation: schema.maybe(
                 schema.object(
@@ -265,8 +270,7 @@ export function registerToolsRoutes({
               configuration: schema.maybe(
                 schema.recordOf(schema.string(), schema.any(), {
                   meta: {
-                    description:
-                      'Updated tool-specific configuration parameters. See examples for details.',
+                    description: `Send only the fields you want to change. The following requirements apply to the resulting configuration.\n\n${toolConfigurationFields}`,
                   },
                 })
               ),
