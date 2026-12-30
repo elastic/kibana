@@ -37,7 +37,7 @@ const FIRST_INPUT_PLACEHOLDER = 1000;
 export const runAction = async (
   { handler }: ConnectorSpec['actions'][string],
   { input, config, mode, authType, digits }: ActionRunOptions
-): Promise<{ run: HandlerRun; context: TemplateContext }> => {
+): Promise<{ run: HandlerRun; context: TemplateContext; input: unknown }> => {
   const placeholders = new Placeholders();
   placeholders.counter = FIRST_INPUT_PLACEHOLDER;
   placeholders.digits = digits;
@@ -46,10 +46,11 @@ export const runAction = async (
   }
   const objects: SampledObject[] = [];
   const value = sample(input, 'input', placeholders, mode, objects);
+  const given = structuredClone(value);
   const run = await runHandler(handler as never, {
     input: value,
     config: structuredClone(config.values),
     authType,
   });
-  return { run, context: { placeholders, objects } };
+  return { run, context: { placeholders, objects }, input: given };
 };

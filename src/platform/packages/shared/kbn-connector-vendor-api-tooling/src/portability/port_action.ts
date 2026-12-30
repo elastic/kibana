@@ -170,7 +170,7 @@ export const portAction = async (
   }
   config.currentBaseField = undefined;
   const { request: ported, dropped } = toRequest(
-    { full: full.run, minimal: minimal.run, flipped },
+    { full: full.run, minimal: minimal.run, minimalInput: minimal.input, flipped },
     full.context,
     config
   );

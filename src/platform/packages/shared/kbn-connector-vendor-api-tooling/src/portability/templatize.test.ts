@@ -94,13 +94,38 @@ describe('merging runs', () => {
       a: '{{ input.a }}',
       b: 'y',
     });
-    expect(markOptional({ a: '{{ input.a }}', b: 'fixed' }, { b: 'fixed' }, 'query')).toEqual({
-      a: '{{ input.a? }}',
-      b: 'fixed',
-    });
-    expect(() => markOptional({ a: 'fixed' }, {}, 'query')).toThrow(
+    const none = () => undefined;
+    expect(markOptional({ a: '{{ input.a }}', b: 'fixed' }, { b: 'fixed' }, 'query', none)).toEqual(
+      {
+        a: '{{ input.a? }}',
+        b: 'fixed',
+      }
+    );
+    expect(() => markOptional({ a: 'fixed' }, {}, 'query', none)).toThrow(
       'query.a: it sends this only when an optional input is set'
     );
+  });
+
+  it("keeps a template whose input's own default is what the required-only run sent", () => {
+    const inputOf = (templatePath: string) => (templatePath === 'input.limit' ? 50 : undefined);
+    const full = { limit: '{{ input.limit }}', text: 'top {{ input.limit }}' };
+    expect(markOptional(full, { limit: '50', text: 'top 50' }, 'query', inputOf)).toEqual(full);
+  });
+
+  it('keeps a template of a whole object that leaves out its optional fields', () => {
+    const minimal = { filter: { id: '{{ input.filter.id }}' } };
+    expect(
+      markOptional({ filter: '{{ input.filter }}' }, minimal, 'body', () => minimal.filter)
+    ).toEqual({ filter: '{{ input.filter }}' });
+  });
+
+  it.each([
+    ["a handler's own fallback", { a: '{{ input.a }}' }, { a: 50 }, 'body.a: it sends a different'],
+    ['a value that depends on an input', { a: 'x' }, { a: 'y' }, 'body.a: it sends a different'],
+    ['a fallback in a list', { a: ['{{ input.a }}'] }, { a: [50] }, 'body.a.0: it sends a differ'],
+    ['a field only sent without an input', {}, { a: 1 }, 'body.a: it sends this only when an opt'],
+  ])('refuses %s', (_name, full, minimal, message) => {
+    expect(() => markOptional(full, minimal, 'body', () => undefined)).toThrow(message);
   });
 });
 

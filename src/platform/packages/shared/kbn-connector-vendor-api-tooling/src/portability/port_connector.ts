@@ -144,7 +144,11 @@ const buildTest = async (
     }
     config.currentBaseField = undefined;
     const run = { ...recorded, call };
-    const { request } = toRequest({ full: run, minimal: run, flipped: [] }, context, config);
+    const { request } = toRequest(
+      { full: run, minimal: run, minimalInput: undefined, flipped: [] },
+      context,
+      config
+    );
     if (config.currentBaseField && baseUrlField && config.currentBaseField !== baseUrlField) {
       fail('it starts from another config URL', 'multiple_urls');
     }

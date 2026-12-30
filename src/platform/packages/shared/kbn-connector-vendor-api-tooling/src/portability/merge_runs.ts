@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { isEqual } from 'lodash';
 import { isRecord } from '../emulator/schema/schema_walk';
 import { fail } from './not_portable';
 
@@ -72,24 +73,70 @@ export const overlay = (base: unknown, layer: unknown): unknown => {
   return base;
 };
 
-/** Fields of the full run that the required-only run leaves out become optional templates. */
-export const markOptional = (full: unknown, minimal: unknown, where: string): unknown => {
-  if (!isRecord(full)) {
-    return full;
+/** What an input holds in the required-only run, `undefined` when it is left out. */
+export type InputLookup = (templatePath: string) => unknown;
+
+const render = (value: unknown, inputOf: InputLookup): unknown => {
+  if (typeof value !== 'string') {
+    return value;
+  }
+  const exact = /^\{\{ ([^}]+) \}\}$/.exec(value);
+  return exact
+    ? inputOf(exact[1])
+    : value.replace(/\{\{ ([^}]+) \}\}/g, (_match, templatePath) => String(inputOf(templatePath)));
+};
+
+// A query or form sends numbers and booleans as text, so scalars are compared as such.
+const isSameValue = (a: unknown, b: unknown): boolean =>
+  isRecord(a) || isRecord(b) || a === undefined || b === undefined
+    ? isEqual(a, b)
+    : isEqual(a, b) || String(a) === String(b);
+
+/**
+ * Fields of the full run that the required-only run leaves out become optional templates. The
+ * others must be what their templates give for the inputs of the required-only run: a handler's own
+ * fallback for an input, or a value that depends on which inputs are set, has no declarative form.
+ */
+export const markOptional = (
+  full: unknown,
+  minimal: unknown,
+  where: string,
+  inputOf: InputLookup
+): unknown => {
+  if (Array.isArray(full) && Array.isArray(minimal) && full.length === minimal.length) {
+    return full.map((item, index) =>
+      markOptional(item, minimal[index], `${where}.${index}`, inputOf)
+    );
+  }
+  if (!isRecord(full) || (minimal !== undefined && !isRecord(minimal))) {
+    return isSameValue(render(full, inputOf), minimal)
+      ? full
+      : fail(
+          `${where}: it sends a different value when an optional input is left out`,
+          'conditional_value'
+        );
+  }
+  const sent = minimal ?? {};
+  const extra = Object.keys(sent).find((key) => sent[key] !== undefined && !(key in full));
+  if (extra !== undefined) {
+    fail(
+      `${where}.${extra}: it sends this only when an optional input is left out`,
+      'conditional_value'
+    );
   }
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(full)) {
-    if (!isRecord(minimal) || !(key in minimal) || minimal[key] === undefined) {
+    if (sent[key] === undefined) {
       if (!isTemplate(value)) {
-        fail(
+        return fail(
           `${where}.${key}: it sends this only when an optional input is set`,
           'conditional_value'
         );
       }
-      out[key] = (value as string).replace(/ \}\}$/, '? }}');
+      out[key] = value.replace(/ \}\}$/, '? }}');
       continue;
     }
-    out[key] = isRecord(value) ? markOptional(value, minimal[key], `${where}.${key}`) : value;
+    out[key] = markOptional(value, sent[key], `${where}.${key}`, inputOf);
   }
   return out;
 };

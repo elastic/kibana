@@ -39,6 +39,25 @@ describe('portActions', () => {
     expect(actions.block.declarative.request).toMatchObject({ method: 'GET' });
   });
 
+  it("tells an input's schema default from a fallback of the handler", async () => {
+    const get = async ({ client }: Context, { limit }: { limit?: number }) =>
+      (await client.get(`https://x.test/items?limit=${limit ?? 50}`)).data;
+    const spec = {
+      metadata: { id: '.test' },
+      actions: {
+        declared: { input: z.object({ limit: z.number().default(50) }), handler: get },
+        undeclared: { input: z.object({ limit: z.number().optional() }), handler: get },
+      },
+    } as unknown as ConnectorSpec;
+
+    const { actions, skippedActions } = await portActions(spec, ['bearer'], {}, false);
+    expect(actions.declared.declarative.request.query).toEqual({ limit: '{{ input.limit }}' });
+    expect(skippedActions.undeclared).toMatchObject({
+      code: 'conditional_value',
+      reason: expect.stringContaining('query.limit: it sends a different value'),
+    });
+  });
+
   it('ports a URL input whole, and refuses a part of it', async () => {
     const input = z.object({ link: z.url() });
     const spec = {

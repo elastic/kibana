@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { escapeRegExp } from 'lodash';
-import { isRecord } from '../emulator/schema/schema_walk';
+import { escapeRegExp, get } from 'lodash';
+import type { InputLookup } from './merge_runs';
 import { markOptional, mergeBooleans, overlay } from './merge_runs';
 import { fail } from './not_portable';
 import type { NormalizedCall } from './normalize_call';
@@ -47,6 +47,8 @@ export interface DroppedInput {
 export interface RequestRuns {
   readonly full: HandlerRun;
   readonly minimal: HandlerRun;
+  /** What the required-only run got as input; `undefined` for a handler without one. */
+  readonly minimalInput: unknown;
   readonly flipped: ReadonlyArray<{ readonly booleanPath: string; readonly run: HandlerRun }>;
 }
 
@@ -119,6 +121,20 @@ const findDroppedInputs = (url: string, minimalUrl: string): DroppedInput[] => {
   return dropped;
 };
 
+/**
+ * Finds what an input of the required-only run holds, templated like the request it is compared
+ * with. Config, and the parts of an array or a free-form object, are the same in every run.
+ */
+const inputLookup =
+  (input: unknown, context: TemplateContext, where: string): InputLookup =>
+  (templatePath) => {
+    const [root, ...segments] = templatePath.split('.');
+    if (root !== 'input' || /\[\]|\{\}/.test(templatePath)) {
+      return `{{ ${templatePath} }}`;
+    }
+    return templatize(get(input, segments), context, where);
+  };
+
 /** The declarative request for an action, from its runs, and the inputs the URL takes from config. */
 export const toRequest = (
   runs: RequestRuns,
@@ -152,13 +168,13 @@ export const toRequest = (
         )
       );
     }
-    return name === 'body' && !isRecord(templated)
-      ? templated
-      : markOptional(
-          templated,
-          templatize(minimal[name], context, formContext(name, minimal)),
-          name
-        );
+    const minimalContext = formContext(name, minimal);
+    return markOptional(
+      templated,
+      templatize(minimal[name], context, minimalContext),
+      name,
+      inputLookup(runs.minimalInput, context, minimalContext)
+    );
   };
   let url = urlTemplate(full.url, context, config);
   const minimalUrl = urlTemplate(minimal.url, context, config);
