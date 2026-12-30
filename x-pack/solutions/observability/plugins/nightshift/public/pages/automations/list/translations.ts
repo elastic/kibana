@@ -223,7 +223,7 @@ export const runCountColumns = [
     }),
     tooltip: i18n.translate('xpack.nightshift.automations.skippedColumnTooltip', {
       defaultMessage:
-        'Triggers that did not start an investigation in the selected time range, for example because of a limit or a regex message filter.',
+        'Triggers that did not start an investigation in the selected time range, for example because of a limit or a message filter.',
     }),
     width: '76px',
     getViewLabel: (count: number) =>

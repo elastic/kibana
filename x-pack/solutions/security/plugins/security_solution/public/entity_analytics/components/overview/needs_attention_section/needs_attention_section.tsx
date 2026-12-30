@@ -14,11 +14,7 @@ import { useGetLinkProps } from '@kbn/security-solution-navigation/links';
 import type { SignalCardData, SignalCardId } from '../../home/needs_attention_tiles/data';
 import type { TimeRange } from '../../../../../common/entity_analytics/home/constants';
 import { SecurityPageName } from '../../../../app/types';
-import { useSpaceId } from '../../../../common/hooks/use_space_id';
-import { EMPTY_ENTITY_FILTERS } from '../../home/entities_grid/common';
 import { ENTITY_ANALYTICS_URL_PARAMS } from '../../home/entities_grid/hooks/use_entity_analytics_url_state';
-import type { ReadAccess } from '../../home/entities_grid';
-import { useNeedsAttentionSignals } from '../../needs_attention/use_needs_attention_signals';
 import { OverviewSection } from '../overview_section';
 import { NeedsAttentionRow } from './needs_attention_row';
 import type { SignalStatus } from './needs_attention_row';
@@ -48,7 +44,7 @@ type NeedsAttentionSummary =
 const getNeedsAttentionSummary = (
   statuses: readonly SignalStatus[],
   cards: readonly SignalCardData[],
-  tileEntityIds: Readonly<Record<SignalCardId, readonly string[]>>
+  signalsEntityIds: Readonly<Record<SignalCardId, readonly string[]>>
 ): NeedsAttentionSummary => {
   if (statuses.includes('pending')) return { status: 'pending' };
 
@@ -57,7 +53,7 @@ const getNeedsAttentionSummary = (
 
   return {
     status: 'ready',
-    count: new Set(readyCards.flatMap(({ id }) => tileEntityIds[id])).size,
+    count: new Set(readyCards.flatMap(({ id }) => signalsEntityIds[id])).size,
   };
 };
 
@@ -83,24 +79,18 @@ const getSummaryText = (summary: NeedsAttentionSummary): React.ReactNode => {
 
 interface NeedsAttentionSectionProps {
   timeRange: TimeRange;
-  readAccess: ReadAccess;
+  cards: SignalCardData[];
+  signalsEntityIds: Readonly<Record<SignalCardId, readonly string[]>>;
+  isWaitingForAccess: boolean;
 }
 
 export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({
   timeRange,
-  readAccess,
+  cards,
+  signalsEntityIds,
+  isWaitingForAccess,
 }) => {
-  const spaceId = useSpaceId();
   const getLinkProps = useGetLinkProps();
-  const { cards, tileEntityIds } = useNeedsAttentionSignals({
-    page: 'overview',
-    spaceId: spaceId ?? 'default',
-    timeRange,
-    entityFilters: EMPTY_ENTITY_FILTERS,
-    readAccess,
-    skip: !spaceId,
-    withTrends: false,
-  });
 
   const getAllEntitiesLink = (params: Record<string, string>) =>
     getLinkProps({
@@ -108,14 +98,9 @@ export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({
       path: `?${new URLSearchParams(params).toString()}`,
     });
 
-  const isWaitingForAccess =
-    !spaceId ||
-    readAccess.alerts === undefined ||
-    readAccess.anomalies === undefined ||
-    readAccess.risk === undefined;
   const statuses = cards.map((card) => getSignalStatus(card, isWaitingForAccess));
 
-  const summary = getNeedsAttentionSummary(statuses, cards, tileEntityIds);
+  const summary = getNeedsAttentionSummary(statuses, cards, signalsEntityIds);
   const summaryText = getSummaryText(summary);
 
   return (

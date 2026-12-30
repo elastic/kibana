@@ -337,6 +337,7 @@ const editorController = {
   focus: jest.fn(),
   getContent: jest.fn().mockReturnValue('hello agent'),
   setContent: jest.fn(),
+  replaceText: jest.fn(),
   clear: jest.fn(),
   isEmpty: false,
   getPlaceholderNames: jest.fn((_kind: PlaceholderKind): string[] => []),
@@ -450,6 +451,14 @@ describe('ConversationInput', () => {
     expect(onSubmitOverride).toHaveBeenCalledWith('hello agent');
     expect(submitMessage).not.toHaveBeenCalled();
     expect(editorController.clear).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the controller of the editor to the parent through editorControllerRef', () => {
+    const editorControllerRef = { current: null };
+
+    renderInput(<ConversationInput editorControllerRef={editorControllerRef} />);
+
+    expect(editorControllerRef.current).toBe(editorController);
   });
 
   it('uses "New thread, Message input" as the editor label for an untitled thread', () => {

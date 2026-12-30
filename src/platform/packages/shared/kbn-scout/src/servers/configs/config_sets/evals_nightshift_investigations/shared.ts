@@ -83,6 +83,9 @@ const createInvestigationConfig = (
         ...safeTracing.kbnTestServer.serverArgs,
         // Allow sixteen investigation workflows plus five background tasks.
         '--xpack.task_manager.capacity=21',
+        // A judge's or ORCA report writer's /internal/inference/prompt call over a long trajectory
+        // can outlast the 120 s default, and a dropped socket leaves the run unscored.
+        '--server.socketTimeout=900000',
         '--xpack.nightshift_investigations.enabled=true',
         // Investigations only run as the Nightshift agent service account.
         '--xpack.security.serviceAccounts.enabled=true',

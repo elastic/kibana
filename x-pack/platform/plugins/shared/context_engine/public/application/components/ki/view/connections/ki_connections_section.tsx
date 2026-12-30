@@ -69,7 +69,7 @@ const KiConnectionItem = ({ connection, getKiLinkProps, linkTestSubj }: KiConnec
   return (
     <span className="eui-textBreakWord">
       <EuiLink
-        {...getKiLinkProps({ id: ki.id, index: ki.index })}
+        {...getKiLinkProps({ id: ki.id })}
         title={relationship.title}
         data-test-subj={linkTestSubj}
         {...getEbtProps({

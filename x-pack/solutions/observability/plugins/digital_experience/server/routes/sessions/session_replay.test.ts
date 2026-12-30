@@ -13,7 +13,10 @@ import {
   SESSION_REPLAY_PAGE_MAX_BYTES,
   SESSION_REPLAY_PAGE_RECORDS,
   InvalidReplayCursorError,
+  buildSessionReplayVideoUrl,
   getSessionReplayEvents,
+  getSessionReplayVideo,
+  parseByteRange,
 } from './session_replay';
 
 const SEGMENT = 'segment-1';
@@ -122,7 +125,7 @@ describe('getSessionReplayEvents', () => {
       sort: [{ '@timestamp': { order: 'asc', unmapped_type: 'date' } }],
     });
     const filter = JSON.stringify((eventsRequest?.query as { bool: { filter: object[] } }).bool);
-    expect(filter).toContain('"attributes.session.id":"s1"');
+    expect(filter).toContain('"attributes.session.id":["s1","S1"]');
     expect(filter).toContain('"resource.attributes.service.name":"shop"');
     expect(filter).toContain('"event_name":"elastic.replay.event"');
     expect(filter).toContain(`"attributes.browser.tab.id":"${TAB}"`);
@@ -487,5 +490,282 @@ describe('getSessionReplayEvents', () => {
       })
     ).rejects.toThrow(InvalidReplayCursorError);
     expect(client.search).not.toHaveBeenCalled();
+  });
+
+  it('reassembles Android B2 mp4/h264 video segment events, strips base64 data, and attaches same-origin URL', async () => {
+    const videoEvent = {
+      type: 5,
+      timestamp: 1_700_000_000_000,
+      data: {
+        tag: 'video',
+        payload: {
+          mime: 'video/mp4',
+          codecs: 'avc1.42E01E',
+          width: 540,
+          height: 1200,
+          startTimestamp: 1_700_000_000_000,
+          endTimestamp: 1_700_000_015_000,
+          frameCount: 15,
+          data: 'AAAAIGZ0eXBpc29t',
+          url: 'https://evil.example/should-be-stripped.mp4',
+        },
+      },
+    };
+    const json = JSON.stringify(videoEvent);
+    const { client, read } = setup();
+    read([
+      tabResponse(undefined),
+      response([
+        record({
+          sequence: 0,
+          event: videoEvent,
+          body: json.slice(0, 60),
+          chunk: { index: 0, count: 2 },
+        }),
+        record({
+          sequence: 0,
+          event: videoEvent,
+          body: json.slice(60),
+          chunk: { index: 1, count: 2 },
+        }),
+      ]),
+    ]);
+
+    const page = await getSessionReplayEvents(client, {
+      serviceName: 'trailmap-android',
+      sessionId: 'android-session-1',
+      indices: LOCAL_INDICES,
+      basePath: '/kbn/s/obs',
+      cluster: 'eu-west',
+    });
+
+    expect(page.events).toEqual([
+      {
+        type: 5,
+        timestamp: 1_700_000_000_000,
+        data: {
+          tag: 'video',
+          payload: {
+            mime: 'video/mp4',
+            codecs: 'avc1.42E01E',
+            width: 540,
+            height: 1200,
+            startTimestamp: 1_700_000_000_000,
+            endTimestamp: 1_700_000_015_000,
+            frameCount: 15,
+            url: '/kbn/s/obs/internal/digital_experience/applications/trailmap-android/sessions/android-session-1/replay/video/segment-1/0?elasticInternalOrigin=true&cluster=eu-west',
+          },
+        },
+      },
+    ]);
+    expect(page.nextCursor).toBeUndefined();
+    const [, eventsRequest] = client.search.mock.calls.map(([request]) => request);
+    expect(JSON.stringify(eventsRequest)).not.toContain('browser.tab.id');
+  });
+
+  it('matches uppercase iOS and React Native session IDs when queried with a lowercased sessionId', async () => {
+    const videoEvent = {
+      type: 5,
+      timestamp: 1_700_000_000_000,
+      data: {
+        tag: 'video',
+        payload: {
+          mime: 'video/mp4',
+          codecs: 'avc1.42E01E',
+          width: 540,
+          height: 1200,
+          startTimestamp: 1_700_000_000_000,
+          endTimestamp: 1_700_000_015_000,
+          frameCount: 15,
+          data: 'AAAAIGZ0eXBpc29t',
+        },
+      },
+    };
+    const { client, read } = setup();
+    read([tabResponse(undefined), response([record({ sequence: 0, event: videoEvent })])]);
+
+    const sessionId = 'a1b2c3d4-e5f6-4789-abcd-ef0123456789';
+    const page = await getSessionReplayEvents(client, {
+      serviceName: 'ride-ios',
+      sessionId,
+      indices: LOCAL_INDICES,
+    });
+
+    expect(page.events).toEqual([
+      {
+        type: 5,
+        timestamp: 1_700_000_000_000,
+        data: {
+          tag: 'video',
+          payload: {
+            mime: 'video/mp4',
+            codecs: 'avc1.42E01E',
+            width: 540,
+            height: 1200,
+            startTimestamp: 1_700_000_000_000,
+            endTimestamp: 1_700_000_015_000,
+            frameCount: 15,
+            url: `/internal/digital_experience/applications/ride-ios/sessions/${sessionId}/replay/video/segment-1/0?elasticInternalOrigin=true`,
+          },
+        },
+      },
+    ]);
+    const [tabRequest, eventsRequest] = client.search.mock.calls.map(([request]) => request);
+    for (const req of [tabRequest, eventsRequest]) {
+      const filter = JSON.stringify((req?.query as { bool: { filter: object[] } }).bool);
+      expect(filter).toContain(
+        `"attributes.session.id":["${sessionId}","${sessionId.toUpperCase()}"]`
+      );
+      expect(filter).not.toContain('browser.tab.id');
+    }
+  });
+});
+
+describe('getSessionReplayVideo', () => {
+  const SAMPLE_MP4_BASE64 = 'AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDE=';
+  const videoEvent = {
+    type: 5,
+    timestamp: 1_700_000_000_000,
+    data: {
+      tag: 'video',
+      payload: {
+        mime: 'video/mp4',
+        width: 540,
+        height: 1200,
+        startTimestamp: 1_700_000_000_000,
+        endTimestamp: 1_700_000_015_000,
+        data: SAMPLE_MP4_BASE64,
+      },
+    },
+  };
+
+  it('reassembles chunked video records and returns raw MP4 bytes', async () => {
+    const json = JSON.stringify(videoEvent);
+    const { client, read } = setup();
+    read([
+      response([
+        record({
+          segmentId: 'seg-a',
+          sequence: 2,
+          event: videoEvent,
+          body: json.slice(0, 70),
+          chunk: { index: 0, count: 2 },
+        }),
+        record({
+          segmentId: 'seg-a',
+          sequence: 2,
+          event: videoEvent,
+          body: json.slice(70),
+          chunk: { index: 1, count: 2 },
+        }),
+      ]),
+    ]);
+
+    const bytes = await getSessionReplayVideo(client, {
+      serviceName: 'trailmap-android',
+      sessionId: 'android-session-1',
+      segmentId: 'seg-a',
+      sequence: 2,
+      indices: LOCAL_INDICES,
+    });
+
+    expect(bytes).toEqual(Buffer.from(SAMPLE_MP4_BASE64, 'base64'));
+    expect(bytes?.subarray(4, 8).toString('ascii')).toBe('ftyp');
+  });
+
+  it('returns null when the segment is missing, incomplete, non-video, or has invalid base64', async () => {
+    const { client, read } = setup();
+    read([
+      response([]),
+      response([
+        record({
+          segmentId: 'seg-a',
+          sequence: 0,
+          event: videoEvent,
+          body: '{"type":5',
+          chunk: { index: 0, count: 2 },
+        }),
+      ]),
+      response([
+        record({
+          segmentId: 'seg-a',
+          sequence: 0,
+          event: { type: 4, timestamp: 1_700_000_000_000, data: { width: 800, height: 600 } },
+        }),
+      ]),
+      response([
+        record({
+          segmentId: 'seg-a',
+          sequence: 0,
+          event: {
+            ...videoEvent,
+            data: { tag: 'video', payload: { ...videoEvent.data.payload, data: '%%%bad%%%' } },
+          },
+        }),
+      ]),
+    ]);
+
+    const query = {
+      serviceName: 'trailmap-android',
+      sessionId: 'android-session-1',
+      segmentId: 'seg-a',
+      sequence: 0,
+      indices: LOCAL_INDICES,
+    };
+    await expect(getSessionReplayVideo(client, query)).resolves.toBeNull();
+    await expect(getSessionReplayVideo(client, query)).resolves.toBeNull();
+    await expect(getSessionReplayVideo(client, query)).resolves.toBeNull();
+    await expect(getSessionReplayVideo(client, query)).resolves.toBeNull();
+  });
+});
+
+describe('buildSessionReplayVideoUrl', () => {
+  it('encodes path parameters, includes elasticInternalOrigin, normalizes trailing slashes, and appends cluster when present', () => {
+    expect(
+      buildSessionReplayVideoUrl({
+        basePath: '/kbn/s/obs/',
+        serviceName: 'shop/app',
+        sessionId: 'sess 1',
+        segmentId: 'seg/a',
+        sequence: 3,
+        cluster: 'eu-west',
+      })
+    ).toBe(
+      '/kbn/s/obs/internal/digital_experience/applications/shop%2Fapp/sessions/sess%201/replay/video/seg%2Fa/3?elasticInternalOrigin=true&cluster=eu-west'
+    );
+    expect(
+      buildSessionReplayVideoUrl({
+        basePath: '',
+        serviceName: 'trailmap-android',
+        sessionId: 'sess-1',
+        segmentId: 'seg-1',
+        sequence: 0,
+      })
+    ).toBe(
+      '/internal/digital_experience/applications/trailmap-android/sessions/sess-1/replay/video/seg-1/0?elasticInternalOrigin=true'
+    );
+  });
+});
+
+describe('parseByteRange', () => {
+  it('parses explicit, open-ended, suffix, clamped, and 1-byte probe ranges', () => {
+    expect(parseByteRange('bytes=0-3', 10)).toEqual({ kind: 'valid', start: 0, end: 3 });
+    expect(parseByteRange('bytes=0-0', 10)).toEqual({ kind: 'valid', start: 0, end: 0 });
+    expect(parseByteRange('bytes=4-', 10)).toEqual({ kind: 'valid', start: 4, end: 9 });
+    expect(parseByteRange('bytes=-4', 10)).toEqual({ kind: 'valid', start: 6, end: 9 });
+    expect(parseByteRange('bytes=-50', 10)).toEqual({ kind: 'valid', start: 0, end: 9 });
+    expect(parseByteRange('bytes=2-999', 10)).toEqual({ kind: 'valid', start: 2, end: 9 });
+  });
+
+  it.each([
+    ['out of bounds start', 'bytes=10-', 10],
+    ['inverted range', 'bytes=5-2', 10],
+    ['zero suffix', 'bytes=-0', 10],
+    ['empty range', 'bytes=-', 10],
+    ['multi-range', 'bytes=0-1, 2-3', 10],
+    ['non-bytes unit', 'items=0-3', 10],
+    ['empty resource', 'bytes=0-0', 0],
+  ])('rejects unsatisfiable range: %s', (_label, header, total) => {
+    expect(parseByteRange(header, total)).toEqual({ kind: 'unsatisfiable' });
   });
 });

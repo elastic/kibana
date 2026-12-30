@@ -17,6 +17,7 @@ import {
 import type { DotKeysOf, DotObject, JsonValue, RecursivePartial } from '@kbn/utility-types';
 import { lazySchema, z } from '@kbn/zod/v4';
 import type { WorkflowAccessSubject, WorkflowPermissions } from '../common/access_control';
+import { workflowAccessControlSchema } from '../common/access_control';
 import { WORKFLOW_TEMPLATE_ORIGINS } from '../common/constants';
 import {
   type RunAsOwner,
@@ -210,6 +211,7 @@ export interface EsWorkflowExecution {
   traceId?: string; // APM trace ID for observability
   entryTransactionId?: string; // APM root transaction ID for trace embeddable
   concurrencyGroupKey?: string; // Evaluated concurrency group key for grouping executions
+  quotaKey?: string | null;
   queueMetrics?: QueueMetrics; // Queue delay metrics for observability
   /** IDs of all step executions, enables O(1) mget lookup instead of search */
   stepExecutionIds?: string[];
@@ -394,6 +396,8 @@ export type WorkflowExecutionListItemDto = Omit<
 > & {
   tags?: string[];
   managed?: boolean;
+  /** Display name of `executedBy` captured at trigger time from `executedByUser.name`. */
+  executedByName?: string;
 };
 
 export interface WorkflowExecutionListDto {
@@ -477,30 +481,90 @@ export type EsWorkflowCreate = Omit<
 export const MAX_WORKFLOW_YAML_LENGTH = 1_048_576;
 const MAX_BULK_CREATE_WORKFLOWS = 500;
 
-export const CreateWorkflowCommandSchema = z.object({
-  yaml: z.string().max(MAX_WORKFLOW_YAML_LENGTH),
-  id: z
+export const CreateWorkflowCommandSchema = lazySchema(() =>
+  z.object({
+    yaml: z.string().max(MAX_WORKFLOW_YAML_LENGTH).describe('Workflow definition in YAML format.'),
+    access_control: workflowAccessControlSchema
+      .optional()
+      .meta({ openapi: { availability: { stability: 'tech_preview', since: '9.7.0' } } })
+      .describe(
+        'Sharing and access control settings for the workflow. When omitted, defaults to `public`.'
+      ),
+    id: z
+      .string()
+      .min(HUMAN_READABLE_ID_MIN_LENGTH)
+      .max(HUMAN_READABLE_ID_MAX_LENGTH)
+      .regex(HUMAN_READABLE_ID_PATTERN)
+      .optional()
+      .describe('Optional custom workflow ID. When omitted, Kibana generates a unique ID.'),
+  })
+);
+export type CreateWorkflowCommand = z.input<typeof CreateWorkflowCommandSchema>;
+
+export const BulkCreateWorkflowsCommandSchema = lazySchema(() =>
+  z.object({
+    workflows: z
+      .array(CreateWorkflowCommandSchema)
+      .max(MAX_BULK_CREATE_WORKFLOWS)
+      .describe('List of workflows to create in this batch.'),
+  })
+);
+
+export type BulkCreateWorkflowsCommand = z.input<typeof BulkCreateWorkflowsCommandSchema>;
+
+const buildUpdateManagedWorkflowFields = () => ({
+  name: z.string().describe('Display name of the workflow. Ignored when `yaml` is also sent.'),
+  description: z
     .string()
-    .min(HUMAN_READABLE_ID_MIN_LENGTH)
-    .max(HUMAN_READABLE_ID_MAX_LENGTH)
-    .regex(HUMAN_READABLE_ID_PATTERN)
-    .optional(),
+    .optional()
+    .describe('Human-readable description of the workflow. Ignored when `yaml` is also sent.'),
+  enabled: z.boolean().describe('Whether the workflow is enabled and eligible to run.'),
+  tags: z
+    .array(z.string())
+    .describe('Tags used to organize and filter the workflow. Ignored when `yaml` is also sent.'),
+  yaml: z
+    .string()
+    .max(MAX_WORKFLOW_YAML_LENGTH)
+    .describe(
+      'Workflow definition in YAML format. It replaces the current definition, so `name`, `description`, and `tags` sent in the same request are ignored.'
+    ),
+  version: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .meta({ openapi: { availability: { stability: 'stable', since: '9.7.0' } } })
+    .describe(
+      'Expected workflow definition version for optimistic concurrency control. Returns `409 Conflict` if the stored version differs. Does not advance on sharing-only (`access_control`) updates; use `if_last_updated_at` to detect those.'
+    ),
+  // Definition versions intentionally do not advance for ACL-only updates.
+  if_last_updated_at: z
+    .string()
+    .max(64)
+    .optional()
+    .meta({ openapi: { availability: { stability: 'stable', since: '9.7.0' } } })
+    .describe(
+      'Expected `lastUpdatedAt` ISO-8601 timestamp for optimistic concurrency control. Returns `409 Conflict` if the workflow was modified since this timestamp, including sharing-only (`access_control`) updates that do not increment `version`.'
+    ),
 });
-export type CreateWorkflowCommand = z.infer<typeof CreateWorkflowCommandSchema>;
 
-export const BulkCreateWorkflowsCommandSchema = z.object({
-  workflows: z.array(CreateWorkflowCommandSchema).max(MAX_BULK_CREATE_WORKFLOWS),
-});
+export const UpdateWorkflowCommandSchema = lazySchema(() =>
+  z.object({
+    ...buildUpdateManagedWorkflowFields(),
+    access_control: workflowAccessControlSchema
+      .optional()
+      .meta({ openapi: { availability: { stability: 'tech_preview', since: '9.7.0' } } })
+      .describe(
+        'Updated sharing and access control settings. When omitted, existing sharing settings are kept.'
+      ),
+  })
+);
 
-export type BulkCreateWorkflowsCommand = z.infer<typeof BulkCreateWorkflowsCommandSchema>;
+export const UpdateManagedWorkflowCommandSchema = lazySchema(() =>
+  z.object(buildUpdateManagedWorkflowFields())
+);
 
-export const UpdateWorkflowCommandSchema = z.object({
-  name: z.string(),
-  description: z.string().optional(),
-  enabled: z.boolean(),
-  tags: z.array(z.string()),
-  yaml: z.string(),
-});
+export type UpdateWorkflowCommand = Partial<z.input<typeof UpdateWorkflowCommandSchema>>;
 
 export const SearchWorkflowCommandSchema = z.object({
   triggerType: z.string().optional(),
@@ -554,6 +618,9 @@ export type ResumeWorkflowExecutionResponseDto = z.infer<
 
 export interface UpdatedWorkflowResponseDto {
   id: string;
+  version?: number;
+  run_as_needs_repair?: boolean;
+  run_as_error?: 'missing_metadata' | 'access_denied' | 'unavailable';
   lastUpdatedAt: string;
   lastUpdatedBy: string | undefined;
   enabled: boolean;
@@ -565,6 +632,8 @@ interface WorkflowAccessDto extends WorkflowAccessSubject {
   permissions?: WorkflowPermissions;
   run_as_owner?: RunAsOwner;
   run_as_permissions?: RunAsPermissions;
+  run_as_needs_repair?: boolean;
+  run_as_error?: 'missing_metadata' | 'access_denied' | 'unavailable';
 }
 
 export interface WorkflowDetailDto extends WorkflowAccessDto {
@@ -692,6 +761,8 @@ export interface ConnectorInstance {
   name: string;
   isPreconfigured: boolean;
   isDeprecated: boolean;
+  /** Undefined when not known; empty when no actions are available. */
+  supportedSubActions?: string[];
   config?: ConnectorInstanceConfig;
   connectorType?: string;
   isInferenceEndpoint?: boolean;
