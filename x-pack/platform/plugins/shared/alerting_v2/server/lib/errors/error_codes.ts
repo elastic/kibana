@@ -603,6 +603,11 @@ export const ALERTING_LOG_CODES = {
    * `connector_id` from the connectors page.
    */
   EXTERNAL_SOURCE_CONNECTOR_DELETE_FAILED: 'EXTERNAL_SOURCE_CONNECTOR_DELETE_FAILED',
+  /**
+   * Releasing the per-space DI scope after a connector event was handled failed. The event
+   * already succeeded or failed on its own; only the scope cleanup was lost.
+   */
+  EXTERNAL_SOURCE_EVENT_SCOPE_RELEASE_FAILED: 'EXTERNAL_SOURCE_EVENT_SCOPE_RELEASE_FAILED',
 
   // ─────────────────────────── Rule executor ─────────────────────────
   /**

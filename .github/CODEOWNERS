@@ -165,7 +165,7 @@ src/core/packages/chrome/sidebar/sidebar-components @elastic/appex-sharedux
 src/core/packages/chrome/sidebar/sidebar-context @elastic/appex-sharedux
 src/core/packages/chrome/sidebar/sidebar-internal @elastic/appex-sharedux
 src/core/packages/chrome/sidebar/sidebar-mocks @elastic/appex-sharedux
-src/core/packages/config/server-internal @elastic/kibana-core
+src/core/packages/config/server @elastic/kibana-core
 src/core/packages/core @elastic/kibana-core
 src/core/packages/custom-branding/browser @elastic/appex-sharedux
 src/core/packages/custom-branding/browser-internal @elastic/appex-sharedux
@@ -175,8 +175,6 @@ src/core/packages/custom-branding/server @elastic/appex-sharedux
 src/core/packages/custom-branding/server-internal @elastic/appex-sharedux
 src/core/packages/custom-branding/server-mocks @elastic/appex-sharedux
 src/core/packages/data-streams/server @elastic/kibana-core
-src/core/packages/data-streams/server-internal @elastic/kibana-core
-src/core/packages/data-streams/server-mocks @elastic/kibana-core
 src/core/packages/deprecations/browser @elastic/kibana-core
 src/core/packages/deprecations/browser-internal @elastic/kibana-core
 src/core/packages/deprecations/browser-mocks @elastic/kibana-core
@@ -203,8 +201,7 @@ src/core/packages/elasticsearch/server @elastic/kibana-core
 src/core/packages/elasticsearch/server-internal @elastic/kibana-core
 src/core/packages/elasticsearch/server-mocks @elastic/kibana-core
 src/core/packages/elasticsearch/server-utils @elastic/kibana-core
-src/core/packages/environment/server-internal @elastic/kibana-core
-src/core/packages/environment/server-mocks @elastic/kibana-core
+src/core/packages/environment/server @elastic/kibana-core
 src/core/packages/execution-context/browser @elastic/kibana-core
 src/core/packages/execution-context/browser-internal @elastic/kibana-core
 src/core/packages/execution-context/browser-mocks @elastic/kibana-core
@@ -249,8 +246,7 @@ src/core/packages/i18n/server-mocks @elastic/kibana-core
 src/core/packages/injected-metadata/browser-internal @elastic/kibana-core
 src/core/packages/injected-metadata/browser-mocks @elastic/kibana-core
 src/core/packages/injected-metadata/common-internal @elastic/kibana-core
-src/core/packages/integrations/browser-internal @elastic/kibana-core
-src/core/packages/integrations/browser-mocks @elastic/kibana-core
+src/core/packages/integrations/browser @elastic/kibana-core
 src/core/packages/lifecycle/browser @elastic/kibana-core
 src/core/packages/lifecycle/browser-internal @elastic/kibana-core
 src/core/packages/lifecycle/browser-mocks @elastic/kibana-core
@@ -269,10 +265,7 @@ src/core/packages/metrics/server @elastic/kibana-core
 src/core/packages/metrics/server-internal @elastic/kibana-core
 src/core/packages/metrics/server-mocks @elastic/kibana-core
 src/core/packages/mount-utils/browser @elastic/kibana-core
-src/core/packages/mount-utils/browser-internal @elastic/kibana-core
 src/core/packages/node/server @elastic/kibana-core
-src/core/packages/node/server-internal @elastic/kibana-core
-src/core/packages/node/server-mocks @elastic/kibana-core
 src/core/packages/notifications/browser @elastic/appex-sharedux
 src/core/packages/notifications/browser-internal @elastic/appex-sharedux
 src/core/packages/notifications/browser-mocks @elastic/appex-sharedux
@@ -289,8 +282,6 @@ src/core/packages/plugins/server @elastic/kibana-core
 src/core/packages/plugins/server-internal @elastic/kibana-core
 src/core/packages/plugins/server-mocks @elastic/kibana-core
 src/core/packages/preboot/server @elastic/kibana-core
-src/core/packages/preboot/server-internal @elastic/kibana-core
-src/core/packages/preboot/server-mocks @elastic/kibana-core
 src/core/packages/pricing/browser @elastic/kibana-core
 src/core/packages/pricing/browser-internal @elastic/kibana-core
 src/core/packages/pricing/browser-mocks @elastic/kibana-core
@@ -2849,6 +2840,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/oracle/** @elastic/wo
 src/platform/packages/shared/kbn-connector-specs/src/specs/outlook/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/pagerduty/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/palo_alto_ngfw/** @elastic/sec-data-signals
+src/platform/packages/shared/kbn-connector-specs/src/specs/palo_alto_scm/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/pingone/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/postgresql/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/prometheus/** @elastic/nightshift
@@ -2874,6 +2866,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/threatq/** @elastic/w
 src/platform/packages/shared/kbn-connector-specs/src/specs/trello/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/trend_vision_one/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/unifi/** @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/upwind/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/urlscan_io/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/urlvoid/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/virustotal/** @elastic/workflows-eng

@@ -70,6 +70,9 @@ const fullyMigratedReportMappings = () => ({
         pending_technique_ids: {},
         coverage_pending: {},
         hunt_retry_count: {},
+        hunt_skip_reason: {},
+        hunt_skip_detail: {},
+        hunt_skip_version: {},
       },
     },
     extracted: {
@@ -439,6 +442,9 @@ describe('index_templates — migrations', () => {
       'pending_technique_ids',
       'coverage_pending',
       'hunt_retry_count',
+      'hunt_skip_reason',
+      'hunt_skip_detail',
+      'hunt_skip_version',
     ])('adds evidence.%s when absent', async (field) => {
       const mappings = fullyMigratedReportMappings();
       delete (mappings.properties.evidence.properties as Record<string, unknown>)[field];
@@ -869,11 +875,32 @@ describe('index_templates — mapping coverage guard', () => {
     );
   });
 
+  it('evidence declares the technology gate skip record: reason, detail and gate version', async () => {
+    const { byIndex } = await runInstall();
+
+    const properties = (
+      byIndex(THREAT_REPORTS_INDEX)?.template?.mappings as {
+        properties: Record<string, unknown>;
+      }
+    ).properties;
+
+    expect((properties.evidence as { properties: Record<string, unknown> }).properties).toEqual(
+      expect.objectContaining({
+        hunt_skip_reason: { type: 'keyword' },
+        hunt_skip_detail: { type: 'keyword' },
+        hunt_skip_version: { type: 'integer' },
+      })
+    );
+  });
+
   it.each([
     'evidence.hunted_technique_ids',
     'evidence.pending_technique_ids',
     'evidence.coverage_pending',
     'evidence.hunt_retry_count',
+    'evidence.hunt_skip_reason',
+    'evidence.hunt_skip_detail',
+    'evidence.hunt_skip_version',
   ])(
     '%s is a required report field so a half-applied migration fails bootstrap loudly',
     (requiredPath) => {
@@ -934,6 +961,25 @@ describe('index_templates — post-migration schema check', () => {
     const { verificationError } = await runMigrations({ reportMappings: mappings });
 
     expect(verificationError?.message).toMatch(/content\.published_at/);
+  });
+
+  it('patches the technology fields and the gate skip record on one stale index', async () => {
+    const mappings = fullyMigratedReportMappings();
+    delete (mappings.properties.extracted.properties as Record<string, unknown>).technologies;
+    delete (mappings.properties.evidence.properties as Record<string, unknown>).hunt_skip_reason;
+    delete (mappings.properties.evidence.properties as Record<string, unknown>).hunt_skip_detail;
+    delete (mappings.properties.evidence.properties as Record<string, unknown>).hunt_skip_version;
+
+    const { patchedPaths } = await runMigrations({ reportMappings: mappings });
+
+    expect(patchedPaths.some((patched) => patched.startsWith('extracted.technologies'))).toBe(true);
+    expect(patchedPaths).toEqual(
+      expect.arrayContaining([
+        'evidence.hunt_skip_reason',
+        'evidence.hunt_skip_detail',
+        'evidence.hunt_skip_version',
+      ])
+    );
   });
 
   it('fails when a hunt coverage ledger field is still missing after migrating', async () => {

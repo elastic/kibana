@@ -168,6 +168,31 @@ describe('estimateSelectedMeanDuration', () => {
     expect(estimateSelectedMeanDuration(points, rank([1000, 1000, 1000]))).toBe(points[0]);
   });
 
+  it('weighs the durations on the lower bound in beside the ones above it', () => {
+    // One of 500 (outside), 99 of 1,000 (on the bound) and one of 8,000, in a group of 101.
+    const durations = [500, ...Array(99).fill(1000), 8000];
+    const mean = estimateSelectedMeanDuration(points, rank(durations), {
+      selected: 100,
+      total: 101,
+    });
+    expect(mean).toBeCloseTo(1070, -1);
+    // The ranks alone would put it near the one duration above the bound.
+    expect(estimateSelectedMeanDuration(points, rank(durations))).toBeGreaterThan(5000);
+  });
+
+  it('is the estimate of the ranks when none is on the lower bound', () => {
+    const durations = [2000, 2000, 8000];
+    expect(
+      estimateSelectedMeanDuration(points, rank(durations), { selected: 3, total: 3 })
+    ).toBeCloseTo(estimateMeanDuration(points, rank(durations)) as number, 6);
+  });
+
+  it('is the lower bound for durations all on it, with the population too', () => {
+    expect(
+      estimateSelectedMeanDuration(points, rank([1000, 1000, 1000]), { selected: 3, total: 3 })
+    ).toBe(points[0]);
+  });
+
   it('is undefined when Elasticsearch could not tell the ranks', () => {
     expect(
       estimateSelectedMeanDuration(
