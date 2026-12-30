@@ -120,13 +120,13 @@ const HeaderButtonWithModal: React.FC<{
 
 /**
  * Opens the Add integration modal from the Integrations page header, behind its feature flag, for
- * users who can add integrations.
+ * users who can browse integrations. Users who can't add them get a read-only catalogue.
  */
 export const AddIntegrationHeaderButton: React.FC = () => {
   const addIntegrationModal = useAddIntegrationModal();
-  const canAddIntegrations = useAuthz().integrations.all;
+  const canBrowseIntegrations = useAuthz().integrations.readPackageInfo;
 
-  return addIntegrationModal && canAddIntegrations ? (
+  return addIntegrationModal && canBrowseIntegrations ? (
     <HeaderButtonWithModal addIntegrationModal={addIntegrationModal} />
   ) : null;
 };
