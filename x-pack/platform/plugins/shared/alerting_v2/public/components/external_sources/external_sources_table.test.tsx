@@ -9,12 +9,19 @@ import React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { copyToClipboard } from '@elastic/eui';
-import { ContentListProvider, type ContentListFeatures } from '@kbn/content-list';
+import {
+  ContentListFooter,
+  ContentListProvider,
+  type ContentListFeatures,
+} from '@kbn/content-list';
 import { contentListQueryClient } from '@kbn/content-list-provider';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { EXTERNAL_SOURCE_TYPES } from '@kbn/alerting-v2-schemas';
-import { ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH } from '../../constants';
+import {
+  ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH,
+  EXTERNAL_SOURCES_CONTENT_LIST_ID,
+} from '../../constants';
 import {
   toExternalSourceContentListItem,
   type ExternalSourceListItem,
@@ -22,6 +29,7 @@ import {
 import { ListPageTestProviders } from '../../test_utils/test_providers';
 import { ExternalSourcesTable } from './external_sources_table';
 
+const DELETE_PATH_PREFIX = `${ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH}/`;
 const WRITE_CAPABILITIES = { alerting_v2_alerts: { read: true, all: true } };
 const READ_ONLY_CAPABILITIES = { alerting_v2_alerts: { read: true, all: false } };
 
@@ -276,5 +284,48 @@ describe('ExternalSourcesTable', () => {
 
     expect(screen.queryByTestId('deleteExternalSourceConfirmModal')).not.toBeInTheDocument();
     expect(mockHttp.delete).not.toHaveBeenCalled();
+  });
+
+  it('moves back a page after deleting the only external source on the last page', async () => {
+    let storedSources = [...items];
+    mockFindItems.mockImplementation(async ({ page }) => ({
+      items: storedSources
+        .slice(page.index * page.size, (page.index + 1) * page.size)
+        .map(toExternalSourceContentListItem),
+      total: storedSources.length,
+    }));
+    mockHttp.delete.mockImplementation(async (path) => {
+      storedSources = storedSources.filter(({ id }) => path !== `${DELETE_PATH_PREFIX}${id}`);
+      return undefined;
+    });
+    render(
+      <ListPageTestProviders>
+        <ContentListProvider
+          id={EXTERNAL_SOURCES_CONTENT_LIST_ID}
+          queryKeyScope={EXTERNAL_SOURCES_CONTENT_LIST_ID}
+          labels={{ entity: 'external source', entityPlural: 'external sources' }}
+          dataSource={{ findItems: mockFindItems, debounceMs: 0 }}
+          features={{ ...FEATURES, pagination: { initialPageSize: 1 } }}
+        >
+          <ExternalSourcesTable />
+          <ContentListFooter />
+        </ContentListProvider>
+      </ListPageTestProviders>
+    );
+    await screen.findByText('Production Datadog');
+
+    await userEvent.click(screen.getByTestId('pagination-button-next'));
+    await screen.findByText('Staging');
+
+    await openActionsMenu('source-2');
+    await userEvent.click(screen.getByTestId('externalSourceDeleteAction-source-2'));
+    await userEvent.click(
+      within(screen.getByTestId('deleteExternalSourceConfirmModal')).getByRole('button', {
+        name: 'Delete',
+      })
+    );
+
+    expect(await screen.findByText('Production Datadog')).toBeInTheDocument();
+    expect(screen.queryByText('Staging')).not.toBeInTheDocument();
   });
 });

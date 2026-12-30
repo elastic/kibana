@@ -5,9 +5,14 @@
  * 2.0.
  */
 
-import React, { Suspense, useCallback, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiIcon, EuiText } from '@elastic/eui';
-import { ContentListTable, type ContentListItem } from '@kbn/content-list';
+import {
+  ContentListTable,
+  useContentListItems,
+  useContentListPagination,
+  type ContentListItem,
+} from '@kbn/content-list';
 import { i18n } from '@kbn/i18n';
 import type { ExternalSourceType } from '@kbn/alerting-v2-schemas';
 import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
@@ -85,8 +90,25 @@ const NameCell = ({ source: { id, name, type } }: { source: ExternalSourceListIt
 const getSource = (item: ContentListItem): ExternalSourceListItem | undefined =>
   isExternalSourceContentListItem(item) ? item.source : undefined;
 
+/**
+ * Moves back to the last page when the page in view is past the end, e.g. after deleting the only
+ * source on the last page. The Content List provider keeps the page index when the total shrinks.
+ */
+const useClampPageIndex = () => {
+  const { pageIndex, pageCount, setPageIndex } = useContentListPagination();
+  const { isFetching, error } = useContentListItems();
+
+  useEffect(() => {
+    if (isFetching || error || pageIndex === 0 || pageIndex < pageCount) {
+      return;
+    }
+    setPageIndex(Math.max(pageCount - 1, 0));
+  }, [isFetching, error, pageIndex, pageCount, setPageIndex]);
+};
+
 /** The current page of external sources. Renders under the page's `ContentListProvider`. */
 export const ExternalSourcesTable = () => {
+  useClampPageIndex();
   const { basePath } = useService(CoreStart('http'));
   const canWriteAlerts = useService(UserCapabilities).canWrite('alerts');
   const { mutate: deleteExternalSource, isLoading: isDeleting } = useDeleteExternalSource();
