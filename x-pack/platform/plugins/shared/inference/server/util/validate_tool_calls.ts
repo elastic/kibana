@@ -69,7 +69,9 @@ export function validateToolCalls({
     try {
       // ToolSchema is compatible with JsonSchema but TypeScript can't infer
       // the recursive type compatibility, so we assert it as Record<string, unknown>
-      const zodSchema = fromJSONSchema(toolSchema as unknown as Record<string, unknown>);
+      const zodSchema = fromJSONSchema(toolSchema as unknown as Record<string, unknown>, {
+        unsupportedPattern: 'native',
+      });
       if (zodSchema) {
         const firstAttempt = zodSchema.safeParse(serializedArguments);
         if (!firstAttempt.success) {

@@ -67,7 +67,7 @@ const getMessage = ({ error, programSize }: UnsupportedJsonSchemaPattern): strin
   programSize === undefined
     ? i18n.translate('workflows.validateUnsupportedPatterns.unsupportedPattern', {
         defaultMessage:
-          "A public form rejects every value for this field, because the RE2 regex engine can't compile the pattern: {reason}. Rewrite the pattern without lookarounds or backreferences.",
+          "A public form rejects every value for this field, because the RE2 regex engine can't compile the pattern: {reason}. Rewrite the pattern with syntax that RE2 supports.",
         values: { reason: error },
       })
     : i18n.translate('workflows.validateUnsupportedPatterns.tooLargePattern', {

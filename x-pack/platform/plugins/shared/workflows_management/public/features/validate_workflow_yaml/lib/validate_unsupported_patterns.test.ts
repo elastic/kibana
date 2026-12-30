@@ -98,7 +98,7 @@ describe('validateUnsupportedPatterns', () => {
     ]);
     expect(results[0].message).toContain('A public form rejects every value for this field');
     expect(results[0].message).toContain('is over the limit of 2500');
-    expect(results[0].message).not.toContain('lookarounds');
+    expect(results[0].message).not.toContain('syntax that RE2 supports');
   });
 
   it('returns no warnings for a pattern that RE2 can compile', () => {

@@ -81,6 +81,16 @@ describe('ZodJsonSchemaValidator', () => {
     expect(validate({ name: 'a', count: 'nope' }).valid).toBe(false);
   });
 
+  it('matches a pattern that RE2 does not support with the native RegExp engine', () => {
+    const validate = validator.getValidator({
+      type: 'object',
+      properties: { name: { type: 'string', pattern: '^(?=.*a).+$' } },
+    } as JsonSchemaType);
+
+    expect(validate({ name: 'cat' }).valid).toBe(true);
+    expect(validate({ name: 'dog' }).valid).toBe(false);
+  });
+
   it('skips validation instead of throwing for schemas it cannot convert at all', () => {
     // An unparseable `pattern` makes the conversion fail outright. Throwing here would break
     // the whole tool listing, so it degrades to a permissive validator and logs instead.

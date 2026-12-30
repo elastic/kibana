@@ -31,7 +31,10 @@ const toZodSchema = (schema: unknown): z.ZodTypeAny => {
   const normalized =
     'properties' in schema && !('type' in schema) ? { type: 'object', ...schema } : schema;
 
-  return fromJSONSchema(normalized as Record<string, unknown>) ?? z.any();
+  return (
+    fromJSONSchema(normalized as Record<string, unknown>, { unsupportedPattern: 'native' }) ??
+    z.any()
+  );
 };
 
 export class ChatFunctionClient {

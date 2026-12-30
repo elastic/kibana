@@ -95,6 +95,44 @@ describe('chatFunctionClient', () => {
     });
   });
 
+  describe('when a parameter has a pattern that RE2 does not support', () => {
+    it('matches the pattern with the native RegExp engine', async () => {
+      const respondFn = jest.fn().mockResolvedValue({ content: 'ok' });
+      const client = new ChatFunctionClient([]);
+
+      client.registerFunction(
+        {
+          description: '',
+          name: 'myFunction',
+          parameters: {
+            properties: {
+              foo: { type: 'string', pattern: '^(?=.*a).+$' },
+            },
+            required: ['foo'],
+          },
+        },
+        respondFn
+      );
+
+      const execute = (foo: string) =>
+        client.executeFunction({
+          chat: jest.fn(),
+          name: 'myFunction',
+          args: JSON.stringify({ foo }),
+          messages: [],
+          signal: new AbortController().signal,
+          logger: getLoggerMock(),
+          connectorId: 'foo',
+          simulateFunctionCalling: false,
+        });
+
+      await expect(execute('cat')).resolves.toEqual({ content: 'ok' });
+      await expect(execute('dog')).rejects.toThrow(
+        'Tool call arguments for myFunction were invalid'
+      );
+    });
+  });
+
   describe('when a required property is missing', () => {
     it('throws a validation error', async () => {
       const respondFn = jest.fn().mockResolvedValue({});
