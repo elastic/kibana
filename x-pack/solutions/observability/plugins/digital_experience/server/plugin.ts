@@ -162,10 +162,11 @@ export class Plugin implements PluginType<
       taskManager.registerCanEncryptedSavedObjects(encryptedSavedObjects.canEncrypt);
     }
 
-    // kibana.yml's settings are the defaults; the ones saved in the app win.
+    // Keep the deployment switch out of the settings API and saved overrides.
+    const { adaptiveRefresh, ...sessionsSettingsDefaults } = this.config.sessions;
     const getSessionsSettings = createSessionsSettingsGetter({
       core,
-      defaults: this.config.sessions,
+      defaults: sessionsSettingsDefaults,
       logger: this.logger,
     });
 
@@ -178,7 +179,7 @@ export class Plugin implements PluginType<
         plugins: { apmDataAccess: plugins.apmDataAccess },
         isServerless: buildFlavor === 'serverless',
         isUxEnabled: plugins.ux !== undefined,
-        sessionsSettingsDefaults: this.config.sessions,
+        sessionsSettingsDefaults,
         getSessionsSettings,
         sessionsSetUpBackoff: createSessionsSetUpBackoff(),
         isCrossProjectSearch: () => plugins.cps?.getCpsEnabled() === true,
@@ -230,7 +231,8 @@ export class Plugin implements PluginType<
           core,
           logger: this.logger,
           taskManager,
-          configuredConcurrency: this.config.sessions.concurrency,
+          adaptiveRefresh,
+          configuredConcurrency: sessionsSettingsDefaults.concurrency,
           getSettings: getSessionsSettings,
         })
       );

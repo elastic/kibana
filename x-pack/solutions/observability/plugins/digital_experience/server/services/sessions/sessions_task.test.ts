@@ -108,7 +108,9 @@ describe('runSessionsTask', () => {
 
   const run = (state: SessionsTaskState, overrides: Partial<RunSessionsTaskParams> = {}) =>
     runSessionsTask({
+      adaptiveRefresh: true,
       platform: BROWSER_SESSIONS_PLATFORM,
+      frequency: '1m',
       state,
       esClient,
       apiKeyId: 'key-1',
@@ -246,6 +248,71 @@ describe('runSessionsTask', () => {
   });
 
   describe('a run of the current version', () => {
+    it('sweeps the deferred window on the next run even if the watermark stands still', async () => {
+      jest.mocked(summarizeSessions).mockResolvedValueOnce({
+        ...summarized,
+        checkpoint: summarized.from,
+        deferredUntil: summarized.checkpoint,
+      });
+      const first = await run(caughtUpState, { frequency: '1m' });
+      expect(summarizeSessions).toHaveBeenCalledWith(
+        expect.objectContaining({ adaptiveRefresh: true })
+      );
+      expect(first.runAt).toBeUndefined();
+      expect(first.state.deferredUntil).toBe(summarized.checkpoint);
+      expect(reconcileDirtyBuckets).not.toHaveBeenCalled();
+
+      const second = await run(first.state, { frequency: '1m', now: NOW + MINUTE_MS });
+      expect(summarizeSessions).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          checkpoint: summarized.from,
+          deferredUntil: summarized.checkpoint,
+          until: NOW - MINUTE_MS,
+        })
+      );
+      expect(second.state.deferredUntil).toBeUndefined();
+      expect(second.state.checkpoint).toBe(summarized.checkpoint);
+    });
+
+    it.each(['30s', '2m'])('keeps the configured %s cadence', async (frequency) => {
+      await run(caughtUpState, { frequency });
+      expect(jest.mocked(summarizeSessions).mock.calls[0][0].adaptiveRefresh).toBeUndefined();
+    });
+
+    it('rebuilds the whole pending window when adaptive refresh is turned off', async () => {
+      const { state } = await run(
+        { ...caughtUpState, deferredUntil: minutesAgo(1) },
+        { adaptiveRefresh: false }
+      );
+      const [options] = jest.mocked(summarizeSessions).mock.calls[0];
+      expect(options.adaptiveRefresh).toBeUndefined();
+      expect(options.checkpoint).toBe(caughtUpState.checkpoint);
+      expect(options.deferredUntil).toBe(minutesAgo(1));
+      expect(state.deferredUntil).toBeUndefined();
+      expect(state.checkpoint).toBe(summarized.checkpoint);
+    });
+
+    it('keeps the pending sweep on failure', async () => {
+      jest.mocked(summarizeSessions).mockRejectedValueOnce(new Error('bulk failed'));
+      const state = { ...caughtUpState, deferredUntil: minutesAgo(1) };
+      const failed = await run(state, { frequency: '1m' });
+      expect(failed.state).toMatchObject({
+        checkpoint: state.checkpoint,
+        deferredUntil: state.deferredUntil,
+      });
+    });
+
+    it('keeps the counted boundary when a sweep runs out of time', async () => {
+      jest.mocked(summarizeSessions).mockResolvedValueOnce({
+        ...summarized,
+        caughtUp: false,
+        checkpoint: summarized.from,
+      });
+      const { state, runAt } = await run({ ...caughtUpState, deferredUntil: minutesAgo(1) });
+      expect(state.deferredUntil).toBe(minutesAgo(1));
+      expect(runAt).toBeDefined();
+    });
+
     it('carries on from the checkpoint with the last window size', async () => {
       const result = await run(caughtUpState);
 
@@ -1233,7 +1300,7 @@ describe('reconcilePassOf', () => {
 });
 
 describe('registerSessionsTask', () => {
-  const setup = (platform = BROWSER_SESSIONS_PLATFORM) => {
+  const setup = (platform = BROWSER_SESSIONS_PLATFORM, adaptiveRefresh = true) => {
     const core = coreMock.createSetup();
     const logger = loggingSystemMock.createLogger();
     const taskManager = taskManagerMock.createSetup();
@@ -1243,6 +1310,7 @@ describe('registerSessionsTask', () => {
       retention: { enabled: false, periodDays: 30 },
     });
     registerSessionsTask({
+      adaptiveRefresh,
       platform,
       core,
       logger,
@@ -1415,6 +1483,22 @@ describe('registerSessionsTask', () => {
     ]);
     expect(publicBaseUrl).toEqual(expect.any(String));
     expect(document).toEqual(expect.objectContaining({ kibana_url: publicBaseUrl }));
+  });
+
+  it('respects disabled adaptive refresh with a one-minute schedule', async () => {
+    const { definition } = setup(BROWSER_SESSIONS_PLATFORM, false);
+    await definition
+      .createTaskRunner(
+        taskManagerMock.createRunContext({
+          taskInstance: taskManagerMock.createTask({
+            state: caughtUpState,
+            schedule: { interval: '1m' },
+          }),
+          fakeRequest: httpServerMock.createKibanaRequest(),
+        })
+      )
+      .run();
+    expect(jest.mocked(summarizeSessions).mock.calls[0][0].adaptiveRefresh).toBeUndefined();
   });
 
   it('reads its settings at the start of every run, so saved ones apply from the next', async () => {

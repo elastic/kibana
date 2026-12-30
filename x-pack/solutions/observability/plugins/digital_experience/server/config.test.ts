@@ -10,6 +10,7 @@ import { config } from './config';
 
 describe('digital_experience config', () => {
   const sessionsDefaults = {
+    adaptiveRefresh: true,
     frequency: '1m',
     concurrency: 2,
     retention: { enabled: false, periodDays: 30 },
@@ -47,6 +48,19 @@ describe('digital_experience config', () => {
       ...sessionsDefaults,
       frequency: '5m',
     });
+  });
+
+  it('can disable adaptive refresh without changing the task frequency', () => {
+    expect(config.schema.validate({ sessions: { adaptiveRefresh: false } }).sessions).toEqual({
+      ...sessionsDefaults,
+      adaptiveRefresh: false,
+    });
+  });
+
+  it('rejects invalid adaptive refresh values', () => {
+    expect(() => config.schema.validate({ sessions: { adaptiveRefresh: 'sometimes' } })).toThrow(
+      /adaptiveRefresh/
+    );
   });
 
   it.each(['0m', '2h', '1d', '5 m', 'fast'])('rejects frequency %s', (frequency) => {

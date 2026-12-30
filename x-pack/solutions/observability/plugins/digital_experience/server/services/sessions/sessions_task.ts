@@ -18,6 +18,7 @@ import {
   MOBILE_SESSIONS_RECONCILE_HOURS,
   MOBILE_SESSIONS_RECONCILE_INTERVAL_MINUTES,
   sessionsSummariesEarliest,
+  timeValueSeconds,
   type SessionsRetention,
   type SessionsSettings,
 } from '../../../common/sessions';
@@ -127,6 +128,8 @@ const reconcilingStateSchemaV1 = stateSchemaV1.extends({
 });
 
 const bucketReconcileFields = {
+  /** Browser events counted and checked for new sessions, with long sessions due next run. */
+  deferredUntil: schema.maybe(schema.string()),
   /** Observed raw event counts per fixed bucket start (epoch ms), pruned to the horizon. */
   bucketCounts: schema.maybe(schema.recordOf(schema.string(), schema.number())),
   /** Oldest bucket boundary from which regular-pass counts have been accumulated. */
@@ -153,6 +156,8 @@ type ReconcileState = Pick<
 >;
 
 export interface RunSessionsTaskParams {
+  adaptiveRefresh: boolean;
+  frequency: string;
   platform: SessionsPlatform;
   state: SessionsTaskState;
   /** The task's API key, or `undefined` when it has none. */
@@ -268,6 +273,8 @@ const afterReconcilePass = (
  * the next run retries from the same checkpoint and the status shows them.
  */
 export const runSessionsTask = async ({
+  adaptiveRefresh,
+  frequency,
   platform,
   state,
   esClient,
@@ -349,6 +356,15 @@ export const runSessionsTask = async ({
         ? await syncWatermark(esClient, platform.events, now, bucketConfig.maxIngestLagMs, signal)
         : undefined;
     const reachNow = lastWriteBefore === null;
+    const deferredUntil = rebuild ? undefined : state.deferredUntil;
+    const useAdaptiveRefresh =
+      adaptiveRefresh &&
+      platform.name === 'browser' &&
+      timeValueSeconds(frequency) === 60 &&
+      !reachNow &&
+      watermark !== undefined &&
+      state.checkpoint != null &&
+      (deferredUntil != null || watermark - Date.parse(state.checkpoint) < 2 * 60_000);
     const result = await summarizeSessions({
       platform,
       esClient,
@@ -364,6 +380,9 @@ export const runSessionsTask = async ({
       maxRows,
       // Until a first session is written, so it shows up within seconds of its events.
       reachNow,
+      ...(useAdaptiveRefresh ? { adaptiveRefresh: true } : {}),
+      // Even with the switch off, avoid counting the overlapping window twice.
+      ...(deferredUntil ? { deferredUntil } : {}),
       ...(trackBuckets && bucketConfig
         ? { bucketTracking: { bucketMs: bucketConfig.bucketMs, horizonMs: bucketConfig.horizonMs } }
         : {}),
@@ -371,7 +390,7 @@ export const runSessionsTask = async ({
         ? {}
         : reachNow
           ? { settledUntil: watermark }
-          : { until: watermark }),
+          : { until: Math.max(watermark, deferredUntil ? Date.parse(deferredUntil) : 0) }),
       // Not while runs are slow either: the wait adds to what makes them slow.
       ...(slowRuns ? { waitForRefreshAtEnd: false } : {}),
       // A probe later in the run diffs against what the pass writes inside its horizon, which
@@ -402,6 +421,10 @@ export const runSessionsTask = async ({
       }
     }
 
+    // A sweep that ran out of time can still have counted events ahead of its checkpoint.
+    const pending =
+      result.deferredUntil ??
+      (deferredUntil && result.checkpoint < deferredUntil ? deferredUntil : undefined);
     const caughtUp = (!rebuild && state.caughtUp === true) || result.caughtUp;
     if (caughtUp && state.caughtUp !== true) {
       logger.info(`${platform.taskTitle} caught up with the events.`);
@@ -479,7 +502,7 @@ export const runSessionsTask = async ({
               lastRecentProbeAt: state.lastRecentProbeAt ?? null,
             };
       const elapsed = Date.now() - started;
-      if (result.caughtUp && elapsed < RUN_BUDGET_MS) {
+      if (result.caughtUp && !result.deferredUntil && elapsed < RUN_BUDGET_MS) {
         // One probe a run: the hourly one when due, or else the recent one when due and the run has
         // its budget left, also when the hourly one failed.
         let probed = false;
@@ -586,6 +609,7 @@ export const runSessionsTask = async ({
       state: {
         version: platform.version,
         checkpoint: result.checkpoint,
+        ...(pending ? { deferredUntil: pending } : {}),
         windowMs: result.windowMs,
         caughtUp,
         lastRunAt: at,
@@ -623,6 +647,7 @@ export const runSessionsTask = async ({
               ...(platform.bucketReconcile
                 ? {
                     bucketCounts: {},
+                    deferredUntil: undefined,
                     bucketTrackedFrom: null,
                     lastReconcileProbeAt: null,
                     lastRecentProbeAt: null,
@@ -706,6 +731,7 @@ export const taskCostOf = (concurrency: number): TaskCost => {
  * next.
  */
 export const registerSessionsTask = ({
+  adaptiveRefresh,
   platform,
   core,
   logger,
@@ -713,6 +739,7 @@ export const registerSessionsTask = ({
   configuredConcurrency,
   getSettings,
 }: {
+  adaptiveRefresh: boolean;
   platform: SessionsPlatform;
   core: CoreSetup;
   logger: Logger;
@@ -741,6 +768,7 @@ export const registerSessionsTask = ({
           const [coreStart] = await core.getStartServices();
           const { frequency, concurrency, retention } = await getSettings();
           const result = await runSessionsTask({
+            adaptiveRefresh,
             platform: withKibanaUrl(platform, coreStart.http.basePath.publicBaseUrl),
             state: taskInstance.state,
             esClient: fakeRequest
@@ -751,6 +779,7 @@ export const registerSessionsTask = ({
             signal,
             logger,
             now: Date.now(),
+            frequency,
             concurrency,
             retention,
           });

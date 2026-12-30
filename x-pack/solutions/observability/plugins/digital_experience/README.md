@@ -1471,7 +1471,8 @@ with the new `digital-experience-sessions-browser` template.
 Each run:
 
 1. Takes the events since its checkpoint, up to a minute ago (the sync delay), in windows.
-2. Counts the sessions with an event in the window, and fetches their ids with one query per
+2. Counts the sessions with an event in the window. For [selective refresh](#selective-refresh-of-browser-sessions)
+   it fetches the application, session ID and latest event time together. Otherwise it fetches IDs with one query per
    100,000 of them. ES|QL returns at most 10,000 rows, but a row can hold any number of ids, so
    each query aggregates the window once and returns the ids in 4,096 buckets of the SHA-256 of
    their `session.id`, a row each; more sessions take ranges of that hash. Querying ranges of 5,000
@@ -1491,7 +1492,7 @@ Each run:
 4. Turns the rows into summaries 500 at a time, letting the event loop run between chunks, as a
    whole batch at once blocked a small Kibana for about half a second. Writes one summary per
    session, keyed by a hash of `service.name` + `session.id`, in one bulk request per batch, and
-   moves the checkpoint past the window. On serverless a bulk waits about 0.15 to 0.4 seconds for
+   moves the checkpoint past the window once all sessions are up to date. On serverless a bulk waits about 0.15 to 0.4 seconds for
    durability whatever its size: 8,000 summaries took 2.3 s in four sequential bulks and 1.4 s in
    one.
 
@@ -1545,9 +1546,9 @@ first counts and are not caught.
 
 A lagging ingest pipeline delivers events minutes late all at once. The regular pass then summarizes
 no further than just past the newest event Elasticsearch has, up to 3 minutes back, so it doesn't
-pass those minutes by as empty and leave every session to the probes. Every event that has arrived
-is still summarized right away; only the checkpoint waits, and the lag threshold of status and
-readers allows those 3 minutes. Most runs only check that an event arrived within the sync delay,
+pass those minutes by as empty and leave every session to the probes. New sessions are still
+discovered on each run. The lag threshold of status and readers allows those 3 minutes.
+Most runs only check that an event arrived within the sync delay,
 one query that stops at the first; only without one do they read the newest event's time. A lag of
 more than 3 minutes leaves its events to the 10-minute probe, and so does a lag that one other
 source hides: the newest event decides, so a browser with a fast clock, or an application whose
@@ -1560,6 +1561,88 @@ Until a probe reflects late events, a session can look short or missing:
 - A session whose late events aren't summarized yet shows its old event count, start and replay
   flag, while its pages and timeline already read the raw events. Late events from before its start
   fall outside its timeline until the rebuild moves the start back.
+
+### Selective refresh of browser sessions
+
+With `adaptiveRefresh` enabled at the default one-minute frequency, a caught-up task checks
+which changed sessions already have a summary spanning at least 15 minutes. It can defer
+those updates for one run. The lookup uses both application and session ID, so a new
+application reusing an ID is discovered immediately. The task saves one extra timestamp,
+the end of the deferred window.
+
+The next run revisits that window and includes long sessions even if they went quiet. It skips
+short sessions already written unless they changed again. The checkpoint advances after this
+sweep, and the late-event probes count the overlapping interval only once. If the lookup fails
+or the list may exceed one batch, the task rebuilds all changed sessions.
+
+#### Why defer long sessions?
+
+An earlier experiment merged new events into stored summaries. Some fields still needed
+history, especially page visits. Smaller batches and larger writes outweighed the savings.
+In eight one-minute windows per workload on a local Elasticsearch 9.7 node, median Elasticsearch
+CPU rose on all four workloads. On marathon it went from 1,235 to 2,060 ms per window.
+
+We also replayed 20 minutes per Synthtrace workload with a more aggressive policy that
+refreshed sessions at least **10 minutes** long every **5 minutes**. The table compares its
+Elasticsearch CPU with refreshing every minute. Peak live memory is the sampled increase in
+Node heap and buffers after GC in a separate ten-minute replay with two workers, including
+lookups and bulk writes. P95 includes the 60-second sync delay and measured run time.
+
+| Workload | ES CPU saved | Peak live MB | P95 first event | P95 all events |
+| --- | ---: | ---: | ---: | ---: |
+| Typical | −3% | 5.75 | 118 s | 119 s |
+| Long | 30% | 9.56 | 119 s | 332 s |
+| Marathon | 51% | 13.42 | 121 s | 350 s |
+| Mixed | 33% | 11.37 | 124 s | 337 s |
+
+Duration lookups took under 1% of elapsed time. Host load varied, so small CPU differences
+are inconclusive. The five-minute interval preserved discovery but delayed other events by
+up to four extra runs. The **15-minute threshold and two-minute interval** limit this to one
+extra run. In a separate six-run check with 57,984 generated events, every run found the same
+session IDs as the one-minute reference and all 511 document comparisons matched at sweep
+boundaries.
+
+#### Default policy benchmark
+
+We ran the browser task with `adaptiveRefresh` off and on for 20 one-minute windows per
+workload on a local Elasticsearch 9.7 snapshot node (2 GB heap, six processors). Both settings
+used two workers and separate prepopulated summary indices. We alternated the order for each
+two-minute cycle. This replay used the same Synthtrace events as the five-minute experiment.
+It included discovery, duration lookups, summary queries, streamed bulk writes and refresh
+waits. Task Manager scheduling and delayed ingestion were outside the replay.
+
+Arrows show disabled → enabled. Positive savings mean less work. Elasticsearch CPU is
+process time per simulated minute, including background work. The last column counts the
+two-minute cycles that used less CPU with adaptive refresh enabled.
+
+| Workload | ES CPU ms/min | ES CPU saved | Node CPU ms/min | Main reads saved | Writes saved | Lower CPU cycles |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Typical | 542 → 512 | 5.5% | 37 → 36 | -0.4% | -0.3% | 6 / 10 |
+| Long | 727 → 620 | 14.8% | 50 → 44 | 24.9% | 16.7% | 8 / 10 |
+| Marathon | 1,639 → 1,065 | 35.0% | 106 → 77 | 40.2% | 33.5% | 10 / 10 |
+| Mixed | 1,201 → 835 | 30.4% | 81 → 69 | 39.1% | 24.7% | 10 / 10 |
+
+Typical traffic showed little change in reads or writes. Treat its small CPU difference
+as inconclusive. The lookup column gives mean elapsed time per duration search with adaptive refresh on.
+The disabled task issued none. Live memory uses the same sampling method as above, including
+the lookup and bulk writes. The largest enabled task sample was 12.45 MB against
+the 50 MB live estimate. Transient heap and buffer growth reached 115.33 MB between
+collections. These workloads did not fill a 5,000-session batch.
+
+| Workload | Lookup ms | Peak live MB | First event p95 | All events p95 | Final event p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Typical | 3.6 | 4.61 → 4.59 | 118 → 118 s | 118 → 118 s | 118 → 119 s |
+| Long | 3.5 | 7.07 → 7.82 | 119 → 118 s | 118 → 165 s | 118 → 171 s |
+| Marathon | 4.3 | 10.99 → 12.45 | 119 → 118 s | 118 → 173 s | 117 → 173 s |
+| Mixed | 3.9 | 9.42 → 10.56 | 118 → 118 s | 118 → 167 s | 118 → 124 s |
+
+All 11,069 new sessions appeared on the first eligible run. All 1,010,231 events were
+covered within one run of the reference. All 149,671 document comparisons at the two-minute
+boundaries matched by ID and content. These delays measure indexed documents. Views that
+wait for the complete checkpoint can lag further.
+
+We also disabled adaptive refresh after a run deferred 28 sessions. The next run performed
+no duration lookup, and all 4,105 documents matched the reference with the switch off.
 
 ### Where summaries are stored, and how they are deleted
 
@@ -2317,25 +2400,31 @@ invalidate it with the security API.
 
 ### Scaling and freshness
 
-Each run rebuilds every session that received new events from its whole history, so cost grows with
+Each run rebuilds the sessions due for an update from their whole history, so cost grows with
 active sessions × events per session. On the same data at about 3M sessions a day, a prototype of
 the same loop used 2 to 3 times less Elasticsearch CPU than the transform: about 23,000 changed
 sessions in 2.1 to 2.7 seconds a run against 7.2 to 9.6, and a 625,000 session backfill in 99 to
-126 seconds against 295. One setting trades cost for freshness, another speed for resources.
-kibana.yml sets their defaults, and settings saved in the app win over them (see
-[Session summaries settings](#session-summaries-settings)):
+126 seconds against 295. The following example shows the defaults in `kibana.yml`.
+[Settings saved in the app](#session-summaries-settings) override frequency and concurrency.
 
 ```yaml
 xpack.digital_experience.sessions:
+  adaptiveRefresh: true
   frequency: 1m   # 1s–1h. Longer means fewer rebuilds of each active session: cheaper, but staler.
   concurrency: 2  # 1–4 summary queries at once. More keeps up with busier sites, for more resources.
 ```
 
-- **`frequency`**: an active session is re-read and rewritten once per run. Going from `1m` to
-  `2m`–`5m` cuts the work roughly 2–5× for long sessions, and adds about the same time to the session
-  list's lag. Session detail reads raw events up to the longest a session lasts, so its timeline
-  stays current; its summary figures are as fresh as the last run. A changed `frequency` applies
-  from the task's next run once it has caught up.
+- **`adaptiveRefresh`** defaults to `true` and is available only in `kibana.yml`. Set it to
+  `false` and restart Kibana to rebuild every changed browser session on each run. The first
+  run after disabling it includes any deferred events and skips the duration lookup.
+- **`frequency`** sets how often the task discovers new sessions. At `1m`, once caught up, the
+  browser task can defer updates to sessions already at least 15 minutes long for one run
+  when [adaptive refresh](#selective-refresh-of-browser-sessions) is enabled.
+  The next run includes their final events even if they went quiet. The checkpoint stays at
+  the last complete window until then. Large windows that exceed one batch, mobile sessions
+  and other frequencies keep updating every changed session on each run. Session detail reads
+  raw events, so the timeline stays current. A changed `frequency` applies from the task's next
+  run once it has caught up.
 - **`concurrency`**: a run rebuilds the changed sessions in queries of 5,000, this many at a time.
   At 75× the scale of the load tests each query took about 2 seconds, so one at a time needed more
   than the minute; each one more in flight costs Elasticsearch CPU and up to about 20 MB of Kibana

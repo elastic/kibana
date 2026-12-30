@@ -48,6 +48,7 @@ import {
   SESSIONS_FRUSTRATION_URL_CANDIDATES,
   SESSIONS_FRUSTRATION_VALUES,
   SESSIONS_JOURNEY_URL_CANDIDATES,
+  SESSIONS_MAX_ID_LENGTH,
   SESSIONS_VISIT_CANDIDATES,
   SESSIONS_SOURCE_INDICES,
 } from '../../../common/sessions';
@@ -172,6 +173,20 @@ ${events('changed_from', 'changed_to')}
 });
 
 const SESSION_ID = 'session_id';
+
+/** A bounded alternative to hash ranges when the changed browser sessions fit one batch. */
+export const changedBrowserSessionsQuery = (
+  window: ChangedWindow,
+  limit: number
+): SummaryQuery => ({
+  query: `${NULLIFY_UNMAPPED_FIELDS}
+${browserSessionEvents('changed_from', 'changed_to')}
+| STATS latest = MAX(@timestamp) BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD}
+| LIMIT ${limit}
+| EVAL service = SUBSTRING(service, 1, ${SESSIONS_MAX_ID_LENGTH + 1}), session = SUBSTRING(session, 1, ${SESSIONS_MAX_ID_LENGTH + 1})`,
+  params: windowParams(window),
+});
+
 const SESSION_HASH = 'session_hash';
 /** The column of the changed session ids query: the ids of one hash bucket, multi-valued. */
 export const SESSION_IDS_COLUMN = 'session_ids';
