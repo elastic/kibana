@@ -17,6 +17,7 @@ import type {
 } from '@kbn/core/server';
 import { escapeKuery } from '@kbn/es-query';
 import type { FleetStartContract } from '@kbn/fleet-plugin/server';
+import type { FleetActionRequest } from '@kbn/fleet-plugin/server/services/actions';
 import type { Agent, NewPackagePolicy, PackagePolicy } from '@kbn/fleet-plugin/common';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
@@ -29,7 +30,7 @@ import type {
 
 export const CONNECTOR_RUNNER_PACKAGE = 'connector_runner';
 const CONNECTOR_RUNNER_POLICY_TEMPLATE = 'runner';
-const CEL_INPUT_TYPE = 'cel';
+const INPUT_TYPE = 'http_action';
 const REQUEST_ACTION = 'request';
 
 const ACTION_TIMEOUT_SECONDS = 60;
@@ -47,7 +48,7 @@ export interface AgentConnectorRunnerStartServices {
   getSoClient: (spaceId: string) => SavedObjectsClientContract;
 }
 
-interface CelActionResult {
+interface ActionResult {
   result?: {
     status_code?: number;
     headers?: Array<{ name: string; value: string }>;
@@ -79,7 +80,7 @@ const isIntegrationConflict = (error: Error): boolean =>
 
 // Fleet names a package policy input `<type>-<policy template>-<package policy id>`.
 const getInputId = (connectorId: string) =>
-  `${CEL_INPUT_TYPE}-${CONNECTOR_RUNNER_POLICY_TEMPLATE}-${getPackagePolicyId(connectorId)}`;
+  `${INPUT_TYPE}-${CONNECTOR_RUNNER_POLICY_TEMPLATE}-${getPackagePolicyId(connectorId)}`;
 
 /** Maps a connector's auth to the vars of the connector_runner integration. */
 const toIntegrationAuthVars = (secrets: Record<string, unknown>): Record<string, string> => {
@@ -115,7 +116,8 @@ const hasHealthyInput = ({ components }: Agent, inputId: string): boolean =>
  * Runs agent-based connectors through a `connector_runner` package policy per
  * connector. The package policy holds the connector's base URL and credentials
  * (as Fleet secrets); Kibana sends each request without credentials in a Fleet
- * `INPUT_ACTION`, and the agent's CEL input adds them.
+ * `INPUT_ACTION`, signed so that the agent only accepts requests from Kibana, and
+ * the integration's `http_action` input adds the credentials.
  */
 export class FleetAgentConnectorRunner implements AgentConnectorRunner {
   private readonly logger: Logger;
@@ -249,13 +251,13 @@ export class FleetAgentConnectorRunner implements AgentConnectorRunner {
 
     const actionId = uuidv4();
     const createdAt = Date.now();
-    const actionsClient = fleet.createFleetActionsClient(CEL_INPUT_TYPE);
-    await actionsClient.create({
+    const actionsClient = fleet.createFleetActionsClient(INPUT_TYPE);
+    const action: FleetActionRequest = {
       action_id: actionId,
       '@timestamp': new Date(createdAt).toISOString(),
       expiration: new Date(createdAt + DELIVERY_TIMEOUT_MS).toISOString(),
       type: 'INPUT_ACTION',
-      input_type: CEL_INPUT_TYPE,
+      input_type: INPUT_TYPE,
       agents: [agentId],
       timeout: ACTION_TIMEOUT_SECONDS,
       user_id: undefined,
@@ -270,6 +272,11 @@ export class FleetAgentConnectorRunner implements AgentConnectorRunner {
           ...(request.body !== undefined ? { body: request.body } : {}),
         },
       },
+    };
+    const { data, signature } = await fleet.messageSigningService.sign(action);
+    await actionsClient.create({
+      ...action,
+      signed: { data: data.toString('base64'), signature },
     });
     this.logger.debug(
       `Connector "${connectorId}": sent ${request.method} as action "${actionId}" to agent "${agentId}"`
@@ -283,7 +290,7 @@ export class FleetAgentConnectorRunner implements AgentConnectorRunner {
         items: [ack],
       } = await actionsClient.getResultsByIds([actionId]);
       if (ack) {
-        const response = ack.action_response?.[CEL_INPUT_TYPE] as CelActionResult | undefined;
+        const response = ack.action_response?.[INPUT_TYPE] as ActionResult | undefined;
         const error = response?.error ?? ack.error;
         if (error) {
           throw new Error(`agent "${ack.agent_id}" failed the request: ${error}`);
@@ -374,7 +381,7 @@ export class FleetAgentConnectorRunner implements AgentConnectorRunner {
     let found = false;
     const inputs = base.inputs.map((input) => {
       if (
-        input.type !== CEL_INPUT_TYPE ||
+        input.type !== INPUT_TYPE ||
         input.policy_template !== CONNECTOR_RUNNER_POLICY_TEMPLATE
       ) {
         return { ...input, enabled: false };
@@ -396,7 +403,7 @@ export class FleetAgentConnectorRunner implements AgentConnectorRunner {
       };
     });
     if (!found) {
-      throw new Error(`the ${CONNECTOR_RUNNER_PACKAGE} integration has no CEL runner input`);
+      throw new Error(`the ${CONNECTOR_RUNNER_PACKAGE} integration has no ${INPUT_TYPE} input`);
     }
 
     return {

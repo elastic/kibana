@@ -30,7 +30,7 @@ const setup = () => {
       getSoClient: () => soClient,
     }),
   });
-  const actionsClient = fleet.createFleetActionsClient('cel') as unknown as {
+  const actionsClient = fleet.createFleetActionsClient('http_action') as unknown as {
     create: jest.Mock;
     getResultsByIds: jest.Mock;
   };
@@ -82,7 +82,7 @@ describe('FleetAgentConnectorRunner', () => {
       const mocks = setup();
       mocks.fleet.agentPolicyService.get.mockResolvedValue({ id: 'policy-1' } as never);
       mocks.fleet.packagePolicyService.buildPackagePolicyFromPackage.mockResolvedValue({
-        inputs: [{ type: 'cel', policy_template: 'runner', enabled: true, streams: [] }],
+        inputs: [{ type: 'http_action', policy_template: 'runner', enabled: true, streams: [] }],
       } as never);
       mocks.fleet.packagePolicyService.get.mockResolvedValue(existing as never);
       mocks.fleet.packagePolicyService.delete.mockResolvedValue([] as never);
@@ -153,7 +153,7 @@ describe('FleetAgentConnectorRunner', () => {
       const { fleet, runner } = setup();
       fleet.agentPolicyService.get.mockResolvedValue({ id: 'policy-1' } as never);
       fleet.packagePolicyService.buildPackagePolicyFromPackage.mockResolvedValue({
-        inputs: [{ type: 'cel', policy_template: 'runner', enabled: true, streams: [] }],
+        inputs: [{ type: 'http_action', policy_template: 'runner', enabled: true, streams: [] }],
       } as never);
       fleet.packagePolicyService.get.mockRejectedValue(new Error('Elasticsearch is down'));
 
@@ -173,7 +173,7 @@ describe('FleetAgentConnectorRunner', () => {
           url: 'https://jenkins.internal/job',
           headers: {},
           // Anything a caller adds to the request stays in the action's params.
-          ...({ input_id: 'cel-runner-connector-b' } as {}),
+          ...({ input_id: 'http_action-runner-connector-b' } as {}),
         },
         ...overrides,
       });
@@ -196,7 +196,7 @@ describe('FleetAgentConnectorRunner', () => {
             components: [
               {
                 units: ['a', 'b'].map((id) => ({
-                  id: `cel-default-cel-runner-connector-${id}`,
+                  id: `http_action-default-http_action-runner-connector-${id}`,
                   status: 'HEALTHY',
                 })),
               },
@@ -209,7 +209,9 @@ describe('FleetAgentConnectorRunner', () => {
         items: [
           {
             agent_id: 'agent-1',
-            action_response: { cel: { result: { status_code: 200, headers: [], body: 'ok' } } },
+            action_response: {
+              http_action: { result: { status_code: 200, headers: [], body: 'ok' } },
+            },
           },
         ],
       });
@@ -224,12 +226,39 @@ describe('FleetAgentConnectorRunner', () => {
       expect(actionsClient.create).toHaveBeenCalledTimes(1);
       const { data, agents } = actionsClient.create.mock.calls[0][0];
       expect(agents).toEqual(['agent-1']);
-      expect(data.input_id).toBe(`cel-runner-connector-${id}`);
+      expect(data.input_id).toBe(`http_action-runner-connector-${id}`);
       expect(data.params).toEqual({
         method: 'GET',
         url: 'https://jenkins.internal/job',
         headers: {},
       });
+    });
+
+    it('signs the whole action', async () => {
+      const { runner, actionsClient, fleet } = withTwoConnectors();
+
+      await execute(runner);
+
+      const { signed, ...action } = actionsClient.create.mock.calls[0][0];
+      expect(fleet.messageSigningService.sign).toHaveBeenCalledWith(action);
+      expect(signed.signature).toBe('thisisasignature');
+      expect(JSON.parse(Buffer.from(signed.data, 'base64').toString())).toEqual(
+        JSON.parse(JSON.stringify(action))
+      );
+      expect(action).toMatchObject({
+        type: 'INPUT_ACTION',
+        input_type: 'http_action',
+        agents: ['agent-1'],
+        expiration: expect.any(String),
+      });
+    });
+
+    it('sends nothing when the action cannot be signed', async () => {
+      const { runner, actionsClient, fleet } = withTwoConnectors();
+      fleet.messageSigningService.sign.mockRejectedValueOnce(new Error('no key pair'));
+
+      await expect(execute(runner)).rejects.toThrow('no key pair');
+      expect(actionsClient.create).not.toHaveBeenCalled();
     });
 
     it.each([
