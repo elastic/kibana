@@ -13,10 +13,6 @@ export const SIGNAL_EVIDENCE_ID = 'E1';
  * starting points, not measured values.
  */
 export const JUDGE_CASE_SETTINGS = {
-  /** Distinct evidence queries one run starts; a query past it is skipped, so one run cannot flood Elasticsearch. */
-  max_evidence_queries_per_run: 40,
-  /** Characters of the serialized evidence of one case; over it, members are dropped from the last. */
-  max_evidence_chars: 60_000,
   /** Candidate events kept in a join case; the rest are counted in `omitted`. */
   max_candidates: 3,
   /** Members of one event whose evidence is read, so a large event does not fill the case. */

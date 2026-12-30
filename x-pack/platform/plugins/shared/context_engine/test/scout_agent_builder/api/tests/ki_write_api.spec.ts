@@ -106,7 +106,7 @@ apiTest.describe('context engine KI write API', { tag: tags.stateful.classic }, 
       expect(patchResponse).toHaveStatusCode(200);
       expect(patchResponse.body).toStrictEqual({ id: KI_ID, status: 'updated' });
 
-      const getActive = await apiClient.get(withQuery(kiPath, { index: DEST_INDEX }), {
+      const getActive = await apiClient.get(kiPath, {
         headers: adminInternalHeaders,
         responseType: 'json',
       });
@@ -122,19 +122,16 @@ apiTest.describe('context engine KI write API', { tag: tags.stateful.classic }, 
       expect(deleteResponse).toHaveStatusCode(200);
       expect(deleteResponse.body).toStrictEqual({ id: KI_ID });
 
-      const getMissing = await apiClient.get(withQuery(kiPath, { index: DEST_INDEX }), {
+      const getMissing = await apiClient.get(kiPath, {
         headers: adminInternalHeaders,
         responseType: 'json',
       });
       expect(getMissing).toHaveStatusCode(404);
 
-      const getDeleted = await apiClient.get(
-        withQuery(kiPath, { index: DEST_INDEX, lifecycle_status: 'deleted' }),
-        {
-          headers: adminInternalHeaders,
-          responseType: 'json',
-        }
-      );
+      const getDeleted = await apiClient.get(withQuery(kiPath, { lifecycle_status: 'deleted' }), {
+        headers: adminInternalHeaders,
+        responseType: 'json',
+      });
       expect(getDeleted).toHaveStatusCode(200);
       expect(getDeleted.body.document.governance?.lifecycle?.status).toBe('deleted');
     });
@@ -165,7 +162,7 @@ apiTest.describe('context engine KI write API', { tag: tags.stateful.classic }, 
       expect(restoreResponse).toHaveStatusCode(200);
       expect(restoreResponse.body).toStrictEqual({ id: KI_ID });
 
-      const getRestored = await apiClient.get(withQuery(kiPath, { index: DEST_INDEX }), {
+      const getRestored = await apiClient.get(kiPath, {
         headers: adminInternalHeaders,
         responseType: 'json',
       });
@@ -201,7 +198,7 @@ apiTest.describe('context engine KI write API', { tag: tags.stateful.classic }, 
     expect(patchResponse).toHaveStatusCode(200);
     expect(patchResponse.body).toStrictEqual({ id: DS_KI_ID, status: 'updated' });
 
-    const getResponse = await apiClient.get(withQuery(kiPath, { index: DS_DEST }), {
+    const getResponse = await apiClient.get(kiPath, {
       headers: adminInternalHeaders,
       responseType: 'json',
     });

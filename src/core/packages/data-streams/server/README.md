@@ -62,3 +62,9 @@ export const plugin = (ctx: PluginInitializerContext) => {
   };
 };
 ```
+
+## Entry points
+
+- `@kbn/core-data-streams-server`: public API.
+- `@kbn/core-data-streams-server/internal`: Core implementation.
+- `@kbn/core-data-streams-server/internal.mocks`: Core-only test doubles.

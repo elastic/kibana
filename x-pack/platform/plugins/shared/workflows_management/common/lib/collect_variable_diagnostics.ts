@@ -70,7 +70,8 @@ export function collectVariableDiagnostics(
   registry: WorkflowContextRegistry,
   yaml: string,
   workflowDefinition: WorkflowYaml,
-  workflowGraph: WorkflowGraph
+  workflowGraph: WorkflowGraph,
+  { secretsEnabled = false }: { secretsEnabled?: boolean } = {}
 ): VariableDiagnosticsResult {
   const stepCount = collectAllSteps(workflowDefinition.steps ?? []).length;
   if (stepCount > MAX_STEPS_FOR_VARIABLE_VALIDATION) {
@@ -112,6 +113,7 @@ export function collectVariableDiagnostics(
   const results = [
     ...validateVariables(stepContext, variableItems, workflowDefinition, yamlDocument, yaml, {
       includeEditorDecorations: false,
+      secretsEnabled,
     }),
     ...validateLiquidForLoopCollections(
       stepContext,

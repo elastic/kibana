@@ -47,8 +47,9 @@ const kiConnection = ({
   relationshipId = 'rel',
   ...ki
 }: Partial<KiConnectionEnd> & { id: string; relationshipId?: string }): KiConnection => ({
-  relationship: { id: relationshipId, index: 'rel-idx' },
+  relationship: { id: relationshipId },
   relation: 'relates_to',
+  direction: 'outgoing',
   ki: { type: `${FACT_TYPE_PREFIX}query`, ...ki },
 });
 

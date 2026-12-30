@@ -131,7 +131,7 @@ const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfi
     }),
     description: i18n.translate('xpack.searchBoost.managedProfile.defaultIndices.description', {
       defaultMessage:
-        'Consistently low average latency, scaling to high query throughput as load grows.',
+        'Consistently low latency for steady query loads, at a predictable cost. Resources stay fixed when load spikes.',
     }),
   },
   _data_streams_boost_1_1d: {
@@ -184,6 +184,13 @@ export const CUSTOM_PROFILE_DESCRIPTION = i18n.translate(
   'xpack.searchBoost.projectDefaults.customProfile',
   {
     defaultMessage: 'Using a selected custom boost profile.',
+  }
+);
+
+export const CONVERTED_PROFILE_DESCRIPTION = i18n.translate(
+  'xpack.searchBoost.projectDefaults.convertedProfile',
+  {
+    defaultMessage: 'This custom profile was converted from its previous Search Power settings.',
   }
 );
 
@@ -868,6 +875,13 @@ export const SAVED_TOAST_TEXT = i18n.translate('xpack.searchBoost.save.successTo
   defaultMessage:
     'Changes take effect as resources are provisioned, which can take a while for larger projects.',
 });
+
+export const SAVED_AS_NEW_TOAST_TEXT = i18n.translate(
+  'xpack.searchBoost.saveAsNew.successToastText',
+  {
+    defaultMessage: 'No boost rules use it yet.',
+  }
+);
 
 export const getProfileSavedToast = (name: string): string =>
   i18n.translate('xpack.searchBoost.saveProfile.successToast', {

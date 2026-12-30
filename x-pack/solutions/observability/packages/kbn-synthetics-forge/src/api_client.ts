@@ -123,22 +123,26 @@ export class SyntheticsApiClient {
     return response.data as Space;
   }
 
-  async createAgentPolicy(name: string): Promise<AgentPolicy> {
+  async createAgentPolicy(name: string, spaceId?: string): Promise<AgentPolicy> {
     this.log.info(`Creating agent policy: ${name}`);
 
-    const existing = await this.getAgentPolicies();
+    const existing = await this.getAgentPolicies(spaceId);
     const found = existing.find((p) => p.name === name);
     if (found) {
       this.log.info(`Agent policy already exists: ${found.id}`);
       return found;
     }
 
-    const response = await this.client.post('/api/fleet/agent_policies?sys_monitoring=true', {
-      name,
-      description: 'Agent policy for Synthetics scalability testing',
-      namespace: 'default',
-      monitoring_enabled: ['logs', 'metrics'],
-    });
+    const basePath = this.getBasePath(spaceId);
+    const response = await this.client.post(
+      `${basePath}/api/fleet/agent_policies?sys_monitoring=true`,
+      {
+        name,
+        description: 'Agent policy for Synthetics scalability testing',
+        namespace: 'default',
+        monitoring_enabled: ['logs', 'metrics'],
+      }
+    );
 
     if (!this.isSuccessResponse(response)) {
       throw new Error(`Create agent policy failed: ${JSON.stringify(response.data)}`);
@@ -175,7 +179,7 @@ export class SyntheticsApiClient {
     const existing = await this.getPrivateLocations(spaceId);
     const found = existing.find((loc) => loc.label === label);
     if (found) {
-      const policies = await this.getAgentPolicies();
+      const policies = await this.getAgentPolicies(spaceId);
       const policyExists = policies.some((p) => p.id === found.agentPolicyId);
 
       if (policyExists) {
@@ -374,8 +378,13 @@ export class SyntheticsApiClient {
     }
   }
 
-  async deleteAgentPolicy(policyId: string, force: boolean = false): Promise<void> {
-    const response = await this.client.post('/api/fleet/agent_policies/delete', {
+  async deleteAgentPolicy(
+    policyId: string,
+    force: boolean = false,
+    spaceId?: string
+  ): Promise<void> {
+    const basePath = this.getBasePath(spaceId);
+    const response = await this.client.post(`${basePath}/api/fleet/agent_policies/delete`, {
       agentPolicyId: policyId,
       force,
     });
@@ -384,9 +393,13 @@ export class SyntheticsApiClient {
     }
   }
 
-  async getAgentsForPolicy(agentPolicyId: string): Promise<Array<{ id: string; status: string }>> {
+  async getAgentsForPolicy(
+    agentPolicyId: string,
+    spaceId?: string
+  ): Promise<Array<{ id: string; status: string }>> {
+    const basePath = this.getBasePath(spaceId);
     const response = await this.client.get(
-      `/api/fleet/agents?kuery=policy_id:${agentPolicyId}&perPage=1000`
+      `${basePath}/api/fleet/agents?kuery=policy_id:${agentPolicyId}&perPage=1000`
     );
     if (!this.isSuccessResponse(response)) {
       return [];
@@ -394,9 +407,10 @@ export class SyntheticsApiClient {
     return response.data.items || [];
   }
 
-  async bulkUnenrollAgents(agentPolicyId: string): Promise<void> {
+  async bulkUnenrollAgents(agentPolicyId: string, spaceId?: string): Promise<void> {
     // Use bulk unenroll API
-    const response = await this.client.post('/api/fleet/agents/bulk_unenroll', {
+    const basePath = this.getBasePath(spaceId);
+    const response = await this.client.post(`${basePath}/api/fleet/agents/bulk_unenroll`, {
       agents: `policy_id:${agentPolicyId}`,
       force: true,
       revoke: true,
@@ -409,18 +423,20 @@ export class SyntheticsApiClient {
     }
   }
 
-  async getAgentPolicies(): Promise<AgentPolicy[]> {
-    const response = await this.client.get('/api/fleet/agent_policies?perPage=1000');
+  async getAgentPolicies(spaceId?: string): Promise<AgentPolicy[]> {
+    const basePath = this.getBasePath(spaceId);
+    const response = await this.client.get(`${basePath}/api/fleet/agent_policies?perPage=1000`);
     if (!this.isSuccessResponse(response)) {
       return [];
     }
     return response.data.items as AgentPolicy[];
   }
 
-  async getEnrollmentToken(agentPolicyId: string): Promise<string> {
+  async getEnrollmentToken(agentPolicyId: string, spaceId?: string): Promise<string> {
     this.log.info(`Fetching enrollment token for policy: ${agentPolicyId}`);
+    const basePath = this.getBasePath(spaceId);
     const response = await this.client.get(
-      `/api/fleet/enrollment_api_keys?kuery=policy_id:${agentPolicyId}`
+      `${basePath}/api/fleet/enrollment_api_keys?kuery=policy_id:${agentPolicyId}`
     );
 
     if (!this.isSuccessResponse(response) || !response.data?.list?.length) {
@@ -477,7 +493,8 @@ export class SyntheticsApiClient {
       const batch = policyIds.slice(i, i + BATCH_SIZE);
 
       try {
-        const response = await this.client.post('/api/fleet/package_policies/delete', {
+        const basePath = this.getBasePath(spaceId);
+        const response = await this.client.post(`${basePath}/api/fleet/package_policies/delete`, {
           packagePolicyIds: batch,
           force: true,
         });

@@ -58,11 +58,13 @@ const bindChannels = jest.fn().mockResolvedValue([]);
 const refetchChannels = jest.fn();
 
 const availableChannels = (
-  channels: Array<{ channel: string; displayName: string }>,
-  isTruncated = false
+  channels: Array<{ channel: string; displayName: string; requiresJoin?: boolean }>,
+  isTruncated = false,
+  canAutojoin = false
 ) =>
   mockUseAvailableChannels.mockReturnValue({
     channels,
+    canAutojoin,
     isLoading: false,
     isFetching: false,
     isError: false,
@@ -326,6 +328,9 @@ describe('SlackChannelsSection', () => {
 
     // Empty input keeps the button disabled.
     expect(bindBtn).toBeDisabled();
+    expect(screen.getByTestId('streamsSlackAppChannelInputHelp')).toHaveTextContent(
+      'Invite @Elastic to a channel in Slack, then pick it here.'
+    );
 
     fireEvent.click(input);
     expect(screen.getByRole('listbox')).toBeInTheDocument();
@@ -378,6 +383,120 @@ describe('SlackChannelsSection', () => {
       { channelId: 'C0OPS00001', label: '#ops' },
       { channelId: 'G0123456789', label: 'G0123456789' },
     ]);
+  });
+
+  it('joins only the channels @Elastic is not known to be in', async () => {
+    availableChannels(
+      [
+        { channel: 'C0OPEN0001', displayName: 'a-open', requiresJoin: true },
+        { channel: 'C0ALERTS01', displayName: 'alerts' },
+      ],
+      false,
+      true
+    );
+    setup();
+
+    const input = await openConnectChannel();
+    fireEvent.click(input);
+    expect(screen.getAllByRole('option').map(({ textContent }) => textContent)).toEqual([
+      expect.stringContaining('#alerts'),
+      expect.stringMatching(/#a-open.*Will join/),
+    ]);
+
+    const bindBtn = screen.getByTestId('streamsSlackAppBindChannelButton');
+    enterChannel(input, 'C0UNKNOWN01');
+    expect(screen.getByTestId('euiComboBoxPill')).not.toHaveTextContent('Private channel');
+    expect(bindBtn).toHaveTextContent('Connect (1)');
+    const summary = screen.getByTestId('streamsSlackAppAutojoinSummary');
+    expect(summary).toHaveTextContent('@Elastic will join it if it’s public');
+
+    enterChannel(input, 'C0OPEN0001');
+    enterChannel(input, 'C0ALERTS01');
+    expect(bindBtn).toHaveTextContent('Join and connect (3)');
+    expect(summary).toHaveTextContent('@Elastic will join 1 channel from the list');
+
+    expect(bindBtn).toHaveAccessibleDescription(/will join 1 channel from the list/);
+
+    fireEvent.click(bindBtn);
+    expect(bindChannels).toHaveBeenCalledWith([
+      { channelId: 'C0UNKNOWN01', label: 'C0UNKNOWN01', autojoin: true },
+      { channelId: 'C0OPEN0001', label: '#a-open', autojoin: true },
+      { channelId: 'C0ALERTS01', label: '#alerts' },
+    ]);
+  });
+
+  it('waits for the channel list before connecting a pasted id', async () => {
+    mockUseAvailableChannels.mockReturnValue({
+      channels: [],
+      canAutojoin: false,
+      isLoading: true,
+      isFetching: true,
+      isError: false,
+      isTruncated: false,
+      refetch: refetchChannels,
+    });
+    setup();
+
+    enterChannel(await openConnectChannel(), 'C0UNKNOWN01');
+    expect(screen.getByTestId('euiComboBoxPill')).not.toHaveTextContent('Private channel');
+    expect(screen.getByTestId('streamsSlackAppBindChannelButton')).toBeDisabled();
+  });
+
+  it('explains join failures per channel, or once when they share a reason', async () => {
+    availableChannels([]);
+    const notJoinableFailure = {
+      channelId: 'C0OPEN0001',
+      label: '#open',
+      failure: { reason: 'channel_not_joinable' as const, message: 'ignored' },
+    };
+    bindChannels.mockResolvedValueOnce([
+      notJoinableFailure,
+      {
+        channelId: 'C0OPEN0002',
+        label: '#other',
+        failure: { reason: 'join_permission_required', message: 'ignored' },
+      },
+    ]);
+    setup();
+
+    const input = await openConnectChannel();
+    enterChannel(input, 'C0OPEN0001');
+    enterChannel(input, 'C0OPEN0002');
+    fireEvent.click(screen.getByTestId('streamsSlackAppBindChannelButton'));
+
+    const failure = await screen.findByTestId('streamsSlackAppBindFailure');
+    const [notJoinable, notAllowed] = within(failure).getAllByRole('listitem');
+    expect(notJoinable).toHaveTextContent('#open: Invite @Elastic to this channel in Slack');
+    expect(notAllowed).toHaveTextContent('#other: @Elastic isn’t allowed to join channels');
+
+    bindChannels.mockResolvedValueOnce([
+      notJoinableFailure,
+      { ...notJoinableFailure, channelId: 'C0OPEN0002', label: '#other' },
+    ]);
+    fireEvent.click(screen.getByTestId('streamsSlackAppBindChannelButton'));
+    expect(
+      await screen.findByText('Invite @Elastic to these channels in Slack, then try again.')
+    ).toBeInTheDocument();
+  });
+
+  it('tells the user to contact the owner of the project a channel is connected to', async () => {
+    availableChannels([]);
+    bindChannels.mockResolvedValueOnce([
+      {
+        channelId: 'C0TAKEN001',
+        label: 'C0TAKEN001',
+        failure: { reason: 'channel_taken', message: 'ignored' },
+      },
+    ]);
+    setup();
+
+    const input = await openConnectChannel();
+    enterChannel(input, 'C0TAKEN001');
+    fireEvent.click(screen.getByTestId('streamsSlackAppBindChannelButton'));
+
+    expect(await screen.findByTestId('streamsSlackAppBindFailure')).toHaveTextContent(
+      'Contact the owner of the connected project'
+    );
   });
 
   it('keeps only the failed channels selected and explains each reason', async () => {
@@ -491,7 +610,7 @@ describe('SlackChannelsSection', () => {
     fireEvent.change(input, { target: { value: '#nomatch' } });
     expect(bindBtn).toBeDisabled();
     expect(screen.getByText(/Enter a channel ID such as/)).toBeInTheDocument();
-    expect(screen.queryByText(/Search public channels/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/then pick it here/)).not.toBeInTheDocument();
   });
 
   it('does not flag a name search that matches an available channel', async () => {
@@ -521,6 +640,7 @@ describe('SlackChannelsSection', () => {
   it('says the channel list could not load, so a failed refresh is not mistaken for no news', async () => {
     mockUseAvailableChannels.mockReturnValue({
       channels: [{ channel: 'C0ALERTS01', displayName: 'alerts' }],
+      canAutojoin: false,
       isLoading: false,
       isFetching: false,
       isError: true,

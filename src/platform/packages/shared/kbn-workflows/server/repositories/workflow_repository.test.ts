@@ -154,10 +154,44 @@ describe('WorkflowRepository.areWorkflowsEnabled', () => {
     expect(esClient.search).toHaveBeenCalledTimes(1);
     expect(esClient.search).toHaveBeenCalledWith(
       expect.objectContaining({
-        _source: ['enabled', 'spaceId', 'owner_id', 'access_control', 'workflowUid'],
+        _source: [
+          'enabled',
+          'spaceId',
+          'owner_id',
+          'access_control',
+          'workflowUid',
+          'definition.settings.run_as',
+        ],
         allow_partial_search_results: false,
       })
     );
+  });
+
+  it('returns runAs from definition.settings.run_as when present and omits it when absent', async () => {
+    esClient.search.mockResolvedValue({
+      _shards: { total: 1, successful: 1, failed: 0 },
+      hits: {
+        hits: [
+          {
+            _id: 'wf-owner',
+            _source: {
+              enabled: true,
+              spaceId: 'default',
+              definition: { settings: { run_as: 'owner' } },
+            },
+          },
+          { _id: 'wf-legacy', _source: { enabled: true, spaceId: 'default' } },
+        ],
+      },
+    });
+
+    const result = await repository.getWorkflowExecutionStates([
+      { workflowId: 'wf-owner', spaceId: 'default' },
+      { workflowId: 'wf-legacy', spaceId: 'default' },
+    ]);
+
+    expect(result.get('default:wf-owner')?.runAs).toBe('owner');
+    expect(result.get('default:wf-legacy')).not.toHaveProperty('runAs');
   });
 
   it('returns workflowUid from the stored document and leaves it unset when the document has none', async () => {
@@ -209,7 +243,14 @@ describe('WorkflowRepository.areWorkflowsEnabled', () => {
     expect(esClient.search).toHaveBeenCalledWith(
       expect.objectContaining({
         index: WORKFLOW_INDEX_NAME,
-        _source: ['enabled', 'spaceId', 'owner_id', 'access_control', 'workflowUid'],
+        _source: [
+          'enabled',
+          'spaceId',
+          'owner_id',
+          'access_control',
+          'workflowUid',
+          'definition.settings.run_as',
+        ],
         size: 2,
         query: expect.objectContaining({
           bool: expect.objectContaining({

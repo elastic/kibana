@@ -5,16 +5,17 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   EuiButtonIcon,
   EuiFlexGroup,
+  EuiText,
   EuiToolTip,
   useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
-import type { EdgeTypes, NodeTypes } from '@xyflow/react';
-import { Panel, Position, ReactFlow, useReactFlow } from '@xyflow/react';
+import type { EdgeTypes, NodeTypes, ReactFlowInstance, Viewport } from '@xyflow/react';
+import { getViewportForBounds, Panel, Position, ReactFlow, useReactFlow } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
@@ -31,7 +32,7 @@ import type { JourneyLinkEdgeType } from './journey_link_edge';
 import { JourneyLinkEdge } from './journey_link_edge';
 import { getJourneyKind, getJourneyKindColor } from './journey_colors';
 import type { JourneyColumn, JourneyLink, JourneyNode } from './journey_layout';
-import { CARD_WIDTH, computeJourneyLayout } from './journey_layout';
+import { CARD_WIDTH, computeJourneyLayout, getNodeKey } from './journey_layout';
 
 /** Does nothing: see where it is used. */
 const ignoreEdgeClick = () => undefined;
@@ -47,9 +48,30 @@ export interface JourneyChartProps {
   columns: readonly JourneyColumn[];
   /** The sessions that went from a node to a node of a column after it. */
   links: readonly JourneyLink[];
-  height?: number;
+  /** A number of pixels, or a size such as `100%` of a parent that has one. */
+  height?: number | string;
+  /** Whether the chart fills the screen: it opens its view again when this changes. */
+  isFullScreen?: boolean;
+  /** Shows a button that switches full screen on and off, and is called when it is clicked. */
+  onToggleFullScreen?: () => void;
   /** Makes the cards buttons, and is called when one is clicked. */
   onNodeClick?: (event: JourneyElementEvent) => void;
+  /**
+   * Links to show as if the pointer were on them while it is not on the chart, such as those of the
+   * row of a table that the pointer is on: one link, or the links of a path.
+   */
+  highlightedLinks?: ReadonlyArray<
+    Pick<JourneyLink, 'sourceColumn' | 'source' | 'targetColumn' | 'target'>
+  >;
+  /**
+   * For a node, the links its sessions took before and after it: the paths through it, which light
+   * up with it when the pointer is on it. A node without them lights up the links next to it.
+   */
+  nodePaths?: ReadonlyArray<{
+    column: string;
+    node: string;
+    links: ReadonlyArray<Pick<JourneyLink, 'sourceColumn' | 'source' | 'targetColumn' | 'target'>>;
+  }>;
   'aria-label': string;
   'data-test-subj'?: string;
 }
@@ -58,7 +80,15 @@ const DEFAULT_HEIGHT = 560;
 const NODE_TYPES: NodeTypes = { journeyCard: JourneyCardNode, journeyColumn: JourneyColumnNode };
 const EDGE_TYPES: EdgeTypes = { journeyLink: JourneyLinkEdge };
 const PRO_OPTIONS = { hideAttribution: true } as const;
-const FIT_VIEW_OPTIONS = { padding: 0.06, maxZoom: 1 } as const;
+const FIT_PADDING = 0.06;
+const MIN_ZOOM = 0.1;
+const MAX_FIT_ZOOM = 1;
+/**
+ * The least zoom a chart opens at: a journey that only fits smaller opens at it on the side of its
+ * anchor, where its cards' text can still be read, and fits whole with the fit button.
+ */
+export const READABLE_ZOOM = 0.75;
+const VIEW_MARGIN = 24;
 
 /** Where the pointer is: on a card, or on a link between two. */
 interface Hover {
@@ -66,8 +96,53 @@ interface Hover {
   linkId?: string;
 }
 
-const ZoomControls = () => {
-  const { zoomIn, zoomOut, fitView } = useReactFlow();
+interface Size {
+  width: number;
+  height: number;
+}
+
+/**
+ * The viewport that shows a whole layout in a space of `width` by `height`. React Flow's own fit
+ * reads the sizes it measured of the nodes, which a chart that renders its nodes again can lose, so
+ * the chart fits the layout, whose size it knows.
+ */
+const fitViewportOf = ({ width, height }: { width: number; height: number }, space: Size) =>
+  getViewportForBounds(
+    { x: 0, y: 0, width, height },
+    space.width,
+    space.height,
+    MIN_ZOOM,
+    MAX_FIT_ZOOM,
+    FIT_PADDING
+  );
+
+const ZoomControls = ({
+  onFit,
+  isFullScreen = false,
+  onToggleFullScreen,
+}: {
+  onFit: (fit: (viewport: Viewport) => void) => void;
+  isFullScreen?: boolean;
+  onToggleFullScreen?: () => void;
+}) => {
+  const { zoomIn, zoomOut, setViewport } = useReactFlow();
+  const fullScreenButton = onToggleFullScreen
+    ? [
+        {
+          iconType: isFullScreen ? 'fullScreenExit' : 'fullScreen',
+          label: isFullScreen
+            ? i18n.translate('xpack.digitalExperience.journeyChart.exitFullScreen', {
+                defaultMessage: 'Exit full screen (Esc)',
+              })
+            : i18n.translate('xpack.digitalExperience.journeyChart.enterFullScreen', {
+                defaultMessage: 'Show in full screen',
+              }),
+          onClick: onToggleFullScreen,
+          testSubj: 'journeyChartFullScreen',
+          element: DIGITAL_EXPERIENCE_EBT_ELEMENTS.JOURNEY_FULL_SCREEN,
+        },
+      ]
+    : [];
   const buttons = [
     {
       iconType: 'plusCircle',
@@ -88,14 +163,15 @@ const ZoomControls = () => {
       element: DIGITAL_EXPERIENCE_EBT_ELEMENTS.JOURNEY_ZOOM_OUT,
     },
     {
-      iconType: 'fullScreen',
+      iconType: 'crosshair',
       label: i18n.translate('xpack.digitalExperience.journeyChart.fitToView', {
         defaultMessage: 'Fit the whole journey in view',
       }),
-      onClick: () => fitView(FIT_VIEW_OPTIONS),
+      onClick: () => onFit((viewport) => setViewport(viewport)),
       testSubj: 'journeyChartFitView',
       element: DIGITAL_EXPERIENCE_EBT_ELEMENTS.JOURNEY_FIT_VIEW,
     },
+    ...fullScreenButton,
   ];
   return (
     <Panel position="bottom-right">
@@ -132,7 +208,11 @@ export const JourneyChart = ({
   columns,
   links,
   height = DEFAULT_HEIGHT,
+  isFullScreen = false,
+  onToggleFullScreen,
   onNodeClick,
+  highlightedLinks,
+  nodePaths,
   'aria-label': ariaLabel,
   'data-test-subj': dataTestSubj = 'journeyChart',
 }: JourneyChartProps) => {
@@ -141,24 +221,76 @@ export const JourneyChart = ({
   const { formatNumber, formatKpiPercent } = useFormatters();
   const [hover, setHover] = useState<Hover | null>(null);
   const isInteractive = onNodeClick !== undefined;
+  const containerRef = useRef<HTMLDivElement>(null);
+  // Whether the chart opened on a part of the journey, too large to read whole.
+  const [isPartial, setIsPartial] = useState(false);
   const chartId = useGeneratedHtmlId({ prefix: 'journeyChart' });
 
   const layout = useMemo(() => computeJourneyLayout(columns, links), [columns, links]);
 
-  /** The cards and links that are what the pointer is on, or next to it. */
+  /** The ids of the links of the layout that draw links given by their columns and nodes. */
+  const linkIdsOf = useCallback(
+    (
+      refs: ReadonlyArray<Pick<JourneyLink, 'sourceColumn' | 'source' | 'targetColumn' | 'target'>>
+    ) => {
+      const keyOf = (columnId: string, nodeId: string) => {
+        const index = columns.findIndex(({ id }) => id === columnId);
+        return index < 0 ? undefined : getNodeKey(index, nodeId);
+      };
+      return refs.flatMap((given) => {
+        const source = keyOf(given.sourceColumn, given.source);
+        const target = keyOf(given.targetColumn, given.target);
+        const link = layout.links.find(
+          (candidate) => candidate.source === source && candidate.target === target
+        );
+        return link ? [link.id] : [];
+      });
+    },
+    [columns, layout.links]
+  );
+
+  /** The ids of the links highlighted from outside the chart that it draws. */
+  const highlightedLinkIds = useMemo(
+    () => linkIdsOf(highlightedLinks ?? []),
+    [highlightedLinks, linkIdsOf]
+  );
+
+  /** By node key, the links of the paths through it that it draws. */
+  const pathLinkIds = useMemo(() => {
+    const byNode = new Map<string, string[]>();
+    (nodePaths ?? []).forEach(({ column, node, links: pathLinks }) => {
+      const index = columns.findIndex(({ id }) => id === column);
+      if (index >= 0) {
+        byNode.set(getNodeKey(index, node), linkIdsOf(pathLinks));
+      }
+    });
+    return byNode;
+  }, [nodePaths, columns, linkIdsOf]);
+
+  /**
+   * The cards and links that are what the pointer is on, or next to it; without the pointer on the
+   * chart, the links highlighted from outside it and their cards.
+   */
   const active = useMemo(() => {
-    if (!hover) {
-      return null;
-    }
     const linkIds = new Set<string>();
     const nodeKeys = new Set<string>();
-    if (hover.linkId) {
-      const link = layout.links.find(({ id }) => id === hover.linkId);
+    const addLink = (linkId: string) => {
+      const link = layout.links.find(({ id }) => id === linkId);
       if (link) {
         linkIds.add(link.id);
         nodeKeys.add(link.source);
         nodeKeys.add(link.target);
       }
+    };
+    if (!hover) {
+      highlightedLinkIds.forEach(addLink);
+      return linkIds.size > 0 ? { linkIds, nodeKeys } : null;
+    }
+    if (hover.linkId) {
+      addLink(hover.linkId);
+    } else if (hover.nodeKey && pathLinkIds.has(hover.nodeKey)) {
+      nodeKeys.add(hover.nodeKey);
+      pathLinkIds.get(hover.nodeKey)?.forEach(addLink);
     } else if (hover.nodeKey) {
       nodeKeys.add(hover.nodeKey);
       layout.links.forEach(({ id, source, target }) => {
@@ -170,7 +302,7 @@ export const JourneyChart = ({
       });
     }
     return { linkIds, nodeKeys };
-  }, [hover, layout.links]);
+  }, [hover, highlightedLinkIds, pathLinkIds, layout.links]);
 
   const nodesByKey = useMemo(
     () => new Map(layout.nodes.map((nodeLayout) => [nodeLayout.key, nodeLayout.node])),
@@ -188,6 +320,15 @@ export const JourneyChart = ({
     });
     return colors;
   }, [layout.links, nodesByKey, euiTheme]);
+
+  /** Above the other cards: the card the pointer is on, then the cards next to it. */
+  const hoverLayerOf = useCallback(
+    (nodeKey: string) => {
+      if (hover?.nodeKey === nodeKey) return 2;
+      return active?.nodeKeys.has(nodeKey) ? 1 : 0;
+    },
+    [hover, active]
+  );
 
   const handleHighlight = useCallback(
     (nodeKey: string | null) => setHover(nodeKey === null ? null : { nodeKey }),
@@ -241,6 +382,8 @@ export const JourneyChart = ({
           draggable: false,
           selectable: false,
           focusable: false,
+          // A card that grows when highlighted is drawn over the cards around it.
+          zIndex: hoverLayerOf(nodeLayout.key),
           // React Flow ignores the pointer on a node that cannot be dragged or selected, and has no
           // handler of its own: the card has them, and pointer events on it also keep it from panning.
           style: { pointerEvents: 'all' },
@@ -273,6 +416,7 @@ export const JourneyChart = ({
             isAnchor: columns[columnIndex]?.isAnchor === true,
             isInteractive,
             isHighlighted: active?.nodeKeys.has(nodeLayout.key) ?? false,
+            isFocused: hover?.nodeKey === nodeLayout.key,
             isDimmed: active !== null && !active.nodeKeys.has(nodeLayout.key),
             linkColors: nodeLinkColors,
             onHighlight: handleHighlight,
@@ -288,6 +432,8 @@ export const JourneyChart = ({
       formatKpiPercent,
       isInteractive,
       active,
+      hover,
+      hoverLayerOf,
       linkColors,
       handleHighlight,
       handleNodeClick,
@@ -333,28 +479,68 @@ export const JourneyChart = ({
     [layout.links, nodesByKey, formatNumber, linkColors, active, chartId]
   );
 
+  // Fits the journey when its cards can still be read at the zoom that takes; otherwise opens at
+  // `READABLE_ZOOM` from its top, with the anchor's column at the side it is on.
+  const handleInit = useCallback(
+    (
+      instance: ReactFlowInstance<JourneyCardNodeType | JourneyColumnNodeType, JourneyLinkEdgeType>
+    ) => {
+      const spaceWidth = containerRef.current?.clientWidth ?? 0;
+      const spaceHeight = containerRef.current?.clientHeight ?? 0;
+      const fitZoom = Math.min(
+        (spaceWidth - 2 * VIEW_MARGIN) / layout.width,
+        (spaceHeight - 2 * VIEW_MARGIN) / layout.height
+      );
+      // A chart that has no size yet, e.g. in a test, keeps React Flow's viewport.
+      if (spaceWidth === 0 || spaceHeight === 0) {
+        return;
+      }
+      if (fitZoom >= READABLE_ZOOM) {
+        instance.setViewport(fitViewportOf(layout, { width: spaceWidth, height: spaceHeight }));
+        setIsPartial(false);
+        return;
+      }
+      const anchorIndex = Math.max(
+        0,
+        layout.columns.findIndex(({ column }) => column.isAnchor)
+      );
+      const anchorX = layout.columns[anchorIndex]?.header.x ?? 0;
+      const isOnTheRight = anchorIndex > (layout.columns.length - 1) / 2;
+      instance.setViewport({
+        x: isOnTheRight
+          ? spaceWidth - VIEW_MARGIN - (anchorX + CARD_WIDTH) * READABLE_ZOOM
+          : VIEW_MARGIN - anchorX * READABLE_ZOOM,
+        y: VIEW_MARGIN,
+        zoom: READABLE_ZOOM,
+      });
+      setIsPartial(true);
+    },
+    [layout]
+  );
+
   if (layout.nodes.length === 0) {
     return null;
   }
 
   return (
     <div
+      ref={containerRef}
       role="group"
       aria-label={ariaLabel}
       data-test-subj={dataTestSubj}
       css={{ width: '100%', height }}
     >
       <ReactFlow
-        // A new set of cards has another size, so it is fitted to the view again.
-        key={`${layout.width}x${layout.height}`}
+        // A new set of cards, or a switch in or out of full screen, changes the space the journey
+        // takes or has, so the view opens again.
+        key={`${layout.width}x${layout.height}${isFullScreen ? ' full screen' : ''}`}
         nodes={nodes}
         edges={edges}
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}
         colorMode={colorMode === 'DARK' ? 'dark' : 'light'}
-        fitView
-        fitViewOptions={FIT_VIEW_OPTIONS}
-        minZoom={0.1}
+        onInit={handleInit}
+        minZoom={MIN_ZOOM}
         maxZoom={1.5}
         // The cards are where the layout puts them. The chart is moved with the pointer or the
         // buttons, and the page keeps the wheel.
@@ -375,7 +561,29 @@ export const JourneyChart = ({
         proOptions={PRO_OPTIONS}
         css={{ '--xy-background-color': 'transparent' }}
       >
-        <ZoomControls />
+        <ZoomControls
+          isFullScreen={isFullScreen}
+          onToggleFullScreen={onToggleFullScreen}
+          onFit={(fit) => {
+            fit(
+              fitViewportOf(layout, {
+                width: containerRef.current?.clientWidth ?? 0,
+                height: containerRef.current?.clientHeight ?? 0,
+              })
+            );
+            setIsPartial(false);
+          }}
+        />
+        {isPartial && (
+          <Panel position="bottom-left">
+            <EuiText size="xs" color="subdued" data-test-subj="journeyChartPartialHint">
+              {i18n.translate('xpack.digitalExperience.journeyChart.partialHint', {
+                defaultMessage:
+                  'Drag to see the rest of the journey, or fit it all with the button on the right.',
+              })}
+            </EuiText>
+          </Panel>
+        )}
       </ReactFlow>
     </div>
   );

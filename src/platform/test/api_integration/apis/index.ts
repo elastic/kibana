@@ -11,7 +11,7 @@ import type { FtrProviderContext } from '../ftr_provider_context';
 
 export default function ({ loadTestFile }: FtrProviderContext) {
   describe('apis', () => {
-    loadTestFile(require.resolve('./custom_integration'));
+    // custom_integration migrated to Scout: src/platform/plugins/shared/custom_integrations/test/scout/api/tests/custom_integrations.spec.ts
     // general (cookies) migrated to Scout: src/core/packages/core/test/scout/api/tests/cookies.spec.ts
     loadTestFile(require.resolve('./event_annotations'));
     loadTestFile(require.resolve('./saved_objects'));

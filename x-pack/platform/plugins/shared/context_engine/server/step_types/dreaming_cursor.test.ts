@@ -192,7 +192,7 @@ describe('getSetDreamingCursorStepDefinition', () => {
 
   it('saves a transcript tie-breaker the reader can decode', async () => {
     const setDreamingCursor = jest.fn().mockResolvedValue(undefined);
-    const after = encodeAfter({ sessionId: 's-1', eventId: 'e-1' });
+    const after = encodeAfter({ sessionId: 's-1', seq: 1, eventId: 'e-1' });
 
     await run({ setDreamingCursor }, {}, { source: 'transcripts', after });
 

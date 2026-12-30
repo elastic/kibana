@@ -13,7 +13,12 @@ import {
 
 const validAnswer = {
   verdicts: [
-    { evidence_id: 'E1', verdict: 'confirms', note: 'errors in the rows', row_refs: ['E1#1'] },
+    {
+      evidence_id: 'E1',
+      verdict: 'confirms',
+      note: 'errors in the rows',
+      row_refs: ['E1-pattern#1'],
+    },
   ],
   severity: 'medium',
   severity_reason: 'at the floor',
@@ -27,9 +32,22 @@ describe('triagerAnswerSchema', () => {
   });
 
   it.each([
-    ['a row ref with a zero evidence number', ['E0#1']],
-    ['a row ref with a zero row index', ['E1#0']],
-    ['a row ref with trailing text', ['E1#1 and more']],
+    ['an evidence row ref', ['E12-example#3']],
+    ['a read ref', ['logs-1a2b3c#2']],
+  ])('takes %s', (_name, severityRowRefs) => {
+    expect(
+      triagerAnswerSchema.safeParse({ ...validAnswer, severity_row_refs: severityRowRefs }).success
+    ).toBe(true);
+  });
+
+  it.each([
+    ['a row ref with a zero evidence number', ['E0-pattern#1']],
+    ['a row ref with a zero row index', ['E1-pattern#0']],
+    ['a row ref with trailing text', ['E1-pattern#1 and more']],
+    ['a row ref with no pattern or example', ['E1#1']],
+    ['a read ref with upper-case hex', ['logs-1A2B3C#1']],
+    ['a read ref with a short hash', ['logs-1a2b3#1']],
+    ['a read ref without the separator', ['logs1a2b3c#1']],
   ])('rejects %s', (_name, severityRowRefs) => {
     expect(
       triagerAnswerSchema.safeParse({ ...validAnswer, severity_row_refs: severityRowRefs }).success
@@ -45,7 +63,7 @@ describe('triagerAnswerSchema', () => {
       false
     );
     expect(
-      triagerAnswerSchema.safeParse(withVerdict({ ...refutes, row_refs: ['E1#1'] })).success
+      triagerAnswerSchema.safeParse(withVerdict({ ...refutes, row_refs: ['E1-pattern#1'] })).success
     ).toBe(true);
   });
 
