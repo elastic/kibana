@@ -12,7 +12,14 @@ import {
   findingAttachments,
   matchRunResult,
 } from '../common/match_run_shapes.fixture';
-import { readCurrentRunState, readUnconfirmedFindingHosts } from './read_current_run_state';
+import {
+  MATCH_REASON_SENTINEL,
+  READ_AS_ROUTINE,
+  suspectedAt,
+  uncheckedAs,
+  withValidatedMatches,
+} from '../common/match_validation.fixture';
+import { readCurrentRunState, readUnconfirmedFindings } from './read_current_run_state';
 import type { RehydrateProcessSelectors } from './rehydrate_process_selectors';
 
 const reportId = 'rpt-package-1';
@@ -1156,8 +1163,8 @@ describe('readCurrentRunState', () => {
       });
     const hostsOf = (
       attachments: VersionedAttachment[],
-      over: Partial<Parameters<typeof readUnconfirmedFindingHosts>[0]> = {}
-    ) => readUnconfirmedFindingHosts({ attachments, reportId, runId: result.run_id, ...over });
+      over: Partial<Parameters<typeof readUnconfirmedFindings>[0]> = {}
+    ) => readUnconfirmedFindings({ attachments, reportId, runId: result.run_id, ...over });
 
     it('reads the run state from the confirmed findings alone, and counts only those', async () => {
       const withMatch = await read([...confirmed, ...unconfirmed]);
@@ -1171,8 +1178,26 @@ describe('readCurrentRunState', () => {
 
     it('names the hosts of each current-run finding that needs review, by technique', () => {
       expect(hostsOf([...confirmed, ...unconfirmed])).toEqual({
-        [MATCH_TECHNIQUE_ID]: [MATCH_HOST],
+        [MATCH_TECHNIQUE_ID]: { hosts: [MATCH_HOST] },
       });
+    });
+
+    it.each([
+      ['a Suspected hit, with its severity', suspectedAt('high'), { suspectedSeverity: 'high' }],
+      ['a match a model read as routine, as one that needs review', READ_AS_ROUTINE, {}],
+      ['a match whose model call failed', uncheckedAs('check_failed'), { checkFailed: true }],
+      [
+        'a match the hunt had no time to check',
+        uncheckedAs('not_validated'),
+        { checkFailed: true },
+      ],
+      ['a match over the row limit, as no failed check', uncheckedAs('row_limit'), {}],
+    ])('reads %s and never the model reason', (_name, validation, outcome) => {
+      const validated = findingAttachments(withValidatedMatches(result, validation), reportId);
+      const findings = hostsOf([...validated.confirmed, ...validated.unconfirmed]);
+
+      expect(findings).toEqual({ [MATCH_TECHNIQUE_ID]: { hosts: [MATCH_HOST], ...outcome } });
+      expect(JSON.stringify(findings)).not.toContain(MATCH_REASON_SENTINEL);
     });
 
     it.each([
