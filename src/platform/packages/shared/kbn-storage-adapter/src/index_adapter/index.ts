@@ -48,6 +48,7 @@ import type {
 import { getSchemaVersion } from '../get_schema_version';
 import type { StorageMappingProperty } from '../../types';
 import { BulkOperationError } from '../errors';
+import { retryTransientEsErrors } from './retry_transient_es_errors';
 
 function getAliasName(name: string) {
   return name;
@@ -343,6 +344,20 @@ export class StorageIndexAdapter<
     return writeIndex?.name;
   }
 
+  /**
+   * Wraps a bootstrap call with the shared error context and a retry of transient Elasticsearch
+   * errors and of results the caller marks as incomplete.
+   */
+  private retryBootstrap<T>(
+    operation: string,
+    esCall: () => Promise<T>,
+    { retryOnResult }: { retryOnResult?: (result: T) => string | undefined } = {}
+  ): Promise<T> {
+    return wrapEsCall(
+      retryTransientEsErrors(operation, esCall, { logger: this.logger, retryOnResult })
+    );
+  }
+
   private async createIndex(): Promise<void> {
     const writeIndex = await this.getCurrentWriteIndexName();
 
@@ -359,16 +374,28 @@ export class StorageIndexAdapter<
   }
 
   private async updateMappingsOfExistingIndex({ name }: { name: string }) {
-    const simulateIndexTemplateResponse = await this.esClient.indices.simulateIndexTemplate({
-      name: getIndexName(this.storage.name, 999999),
-    });
+    const simulateIndexTemplateResponse = await this.retryBootstrap(
+      'index template simulation',
+      () =>
+        this.esClient.indices.simulateIndexTemplate({
+          name: getIndexName(this.storage.name, 999999),
+        }),
+      {
+        retryOnResult: (response) =>
+          response.template?.mappings
+            ? undefined
+            : `template simulation for storage [${this.storage.name}] did not include mappings`,
+      }
+    );
 
-    if (simulateIndexTemplateResponse.template.mappings) {
-      await this.esClient.indices.putMapping({
-        index: name,
-        ...simulateIndexTemplateResponse.template.mappings,
-      });
+    const mappings = simulateIndexTemplateResponse.template?.mappings;
+    if (!mappings) {
+      throw new Error(
+        `Index template simulation for storage [${this.storage.name}] returned no mappings`
+      );
     }
+
+    await wrapEsCall(this.esClient.indices.putMapping({ index: name, ...mappings }));
   }
 
   private async updateMappingsIfNeeded(): Promise<void> {

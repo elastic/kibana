@@ -12,8 +12,8 @@ import {
   apiTest,
   COVERAGE_TEST_TIMEOUT_MS,
   getPlaywrightTagsFor,
-  readCreationOutcome,
   readGapStatus,
+  readReviewOutcome,
   readReviewProposals,
   rejectedDraftAnswer,
   runScriptedCoverageCase,
@@ -120,7 +120,10 @@ apiTest.describe(
           },
           async ({ review, rules, indicatorId }) => {
             expect(rules).toStrictEqual([]);
-            expect(readCreationOutcome(review)).toStrictEqual({ skipReason: reason, error: '' });
+            expect(readReviewOutcome(review)).toMatchObject({
+              creationSkipReason: reason,
+              creationError: '',
+            });
             expect(await readGapStatus(esClient, indicatorId)).toBe('processed');
           }
         );
@@ -144,7 +147,10 @@ apiTest.describe(
           },
           async ({ review, rules, indicatorId }) => {
             expect(rules).toStrictEqual([]);
-            expect(readCreationOutcome(review)).toStrictEqual({ skipReason: reason, error: '' });
+            expect(readReviewOutcome(review)).toMatchObject({
+              creationSkipReason: reason,
+              creationError: '',
+            });
             expect(await readGapStatus(esClient, indicatorId)).toBe('pending');
           }
         );
@@ -166,7 +172,7 @@ apiTest.describe(
           },
           async ({ review, rules, indicatorId }) => {
             expect(rules).toStrictEqual([]);
-            expect(readCreationOutcome(review).skipReason).toContain(
+            expect(readReviewOutcome(review).creationSkipReason).toContain(
               'The draft could not be attached to the investigation'
             );
             expect(await readGapStatus(esClient, indicatorId)).toBe('pending');

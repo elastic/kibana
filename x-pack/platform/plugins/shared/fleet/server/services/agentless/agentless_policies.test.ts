@@ -676,6 +676,71 @@ describe('AgentlessPoliciesService', () => {
       );
     });
 
+    it('should preserve input-level and stream-level config across the update', async () => {
+      const existingInputConfig = {
+        cloud_formation_template_url: { value: 'https://s3.example/template.yaml' },
+      };
+      const existingStreamConfig = {
+        processors: { value: [{ add_tags: { tags: ['managed'] } }] },
+      };
+
+      jest.mocked(getPackageInfo).mockResolvedValueOnce({
+        name: 'test_agentless',
+        title: 'Test Agentless',
+        version: '1.0.0',
+        policy_templates: [
+          {
+            name: 'test_template',
+            deployment_modes: { agentless: { enabled: true, resources: {} } },
+            inputs: [{ type: 'cloudbeat/cis_aws', vars: [] }],
+          },
+        ],
+        data_streams: [
+          {
+            type: 'logs',
+            dataset: 'cloud_security_posture.findings',
+            package: 'test_agentless',
+            path: 'findings',
+            streams: [{ input: 'cloudbeat/cis_aws', vars: [] }],
+          },
+        ],
+      } as any);
+
+      packagePolicyService.get.mockResolvedValueOnce(
+        buildAgentlessPackagePolicy({
+          inputs: [
+            {
+              type: 'cloudbeat/cis_aws',
+              policy_template: 'test_template',
+              enabled: true,
+              config: existingInputConfig,
+              streams: [
+                {
+                  enabled: true,
+                  data_stream: { type: 'logs', dataset: 'cloud_security_posture.findings' },
+                  config: existingStreamConfig,
+                  vars: {},
+                },
+              ],
+            },
+          ],
+        })
+      );
+
+      await createService().updateAgentlessPolicy(
+        'agentless-policy-id',
+        buildUpdateRequest({
+          inputs: {
+            'test_template-cloudbeat/cis_aws': { enabled: true },
+          },
+        })
+      );
+
+      const updatedPayload = packagePolicyService.update.mock.calls[0][3];
+      expect(updatedPayload.inputs[0].config).toEqual(existingInputConfig);
+      expect(updatedPayload.inputs[0].streams[0].config).toEqual(existingStreamConfig);
+    });
+
     it('should clear omitted optional fields (full-replace semantics)', async () => {
       // Stored policy has description / tags / permissions set...
       packagePolicyService.get.mockReset();
