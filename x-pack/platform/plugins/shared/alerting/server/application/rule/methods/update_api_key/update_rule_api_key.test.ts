@@ -344,6 +344,59 @@ describe('updateRuleApiKey()', () => {
     expect(bulkMarkApiKeysForInvalidation).not.toHaveBeenCalled();
   });
 
+  test('stores the caller API key as user-owned on a rule that ran on a framework key and invalidates the framework key', async () => {
+    encryptedSavedObjects.getDecryptedAsInternalUser.mockResolvedValue({
+      ...existingEncryptedAlert,
+      attributes: {
+        ...existingEncryptedAlert.attributes,
+        apiKeyCreatedByUser: false,
+      },
+    });
+    rulesClientParams.isAuthenticationTypeAPIKey.mockReturnValueOnce(true);
+    rulesClientParams.getAuthenticationAPIKey.mockReturnValueOnce({
+      apiKeysEnabled: true,
+      result: { id: '234', name: '123', api_key: 'abc' },
+    });
+
+    await rulesClient.updateRuleApiKey({ id: '1' });
+
+    expect(rulesClientParams.cloneAPIKey).not.toHaveBeenCalled();
+    expect(rulesClientParams.createAPIKey).not.toHaveBeenCalled();
+    expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledWith(
+      RULE_SAVED_OBJECT_TYPE,
+      expect.objectContaining({
+        apiKey: Buffer.from('234:abc').toString('base64'),
+        apiKeyCreatedByUser: true,
+      }),
+      { id: '1', overwrite: true, version: '123', references: [] }
+    );
+    expect(bulkMarkApiKeysForInvalidation).toHaveBeenCalledTimes(1);
+    expect(bulkMarkApiKeysForInvalidation).toHaveBeenCalledWith(
+      { apiKeys: [Buffer.from('123:abc').toString('base64')] },
+      expect.any(Object),
+      expect.any(Object)
+    );
+  });
+
+  test.each([
+    ['an Elasticsearch', { result: { id: '234', name: '123', api_key: 'abc' } }],
+    ['a UIAM', { uiamResult: { name: '123', api_key: 'essu_user_key', external: true } }],
+  ])(
+    'does not invalidate the caller API key when it is %s key and the saved object write fails',
+    async (_, callerKey) => {
+      rulesClientParams.isAuthenticationTypeAPIKey.mockReturnValueOnce(true);
+      rulesClientParams.getAuthenticationAPIKey.mockReturnValueOnce({
+        apiKeysEnabled: true,
+        ...callerKey,
+      });
+      unsecuredSavedObjectsClient.create.mockRejectedValueOnce(new Error('Fail'));
+
+      await expect(rulesClient.updateRuleApiKey({ id: '1' })).rejects.toThrow('Fail');
+
+      expect(bulkMarkApiKeysForInvalidation).not.toHaveBeenCalled();
+    }
+  );
+
   test('throws an error if API key creation throws', async () => {
     rulesClientParams.createAPIKey.mockImplementation(() => {
       throw new Error('no');

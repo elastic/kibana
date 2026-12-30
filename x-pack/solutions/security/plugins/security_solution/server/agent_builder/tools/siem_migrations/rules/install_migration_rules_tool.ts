@@ -7,6 +7,7 @@
 
 import { ToolResultType, ToolType } from '@kbn/agent-builder-common';
 import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
+import { ALERTING_CLONE_API_KEY_HEADER } from '@kbn/alerting-plugin/common';
 import { getToolResultId } from '@kbn/agent-builder-server/tools';
 import type { Logger } from '@kbn/logging';
 import { RULES_API_ALL } from '@kbn/security-solution-features/constants';
@@ -42,6 +43,11 @@ const schema = lazySchema(() =>
 
 const buildPath = (migrationId: string): string =>
   SIEM_RULE_MIGRATION_INSTALL_PATH.replace('{migration_id}', encodeURIComponent(migrationId));
+
+// An agent run on Task Manager authenticates with the run's API key, which is invalidated once
+// the run is over. Declaring it as borrowed makes alerting give each installed rule a key of its
+// own instead of storing the run's key on the rule. The header is ignored for session requests.
+const borrowedKeyHeaders = { [ALERTING_CLONE_API_KEY_HEADER]: 'true' };
 
 export const installMigrationRulesTool = (
   core: SecuritySolutionPluginCoreSetupDependencies,
@@ -84,6 +90,7 @@ See the ${RULE_MIGRATION_SKILLS.INSTALL.id} skill for the full workflow.`,
         {
           method: 'POST',
           body: { ids: ids && ids.length > 0 ? ids : undefined, enabled },
+          headers: borrowedKeyHeaders,
         }
       );
 

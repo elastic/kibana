@@ -77,6 +77,8 @@ describe('installMigrationRulesTool', () => {
       expect.objectContaining({
         method: 'POST',
         body: { ids: ['a', 'b'], enabled: true },
+        // The run's API key is declared as borrowed so the installed rules get their own keys.
+        headers: { 'x-kbn-alerting-clone-api-key': 'true' },
       })
     );
     expect(result.results[0]).toEqual(
