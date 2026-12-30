@@ -676,7 +676,7 @@ describe('tuning_review proposal text', () => {
       [
         'Alerts with the current rule: at least 5',
         'Alerts with the proposed change: 3',
-        'Some of the rule\'s data could not be searched (skipped clusters: `remote_lab`), so a count marked "at least" may be higher and the comparison is incomplete.',
+        '_Some of the rule\'s data could not be searched (skipped clusters: `remote_lab`), so a count marked "at least" may be higher and the comparison is incomplete._',
       ].join('\n')
     );
   });

@@ -1432,10 +1432,10 @@ steps:
         Alerts with the current rule: {% if outcome.current_succeeded and outcome.current_is_aborted == false %}{% if outcome.current_partial == true and current_count == 0 %}none in the data that could be searched{% else %}{% if outcome.current_limit_reached == true or outcome.current_partial == true %}at least {% endif %}{{ outcome.current_alert_count }}{% endif %}{% else %}inconclusive{% endif %}
         Alerts with the proposed change: {% if outcome.proposed_succeeded and outcome.proposed_is_aborted == false %}{% if outcome.proposed_partial == true and proposed_count == 0 %}none in the data that could be searched{% else %}{% if outcome.proposed_limit_reached == true or outcome.proposed_partial == true %}at least {% endif %}{{ outcome.proposed_alert_count }}{% endif %}{% else %}inconclusive{% endif %}
         {%- if outcome.current_limit_reached == true or outcome.proposed_limit_reached == true %}
-        A count marked "at least" stopped at the rule's maximum alerts per execution ({{ rule.max_signals }}), so the real number is higher.
+        _A count marked "at least" stopped at the rule's maximum alerts per execution ({{ rule.max_signals }}), so the real number is higher._
         {%- endif %}
         {%- if outcome.current_partial == true or outcome.proposed_partial == true %}
-        Some of the rule's data could not be searched{% if outcome.skipped_clusters != blank %} (skipped clusters: `{{ outcome.skipped_clusters }}`){% endif %}, so a count marked "at least" may be higher and the comparison is incomplete.
+        _Some of the rule's data could not be searched{% if outcome.skipped_clusters != blank %} (skipped clusters: `{{ outcome.skipped_clusters }}`){% endif %}, so a count marked "at least" may be higher and the comparison is incomplete._
         {%- endif %}
         {%- if outcome.current_error_text != '' %}
         Current preview errors: {{ outcome.current_error_text }}
