@@ -299,6 +299,20 @@ export abstract class RunReportTask<
     return false;
   }
 
+  /** Another run to save a final failure that could not be saved; undefined to give up on it. */
+  protected getUnsavedFailureResult(
+    _error: Error,
+    _report: SavedReport,
+    _taskInstance: ConcreteTaskInstance
+  ): HandBackResult | undefined {
+    return undefined;
+  }
+
+  /** Whether an earlier run moved the task's `runAt` away from the occurrence it is running. */
+  protected isRescheduledOccurrence(_taskInstance: ConcreteTaskInstance): boolean {
+    return false;
+  }
+
   /** The result of a run that is done with its report, whether it completed or finally failed. */
   protected async getFinishedRunResult(
     _taskInstance: ConcreteTaskInstance
@@ -478,7 +492,9 @@ export abstract class RunReportTask<
       doc.completed_at = completedTime.toISOString();
       doc.output = docOutput ?? null;
 
-      // event tracking of failed job
+      const response = await store.setReportFailed(report, doc);
+
+      // event tracking of failed job, once it is saved: saving it can take more than one run
       const eventTracker = this.getEventTracker(report);
       const timeSinceCreation = Date.now() - new Date(report.created_at).valueOf();
       reportingTelemetry.recordDelivery(timeSinceCreation / 1000, {
@@ -494,7 +510,7 @@ export abstract class RunReportTask<
         ...(report.scheduled_report_id ? { scheduledTaskId: report.scheduled_report_id } : {}),
       });
 
-      return await store.setReportFailed(report, doc);
+      return response;
     }
 
     return await store.setReportError(report, doc);
@@ -1086,6 +1102,33 @@ export abstract class RunReportTask<
               );
             }
 
+            const isUserError =
+              isExportTypeUnavailable ||
+              (failedToExecuteErr instanceof QueueTimeoutError &&
+                output?.result.user_error === true);
+            const isSpent =
+              renderRetry?.action === RenderRetryAction.FAIL ||
+              (isLastAttempt && attemptCount > (taskAttempts ?? 0));
+
+            // An unrecoverable error deletes a recurring task, and any other error makes Task Manager
+            // count the next occurrence from this run instead of from the occurrence.
+            if (
+              taskInstance.schedule &&
+              (isSpent || (isLastAttempt && this.isRescheduledOccurrence(taskInstance)))
+            ) {
+              const unsavedFailureResult = isFailureSaved
+                ? undefined
+                : this.getUnsavedFailureResult(failedToExecuteErr, report!, taskInstance);
+              // Reported as a failed run, so that Task Manager's metrics and event log show it.
+              return {
+                ...(unsavedFailureResult ?? (await this.getFinishedRunResult(taskInstance))!),
+                taskRunError: createTaskRunError(
+                  failedToExecuteErr,
+                  isUserError ? TaskErrorSource.USER : TaskErrorSource.FRAMEWORK
+                ),
+              };
+            }
+
             if (isExportTypeUnavailable) {
               const userError = createTaskRunError(failedToExecuteErr, TaskErrorSource.USER);
               // Unrecoverable errors delete recurring tasks, so scheduled reports keep their schedule.
@@ -1098,26 +1141,12 @@ export abstract class RunReportTask<
             if (renderRetry?.action === RenderRetryAction.RESCHEDULE) {
               return this.getHandBackResult(renderRetry, report!, taskInstance);
             }
-            if (
-              renderRetry?.action === RenderRetryAction.FAIL ||
-              (isLastAttempt && attemptCount > (taskAttempts ?? 0))
-            ) {
-              // An unrecoverable error deletes a recurring task, so its schedule survives instead.
-              if (taskInstance.schedule) {
-                // Reported as a failed run, so that Task Manager's metrics and event log show it.
-                return {
-                  ...(await this.getFinishedRunResult(taskInstance))!,
-                  taskRunError: createTaskRunError(failedToExecuteErr, TaskErrorSource.FRAMEWORK),
-                };
-              }
+            if (isSpent) {
               // A reschedule may have restarted Task Manager's count: don't rerun a spent report.
               throwUnrecoverableError(failedToExecuteErr);
             }
             let error = failedToExecuteErr;
-            if (
-              failedToExecuteErr instanceof QueueTimeoutError &&
-              output?.result.user_error === true
-            ) {
+            if (isUserError) {
               error = createTaskRunError(failedToExecuteErr, TaskErrorSource.USER);
             }
 

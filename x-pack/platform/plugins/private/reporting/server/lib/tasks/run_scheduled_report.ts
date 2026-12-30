@@ -7,6 +7,7 @@
 
 import type { KibanaRequest, SavedObject } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import { isRetryableEsClientError } from '@kbn/core-elasticsearch-server-utils';
 import type { TaskRunResult } from '@kbn/reporting-common/types';
 import type { ConcreteTaskInstance, TaskInstance } from '@kbn/task-manager-plugin/server';
 import { calculateNextRunAtFromSchedule } from '@kbn/task-manager-plugin/server';
@@ -20,6 +21,7 @@ import {
   MAX_REPORT_AGE_MS,
   QueueTimeoutError,
 } from '@kbn/reporting-common';
+import { mapToReportingError } from '../../../common/errors/map_to_reporting_error';
 import {
   SCHEDULED_REPORT_FORM_EMAIL_MESSAGE_DEFAULT_VALUE,
   SCHEDULED_REPORT_FORM_EMAIL_SUBJECT_DEFAULT_VALUE,
@@ -38,9 +40,12 @@ import { ReportAlreadyFinishedError } from './report_already_finished_error';
 import { scheduledTaskStateSchemaByVersion } from './scheduled_task_state';
 import type { ScheduledOccurrenceState } from './render_retry';
 import { isNewAttempt } from './render_retry';
+import { UnsavedFailureError } from './unsaved_failure_error';
 import type { ScheduledReportTemplateVariables, ScheduledReportType } from '../../types';
 
 const MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024; // 10mb
+/** How long saving a final failure is tried. */
+const MAX_UNSAVED_FAILURE_MS = 5 * 60_000;
 
 type PendingOccurrence = ScheduledOccurrenceState &
   Required<Pick<ScheduledOccurrenceState, 'reportId' | 'reportIndex' | 'occurrenceRunAt'>>;
@@ -55,8 +60,7 @@ const isPending = (state: ScheduledOccurrenceState): state is PendingOccurrence 
 const isSameOccurrence = (state: ScheduledOccurrenceState, { runAt }: ConcreteTaskInstance) =>
   state.resumeAt === runAt.getTime();
 
-const isTooOld = ({ occurrenceRunAt }: PendingOccurrence) =>
-  Date.now() - occurrenceRunAt >= MAX_REPORT_AGE_MS;
+const isTooOld = (occurrenceRunAt: number) => Date.now() - occurrenceRunAt >= MAX_REPORT_AGE_MS;
 
 type ScheduledReportTaskInstance = Omit<TaskInstance, 'params'> & {
   params: Omit<ScheduledReportTaskParams, 'schedule'>;
@@ -159,16 +163,20 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
       // Otherwise the pending report would stay processing until the schedule's next occurrence.
       const state = getOccurrenceState(taskInstance);
       if (
-        isPending(state) &&
+        state.occurrenceRunAt !== undefined &&
         isSameOccurrence(state, taskInstance) &&
-        !isTooOld(state) &&
         !SavedObjectsErrorHelpers.isNotFoundError(failedToClaim)
       ) {
-        const retryAt = new Date(Date.now() + TIME_BETWEEN_ATTEMPTS);
-        return {
-          jobId: state.reportId,
-          claimRetry: { runAt: retryAt, state: { ...state, resumeAt: retryAt.getTime() } },
-        };
+        let claimRetry: HandBackResult | undefined;
+        if (!isTooOld(state.occurrenceRunAt)) {
+          const retryAt = new Date(Date.now() + TIME_BETWEEN_ATTEMPTS);
+          claimRetry = { runAt: retryAt, state: { ...state, resumeAt: retryAt.getTime() } };
+        } else if (isPending(state)) {
+          claimRetry = this.getUnsavedFailureRetry(new QueueTimeoutError(), state);
+        }
+        if (claimRetry) {
+          return { jobId: state.reportId ?? scheduledReportId, claimRetry };
+        }
       }
     }
 
@@ -190,15 +198,45 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
   ): Promise<PrepareJobResults | undefined> {
     const state = getOccurrenceState(taskInstance);
     let pending: PendingOccurrence | undefined;
-    if (isPending(state)) {
-      if (isSameOccurrence(state, taskInstance)) {
-        pending = state;
-      } else {
-        await this.failPendingReport(state, new QueueTimeoutError());
-        taskInstance.state = {};
+    let runAt = taskInstance.runAt;
+    if (isSameOccurrence(state, taskInstance)) {
+      pending = isPending(state) ? state : undefined;
+      runAt = state.occurrenceRunAt === undefined ? runAt : new Date(state.occurrenceRunAt);
+    } else {
+      if (isPending(state)) {
+        try {
+          await this.failPendingReport(
+            state,
+            state.unsavedFailure
+              ? new UnsavedFailureError(state.unsavedFailure)
+              : new QueueTimeoutError()
+          );
+        } catch (failedToFail) {
+          if (isRetryableEsClientError(failedToFail) && !isTooOld(runAt.getTime())) {
+            // The same runAt: this is still the run of the new occurrence, and the state is not its.
+            return { jobId: state.reportId, claimRetry: { runAt, state: { ...state } } };
+          }
+        }
+      }
+      taskInstance.state = {};
+    }
+    if (!pending) {
+      try {
+        pending = await this.findOrphanedOccurrence(scheduledReport, runAt);
+      } catch (failedToFind) {
+        // Without an answer, a new report could be the second one of the occurrence.
+        if (isRetryableEsClientError(failedToFind) && !isTooOld(runAt.getTime())) {
+          const retryAt = Date.now() + TIME_BETWEEN_ATTEMPTS;
+          return {
+            jobId: scheduledReport.id,
+            claimRetry: {
+              runAt: new Date(retryAt),
+              state: { occurrenceRunAt: runAt.getTime(), resumeAt: retryAt },
+            },
+          };
+        }
       }
     }
-    pending ??= await this.findOrphanedOccurrence(scheduledReport, taskInstance.runAt);
     if (!pending) {
       return undefined;
     }
@@ -207,15 +245,23 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
     taskInstance.state = pending;
     const { reportId, reportIndex } = pending;
     const failAndFinish = async (error: Error): Promise<PrepareJobResults> => {
-      const isFailed = await this.failPendingReport(pending!, error);
-      return {
-        jobId: reportId,
-        isAlreadyFinished: true,
-        ...(isFailed ? { finalError: error } : {}),
-      };
+      try {
+        const isFailed = await this.failPendingReport(pending!, error);
+        return {
+          jobId: reportId,
+          isAlreadyFinished: true,
+          ...(isFailed ? { finalError: error } : {}),
+        };
+      } catch {
+        const claimRetry = this.getUnsavedFailureRetry(error, pending!);
+        return { jobId: reportId, ...(claimRetry ? { claimRetry } : { isAlreadyFinished: true }) };
+      }
     };
 
-    if (isTooOld(pending)) {
+    if (pending.unsavedFailure) {
+      return await failAndFinish(new UnsavedFailureError(pending.unsavedFailure));
+    }
+    if (isTooOld(pending.occurrenceRunAt)) {
       return await failAndFinish(new QueueTimeoutError());
     }
 
@@ -255,8 +301,8 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
         `Could not resume report ${reportId} of scheduled report ${scheduledReport.id}`,
         failedToResume
       );
-      const { occurrenceRunAt, firstRunAt } = pending;
-      taskInstance.state = { occurrenceRunAt, firstRunAt };
+      const { occurrenceRunAt, resumeAt, firstRunAt } = pending;
+      taskInstance.state = { occurrenceRunAt, resumeAt, firstRunAt };
       return undefined;
     }
   }
@@ -317,11 +363,11 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
         `Error in finding an orphaned run of scheduled report ${scheduledReport.id}`,
         failedToFind
       );
-      return undefined;
+      throw failedToFind;
     }
   }
 
-  /** Fails a report that will not run again. False if it had finished, or could not be updated. */
+  /** Fails a report that will not run again. False if it had already finished, or is gone. */
   private async failPendingReport(
     { reportId, reportIndex }: PendingOccurrence,
     error: Error
@@ -338,8 +384,52 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
       errorLogger(this.logger, `Could not fail the pending report ${reportId}`, failedToFail, [
         reportId,
       ]);
-      return false;
+      if (failedToFail?.meta?.statusCode === 404) {
+        return false;
+      }
+      throw failedToFail;
     }
+  }
+
+  private getUnsavedFailureRetry(
+    error: Error,
+    occurrence: PendingOccurrence
+  ): HandBackResult | undefined {
+    const now = Date.now();
+    const reportingError = mapToReportingError(error);
+    const unsavedFailure = occurrence.unsavedFailure ?? {
+      code: reportingError.code,
+      details: reportingError.details,
+      friendlyMessage: reportingError.humanFriendlyMessage?.(),
+      failedAt: now,
+    };
+    if (now - unsavedFailure.failedAt >= MAX_UNSAVED_FAILURE_MS) {
+      return undefined;
+    }
+    const retryAt = now + TIME_BETWEEN_ATTEMPTS;
+    return {
+      runAt: new Date(retryAt),
+      state: { ...occurrence, resumeAt: retryAt, unsavedFailure },
+    };
+  }
+
+  protected getUnsavedFailureResult(
+    error: Error,
+    report: SavedReport,
+    taskInstance: ConcreteTaskInstance
+  ): HandBackResult | undefined {
+    const { occurrenceRunAt = new Date(report.created_at).getTime(), ...state } =
+      getOccurrenceState(taskInstance);
+    return this.getUnsavedFailureRetry(error, {
+      ...state,
+      occurrenceRunAt,
+      reportId: report._id,
+      reportIndex: report._index,
+    });
+  }
+
+  protected isRescheduledOccurrence(taskInstance: ConcreteTaskInstance) {
+    return getOccurrenceState(taskInstance).occurrenceRunAt !== undefined;
   }
 
   protected getMaxRenderAttempts() {

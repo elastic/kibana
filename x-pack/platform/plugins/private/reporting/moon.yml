@@ -69,6 +69,7 @@ dependsOn:
   - '@kbn/rrule'
   - '@kbn/notifications-plugin'
   - '@kbn/core-spaces-common'
+  - '@kbn/core-elasticsearch-server-utils'
   - '@kbn/logging-mocks'
   - '@kbn/shared-ux-router'
   - '@kbn/controls-plugin'
