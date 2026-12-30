@@ -28,6 +28,23 @@ export type CreateLogRecordFn = <Meta extends LogMeta>(
   meta?: Meta
 ) => LogRecord;
 
+/**
+ * Token-bucket per-level rate limit options for {@link AbstractLogger}.
+ * @internal
+ */
+export interface LogRateLimitOptions {
+  readonly maxRecords: number;
+  readonly windowMs: number;
+}
+
+interface RateLimitBucket {
+  /** Token balance scaled by `windowMs` (capacity = `maxRecords * windowMs`, cost per record = `windowMs`) to avoid floating-point drift. */
+  credit: number;
+  lastRefillMs: number;
+  dropped: number;
+  lastSummaryMs: number;
+}
+
 interface CompiledMatchPredicate {
   readonly pathSegments: readonly string[];
   readonly flatKey: string;
@@ -146,16 +163,21 @@ export abstract class AbstractLogger implements Logger {
    */
   private readonly gateLevel: LogLevel;
   private readonly compiledFilters: ReadonlyArray<CompiledMetaFilter>;
+  private readonly rateLimitBuckets?: Map<LogLevelId, RateLimitBucket>;
 
   constructor(
     protected readonly context: string,
     protected readonly level: LogLevel,
     protected readonly appenders: Appender[],
     protected readonly factory: LoggerFactory,
-    filters: ReadonlyArray<MetaFilterConfig> = []
+    filters: ReadonlyArray<MetaFilterConfig> = [],
+    private readonly rateLimit?: LogRateLimitOptions
   ) {
     this.compiledFilters = compileMetaFilters(filters);
     this.gateLevel = computeGateLevel(level, this.compiledFilters);
+    if (rateLimit !== undefined) {
+      this.rateLimitBuckets = new Map();
+    }
   }
 
   protected abstract createLogRecord<Meta extends LogMeta>(
@@ -191,49 +213,111 @@ export abstract class AbstractLogger implements Logger {
     return this.resolveEffectiveLevelForRecord(requestedLevel, meta).supports(requestedLevel);
   }
 
+  protected createSummaryMeta(summaryMeta: LogMeta): LogMeta {
+    return summaryMeta;
+  }
+
+  /**
+   * Token-bucket per-level rate limit check. `fatal` records are always exempt.
+   * Emits at most one `warn` summary per `windowMs` on this logger when subsequent activity arrives after drops.
+   */
+  private allowRecord(level: LogLevel): boolean {
+    if (this.rateLimit === undefined || this.rateLimitBuckets === undefined) {
+      return true;
+    }
+    if (level.id === 'fatal') {
+      return true;
+    }
+
+    const now = performance.now();
+    const { maxRecords, windowMs } = this.rateLimit;
+    const capacity = maxRecords * windowMs;
+    let bucket = this.rateLimitBuckets.get(level.id);
+    if (bucket === undefined) {
+      bucket = { credit: capacity, lastRefillMs: now, dropped: 0, lastSummaryMs: now };
+      this.rateLimitBuckets.set(level.id, bucket);
+    } else {
+      const elapsedMs = now - bucket.lastRefillMs;
+      if (elapsedMs > 0) {
+        bucket.credit = Math.min(capacity, bucket.credit + elapsedMs * maxRecords);
+        bucket.lastRefillMs = now;
+      }
+      if (bucket.dropped > 0 && now - bucket.lastSummaryMs >= windowMs) {
+        const dropped = bucket.dropped;
+        const summaryElapsedMs = Math.round(now - bucket.lastSummaryMs);
+        bucket.dropped = 0;
+        bucket.lastSummaryMs = now;
+        this.appendRecord(
+          this.createLogRecord(
+            LogLevel.Warn,
+            `Rate limit exceeded: dropped ${dropped} ${level.id} log record(s) in the last ${summaryElapsedMs}ms`,
+            this.createSummaryMeta({
+              tags: ['rate-limited'],
+              labels: {
+                rateLimitDroppedCount: dropped,
+                rateLimitDroppedLevel: level.id,
+                rateLimitWindowMs: windowMs,
+                rateLimitMaxRecords: maxRecords,
+              },
+            })
+          )
+        );
+      }
+    }
+
+    if (bucket.credit >= windowMs) {
+      bucket.credit -= windowMs;
+      return true;
+    }
+
+    if (bucket.dropped === 0) {
+      bucket.lastSummaryMs = now;
+    }
+    bucket.dropped += 1;
+    return false;
+  }
+
+  private emit<Meta extends LogMeta>(
+    level: LogLevel,
+    errorOrMessage: LogMessageSource | Error,
+    meta?: Meta
+  ): void {
+    if (!this.shouldLogRecord(level, meta) || !this.allowRecord(level)) return;
+    const resolved = typeof errorOrMessage === 'function' ? errorOrMessage() : errorOrMessage;
+    this.appendRecord(this.createLogRecord<Meta>(level, resolved, meta));
+  }
+
   public trace<Meta extends LogMeta = LogMeta>(message: LogMessageSource, meta?: Meta): void {
-    if (!this.shouldLogRecord(LogLevel.Trace, meta)) return;
-    if (typeof message === 'function') message = message();
-    this.appendRecord(this.createLogRecord<Meta>(LogLevel.Trace, message, meta));
+    this.emit(LogLevel.Trace, message, meta);
   }
 
   public debug<Meta extends LogMeta = LogMeta>(message: LogMessageSource, meta?: Meta): void {
-    if (!this.shouldLogRecord(LogLevel.Debug, meta)) return;
-    if (typeof message === 'function') message = message();
-    this.appendRecord(this.createLogRecord<Meta>(LogLevel.Debug, message, meta));
+    this.emit(LogLevel.Debug, message, meta);
   }
 
   public info<Meta extends LogMeta = LogMeta>(message: LogMessageSource, meta?: Meta): void {
-    if (!this.shouldLogRecord(LogLevel.Info, meta)) return;
-    if (typeof message === 'function') message = message();
-    this.appendRecord(this.createLogRecord<Meta>(LogLevel.Info, message, meta));
+    this.emit(LogLevel.Info, message, meta);
   }
 
   public warn<Meta extends LogMeta = LogMeta>(
     errorOrMessage: LogMessageSource | Error,
     meta?: Meta
   ): void {
-    if (!this.shouldLogRecord(LogLevel.Warn, meta)) return;
-    if (typeof errorOrMessage === 'function') errorOrMessage = errorOrMessage();
-    this.appendRecord(this.createLogRecord<Meta>(LogLevel.Warn, errorOrMessage, meta));
+    this.emit(LogLevel.Warn, errorOrMessage, meta);
   }
 
   public error<Meta extends LogMeta = LogMeta>(
     errorOrMessage: LogMessageSource | Error,
     meta?: Meta
   ): void {
-    if (!this.shouldLogRecord(LogLevel.Error, meta)) return;
-    if (typeof errorOrMessage === 'function') errorOrMessage = errorOrMessage();
-    this.appendRecord(this.createLogRecord<Meta>(LogLevel.Error, errorOrMessage, meta));
+    this.emit(LogLevel.Error, errorOrMessage, meta);
   }
 
   public fatal<Meta extends LogMeta = LogMeta>(
     errorOrMessage: LogMessageSource | Error,
     meta?: Meta
   ): void {
-    if (!this.shouldLogRecord(LogLevel.Fatal, meta)) return;
-    if (typeof errorOrMessage === 'function') errorOrMessage = errorOrMessage();
-    this.appendRecord(this.createLogRecord<Meta>(LogLevel.Fatal, errorOrMessage, meta));
+    this.emit(LogLevel.Fatal, errorOrMessage, meta);
   }
 
   public isLevelEnabled(levelId: LogLevelId): boolean {
@@ -241,7 +325,7 @@ export abstract class AbstractLogger implements Logger {
   }
 
   public log(record: LogRecord) {
-    if (!this.shouldLogRecord(record.level, record.meta)) return;
+    if (!this.shouldLogRecord(record.level, record.meta) || !this.allowRecord(record.level)) return;
     this.appendRecord(record);
   }
 

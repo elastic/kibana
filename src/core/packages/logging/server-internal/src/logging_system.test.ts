@@ -674,3 +674,92 @@ test('flattens global context objects before passing to LoggerAdapter', async ()
     e: false,
   });
 });
+
+test('applies independent per-logger rate limits and preserves YAML opt-outs across setContextConfig', async () => {
+  await system.upgrade(
+    config.schema.validate({
+      appenders: { default: { type: 'console', layout: { type: 'json' } } },
+      root: {
+        level: 'info',
+        rateLimit: { maxRecords: 2, window: '1m' },
+      },
+      loggers: [
+        {
+          name: 'plugins.security.audit.ecs',
+          rateLimit: { enabled: false },
+        },
+      ],
+    })
+  );
+
+  // Programmatic configuration without rateLimit (like audit_service.ts) must not drop the YAML opt-out.
+  await system.setContextConfig(['plugins', 'security'], {
+    loggers: [{ name: 'audit.ecs', level: 'info', appenders: ['default'] }],
+  });
+
+  const noisyLogger = system.get('plugins', 'security', 'authentication');
+  const siblingLogger = system.get('plugins', 'alerting');
+  const auditLogger = system.get('plugins', 'security', 'audit', 'ecs');
+
+  noisyLogger.error('e1');
+  noisyLogger.error('e2');
+  noisyLogger.error('e3'); // dropped
+
+  siblingLogger.error('s1'); // independent bucket, allowed
+  siblingLogger.error('s2'); // allowed
+  siblingLogger.error('s3'); // dropped
+
+  auditLogger.info('a1');
+  auditLogger.info('a2');
+  auditLogger.info('a3'); // opted out, allowed
+
+  const emitted = mockConsoleLog.mock.calls.map(([line]) => JSON.parse(line));
+  expect(emitted.map((r) => [r.log.logger, r.message])).toEqual([
+    ['plugins.security.authentication', 'e1'],
+    ['plugins.security.authentication', 'e2'],
+    ['plugins.alerting', 's1'],
+    ['plugins.alerting', 's2'],
+    ['plugins.security.audit.ecs', 'a1'],
+    ['plugins.security.audit.ecs', 'a2'],
+    ['plugins.security.audit.ecs', 'a3'],
+  ]);
+});
+
+test('includes globalContext metadata on rate-limit suppression summaries', async () => {
+  const perfSpy = jest.spyOn(performance, 'now');
+  try {
+    perfSpy.mockReturnValue(1_000);
+    await system.upgrade(
+      config.schema.validate({
+        appenders: { default: { type: 'console', layout: { type: 'json' } } },
+        root: {
+          level: 'info',
+          rateLimit: { maxRecords: 1, window: '1m' },
+        },
+      })
+    );
+
+    system.setGlobalContext({ service: { node: { roles: ['background_tasks'] } } });
+    const logger = system.get('plugins', 'security', 'authentication');
+
+    logger.error('e1');
+    logger.error('e2'); // dropped at t=1_000
+
+    perfSpy.mockReturnValue(61_000);
+    logger.error('e3');
+
+    const emitted = mockConsoleLog.mock.calls.map(([line]) => JSON.parse(line));
+    expect(emitted).toHaveLength(3);
+    expect(emitted[1]).toMatchObject({
+      log: { level: 'WARN', logger: 'plugins.security.authentication' },
+      tags: ['rate-limited'],
+      service: { node: { roles: ['background_tasks'] } },
+      labels: {
+        rateLimitDroppedCount: 1,
+        rateLimitDroppedLevel: 'error',
+      },
+    });
+  } finally {
+    perfSpy.mockRestore();
+  }
+});

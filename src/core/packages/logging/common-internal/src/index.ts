@@ -17,7 +17,7 @@ export {
   ErrorConversion,
   type Conversion,
 } from './layouts';
-export { AbstractLogger, type CreateLogRecordFn } from './logger';
+export { AbstractLogger, type CreateLogRecordFn, type LogRateLimitOptions } from './logger';
 export {
   getLoggerContext,
   getParentLoggerContext,

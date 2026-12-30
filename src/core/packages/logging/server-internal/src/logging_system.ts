@@ -13,6 +13,7 @@ import { LogLevel } from '@kbn/logging';
 import type { LoggerConfigType, LoggerContextConfigInput } from '@kbn/core-logging-server';
 import { Appenders } from './appenders/appenders';
 import { BufferAppender } from './appenders/buffer/buffer_appender';
+import type { GlobalContext } from './global_context';
 import { BaseLogger } from './logger';
 import { LoggerAdapter } from './logger_adapter';
 import type { LoggingConfigType, LoggerContextPluginConfigType } from './logging_config';
@@ -45,6 +46,7 @@ export class LoggingSystem implements ILoggingSystem {
   private readonly loggers: Map<string, LoggerAdapter> = new Map();
   private readonly contextConfigs = new Map<string, LoggerContextPluginConfigType>();
   private globalContext: Partial<LogMeta> = {};
+  private flattenedGlobalContext: GlobalContext = {};
 
   constructor() {}
 
@@ -133,6 +135,7 @@ export class LoggingSystem implements ILoggingSystem {
   public setGlobalContext(meta: Partial<LogMeta>) {
     this.globalContext = merge(this.globalContext, meta);
     const flattenedContext = getFlattenedObject(this.globalContext);
+    this.flattenedGlobalContext = flattenedContext;
     for (const loggerAdapter of this.loggers.values()) {
       loggerAdapter.updateGlobalContext(flattenedContext);
     }
@@ -159,16 +162,22 @@ export class LoggingSystem implements ILoggingSystem {
       return new BaseLogger(context, LogLevel.All, [this.bufferAppender], this.asLoggerFactory());
     }
 
-    const { level, appenders, filters } = this.getLoggerConfigByContext(config, context);
+    const { level, appenders, filters, rateLimit } = this.getLoggerConfigByContext(config, context);
     const loggerLevel = LogLevel.fromId(level);
     const loggerAppenders = appenders.map((appenderKey) => this.appenders.get(appenderKey)!);
+    const activeRateLimit =
+      rateLimit?.enabled && rateLimit.maxRecords !== undefined && rateLimit.window !== undefined
+        ? { maxRecords: rateLimit.maxRecords, windowMs: rateLimit.window.asMilliseconds() }
+        : undefined;
 
     return new BaseLogger(
       context,
       loggerLevel,
       loggerAppenders,
       this.asLoggerFactory(),
-      filters ?? []
+      filters ?? [],
+      activeRateLimit,
+      () => this.flattenedGlobalContext
     );
   }
 
