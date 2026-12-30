@@ -10,17 +10,22 @@ import React from 'react';
 import { i18n } from '@kbn/i18n';
 
 /** Marks a Workflow Forms surface as technical preview. */
-export const FormsTechnicalPreviewBadge = (): React.JSX.Element => (
-  <EuiBetaBadge
-    label={i18n.translate('workflows.forms.technicalPreviewLabel', {
-      defaultMessage: 'Technical preview',
-    })}
-    size="s"
-    color="hollow"
-    tooltipContent={i18n.translate('workflows.forms.technicalPreviewTooltip', {
-      defaultMessage:
-        'Workflow forms are in technical preview and may change or be removed in a future release. They are not covered by the support SLA.',
-    })}
-    data-test-subj="workflowFormsTechnicalPreviewBadge"
-  />
-);
+export const FormsTechnicalPreviewBadge = (): React.JSX.Element => {
+  const label = i18n.translate('workflows.forms.technicalPreviewLabel', {
+    defaultMessage: 'Technical preview',
+  });
+  return (
+    <EuiBetaBadge
+      label={label}
+      aria-label={label}
+      iconType="flask"
+      size="s"
+      alignment="middle"
+      tooltipContent={i18n.translate('workflows.forms.technicalPreviewTooltip', {
+        defaultMessage:
+          'Workflow forms are in technical preview and may change or be removed in a future release.',
+      })}
+      data-test-subj="workflowFormsTechnicalPreviewBadge"
+    />
+  );
+};

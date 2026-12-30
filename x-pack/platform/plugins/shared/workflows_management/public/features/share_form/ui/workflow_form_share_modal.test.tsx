@@ -58,7 +58,7 @@ describe('WorkflowFormShareModal', () => {
     setup();
 
     expect(await screen.findByTestId('workflowFormShareStatus')).toHaveTextContent('Live');
-    expect(screen.getByTestId('workflowFormsTechnicalPreviewBadge')).toHaveTextContent(
+    expect(screen.getByTestId('workflowFormsTechnicalPreviewBadge')).toHaveAccessibleName(
       'Technical preview'
     );
     expect(screen.getByTestId<HTMLInputElement>('workflowFormShareUrl').value).toBe(

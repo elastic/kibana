@@ -81,7 +81,7 @@ describe('TriggerConfigPanel form trigger', () => {
     it('marks the panel as technical preview, after the close button in focus order', () => {
       renderPanel();
 
-      expect(screen.getByTestId('workflowFormsTechnicalPreviewBadge')).toHaveTextContent(
+      expect(screen.getByTestId('workflowFormsTechnicalPreviewBadge')).toHaveAccessibleName(
         'Technical preview'
       );
       // The panel focuses its first tabbable element on open: that stays the close button.
