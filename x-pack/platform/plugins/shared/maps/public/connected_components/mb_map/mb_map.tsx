@@ -52,6 +52,7 @@ import { MAKI_ICONS } from '../../classes/styles/vector/maki_icons';
 import { KeydownScrollZoom } from './keydown_scroll_zoom/keydown_scroll_zoom';
 import { transformRequest } from './transform_request';
 import { boundsToExtent } from '../../classes/util/maplibre_utils';
+import { getWebGlUnavailableMessage, isWebGl2Available } from './map_init_error';
 
 function getMapExtentState(mapApi: MapApi): MapExtentState {
   const zoom = mapApi.getZoom();
@@ -153,8 +154,7 @@ export class MbMap extends Component<Props> {
   }
 
   async _createMbMapInstance(initialView: MapCenterAndZoom | null): Promise<MapApi> {
-    this._reportUsage();
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const glyphs = getGlyphs();
       const mbStyle = {
         version: 8 as 8,
@@ -192,6 +192,11 @@ export class MbMap extends Component<Props> {
         options.bounds = [-170, -60, 170, 75];
       }
       const mbMap = new maplibregl.Map(options);
+      // maplibre does not throw when it fails to create a WebGL context, it returns a half initialized map
+      if (!mbMap.getCanvas().getContext('webgl2')) {
+        reject(new Error(getWebGlUnavailableMessage()));
+        return;
+      }
       mbMap.dragRotate.disable();
       mbMap.touchZoomRotate.disableRotation();
 
@@ -235,6 +240,14 @@ export class MbMap extends Component<Props> {
   async _initializeMap() {
     const initialView = await getInitialView(this.props.settings);
     if (!this._isMounted) {
+      return;
+    }
+
+    // maplibre reports a missing WebGL context from inside the Map constructor, before anyone can listen for errors
+    const webGl2Available = isWebGl2Available(getPreserveDrawingBuffer());
+    this._reportUsage(webGl2Available);
+    if (!webGl2Available) {
+      this.props.setMapInitError(getWebGlUnavailableMessage());
       return;
     }
 
@@ -297,11 +310,9 @@ export class MbMap extends Component<Props> {
     }
   }
 
-  _reportUsage() {
+  _reportUsage(webglSupport: boolean) {
     const usageCollector = getUsageCollection();
     if (!usageCollector) return;
-
-    const webglSupport = maplibreglSupported();
 
     usageCollector.reportUiCounter(
       APP_ID,
