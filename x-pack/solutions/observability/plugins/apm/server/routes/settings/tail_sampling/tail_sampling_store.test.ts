@@ -150,5 +150,4 @@ describe('SavedObjectTailSamplingStore', () => {
       expect(client.get).not.toHaveBeenCalled();
     });
   });
-
 });
