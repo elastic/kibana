@@ -66,16 +66,17 @@ seed notifications node "$shared/notification_center/scripts/seed_notifications.
 seed context-engine "${kibana[@]}" -X POST http://localhost:5601/internal/kibana/settings \
   -H 'Content-Type: application/json' -d '{"changes":{"contextEngine:enabled":true}}' -o /dev/null
 
+ai_index_id=river-sample-ki
 sample_template=$("${elasticsearch[@]}" --max-time 30 http://localhost:9200/_component_template/ai-index@mappings |
-  jq -e '{
-    index_patterns: ["ai-index-idx-sample-ki"],
+  jq -e --arg index "ai-index-idx-$ai_index_id" '{
+    index_patterns: [$index],
     priority: 501,
     template: (.component_templates[0].component_template.template | del(.mappings.properties[].fields.semantic))
   }')
 seed knowledge-template "${elasticsearch[@]}" -X PUT \
-  http://localhost:9200/_index_template/river-sample-ki -H 'Content-Type: application/json' \
+  "http://localhost:9200/_index_template/$ai_index_id" -H 'Content-Type: application/json' \
   --data-binary "$sample_template"
-seed knowledge-items node scripts/seed_ki_sample_data.js
+seed knowledge-items node scripts/seed_ki_sample_data.js --ai-index-id "$ai_index_id"
 
 if (( ${#failed[@]} )); then
   echo "Failed to seed demo data for: ${failed[*]}" >&2
