@@ -217653,7 +217653,7 @@ components:
       $ref: '#/components/schemas/Security_Osquery_API_ECSMapping'
       nullable: true
     Security_Osquery_API_Enabled:
-      description: Enables the pack. A pack with no target agent policies is stored disabled, even when this is true.
+      description: Enables the pack. A pack with no target agent policies is stored disabled, even when this is true, unless it is a global pack (`*` shard).
       example: true
       type: boolean
     Security_Osquery_API_EnabledOrUndefined:
