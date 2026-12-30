@@ -11,6 +11,7 @@ import { NightshiftModelNotFoundError } from './nightshift_model_not_found_error
 import { NightshiftNoModelAvailableError } from './nightshift_no_model_available_error';
 import {
   NIGHTSHIFT_DEFAULT_MODELS,
+  NIGHTSHIFT_DETECTION_TRIAGER_INFERENCE_FEATURE_ID,
   NIGHTSHIFT_INFERENCE_FEATURE_IDS,
   NIGHTSHIFT_INVESTIGATION_INFERENCE_FEATURE_ID,
 } from './nightshift_models';
@@ -19,6 +20,7 @@ describe('NIGHTSHIFT_DEFAULT_MODELS', () => {
   it('pins each Nightshift step to its recommended default inference endpoint', () => {
     expect(NIGHTSHIFT_DEFAULT_MODELS).toEqual({
       discovery: defaultInferenceEndpoints.OPENAI_GPT_6_LUNA,
+      detectionTriager: defaultInferenceEndpoints.OPENAI_GPT_6_LUNA,
       investigation: defaultInferenceEndpoints.ANTHROPIC_CLAUDE_5_5_SONNET,
       kiExtraction: defaultInferenceEndpoints.OPENAI_GPT_6_LUNA_PRO,
       kiQueryGeneration: defaultInferenceEndpoints.OPENAI_GPT_6_LUNA_PRO,
@@ -28,9 +30,10 @@ describe('NIGHTSHIFT_DEFAULT_MODELS', () => {
 });
 
 describe('NIGHTSHIFT_INFERENCE_FEATURE_IDS', () => {
-  it('only makes the investigation step configurable', () => {
+  it('makes investigation and detection triage configurable', () => {
     expect(NIGHTSHIFT_INFERENCE_FEATURE_IDS).toEqual({
       investigation: NIGHTSHIFT_INVESTIGATION_INFERENCE_FEATURE_ID,
+      detectionTriager: NIGHTSHIFT_DETECTION_TRIAGER_INFERENCE_FEATURE_ID,
     });
   });
 });

@@ -140,7 +140,7 @@ async function registerAiIndex(
       description,
       dest: { type: destType, value: destValue },
       automations: [],
-      sources: [{ type: 'esql', value: `FROM ${destValue} | LIMIT 100` }],
+      sources: [],
       traces: [],
     }
   );

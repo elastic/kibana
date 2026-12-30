@@ -6,9 +6,11 @@
  */
 
 import { createHash } from 'crypto';
-import { LOGS_REF_SET_PREFIX } from '../../../common/detection_triager_answer';
-
-const REF_HASH_LENGTH = 6;
+import {
+  LOGS_REF_HASH_LENGTH,
+  LOGS_REF_SET_PREFIX,
+} from '../../../common/detection_triager_answer';
+import type { EvidenceRefKind } from '../../../common/detection_triager_answer';
 
 /**
  * The ref of the `index`th thing (1-based) a read returned. An evidence item's summary with no
@@ -22,11 +24,11 @@ export const createEvidenceRowReference = ({
   query,
   index,
 }: {
-  evidence?: { id: string; kind: 'pattern' | 'example' };
+  evidence?: { id: string; kind: EvidenceRefKind };
   query: string;
   index: number;
 }): string => {
   if (evidence !== undefined) return `${evidence.id}-${evidence.kind}#${index}`;
-  const hash = createHash('sha256').update(query).digest('hex').slice(0, REF_HASH_LENGTH);
+  const hash = createHash('sha256').update(query).digest('hex').slice(0, LOGS_REF_HASH_LENGTH);
   return `${LOGS_REF_SET_PREFIX}${hash}#${index}`;
 };
