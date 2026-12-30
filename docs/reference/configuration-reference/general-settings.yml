@@ -1036,6 +1036,38 @@ groups:
           - "ech: unavailable"
           - "self: ga"
 
+      - setting: migrations.cleanupOutdatedIndices
+        description: |
+          Controls what Kibana does with saved object indices left behind by past upgrades, for example `.kibana_2`, `.kibana_8.6.0_001` or `.kibana_7.17.0_001-reindexed-for-9`. These indices are no longer used by Kibana and cannot be used to roll back. Kibana checks for them once, in the background, after the saved object migrations complete on startup.
+
+          This setting only applies to the `v2` saved object migration algorithm. It has no effect with the `zdt` algorithm.
+
+          - `warn` (default): Kibana deletes nothing. When it finds indices to delete, it logs a single warning listing the indices it would delete and the indices it keeps, with the reason for each.
+          - `true`: Kibana deletes the indices and logs the same summary.
+          - `false`: Kibana does nothing and logs nothing.
+
+          Kibana never deletes an index that a current Kibana alias points to, an index whose name doesn't match a known saved object index name, or an index that was created or updated less than `migrations.cleanupOutdatedIndicesMinAgeDays` days ago. To protect any other index from deletion, add a custom alias to it. Saved object indices that use a custom `kibana.index` prefix from before 8.0 are not handled.
+        datatype: enum
+        default: warn
+        options:
+          - option: warn
+          - option: "true"
+          - option: "false"
+        applies_to:
+          - "stack: ga 9.7"
+          - "ech: unavailable"
+          - "self: ga"
+
+      - setting: migrations.cleanupOutdatedIndicesMinAgeDays
+        description: |
+          The minimum number of days since an outdated saved object index was created and last updated before `migrations.cleanupOutdatedIndices` can delete it.
+        datatype: int
+        default: 30
+        applies_to:
+          - "stack: ga 9.7"
+          - "ech: unavailable"
+          - "self: ga"
+
   - group: Saved Objects settings
     id: saved-objects-settings
     settings:

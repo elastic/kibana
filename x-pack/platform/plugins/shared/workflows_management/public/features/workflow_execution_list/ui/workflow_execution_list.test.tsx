@@ -12,8 +12,16 @@ import { WorkflowExecutionList, type WorkflowExecutionListProps } from './workfl
 import { createStartServicesMock, type StartServicesMock } from '../../../mocks';
 import { getTestProvider } from '../../../shared/mocks/test_providers';
 
+let capturedRanAsOptions: Array<{ value: string; text: string }> = [];
 jest.mock('./workflow_execution_list_filters', () => ({
-  ExecutionListFilters: () => <div data-test-subj="executionListFilters">{'Filters'}</div>,
+  ExecutionListFilters: ({
+    ranAsOptions = [],
+  }: {
+    ranAsOptions?: Array<{ value: string; text: string }>;
+  }) => {
+    capturedRanAsOptions = ranAsOptions;
+    return <div data-test-subj="executionListFilters">{'Filters'}</div>;
+  },
 }));
 
 describe('WorkflowExecutionList', () => {
@@ -183,6 +191,82 @@ describe('WorkflowExecutionList', () => {
   });
 
   describe('with execution data', () => {
+    it('displays the recorded mode even when the username is the same', () => {
+      const user = {
+        type: 'user',
+        realm: 'native',
+        username: 'Alice',
+        profileUid: 'u_alice',
+      } as const;
+      renderComponent({
+        showExecutor: true,
+        executions: {
+          ...mockExecutions,
+          results: [
+            {
+              ...mockExecutions.results[0],
+              executedBy: 'bob',
+              effectiveIdentity: { ...user, mode: 'owner' },
+            },
+            {
+              ...mockExecutions.results[1],
+              executedBy: undefined,
+              effectiveIdentity: { ...user, mode: 'owner' },
+            },
+            {
+              ...mockExecutions.results[0],
+              id: 'exec-3',
+              executedBy: 'Alice',
+              effectiveIdentity: { ...user, mode: 'initiator' },
+            },
+          ],
+        },
+      });
+      expect(screen.getByText('Started by')).toBeInTheDocument();
+      expect(screen.getByText('Schedule')).toBeInTheDocument();
+      expect(screen.getAllByText('Alice (Owner)')).toHaveLength(2);
+      expect(screen.getByText('Alice (Initiator)')).toBeInTheDocument();
+      expect(screen.queryByText(/u_alice/)).not.toBeInTheDocument();
+    });
+
+    it('omits raw profile UIDs from Ran as filter options and disambiguates duplicate usernames by realm', () => {
+      renderComponent({
+        showExecutor: true,
+        executions: {
+          ...mockExecutions,
+          results: [
+            {
+              ...mockExecutions.results[0],
+              id: 'exec-1',
+              effectiveIdentity: {
+                type: 'user',
+                mode: 'owner',
+                username: 'Alice',
+                realm: 'native',
+                profileUid: 'u_alice_1',
+              },
+            },
+            {
+              ...mockExecutions.results[1],
+              id: 'exec-2',
+              effectiveIdentity: {
+                type: 'user',
+                mode: 'initiator',
+                username: 'Alice',
+                realm: 'saml',
+                profileUid: 'u_alice_2',
+              },
+            },
+          ],
+        },
+      });
+
+      const optionTexts = capturedRanAsOptions.map((option) => option.text);
+      expect(optionTexts).toContain('Alice (native)');
+      expect(optionTexts).toContain('Alice (saml)');
+      expect(optionTexts.join(' ')).not.toContain('u_alice');
+    });
+
     it('renders a non-responsive four-column table of execution rows', () => {
       renderComponent();
       const table = screen.getByTestId('workflowExecutionListTable');
@@ -192,7 +276,7 @@ describe('WorkflowExecutionList', () => {
       ).not.toBeInTheDocument();
       expect(screen.getByText('Status')).toBeInTheDocument();
       expect(screen.getByText('Started')).toBeInTheDocument();
-      expect(screen.getByText('Triggered by')).toBeInTheDocument();
+      expect(screen.getByText('Started by')).toBeInTheDocument();
       expect(screen.getByText('Duration')).toBeInTheDocument();
       expect(screen.getAllByTestId('workflowExecutionListItem')).toHaveLength(2);
     });

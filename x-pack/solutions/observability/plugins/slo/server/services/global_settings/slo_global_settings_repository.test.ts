@@ -219,7 +219,9 @@ describe('DefaultSLOGlobalSettingsRepository', () => {
     const internal = { defaultRounding: 'w' as const, roundingSchedule: [] };
 
     it('creates the saved object without overwriting when none was read', async () => {
-      await repository.saveInternal(internal, undefined);
+      soClient.create.mockResolvedValueOnce({ version: 'v1' } as never);
+
+      await expect(repository.saveInternal(internal, undefined)).resolves.toBe('v1');
 
       expect(soClient.create).toHaveBeenCalledWith(
         'slo-global-settings',
@@ -230,7 +232,9 @@ describe('DefaultSLOGlobalSettingsRepository', () => {
     });
 
     it('updates only the installer state of the saved object version read', async () => {
-      await repository.saveInternal(internal, 'v3');
+      soClient.update.mockResolvedValueOnce({ version: 'v4' } as never);
+
+      await expect(repository.saveInternal(internal, 'v3')).resolves.toBe('v4');
 
       expect(soClient.update).toHaveBeenCalledWith(
         'slo-global-settings',
