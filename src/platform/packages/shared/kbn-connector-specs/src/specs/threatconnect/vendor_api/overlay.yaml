@@ -88,6 +88,182 @@ actions:
             type: string
           status:
             type: string
+  - target: $.paths['/v3/indicators','/v3/indicatorAttributes','/v3/groups','/v3/cases','/v3/notes','/v3/artifacts','/v3/tasks'].post.responses['200'].content['application/json'].schema
+    description: The spec describes the answer as the bare object (the next actions).
+    remove: true
+  - target: $.paths['/v3/indicators/{uniqueId}','/v3/groups/{uniqueId}','/v3/cases/{uniqueId}','/v3/tasks/{uniqueId}'].put.responses['200'].content['application/json'].schema
+    description: The spec describes the answer as the bare object (the next actions).
+    remove: true
+  - target: $.paths['/v3/cases/{uniqueId}'].get.responses['200'].content['application/json'].schema
+    description: The spec describes the answer as the bare object (the next actions).
+    remove: true
+  - target: $.paths['/v3/cases/{uniqueId}'].get.responses['200'].content['application/json']
+    description: &single The answer is an object that holds the item in data, next to the status and, on a create or an update, a message. Seen on a cloud instance on 2026-12-22 and 2026-12-30.
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/Case'
+          status:
+            type: string
+  - target: $.paths['/v3/cases'].post.responses['200'].content['application/json']
+    description: *single
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/Case'
+          message:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/cases/{uniqueId}'].put.responses['200'].content['application/json']
+    description: *single
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/Case'
+          message:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/indicators'].post.responses['200'].content['application/json']
+    description: *single
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/Indicator'
+          message:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/indicators/{uniqueId}'].put.responses['200'].content['application/json']
+    description: *single
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/Indicator'
+          message:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/indicatorAttributes'].post.responses['200'].content['application/json']
+    description: *single
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/IndicatorAttributeData'
+          message:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/groups'].post.responses['200'].content['application/json']
+    description: *single
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/Group'
+          message:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/groups/{uniqueId}'].put.responses['200'].content['application/json']
+    description: *single
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/Group'
+          message:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/notes'].post.responses['200'].content['application/json']
+    description: *single
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/Note'
+          message:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/artifacts'].post.responses['200'].content['application/json']
+    description: *single
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/Artifact'
+          message:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/tasks'].post.responses['200'].content['application/json']
+    description: *single
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/Task'
+          message:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/tasks/{uniqueId}'].put.responses['200'].content['application/json']
+    description: *single
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/Task'
+          message:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/indicators/{uniqueId}'].delete.responses['200']
+    description: The spec describes no body. The answer holds a message and the status. Seen on a cloud instance on 2026-12-22.
+    update:
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              message:
+                type: string
+              status:
+                type: string
   - target: $.components.schemas['Note','Artifact','Task'].required
     description: The spec requires both caseId and caseXid, and requires them again on notes nested in an artifact and on updates. ThreatConnect takes either one on a create, and an update or a nested note without them.
     remove: true
