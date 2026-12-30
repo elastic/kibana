@@ -129,7 +129,10 @@ export class StreamsAppPlugin implements Plugin<
       ),
       mount: async (appMountParameters: AppMountParameters<unknown>) => {
         // Load application bundle and Get start services
-        const [coreStart, pluginsStart] = await coreSetup.getStartServices();
+        const [[coreStart, pluginsStart]] = await Promise.all([
+          coreSetup.getStartServices(),
+          this.telemetry.loadUnitEvents(),
+        ]);
 
         const services: StreamsAppServices = {
           dataStreamsClient: new DataStreamsStatsService()

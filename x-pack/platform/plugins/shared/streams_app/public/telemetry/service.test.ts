@@ -7,6 +7,7 @@
 
 import { BehaviorSubject } from 'rxjs';
 import type { AnalyticsServiceSetup } from '@kbn/core-analytics-browser';
+import { hashUnitId } from './hash_unit_id';
 import { StreamsTelemetryService } from './service';
 import { UNIT_EVENT_TYPES } from './unit_constants';
 
@@ -22,11 +23,36 @@ const setup = () => {
 };
 
 describe('StreamsTelemetryService', () => {
-  it('registers each unit event once', () => {
-    const { analytics } = setup();
-    const types = analytics.registerEventType.mock.calls.map(([{ eventType }]) => eventType);
+  it('registers each unit event once across mounts, only when loaded', async () => {
+    const { analytics, service } = setup();
+    const getTypes = () =>
+      analytics.registerEventType.mock.calls.map(([{ eventType }]) => eventType);
+    expect(getTypes()).not.toContain(UNIT_EVENT_TYPES.pageViewed);
+
+    await service.loadUnitEvents();
+    const types = getTypes();
     expect(types).toEqual(expect.arrayContaining(Object.values(UNIT_EVENT_TYPES)));
+
+    await service.loadUnitEvents();
+    expect(getTypes()).toEqual(types);
     expect(new Set(types).size).toBe(types.length);
+  });
+
+  it('keeps the unit ID on the first page view of every mount', async () => {
+    const { analytics, service } = setup();
+    const [{ context$ }] = analytics.registerContextProvider.mock.calls[0];
+    const unitIds: unknown[] = [];
+    analytics.reportEvent.mockImplementation(() => unitIds.push(context$.getValue().unit_id));
+
+    for (let mount = 0; mount < 2; mount++) {
+      await service.loadUnitEvents();
+      const client = service.getClient();
+      client.setUnitContext({ unitId: 'default', canManage: true });
+      client.trackPageViewed({ page: 'map' });
+      client.clearUnitContext();
+    }
+
+    expect(unitIds).toEqual([hashUnitId('default'), hashUnitId('default')]);
   });
 
   it('shares hashed unit context across clients and clears it on exit', () => {

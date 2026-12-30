@@ -26,8 +26,7 @@ import {
   streamsTabVisitedEventType,
 } from './events';
 import { StreamsTelemetryClient } from './client';
-import { registerUnitEventTypes } from './unit_events';
-import { streamsUnitContextSchema } from './unit_schemas';
+import { streamsUnitContextSchema } from './unit_context_schema';
 import { UNIT_CONTEXT_PROVIDER_NAME } from './unit_constants';
 import type { StreamsUnitContext } from './unit_types';
 
@@ -37,6 +36,7 @@ export class StreamsTelemetryService {
   private analytics?: AnalyticsServiceSetup;
   private readonly unitContext$ = new BehaviorSubject<StreamsUnitContext>({});
   private previousAppId?: string;
+  private unitEventsRegistration?: Promise<void>;
 
   constructor() {}
 
@@ -58,7 +58,6 @@ export class StreamsTelemetryService {
     this.analytics.registerEventType(streamsFeatureIdentificationSavedEventType);
     this.analytics.registerEventType(streamsFeatureIdentificationDeletedEventType);
     this.analytics.registerEventType(streamsTabVisitedEventType);
-    registerUnitEventTypes(this.analytics);
     this.analytics.registerContextProvider({
       name: UNIT_CONTEXT_PROVIDER_NAME,
       context$: this.unitContext$,
@@ -86,5 +85,23 @@ export class StreamsTelemetryService {
       previousAppId: this.previousAppId,
       cloudId,
     });
+  }
+
+  /**
+   * Registers the unit events once across mounts. Await it before reporting any of them. A failure
+   * must not block the app, so the next mount retries.
+   */
+  public loadUnitEvents(): Promise<void> {
+    const { analytics } = this;
+    if (!analytics) {
+      throw new Error('Analytics service is not available.');
+    }
+
+    this.unitEventsRegistration ??= import('./unit_events')
+      .then(({ registerUnitEventTypes }) => registerUnitEventTypes(analytics))
+      .catch(() => {
+        this.unitEventsRegistration = undefined;
+      });
+    return this.unitEventsRegistration;
   }
 }
