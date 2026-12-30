@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { cloneDeep } from 'lodash';
+import { castArray, cloneDeep, omit } from 'lodash';
 import type { LicensingPluginSetup } from '@kbn/licensing-plugin/server';
 import type { EqlSequence, SearchTypes } from '../../../../../common/detection_engine/types';
 import type {
@@ -30,7 +30,6 @@ import {
   alertSuppressionTypeGuard,
   getIsAlertSuppressionActive,
 } from '../utils/get_is_alert_suppression_active';
-import type { ScheduleNotificationResponseActionsService } from '../../rule_response_actions/schedule_notification_response_actions';
 import type { FetchedDocument } from './fetch_source_documents';
 import { getSourceDocument } from './utils';
 
@@ -43,76 +42,92 @@ export const EQL_SEQUENCE_STAGE_COLUMN = '_sequence_stage';
 // the column was named `join_keys` in earlier Elasticsearch snapshot builds
 export const EQL_JOIN_KEYS_COLUMNS = ['_join_keys', 'join_keys'];
 
-const EQL_SEQUENCE_COLUMNS = [
+// columns of a row that are not fields of the matched event
+const NON_EVENT_COLUMNS = [
+  '_id',
+  '_index',
+  '_version',
   EQL_SEQUENCE_COLUMN,
   EQL_SEQUENCE_STAGE_COLUMN,
   ...EQL_JOIN_KEYS_COLUMNS,
 ];
 
+type EsqlRow = Record<string, SearchTypes>;
+type SequenceEvent = EqlSequence<SignalSource>['events'][number];
+
 /**
  * true if the ES|QL response comes from an `EQL` sequence query: the command then returns one row
  * per event, with the `_sequence` column telling which sequence the row belongs to
  */
-export const hasEqlSequenceColumn = (columns: Array<{ name: string }>): boolean =>
-  columns.some((column) => column.name === EQL_SEQUENCE_COLUMN);
+export const isEqlSequenceResponse = ({
+  isEqlQuery,
+  columns,
+}: {
+  isEqlQuery: boolean;
+  columns: Array<{ name: string }>;
+}): boolean => isEqlQuery && columns.some((column) => column.name === EQL_SEQUENCE_COLUMN);
+
+/** The join keys of a sequence: no value, one value or a list of values in the row */
+const getJoinKeys = (row: EsqlRow): SearchTypes[] => {
+  const [joinKeys = []] = EQL_JOIN_KEYS_COLUMNS.map((column) => row[column]).filter(
+    (value) => value != null
+  );
+  return castArray(joinKeys);
+};
+
+/**
+ * The event of a row, with the `_source` of the matched document as in the EQL rule type. A row
+ * without an `_id` stands for a missing event (`![...]` in the EQL query).
+ */
+const buildSequenceEvent = (
+  row: EsqlRow,
+  sourceDocuments: Record<string, FetchedDocument[]>
+): SequenceEvent => {
+  const { _id: id, _index: index } = row;
+  if (typeof id !== 'string') {
+    return { _index: '', _id: '', _source: {}, missing: true };
+  }
+
+  const sourceDocument = getSourceDocument(sourceDocuments, id, String(index ?? ''));
+
+  return {
+    _id: id,
+    _index: String(index || sourceDocument?._index || ''),
+    // Elasticsearch returns a hit of its own for each event of each sequence. A fetched document is
+    // shared by the sequences its event is part of, and building an alert changes the source it is
+    // given, so each event gets its own copy. Without the document, the event is the row itself.
+    _source: cloneDeep(sourceDocument?._source) ?? omit(row, NON_EVENT_COLUMNS),
+    fields: cloneDeep(sourceDocument?.fields),
+  };
+};
 
 /**
  * Groups the rows of an `EQL` sequence query back into sequences, in the shape the EQL rule type
- * gets them from `_eql/search`. Rows arrive ordered by sequence, then by stage.
+ * gets them from `_eql/search`.
  *
- * Each event carries the `_source` of the matched document, as it does in the EQL rule type, so
- * that building-block and shell alerts have the same form for both rule types. A row without an
- * `_id` stands for a missing event (`![...]` in the EQL query).
+ * It is the reverse of what Elasticsearch does to build the rows: it walks the sequences in order
+ * and writes one row for each event of a sequence, in stage order. The rows of a sequence
+ * therefore follow one another, and a new value of `_sequence` starts the next sequence.
  */
 export const buildSequencesFromEsqlRows = ({
   rows,
   sourceDocuments,
 }: {
-  rows: Array<Record<string, SearchTypes>>;
+  rows: EsqlRow[];
   sourceDocuments: Record<string, FetchedDocument[]>;
 }): Array<EqlSequence<SignalSource>> => {
-  const sequences = new Map<unknown, EqlSequence<SignalSource>>();
+  const sequences: Array<EqlSequence<SignalSource>> = [];
+  let currentSequence: SearchTypes | undefined;
 
   for (const row of rows) {
-    const { _id: id, _index: index, _version: version, ...columns } = row;
-    const sequenceKey = row[EQL_SEQUENCE_COLUMN];
-
-    let sequence = sequences.get(sequenceKey);
-    if (sequence == null) {
-      const joinKeys = EQL_JOIN_KEYS_COLUMNS.map((column) => row[column]).find(
-        (value) => value != null
-      );
-      sequence = {
-        join_keys: joinKeys == null ? [] : Array.isArray(joinKeys) ? joinKeys : [joinKeys],
-        events: [],
-      };
-      sequences.set(sequenceKey, sequence);
+    if (sequences.length === 0 || row[EQL_SEQUENCE_COLUMN] !== currentSequence) {
+      currentSequence = row[EQL_SEQUENCE_COLUMN];
+      sequences.push({ join_keys: getJoinKeys(row), events: [] });
     }
-
-    if (typeof id !== 'string') {
-      sequence.events.push({ _index: '', _id: '', _source: {}, missing: true });
-    } else {
-      const sourceDocument = getSourceDocument(
-        sourceDocuments,
-        id,
-        typeof index === 'string' ? index : ''
-      );
-      // without the source document, fall back to the columns of the row
-      const rowSource: SignalSource = { ...columns };
-      EQL_SEQUENCE_COLUMNS.forEach((column) => delete rowSource[column]);
-
-      sequence.events.push({
-        _id: id,
-        _index: (typeof index === 'string' && index) || sourceDocument?._index || '',
-        // an event can be part of more than one sequence, and building an alert changes the
-        // source it is given, so each sequence needs its own copy
-        _source: cloneDeep(sourceDocument?._source) ?? rowSource,
-        fields: cloneDeep(sourceDocument?.fields),
-      });
-    }
+    sequences[sequences.length - 1].events.push(buildSequenceEvent(row, sourceDocuments));
   }
 
-  return [...sequences.values()];
+  return sequences;
 };
 
 /**
@@ -147,12 +162,9 @@ export const wrapEsqlSequences = ({
  * building-block alerts, as the EQL rule type does. With alert suppression, the shell alerts are
  * suppressed by the EQL rule type's own sequence suppression.
  *
- * @returns the number of sequences alerted on, or `undefined` if the response is not the response
- * of an `EQL` sequence query, in which case nothing is done
+ * @returns the number of sequences alerted on
  */
 export const createEqlSequenceAlerts = async ({
-  isEqlQuery,
-  columns,
   rows,
   sourceDocuments,
   rowLimit,
@@ -160,23 +172,15 @@ export const createEqlSequenceAlerts = async ({
   services,
   result,
   licensing,
-  scheduleNotificationResponseActionsService,
 }: {
-  isEqlQuery: boolean;
-  columns: Array<{ name: string }>;
-  rows: Array<Record<string, SearchTypes>>;
+  rows: EsqlRow[];
   sourceDocuments: Record<string, FetchedDocument[]>;
   rowLimit: number;
   sharedParams: SecuritySharedParams<EsqlRuleParams>;
   services: SecurityRuleServices;
   result: SearchAfterAndBulkCreateReturnType;
   licensing: LicensingPluginSetup;
-  scheduleNotificationResponseActionsService: ScheduleNotificationResponseActionsService;
-}): Promise<number | undefined> => {
-  if (!isEqlQuery || !hasEqlSequenceColumn(columns)) {
-    return undefined;
-  }
-
+}): Promise<number> => {
   const { completeRule, tuple, ruleExecutionLogger } = sharedParams;
   const allSequences = buildSequencesFromEsqlRows({ rows, sourceDocuments });
   // when the row limit is reached, the rows of the last sequence may be cut off
@@ -225,12 +229,6 @@ export const createEqlSequenceAlerts = async ({
   if (isLastSequenceCut || allSequences.length > tuple.maxSignals) {
     result.warningMessages.push(getMaxSignalsWarning());
   }
-
-  scheduleNotificationResponseActionsService({
-    signals: result.createdSignals,
-    signalsCount: result.createdSignalsCount,
-    responseActions: completeRule.ruleParams.responseActions,
-  });
 
   return sequences.length;
 };

@@ -21,7 +21,7 @@ import type { LicensingPluginSetup } from '@kbn/licensing-plugin/server';
 import { buildEsqlSearchRequest } from './build_esql_search_request';
 import { performEsqlRequest } from './esql_request';
 import { wrapEsqlAlerts } from './wrap_esql_alerts';
-import { createEqlSequenceAlerts } from './wrap_esql_sequences';
+import { createEqlSequenceAlerts, isEqlSequenceResponse } from './wrap_esql_sequences';
 import { wrapSuppressedEsqlAlerts } from './wrap_suppressed_esql_alerts';
 import { bulkCreateSuppressedAlertsInMemory } from '../utils/bulk_create_suppressed_alerts_in_memory';
 import {
@@ -292,142 +292,140 @@ export const esqlExecutor = async ({
           secondaryTimestamp,
         });
 
-        const sequencesFound = await createEqlSequenceAlerts({
-          isEqlQuery,
-          columns: response.columns,
-          rows: results,
-          sourceDocuments,
-          rowLimit,
-          sharedParams,
-          services,
-          result,
-          licensing,
-          scheduleNotificationResponseActionsService,
-        });
-        if (sequencesFound != null) {
-          totalEventsFound = sequencesFound;
-          break;
-        }
+        if (isEqlSequenceResponse({ isEqlQuery, columns: response.columns })) {
+          // a sequence spans several rows: count the sequences, not the rows
+          totalEventsFound = await createEqlSequenceAlerts({
+            rows: results,
+            sourceDocuments,
+            rowLimit,
+            sharedParams,
+            services,
+            result,
+            licensing,
+          });
+        } else {
+          const isAlertSuppressionActive = await getIsAlertSuppressionActive({
+            alertSuppression: completeRule.ruleParams.alertSuppression,
+            licensing,
+          });
 
-        const isAlertSuppressionActive = await getIsAlertSuppressionActive({
-          alertSuppression: completeRule.ruleParams.alertSuppression,
-          licensing,
-        });
+          const { expandedFieldsInResponse: expandedFields } = getMvExpandUsage(
+            response.columns,
+            completeRule.ruleParams.query
+          );
 
-        const { expandedFieldsInResponse: expandedFields } = getMvExpandUsage(
-          response.columns,
-          completeRule.ruleParams.query
-        );
+          const syntheticHits: Array<estypes.SearchHit<SignalSource>> = results.map((document) => {
+            const { _id, _version, _index, ...esqlResult } = document;
 
-        const syntheticHits: Array<estypes.SearchHit<SignalSource>> = results.map((document) => {
-          const { _id, _version, _index, ...esqlResult } = document;
+            const sourceDocument = getSourceDocument(sourceDocuments, _id, _index);
+            // when mv_expand command present we must clone source, since the reference will be used multiple times
+            const source = hasMvExpand
+              ? cloneDeep(sourceDocument?._source)
+              : sourceDocument?._source;
 
-          const sourceDocument = getSourceDocument(sourceDocuments, _id, _index);
-          // when mv_expand command present we must clone source, since the reference will be used multiple times
-          const source = hasMvExpand ? cloneDeep(sourceDocument?._source) : sourceDocument?._source;
+            return {
+              _source: mergeEsqlResultInSource(source, esqlResult),
+              fields: sourceDocument?.fields,
+              _id: _id ?? '',
+              _index: _index || sourceDocument?._index || '',
+              _version: sourceDocument?._version,
+            };
+          });
 
-          return {
-            _source: mergeEsqlResultInSource(source, esqlResult),
-            fields: sourceDocument?.fields,
-            _id: _id ?? '',
-            _index: _index || sourceDocument?._index || '',
-            _version: sourceDocument?._version,
-          };
-        });
+          // Collect rule execution metrics
+          result.alertsCandidateCount = syntheticHits.length;
 
-        // Collect rule execution metrics
-        result.alertsCandidateCount = syntheticHits.length;
+          if (
+            isAlertSuppressionActive &&
+            alertSuppressionTypeGuard(completeRule.ruleParams.alertSuppression)
+          ) {
+            const wrapSuppressedHits = (events: Array<estypes.SearchHit<SignalSource>>) =>
+              wrapSuppressedEsqlAlerts({
+                sharedParams,
+                events,
+                isRuleAggregating,
+                expandedFields,
+              });
 
-        if (
-          isAlertSuppressionActive &&
-          alertSuppressionTypeGuard(completeRule.ruleParams.alertSuppression)
-        ) {
-          const wrapSuppressedHits = (events: Array<estypes.SearchHit<SignalSource>>) =>
-            wrapSuppressedEsqlAlerts({
+            // events that miss a suppression field are not wrapped by the ES|QL wrappers, therefore the
+            // reserved metadata columns have to be removed before they are wrapped as regular alerts
+            const wrapUnsuppressedHits = (
+              events: Array<estypes.SearchHit<SignalSource>>,
+              buildReasonMessage: BuildReasonMessage
+            ) =>
+              wrapHits(
+                sharedParams,
+                events.map((event) => ({
+                  ...event,
+                  _source: omitReservedMetadataColumns(event._source),
+                })),
+                buildReasonMessage
+              );
+
+            const bulkCreateResult = await bulkCreateSuppressedAlertsInMemory({
               sharedParams,
-              events,
+              enrichedEvents: syntheticHits,
+              toReturn: result,
+              services,
+              alertSuppression: completeRule.ruleParams.alertSuppression,
+              wrapSuppressedHits,
+              wrapUnsuppressedHits,
+              buildReasonMessage: buildReasonMessageForEsqlAlert,
+              mergeSourceAndFields: true,
+              // passing 1 here since ES|QL does not support pagination
+              maxNumberOfAlertsMultiplier: 1,
+            });
+
+            ruleExecutionLogger.debug(
+              `Alerts bulk creation completed. Alerts created: ${bulkCreateResult.createdItemsCount}, Alerts suppressed: ${bulkCreateResult.suppressedItemsCount}.`
+            );
+
+            updateExcludedDocuments({
+              excludedDocuments,
+              sourceDocuments,
+              results,
+              isRuleAggregating,
+              aggregatableTimestampField: sharedParams.aggregatableTimestampField,
+              searchExhausted: results.length < size,
+            });
+
+            if (bulkCreateResult.alertsWereTruncated) {
+              result.warningMessages.push(getSuppressionMaxSignalsWarning());
+              break;
+            }
+          } else {
+            const wrappedAlerts = wrapEsqlAlerts({
+              sharedParams,
+              events: syntheticHits,
               isRuleAggregating,
               expandedFields,
             });
 
-          // events that miss a suppression field are not wrapped by the ES|QL wrappers, therefore the
-          // reserved metadata columns have to be removed before they are wrapped as regular alerts
-          const wrapUnsuppressedHits = (
-            events: Array<estypes.SearchHit<SignalSource>>,
-            buildReasonMessage: BuildReasonMessage
-          ) =>
-            wrapHits(
+            const bulkCreateResult = await bulkCreate({
+              wrappedAlerts,
+              services,
               sharedParams,
-              events.map((event) => ({
-                ...event,
-                _source: omitReservedMetadataColumns(event._source),
-              })),
-              buildReasonMessage
+              maxAlerts: tuple.maxSignals - result.createdSignalsCount,
+            });
+
+            addToSearchAfterReturn({ current: result, next: bulkCreateResult });
+            ruleExecutionLogger.debug(
+              `Alerts bulk creation completed. Alerts created: ${bulkCreateResult.createdItemsCount}.`
             );
 
-          const bulkCreateResult = await bulkCreateSuppressedAlertsInMemory({
-            sharedParams,
-            enrichedEvents: syntheticHits,
-            toReturn: result,
-            services,
-            alertSuppression: completeRule.ruleParams.alertSuppression,
-            wrapSuppressedHits,
-            wrapUnsuppressedHits,
-            buildReasonMessage: buildReasonMessageForEsqlAlert,
-            mergeSourceAndFields: true,
-            // passing 1 here since ES|QL does not support pagination
-            maxNumberOfAlertsMultiplier: 1,
-          });
+            updateExcludedDocuments({
+              excludedDocuments,
+              sourceDocuments,
+              results,
+              isRuleAggregating,
+              aggregatableTimestampField: sharedParams.aggregatableTimestampField,
+              searchExhausted: results.length < size,
+            });
 
-          ruleExecutionLogger.debug(
-            `Alerts bulk creation completed. Alerts created: ${bulkCreateResult.createdItemsCount}, Alerts suppressed: ${bulkCreateResult.suppressedItemsCount}.`
-          );
-
-          updateExcludedDocuments({
-            excludedDocuments,
-            sourceDocuments,
-            results,
-            isRuleAggregating,
-            aggregatableTimestampField: sharedParams.aggregatableTimestampField,
-            searchExhausted: results.length < size,
-          });
-
-          if (bulkCreateResult.alertsWereTruncated) {
-            result.warningMessages.push(getSuppressionMaxSignalsWarning());
-            break;
-          }
-        } else {
-          const wrappedAlerts = wrapEsqlAlerts({
-            sharedParams,
-            events: syntheticHits,
-            isRuleAggregating,
-            expandedFields,
-          });
-
-          const bulkCreateResult = await bulkCreate({
-            wrappedAlerts,
-            services,
-            sharedParams,
-            maxAlerts: tuple.maxSignals - result.createdSignalsCount,
-          });
-
-          addToSearchAfterReturn({ current: result, next: bulkCreateResult });
-          ruleExecutionLogger.debug(
-            `Alerts bulk creation completed. Alerts created: ${bulkCreateResult.createdItemsCount}.`
-          );
-
-          updateExcludedDocuments({
-            excludedDocuments,
-            sourceDocuments,
-            results,
-            isRuleAggregating,
-            aggregatableTimestampField: sharedParams.aggregatableTimestampField,
-            searchExhausted: results.length < size,
-          });
-
-          if (bulkCreateResult.alertsWereTruncated) {
-            result.warningMessages.push(getMaxSignalsWarning());
-            break;
+            if (bulkCreateResult.alertsWereTruncated) {
+              result.warningMessages.push(getMaxSignalsWarning());
+              break;
+            }
           }
         }
 

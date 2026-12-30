@@ -36,68 +36,58 @@ export interface EqlSourceCommand {
 export const isEqlSourceQuery = (query: string | undefined): boolean =>
   query != null && EQL_COMMAND_START.test(query);
 
-const skipWhitespace = (query: string, pos: number): number => {
-  let next = pos;
-  while (next < query.length && /\s/.test(query[next])) {
-    next++;
-  }
-  return next;
-};
+const TRIPLE_QUOTED_STRING = /^"""([\s\S]*?)"""/;
+const QUOTED_STRING = /^"((?:[^"\\]|\\[\s\S])*)"/;
+const ESCAPED_CHARACTER = /\\([\s\S])/g;
+const ESCAPES: Record<string, string> = { n: '\n', r: '\r', t: '\t' };
+
+const UNQUOTED_INDEX = /^[^\s,"|]+/;
+const INDEX_SEPARATOR = /^\s*,\s*/;
+const WHITESPACE = /^\s*/;
+const METADATA_CLAUSE = /^\s*METADATA\s+[\w.]+(\s*,\s*[\w.]+)*/i;
+const WITH_KEYWORD = /^\s*WITH\s*(?=\{)/i;
+const JSON_STRING_OR_BRACE = /"(?:[^"\\]|\\[\s\S])*"|[{}]/g;
 
 /**
- * Reads an ES|QL string literal that starts at `pos`: `"..."` with backslash escapes, or
- * `"""..."""` without escapes.
+ * Reads the ES|QL string literal at the start of `text`: `"..."` with backslash escapes, or
+ * `"""..."""` without escapes. `length` is the length of the literal, quotes included.
  */
-const readString = (query: string, pos: number): { value: string; end: number } | undefined => {
-  if (query.startsWith('"""', pos)) {
-    const close = query.indexOf('"""', pos + 3);
-    return close === -1 ? undefined : { value: query.slice(pos + 3, close), end: close + 3 };
+const readString = (text: string): { value: string; length: number } | undefined => {
+  const tripleQuoted = text.match(TRIPLE_QUOTED_STRING);
+  if (tripleQuoted != null) {
+    return { value: tripleQuoted[1], length: tripleQuoted[0].length };
   }
-  if (query[pos] !== '"') {
-    return undefined;
+
+  const quoted = text.match(QUOTED_STRING);
+  if (quoted != null) {
+    const value = quoted[1].replace(ESCAPED_CHARACTER, (_, char) => ESCAPES[char] ?? char);
+    return { value, length: quoted[0].length };
   }
-  let value = '';
-  for (let i = pos + 1; i < query.length; i++) {
-    const char = query[i];
-    if (char === '\\' && i + 1 < query.length) {
-      const escaped = query[++i];
-      const replacements: Record<string, string> = { n: '\n', r: '\r', t: '\t' };
-      value += replacements[escaped] ?? escaped;
-    } else if (char === '"') {
-      return { value, end: i + 1 };
-    } else {
-      value += char;
-    }
-  }
+
   return undefined;
 };
 
 /**
- * Finds the end of the JSON object that starts at `pos`, skipping braces inside JSON strings.
+ * Reads the JSON object at the start of `text`. Braces inside JSON strings do not open or close
+ * an object. `length` is the length of the object in `text`.
  */
-const findObjectEnd = (query: string, pos: number): number => {
+const readJsonObject = (
+  text: string
+): { value: Record<string, unknown>; length: number } | undefined => {
   let depth = 0;
-  let inString = false;
-  for (let i = pos; i < query.length; i++) {
-    const char = query[i];
-    if (inString) {
-      if (char === '\\') {
-        i++;
-      } else if (char === '"') {
-        inString = false;
-      }
-    } else if (char === '"') {
-      inString = true;
-    } else if (char === '{') {
+  for (const { 0: token, index } of text.matchAll(JSON_STRING_OR_BRACE)) {
+    if (token === '{') {
       depth++;
-    } else if (char === '}') {
-      depth--;
-      if (depth === 0) {
-        return i + 1;
+    }
+    if (token === '}' && --depth === 0) {
+      try {
+        return { value: JSON.parse(text.slice(0, index + 1)), length: index + 1 };
+      } catch (e) {
+        return undefined;
       }
     }
   }
-  return -1;
+  return undefined;
 };
 
 /**
@@ -105,76 +95,62 @@ const findObjectEnd = (query: string, pos: number): number => {
  * does not start with that command or the command cannot be read.
  */
 export const parseEqlSourceQuery = (query: string | undefined): EqlSourceCommand | undefined => {
-  const start = query?.match(EQL_COMMAND_START);
-  if (query == null || start == null) {
+  if (query == null) {
     return undefined;
   }
 
-  const indices: string[] = [];
-  let pos = start[0].length;
+  // the part of the query that is not read yet
+  let rest = query;
+  const take = (pattern: RegExp): string | undefined => {
+    const match = rest.match(pattern)?.[0];
+    rest = rest.slice(match?.length ?? 0);
+    return match;
+  };
+  const takeString = (): string | undefined => {
+    const string = readString(rest);
+    rest = rest.slice(string?.length ?? 0);
+    return string?.value;
+  };
 
-  while (pos < query.length) {
-    let index: string;
-    if (query[pos] === '"') {
-      // quoted index pattern, for example "<logs-{now/d}*>"
-      const quoted = readString(query, pos);
-      if (quoted == null) {
-        return undefined;
-      }
-      index = quoted.value;
-      pos = quoted.end;
-    } else {
-      const token = query.slice(pos).match(/^[^\s,"|]+/);
-      if (token == null) {
-        return undefined;
-      }
-      index = token[0];
-      pos += index.length;
+  if (take(EQL_COMMAND_START) == null) {
+    return undefined;
+  }
+
+  // index patterns, quoted (for example "<logs-{now/d}*>") or not, separated by commas
+  const indices: string[] = [];
+  do {
+    const index = takeString() ?? take(UNQUOTED_INDEX);
+    if (index == null) {
+      return undefined;
     }
     indices.push(index);
+  } while (take(INDEX_SEPARATOR) != null);
 
-    // another index follows only after a comma; anything else is the EQL query string
-    const separator = query.slice(pos).match(/^\s*,\s*/);
-    if (separator == null) {
-      break;
-    }
-    pos += separator[0].length;
-  }
-
-  const eql = readString(query, skipWhitespace(query, pos));
-  if (indices.length === 0 || eql == null) {
+  take(WHITESPACE);
+  const eqlQuery = takeString();
+  if (eqlQuery == null) {
     return undefined;
   }
-  pos = eql.end;
 
-  const metadata = query.slice(pos).match(/^\s*METADATA\s+[\w.]+(\s*,\s*[\w.]+)*/i);
-  if (metadata != null) {
-    pos += metadata[0].length;
-  }
-  const commandWithoutOptions = query.slice(0, pos).trim();
+  take(METADATA_CLAUSE);
+  const commandWithoutOptions = query.slice(0, query.length - rest.length).trim();
 
   let options: Record<string, unknown> = {};
-  const withClause = query.slice(pos).match(/^\s*WITH\s*(?=\{)/i);
-  if (withClause != null) {
-    const objectStart = pos + withClause[0].length;
-    const objectEnd = findObjectEnd(query, objectStart);
-    if (objectEnd === -1) {
+  if (take(WITH_KEYWORD) != null) {
+    const json = readJsonObject(rest);
+    if (json == null) {
       return undefined;
     }
-    try {
-      options = JSON.parse(query.slice(objectStart, objectEnd));
-    } catch (e) {
-      return undefined;
-    }
-    pos = objectEnd;
+    options = json.value;
+    rest = rest.slice(json.length);
   }
 
-  const rest = query.slice(pos).trim();
+  rest = rest.trim();
   if (rest !== '' && !rest.startsWith('|')) {
     return undefined;
   }
 
-  return { indices, eqlQuery: eql.value, options, commandWithoutOptions, rest };
+  return { indices, eqlQuery, options, commandWithoutOptions, rest };
 };
 
 /**
