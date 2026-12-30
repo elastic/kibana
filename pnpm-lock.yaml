@@ -4723,8 +4723,8 @@ importers:
         specifier: 4.0.0
         version: 4.0.0
       tar:
-        specifier: 8.0.4
-        version: 8.0.4
+        specifier: 8.2.3
+        version: 8.2.3
       textarea-caret:
         specifier: 3.1.0
         version: 3.1.0
@@ -24027,8 +24027,8 @@ packages:
   tar-stream@3.2.1:
     resolution: {integrity: sha512-nqsEO8zLZJvrOMdEwkA0QdCLFbetHMn95Zqu4fKwX+hkaTWJPZZOrxx/PwtxoK0MMGQmBQNRW3CPs8IFYQz4cQ==}
 
-  tar@8.0.4:
-    resolution: {integrity: sha512-efl2GHJOnqAV5jVrxbM8T3KrLyCAdcwtqF7tJOEJAe1S8rUJSkGrPu6nSZLJP6/KE7U2hDpMcktnKLx3iPwcZQ==}
+  tar@8.2.3:
+    resolution: {integrity: sha512-we+Kl9CewW7UKfWyucbG0RaTM19pAroyV7nb1+/nW39rv04rj3Re08IAdsSACxGDbQLWbwTDuToWT0nWVJHBeQ==}
     engines: {node: '>=22'}
 
   tcomb-validation@3.4.1:
@@ -42754,7 +42754,7 @@ snapshots:
       - bare-buffer
       - react-native-b4a
 
-  tar@8.0.4: {}
+  tar@8.2.3: {}
 
   tcomb-validation@3.4.1:
     dependencies:
