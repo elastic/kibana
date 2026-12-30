@@ -10,14 +10,13 @@ import { escapeStringValue } from '@kbn/esql-utils';
 import { applicationConditions } from '../../../common/application_esql';
 import type { DigitalExperienceIndices } from '../../../common/indices';
 import {
-  encodeJourneyStep,
   JOURNEY_MAX_SESSION_EVENTS,
   JOURNEY_MAX_SESSIONS,
   JOURNEY_STEP_OPTIONS,
   type JourneyDirection,
   type JourneySessionSteps,
-  type JourneyStep,
 } from '../../../common/journeys';
+import { encodeJourneyStep, type JourneyStep } from '../../../common/analysis/step';
 import {
   attributeField,
   BROWSER_TAG_NAME,

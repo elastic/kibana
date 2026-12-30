@@ -6,8 +6,6 @@
  */
 
 import {
-  decodeJourneyStep,
-  encodeJourneyStep,
   JOURNEY_COLUMN_NODES,
   JOURNEY_ENTRY_NODE_ID,
   JOURNEY_EXIT_NODE_ID,
@@ -24,8 +22,12 @@ import {
   type JourneyLinkData,
   type JourneyNodeData,
   type JourneyNodeRef,
-  type JourneyStep,
 } from '../../../common/journeys';
+import {
+  decodeJourneyStep,
+  encodeJourneyStep,
+  type JourneyStep,
+} from '../../../common/analysis/step';
 import { decodeStepEvent, type JourneySessionRow, type StepEvent } from './journey_queries';
 
 export interface BuildJourneyOptions {
