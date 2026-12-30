@@ -361,12 +361,12 @@ const getFleetAgentWriterClient = async (esClient: Client): Promise<Client> => {
   }
   await esClient.security.putRole({
     name: FLEET_AGENTS_WRITER_ROLE,
-    // `deleteByQuery`'s bulk-delete sub-action authorizes against the
-    // *concrete* backing index (e.g. `.fleet-agents-7`), not the
-    // `.fleet-agents` alias `AGENTS_INDEX` names -- a literal, non-wildcard
-    // grant for the alias doesn't cover it (observed directly: index/update
-    // through the alias succeeded, deleteByQuery didn't). Widen to a
-    // wildcard so both the alias and its backing index match.
+    // Bulk deletes authorize against the *concrete* backing index
+    // (e.g. `.fleet-agents-7`), not the `.fleet-agents` alias `AGENTS_INDEX`
+    // names -- a literal, non-wildcard grant for the alias doesn't cover it
+    // (observed directly: index/update through the alias succeeded, a
+    // deleteByQuery's bulk delete didn't). Widen to a wildcard so both the
+    // alias and its backing index match.
     indices: [{ names: [`${AGENTS_INDEX}*`], privileges: ['all'], allow_restricted_indices: true }],
   });
   await esClient.security.putUser({
@@ -449,10 +449,15 @@ export async function deleteFleetAgents(esClient: Client, agentIds: string[]): P
     return;
   }
   const writerClient = await getFleetAgentWriterClient(esClient);
-  await writerClient.deleteByQuery({
-    index: AGENTS_INDEX,
-    query: { terms: { _id: agentIds } },
+  const { errors, items } = await writerClient.bulk({
     refresh: true,
-    ignore_unavailable: true,
+    operations: agentIds.map((id) => ({ delete: { _index: AGENTS_INDEX, _id: id } })),
   });
+  if (!errors) {
+    return;
+  }
+  const failures = items.filter(({ delete: result }) => result?.error && result.status !== 404);
+  if (failures.length > 0) {
+    throw new Error(`Failed to delete fake Fleet agents: ${JSON.stringify(failures)}`);
+  }
 }
