@@ -469,6 +469,23 @@ describe('submitForm', () => {
     expect(deps.executeWorkflowAsServiceAccount).not.toHaveBeenCalled();
   });
 
+  it('rejects a value over the limits that any form allows, and starts no run', async () => {
+    const deps = setup();
+
+    const result = await submitForm(deps, request, {
+      summary: 'x'.repeat(10_001),
+    });
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        status: 'invalid',
+        issues: [{ path: ['summary'], message: expect.stringContaining('too long') }],
+      })
+    );
+    expect(deps.consumeSubmitBudget).toHaveBeenCalledWith(ref);
+    expect(deps.executeWorkflowAsServiceAccount).not.toHaveBeenCalled();
+  });
+
   it('keeps a field named like an object method', async () => {
     const result = await submitForm(
       setup({
