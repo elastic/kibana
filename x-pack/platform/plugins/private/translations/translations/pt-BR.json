@@ -17909,7 +17909,6 @@
     "xpack.alertingV2.actionPolicy.form.policyScope.card.expressionOnly": "Aplica-se a todos os alertas que correspondem às condições da expressão",
     "xpack.alertingV2.actionPolicy.form.policyScope.card.tagsAndExpression": "Aplica-se a todas as regras com uma ou mais das tags de roteamento selecionadas e que correspondem às condições da expressão",
     "xpack.alertingV2.actionPolicy.form.policyScope.card.tagsOnly": "Aplica-se a todas as regras com uma ou mais das tags de roteamento selecionadas",
-    "xpack.alertingV2.actionPolicy.form.policyScope.description": "Defina a quais episódios de alerta esta política se aplica. Selecione as tags de roteamento (combinadas com OR) e/ou adicione uma expressão de correspondência KQL na correspondência avançada.",
     "xpack.alertingV2.actionPolicy.form.policyScope.routingTags.capGuidance": "Mostrando as primeiras {cap} tags de roteamento mais usadas. Digite para buscar mais.",
     "xpack.alertingV2.actionPolicy.form.policyScope.routingTags.emptyState": "Ainda não há tags de roteamento neste espaço. Adicione uma tag de roteamento para definir o escopo desta política.",
     "xpack.alertingV2.actionPolicy.form.policyScope.routingTags.errorMessage": "Não foi possível carregar as tags de roteamento.",

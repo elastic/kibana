@@ -17882,7 +17882,6 @@
     "xpack.alertingV2.actionPolicy.form.policyScope.card.expressionOnly": "适用于匹配表达式条件的所有告警",
     "xpack.alertingV2.actionPolicy.form.policyScope.card.tagsAndExpression": "适用于带有一个或多个所选路由标签，且匹配表达式条件的所有规则",
     "xpack.alertingV2.actionPolicy.form.policyScope.card.tagsOnly": "适用于带有一个或多个所选路由标签的所有规则",
-    "xpack.alertingV2.actionPolicy.form.policyScope.description": "定义此策略适用的告警事件。选择路由标签（以 OR 连接），和/或在高级匹配中添加 KQL 匹配表达式。",
     "xpack.alertingV2.actionPolicy.form.policyScope.routingTags.capGuidance": "正在显示使用频率最高的前 {cap} 个路由标签。键入内容以搜索更多内容。",
     "xpack.alertingV2.actionPolicy.form.policyScope.routingTags.emptyState": "此空间中暂无路由标签。添加路由标签以限定此策略的适用范围。",
     "xpack.alertingV2.actionPolicy.form.policyScope.routingTags.errorMessage": "无法加载路由标签。",

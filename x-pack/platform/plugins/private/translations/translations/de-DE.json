@@ -17854,7 +17854,6 @@
     "xpack.alertingV2.actionPolicy.form.policyScope.card.expressionOnly": "Gilt für alle Alerts, die den Ausdrucksbedingungen entsprechen",
     "xpack.alertingV2.actionPolicy.form.policyScope.card.tagsAndExpression": "Gilt für alle Regeln, die einem oder mehreren der ausgewählten Routing-Tags zugeordnet sind und den Ausdrucksbedingungen entsprechen",
     "xpack.alertingV2.actionPolicy.form.policyScope.card.tagsOnly": "Gilt für alle Regeln mit einem oder mehreren der ausgewählten Routing-Tags",
-    "xpack.alertingV2.actionPolicy.form.policyScope.description": "Legen Sie fest, auf welche Alert-Episoden diese Richtlinie angewendet wird. Wählen Sie Routing-Tags (mit ODER verknüpft) aus und/oder fügen Sie im erweiterten Abgleich einen KQL-Abgleichsausdruck hinzu.",
     "xpack.alertingV2.actionPolicy.form.policyScope.routingTags.capGuidance": "Die ersten {cap} am häufigsten verwendeten Routing-Tags werden angezeigt. Zum Suchen nach mehr tippen.",
     "xpack.alertingV2.actionPolicy.form.policyScope.routingTags.emptyState": "In diesem Bereich gibt es noch keine Routing-Tags. Fügen Sie ein Routing-Tag hinzu, um diese Richtlinie einzugrenzen.",
     "xpack.alertingV2.actionPolicy.form.policyScope.routingTags.errorMessage": "Routing-Tags konnten nicht geladen werden.",

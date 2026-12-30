@@ -17831,7 +17831,6 @@
     "xpack.alertingV2.actionPolicy.form.policyScope.card.expressionOnly": "S’applique à toutes les alertes correspondant aux conditions de l’expression",
     "xpack.alertingV2.actionPolicy.form.policyScope.card.tagsAndExpression": "S’applique à toutes les règles comportant une ou plusieurs des balises de routage sélectionnées, et qui correspondent aux conditions de l’expression",
     "xpack.alertingV2.actionPolicy.form.policyScope.card.tagsOnly": "S’applique à toutes les règles comportant une ou plusieurs des balises de routage sélectionnées",
-    "xpack.alertingV2.actionPolicy.form.policyScope.description": "Définissez les épisodes d’alerte auxquels cette politique s’applique. Sélectionnez les balises de routage (reliées par OR) et/ou ajoutez une expression de correspondance KQL dans la correspondance avancée.",
     "xpack.alertingV2.actionPolicy.form.policyScope.routingTags.capGuidance": "Affichage des {cap} balises de routage les plus utilisées. Saisissez du texte pour rechercher davantage.",
     "xpack.alertingV2.actionPolicy.form.policyScope.routingTags.emptyState": "Aucune balise de routage dans cet espace pour le moment. Ajoutez une balise de routage pour définir le périmètre de cette règle.",
     "xpack.alertingV2.actionPolicy.form.policyScope.routingTags.errorMessage": "Impossible de charger les balises de routage.",

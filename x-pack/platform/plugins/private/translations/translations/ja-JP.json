@@ -17889,7 +17889,6 @@
     "xpack.alertingV2.actionPolicy.form.policyScope.card.expressionOnly": "式の条件に一致するすべてのアラートに適用されます",
     "xpack.alertingV2.actionPolicy.form.policyScope.card.tagsAndExpression": "選択したルーティングタグを1つ以上持ち、式の条件にも一致するすべてのルールに適用されます",
     "xpack.alertingV2.actionPolicy.form.policyScope.card.tagsOnly": "選択したルーティングタグを1つ以上持つすべてのルールに適用されます",
-    "xpack.alertingV2.actionPolicy.form.policyScope.description": "このポリシーが適用されるアラートエピソードを定義します。ルーティングタグ（OR結合）を選択したり、高度なマッチングでKQLマッチ式を追加したりしてください。",
     "xpack.alertingV2.actionPolicy.form.policyScope.routingTags.capGuidance": "最も使用頻度の高いルーティングタグを{cap}件表示しています。さらに検索するには入力してください。",
     "xpack.alertingV2.actionPolicy.form.policyScope.routingTags.emptyState": "このスペースにはまだルーティングタグがありません。このポリシーのスコープを設定するには、ルーティングタグを追加してください。",
     "xpack.alertingV2.actionPolicy.form.policyScope.routingTags.errorMessage": "ルーティングタグを読み込めませんでした。",
