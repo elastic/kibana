@@ -76,9 +76,14 @@ export const ValueListsFormComponent: React.FC<ValueListsFormProps> = ({ onError
     setType(defaultListType);
   }, []);
 
-  const handleCancel = useCallback(() => {
+  const abortImport = useCallback(() => {
     ctrl.current.abort();
   }, []);
+
+  const handleCancel = useCallback(() => {
+    abortImport();
+    resetForm();
+  }, [abortImport, resetForm]);
 
   const handleSuccess = useCallback(
     (response: ListSchema) => {
@@ -116,8 +121,8 @@ export const ValueListsFormComponent: React.FC<ValueListsFormProps> = ({ onError
   }, [handleError, handleSuccess, importState.error, importState.loading, importState.result]);
 
   useEffect(() => {
-    return handleCancel;
-  }, [handleCancel]);
+    return abortImport;
+  }, [abortImport]);
 
   return (
     <EuiForm>
@@ -159,7 +164,12 @@ export const ValueListsFormComponent: React.FC<ValueListsFormProps> = ({ onError
               <EuiFlexGroup alignItems="flexEnd">
                 <EuiFlexItem>
                   {importState.loading && (
-                    <EuiButtonEmpty onClick={handleCancel}>{i18n.CANCEL_BUTTON}</EuiButtonEmpty>
+                    <EuiButtonEmpty
+                      data-test-subj="value-lists-form-cancel-action"
+                      onClick={handleCancel}
+                    >
+                      {i18n.CANCEL_BUTTON}
+                    </EuiButtonEmpty>
                   )}
                 </EuiFlexItem>
                 <EuiFlexItem>
