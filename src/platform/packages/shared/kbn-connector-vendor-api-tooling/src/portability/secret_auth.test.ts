@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { carriesSecret, withoutSecretAuth } from './secret_auth';
+import { carriesSecret, secretPrefix, withoutSecretAuth } from './secret_auth';
 
 const call = { method: 'POST', url: 'https://x.test/a', headers: { 'x-key': 'kbnsecretapiKeyq' } };
 
@@ -25,5 +25,23 @@ describe('withoutSecretAuth', () => {
   ])('refuses a second secret in a %s body', (_name, data) => {
     expect(carriesSecret({ method: 'POST', url: call.url, data })).toBe(true);
     expect(withoutSecretAuth({ ...call, data })).toBeUndefined();
+  });
+});
+
+describe('secretPrefix', () => {
+  const withHeaders = (headers: Record<string, string>) => ({ ...call, headers });
+
+  it('gives the fixed prefix a header holds before the secret', () => {
+    expect(secretPrefix(withHeaders({ Authorization: 'ApiToken kbnsecretapiKeyq' }))).toBe(
+      'ApiToken'
+    );
+  });
+
+  it('gives none for a secret sent as is, inside other text, or in a second place', () => {
+    expect(secretPrefix(call)).toBeUndefined();
+    expect(secretPrefix(withHeaders({ a: 'Key id=1, key=kbnsecretapiKeyq' }))).toBeUndefined();
+    expect(
+      secretPrefix(withHeaders({ a: 'ApiToken kbnsecretapiKeyq', b: 'kbnsecretapiKeyq' }))
+    ).toBeUndefined();
   });
 });

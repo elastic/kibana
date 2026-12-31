@@ -11,9 +11,8 @@ import React, { lazy, useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
 import type { ActionType } from '@kbn/actions-types';
 import type { DocLinksStart, HttpSetup, IUiSettingsClient } from '@kbn/core/public';
-import type { IconType } from '@elastic/eui';
+import type { EuiIconProps, IconType } from '@elastic/eui';
 import { getConnectorSpec, isInboundOnlyConnectorSpec } from '@kbn/connector-specs';
-import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
 import { fromConnectorSpecSchema, narrowSecretsSchemaForAuthMode } from '@kbn/connector-specs';
 import type { ConnectorZodSchema } from '@kbn/connector-specs';
 import { getConnectorAuthType, getMeta, setMeta } from '@kbn/connector-specs';
@@ -22,6 +21,8 @@ import {
   useFormData,
   type FieldHook,
 } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
+import { ConnectorTypeIcon } from '../components/connector_type_icon';
+import { resolveConnectorTypeIcon } from './resolve_connector_type_icon';
 import { ConnectorActionSelector } from '../components/connector_action_selector';
 import type {
   ConnectorActionDef,
@@ -92,20 +93,15 @@ function getDocsUrlFromSpec(spec: ConnectorSpecResponse, docLinks: DocLinksStart
   return `${connectorsDocs}/${slug}-action-type`;
 }
 
-/**
- * Resolves the icon for a connector based on the spec metadata.
- */
 function getIconFromSpec(spec: ConnectorSpecResponse): IconType {
-  if (spec.metadata.icon) {
-    return spec.metadata.icon;
+  const icon = resolveConnectorTypeIcon({ actionTypeId: spec.metadata.id });
+  if (icon) {
+    return icon;
   }
 
-  const lazyIcon = ConnectorIconsMap.get(spec.metadata.id);
-  if (lazyIcon) {
-    return lazyIcon;
-  }
-
-  return 'plugs';
+  return (iconProps: Omit<EuiIconProps, 'type'>) => (
+    <ConnectorTypeIcon {...iconProps} size="original" actionTypeId={spec.metadata.id} />
+  );
 }
 
 /**

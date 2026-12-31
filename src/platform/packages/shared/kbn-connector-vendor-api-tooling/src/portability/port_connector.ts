@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { pick } from 'lodash';
 import { stringify } from 'yaml';
 import type { ConnectorSpec } from '@kbn/connector-specs';
 import { errorMessage } from '../emulator/schema/error_message';
@@ -29,6 +30,12 @@ import { usableAuth } from './usable_auth';
 import { authTypeIdOf } from '../shared/common/auth_type_specs';
 import { toRequest } from './to_request';
 
+export interface BuiltSpec {
+  readonly yaml: string;
+  /** The actions it declares. */
+  readonly actions: readonly string[];
+}
+
 /** What the port found out about one connector. */
 export interface ConnectorPort {
   /** The actions the declarative format can express. */
@@ -37,6 +44,12 @@ export interface ConnectorPort {
   readonly skippedActions: Record<string, Skipped>;
   /** Set when the connector as a whole is left out, which counts against each action not listed above. */
   readonly skipped?: Skipped;
+  /**
+   * The connector's declarative spec with only the named actions, or `undefined` when no test
+   * request goes with them. An action whose request wasn't recorded is not in it. Missing when the
+   * connector as a whole is left out before its spec is built.
+   */
+  readonly specFor?: (names: readonly string[]) => BuiltSpec | undefined;
 }
 
 type Config = Record<string, DeclarativeSchema | Record<string, unknown>>;
@@ -111,18 +124,17 @@ const buildConfig = (
   };
 };
 
-/** The spec's test request: the connector's own test handler, or the first read action that needs no input. */
-const buildTest = async (
+/** The connector's own test handler as a request, when it has one the format can express. */
+const buildOwnTest = async (
   spec: ConnectorSpec,
   config: PortConfig,
   authType: string,
   rewrite: AuthRewrite | undefined,
   baseUrlField: string | undefined,
-  staticHeaders: Record<string, string>,
-  actions: Record<string, PortedAction>
+  staticHeaders: Record<string, string>
 ): Promise<DeclarativeTest | undefined> => {
   if (!spec.test?.enabled || !spec.test.handler) {
-    return fallbackTest(actions);
+    return undefined;
   }
   try {
     const recorded = await runHandler(spec.test.handler as never, {
@@ -145,7 +157,7 @@ const buildTest = async (
     config.currentBaseField = undefined;
     const run = { ...recorded, call };
     const { request } = toRequest(
-      { full: run, minimal: run, minimalInput: undefined, flipped: [] },
+      { full: run, minimal: run, minimalInput: undefined, flipped: [], enums: [] },
       context,
       config
     );
@@ -157,7 +169,7 @@ const buildTest = async (
       request: withStaticHeaders(request, staticHeaders),
     };
   } catch {
-    return fallbackTest(actions);
+    return undefined;
   }
 };
 
@@ -257,9 +269,14 @@ export const leaveOutHandlerDefaults = (port: ConnectorPort): ConnectorPort => {
   const skippedActions = { ...port.skippedActions };
   for (const [name, { handlerDefaults }] of Object.entries(actions)) {
     if (handlerDefaults.length > 0) {
+      // A fallback made from config or another input can't be a schema's default, which is fixed.
+      const isFixed = !handlerDefaults.some((found) =>
+        / falls back to (?:(?:config|input)\.|.*\{\{ (?:config|input)\.)/.test(found)
+      );
+      const from = isFixed ? '' : ', from config or another input';
       skippedActions[name] = {
-        reason: `it has its own fallback for an input: ${handlerDefaults.join(', ')}`,
-        code: 'handler_default',
+        reason: `it has its own fallback for an input${from}: ${handlerDefaults.join(', ')}`,
+        code: isFixed ? 'handler_default' : 'config_default',
       };
       delete actions[name];
     }
@@ -358,26 +375,39 @@ export const portConnector = async (spec: ConnectorSpec): Promise<ConnectorPort>
     }
   }
 
-  const test = await buildTest(
+  const ownTest = await buildOwnTest(
     spec,
     config,
     authIds[0],
     rewrite,
     baseUrlField,
-    staticHeaders,
-    actions
+    staticHeaders
   );
+  const yamlOf = (test: DeclarativeTest, usedActions: Record<string, PortedAction>) =>
+    specYaml(documentOf(spec, config, baseUrlField, keptAuth, test, usedActions));
 
   const port = dropRefused({
     actions,
     skippedActions,
-    test,
-    check: (usedTest, usedActions) =>
-      checkDeclarativeSpec(
-        specYaml(documentOf(spec, config, baseUrlField, keptAuth, usedTest, usedActions))
-      ),
+    test: ownTest ?? fallbackTest(actions),
+    check: (usedTest, usedActions) => checkDeclarativeSpec(yamlOf(usedTest, usedActions)),
   });
-  return leaveOutHandlerDefaults(port);
+  return {
+    ...leaveOutHandlerDefaults(port),
+    // Built again from the actions left: a test copied from another action, or config only another
+    // action reads, has no place in it.
+    specFor: (names) => {
+      const usedActions = pick(port.actions, names);
+      for (const test of [ownTest, fallbackTest(usedActions)]) {
+        const yaml = test && yamlOf(test, usedActions);
+        const checked = yaml && checkDeclarativeSpec(yaml);
+        if (checked && checked.valid) {
+          return { yaml, actions: checked.actions };
+        }
+      }
+      return undefined;
+    },
+  };
 };
 
 /** Throws away what a failed port left, as a connector that couldn't be ported at all. */

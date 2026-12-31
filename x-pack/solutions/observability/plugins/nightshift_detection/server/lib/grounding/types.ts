@@ -37,7 +37,7 @@ export interface ResolvedScope extends EvidenceLines {
    * For an item planned with a history, whether its evidence is lines or a count query: the matches
    * per hour before the change, and the query for the source's first line.
    */
-  history?: { query: string; dataStartQuery: string };
+  history?: { query: string; dataStartQuery: string; onDemand?: true };
   /** For a source scope: the pairs that mark a failing row, counted with the total. */
   failing?: ResolvedPair[];
   reachPopulation?: ReachPopulation;
@@ -61,7 +61,11 @@ export type GroundingRefusal =
   | { status: 'no_case' }
   | { status: 'unknown_evidence'; evidence_id: string }
   | { status: 'unknown_source'; source_id: string }
-  | { status: 'window_too_wide'; max_minutes: number }
+  | {
+      status: 'window_too_wide';
+      max_minutes: number;
+      suggested_window: { from: string; to: string };
+    }
   | { status: 'where_required' }
   /** `columns` lists the scope's column names, so the agent can pick a real one. */
   | { status: 'unknown_field'; field: string; columns: string[] }
@@ -147,8 +151,8 @@ export interface HistoryRead {
     | { not_measured: true; reason: HistoryNotMeasuredReason; message?: string };
 }
 
-/** The answer to a retry of an item's history over fewer days: the history alone. */
-export type ShorterHistoryOutcome =
+/** The result of reading an evidence item's history alone. */
+export type EvidenceHistoryOutcome =
   | ({ status: 'found' } & Required<HistoryRead>)
   | { status: 'not_readable'; reason: string };
 
@@ -174,12 +178,9 @@ export interface SinceChange {
   minutes: number;
   /** `matches` per hour, to compare with the hourly history. */
   per_hour: number;
-  /** The highest minute before the change, per hour. Absent without a level before. */
+  /** Matches in the preceding 60 minutes for a change lasting at least an hour. */
   before_per_hour?: number;
-  /**
-   * The highest minute before the change, over the same `minutes` as `matches`, so a window under
-   * an hour compares as a count. Absent without a level before.
-   */
+  /** For shorter changes, matches over the same number of preceding minutes. */
   before_same_minutes?: number;
 }
 
@@ -265,6 +266,7 @@ export interface SampledRow {
 }
 
 export interface SampledRows {
+  field_types?: Record<string, string>;
   rows: SampledRow[];
   /** The preview omitted populated fields from one or more rows. */
   fields_omitted?: true;

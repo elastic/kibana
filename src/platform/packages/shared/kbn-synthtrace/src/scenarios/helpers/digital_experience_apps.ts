@@ -762,8 +762,13 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
             },
           ],
           clickTargets: [
-            { tagName: 'A', cssSelector: 'section.hero > a.cta', weight: 3 },
-            { tagName: 'A', cssSelector: 'nav.main-nav > a:nth-child(2)', weight: 3 },
+            { tagName: 'A', cssSelector: 'section.hero > a.cta', text: 'Shop now', weight: 3 },
+            {
+              tagName: 'A',
+              cssSelector: 'nav.main-nav > a:nth-child(2)',
+              text: 'Products',
+              weight: 3,
+            },
             // The hero image looks like it leads somewhere, but only its button does
             { tagName: 'IMG', cssSelector: 'section.hero > img', weight: 1.5, deadClickRate: 0.15 },
             { tagName: 'INPUT', cssSelector: '#search' },
@@ -910,6 +915,7 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
             {
               tagName: 'A',
               cssSelector: 'a.checkout-button',
+              text: 'Checkout',
               weight: 3,
             },
             {
@@ -1138,6 +1144,7 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
             {
               tagName: 'BUTTON',
               cssSelector: '#continue-to-payment',
+              text: 'Continue to payment',
               weight: 3,
               // It moves on to the payment step
               deadClickRate: 0,
@@ -1893,8 +1900,18 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
           weight: 3,
           clickTargets: [
             { tagName: 'A', cssSelector: 'main a[href*="cloud"]', weight: 3 },
-            { tagName: 'A', cssSelector: 'header nav a[href="/pricing"]', weight: 2 },
-            { tagName: 'BUTTON', cssSelector: 'header button.search-trigger', weight: 1 },
+            {
+              tagName: 'A',
+              cssSelector: 'header nav a[href="/pricing"]',
+              text: 'Pricing',
+              weight: 2,
+            },
+            {
+              tagName: 'BUTTON',
+              cssSelector: 'header button.search-trigger',
+              label: 'Search',
+              weight: 1,
+            },
           ],
         },
         {
