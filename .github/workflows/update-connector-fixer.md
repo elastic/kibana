@@ -169,6 +169,20 @@ steps:
             existingPrs: existing.map(({ number, html_url: url }) => ({ number, url })),
           })
         );
+  - name: Save the specs that need a credential
+    # The agent gets the documents, never the credentials: the sandbox passes the job's environment on,
+    # and the agent reads text the vendors wrote. VAULT_ROLE must only accept this workflow on `main`.
+    env:
+      VAULT_ADDR: https://vault-ci-prod.elastic.dev
+      VAULT_ROLE: kibana-update-connector-fixer
+      VAULT_PATH: secret/ci/elastic-kibana/connector-vendor-api-spec-credentials
+    run: |
+      set -euo pipefail
+      # under $RUNNER_TEMP/gh-aw, which the sandbox mounts read-only and which isn't uploaded as an
+      # artifact: those are public, and these are whole vendor documents
+      dir="$RUNNER_TEMP/gh-aw/connector-specs"
+      echo "CONNECTOR_SPECS_DIR=$dir" >> "$GITHUB_ENV"
+      .github/scripts/save_connector_specs.sh "$(jq -r .connector /tmp/gh-aw/agent/context.json)" "$dir"
 
 # Copy ownership metadata automatically once safe_outputs creates a PR.
 jobs:
@@ -387,6 +401,8 @@ export PATH="$KBN_NODE_BIN:$PATH"
 
 Don't use `nvm`. You can only reach the hosts the firewall allows: the vendors' spec hosts from the connectors' manifests, and GitHub. A vendor page that is blocked is not a reason to guess; say so in the outcome. A source that is `unreachable` with a firewall or proxy denial is the sandbox, not the vendor: report it, and don't move the source to a new URL.
 
+Some vendors only serve their spec to a credential, which you don't have. A step before you saved those specs to `$CONNECTOR_SPECS_DIR`. Add `--specs-from "$CONNECTOR_SPECS_DIR"` to every `node scripts/connector_vendor_api` command that has `--drift`, `--refresh` or `--source`, also where the skill shows it without; it changes nothing for other sources. Don't look for the credentials, or quote the saved documents beyond what a finding needs.
+
 Don't try to verify actions against the real services: the sandbox has no credentials for them, and the attempts only use up turns.
 
 A pre-step wrote two files:
@@ -401,7 +417,7 @@ If `existingPrs` isn't empty (it includes open PRs that close the issue, whoever
 Read `src/platform/packages/shared/kbn-connector-specs/.claude/skills/update-connector/SKILL.md` and follow it, using `connector` as `$0` and `issue` as `$1`. Those are only filled in when it runs as a skill, so substitute them yourself. These parts override the skill:
 
 - **Step 1:** the issue text is already in `/tmp/gh-aw/agent/issue.md`, so don't use `gh`. When the outcome is `none` or `refresh` (and the issue isn't about a newer version), open no PR; leave the outcome comment saying so and stop.
-- **Step 2:** where the skill says to stop and say so on the issue, stop and leave that as the outcome comment.
+- **Step 2:** where the skill says to stop and say so on the issue, stop and leave that as the outcome comment. That includes a source that is `unreachable` because its credential is missing or expired, or because a document is not among the saved specs.
 - **Step 4:** if a check still fails, open no PR; leave an outcome comment saying what failed. Lint and format what you changed with `node scripts/lint --fix <files>` and `node scripts/oxfmt <files>`. A type check of the connector package is fine; don't run an unscoped one.
 - **Step 5 validation:** you can't exercise anything against the real services, so instead of the per-action table, put one line under `## Validated`: `⚠️ No action was tested against the real service; needs manual verification.`
 - **Step 5:** commit your fix on a branch named `update-connector/issue-${{ env.ISSUE_NUMBER }}-<connector id without the dot>`, then open the draft PR with the `create_pull_request` safe output, with the title and description the skill asks for (it must contain `Closes #${{ env.ISSUE_NUMBER }}`). Pass `release_note:fix` or `release_note:skip` as the label as the skill says. The ownership labels are copied from the issue afterwards. Don't use `gh` or open a PR any other way.
