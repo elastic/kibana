@@ -50,6 +50,27 @@ describe('extendedDataLayerConfig', () => {
     });
   });
 
+  test.each([
+    ['a numeric bucket', { bucket: { interval: 1000 } }, true],
+    ['a plain number', undefined, false],
+  ])('sets isHistogram from the response when x is %s', async (_, esMeta, isHistogram) => {
+    const { data } = sampleArgs();
+    const table = {
+      ...data,
+      columns: data.columns.map((column) =>
+        column.id === 'a' ? { ...column, meta: { ...column.meta, esMeta } } : column
+      ),
+    };
+
+    const result = await extendedDataLayerFunction.fn(
+      table,
+      { ...args, xAccessor: 'a', accessors: ['b'], isHistogram: false },
+      createMockExecutionContext()
+    );
+
+    expect(result).toHaveProperty('isHistogram', isHistogram);
+  });
+
   test('throws the error if markSizeAccessor is provided to the not line/area chart', async () => {
     const { data } = sampleArgs();
 

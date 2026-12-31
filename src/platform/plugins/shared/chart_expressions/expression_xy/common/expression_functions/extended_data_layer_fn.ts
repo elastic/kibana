@@ -41,16 +41,17 @@ export const extendedDataLayerFn: ExtendedDataLayerFn['fn'] = async (data, args,
 
   const showLines = getShowLines(args);
 
-  const xScaleType =
-    table.columns.find((column) => column.id === accessors.xAccessor)?.meta.type === 'date'
-      ? XScaleTypes.TIME
-      : args.xScaleType;
+  const xColumn = table.columns.find((column) => column.id === accessors.xAccessor);
+  const xScaleType = xColumn?.meta.type === 'date' ? XScaleTypes.TIME : args.xScaleType;
+
+  const isNumericBucket =
+    xScaleType === XScaleTypes.LINEAR && xColumn?.meta.esMeta?.bucket !== undefined;
 
   return {
     type: EXTENDED_DATA_LAYER,
     ...args,
     xScaleType,
-    isHistogram: xScaleType === XScaleTypes.TIME || args.isHistogram,
+    isHistogram: xScaleType === XScaleTypes.TIME || isNumericBucket || args.isHistogram,
     layerType: LayerTypes.DATA,
     ...accessors,
     table: normalizedTable,
