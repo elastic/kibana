@@ -7,6 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-/** The message of a thrown value, which needn't be an `Error`. */
-export const errorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+/**
+ * The message of a thrown value, which needn't be an `Error` (and, in Jest, is not one when it
+ * comes from Node's own modules, which live outside the test's realm).
+ */
+export const errorMessage = (error: unknown): string => {
+  const message = (error as { readonly message?: unknown } | null | undefined)?.message;
+  return typeof message === 'string' ? message : String(error);
+};

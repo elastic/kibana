@@ -16,6 +16,7 @@ import { generateActionInputs } from './generate_action_inputs';
 import type { ActionFixture, VendorApiFixtures } from '../../shared/common/fixtures';
 import type { GeneratedInputs } from './generate_action_inputs';
 import type { ContractContext } from '../contract/create_contract_context';
+import { authTypeIdOf } from '../../shared/common/auth_type_specs';
 import { errorMessage } from '../../utils/error_message';
 
 export interface BrokenAuthType {
@@ -65,11 +66,7 @@ export const sampleConfig = async (
 };
 
 export const authTypeIdsOf = ({ auth }: ConnectorSpec): string[] =>
-  auth?.types.length
-    ? auth.types.map((definition) =>
-        typeof definition === 'string' ? definition : definition.type
-      )
-    : ['none'];
+  auth?.types.length ? auth.types.map(authTypeIdOf) : ['none'];
 
 // A list of overrides generates the inputs once per entry; inputs that come out the same run once.
 export const generateFixtureInputs = async (

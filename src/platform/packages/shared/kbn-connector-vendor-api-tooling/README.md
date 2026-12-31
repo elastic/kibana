@@ -21,7 +21,7 @@ Paths are relative to this package's root unless they say otherwise, and command
 
   They are written by the script and reviewed like code.
 - **Exemptions:** `src/vendor_api_exemptions.json` lists the connectors that can't have a vendor spec, such as database drivers, and why.
-- **Commands:** `node scripts/connector_vendor_api` inspects, records, refreshes and checks a connector's artifacts. It also runs the drift check (`--drift`, `--surface`) and the coverage report (`--coverage`). `node scripts/connector_emulate` serves connectors' emulators to Kibana. Both run this package's `scripts/` entry points.
+- **Commands:** `node scripts/connector_vendor_api` inspects, records, refreshes and checks a connector's artifacts. It also runs the drift check (`--drift`, `--surface`), the coverage report (`--coverage`) and the portability report (`--portability`). `node scripts/connector_emulate` serves connectors' emulators to Kibana. Both run this package's `scripts/` entry points.
 - **The emulator itself:** [`src/emulator`](./src/emulator/README.md) loads OpenAPI 3, GraphQL, MCP and JSON-RPC specs, validates requests, generates responses and serves them. It knows nothing about connectors, apart from its `serve/` folder; the rest of `src` decides what to run against it and what to make of the results.
 
 `src` is grouped by the tasks the package performs. Each group builds only on the groups listed above it.
@@ -39,6 +39,7 @@ Paths are relative to this package's root unless they say otherwise, and command
 | `record_connectors/response_checks/` | The boundary, pagination and error response checks. |
 | `record_connectors/connector_coverage/` | `--coverage`: which connectors are recorded, exempt or neither, and what they talk to. |
 | `drift_checking/` | `detectDrift`, which compares the artifacts with the latest specs, and the report it writes (`drift_types.ts`, `drift_coverage.ts`). It builds on `spec_diff/` (what changed between two snapshots), `graphql/` (the same for GraphQL schemas), `sources/` (checking each source against its latest version) and `actions/` (what a change means for the actions that call it). `handle_detected_drift/` holds `surfaceDrift`, which turns the report into issues and the refresh PR (`drift_issue/`, `refresh_pr/`). |
+| `portability/` | `--portability`: whether Kibana's declarative connector format can express each action. It runs every handler against a recording client, turns the request into a declarative action that Kibana's own parser has to accept, and joins the result with what the package knows of the vendor's spec. See [Portability to the declarative format](#portability-to-the-declarative-format). |
 
 `src/record_connectors/connector_spec_vendor_api_contract.test.ts` is the contract test that runs all of this for every recorded connector.
 
@@ -111,7 +112,7 @@ node scripts/connector_vendor_api --connector databricks --source docs=https://d
 
 The pages are converted to OpenAPI with `convertMarkdownReference`, and recorded, projected and snapshotted like any other source. A prefix that selects no page fails the run, as the vendor may have moved the group. `--inspect` takes `--format` and `--pages` too, and adds them to the manifest with the source.
 
-Vendors that publish their reference as one static HTML page are recorded from that page. `--format` names the generator that rendered it and the vendor's layout (`threatq-html` for Aglio, `otx-html` for raml2html, `abuseipdb-html` for Slate, see [Converting vendor references](#converting-vendor-references)), or the vendor that writes its pages by hand (`duo-html`), and the source's URL is the page:
+Vendors that publish their reference as one static HTML page are recorded from that page. `--format` names the generator that rendered it and the vendor's layout (`threatq-html` for Aglio, `otx-html` for raml2html, `abuseipdb-html` for Slate, see [Converting vendor references](#converting-vendor-references)), or the vendor that writes its pages by hand (`duo-html`, `servicenow-markdown`), and the source's URL is the page:
 
 ```sh
 node scripts/connector_vendor_api --connector abuseipdb --source docs=https://docs.abuseipdb.com/ --format docs=abuseipdb-html
@@ -392,6 +393,16 @@ The successful response is inferred from the examples, with the envelope the pag
 
 - `duo-html` ([duo.com/docs/adminapi](https://duo.com/docs/adminapi), [duo.com/docs/authapi](https://duo.com/docs/authapi)): served from any customer's API hostname, with the HMAC signature as Basic auth.
 
+ServiceNow publishes its [REST API reference](https://www.servicenow.com/docs/r/api-reference/rest-apis/api-rest.html) as a Fluid Topics portal, rendered in the browser, so a topic's own URL serves no content. The same topics are published as Markdown in ServiceNow's documentation repository ([`ServiceNow/ServiceNowDocs`](https://github.com/ServiceNow/ServiceNowDocs)), which is what the sources fetch. `convertServiceNowReference({ format, html })` (`shared/convert/html/servicenow`) converts one topic to OpenAPI 3.0, so a connector that calls several APIs has a source per topic. Each endpoint is an `article` whose heading gives its method and route (`Table - GET /now/table/{tableName}`) and whose "Default URL" gives its path:
+
+- its path, query and request body tables. A description that starts with `Required.` makes the field required, `Data type:` gives its type, `Default:` its default when that is a single value, and a `Valid values:` list of `value: what it does` its enum. `api_version` is left out, as the default URL has none, and a `name-value pairs` row stands for any field. A body of `<String>` is a file sent as it is, and a `multipart/form-data` request is the upload with its `table_name`, `table_sys_id` and `uploadFile`.
+- its status codes table. Every error status has the failure body ServiceNow documents for its REST errors.
+- the JSON example of its cURL request that has a `result`, which gives the successful response's schema as the other converters infer it. A binary download, such as an attachment's `/file`, is served as any content type.
+
+The release (`info.version`) is the one the topic names. The server is any instance's host, and requests take Basic or bearer authentication. The format (`SERVICENOW_REFERENCE_FORMATS`) is:
+
+- `servicenow-markdown`: the topic's page in the documentation repository (`markdown/api-reference/rest-apis/c_TableAPI.md`). It has a branch per release and its default branch is the latest, so a source of `https://raw.githubusercontent.com/ServiceNow/ServiceNowDocs/HEAD/markdown/api-reference/rest-apis/c_TableAPI.md` follows ServiceNow's releases and needs neither `pinned` nor `latest`. The page's Markdown keeps the layout of the HTML topic, with the parameter tables as raw HTML, and `info.version` is its `release`.
+
 `convertHtmlReference({ format, html })` (`shared/convert/html`) converts a page of any of these formats (`HTML_REFERENCE_FORMATS`) with its converter.
 
 Tenable Security Center's API reference ([docs.tenable.com/security-center/api](https://docs.tenable.com/security-center/api/), exported from Confluence) is a page per resource, so `convertTenableScReference({ pages })` (`shared/convert/html/tenable_sc`) converts the fetched pages together (`tenable-sc-html`). The pages have a heading per path (listed under `{id}` and `{uuid}`) and the methods under it in a panel, a table or a bare heading, so `TENABLE_SC_OPERATIONS` lists the operations a connector may call with their pages, and a page with none is an error. For each operation the converter reads:
@@ -662,6 +673,31 @@ After every entry, each open issue of a connector that no longer has a `vendor_a
 ```bash
 node scripts/connector_vendor_api --coverage
 ```
+
+## Portability to the declarative format
+
+Connectors can also ship out of band as declarative specs: one templated HTTP request per action ([#310028](https://github.com/elastic/kibana/issues/310028)). `--portability` says, per action, whether that format can express it today, and if not, which change would:
+
+```bash
+node scripts/connector_vendor_api --portability
+```
+
+It writes one JSON document per action as NDJSON (default `target/connector_vendor_api/portability.ndjson`, or `--report`; `--json` writes one JSON array to `portability.json` instead), without network access. It takes about a minute for every connector. Each document has:
+
+- `connector_id` and `action`.
+- `state`: `portable` when the format can express the action today, `not_portable` when it can't. Whether the action is already ported is not known here, as the declarative specs live elsewhere.
+- `code` and `reason`: why an action isn't portable, or what a portable one still lacks (`no_test_request`, `auth_check_message`, `json_rpc_not_recorded`); `null` when nothing. `reason` is the text of the handler's own refusal. The codes, with their descriptions, are `PORTABILITY_CODES` in `src/portability/portability_codes.ts`.
+- `blocker`: for a `not_portable` action, the sub-issue of #310028 whose format change would unlock it, or `never` when no declarative format can express it. `null` for a portable one, and for an `unclassified`, `handler_default`, `current_time` or `body_type` (a file upload) one.
+- For `handler_default`, the only thing in the way is the handler's own fallback for an input, which `reason` names. A fixed one (`input.limit ?? 50`) is unlocked by making it the input's `default` in the connector's schema.; one from config (`input.location ?? config.location`) needs a format change that isn't planned.
+- `loosened`: the input checks the declarative form can't keep, such as patterns and item counts ([#313080](https://github.com/elastic/kibana/issues/313080)), each with its input path. Kibana would accept the action, but let through inputs the handler's schema refuses. `null` for an action without a declarative form.
+- `reshaped`: whether the declarative form returns other data than the handler, which picked, renamed or added fields. `null` for an action without a declarative form.
+- `emulator_operations`: for an action whose `response_type` code rested on its handler failing on the placeholder response, the most distinct vendor operations it called in one run against the connector's vendor spec; `null` for the others. An action that called two or more in one run made chained requests, so it gets `chained_requests` instead, with that said in `reason`. This needs a recorded vendor spec.
+- `vendor_spec`: what the package knows of the vendor's spec for the action. `tracked` (the connector is recorded and the action calls an operation a source describes), `untracked` (recorded, but the action calls nothing a source lists), `exempt` (the connector can't have a vendor spec), `temporarily_exempt` (an issue blocks it) or `not_recorded`.
+- `exemption_api_type`, `exemption_reason` and `exemption_blocked_by`: the connector's entry in `vendor_api_exemptions.json`, for an exempt one.
+
+How an action is ported: its handler runs with a fake HTTP client and placeholder inputs, unique tokens for strings and numbers and `true` then `false` for booleans. The one request it makes becomes the declarative request, with each token replaced by its `{{ input.x }}` template. A second run with only the required inputs finds the optional ones, and has to send what the templates give for those inputs: a default in the input's schema is fine, but a handler's own fallback (`input.limit ?? 50`) is a `handler_default`, and any other difference a conditional value. The response is a placeholder that records which fields the handler reads. An action is left out, with its reason, when it makes no request or more than one, applies its own auth or another than most of the connector's actions, changes an input before sending it, sends a value only for some inputs or one made from the current time (other than in its `User-Agent`), or puts a template where the format doesn't allow one. What a handler throws is classified by `classifyReason`; reasons it doesn't know get the `unclassified` code, as does a port that failed, and count as not portable.
+
+Kibana's own `parseDeclarativeConnectorSpec` validates each ported connector, so an action that comes out `portable` is one Kibana would accept. A connector without a usable test request is validated with a placeholder one. The vendor's spec is not part of that check: the contract test already holds each recorded connector to it.
 
 ## States
 
