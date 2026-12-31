@@ -86,9 +86,12 @@ export class WorkflowValidationService {
     spaceId: string,
     request: KibanaRequest
   ): Promise<GetAvailableConnectorsResponse> {
+    const coreStart = this.deps.getCoreStart();
     return getAvailableConnectors({
       getActionsClient: this.deps.getActionsClient,
       getActionsClientWithRequest: this.deps.getActionsClientWithRequest,
+      savedObjects: coreStart.savedObjects,
+      ols: coreStart.security.authz.ols,
       spaceId,
       request,
     });

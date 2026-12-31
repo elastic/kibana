@@ -5,6 +5,13 @@
  * 2.0.
  */
 
+import { SECURITY_EXTENSION_ID } from '@kbn/core/server';
+import {
+  httpServerMock,
+  savedObjectsClientMock,
+  savedObjectsServiceMock,
+  securityServiceMock,
+} from '@kbn/core/server/mocks';
 import { getAvailableConnectors } from './workflow_connectors';
 
 const mockActionType = (overrides: Record<string, unknown> = {}) => ({
@@ -28,7 +35,9 @@ const mockConnector = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe('getAvailableConnectors', () => {
-  const request = {} as any;
+  const request = httpServerMock.createKibanaRequest();
+  const savedObjects = savedObjectsServiceMock.createStartContract();
+  const ols = null;
 
   it('groups connectors by type and returns the configured action-type metadata', async () => {
     const actionsClient = { getAll: jest.fn().mockResolvedValue([mockConnector()]) };
@@ -39,6 +48,8 @@ describe('getAvailableConnectors', () => {
     const result = await getAvailableConnectors({
       getActionsClient: jest.fn().mockResolvedValue(actionsClient),
       getActionsClientWithRequest: jest.fn().mockResolvedValue(actionsClientWithRequest),
+      savedObjects,
+      ols,
       spaceId: 'default',
       request,
     });
@@ -61,6 +72,8 @@ describe('getAvailableConnectors', () => {
     const result = await getAvailableConnectors({
       getActionsClient: jest.fn().mockResolvedValue(actionsClient),
       getActionsClientWithRequest: jest.fn().mockResolvedValue(actionsClientWithRequest),
+      savedObjects,
+      ols,
       spaceId: 'default',
       request,
     });
@@ -86,6 +99,8 @@ describe('getAvailableConnectors', () => {
     const result = await getAvailableConnectors({
       getActionsClient: jest.fn().mockResolvedValue(actionsClient),
       getActionsClientWithRequest: jest.fn().mockResolvedValue(actionsClientWithRequest),
+      savedObjects,
+      ols,
       spaceId: 'default',
       request,
     });
@@ -110,6 +125,8 @@ describe('getAvailableConnectors', () => {
     const result = await getAvailableConnectors({
       getActionsClient: jest.fn().mockResolvedValue(actionsClient),
       getActionsClientWithRequest: jest.fn().mockResolvedValue(actionsClientWithRequest),
+      savedObjects,
+      ols,
       spaceId: 'default',
       request,
     });
@@ -140,6 +157,8 @@ describe('getAvailableConnectors', () => {
     const result = await getAvailableConnectors({
       getActionsClient: jest.fn().mockResolvedValue(actionsClient),
       getActionsClientWithRequest: jest.fn().mockResolvedValue(actionsClientWithRequest),
+      savedObjects,
+      ols,
       spaceId: 'default',
       request,
     });
@@ -179,6 +198,8 @@ describe('getAvailableConnectors', () => {
     const result = await getAvailableConnectors({
       getActionsClient: jest.fn().mockResolvedValue(actionsClient),
       getActionsClientWithRequest: jest.fn().mockResolvedValue(actionsClientWithRequest),
+      savedObjects,
+      ols,
       spaceId: 'default',
       request,
     });
@@ -203,6 +224,8 @@ describe('getAvailableConnectors', () => {
     const result = await getAvailableConnectors({
       getActionsClient: jest.fn().mockResolvedValue(actionsClient),
       getActionsClientWithRequest: jest.fn().mockResolvedValue(actionsClientWithRequest),
+      savedObjects,
+      ols,
       spaceId: 'default',
       request,
     });
@@ -230,6 +253,8 @@ describe('getAvailableConnectors', () => {
     const result = await getAvailableConnectors({
       getActionsClient: jest.fn().mockResolvedValue(actionsClient),
       getActionsClientWithRequest: jest.fn().mockResolvedValue(actionsClientWithRequest),
+      savedObjects,
+      ols,
       spaceId: 'default',
       request,
     });
@@ -253,6 +278,8 @@ describe('getAvailableConnectors', () => {
     const result = await getAvailableConnectors({
       getActionsClient: jest.fn().mockResolvedValue(actionsClient),
       getActionsClientWithRequest: jest.fn().mockResolvedValue(actionsClientWithRequest),
+      savedObjects,
+      ols,
       spaceId: 'default',
       request,
     });
@@ -279,6 +306,8 @@ describe('getAvailableConnectors', () => {
     const result = await getAvailableConnectors({
       getActionsClient: jest.fn().mockResolvedValue(actionsClient),
       getActionsClientWithRequest: jest.fn().mockResolvedValue(actionsClientWithRequest),
+      savedObjects,
+      ols,
       spaceId: 'default',
       request,
     });
@@ -314,6 +343,8 @@ describe('getAvailableConnectors', () => {
     const result = await getAvailableConnectors({
       getActionsClient: jest.fn().mockResolvedValue(actionsClient),
       getActionsClientWithRequest: jest.fn().mockResolvedValue(actionsClientWithRequest),
+      savedObjects,
+      ols,
       spaceId: 'default',
       request,
     });
@@ -333,6 +364,8 @@ describe('getAvailableConnectors', () => {
     const result = await getAvailableConnectors({
       getActionsClient: jest.fn().mockResolvedValue(actionsClient),
       getActionsClientWithRequest: jest.fn().mockResolvedValue(actionsClientWithRequest),
+      savedObjects,
+      ols,
       spaceId: 'default',
       request,
     });
@@ -358,6 +391,8 @@ describe('getAvailableConnectors', () => {
     await getAvailableConnectors({
       getActionsClient: jest.fn().mockResolvedValue({ getAll }),
       getActionsClientWithRequest: jest.fn().mockResolvedValue({ listTypes }),
+      savedObjects,
+      ols,
       spaceId: 'default',
       request,
     });
@@ -365,5 +400,138 @@ describe('getAvailableConnectors', () => {
     // Both starts precede both ends — proves parallel, not sequential.
     expect(order.indexOf('getAll:start')).toBeLessThan(order.indexOf('listTypes:end'));
     expect(order.indexOf('listTypes:start')).toBeLessThan(order.indexOf('getAll:end'));
+  });
+
+  describe('object-level security', () => {
+    const connectors = [
+      mockConnector({ id: 'public', name: 'Public Slack' }),
+      mockConnector({ id: 'private', name: 'Private Slack' }),
+      mockConnector({ id: 'preconfigured', name: 'Preconfigured Slack', isPreconfigured: true }),
+    ];
+
+    const createScopedSavedObjects = (visibleIds: string[]) => {
+      const namespaceClient = savedObjectsClientMock.create();
+      namespaceClient.find.mockResolvedValue({
+        saved_objects: visibleIds.map((id) => ({ id }) as any),
+        total: visibleIds.length,
+        page: 1,
+        per_page: 10000,
+      });
+      const scopedClient = savedObjectsClientMock.create();
+      scopedClient.asScopedToNamespace.mockReturnValue(namespaceClient);
+      const soStart = savedObjectsServiceMock.createStartContract();
+      soStart.getScopedClient.mockReturnValue(scopedClient);
+      return { soStart, scopedClient, namespaceClient };
+    };
+
+    it('keeps an unrestricted list unchanged', async () => {
+      const { soStart, scopedClient, namespaceClient } = createScopedSavedObjects([
+        'public',
+        'private',
+      ]);
+      const actionsClient = { getAll: jest.fn().mockResolvedValue(connectors) };
+
+      const result = await getAvailableConnectors({
+        getActionsClient: jest.fn().mockResolvedValue(actionsClient),
+        getActionsClientWithRequest: jest.fn().mockResolvedValue({
+          listTypes: jest.fn().mockResolvedValue([mockActionType()]),
+        }),
+        savedObjects: soStart,
+        ols: securityServiceMock.createOls(),
+        spaceId: 'my-space',
+        request,
+      });
+
+      expect(soStart.getScopedClient).toHaveBeenCalledWith(request, {
+        excludedExtensions: [SECURITY_EXTENSION_ID],
+        includedHiddenTypes: ['action'],
+      });
+      expect(scopedClient.asScopedToNamespace).toHaveBeenCalledWith('my-space');
+      expect(namespaceClient.find).toHaveBeenCalledWith({
+        type: 'action',
+        fields: ['name'],
+        perPage: 10000,
+      });
+      expect(result.connectorTypes['.slack'].instances.map(({ id }) => id)).toEqual([
+        'public',
+        'private',
+        'preconfigured',
+      ]);
+      expect(result.totalConnectors).toBe(3);
+    });
+
+    it('leaves out hidden restricted connectors and does not count them', async () => {
+      const { soStart } = createScopedSavedObjects(['public']);
+      const actionsClient = { getAll: jest.fn().mockResolvedValue(connectors) };
+
+      const result = await getAvailableConnectors({
+        getActionsClient: jest.fn().mockResolvedValue(actionsClient),
+        getActionsClientWithRequest: jest.fn().mockResolvedValue({
+          listTypes: jest.fn().mockResolvedValue([mockActionType()]),
+        }),
+        savedObjects: soStart,
+        ols: securityServiceMock.createOls(),
+        spaceId: 'my-space',
+        request,
+      });
+
+      expect(result.connectorTypes['.slack'].instances.map(({ id }) => id)).toEqual([
+        'public',
+        'preconfigured',
+      ]);
+      expect(result.totalConnectors).toBe(2);
+    });
+
+    it('keeps every connector without calling savedObjects when OLS is disabled', async () => {
+      const { soStart } = createScopedSavedObjects([]);
+      const actionsClient = { getAll: jest.fn().mockResolvedValue(connectors) };
+
+      const result = await getAvailableConnectors({
+        getActionsClient: jest.fn().mockResolvedValue(actionsClient),
+        getActionsClientWithRequest: jest.fn().mockResolvedValue({
+          listTypes: jest.fn().mockResolvedValue([mockActionType()]),
+        }),
+        savedObjects: soStart,
+        ols: null,
+        spaceId: 'my-space',
+        request,
+      });
+
+      expect(soStart.getScopedClient).not.toHaveBeenCalled();
+      expect(result.connectorTypes['.slack'].instances.map(({ id }) => id)).toEqual([
+        'public',
+        'private',
+        'preconfigured',
+      ]);
+      expect(result.totalConnectors).toBe(3);
+    });
+
+    it('passes through in-memory connectors without calling savedObjects', async () => {
+      const { soStart } = createScopedSavedObjects([]);
+      const actionsClient = {
+        getAll: jest
+          .fn()
+          .mockResolvedValue([
+            mockConnector({ id: 'preconfigured', name: 'Preconfigured', isPreconfigured: true }),
+          ]),
+      };
+
+      const result = await getAvailableConnectors({
+        getActionsClient: jest.fn().mockResolvedValue(actionsClient),
+        getActionsClientWithRequest: jest.fn().mockResolvedValue({
+          listTypes: jest.fn().mockResolvedValue([mockActionType()]),
+        }),
+        savedObjects: soStart,
+        ols: securityServiceMock.createOls(),
+        spaceId: 'my-space',
+        request,
+      });
+
+      expect(soStart.getScopedClient).not.toHaveBeenCalled();
+      expect(result.connectorTypes['.slack'].instances.map(({ id }) => id)).toEqual([
+        'preconfigured',
+      ]);
+      expect(result.totalConnectors).toBe(1);
+    });
   });
 });
