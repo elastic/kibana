@@ -198,6 +198,48 @@ describe('StorageIndexAdapter get and delete with a slow refresh', () => {
     expect(await existsRealtime('bulk1')).toBe(false);
   });
 
+  it('repeating a versioned delete that succeeded throws 409, not not_found', async () => {
+    await client.index({ id: 'del3', document: { foo: 'v1' }, refresh: false });
+    const current = await client.get({ id: 'del3' });
+    const versionedDelete = () =>
+      client.delete({
+        id: 'del3',
+        if_seq_no: current._seq_no,
+        if_primary_term: current._primary_term,
+        refresh: false,
+      });
+
+    expect(await versionedDelete()).toEqual({ acknowledged: true, result: 'deleted' });
+    expect(statusOf(await versionedDelete().catch((e) => e))).toBe(409);
+    expect(await existsRealtime('del3')).toBe(false);
+  });
+
+  it('repeating a versioned bulk delete that succeeded fails the item with 409', async () => {
+    await client.index({ id: 'bulk2', document: { foo: 'v1' }, refresh: false });
+    const current = await client.get({ id: 'bulk2' });
+    const versionedBulkDelete = () =>
+      client.bulk({
+        operations: [
+          {
+            delete: {
+              _id: 'bulk2',
+              if_seq_no: current._seq_no,
+              if_primary_term: current._primary_term,
+            },
+          },
+        ],
+        refresh: false,
+      });
+
+    const first = await versionedBulkDelete();
+    expect(first.errors).toBe(false);
+    expect(first.items[0].delete?.result).toBe('deleted');
+
+    const second = await versionedBulkDelete();
+    expect(second.errors).toBe(true);
+    expect(second.items[0].delete?.status).toBe(409);
+  });
+
   it('delete and get on a store that was never written create no index', async () => {
     const unused = new StorageIndexAdapter(esClient, createLoggerMock(), {
       name: 'test_never_written',
@@ -255,5 +297,39 @@ describe('StorageIndexAdapter get and delete with a slow refresh', () => {
 
     await esClient.indices.delete({ index: 'test_multi_index_extra' });
     await multi.clean();
+  });
+
+  it('delete and bulk delete fail, and delete nothing, when the alias has no write index flag', async () => {
+    const unflagged = new StorageIndexAdapter(esClient, createLoggerMock(), {
+      name: 'test_unflagged_alias',
+      schema: { properties: { foo: { type: 'keyword' } } },
+    }).getClient();
+    await unflagged.index({ id: 'kept', document: { foo: 'bar' } });
+    // Something outside the adapter re-adds the alias without `is_write_index`. Elasticsearch
+    // still writes through a single-index alias like this, but the adapter always sets the flag.
+    await esClient.indices.updateAliases({
+      actions: [
+        { remove: { index: 'test_unflagged_alias-000001', alias: 'test_unflagged_alias' } },
+        { add: { index: 'test_unflagged_alias-000001', alias: 'test_unflagged_alias' } },
+      ],
+    });
+    const aliases = await esClient.indices.getAlias({ name: 'test_unflagged_alias' });
+    expect(
+      aliases['test_unflagged_alias-000001'].aliases.test_unflagged_alias.is_write_index
+    ).toBeUndefined();
+
+    await expect(unflagged.delete({ id: 'kept' })).rejects.toThrow(
+      'Delete refused: Storage alias [test_unflagged_alias] resolves to [test_unflagged_alias-000001], but no index is marked as its write index (is_write_index: true). Nothing was deleted.'
+    );
+    await expect(unflagged.bulk({ operations: [{ delete: { _id: 'kept' } }] })).rejects.toThrow(
+      'Bulk delete refused'
+    );
+    expect((await unflagged.get({ id: 'kept' }))._source).toEqual({ foo: 'bar' });
+    expect(
+      (await esClient.get({ index: 'test_unflagged_alias-000001', id: 'kept' }, { ignore: [404] }))
+        .found
+    ).toBe(true);
+
+    await unflagged.clean();
   });
 });

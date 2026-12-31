@@ -91,7 +91,8 @@ export type StorageClientBulkOperation<TDocument extends { _id?: string }> =
       /**
        * ES bulk `delete` action. Pass `if_seq_no` + `if_primary_term` (from `get` or a search
        * with `seq_no_primary_term: true`) to delete only if the document is still the version
-       * you read; a stale version fails the item with a 409.
+       * you read; a stale version fails the item with a 409. So does a versioned delete of a
+       * document that no longer exists, because Elasticsearch treats it as a version conflict.
        */
       delete: { _id: string } & StorageClientBulkOccMetadata;
     };
@@ -116,8 +117,16 @@ export type StorageClientBulkResponse = BulkResponse;
 /**
  * Deletes a document by `_id` directly (not search-then-delete), so it also removes a document
  * that was written but not yet refreshed. Pass `if_seq_no` + `if_primary_term` together to delete
- * only if the document is still the version you read; a stale version throws a 409. Throws, and
- * deletes nothing, while the storage alias resolves to more than 1 index.
+ * only if the document is still the version you read; a stale version throws a 409.
+ *
+ * Results:
+ * - `deleted`: the document was deleted.
+ * - `not_found`: an unversioned delete found no document, or the storage alias resolves to no index.
+ * - A 409 `ResponseError`: a versioned delete found a newer version, or no document at all.
+ *   Elasticsearch treats a missing document as a version conflict, so retrying a versioned delete
+ *   that already succeeded throws a 409, not `not_found`.
+ * - An `Error`, with nothing deleted: the storage alias resolves to more than 1 index, or to an
+ *   index that isn't marked as its write index (`is_write_index: true`).
  */
 export type StorageClientDeleteRequest = Omit<DeleteRequest, 'index'>;
 
