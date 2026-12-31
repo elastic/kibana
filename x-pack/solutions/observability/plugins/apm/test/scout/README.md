@@ -69,4 +69,4 @@ feature_flags.overrides:
   observability.tracesLatencyMapEnabled: true
 ```
 
-In Scout, use `enableTracesLatencyMap` and `removeTracesLatencyMapOverride` from `shared/` the same way as the service map grouping helpers above, with the same limits: local servers only (`@local-*` tags), not in parallel suites, and the override removed in teardown. See `ui/tests/09_traces_latency_map.spec.ts`.
+In Scout, use `enableTracesLatencyMap` and `removeTracesLatencyMapOverride` from `shared/` the same way as the service map grouping helpers above, with the same limits: local servers only (`@local-*` tags), not in parallel suites, and the override removed in teardown. See `ui/tests/09_traces_latency_map.spec.ts` and `ui/tests/10_service_flyout_latency_map.spec.ts`.
