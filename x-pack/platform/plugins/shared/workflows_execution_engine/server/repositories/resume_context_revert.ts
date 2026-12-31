@@ -41,21 +41,27 @@ export interface RevertResumeContextParams extends ResumeResponseRef {
  */
 export const RESUME_INPUT_TAKEN_FOR_KEY = 'resumeInputTakenFor';
 
-/** Untagged answers written before the step guard remain resumable. */
+/** An older writer can leave a previous step ID behind when it writes a new response. */
 export const hasStaleResumeInput = (
   executionId: string,
   current: Pick<EsWorkflowExecution, 'context' | 'currentNodeId' | 'scopeStack'>
 ): boolean =>
   current.context?.resumeInput != null &&
   current.context.resumeInputStepExecutionId != null &&
+  typeof current.context.resumedAt === 'string' &&
+  current.context.resumeInputStepResumedAt === current.context.resumedAt &&
   current.context.resumeInputStepExecutionId !== getWaitingStepExecutionId(executionId, current);
 
 export const clearedResumeInput = {
   resumeInput: null,
   resumeInputStepExecutionId: null,
+  resumeInputStepResumedAt: null,
   pendingInteractiveResume: false,
   [RESUME_INPUT_TAKEN_FOR_KEY]: null,
 } as const;
+
+// A consumed answer may speed up its child runs. A discarded one must not.
+export const discardedResumeInput = { ...clearedResumeInput, fastResumeUntil: null } as const;
 
 const isResponse = (
   current: Pick<EsWorkflowExecution, 'spaceId' | 'context'>,
@@ -117,6 +123,7 @@ export const getResumeContextRevert = (
     context: {
       resumeInput: null,
       resumeInputStepExecutionId: null,
+      resumeInputStepResumedAt: null,
       resumedBy: previousContext?.resumedBy ?? null,
       resumedAt: previousContext?.resumedAt ?? null,
       pendingInteractiveResume: previousContext?.pendingInteractiveResume ?? null,

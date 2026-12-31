@@ -5,10 +5,24 @@
  * 2.0.
  */
 
-import type { ParallelConcurrencyObject } from '@kbn/workflows';
+import type { ParallelConcurrencyObject, StackFrame } from '@kbn/workflows';
 import { DEFAULT_PARALLEL_CONCURRENCY, DEFAULT_PARALLEL_MAX_CONCURRENCY } from '@kbn/workflows';
 import type { EnterParallelNode } from '@kbn/workflows/graph';
 import type { ParallelBranchState, ParallelStepState } from './types';
+import { WorkflowScopeStack } from '../../workflow_context_manager/workflow_scope_stack';
+
+/** Derive each branch's scope from the same parent scope during execution and wake checks. */
+export const buildParallelBranchScope = (
+  node: EnterParallelNode,
+  base: StackFrame[],
+  index: number
+): StackFrame[] =>
+  WorkflowScopeStack.fromStackFrames(base).enterScope({
+    nodeId: node.id,
+    nodeType: node.type,
+    stepId: node.stepId,
+    scopeId: index.toString(),
+  }).stackFrames;
 
 export const TERMINAL_BRANCH_STATUSES = new Set<ParallelBranchState['status']>([
   'completed',

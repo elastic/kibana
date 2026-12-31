@@ -16,7 +16,7 @@ import {
 } from '@kbn/workflows/common/errors';
 import { resolveResumeRequest } from '../lib/resolve_resume_request';
 import {
-  clearedResumeInput,
+  discardedResumeInput,
   hasStaleResumeInput,
   type RevertResumeContextResult,
 } from '../repositories/resume_context_revert';
@@ -90,7 +90,7 @@ const executionChanged = (executionId: string) =>
   );
 
 const getWaitingCheckpoint = async (
-  repository: ResumeWaitingWorkflowExecutionDeps['workflowExecutionRepository'],
+  { workflowExecutionRepository: repository, logger }: ResumeWaitingWorkflowExecutionDeps,
   executionId: string,
   spaceId: string,
   stepExecutionId?: string
@@ -140,11 +140,14 @@ const getWaitingCheckpoint = async (
   // otherwise omitted fields can inherit values from the old response.
   const { seqNo, primaryTerm } = snapshot;
   const cleared = await repository.tryUpdateWorkflowExecutionWithVersion(
-    { id: executionId, context: { ...execution.context, ...clearedResumeInput } },
+    { id: executionId, context: { ...execution.context, ...discardedResumeInput } },
     { seqNo, primaryTerm },
     { refresh: false }
   );
   if (!cleared) throw executionChanged(executionId);
+  logger.warn(
+    `Discarded stale resume input from a previous step of workflow execution ${executionId}`
+  );
   const fresh = await repository.getWorkflowExecutionWithVersion(executionId, spaceId);
   if (
     !fresh ||
@@ -174,7 +177,7 @@ const prepareResume = async (
   await deps.assertLicensed();
 
   const { execution, seqNo, primaryTerm, waitingStepId } = await getWaitingCheckpoint(
-    deps.workflowExecutionRepository,
+    deps,
     executionId,
     spaceId,
     stepExecutionId
@@ -200,6 +203,7 @@ const prepareResume = async (
       ...execution.context,
       resumeInput: input,
       resumeInputStepExecutionId: waitingStepId ?? null,
+      resumeInputStepResumedAt: waitingStepId ? resumedAt : null,
       resumedBy: resolvedResumedBy,
       resumedAt,
       pendingInteractiveResume: request !== undefined,

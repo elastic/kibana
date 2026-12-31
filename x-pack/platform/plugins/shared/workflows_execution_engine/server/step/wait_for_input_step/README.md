@@ -43,7 +43,9 @@ it still fails and no resume is already under way, the response is removed from
 resume API then releases its claim on the step, so the step can be answered again.
 
 Each new response includes the waiting step execution ID in `context.resumeInputStepExecutionId`.
-The runner checks that ID again before consuming the response. If a timeout moves the workflow
+The runner checks that ID again before consuming the response. It uses the ID only when
+`context.resumeInputStepResumedAt` matches the response's `resumedAt`, since older nodes can
+leave a previous response's ID in place during a rolling upgrade. If a timeout moves the workflow
 to another wait, the earlier response cannot answer it. Older responses without an ID remain
 resumable.
 
