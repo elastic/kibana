@@ -750,7 +750,7 @@ export const reportFlakySuiteIssues = async (
               replaced
             ),
             ...(label ? [highImpactNote(suite, report)] : []),
-            ...(rewrite ? [descriptionUpdatedNote(report)] : []),
+            ...(rewrite ? [descriptionUpdatedNote(report, issue.html_url)] : []),
           ].join('\n\n')
         );
       }

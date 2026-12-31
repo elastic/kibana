@@ -171,9 +171,11 @@ runs and where the `failed-test-label` triage script reads them from. The owners
 recorded, on the branch each test failed on, are only used for a file without an owner on `main`.
 The body leads with numbers and tables to scan, in words that need no knowledge of the pipelines.
 
-It opens with when its numbers are from (`**Last updated: 9 Sep 2026, 09:04 UTC** · last 7 days
-(2–9 Sep) · refreshed every 12 hours while the suite stays flaky`), then, under no heading, a link to the
-suite's file and a table of its tests, a row each with the test's own numbers:
+The suite name links to the file. A caption below it shows when the report ran and which days
+it covers. The refresh schedule appears at the bottom of the description.
+
+2 flaky tests in `Default status alert`<br>
+<sub>↻ Updated **9 Sep 2026, 09:04 UTC** · Last 7 days (2–9 Sep)</sub>
 
 |          | Test              | Rank on `main` | Days failed     | Failed builds on `main`                    |
 | -------- | ----------------- | -------------- | --------------- | ------------------------------------------ |
@@ -308,21 +310,20 @@ whole file. A closed one isn't reopened for a block: the block gets an issue of 
 `--no-update-issues` turns this off.
 
 - The body is rewritten with the report's numbers, as a new issue would show them, every 12
-  hours (by the first run after 00:00 and after 12:00 UTC) and whenever a comment is posted:
-  other runs leave the issue as it is. Its first line says when, and the comment ends with a
-  note that the description was updated. The hidden metadata counts one report a day (report
-  count, history). An issue titled `Failing …`, a consistently failing one, keeps its text and
-  has its metadata updated once a day. The test ids and branches recorded before are kept, so
+  hours (by the first run after 00:00 and after 12:00 UTC) and whenever a comment is posted.
+  The comment ends with a “View latest report” link to the updated description and the date
+  range covered by that comment. The hidden metadata counts one report a day. An issue titled
+  `Failing …` keeps its text, so its comments omit the link. Its metadata is updated once a day.
+  The reporter keeps previously recorded test IDs and branches, so
   `/skip` still covers a branch the suite stopped failing on this week.
 - A short comment on where the suite is still flaky is posted when the suite failed since the
   last one, or since the issue was filed, and at least `--comment-cooldown-days` later (default
   3), or right away when it replaces per-test issues or labels the issue `impact:high` (above).
-  Failures in between are covered by the next comment. It has one line per test that failed
-  there, even a single one, with the test's own numbers on each branch it's flaky on ("`sorts by
-  status`: 4% of builds (18 / 441), last failed […]"), and marks the tests neither the body as
-  filed nor an earlier comment named as "(newly flaky)". On an issue no report has found flaky before, a
-  consistently failing one, the first comment says "Now flaky" and lists every flaky test. How to
-  skip the test is at the end of the body.
+  The next comment covers failures in between. Each test gets one line with its numbers on
+  each branch where it's flaky, for example “`sorts by status` failed in **4% of builds**
+  (18 of 441). Last failure on […]”. Tests absent from both the original description and
+  earlier comments are marked "(newly flaky)". When a consistently failing suite first appears
+  in the flaky report, the comment says "Now flaky" and lists every flaky test.
 - A closed issue is reopened, with a comment, when the suite failed more than
   `--reopen-grace-hours` after it was closed (default 24). It stays closed when it was closed as a
   duplicate, or when the suite has not failed since: the report window can still hold the

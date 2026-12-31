@@ -893,16 +893,18 @@ const testsTable = (suite: FlakySuite, report: FlakyTestReport): string => {
   );
 };
 
-/**
- * `1 flaky test in [\`Default status alert\`](…):`, then the table of the suite's tests, and a
- * count of those it leaves out.
- */
+const reportCaption = ({ generatedAt, window }: FlakyTestReport): string =>
+  smallText(
+    `↻ Updated **${formatDay(generatedAt, true)}, ${generatedAt.toISOString().slice(11, 16)} UTC** · ` +
+      `Last ${window.lookbackDays} days (${formatDayRange(window.from, window.to)})`
+  );
+
 const summary = (suite: FlakySuite, report: FlakyTestReport): string => {
   const subject = suite.suiteTitle ?? Path.basename(suite.filePath);
   const rest = suite.tests.length - MAX_TEST_ROWS;
   return [
     `${plural(suite.tests.length, 'flaky test')} in ` +
-      `[${inlineCode(subject)}](${KIBANA_BLOB_URL}/${suite.filePath}):`,
+      `[${inlineCode(subject)}](${KIBANA_BLOB_URL}/${suite.filePath})\n${reportCaption(report)}`,
     testsTable(suite, report),
     ...(rest > 0 ? [`and ${plural(rest, 'more flaky test')} in this file.`] : []),
   ].join('\n\n');
@@ -1252,22 +1254,11 @@ const NEXT_STEPS_TIP =
   'fix PR when the fix is clear. To skip the test in the meantime, ask #kibana-operations to ' +
   '`/skip` it, or skip it manually.';
 
-/** `last 7 days (2–9 Sep)`: the days the report's numbers cover. */
-const reportWindow = ({ window }: FlakyTestReport): string =>
-  `last ${window.lookbackDays} days (${formatDayRange(window.from, window.to)})`;
-
-/** `**Last updated: 9 Sep 2026, 09:04 UTC** · last 7 days (2–9 Sep) · refreshed every 12 hours …` */
-const lastUpdatedLine = (report: FlakyTestReport): string =>
-  [
-    `**Last updated: ${formatDay(report.generatedAt, true)}, ` +
-      `${report.generatedAt.toISOString().slice(11, 16)} UTC**`,
-    reportWindow(report),
-    `refreshed every ${REFRESH_HOURS} hours while the suite stays flaky`,
-  ].join(' · ');
-
-/** What a comment ends with when its refresh rewrote the body's text. */
-export const descriptionUpdatedNote = (report: FlakyTestReport): string =>
-  smallText(`The description above was updated with the ${reportWindow(report)}.`);
+/** Link back to the refreshed issue and keep the comment's original date range. */
+export const descriptionUpdatedNote = ({ window }: FlakyTestReport, issueUrl: string): string =>
+  smallText(
+    `↻ [View latest report](${issueUrl}) · This update covers ${formatDayRange(window.from, window.to)}.`
+  );
 
 /**
  * The text of a suite issue, without its hidden metadata: when its numbers are from, the suite's
@@ -1281,14 +1272,13 @@ const flakySuiteIssueText = (
   related?: readonly number[]
 ): string =>
   joinSections([
-    lastUpdatedLine(report),
-    // the tests follow under no heading of their own
     summary(suite, report),
     summaryLine(suite, previous),
     whereItFailed(suite, report),
     headedSection('Errors', [errorsSection(suite, report)]),
     relatedIssues(related),
     NEXT_STEPS_TIP,
+    smallText(`This report refreshes every ${REFRESH_HOURS} hours while the suite stays flaky.`),
   ]);
 
 /** Full issue body for a new suite issue: its text, then the hidden metadata. */
@@ -1403,15 +1393,15 @@ const flakyState = (reopened: boolean, first: boolean): string => {
   return reopened ? 'flaky again after this issue was closed' : 'still flaky';
 };
 
-/** `10% of builds (49 / 509)`, or `3 of the last 15 builds` for a test flaky on those only. */
+/** `**10% of builds** (49 of 509)`, or `3 of the last 15 builds` for a test flaky on those only. */
 const buildNumbers = (stats: FlakyTestBranchStats, thresholds: BranchThresholds): string =>
   isFlakyOnRecentBuildsOnly(stats, thresholds)
     ? `${stats.recentFailedBuilds} of the last ${stats.recentBuilds} builds`
-    : `${formatPercent(stats.buildFailRate)} of builds (${stats.failedBuilds} / ${stats.builds})`;
+    : `**${formatPercent(stats.buildFailRate)} of builds** (${stats.failedBuilds} of ${stats.builds})`;
 
 const withLastFailed = (numbers: string, latest: BuildCounts | undefined): string => {
   const lastFailed = latest ? lastFailedLink(latest) : undefined;
-  return lastFailed ? `${numbers}, last failed ${lastFailed}` : numbers;
+  return lastFailed ? `${numbers}. Last failure on ${lastFailed}.` : `${numbers}.`;
 };
 
 type FlakySuiteTest = FlakySuite['tests'][number];
@@ -1431,11 +1421,6 @@ const flakyOn = (
     .sort((a, b) => b.buildFailRate - a.buildFailRate);
 };
 
-/**
- * `` - `sorts by status` (newly flaky): 10% of builds (49 / 509), last failed [9 Sep](…) ``: the
- * test's own numbers on the branches it is flaky on, each named when the comment covers several,
- * and its newest failure on them.
- */
 const testLine = (
   test: FlakySuiteTest,
   flakyStats: ReturnType<typeof flakyOn>,
@@ -1456,7 +1441,7 @@ const testLine = (
         : newest,
     undefined
   );
-  return `- ${name}: ${withLastFailed(numbers, latest)}`;
+  return `- ${name} failed in ${withLastFailed(numbers, latest)}`;
 };
 
 /**
@@ -1514,7 +1499,7 @@ export const renderFlakySuiteIssueComment = (
   const listed = commentTests(suite, report.thresholds);
   const rest = listed.length - MAX_TEST_ROWS;
   return [
-    `${leadFor(listed.length)}${where}:`,
+    `${leadFor(listed.length)}${where}`,
     '',
     ...listed
       .slice(0, MAX_TEST_ROWS)
