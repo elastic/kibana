@@ -12,6 +12,7 @@ import { expect } from '@kbn/scout/api';
 import type { ApiClientFixture } from '@kbn/scout/src/playwright/fixtures/scope/worker/api_client';
 import { COMMON_HEADERS, TEST_TASK_TYPE } from '../fixtures/constants';
 import {
+  countInvalidationMarkers,
   deleteTaskManagerTaskSilently,
   readInvalidationMarkerKeyIds,
   readTaskAttributes,
@@ -26,6 +27,7 @@ const INVALIDATION_TIMEOUT_MS = 60_000;
 const RUN_INVALIDATION_TASK_INTERVAL_MS = 1_000;
 // The `removalDelay` of the server config set.
 const REMOVAL_DELAY_MS = 1_000;
+const SHARED_API_KEY_TASK_COUNT = 3;
 
 interface TaskWithApiKeys {
   id: string;
@@ -40,6 +42,15 @@ const isEsApiKeyInvalidated = async (esClient: Client, apiKeyId: string): Promis
   expect(apiKey).toBeDefined();
   return apiKey.invalidated === true;
 };
+
+/** How often each key of the task is queued for invalidation. */
+const countPendingInvalidations = async (
+  esClient: Client,
+  { apiKeyId, uiamApiKeyId }: TaskWithApiKeys
+) => ({
+  esApiKey: await countInvalidationMarkers(esClient, apiKeyId),
+  uiamApiKey: await countInvalidationMarkers(esClient, uiamApiKeyId),
+});
 
 const readPendingInvalidations = async (esClient: Client, apiKeyIds: string[]) => {
   const pending = await readInvalidationMarkerKeyIds(esClient, apiKeyIds);
@@ -153,6 +164,50 @@ apiTest.describe(
       expect(uiamApiKeyId).toBeDefined();
 
       return { id, apiKeyId, uiamApiKeyId };
+    };
+
+    /**
+     * Schedules the tasks in one request. Task Manager grants one key set per task type per
+     * request, so the tasks share their ES key and their UIAM key.
+     */
+    const scheduleTasksSharingApiKeys = async (
+      apiClient: ApiClientFixture,
+      esClient: Client,
+      cookieHeader: CookieHeader,
+      count: number
+    ): Promise<TaskWithApiKeys[]> => {
+      const response = await apiClient.post('internal/task_manager/bulk_schedule', {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        body: {
+          tasks: Array.from({ length: count }, () => ({
+            taskType: TEST_TASK_TYPE,
+            params: {},
+            state: {},
+            // enabled: false so the tasks are never claimed or executed by the poller
+            enabled: false,
+          })),
+        },
+        responseType: 'json',
+      });
+      expect(response).toHaveStatusCode(200);
+      const ids = (response.body as Array<{ id: string }>).map(({ id }) => id);
+      expect(ids).toHaveLength(count);
+      taskIdsToCleanup.push(...ids);
+
+      const tasks: TaskWithApiKeys[] = [];
+      for (const id of ids) {
+        const { userScope } = await readTaskAttributes(esClient, taskDocId(id));
+        const { apiKeyId, uiamApiKeyId } = userScope as Record<string, string>;
+        tasks.push({ id, apiKeyId, uiamApiKeyId });
+      }
+
+      const [{ apiKeyId, uiamApiKeyId }] = tasks;
+      expect(apiKeyId).toBeDefined();
+      expect(uiamApiKeyId).toBeDefined();
+      expect(tasks.map((task) => task.apiKeyId)).toStrictEqual(Array(count).fill(apiKeyId));
+      expect(tasks.map((task) => task.uiamApiKeyId)).toStrictEqual(Array(count).fill(uiamApiKeyId));
+
+      return tasks;
     };
 
     const removeTask = async (
@@ -298,6 +353,71 @@ apiTest.describe(
         await expect
           .poll(() => readPendingInvalidations(esClient, apiKeyIds))
           .toStrictEqual([undecryptableApiKeyId]);
+      }
+    );
+
+    apiTest(
+      'queues the API keys shared by tasks removed together once',
+      async ({ apiClient, esClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
+        const tasks = await scheduleTasksSharingApiKeys(
+          apiClient,
+          esClient,
+          cookieHeader,
+          SHARED_API_KEY_TASK_COUNT
+        );
+        const [task] = tasks;
+        const taskIds = tasks.map(({ id }) => id);
+
+        const response = await apiClient.post('internal/task_manager/tasks/_bulk_delete', {
+          headers: { ...COMMON_HEADERS, ...cookieHeader },
+          body: { taskIds },
+          responseType: 'json',
+        });
+        expect(response).toHaveStatusCode(200);
+        const { statuses } = response.body as { statuses: Array<{ success: boolean }> };
+        expect(statuses.map(({ success }) => success)).toStrictEqual(taskIds.map(() => true));
+        taskIdsToCleanup.splice(0);
+
+        expect(await countPendingInvalidations(esClient, task)).toStrictEqual({
+          esApiKey: 1,
+          uiamApiKey: 1,
+        });
+
+        await expectApiKeysInvalidatedByInvalidationTask(apiClient, esClient, cookieHeader, task);
+        await expect
+          .poll(() => countPendingInvalidations(esClient, task))
+          .toStrictEqual({ esApiKey: 0, uiamApiKey: 0 });
+      }
+    );
+
+    apiTest(
+      'invalidates API keys that are queued once for each task that shared them',
+      async ({ apiClient, esClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
+        const tasks = await scheduleTasksSharingApiKeys(
+          apiClient,
+          esClient,
+          cookieHeader,
+          SHARED_API_KEY_TASK_COUNT
+        );
+        const [task] = tasks;
+
+        // Removed one at a time, each task queues the keys again.
+        for (const { id } of tasks) {
+          await removeTask(apiClient, cookieHeader, id);
+        }
+        expect(await countPendingInvalidations(esClient, task)).toStrictEqual({
+          esApiKey: SHARED_API_KEY_TASK_COUNT,
+          uiamApiKey: SHARED_API_KEY_TASK_COUNT,
+        });
+
+        // UIAM revokes the key for the first pending invalidation only, and rejects a second
+        // request for it. The others must still be taken off the queue.
+        await expectApiKeysInvalidatedByInvalidationTask(apiClient, esClient, cookieHeader, task);
+        await expect
+          .poll(() => countPendingInvalidations(esClient, task))
+          .toStrictEqual({ esApiKey: 0, uiamApiKey: 0 });
       }
     );
   }
