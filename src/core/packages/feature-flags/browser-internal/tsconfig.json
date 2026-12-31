@@ -17,10 +17,9 @@
     "target/**/*"
   ],
   "kbn_references": [
-    "@kbn/core-base-browser-internal",
+    "@kbn/core-base-browser",
     "@kbn/core-feature-flags-browser",
     "@kbn/logging",
-    "@kbn/core-base-browser-mocks",
     "@kbn/core-http-browser",
     "@kbn/core-http-browser-internal",
     "@kbn/core-http-browser-mocks",
