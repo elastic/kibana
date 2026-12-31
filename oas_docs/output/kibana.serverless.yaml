@@ -5810,6 +5810,15 @@ paths:
                     - search
                     - finance
                   type: index_search
+              createWorkflowToolRequest:
+                description: Create a tool that runs a saved workflow in the background. Replace workflow-monthly-report with the workflow ID in your space.
+                value:
+                  configuration:
+                    wait_for_completion: false
+                    workflow_id: workflow-monthly-report
+                  description: Run the monthly financial report in the background.
+                  id: finance.run_monthly_report
+                  type: workflow
             schema:
               additionalProperties: false
               type: object
@@ -5817,7 +5826,14 @@ paths:
                 configuration:
                   additionalProperties:
                     nullable: true
-                  description: Tool-specific configuration parameters. See examples for details.
+                  description: |-
+                    For `esql`, provide `query` and `params`. Map each parameter name to its `type` and `description`. Use `"params": {}` for a query with no parameters. Set `optional` to `true` to allow a `defaultValue`. You can also set `include_frozen`.
+
+                    For `index_search`, provide a `pattern` that matches at least one index, alias, or data stream. You can also set `row_limit`, `custom_instructions`, and `include_frozen`.
+
+                    For `workflow`, provide the `workflow_id` of a saved workflow. Set `wait_for_completion` to `false` to return the execution ID immediately. The default is `true`, which waits up to 120 seconds for the output.
+
+                    For `mcp`, provide the MCP connector ID in `connector_id` and the remote tool name in `tool_name`. You can also set `include_metadata`.
                   type: object
                 confirmation:
                   additionalProperties: false
@@ -6477,7 +6493,16 @@ paths:
                 configuration:
                   additionalProperties:
                     nullable: true
-                  description: Updated tool-specific configuration parameters. See examples for details.
+                  description: |-
+                    Send only the fields you want to change. The following requirements apply to the resulting configuration.
+
+                    For `esql`, provide `query` and `params`. Map each parameter name to its `type` and `description`. Use `"params": {}` for a query with no parameters. Set `optional` to `true` to allow a `defaultValue`. You can also set `include_frozen`.
+
+                    For `index_search`, provide a `pattern` that matches at least one index, alias, or data stream. You can also set `row_limit`, `custom_instructions`, and `include_frozen`.
+
+                    For `workflow`, provide the `workflow_id` of a saved workflow. Set `wait_for_completion` to `false` to return the execution ID immediately. The default is `true`, which waits up to 120 seconds for the output.
+
+                    For `mcp`, provide the MCP connector ID in `connector_id` and the remote tool name in `tool_name`. You can also set `include_metadata`.
                   type: object
                 confirmation:
                   additionalProperties: false
