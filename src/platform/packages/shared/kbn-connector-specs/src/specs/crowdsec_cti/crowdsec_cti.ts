@@ -96,9 +96,20 @@ const ctiGet = async <T>(
   }
 };
 
-/** CrowdSec links to the next page as long as there is one. */
-const getNextPage = ({ _links: links }: CtiPage, page: number): number | null =>
-  links.next ? page + 1 : null;
+/** Reads one page of addresses. CrowdSec links to the next page as long as there is one. */
+const ctiGetPage = async (
+  ctx: ActionContext,
+  path: string,
+  input: SearchCtiInput | GetFireListInput
+) => {
+  const { items, _links: links } = await ctiGet<Partial<CtiPage>>(ctx, path, input);
+  if (!items || !links) {
+    throw new Error(
+      'CrowdSec did not return a page of addresses. Check whether a proxy or a portal answered instead.'
+    );
+  }
+  return { items, nextPage: links.next ? input.page + 1 : null };
+};
 
 export const CrowdSecCti: ConnectorSpec = {
   metadata: {
@@ -167,10 +178,7 @@ export const CrowdSecCti: ConnectorSpec = {
       description:
         'Search the CrowdSec CTI with a Lucene query, for example as_name:AMAZON-02. since is required: only the addresses updated within this duration, for example 1h or 3d. Returns items and nextPage, which is null on the last page. Needs a commercial CrowdSec CTI subscription.',
       input: SearchCtiInputSchema,
-      handler: async (ctx, input: SearchCtiInput) => {
-        const data = await ctiGet<CtiPage>(ctx, '/smoke/search', input);
-        return { items: data.items, nextPage: getNextPage(data, input.page) };
-      },
+      handler: async (ctx, input: SearchCtiInput) => ctiGetPage(ctx, '/smoke/search', input),
     },
 
     getFireList: {
@@ -180,11 +188,8 @@ export const CrowdSecCti: ConnectorSpec = {
         'List the addresses of the CrowdSec community blocklist. Block only the items with state validated, and only until expiration: refused means that CrowdSec removed the address, for example as a false positive. Returns items and nextPage, which is null on the last page. Above about 500 items per page, use a workflow step with max-step-size. Needs a commercial CrowdSec CTI subscription.',
       input: GetFireListInputSchema,
       handler: async (ctx, input: GetFireListInput) => {
-        const data = await ctiGet<CtiPage>(ctx, '/fire', input);
-        return {
-          items: data.items.map((item) => pick(item, FIRE_FIELDS)),
-          nextPage: getNextPage(data, input.page),
-        };
+        const { items, nextPage } = await ctiGetPage(ctx, '/fire', input);
+        return { items: items.map((item) => pick(item, FIRE_FIELDS)), nextPage };
       },
     },
 

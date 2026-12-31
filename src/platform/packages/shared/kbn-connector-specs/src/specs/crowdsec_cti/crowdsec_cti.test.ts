@@ -315,6 +315,18 @@ describe('CrowdSecCti', () => {
       expect(mockGet).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      ['searchCti', { query: 'as_name:AMAZON-02', since: '1h' }, {}],
+      ['searchCti', { query: 'as_name:AMAZON-02', since: '1h' }, { items: [] }],
+      ['getFireList', {}, {}],
+      ['getFireList', {}, { _links: {} }],
+    ])('%s with %j fails when the answer is %j', async (name, input, body) => {
+      answer(body);
+      await expect(run(name, input)).rejects.toThrow(
+        'CrowdSec did not return a page of addresses.'
+      );
+    });
+
     it.each(CALLS.slice(1))('%s fails on a 404', async (name, input) => {
       mockGet.mockRejectedValueOnce(httpError(404, { message: 'Not Found' }));
       await expect(run(name, input)).rejects.toThrow('Not Found');
