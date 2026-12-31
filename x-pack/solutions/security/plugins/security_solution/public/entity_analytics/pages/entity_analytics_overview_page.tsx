@@ -7,11 +7,15 @@
 
 import React from 'react';
 import { EuiFlexGrid, EuiFlexGroup, EuiFlexItem, useEuiTheme } from '@elastic/eui';
+import { css } from '@emotion/react';
 import { SecurityPageName } from '../../app/types';
+import { NoPrivileges } from '../../common/components/no_privileges';
 import { PageLoader } from '../../common/components/page_loader';
 import { SecuritySolutionPageWrapper } from '../../common/components/page_wrapper';
 import { SpyRoute } from '../../common/utils/route/spy_routes';
 import { useEntityStoreStatus } from '../components/entity_store/hooks/use_entity_store';
+import { useEntityEnginePrivileges } from '../components/entity_store/hooks/use_entity_engine_privileges';
+import { EntityAnalyticsReadPrivilegesCallout } from '../components/entity_analytics_read_privileges_callout';
 import { AssetCriticalitySection } from '../components/overview/asset_criticality_section/asset_criticality_section';
 import { useSpaceId } from '../../common/hooks/use_space_id';
 import { EMPTY_ENTITY_FILTERS } from '../components/home/entities_grid/common';
@@ -33,14 +37,28 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
   const spaceId = useSpaceId();
   const { data: entityStoreStatus, isLoading } = useEntityStoreStatus();
   const { timeRange, setTimeRange } = useEntityAnalyticsTimeRange();
-  const { readAccess } = useEntityAnalyticsReadAccess();
+  const entityEnginePrivilegesQuery = useEntityEnginePrivileges();
+  const {
+    readAccess,
+    riskEngineReadPrivileges,
+    anomalyPrivilegesQuery,
+    alertsIndexPrivileges,
+    alertsFeatureMissing,
+  } = useEntityAnalyticsReadAccess();
   useRefreshOnCriticalityChange();
+
+  // Without read access to the entity store there is nothing to show, so nothing is read either.
+  const hasNoEntityStoreReadAccess =
+    !entityEnginePrivilegesQuery.isError && !entityEnginePrivilegesQuery.data?.has_read_permissions;
 
   // Nothing is shown, so nothing is read, until the entity store is on.
   const isEntityStoreDisabled =
     entityStoreStatus?.status === 'not_installed' || entityStoreStatus?.status === 'stopped';
   const isEntityStoreReady =
-    !isLoading && entityStoreStatus?.status !== 'installing' && !isEntityStoreDisabled;
+    !isLoading &&
+    entityStoreStatus?.status !== 'installing' &&
+    !isEntityStoreDisabled &&
+    !hasNoEntityStoreReadAccess;
 
   const { cards: needsAttentionCards, signalsEntityIds: needsAttentionSignalsEntityIds } =
     useNeedsAttentionSignals({
@@ -64,11 +82,48 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
     isWaitingForAccess: needsAttentionIsWaitingForAccess,
   });
 
-  if (isLoading || entityStoreStatus?.status === 'installing') return <PageLoader />;
+  const isRiskEngineReadPrivilegesLoading =
+    riskEngineReadPrivileges.isLoading && !riskEngineReadPrivileges.isError;
+
+  if (
+    isLoading ||
+    entityStoreStatus?.status === 'installing' ||
+    entityEnginePrivilegesQuery.isLoading ||
+    isRiskEngineReadPrivilegesLoading
+  ) {
+    return <PageLoader />;
+  }
 
   return (
     <>
-      {isEntityStoreDisabled ? (
+      <div
+        data-test-subj="entityAnalyticsPrivilegesCalloutWrapper"
+        css={css`
+          padding: ${euiTheme.size.base} ${euiTheme.size.base} 0;
+          &:empty {
+            display: none;
+          }
+        `}
+      >
+        <EntityAnalyticsReadPrivilegesCallout
+          riskEngineReadPrivileges={riskEngineReadPrivileges}
+          entityEnginePrivileges={entityEnginePrivilegesQuery.data}
+          anomalyPrivileges={anomalyPrivilegesQuery.data}
+          alertsIndexPrivileges={alertsIndexPrivileges}
+          alertsFeatureMissing={alertsFeatureMissing}
+          id="entity-analytics-overview"
+        />
+      </div>
+      {hasNoEntityStoreReadAccess ? (
+        <SecuritySolutionPageWrapper data-test-subj="entityAnalyticsOverviewNoPrivileges">
+          <NoPrivileges
+            pageName={OVERVIEW_PAGE_TITLE.toLowerCase()}
+            docLinkSelector={(docLinks) =>
+              docLinks.securitySolution.entityAnalytics.riskScorePrerequisites
+            }
+          />
+        </SecuritySolutionPageWrapper>
+      ) : isEntityStoreDisabled ? (
         <EntityStoreDisabledEmptyPrompt title={OVERVIEW_PAGE_TITLE} />
       ) : (
         <>
