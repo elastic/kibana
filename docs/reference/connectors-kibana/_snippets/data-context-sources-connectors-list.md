@@ -152,3 +152,7 @@
 - [URLScan.io](/reference/connectors-kibana/urlscan-io-action-type.md): Search historical URL scans, detonate a URL in a sandboxed browser, and retrieve verdicts, screenshots, and page content.
 - [URLVoid](/reference/connectors-kibana/urlvoid-action-type.md): Check domain and URL reputation using multi-engine scanning.
 - [VirusTotal](/reference/connectors-kibana/virustotal-action-type.md): Perform file scanning, URL and domain analysis, result retrieval, and threat intelligence lookups.
+
+**Cloud**
+
+- [Wiz](/reference/connectors-kibana/wiz-action-type.md): Triage and resolve issues and runtime threats, and look up the affected cloud resources, vulnerabilities, and misconfigurations in Wiz.
