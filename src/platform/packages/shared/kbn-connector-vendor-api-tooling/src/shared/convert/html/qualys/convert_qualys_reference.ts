@@ -17,7 +17,7 @@ import type { QualysOperation } from './qualys_operations';
 import { QUALYS_OPERATIONS } from './qualys_operations';
 import type { XmlSampleShape } from './xml_sample_schema';
 import { mergeSampleShapes, xmlSampleShapeOf, xmlSchemaOf } from './xml_sample_schema';
-import { assertHasOperations, formSchemaOf } from '../reference_operations';
+import { assertHasOperations, bodySchemaOf } from '../reference_operations';
 import type { ReferencePaths } from '../reference_operations';
 
 export const QUALYS_REFERENCE_FORMAT = 'qualys-reference-html';
@@ -306,7 +306,7 @@ const toOperation = (
             ...(body.some(({ required }) => required) ? { required: true } : {}),
             content: {
               'application/x-www-form-urlencoded': {
-                schema: formSchemaOf(
+                schema: bodySchemaOf(
                   body.map((parameter) => ({ ...parameter, schema: toSchema(parameter) }))
                 ),
               },

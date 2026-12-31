@@ -13,7 +13,7 @@ import type { JsonSchema, OpenApiDocument } from '../../../../emulator/schema/ty
 import { inferSchema } from '../infer_schema';
 import { textOf } from '../../page_text';
 import { isRecord } from '../../../../emulator/schema/schema_walk';
-import { addOperation, assertHasOperations, formSchemaOf } from '../reference_operations';
+import { addOperation, assertHasOperations, bodySchemaOf } from '../reference_operations';
 import type { ReferencePaths } from '../reference_operations';
 import { parseJson } from '../../../../utils/parse_json';
 
@@ -281,7 +281,7 @@ const toOperation = ({
   const mediaTypes = contentTypes ?? [
     curl?.multipart ? 'multipart/form-data' : 'application/x-www-form-urlencoded',
   ];
-  const bodySchema = formSchemaOf(
+  const bodySchema = bodySchemaOf(
     bodyFields.map(({ name, required, schema, description }) => ({
       name,
       required,

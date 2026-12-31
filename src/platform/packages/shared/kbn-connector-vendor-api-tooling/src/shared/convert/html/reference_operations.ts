@@ -51,8 +51,8 @@ export const assertHasOperations = (
   }
 };
 
-/** The schema of a form body, from the fields a page lists for it. */
-export const formSchemaOf = (
+/** The schema of a request body, from the fields a page lists for it. */
+export const bodySchemaOf = (
   fields: ReadonlyArray<{
     readonly name: string;
     readonly required: boolean;

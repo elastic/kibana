@@ -8,7 +8,7 @@
  */
 
 import type { ReferencePaths } from './reference_operations';
-import { addOperation, assertHasOperations, formSchemaOf } from './reference_operations';
+import { addOperation, assertHasOperations, bodySchemaOf } from './reference_operations';
 
 describe('addOperation', () => {
   it('keeps the first operation of a method and path, and does not read the others', () => {
@@ -34,13 +34,13 @@ describe('assertHasOperations', () => {
   });
 });
 
-describe('formSchemaOf', () => {
+describe('bodySchemaOf', () => {
   it('lists the required fields only when there are some', () => {
     const name = { name: 'name', required: true, schema: { type: 'string' } };
     const size = { name: 'size', required: false, schema: { type: 'integer' } };
     const properties = { name: { type: 'string' }, size: { type: 'integer' } };
 
-    expect(formSchemaOf([name, size])).toEqual({ type: 'object', properties, required: ['name'] });
-    expect(formSchemaOf([size])).toEqual({ type: 'object', properties: { size: size.schema } });
+    expect(bodySchemaOf([name, size])).toEqual({ type: 'object', properties, required: ['name'] });
+    expect(bodySchemaOf([size])).toEqual({ type: 'object', properties: { size: size.schema } });
   });
 });

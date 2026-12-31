@@ -13,7 +13,7 @@ import type { JsonSchema, OpenApiDocument } from '../../../../emulator/schema/ty
 import { inferSchema } from '../infer_schema';
 import { textOf } from '../../page_text';
 import { isRecord } from '../../../../emulator/schema/schema_walk';
-import { addOperation, assertHasOperations, formSchemaOf } from '../reference_operations';
+import { addOperation, assertHasOperations, bodySchemaOf } from '../reference_operations';
 import type { ReferencePaths } from '../reference_operations';
 import { parseJson } from '../../../../utils/parse_json';
 
@@ -327,7 +327,7 @@ const toOperation = (
           required: fields.some(({ required }) => required),
           content: {
             'application/x-www-form-urlencoded': {
-              schema: formSchemaOf(
+              schema: bodySchemaOf(
                 fields.map(({ name, required, multiple, description }) => ({
                   name,
                   required,
