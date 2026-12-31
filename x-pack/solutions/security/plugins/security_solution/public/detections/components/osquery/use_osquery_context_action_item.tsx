@@ -11,14 +11,18 @@ import { useKibana } from '../../../common/lib/kibana';
 
 interface IProps {
   handleClick: () => void;
+  /** Third-party EDR documents carry the ingesting Elastic Agent's id, not the host's, so osquery can't target them. */
+  isThirdPartyAgent: boolean;
 }
 
-export const useOsqueryContextActionItem = ({ handleClick }: IProps) => {
+export const useOsqueryContextActionItem = ({ handleClick, isThirdPartyAgent }: IProps) => {
   const osqueryActionItem = useMemo(() => getOsqueryActionItem({ handleClick }), [handleClick]);
   const permissions = useKibana().services.application.capabilities.osquery;
 
   return {
     osqueryActionItems:
-      permissions?.writeLiveQueries || permissions?.runSavedQueries ? [osqueryActionItem] : [],
+      !isThirdPartyAgent && (permissions?.writeLiveQueries || permissions?.runSavedQueries)
+        ? [osqueryActionItem]
+        : [],
   };
 };

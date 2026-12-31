@@ -12,7 +12,10 @@ import { i18n } from '@kbn/i18n';
 import { getEventDetailsAgentIdField } from '../../lib/endpoint/utils/get_event_details_agent_id_field';
 import { getHostPlatform } from '../../lib/endpoint/utils/get_host_platform';
 import { getAlertDetailsFieldValue } from '../../lib/endpoint/utils/get_event_details_field_values';
-import { isAgentTypeAndActionSupported } from '../../lib/endpoint';
+import {
+  getThirdPartyAgentTypeFromEventModules,
+  isAgentTypeAndActionSupported,
+} from '../../lib/endpoint';
 import type {
   ResponseActionAgentType,
   ResponseActionsApiCommandNames,
@@ -91,25 +94,9 @@ export const useAlertResponseActionsSupport = (
       return 'endpoint';
     }
 
-    const eventModuleValues = find({ field: 'event.module' }, eventData)?.values ?? [];
-
-    if (eventModuleValues.includes('sentinel_one')) {
-      return 'sentinel_one';
-    }
-
-    if (eventModuleValues.includes('crowdstrike')) {
-      return 'crowdstrike';
-    }
-
-    if (
-      eventModuleValues.includes('microsoft_defender_endpoint') ||
-      eventModuleValues.includes('m365_defender') ||
-      eventModuleValues.includes('o365')
-    ) {
-      return 'microsoft_defender_endpoint';
-    }
-
-    return undefined;
+    return getThirdPartyAgentTypeFromEventModules(
+      find({ field: 'event.module' }, eventData)?.values ?? undefined
+    );
   }, [eventData]);
 
   const isFeatureEnabled: boolean = useMemo(() => {

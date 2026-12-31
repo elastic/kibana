@@ -622,6 +622,26 @@ describe('<TakeActionButton />', () => {
       expect(queryByText('Run Osquery')).not.toBeInTheDocument();
     });
 
+    it.each(['sentinel_one', 'crowdstrike', 'microsoft_defender_endpoint'])(
+      'should hide Run Osquery for third-party EDR (%s) documents even when osquery is available',
+      (eventModule) => {
+        mockIsOsqueryAvailable.mockReturnValue(true);
+
+        const { getByTestId, queryByText } = renderTakeActionButton({
+          ...defaultProps,
+          hit: createMockHit({
+            'event.kind': 'signal',
+            'event.module': eventModule,
+            'agent.id': 'integration-agent-id',
+          }),
+        });
+
+        fireEvent.click(getByTestId(FLYOUT_FOOTER_DROPDOWN_BUTTON_TEST_ID));
+
+        expect(queryByText('Run Osquery')).not.toBeInTheDocument();
+      }
+    );
+
     it('should hide Run Osquery for remote documents', () => {
       mockIsOsqueryAvailable.mockReturnValue(true);
 
