@@ -1,0 +1,134 @@
+{
+  "sha1": "30c9d2836a5bbf8eb828990e698139bc09b8ebc4",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "153f17e4dccdd53-5fca44cd050f768",
+      "title": "UI capabilities (spaces only): catalogue everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@limit/except-fips"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities_spaces_only/api/tests/catalogue.spec.ts",
+        "line": 40,
+        "column": 7
+      }
+    },
+    {
+      "id": "153f17e4dccdd53-f9a925b7830b409",
+      "title": "UI capabilities (spaces only): catalogue nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@limit/except-fips"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities_spaces_only/api/tests/catalogue.spec.ts",
+        "line": 40,
+        "column": 7
+      }
+    },
+    {
+      "id": "153f17e4dccdd53-4bf1088e54c8703",
+      "title": "UI capabilities (spaces only): catalogue foo_disabled_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@limit/except-fips"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities_spaces_only/api/tests/catalogue.spec.ts",
+        "line": 40,
+        "column": 7
+      }
+    },
+    {
+      "id": "f64fc11f43605a4-a7db27c8a99453c",
+      "title": "UI capabilities (spaces only): foo everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@limit/except-fips"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities_spaces_only/api/tests/foo.spec.ts",
+        "line": 39,
+        "column": 7
+      }
+    },
+    {
+      "id": "f64fc11f43605a4-12dae63a5dcd33c",
+      "title": "UI capabilities (spaces only): foo nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@limit/except-fips"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities_spaces_only/api/tests/foo.spec.ts",
+        "line": 39,
+        "column": 7
+      }
+    },
+    {
+      "id": "f64fc11f43605a4-e636cb4132ff9c9",
+      "title": "UI capabilities (spaces only): foo foo_disabled_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@limit/except-fips"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities_spaces_only/api/tests/foo.spec.ts",
+        "line": 39,
+        "column": 7
+      }
+    },
+    {
+      "id": "11fd2d12dd78f50-de9eec8c2adb03c",
+      "title": "UI capabilities (spaces only): navLinks everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@limit/except-fips"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities_spaces_only/api/tests/nav_links.spec.ts",
+        "line": 43,
+        "column": 7
+      }
+    },
+    {
+      "id": "11fd2d12dd78f50-7133a47078c2d48",
+      "title": "UI capabilities (spaces only): navLinks nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@limit/except-fips"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities_spaces_only/api/tests/nav_links.spec.ts",
+        "line": 43,
+        "column": 7
+      }
+    },
+    {
+      "id": "11fd2d12dd78f50-1691f6244287348",
+      "title": "UI capabilities (spaces only): navLinks foo_disabled_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@limit/except-fips"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities_spaces_only/api/tests/nav_links.spec.ts",
+        "line": 43,
+        "column": 7
+      }
+    }
+  ]
+}

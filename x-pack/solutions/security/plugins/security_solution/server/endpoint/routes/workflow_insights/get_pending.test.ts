@@ -168,8 +168,6 @@ describe('Get Pending Insights Route Handler', () => {
       executionMode: AgentExecutionMode.conversation,
       spaceId: 'default',
       agentParams: { conversationId: 'conv-1' },
-      eventCount: 0,
-      events: [],
       ...overrides,
     });
 
@@ -323,8 +321,6 @@ describe('Get Pending Insights Route Handler', () => {
           executionMode: AgentExecutionMode.conversation,
           spaceId: 'default',
           agentParams: { conversationId: 'conv-1' },
-          eventCount: 0,
-          events: [],
         },
         {
           executionId: 'exec-failed',
@@ -339,8 +335,6 @@ describe('Get Pending Insights Route Handler', () => {
           executionMode: AgentExecutionMode.conversation,
           spaceId: 'default',
           agentParams: {},
-          eventCount: 0,
-          events: [],
           error: { message: 'boom' },
         },
       ]);
@@ -428,8 +422,6 @@ describe('Get Pending Insights Route Handler', () => {
             executionMode: AgentExecutionMode.conversation,
             spaceId: 'default',
             agentParams: { conversationId: 'conv-1' },
-            eventCount: 0,
-            events: [],
           },
         ])
         .mockResolvedValueOnce([
@@ -446,8 +438,6 @@ describe('Get Pending Insights Route Handler', () => {
             executionMode: AgentExecutionMode.conversation,
             spaceId: 'default',
             agentParams: { conversationId: 'conv-2' },
-            eventCount: 0,
-            events: [],
           },
         ]);
 
@@ -489,8 +479,6 @@ describe('Get Pending Insights Route Handler', () => {
         executionMode: AgentExecutionMode.conversation,
         spaceId: 'default',
         agentParams: { conversationId: 'conv-1' },
-        eventCount: 0,
-        events: [],
       };
 
       mockAgentBuilder.execution.findExecutions
@@ -520,8 +508,6 @@ describe('Get Pending Insights Route Handler', () => {
           executionMode: AgentExecutionMode.conversation,
           spaceId: 'default',
           agentParams: { conversationId: 'conv-1' },
-          eventCount: 0,
-          events: [],
         },
       ]);
 
@@ -558,8 +544,6 @@ describe('Get Pending Insights Route Handler', () => {
           executionMode: AgentExecutionMode.conversation,
           spaceId: 'default',
           agentParams: {},
-          eventCount: 0,
-          events: [],
         },
       ]);
 

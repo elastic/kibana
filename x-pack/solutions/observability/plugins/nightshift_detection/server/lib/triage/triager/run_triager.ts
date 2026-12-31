@@ -297,6 +297,10 @@ export const runTriager = async (
         batch: {
           caseIds: batch.map(({ caseId }) => caseId),
           status: output.status,
+          ...(output.status === 'error' &&
+            output.groundingFailure && {
+              groundingFailure: output.groundingFailure,
+            }),
           elapsedMs: Math.max(0, now() - startedAt),
           modelCalls: usage?.modelCalls,
           lastCallInputTokens: usage?.lastCallInputTokens,
