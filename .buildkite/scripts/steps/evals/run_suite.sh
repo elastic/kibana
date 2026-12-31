@@ -307,6 +307,12 @@ EOF
           step_key="${step_key}-${shard_key_safe}"
           step_label="${step_label} [${shard_id}]"
         fi
+        # Buildkite rejects the whole upload when a step key is over 100 characters. Cut such a key and end
+        # it with a hash of the full one, so keys that share a prefix stay distinct.
+        if (( ${#step_key} > 100 )); then
+          step_key_hash="$(printf '%s' "$step_key" | sha1sum | cut -c1-8)"
+          step_key="${step_key:0:91}-${step_key_hash}"
+        fi
         fanout_step_keys+=("$step_key")
 
         # A shard's `judge` in evals.suites.json pins its evaluation connector. The agent model
