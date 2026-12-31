@@ -260,8 +260,7 @@ evaluate.describe(
           'KI feature deduplication',
           async ({
             esClient,
-            fetch,
-            connector,
+            agentBuilderClient,
             evaluators,
             evaluationConnector,
             inferenceClient,
@@ -348,10 +347,8 @@ evaluate.describe(
                       .map(toPreviouslyIdentifiedFeature);
 
                     const iterationResult = await runFeatureIdentificationAgent({
-                      fetch,
-                      log,
+                      agentBuilderClient,
                       streamName: MANAGED_STREAM_NAME,
-                      connectorId: connector.id,
                       sampleDocuments,
                       previouslyIdentifiedFeatures,
                     });
