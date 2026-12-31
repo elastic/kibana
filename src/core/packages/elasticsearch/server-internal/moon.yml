@@ -32,7 +32,7 @@ dependsOn:
   - '@kbn/core-elasticsearch-server'
   - '@kbn/core-elasticsearch-server-utils'
   - '@kbn/core-elasticsearch-client-server'
-  - '@kbn/core-test-helpers-deprecations-getters'
+  - '@kbn/core-config-server'
   - '@kbn/config'
   - '@kbn/core-logging-server'
   - '@kbn/repo-info'

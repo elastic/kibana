@@ -23,13 +23,28 @@ describe('Core package entry points', () => {
     expect(classify('src/node_service.ts').visibility).toBe('private');
   });
 
-  it('preserves Core-only test doubles when moving them into a shared package', () => {
-    const file = resolve(REPO_ROOT, 'src/core/packages/data-streams/server/internal.mocks.ts');
-    expect(classifier.classify(file)).toMatchObject({
-      visibility: 'private',
-      type: 'tests or mocks',
-    });
-  });
+  it.each(['config/server', 'http/browser'])(
+    'shares %s test helpers without exposing the service',
+    (pkg) => {
+      const dir = resolve(REPO_ROOT, 'src/core/packages', pkg);
+      expect(classifier.classify(resolve(dir, 'test_helpers.ts'))).toMatchObject({
+        visibility: 'shared',
+        type: 'tests or mocks',
+      });
+      expect(classifier.classify(resolve(dir, 'internal.ts')).visibility).toBe('private');
+    }
+  );
+
+  it.each(['data-streams', 'lifecycle', 'user-storage'])(
+    'keeps %s internal mocks private',
+    (service) => {
+      const file = resolve(REPO_ROOT, 'src/core/packages', service, 'server/internal.mocks.ts');
+      expect(classifier.classify(file)).toMatchObject({
+        visibility: 'private',
+        type: 'tests or mocks',
+      });
+    }
+  );
 
   it('keeps the mock entry shared when the implementation package is private', () => {
     const dir = resolve(REPO_ROOT, 'src/core/packages/environment/server');

@@ -16,6 +16,10 @@ const findKibanaRoot = require('../helpers/find_kibana_root');
 const dedent = require('dedent');
 
 const KIBANA_ROOT = findKibanaRoot();
+const allowlistedFile = path.resolve(
+  KIBANA_ROOT,
+  'x-pack/platform/test_plugins/security_investigations/cases_api_integration/cases/server/routes.ts'
+);
 
 const joinedAllowedAlgorithms = `[${allowedAlgorithms.join(', ')}]`;
 
@@ -68,10 +72,7 @@ ruleTester.run('@kbn/eslint/no_unsafe_hash', rule, {
        import { createHash } from 'crypto';
        createHash('sha1');
       `,
-      filename: path.resolve(
-        KIBANA_ROOT,
-        'src/core/packages/test-helpers/so-type-serializer/src/get_migration_hash.ts'
-      ),
+      filename: allowlistedFile,
     },
   ],
 
@@ -160,7 +161,10 @@ ruleTester.run('@kbn/eslint/no_unsafe_hash', rule, {
        import { createHash } from 'crypto';
        createHash('sha1');
       `,
-      filename: path.resolve(KIBANA_ROOT, 'src/some/random/file.ts'),
+      filename: path.resolve(
+        KIBANA_ROOT,
+        'src/core/packages/test-helpers/so-type-serializer/src/get_migration_hash.ts'
+      ),
       errors: [
         {
           line: 2,
@@ -174,10 +178,7 @@ ruleTester.run('@kbn/eslint/no_unsafe_hash', rule, {
        import { createHash } from 'crypto';
        createHash('md5');
       `,
-      filename: path.resolve(
-        KIBANA_ROOT,
-        'src/core/packages/test-helpers/so-type-serializer/src/get_migration_hash.ts'
-      ),
+      filename: allowlistedFile,
       errors: [
         {
           line: 2,

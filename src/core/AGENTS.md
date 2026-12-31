@@ -11,7 +11,10 @@ file boundaries when consolidating packages. Import directly within the package.
 - `index.ts`: public types and pure runtime exports. Use type-only re-exports so
   reading the API does not load the service.
 - `internal.ts`: Core-only implementation. Do not deep-import `src/` across packages.
-- `mocks.ts`: shared test doubles. Use `internal.mocks.ts` for Core-only test doubles.
+- `mocks.ts` and `test_helpers.ts`: shared test entries. Use `internal.mocks.ts`
+  for Core-only test doubles. In production packages, add `test_helpers.ts` to
+  `build.extraExcludes` in `kibana.jsonc`: the build filters mock files and
+  `test_helpers` directories automatically, but not `test_helpers.ts` files.
 - A separate `-internal` project can keep a widely consumed contract lightweight
   or avoid project cycles. Some test doubles still live in `-mocks` projects.
 - Keep browser and server implementations separate; use `common` for shared code.

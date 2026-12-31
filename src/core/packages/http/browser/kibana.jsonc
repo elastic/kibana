@@ -5,5 +5,8 @@
     "@elastic/kibana-core"
   ],
   "group": "platform",
-  "visibility": "shared"
+  "visibility": "shared",
+  "build": {
+    "extraExcludes": ["test_helpers.ts"]
+  }
 }

@@ -9,7 +9,7 @@ import fetchMock from 'fetch-mock';
 
 import type { HttpSetup } from '@kbn/core/public';
 import { applicationServiceMock } from '@kbn/core/public/mocks';
-import { setup } from '@kbn/core-test-helpers-http-setup-browser';
+import { setup } from '@kbn/core-http-browser/test_helpers';
 
 import { SessionExpired } from './session_expired';
 import { UnauthorizedResponseHttpInterceptor } from './unauthorized_response_http_interceptor';
