@@ -179,21 +179,11 @@ const createHelperAliasAllocator = (
   };
 };
 
-export function generateEsqlQuery(
-  esAggEntries: Array<readonly [string, GenericIndexPatternColumn]>,
+/** Fails for layer features that have no ES|QL equivalent. */
+const validateLayer = (
   layer: FormBasedLayer,
-  indexPattern: IndexPattern,
-  uiSettings: UiSettingsReader,
-  dateRange: DateRange,
-  nowInstant: Date,
-  columnRoles?: ColumnRoles,
-  /** ES|QL condition of the chart-scoped panel query, if any. */
-  panelQueryCondition?: string
-): EsqlQueryResult {
-  // esql mode variables
-  const partialRows = true;
-
-  // Check for unsupported column features in layer.columns
+  indexPattern: IndexPattern
+): EsqlQueryFailure | undefined => {
   for (const col of Object.values(layer.columns)) {
     if (col.operationType === 'formula') {
       return getEsqlQueryFailedResult('formula_not_supported');
@@ -208,6 +198,171 @@ export function generateEsqlQuery(
 
   if (getSamplingValue(layer) !== 1) {
     return getEsqlQueryFailedResult('sampling_not_supported');
+  }
+
+  return undefined;
+};
+
+/**
+ * Converts static value columns into `EVAL` assignments and registers each one in
+ * `state.esAggsIdMap` so the text-based layer can map the column.
+ */
+const convertStaticValues = (
+  staticValueEntries: Array<readonly [string, GenericIndexPatternColumn]>,
+  { layer, indexPattern, uiSettings, dateRange }: ConversionContext,
+  state: ConversionState,
+  columnRoles?: ColumnRoles
+): string[] => {
+  const staticValueEvals: string[] = [];
+  staticValueEntries.forEach(([colId, col], index) => {
+    const staticCol = col as StaticValueIndexPatternColumn;
+    const value = staticCol.params?.value ?? `${DEFAULT_STATIC_VALUE}`;
+
+    // Generate a column name for the static value
+    // Priority: 1) semantic role name from visualization, 2) 'static_value' for single, 3) 'static_value_N' for multiple
+    const roleName = columnRoles?.[colId];
+    let esAggsId: string;
+    if (roleName) {
+      esAggsId = `static_${roleName}`;
+    } else if (staticValueEntries.length === 1) {
+      esAggsId = 'static_value';
+    } else {
+      esAggsId = `static_value_${index}`;
+    }
+
+    const format = isColumnFormatted(col) ? col.params?.format : undefined;
+
+    // Add to esAggsIdMap so the column can be mapped in text-based layer
+    state.esAggsIdMap[esAggsId] = [
+      ...(state.esAggsIdMap[esAggsId] ?? []),
+      ...createEsAggsIdMapEntry({
+        col,
+        colId,
+        format,
+        layer,
+        indexPattern,
+        uiSettings,
+        dateRange,
+      }),
+    ];
+
+    // Generate EVAL statement using composer literal helpers
+    staticValueEvals.push(`${esAggsId} = ${esql.num(Number(value))}`);
+  });
+  return staticValueEvals;
+};
+
+type BucketEntry = readonly [string, GenericIndexPatternColumn];
+
+interface TermsBucket {
+  col: TermsIndexPatternColumn;
+  index: number;
+}
+
+interface BucketTopology {
+  termsBuckets: TermsBucket[];
+  innerTermsBucket: TermsBucket | undefined;
+  leadingBucketEntries: BucketEntry[];
+  hasTrailingBuckets: boolean;
+  hasUnsupportedDateHistogramNesting: boolean;
+  hasBucketBetweenTermsDimensions: boolean;
+}
+
+/** Describes how the Top values dimensions sit among the layer's buckets. */
+const analyzeBucketTopology = (bucketEsAggsEntries: BucketEntry[]): BucketTopology => {
+  const termsBuckets = bucketEsAggsEntries.flatMap(([, col], index) =>
+    isColumnOfType<TermsIndexPatternColumn>('terms', col) ? [{ col, index }] : []
+  );
+
+  // Lens nests buckets in column order: the last Top values dimension is the innermost one,
+  // buckets before it are its outer groups (`LIMIT n BY`) and buckets after it, such as a date
+  // histogram, split each of its values further.
+  const innerTermsBucket = termsBuckets.at(-1);
+  const leadingBucketEntries = innerTermsBucket
+    ? bucketEsAggsEntries.slice(0, innerTermsBucket.index)
+    : [];
+  const hasTrailingBuckets = innerTermsBucket
+    ? innerTermsBucket.index < bucketEsAggsEntries.length - 1
+    : false;
+  // An outer Top values dimension is ranked over the whole data set, so a non-terms bucket
+  // above it (top N per date bucket) cannot be expressed with the `IN (subquery)` filter.
+  const firstLeadingTermsIndex = leadingBucketEntries.findIndex(([, col]) =>
+    isColumnOfType<TermsIndexPatternColumn>('terms', col)
+  );
+  const hasOuterTermsBelowOtherBucket =
+    firstLeadingTermsIndex > -1 &&
+    leadingBucketEntries
+      .slice(0, firstLeadingTermsIndex)
+      .some(([, col]) => !isColumnOfType<TermsIndexPatternColumn>('terms', col));
+
+  return {
+    termsBuckets,
+    innerTermsBucket,
+    leadingBucketEntries,
+    hasTrailingBuckets,
+    // Unsupported when a Top values sits under a non-terms leading bucket, or when both leading
+    // and trailing exist (e.g. terms, terms, date_histogram). Trailing buckets alone (Top values
+    // above a date histogram) are handled as a global top-N time series.
+    hasUnsupportedDateHistogramNesting:
+      hasOuterTermsBelowOtherBucket || (hasTrailingBuckets && leadingBucketEntries.length > 0),
+    // Other is supported on the first bucket when the inner Top values is that column or sits
+    // directly below it: alone, above a date histogram, or the outer of two adjacent Top values.
+    // A bucket between two Top values stays gated: the nested path limits by the outer key only.
+    // An inner Top values Other (or terms under a date histogram) also stays gated — DSL builds
+    // one Other per parent bucket.
+    hasBucketBetweenTermsDimensions: leadingBucketEntries.length > 1,
+  };
+};
+
+// Only single-field Top values on one field produce the same bucket expression, which
+// collapses into one result column that the Other remap would replace with its key,
+// dropping the inner group. Multi-field dimensions are gated on their own.
+const isSingleFieldTerms = ({ params }: TermsIndexPatternColumn): boolean =>
+  (params.secondaryFields?.length ?? 0) === 0;
+
+/** The first reason a Top values dimension cannot be converted, if any. */
+const getTermsFailureReason = (
+  termsBuckets: TermsBucket[],
+  {
+    hasUnsupportedDateHistogramNesting,
+    hasBucketBetweenTermsDimensions,
+  }: Pick<BucketTopology, 'hasUnsupportedDateHistogramNesting' | 'hasBucketBetweenTermsDimensions'>
+): EsqlConversionFailureReason | undefined =>
+  termsBuckets
+    .map(({ col, index }) =>
+      getTermsConversionFailure(col, {
+        hasUnsupportedDateHistogramNesting,
+        termsBucketCount: termsBuckets.length,
+        supportsOtherBucket: index === 0 && !hasBucketBetweenTermsDimensions,
+        hasDuplicateTermsField:
+          isSingleFieldTerms(col) &&
+          termsBuckets.some(
+            (other) =>
+              other.index !== index &&
+              other.col.sourceField === col.sourceField &&
+              isSingleFieldTerms(other.col)
+          ),
+      })
+    )
+    .find((reason): reason is EsqlConversionFailureReason => reason !== undefined);
+
+export function generateEsqlQuery(
+  esAggEntries: Array<readonly [string, GenericIndexPatternColumn]>,
+  layer: FormBasedLayer,
+  indexPattern: IndexPattern,
+  uiSettings: UiSettingsReader,
+  dateRange: DateRange,
+  nowInstant: Date,
+  columnRoles?: ColumnRoles,
+  /** ES|QL condition of the chart-scoped panel query, if any. */
+  panelQueryCondition?: string
+): EsqlQueryResult {
+  // esql mode variables
+  const partialRows = true;
+
+  const layerFailure = validateLayer(layer, indexPattern);
+  if (layerFailure) {
+    return layerFailure;
   }
 
   // indexPattern.title is the actual ES pattern
@@ -271,43 +426,8 @@ export function generateEsqlQuery(
     ([_, col]) => col.operationType === 'static_value'
   );
 
-  // Process static value columns - these will become EVAL statements
-  const staticValueEvals: string[] = [];
-  staticValueEntries.forEach(([colId, col], index) => {
-    const staticCol = col as StaticValueIndexPatternColumn;
-    const value = staticCol.params?.value ?? `${DEFAULT_STATIC_VALUE}`;
-
-    // Generate a column name for the static value
-    // Priority: 1) semantic role name from visualization, 2) 'static_value' for single, 3) 'static_value_N' for multiple
-    const roleName = columnRoles?.[colId];
-    let esAggsId: string;
-    if (roleName) {
-      esAggsId = `static_${roleName}`;
-    } else if (staticValueEntries.length === 1) {
-      esAggsId = 'static_value';
-    } else {
-      esAggsId = `static_value_${index}`;
-    }
-
-    const format = isColumnFormatted(col) ? col.params?.format : undefined;
-
-    // Add to esAggsIdMap so the column can be mapped in text-based layer
-    state.esAggsIdMap[esAggsId] = [
-      ...(state.esAggsIdMap[esAggsId] ?? []),
-      ...createEsAggsIdMapEntry({
-        col,
-        colId,
-        format,
-        layer,
-        indexPattern,
-        uiSettings,
-        dateRange,
-      }),
-    ];
-
-    // Generate EVAL statement using composer literal helpers
-    staticValueEvals.push(`${esAggsId} = ${esql.num(Number(value))}`);
-  });
+  // Static values become EVAL statements
+  const staticValueEvals = convertStaticValues(staticValueEntries, context, state, columnRoles);
 
   // Process metrics (excluding static_value which is handled above)
   const metricsResult: EsqlConversion[] = regularMetricEntries.map(([colId, col]) =>
@@ -326,70 +446,12 @@ export function generateEsqlQuery(
     return getEsqlQueryFailedResult('function_not_supported');
   }
 
-  // Process buckets
-  const termsBuckets = bucketEsAggsEntries.flatMap(([, col], index) =>
-    isColumnOfType<TermsIndexPatternColumn>('terms', col) ? [{ col, index }] : []
-  );
-
-  // Lens nests buckets in column order: the last Top values dimension is the innermost one,
-  // buckets before it are its outer groups (`LIMIT n BY`) and buckets after it, such as a date
-  // histogram, split each of its values further.
-  const innerTermsBucket = termsBuckets.at(-1);
-  const leadingBucketEntries = innerTermsBucket
-    ? bucketEsAggsEntries.slice(0, innerTermsBucket.index)
-    : [];
-  const hasTrailingBuckets = innerTermsBucket
-    ? innerTermsBucket.index < bucketEsAggsEntries.length - 1
-    : false;
-  // An outer Top values dimension is ranked over the whole data set, so a non-terms bucket
-  // above it (top N per date bucket) cannot be expressed with the `IN (subquery)` filter.
-  const firstLeadingTermsIndex = leadingBucketEntries.findIndex(([, col]) =>
-    isColumnOfType<TermsIndexPatternColumn>('terms', col)
-  );
-  const hasOuterTermsBelowOtherBucket =
-    firstLeadingTermsIndex > -1 &&
-    leadingBucketEntries
-      .slice(0, firstLeadingTermsIndex)
-      .some(([, col]) => !isColumnOfType<TermsIndexPatternColumn>('terms', col));
-
-  // Unsupported when a Top values sits under a non-terms leading bucket, or when both leading
-  // and trailing exist (e.g. terms, terms, date_histogram). Trailing buckets alone (Top values
-  // above a date histogram) are handled as a global top-N time series below.
-  const hasUnsupportedDateHistogramNesting =
-    hasOuterTermsBelowOtherBucket || (hasTrailingBuckets && leadingBucketEntries.length > 0);
-
-  // Other is supported on the first bucket when the inner Top values is that column or sits
-  // directly below it: alone, above a date histogram, or the outer of two adjacent Top values.
-  // A bucket between two Top values stays gated: the nested path limits by the outer key only.
-  // An inner Top values Other (or terms under a date histogram) also stays gated — DSL builds
-  // one Other per parent bucket.
-  const hasBucketBetweenTermsDimensions = leadingBucketEntries.length > 1;
-
-  // Only single-field Top values on one field produce the same bucket expression, which
-  // collapses into one result column (see `bucketsResult`) that the Other remap would replace
-  // with its key, dropping the inner group. Multi-field dimensions are gated on their own.
-  const isSingleFieldTerms = ({ params }: TermsIndexPatternColumn): boolean =>
-    (params.secondaryFields?.length ?? 0) === 0;
+  const { termsBuckets, innerTermsBucket, leadingBucketEntries, hasTrailingBuckets, ...topology } =
+    analyzeBucketTopology(bucketEsAggsEntries);
 
   // Fail fast on terms blockers before building bucket expressions; metric
-  // failures above still take precedence. One reason per terms column; take the first.
-  const termsFailureReason = termsBuckets
-    .map(({ col, index }) =>
-      getTermsConversionFailure(col, {
-        hasUnsupportedDateHistogramNesting,
-        termsBucketCount: termsBuckets.length,
-        supportsOtherBucket: index === 0 && !hasBucketBetweenTermsDimensions,
-        hasDuplicateTermsField:
-          isSingleFieldTerms(col) &&
-          termsBuckets.some(
-            (other) =>
-              other.index !== index &&
-              other.col.sourceField === col.sourceField &&
-              isSingleFieldTerms(other.col)
-          ),
-      })
-    )
-    .find((reason): reason is EsqlConversionFailureReason => reason !== undefined);
+  // failures above still take precedence.
+  const termsFailureReason = getTermsFailureReason(termsBuckets, topology);
   if (termsFailureReason) {
     return getEsqlQueryFailedResult(termsFailureReason);
   }
