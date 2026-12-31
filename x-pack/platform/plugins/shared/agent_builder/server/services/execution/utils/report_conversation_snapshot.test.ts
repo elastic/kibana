@@ -15,6 +15,7 @@ import type { Conversation, ToolCallStep, ToolResult } from '@kbn/agent-builder-
 import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import type { AnalyticsService } from '../../../telemetry';
 import { createEmptyConversation, createRound } from '../../../test_utils/conversations';
+import { roundToEvents } from '../../conversation/client/rounds_to_events';
 import {
   enforceResultSizeLimit,
   MAX_TOOL_RESULT_BYTES,
@@ -90,6 +91,7 @@ describe('reportConversationSnapshot', () => {
       executionId: 'exec-1',
       outcome: 'responded',
       roundCount: 1,
+      eventCount: 0,
       attachmentVersionCount: 2,
       toolResults: { callCount: 0, truncatedCount: 0, totalBytes: 0, maxBytes: 0 },
       size: {
@@ -101,6 +103,17 @@ describe('reportConversationSnapshot', () => {
       },
     });
     expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('reports the number and size of the timeline events', () => {
+    const conversation = createEmptyConversation({ id: 'conv-1' });
+    const events = roundToEvents(createRound({ id: 'round-1' }), conversation);
+
+    const snapshot = report({ ...conversation, events });
+
+    expect(events.length).toBeGreaterThan(0);
+    expect(snapshot.eventCount).toBe(events.length);
+    expect(snapshot.size.events).toBe(jsonBytes(events));
   });
 
   it('reports what the tool calls of the rounds add up to', () => {

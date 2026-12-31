@@ -420,6 +420,7 @@ them a second time. Kibana also logs a warning when `total_bytes` exceeds
 | `execution_id` | keyword | yes | Agent execution ID. Joins to `agent_builder_tool_call_success` for the size of each tool result. |
 | `outcome` | keyword | yes | How the execution ended: `responded`, `prompt_requested` (paused for human input), `failed` or `aborted`. |
 | `round_count` | integer | yes | Number of rounds in the conversation. |
+| `event_count` | integer | yes | Number of timeline events. They are stored as nested objects, which Elasticsearch limits to 10,000 per document by default. |
 | `attachment_version_count` | integer | yes | Number of stored attachment versions, across all attachments. |
 | `tool_call_count` | integer | yes | Number of tool calls in the rounds. |
 | `truncated_tool_result_count` | integer | yes | Number of tool calls whose stored results were cut by the storage limit (`MAX_TOOL_RESULT_BYTES`). |

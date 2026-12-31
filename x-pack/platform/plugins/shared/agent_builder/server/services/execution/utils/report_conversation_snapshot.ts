@@ -46,6 +46,7 @@ export interface ConversationSnapshot {
   executionId: string;
   outcome: ConversationSnapshotOutcome;
   roundCount: number;
+  eventCount: number;
   attachmentVersionCount: number;
   toolResults: ToolResultStats;
   size: ConversationSize;
@@ -106,6 +107,7 @@ export const reportConversationSnapshot = ({
     const size = measureConversation(conversation);
     const toolResults = measureToolResults(conversation.rounds);
     const roundCount = conversation.rounds.length;
+    const eventCount = conversation.events?.length ?? 0;
     const attachmentVersionCount = (conversation.attachments ?? []).reduce(
       (count, { versions }) => count + versions.length,
       0
@@ -113,7 +115,7 @@ export const reportConversationSnapshot = ({
 
     if (size.total > CONVERSATION_SIZE_WARNING_BYTES) {
       logger.warn(
-        `Conversation ${conversation.id} is very large after execution ${executionId}: ${size.total} bytes (rounds=${size.rounds}, events=${size.events}, attachments=${size.attachments}, state=${size.state}, tool_results=${toolResults.totalBytes}, round_count=${roundCount}, attachment_versions=${attachmentVersionCount})`
+        `Conversation ${conversation.id} is very large after execution ${executionId}: ${size.total} bytes (rounds=${size.rounds}, events=${size.events}, attachments=${size.attachments}, state=${size.state}, tool_results=${toolResults.totalBytes}, round_count=${roundCount}, event_count=${eventCount}, attachment_versions=${attachmentVersionCount})`
       );
     }
 
@@ -124,6 +126,7 @@ export const reportConversationSnapshot = ({
       executionId,
       outcome,
       roundCount,
+      eventCount,
       attachmentVersionCount,
       toolResults,
       size,

@@ -550,6 +550,7 @@ export interface ReportConversationSnapshotParams {
   execution_id: string;
   outcome: ConversationSnapshotOutcome;
   round_count: number;
+  event_count: number;
   attachment_version_count: number;
   tool_call_count: number;
   truncated_tool_result_count: number;
@@ -2447,6 +2448,13 @@ const CONVERSATION_SNAPSHOT_EVENT: AgentBuilderTelemetryEvent = {
       type: 'integer',
       _meta: {
         description: 'Number of rounds in the conversation',
+        optional: false,
+      },
+    },
+    event_count: {
+      type: 'integer',
+      _meta: {
+        description: 'Number of timeline events in the conversation',
         optional: false,
       },
     },
