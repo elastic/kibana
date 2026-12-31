@@ -39,6 +39,7 @@ import 'monaco-editor/editor/contrib/find/browser/findController'; // Needed for
 import 'monaco-editor/editor/standalone/browser/inspectTokens/inspectTokens.js'; // Needed for inspect tokens functionality
 import 'monaco-editor/editor/contrib/contextmenu/browser/contextmenu.js'; // Needed for enabling custom Monaco context menu
 import 'monaco-editor/editor/contrib/clipboard/browser/clipboard.js'; // Needed for native Cut/Copy/Paste context menu actions (#284086)
+import 'monaco-editor/editor/contrib/codelens/browser/codelensController.js'; // Needed for CodeLens actions (workflow page trigger)
 
 // Register services required by contributions that may be loaded elsewhere (e.g. editor.all).
 // Without these, CodeLensContribution, InlayHintsController, and DropIntoEditorController

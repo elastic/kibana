@@ -8,3 +8,5 @@
 export { getFormShareStatusView } from './model/form_share_model';
 export { useWorkflowForm } from './model/use_workflow_form';
 export { WorkflowFormShareModal } from './ui/workflow_form_share_modal';
+export { FormShareProvider, useFormShare } from './model/form_share_context';
+export type { FormShareContextValue } from './model/form_share_context';

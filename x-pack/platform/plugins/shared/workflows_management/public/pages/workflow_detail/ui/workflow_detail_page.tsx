@@ -57,6 +57,7 @@ import { loadWorkflowThunk } from '../../../entities/workflows/store/workflow_de
 import { loadWorkflowsThunk } from '../../../entities/workflows/store/workflow_detail/thunks/load_workflows_thunk';
 import { WorkflowChangeHistoryProvider } from '../../../features/change_history';
 import { getRecentlyViewedWorkflowPath } from '../../../features/recently_viewed_workflows/model/recently_viewed_workflows';
+import { FormShareProvider } from '../../../features/share_form';
 import { WorkflowDependentsProvider } from '../../../features/workflow_dependents/ui/workflow_dependents_provider';
 import { WorkflowExecutionFlyout } from '../../../features/workflow_execution_detail';
 import { WorkflowExecutionDetail } from '../../../features/workflow_execution_detail_old';
@@ -485,7 +486,9 @@ export function WorkflowDetailPage({ id }: { id?: string }) {
 
   return (
     <WorkflowChangeHistoryProvider workflowId={id} workflowName={workflowName ?? workflowId}>
-      <WorkflowDependentsProvider>{pageContent}</WorkflowDependentsProvider>
+      <WorkflowDependentsProvider>
+        <FormShareProvider workflowId={id}>{pageContent}</FormShareProvider>
+      </WorkflowDependentsProvider>
     </WorkflowChangeHistoryProvider>
   );
 }
