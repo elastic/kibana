@@ -14,8 +14,8 @@ import { useLocation, useParams } from 'react-router-dom';
 import useObservable from 'react-use/lib/useObservable';
 import type { AppHeaderBack, AppHeaderBadge } from '@kbn/app-header';
 import { AppHeader } from '@kbn/app-header';
+import type { AppMenuConfig, AppMenuItemType } from '@kbn/app-menu';
 import { ChangeHistoryModalContext } from '@kbn/change-history-ui';
-import type { AppMenuConfig, AppMenuItemType } from '@kbn/core-chrome-app-menu-components';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { i18n } from '@kbn/i18n';
 import {

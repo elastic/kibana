@@ -19,4 +19,4 @@ Top-level layout wiring for Kibana's Chrome application shell. Bridges core serv
 ## Related
 
 - [`@kbn/core-chrome-browser-components`](../../browser-components) — all chrome UI components (headers, sidenav, etc.)
-- [`@kbn/ui-chrome-layout`](../../../../platform/kbn-ui/chrome-layout) — `ChromeLayout` grid container and layout primitives
+- [`@kbn/ui-chrome-layout`](/src/platform/kbn-ui/chrome-layout/index.ts) — `ChromeLayout` grid container and layout primitives

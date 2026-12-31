@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout-constants';
+import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout/constants';
 import type { ElementRegistry } from '../../../../edit_engine/element_registry';
 import { toPath, buildRelativeSelector } from '../element_path';
 import { DEVTOOL_HIDDEN_ATTR, DEVTOOL_LIBRARY_ID_ATTR } from '../../../constants';

@@ -12,8 +12,6 @@ How the Kibana chrome layout is assembled, configured, and sized.
 
 - `@kbn/core-chrome-layout` — Kibana layout service, constants, and utilities. Plugins should import from this package.
 - `@kbn/ui-chrome-layout` — portable React layout primitives. Not a Kibana plugin dependency.
-- `@kbn/core-chrome-layout-utils` — **deprecated.** Re-exports scroll and high-contrast helpers from `@kbn/core-chrome-layout`.
-- `@kbn/core-chrome-layout-constants` — **deprecated.** Re-exports CSS variable helpers and IDs from `@kbn/core-chrome-layout`.
 
 ## Render flow
 

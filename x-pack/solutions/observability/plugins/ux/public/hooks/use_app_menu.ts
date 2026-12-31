@@ -7,7 +7,7 @@
 
 import { useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
-import type { AppMenuConfig, AppMenuItemType } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuConfig, AppMenuItemType } from '@kbn/app-menu';
 import { RECORDS_FIELD, createExploratoryViewUrl } from '@kbn/exploratory-view-plugin/public';
 import { useInspectorContext } from '@kbn/observability-shared-plugin/public';
 import { useLegacyUrlParams } from '../context/url_params_context/use_url_params';

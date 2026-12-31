@@ -14,7 +14,7 @@ import classnames from 'classnames';
 import { useLocation } from 'react-router-dom';
 import type { EuiPortalProps } from '@elastic/eui/src/components/portal/portal';
 import { useIsMounted } from '@kbn/securitysolution-hook-utils';
-import { euiIncludeSelectorInFocusTrap, layoutVar } from '@kbn/core-chrome-layout-constants';
+import { euiIncludeSelectorInFocusTrap, layoutVar } from '@kbn/core-chrome-layout/constants';
 
 import { useHasFullScreenContent } from '../../../common/containers/use_full_screen';
 import { FULL_SCREEN_CONTENT_OVERRIDES_CSS_STYLESHEET } from '../../../common/components/page';

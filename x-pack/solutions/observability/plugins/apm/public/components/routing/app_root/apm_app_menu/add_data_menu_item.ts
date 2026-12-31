@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { AppMenuPrimaryActionItem } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuPrimaryActionItem } from '@kbn/app-menu';
 import { i18n } from '@kbn/i18n';
 import { APM_APP_MENU_EBT_ACTIONS, apmAppMenuEbt } from './ebt_constants';
 

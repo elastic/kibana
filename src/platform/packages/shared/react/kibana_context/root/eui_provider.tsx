@@ -15,7 +15,7 @@ import createCache from '@emotion/cache';
 
 // We can't use the import directly because the package isn't included in the shared bundle, so below the value is hardcoded.
 // However, we import this directly in the test to ensure our hardcoded selector is correct.
-// import { euiIncludeSelectorInFocusTrap } from '@kbn/core-chrome-layout-constants';
+// import { euiIncludeSelectorInFocusTrap } from '@kbn/core-chrome-layout/constants';
 
 import type { EuiProviderProps } from '@elastic/eui';
 import { EuiProvider, euiStylisPrefixer } from '@elastic/eui';
@@ -75,7 +75,7 @@ utilitiesCache.compat = true;
 
 const cache = { default: emotionCache, global: globalCache, utility: utilitiesCache };
 
-const APP_MAIN_SCROLL_CONTAINER_ID = 'app-main-scroll'; // hardcoding from @kbn/core-chrome-layout-constants to avoid package dependency
+const APP_MAIN_SCROLL_CONTAINER_ID = 'app-main-scroll'; // hardcoding from @kbn/core-chrome-layout/constants to avoid package dependency
 const FLYOUT_CONTAINER_SELECTOR = `#${APP_MAIN_SCROLL_CONTAINER_ID}`;
 
 const componentDefaults: EuiProviderProps<unknown>['componentDefaults'] = {

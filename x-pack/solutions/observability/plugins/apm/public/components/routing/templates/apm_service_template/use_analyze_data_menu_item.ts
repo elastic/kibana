@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { AppMenuPrimaryActionItem } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuPrimaryActionItem } from '@kbn/app-menu';
 import { i18n } from '@kbn/i18n';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { ALL_VALUES_SELECTED, createExploratoryViewUrl } from '@kbn/exploratory-view-plugin/public';

@@ -16,7 +16,7 @@ import type {
   AppMenuPopoverItem,
   AppMenuPrimaryActionItem,
   AppMenuRunActionParams,
-} from '@kbn/core-chrome-app-menu-components';
+} from '@kbn/app-menu';
 import type {
   DiscoverAppMenuItemType,
   DiscoverAppMenuPopoverItem,

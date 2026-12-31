@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { AppMenuConfig } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuConfig } from '@kbn/app-menu';
 import { SETTINGS_MENU_ITEM_ID } from '../../app_root/apm_app_menu/settings_menu_item';
 
 /**

@@ -11,7 +11,7 @@ import type { PropsWithChildren, ReactNode } from 'react';
 import type { ViewMode } from '@kbn/presentation-publishing';
 import type { EmbeddableEditorBreadcrumb } from '@kbn/embeddable-plugin/public';
 import type { AppDeepLinkLocations } from '@kbn/core/public';
-import type { AppMenuPopoverItem } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuPopoverItem } from '@kbn/app-menu';
 
 /** Tab interface with optional deep link and create action support. */
 export interface DashboardListingTab {

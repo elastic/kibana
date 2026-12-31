@@ -34,7 +34,7 @@ jest.mock('@kbn/grid-layout', () => ({
   handleAutoscroll: jest.fn(),
 }));
 
-jest.mock('@kbn/core-chrome-layout-utils', () => ({
+jest.mock('@kbn/core-chrome-layout', () => ({
   getScrollContainer: () => document.documentElement,
   getScrollPosition: () => 0,
 }));

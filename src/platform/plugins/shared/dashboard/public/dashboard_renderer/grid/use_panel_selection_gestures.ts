@@ -9,7 +9,7 @@
 
 import type React from 'react';
 import { useEffect, useState } from 'react';
-import { getScrollContainer, getScrollPosition } from '@kbn/core-chrome-layout-utils';
+import { getScrollContainer, getScrollPosition } from '@kbn/core-chrome-layout';
 import { handleAutoscroll, startAutoScroll, stopAutoScroll } from '@kbn/grid-layout';
 import { useDashboardApi } from '../../dashboard_api/use_dashboard_api';
 import { isSelectionModifier } from './selection_modifier';

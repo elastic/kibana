@@ -10,7 +10,7 @@ import React, { useEffect, useMemo } from 'react';
 import { EuiAutoSizer, EuiFlexGroup } from '@elastic/eui';
 import type { ListImperativeAPI } from 'react-virtualized';
 import { List } from 'react-virtualized';
-import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout-constants';
+import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout/constants';
 
 import { DropSpecialLocations } from '../../../constants';
 import type { ProcessorInternal, ProcessorSelector } from '../../../types';

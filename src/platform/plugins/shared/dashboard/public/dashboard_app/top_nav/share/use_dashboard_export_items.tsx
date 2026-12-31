@@ -9,7 +9,7 @@
 
 import { useMemo } from 'react';
 import { useI18n } from '@kbn/i18n-react';
-import type { AppMenuPopoverItem } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuPopoverItem } from '@kbn/app-menu';
 import { i18n } from '@kbn/i18n';
 import type { ShareActionIntents } from '@kbn/share-plugin/public/types';
 import { useDashboardApi } from '../../../dashboard_api/use_dashboard_api';

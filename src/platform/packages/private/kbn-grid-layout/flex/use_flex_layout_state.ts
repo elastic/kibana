@@ -13,7 +13,7 @@ import type { Observable } from 'rxjs';
 import { BehaviorSubject, combineLatest, distinctUntilChanged, filter, map } from 'rxjs';
 import useResizeObserver, { type ObservedSize } from 'use-resize-observer/polyfilled';
 
-import { getScrollContainer } from '@kbn/core-chrome-layout-utils';
+import { getScrollContainer } from '@kbn/core-chrome-layout';
 
 import type { ActivePanelEvent } from './panel';
 import { isFlexLayoutEqual } from './utils/equality_checks';

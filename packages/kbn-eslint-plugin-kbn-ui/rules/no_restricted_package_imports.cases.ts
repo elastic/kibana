@@ -36,7 +36,7 @@ const opts = [
         ],
       },
       '@kbn/ui-chrome-layout-constants': {
-        alternative: 'Import from @kbn/core-chrome-layout-constants instead.',
+        alternative: 'Import from @kbn/core-chrome-layout/constants instead.',
         overrides: [
           {
             path: 'src/core/packages/chrome/',

@@ -141,7 +141,7 @@
     "@kbn/controls-constants",
     "@kbn/app-header",
     "@kbn/deeplinks-workflows",
-    "@kbn/core-chrome-app-menu-components",
+    "@kbn/app-menu",
     "@kbn/mock-idp-utils",
     "@kbn/discover-session-constants",
     "@kbn/ci-stats-reporter",

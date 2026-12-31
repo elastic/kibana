@@ -6,7 +6,7 @@
  */
 
 import type { AppHeaderTab } from '@kbn/app-header';
-import type { AppMenuConfig } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuConfig } from '@kbn/app-menu';
 import { i18n } from '@kbn/i18n';
 import { omit } from 'lodash';
 import React, { useMemo } from 'react';

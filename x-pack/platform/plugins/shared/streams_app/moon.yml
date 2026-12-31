@@ -29,7 +29,7 @@ dependsOn:
   - '@kbn/content-packs-schema'
   - '@kbn/core'
   - '@kbn/core-analytics-browser'
-  - '@kbn/core-chrome-layout-constants'
+  - '@kbn/core-chrome-layout'
   - '@kbn/core-http-browser'
   - '@kbn/core-notifications-browser'
   - '@kbn/core-ui-settings-browser'

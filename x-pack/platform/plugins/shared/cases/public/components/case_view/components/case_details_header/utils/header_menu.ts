@@ -6,7 +6,7 @@
  */
 
 import type { AppHeaderMenu } from '@kbn/app-header';
-import type { AppMenuRunActionParams } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuRunActionParams } from '@kbn/app-menu';
 import type { CasesPermissions } from '../../../../../../common';
 import * as i18n from '../../../translations';
 import * as commonI18n from '../../../../../common/translations';

@@ -18,7 +18,7 @@ import {
 import { EuiResizableButton, EuiPanel, keys } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
-import { layoutVar } from '@kbn/core-chrome-layout-constants';
+import { layoutVar } from '@kbn/core-chrome-layout/constants';
 
 const getMouseOrTouchY = (
   e: TouchEvent | MouseEvent | React.MouseEvent | React.TouchEvent

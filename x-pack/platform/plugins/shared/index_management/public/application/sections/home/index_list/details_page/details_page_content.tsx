@@ -15,7 +15,7 @@ import { openWiredConnectionDetails } from '@kbn/cloud/connection_details';
 import { ROLLUP_DEPRECATION_BADGE_LABEL, RollupDeprecationTooltip } from '@kbn/rollup';
 
 import { AppHeader, type AppHeaderTab, type AppHeaderBadge } from '@kbn/app-header';
-import type { AppMenuConfig } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuConfig } from '@kbn/app-menu';
 import { useIndexErrors } from '../../../../hooks/use_index_errors';
 import { resetIndexUrlParams } from './reset_index_url_params';
 import { useLoadIndexDocumentsSample } from '../../../../services/api';

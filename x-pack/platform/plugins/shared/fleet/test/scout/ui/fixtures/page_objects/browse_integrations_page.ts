@@ -7,7 +7,7 @@
 
 import { type ScoutPage } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout-constants';
+import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout/constants';
 
 export class BrowseIntegrationPage {
   constructor(private readonly page: ScoutPage) {}

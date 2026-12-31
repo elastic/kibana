@@ -11,7 +11,7 @@ import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { debounce } from 'lodash';
 import type { EuiThemeComputed } from '@elastic/eui';
 import { EuiResizableButton, useEuiTheme, keys } from '@elastic/eui';
-import { APP_FIXED_VIEWPORT_ID } from '@kbn/core-chrome-layout-constants';
+import { APP_FIXED_VIEWPORT_ID } from '@kbn/core-chrome-layout/constants';
 import { WELCOME_TOUR_DELAY } from '../../../../common/constants';
 
 const CONSOLE_MIN_HEIGHT = 200;

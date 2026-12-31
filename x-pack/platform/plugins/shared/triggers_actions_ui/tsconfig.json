@@ -101,7 +101,7 @@
     "@kbn/inspector-plugin",
     "@kbn/connector-specs",
     "@kbn/app-header",
-    "@kbn/core-chrome-app-menu-components",
+    "@kbn/app-menu",
     "@kbn/ui-callout",
     "@kbn/alerting-v2-utils",
     "@kbn/user-profile-components",

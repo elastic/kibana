@@ -8,7 +8,7 @@
 import React, { useMemo } from 'react';
 import { AppHeader } from '@kbn/app-header';
 import type { AppHeaderBack, AppHeaderTab } from '@kbn/app-header';
-import type { AppMenuConfig, AppMenuRunActionParams } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuConfig, AppMenuRunActionParams } from '@kbn/app-menu';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../common/ebt_constants';

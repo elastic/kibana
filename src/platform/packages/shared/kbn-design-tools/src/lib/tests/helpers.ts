@@ -10,7 +10,7 @@
 import type { ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout-constants';
+import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout/constants';
 import type { ElementSession } from '../../edit_engine/element_registry';
 import { ElementRegistry } from '../../edit_engine/element_registry';
 import type { LayoutConfig } from '../layout/layout_config';

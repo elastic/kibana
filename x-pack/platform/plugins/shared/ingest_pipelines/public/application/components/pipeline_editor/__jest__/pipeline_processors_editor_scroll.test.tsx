@@ -6,7 +6,7 @@
  */
 
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout-constants';
+import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout/constants';
 import type { Processor } from '../../../../../common/types';
 import { setup, setupEnvironment } from './pipeline_processors_editor.helpers';
 

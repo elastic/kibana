@@ -10,7 +10,7 @@
 import React, { useCallback, useMemo } from 'react';
 import { UnifiedTabs, type UnifiedTabsProps } from '@kbn/unified-tabs';
 import { i18n } from '@kbn/i18n';
-import { AppMenuComponent } from '@kbn/core-chrome-app-menu-components';
+import { AppMenuComponent } from '@kbn/app-menu';
 import { MAX_DISCOVER_SESSION_TABS } from '@kbn/saved-search-plugin/common';
 import { css } from '@emotion/react';
 import { useEuiTheme } from '@elastic/eui';

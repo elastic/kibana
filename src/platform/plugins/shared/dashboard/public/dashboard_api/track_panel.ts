@@ -24,7 +24,7 @@ import {
   scrollTo,
   getViewportBoundaries,
   getScrollPosition,
-} from '@kbn/core-chrome-layout-utils';
+} from '@kbn/core-chrome-layout';
 import type { ViewMode } from '@kbn/presentation-publishing';
 import { apiPublishesRelatedPanels } from '@kbn/presentation-publishing';
 import type { DashboardChildren } from './layout_manager/types';

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { AppMenuItemType, AppMenuPopoverItem } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuItemType, AppMenuPopoverItem } from '@kbn/app-menu';
 import { i18n } from '@kbn/i18n';
 import type { ApmIndicatorType } from '../../../../../common/slo_indicator_types';
 import { APM_APP_MENU_EBT_ACTIONS, apmAppMenuEbt } from './ebt_constants';

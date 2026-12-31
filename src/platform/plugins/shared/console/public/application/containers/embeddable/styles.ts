@@ -9,7 +9,7 @@
 
 import { useEuiScrollBar, useEuiTheme, useIsDarkMode } from '@elastic/eui';
 import { css } from '@emotion/react';
-import { layoutVar } from '@kbn/core-chrome-layout-constants';
+import { layoutVar } from '@kbn/core-chrome-layout/constants';
 
 export const useEmbeddableConsoleStyleVariables = () => {
   const { euiTheme } = useEuiTheme();

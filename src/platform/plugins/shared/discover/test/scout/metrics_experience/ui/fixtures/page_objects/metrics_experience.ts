@@ -8,7 +8,7 @@
  */
 
 import type { Locator, ScoutPage } from '@kbn/scout';
-import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout-constants';
+import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout/constants';
 import { PROFILE_STATE_URL_KEY } from '../../../../../../common/constants';
 import {
   DISCOVER_TABS_LOCAL_STORAGE_KEY,

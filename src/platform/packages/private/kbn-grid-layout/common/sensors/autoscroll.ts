@@ -12,7 +12,7 @@ import {
   getScrollDimensions,
   scrollBy,
   type ScrollContainer,
-} from '@kbn/core-chrome-layout-utils';
+} from '@kbn/core-chrome-layout';
 import type { UserMouseEvent } from './mouse';
 
 const DEADZONE = 0.35; // percent of the distance from the center of the screen on either side of the middle is considered deadzone and will not scroll.

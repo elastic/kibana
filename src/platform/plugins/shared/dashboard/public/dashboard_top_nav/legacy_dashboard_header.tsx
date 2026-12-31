@@ -10,7 +10,7 @@
 import React, { useEffect } from 'react';
 
 import { AppMenu } from '@kbn/core-chrome-app-menu';
-import type { AppMenuConfig } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuConfig } from '@kbn/app-menu';
 import type { TopNavMenuProps } from '@kbn/navigation-plugin/public';
 
 import type { AppHeaderExperimentalDashboardAiAction } from '@kbn/app-header';

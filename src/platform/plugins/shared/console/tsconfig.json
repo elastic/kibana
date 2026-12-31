@@ -42,7 +42,7 @@
     "@kbn/licensing-plugin",
     "@kbn/esql-utils",
     "@kbn/data-plugin",
-    "@kbn/core-chrome-layout-constants",
+    "@kbn/core-chrome-layout",
     "@kbn/core-base-browser",
     "@kbn/core-execution-context-browser",
     "@kbn/core-fatal-errors-browser",
@@ -54,7 +54,6 @@
     "@kbn/node-libs-browser-webpack-plugin",
     "@kbn/esql-types",
     "@kbn/core-application-common",
-    "@kbn/core-chrome-layout-constants",
     "@kbn/ui-callout",
     "@kbn/core-http-server",
     "@kbn/kibana-utils-browser"

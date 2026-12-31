@@ -14,7 +14,7 @@ import { DashboardEnhanceButton } from './dashboard_enhance_button';
 
 let mockApplicationBreakpoint: string | undefined = 'xl';
 
-jest.mock('@kbn/core-chrome-layout-utils', () => ({
+jest.mock('@kbn/core-chrome-layout', () => ({
   useCurrentChromeApplicationBreakpoint: () => mockApplicationBreakpoint,
 }));
 

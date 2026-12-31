@@ -26,7 +26,7 @@ import { useDiscoverCustomization } from '../../../../customizations';
 import { internalStateActions } from '../../state_management/redux';
 import { DiscoverToolkitTestProvider } from '../../../../__mocks__/test_provider';
 import { DiscoverTopNavMenuProvider, discoverTopNavMenuContext } from './discover_topnav_menu';
-import type { AppMenuConfig } from '@kbn/core-chrome-app-menu-components';
+import type { AppMenuConfig } from '@kbn/app-menu';
 import { FetchStatus } from '../../../types';
 
 let mockDiscoverService = createDiscoverServicesMock();

@@ -10,7 +10,7 @@ import React, { useEffect } from 'react';
 import { Route, Routes } from '@kbn/shared-ux-router';
 import { Redirect, useLocation } from 'react-router-dom';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
-import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout-constants';
+import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout/constants';
 import {
   AutoDetectPage,
   LandingPage,

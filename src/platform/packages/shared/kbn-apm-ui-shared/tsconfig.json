@@ -22,7 +22,7 @@
     "@kbn/core",
     "@kbn/apm-api-shared",
     "@kbn/elastic-agent-utils",
-    "@kbn/core-chrome-layout-constants",
+    "@kbn/core-chrome-layout",
     "@kbn/apm-common",
     "@kbn/shared-ux-markdown",
     "@kbn/genai-common"
