@@ -26,7 +26,9 @@ import {
   listConnectors,
 } from '../src/shared/common/find_connector';
 import { collectCoverage } from '../src/record_connectors/connector_coverage/collect_coverage';
-import { collectPortability } from '../src/portability/collect_portability';
+import type { PortedSpec } from '../src/portability/collect_portability';
+import { collectPortabilityWithSpecs } from '../src/portability/collect_portability';
+import { PORTABILITY_CODES } from '../src/portability/portability_codes';
 import { serializeDocuments } from '../src/shared/common/serialize_documents';
 import { createGhIssueTracker } from '../src/drift_checking/handle_detected_drift/gh_issue_tracker';
 import { inspectVendorApi } from '../src/record_connectors/inspect/inspect_vendor_api';
@@ -65,6 +67,18 @@ const writeDocuments = async (
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(file, serializeDocuments(documents, { asJson }));
   return file;
+};
+
+/** Writes each ported spec to `<connector id>.yaml` in `directory`; returns how many. */
+const writeSpecs = async (directory: string, specs: readonly PortedSpec[]): Promise<number> => {
+  await fs.mkdir(directory, { recursive: true });
+  const written = specs.flatMap(({ connectorId, yaml }) =>
+    yaml === undefined ? [] : [{ file: `${connectorId.replace(/^\./, '')}.yaml`, yaml }]
+  );
+  for (const { file, yaml } of written) {
+    await fs.writeFile(path.join(directory, file), yaml);
+  }
+  return written.length;
 };
 
 // Microsoft Graph's spec, the largest, is about 46 MB.
@@ -148,6 +162,11 @@ run(
       throw createFlagError('--portability and --coverage each write their own report');
     }
 
+    const specsDirectory = flagsReader.string('write-specs');
+    if (specsDirectory !== undefined && !flagsReader.boolean('portability')) {
+      throw createFlagError('--write-specs only applies to --portability');
+    }
+
     const documentOptions = {
       report: flagsReader.string('report'),
       asJson: flagsReader.boolean('json'),
@@ -161,12 +180,39 @@ run(
         flagsReader.boolean('surface')
       ) {
         throw createFlagError(
-          '--portability reads the connectors and their committed artifacts and writes only the report'
+          '--portability reads the connectors and their committed artifacts and writes only the report, and the specs with --write-specs'
         );
       }
-      const documents = await collectPortability();
+      const connectorId = flagsReader.string('connector');
+      const { documents, specs } = await collectPortabilityWithSpecs(
+        connectorId === undefined ? {} : { connectorIds: [connectorId] }
+      );
+      if (connectorId !== undefined && documents.length === 0) {
+        throw createFlagError(`No connector has the id ${connectorId}`);
+      }
       const written = await writeDocuments('portability', documents, documentOptions);
       log.success(`Wrote the portability of ${documents.length} action(s) to ${written}`);
+      if (specsDirectory !== undefined) {
+        const directory = path.resolve(specsDirectory);
+        const count = await writeSpecs(directory, specs);
+        log.success(`Wrote ${count} declarative spec(s) to ${directory}`);
+        const untested = specs.filter(({ yaml }) => yaml === undefined);
+        if (untested.length > 0) {
+          log.warning(
+            `Wrote none for connectors without a usable test request, which a spec needs: ${untested
+              .map((spec) => spec.connectorId)
+              .join(', ')}`
+          );
+        }
+        for (const { connectorId: id, missing } of specs.filter(({ yaml }) => yaml)) {
+          const byCode = Object.groupBy(missing, ({ code }) => code ?? 'unclassified');
+          for (const [code, actions] of Object.entries(byCode)) {
+            log.warning(
+              `The spec of ${id} lacks ${actions.map(({ action }) => action).join(', ')}, so add them by hand. ${code}: ${PORTABILITY_CODES[code as keyof typeof byCode].description}`
+            );
+          }
+        }
+      }
       return;
     }
 
@@ -420,6 +466,7 @@ run(
       coverage) as NDJSON, or as one JSON array with --json, from the committed artifacts.
       With --portability, writes one JSON document per action saying whether the declarative
       connector format can express it, and why not, as NDJSON or with --json one JSON array.
+      --write-specs also writes the declarative specs themselves.
 
       Fetched specs are kept in data/connector_vendor_api, so a spec inspected before writing a
       connector is the one it is recorded against. --refresh fetches them again.`,
@@ -442,6 +489,7 @@ run(
         'refresh-pr-body',
         'not-moved',
         'left-out',
+        'write-specs',
       ],
       boolean: [
         'refresh',
@@ -505,7 +553,10 @@ run(
                      drift coverage, read from the committed artifacts; needs no network
         --portability  Write one document per action: whether the declarative connector format can
                      express it, the reason and format issue if not, and what the package knows
-                     of the vendor's spec; needs no network
+                     of the vendor's spec; needs no network. With --connector, only of that one
+        --write-specs  With --portability, also write the declarative spec of each connector's
+                     portable actions to this folder, as <connector id>.yaml. Replaces the files
+                     it writes and leaves others alone, so start from an empty folder
         --json       With --coverage or --portability, write all the documents as one JSON array instead of one
                      document per line (NDJSON)
         --dry-run    With --surface, read the issues but only log what would be written

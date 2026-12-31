@@ -13,6 +13,7 @@
   ],
   "kbn_references": [
     "@kbn/core",
+    "@kbn/core-chrome-layout",
     "@kbn/i18n",
     "@kbn/i18n-react",
     "@kbn/config-schema",

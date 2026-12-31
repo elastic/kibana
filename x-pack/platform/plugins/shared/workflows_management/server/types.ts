@@ -36,7 +36,10 @@ import type {
 } from '@kbn/task-manager-plugin/server';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
 import type { WorkflowsApiRequestHandlerContext } from '@kbn/workflows/server/types';
-import type { WorkflowsExecutionEnginePluginStart } from '@kbn/workflows-execution-engine/server';
+import type {
+  WorkflowsExecutionEnginePluginSetup,
+  WorkflowsExecutionEnginePluginStart,
+} from '@kbn/workflows-execution-engine/server';
 import type {
   WorkflowsExtensionsServerPluginSetup,
   WorkflowsExtensionsServerPluginStart,
@@ -53,6 +56,7 @@ export interface WorkflowsServerPluginStart {}
 export interface WorkflowsServerPluginSetupDeps {
   features?: FeaturesPluginSetup;
   taskManager?: TaskManagerSetupContract;
+  workflowsExecutionEngine?: WorkflowsExecutionEnginePluginSetup;
   actions?: ActionsPluginSetupContract;
   alerting?: AlertingServerSetup;
   spaces: SpacesPluginSetup;
