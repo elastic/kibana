@@ -10,6 +10,24 @@ source .buildkite/scripts/steps/artifacts/cdn_assets.sh
 
 load_cdn_config
 
+# kibana-on-merge triggers this script twice for each commit:
+#   build    while the tests run: builds the image without promoting it
+#   promote  once the tests passed: promotes the image, reusing the one that was already built
+# Without a stage, e.g. for manual and emergency release builds, the image is built and promoted.
+KIBANA_IMAGE_STAGE="${KIBANA_IMAGE_STAGE:-}"
+case "$KIBANA_IMAGE_STAGE" in
+  "" | build | promote) ;;
+  *)
+    echo "Unknown KIBANA_IMAGE_STAGE: $KIBANA_IMAGE_STAGE"
+    exit 1
+    ;;
+esac
+
+PROMOTE_IMAGE=false
+if [[ "$BUILDKITE_BRANCH" == "$KIBANA_BASE_BRANCH" ]] && [[ "${BUILDKITE_PULL_REQUEST:-false}" == "false" ]] && [[ "$KIBANA_IMAGE_STAGE" != "build" ]]; then
+  PROMOTE_IMAGE=true
+fi
+
 if [[ "${BUILDKITE_PULL_REQUEST:-false}" == "false" ]]; then
   KIBANA_IMAGE_TAG="git-$GIT_ABBREV_COMMIT"
 else
@@ -65,8 +83,11 @@ if cdn_assets_ready; then
 fi
 
 if [[ "$MANIFEST_EXISTS" == "true" ]]; then
+  if [[ "$KIBANA_IMAGE_STAGE" != "" ]] && [[ "$CDN_ASSETS_READY" == "true" ]]; then
+    echo "The image and CDN assets were already built for this commit, skipping build."
+    SKIP_BUILD=true
   # If a staging build manifest already exists, there's a workflow error and the root cause should be investigated.
-  if [[ "${BUILDKITE_PULL_REQUEST:-false}" == "false" ]]; then
+  elif [[ "${BUILDKITE_PULL_REQUEST:-false}" == "false" ]]; then
     echo "Manifest already exists, exiting"
     exit 1
   elif [[ "$CDN_ASSETS_READY" == "true" ]]; then
@@ -97,11 +118,6 @@ if [[ "$SKIP_BUILD" == "false" ]]; then
   echo "--- Create and push manifests"
   create_and_push_manifest "$KIBANA_IMAGE"
 
-  # Update latest tags when building off main
-  if [[ "$BUILDKITE_BRANCH" == "$KIBANA_BASE_BRANCH" ]] && [[ "${BUILDKITE_PULL_REQUEST:-false}" == "false" ]]; then
-    docker buildx imagetools create -t "$KIBANA_PUSH_REPOSITORY:latest" "$KIBANA_IMAGE"
-  fi
-
   echo "--- Build dependencies report"
   node scripts/licenses_csv_report "--csv=target/dependencies-$GIT_ABBREV_COMMIT.csv"
 
@@ -117,6 +133,12 @@ if [[ "$SKIP_BUILD" == "false" ]]; then
 
   echo "--- Upload CDN assets"
   upload_cdn_assets "kibana-$BASE_VERSION-cdn-assets.tar.gz"
+fi
+
+# Update latest tags when promoting off main
+if [[ "$PROMOTE_IMAGE" == "true" ]]; then
+  echo "--- Update latest tag"
+  docker buildx imagetools create -t "$KIBANA_PUSH_REPOSITORY:latest" "$KIBANA_IMAGE"
 fi
 
 cat << EOF | buildkite-agent annotate --style "info" --context image
@@ -137,7 +159,7 @@ fi
 # Publish the workflow step-schema artifact to the rolling serverless CDN path
 # on every main-branch image promotion. This runs before the image-tag-update
 # trigger so that a Vault or GCS failure does not block the trigger upload.
-if [[ "$BUILDKITE_BRANCH" == "$KIBANA_BASE_BRANCH" ]] && [[ "${BUILDKITE_PULL_REQUEST:-false}" == "false" ]]; then
+if [[ "$PROMOTE_IMAGE" == "true" ]]; then
   echo "--- Publish workflow step schema to CDN"
   if [[ "${DRY_RUN:-false}" == "true" ]]; then
     echo "DRY_RUN enabled — skipping workflow step schema CDN publish"
@@ -153,7 +175,7 @@ fi
 # so that new stack instances contain the latest and greatest image of kibana,
 # and the respective stack components of course.
 echo "--- Trigger image tag update"
-if [[ "$BUILDKITE_BRANCH" == "$KIBANA_BASE_BRANCH" ]] && [[ "${BUILDKITE_PULL_REQUEST:-false}" == "false" ]]; then
+if [[ "$PROMOTE_IMAGE" == "true" ]]; then
   cat << EOF | buildkite-agent pipeline upload
 steps:
   - label: "Trigger cve-slo-status pipeline for $KIBANA_IMAGE"
@@ -174,6 +196,8 @@ steps:
         CHANGE_WINDOW_OVERRIDE: true
 EOF
 
+elif [[ "$KIBANA_IMAGE_STAGE" == "build" ]]; then
+  echo "Skipping update, the image is promoted once the on-merge tests passed"
 else
   echo "Skipping update for untracked branch $BUILDKITE_BRANCH"
 fi
