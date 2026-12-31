@@ -13,6 +13,11 @@ import { apiTest } from '../fixtures';
 import type { EnrolledAgent } from '../fixtures';
 import { uploadTestPackage } from '../fixtures/test_package';
 import type { UploadedTestPackage } from '../fixtures/test_package';
+import {
+  getVariantPolicyId,
+  getVariantVersion,
+  isConditionMetForVariant,
+} from '../fixtures/variants';
 
 const API_VERSION_HEADER = { 'elastic-api-version': '2023-10-31' };
 const POLL_TIMEOUT_MS = 3 * 60 * 1000;
@@ -58,9 +63,9 @@ const toMinor = (version: string) => {
   return `${major}.${minor}`;
 };
 
-/** Whether the condition lets the input through: Fleet evaluates it for the variant, at `major.minor.0`. */
-const isConditionMet = (version: string) =>
-  semver.satisfies(`${toMinor(version)}.0`, AGENT_VERSION_CONDITION);
+/** Whether the condition lets the input into the variant of the version, e.g. `9.4` or `9.4.6`. */
+const isConditionMet = (variantVersion: string) =>
+  isConditionMetForVariant(variantVersion, AGENT_VERSION_CONDITION);
 
 const getPackagePolicyBody = (agentPolicyId: string, packageName: string, interval: string) => ({
   name: PACKAGE_POLICY_NAME,
@@ -112,7 +117,11 @@ apiTest.describe(
     let uploadedPackage: UploadedTestPackage;
     let agents: VersionedAgent[] = [];
 
-    const getVariantPolicyId = (version: string) => `${agentPolicyId}#${toMinor(version)}`;
+    /** The variant of the agent version among the deployed policies: of its minor or a patch variant. */
+    const getVariantOf = (variants: Map<string, FleetPolicyDoc>, version: string) => ({
+      policyId: getVariantPolicyId(variants.keys(), agentPolicyId, version),
+      version: getVariantVersion(variants.keys(), agentPolicyId, version),
+    });
 
     /** Latest `.fleet-policies` doc of every version specific policy of the agent policy. */
     const getVariantPolicyDocs = async (esClient: EsClient) => {
@@ -142,7 +151,7 @@ apiTest.describe(
             const variants = await getVariantPolicyDocs(esClient);
             return Promise.all(
               agents.map(async ({ enrolledVersion, version, agent }) => {
-                const variantPolicyId = getVariantPolicyId(version);
+                const { policyId: variantPolicyId } = getVariantOf(variants, version);
                 const variant = variants.get(variantPolicyId);
                 const {
                   policy_id: policyId,
@@ -176,16 +185,18 @@ apiTest.describe(
      */
     const expectAgentsOnTheirVariants = async (esClient: EsClient) => {
       const variants = await expectAgentsOnLatestVariantRevision(esClient);
+      const isConditionMetForAgent = (version: string) =>
+        isConditionMet(getVariantOf(variants, version).version);
       expect(
         agents.map(
           ({ enrolledVersion, version }) =>
             `${enrolledVersion}: ${
-              getPackageInput(variants.get(getVariantPolicyId(version))!) !== undefined
+              getPackageInput(variants.get(getVariantOf(variants, version).policyId)!) !== undefined
             }`
         )
       ).toStrictEqual(
         agents.map(
-          ({ enrolledVersion, version }) => `${enrolledVersion}: ${isConditionMet(version)}`
+          ({ enrolledVersion, version }) => `${enrolledVersion}: ${isConditionMetForAgent(version)}`
         )
       );
 
@@ -195,7 +206,7 @@ apiTest.describe(
           async () =>
             Promise.all(
               agents
-                .filter(({ version }) => isConditionMet(version))
+                .filter(({ version }) => isConditionMetForAgent(version))
                 .map(async ({ agent }) =>
                   ((await getAgentDoc(esClient, agent.agentId)).components ?? []).some(
                     ({ type }) => type === INPUT_TYPE
@@ -286,8 +297,8 @@ apiTest.describe(
         apiTest.setTimeout(TEST_TIMEOUT_MS);
         // the agents are of at least two minor versions, on both sides of the condition
         expect(new Set(agents.map(({ version }) => toMinor(version))).size).toBe(agents.length);
-        expect(agents.some(({ version }) => isConditionMet(version))).toBe(true);
-        expect(agents.some(({ version }) => !isConditionMet(version))).toBe(true);
+        expect(agents.some(({ version }) => isConditionMet(toMinor(version)))).toBe(true);
+        expect(agents.some(({ version }) => !isConditionMet(toMinor(version)))).toBe(true);
 
         await expectAgentsOnTheirVariants(esClient);
       }
@@ -300,7 +311,8 @@ apiTest.describe(
         const variantsBefore = await expectAgentsOnLatestVariantRevision(esClient);
         const minRevision = Math.max(
           ...agents.map(
-            ({ version }) => variantsBefore.get(getVariantPolicyId(version))!.revision_idx
+            ({ version }) =>
+              variantsBefore.get(getVariantOf(variantsBefore, version).policyId)!.revision_idx
           )
         );
 
@@ -315,13 +327,16 @@ apiTest.describe(
         // the edit is in the variants with the input, the others still have no input
         expect(
           agents.map(({ enrolledVersion, version }) => {
-            const input = getPackageInput(variants.get(getVariantPolicyId(version))!);
+            const { policyId } = getVariantOf(variants, version);
+            const input = getPackageInput(variants.get(policyId)!);
             return `${enrolledVersion}: ${input ? input.streams?.[0]?.interval : 'no input'}`;
           })
         ).toStrictEqual(
           agents.map(
             ({ enrolledVersion, version }) =>
-              `${enrolledVersion}: ${isConditionMet(version) ? '10m' : 'no input'}`
+              `${enrolledVersion}: ${
+                isConditionMet(getVariantOf(variants, version).version) ? '10m' : 'no input'
+              }`
           )
         );
       }
@@ -336,7 +351,8 @@ apiTest.describe(
         // the upgrade across the major adds or removes the input
         expect(
           olderAgents.some(
-            ({ version }) => isConditionMet(version) !== isConditionMet(realFleet.agentVersion)
+            ({ version }) =>
+              isConditionMet(toMinor(version)) !== isConditionMet(toMinor(realFleet.agentVersion))
           )
         ).toBe(true);
 

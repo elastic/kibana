@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import semver from 'semver';
 import type { EsClient } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
@@ -13,6 +12,7 @@ import { apiTest } from '../fixtures';
 import { getCollectorConfig, validateCollectorConfig } from '../fixtures/otel_validate';
 import { uploadTestPackage } from '../fixtures/test_package';
 import type { UploadedTestPackage } from '../fixtures/test_package';
+import { getVariantPolicyId } from '../fixtures/variants';
 
 const API_VERSION_HEADER = { 'elastic-api-version': '2023-10-31' };
 const POLL_TIMEOUT_MS = 2 * 60 * 1000;
@@ -62,14 +62,20 @@ apiTest.describe(
       return latest;
     };
 
-    /** The policy an agent of the version runs: the variant of its minor, `#sentinel` or the policy. */
+    /**
+     * The policy an agent of the version runs. With version-specific policies, the variant of its
+     * version (of its minor or a patch variant), and none until it is deployed: never another policy
+     * than the one the agent would run. Otherwise `#sentinel` or the policy.
+     */
     const getPolicyOfVersion = (policies: Map<string, FleetPolicyDoc>, version: string) => {
-      const { major, minor } = semver.coerce(version)!;
-      return (
-        policies.get(`${agentPolicyId}#${major}.${minor}`) ??
-        policies.get(`${agentPolicyId}#sentinel`) ??
-        policies.get(agentPolicyId)
+      const hasVariants = [...policies.keys()].some(
+        (policyId) =>
+          policyId.startsWith(`${agentPolicyId}#`) && policyId !== `${agentPolicyId}#sentinel`
       );
+      if (hasVariants) {
+        return policies.get(getVariantPolicyId(policies.keys(), agentPolicyId, version));
+      }
+      return policies.get(`${agentPolicyId}#sentinel`) ?? policies.get(agentPolicyId);
     };
 
     apiTest.beforeAll(async ({ kbnClient }) => {
@@ -123,7 +129,7 @@ apiTest.describe(
       'the agents of the stack version, the previous minor and the previous major accept it',
       async ({ esClient, realFleet }) => {
         apiTest.setTimeout(TEST_TIMEOUT_MS);
-        // the newest patch of each minor: Kibana renders the same configuration for all patches
+        // the newest patch of each minor, which validates the variant of its version
         const versions = [
           ...new Set([
             realFleet.agentVersion,

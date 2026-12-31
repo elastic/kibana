@@ -317,6 +317,23 @@ describe('pull_request pipeline generation', () => {
     expect(output).not.toContain('scout-fleet-real-agent');
   });
 
+  it('does not trigger Scout Fleet real agent for a unit test change', async () => {
+    const changes = [
+      { filename: 'x-pack/platform/plugins/shared/fleet/server/services/package_policy.test.ts' },
+      { filename: 'x-pack/platform/plugins/shared/fleet/server/services/agents/reassign.test.ts' },
+    ];
+    mockGetPrChangesCached.mockResolvedValue(changes);
+    mockDoAnyChangesMatch.mockImplementation((paths, scopedChanges) =>
+      realDoAnyChangesMatch(paths, scopedChanges ?? changes)
+    );
+    const emitted = waitForEmission();
+
+    await importPipelineModule();
+    const output = await emitted;
+
+    expect(output).not.toContain('scout-fleet-real-agent');
+  });
+
   it('does not trigger Scout EDR real Fleet for a Fleet plugin-only change', async () => {
     const changes = [
       { filename: 'x-pack/platform/plugins/shared/fleet/server/services/agents/agent.ts' },

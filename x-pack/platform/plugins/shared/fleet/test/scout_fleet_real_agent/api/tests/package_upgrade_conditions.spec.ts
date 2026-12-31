@@ -13,6 +13,11 @@ import { apiTest } from '../fixtures';
 import type { EnrolledAgent } from '../fixtures';
 import { uploadTestPackage } from '../fixtures/test_package';
 import type { UploadedTestPackage } from '../fixtures/test_package';
+import {
+  getVariantPolicyId,
+  getVariantVersion,
+  isConditionMetForVariant,
+} from '../fixtures/variants';
 
 const API_VERSION_HEADER = { 'elastic-api-version': '2023-10-31' };
 const POLL_TIMEOUT_MS = 3 * 60 * 1000;
@@ -28,7 +33,7 @@ const INPUT_COMPONENT_ID = `${INPUT_TYPE}-default`;
 const PACKAGE_VERSIONS: Array<{ version: string; condition?: string; title: string }> = [
   { version: '1.0.0', title: 'without a condition' },
   { version: '1.1.0', condition: '^9.3.0', title: 'that adds a condition' },
-  // the variants are compiled for `major.minor.0`: the 9.3 variant does not meet a patch-level condition
+  // the 9.3 agent is a `.0`: neither its version nor its variant meets a patch-level condition
   { version: '1.2.0', condition: '>=9.3.5', title: 'that changes it to a patch-level condition' },
   { version: '1.3.0', title: 'that drops the condition' },
 ];
@@ -48,16 +53,17 @@ interface FleetPolicyDoc {
 
 interface VersionedAgent {
   version: string;
-  minor: string;
   agent: EnrolledAgent;
 }
 
 const getAgentDoc = async (esClient: EsClient, agentId: string) =>
   (await esClient.get<FleetAgentDoc>({ index: '.fleet-agents', id: agentId }))._source!;
 
-/** Whether the condition lets the variant of the minor through: Fleet evaluates it at `major.minor.0`. */
-const isConditionMet = (minor: string, condition?: string) =>
-  condition === undefined || semver.satisfies(`${minor}.0`, condition);
+/** The minor of the version, e.g. `9.3`. */
+const toMinor = (version: string) => {
+  const { major, minor } = semver.coerce(version)!;
+  return `${major}.${minor}`;
+};
 
 /**
  * Package upgrades that add, change and drop an agent version condition, with agents of several
@@ -98,26 +104,27 @@ apiTest.describe(
       esClient: EsClient,
       { version: packageVersion, condition }: (typeof PACKAGE_VERSIONS)[number]
     ) => {
-      const expected = agents.map(({ version, minor }) => {
-        const conditionMet = isConditionMet(minor, condition);
-        return {
-          version,
-          policyId: `${agentPolicyId}#${condition === undefined ? 'sentinel' : minor}`,
-          hasInput: conditionMet,
-          runsInput: conditionMet,
-        };
-      });
-
       await expect
         .poll(
           async () => {
             const policies = await getPolicyDocs(esClient);
-            return Promise.all(
+            const mismatches = await Promise.all(
               agents.map(async ({ version, agent }) => {
+                // the variant of the agent version: of its minor, or a patch variant
+                const variantVersion = getVariantVersion(policies.keys(), agentPolicyId, version);
+                const conditionMet = isConditionMetForVariant(variantVersion, condition);
+                const expected = {
+                  policyId:
+                    condition === undefined
+                      ? `${agentPolicyId}#sentinel`
+                      : getVariantPolicyId(policies.keys(), agentPolicyId, version),
+                  hasInput: conditionMet,
+                  runsInput: conditionMet,
+                };
+
                 const doc = await getAgentDoc(esClient, agent.agentId);
                 const policy = policies.get(doc.policy_id);
-                return {
-                  version,
+                const actual = {
                   // the agent acknowledged the latest revision of its policy. Agents before 9.0 do
                   // not report the policy they run (`agent_policy_id`).
                   policyId:
@@ -129,8 +136,14 @@ apiTest.describe(
                   hasInput: policy?.data.inputs.some(({ type }) => type === INPUT_TYPE) ?? false,
                   runsInput: (doc.components ?? []).some(({ id }) => id === INPUT_COMPONENT_ID),
                 };
+                return JSON.stringify(actual) === JSON.stringify(expected)
+                  ? undefined
+                  : `${version}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(
+                      actual
+                    )}`;
               })
             );
+            return mismatches.filter((mismatch) => mismatch !== undefined);
           },
           {
             timeout: POLL_TIMEOUT_MS,
@@ -138,15 +151,16 @@ apiTest.describe(
             message: `the agents should run the policy of package ${packageVersion}`,
           }
         )
-        .toStrictEqual(expected);
+        .toStrictEqual([]);
     };
 
     apiTest.beforeAll(async ({ kbnClient, realFleet }) => {
       apiTest.setTimeout(TEST_TIMEOUT_MS);
       const versions = [
         realFleet.agentVersion,
-        // the minor of the conditions: met by `^9.3.0`, not by the patch-level `>=9.3.5`
-        await realFleet.resolveOlderVersion('9.3.x', 'FLEET_REAL_AGENT_CONDITION_MINOR_VERSION'),
+        // the minor of the conditions: met by `^9.3.0`, not by the patch-level `>=9.3.5`. A `.0`, so
+        // that it is not on a patch variant that meets `>=9.3.5`, such as `9.3.6`
+        await realFleet.resolveOlderVersion('9.3.0', 'FLEET_REAL_AGENT_CONDITION_MINOR_VERSION'),
         // a minor that no condition lets through
         await realFleet.previousMajorVersion,
       ];
@@ -194,14 +208,10 @@ apiTest.describe(
 
       // the agents cannot run the test input: they are in error
       agents = await Promise.all(
-        [...new Set(versions)].map(async (version) => {
-          const { major, minor } = semver.coerce(version)!;
-          return {
-            version,
-            minor: `${major}.${minor}`,
-            agent: await realFleet.enrollAgent(agentPolicyId, { allowUnhealthy: true, version }),
-          };
-        })
+        [...new Set(versions)].map(async (version) => ({
+          version,
+          agent: await realFleet.enrollAgent(agentPolicyId, { allowUnhealthy: true, version }),
+        }))
       );
     });
 
@@ -236,7 +246,9 @@ apiTest.describe(
         apiTest.setTimeout(TEST_TIMEOUT_MS);
         // the agents are on both sides of every condition
         for (const { condition } of PACKAGE_VERSIONS.filter((v) => v.condition)) {
-          const met = agents.map(({ minor }) => isConditionMet(minor, condition));
+          const met = agents.map(({ version }) =>
+            isConditionMetForVariant(toMinor(version), condition)
+          );
           expect(met).toContain(true);
           expect(met).toContain(false);
         }
