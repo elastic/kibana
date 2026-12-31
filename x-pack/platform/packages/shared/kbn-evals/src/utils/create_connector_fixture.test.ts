@@ -5,13 +5,13 @@
  * 2.0.
  */
 
-import { v5 } from 'uuid';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { INFERENCE_ENDPOINT_INTERNAL_API_VERSION } from '@kbn/inference-common';
 import { KbnClientRequesterError } from '@kbn/kbn-client';
 import type { InferenceEndpointDefinition } from './inference_endpoint_definition';
 import type { StackConnectorDefinition } from './eval_connector';
 import { createConnectorFixture } from './create_connector_fixture';
+import { getConnectorIdAsUuid } from './create_stack_connector_fixture';
 
 describe('createConnectorFixture', () => {
   let mockFetch: jest.Mock;
@@ -45,7 +45,7 @@ describe('createConnectorFixture', () => {
         config: { from: 'test@example.com' },
         secrets: {},
       };
-      const uuid = v5(emailConnector.id, v5.DNS);
+      const uuid = getConnectorIdAsUuid(emailConnector.id);
 
       mockFetch.mockResolvedValueOnce({ is_preconfigured: false }).mockResolvedValueOnce(undefined);
 
@@ -71,7 +71,7 @@ describe('createConnectorFixture', () => {
         config: { provider: 'openai', taskType: 'chat_completion' },
         secrets: {},
       };
-      const uuid = v5(stackInference.id, v5.DNS);
+      const uuid = getConnectorIdAsUuid(stackInference.id);
 
       mockFetch.mockResolvedValueOnce({ is_preconfigured: false }).mockResolvedValueOnce(undefined);
 

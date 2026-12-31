@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { v5 } from 'uuid';
 import type { ToolingLog } from '@kbn/tooling-log';
 import type { StackConnectorDefinition } from './eval_connector';
 import { KbnClientRequesterError } from '@kbn/kbn-client';
@@ -15,10 +14,14 @@ import {
 } from './create_stack_connector_fixture';
 
 describe('getConnectorIdAsUuid', () => {
-  it('returns a valid UUID v5 for a given connector id', () => {
+  it('returns a valid UUID v8 for a given connector id', () => {
     const result = getConnectorIdAsUuid('my-connector');
-    // UUID v5 format: 8-4-4-4-12 hex chars
-    expect(result).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    // UUID v8 format: 8-4-4-4-12 hex chars
+    expect(result).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
+
+  it('returns a stable UUID for a known connector id', () => {
+    expect(getConnectorIdAsUuid('my-connector')).toBe('9753ce49-50d6-8566-a82a-6d3431c4e993');
   });
 
   it('returns the same UUID for the same input (deterministic)', () => {
@@ -45,7 +48,7 @@ describe('createStackConnectorFixture', () => {
     secrets: { user: 'user', password: 'pass' },
   };
 
-  const expectedUuid = v5(predefinedConnector.id, v5.DNS);
+  const expectedUuid = getConnectorIdAsUuid(predefinedConnector.id);
 
   let mockFetch: jest.Mock;
   let mockLog: jest.Mocked<ToolingLog>;
@@ -356,7 +359,7 @@ describe('createStackConnectorFixture', () => {
       secrets: { apiKey: 'openrouter-key' },
     };
 
-    const genAiUuid = v5(genAiConnector.id, v5.DNS);
+    const genAiUuid = getConnectorIdAsUuid(genAiConnector.id);
 
     it('creates a stack connector via the Actions API', async () => {
       mockFetch.mockResolvedValueOnce({ is_preconfigured: false }).mockResolvedValueOnce(undefined);
