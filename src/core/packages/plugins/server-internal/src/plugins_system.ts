@@ -9,7 +9,7 @@
 
 import { withTimeout, isPromise } from '@kbn/std';
 import type { DiscoveredPlugin, PluginName } from '@kbn/core-base-common';
-import type { CoreContext } from '@kbn/core-base-server-internal';
+import type { CoreContext } from '@kbn/core-base-server/internal';
 import type { Logger } from '@kbn/logging';
 import { PluginType } from '@kbn/core-base-common';
 import type { PluginWrapper } from './plugin';

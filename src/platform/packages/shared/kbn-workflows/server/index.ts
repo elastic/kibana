@@ -66,4 +66,5 @@ export type {
   OwnerCredentialCheckResult,
   OwnerCredentialParams,
   OwnerCredentialStatusResult,
+  OwnerProfileAccess,
 } from './lib/owner_credential';

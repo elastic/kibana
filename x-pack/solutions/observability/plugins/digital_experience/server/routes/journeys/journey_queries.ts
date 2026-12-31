@@ -31,6 +31,8 @@ import {
   SOURCE_SESSION_ID_FIELD,
   SOURCE_URL_FIELD,
   SOURCE_URL_TEMPLATE_FIELD,
+  SOURCE_USER_ACTION_NAME_FIELD,
+  SOURCE_USER_ACTION_NAME_SOURCE_FIELD,
 } from '../../../common/otel_source_fields';
 import type { OverviewFilters } from '../../../common/overview_filters';
 import { esqlDocumentConditions, esqlFilterEvals } from '../../../common/overview_filters_esql';
@@ -61,6 +63,8 @@ export interface StepDetailsRow {
   events: number;
   tag: string | null;
   name: string | null;
+  /** Where `name` comes from; null for data that predates click names. */
+  name_source: string | null;
   page: string | null;
 }
 
@@ -80,6 +84,8 @@ export interface JourneyStepEventsOptions {
   sessionsBelow?: string;
   /** Only these sessions: a sample picked beforehand (`journeyPickQuery`). */
   sessionIds?: readonly string[];
+  /** Only the events of steps of this kind, which Elasticsearch finds by their event name. */
+  kind?: JourneyStep['type'];
 }
 
 /** Which sessions a query reads: a sample of them by their ids, a slice of them, or all of them. */
@@ -98,7 +104,11 @@ const sessionScopeConditions = ({ sessionIds, sessionsBelow }: SessionScope): st
     : []),
 ];
 
-/** The `data-otel-action` attribute of a clicked element, which names what the click does. */
+/**
+ * The `data-otel-action` attribute of a clicked element, which names what the click does. EDOT
+ * Browser exports every `data-otel-*` attribute of the element, so data that predates its click
+ * names has this one.
+ */
 const SOURCE_ELEMENT_ACTION_FIELD = attributeField('browser.element.attributes.action');
 const SOURCE_TAG_NAME_FIELD = attributeField(BROWSER_TAG_NAME);
 
@@ -217,32 +227,55 @@ const stepEvals = (): string[] => [
         )`,
 ];
 
+const PAGE_VIEW_CONDITION = `${SOURCE_EVENT_NAME_FIELD} IN (${texts(PAGE_VIEW_EVENTS)})`;
+const ACTION_CONDITION = `${SOURCE_EVENT_NAME_FIELD} LIKE ${escapeStringValue(`${ACTION_EVENT_PREFIX}*`)}`;
+
+/**
+ * Each click or action event's session and step. A page is not read, which takes parsing the URL
+ * of every event.
+ */
+const nonPageStepEvals = (kind: 'click' | 'action'): string[] => [
+  `| EVAL session = TO_STRING(${SOURCE_SESSION_ID_FIELD}), step = ${
+    kind === 'click'
+      ? `CONCAT("click:", TO_STRING(${SOURCE_CSS_SELECTOR_FIELD}))`
+      : `CONCAT("action:", SUBSTRING(TO_STRING(${SOURCE_EVENT_NAME_FIELD}), ${
+          ACTION_EVENT_PREFIX.length + 1
+        }))`
+  }`,
+];
+
 /**
  * The step events of one application's sessions: its page views, its actions and the clicks of
- * `options`, each with its session, its step and the page it is on, in `filters`.
+ * `options`, each with its session, its step and the page it is on, in `filters`. For one `kind`
+ * of step, only the events of that kind are read.
  */
 const stepEvents = (
   { serviceName, filters = {}, indices }: JourneyQueryParams,
   options: JourneyStepEventsOptions
 ): string[] => {
+  const { kind } = options;
   const filterEvals = esqlFilterEvals(filters);
   const documentConditions = esqlDocumentConditions(filters);
   const clicks = clickCondition(options);
+  const kindConditions = {
+    page: [PAGE_VIEW_CONDITION],
+    click: [`(${CLICK} AND ${SOURCE_CSS_SELECTOR_FIELD} IS NOT NULL)`],
+    action: [ACTION_CONDITION],
+  };
   return [
     `FROM ${indices.telemetryLogs}`,
     `| WHERE ${[
       ...applicationConditions({ serviceName }),
-      `(${[
-        `${SOURCE_EVENT_NAME_FIELD} IN (${texts(PAGE_VIEW_EVENTS)})`,
-        `${SOURCE_EVENT_NAME_FIELD} LIKE ${escapeStringValue(`${ACTION_EVENT_PREFIX}*`)}`,
-        ...(clicks ? [clicks] : []),
-      ].join(' OR ')})`,
+      `(${(kind
+        ? kindConditions[kind]
+        : [PAGE_VIEW_CONDITION, ACTION_CONDITION, ...(clicks ? [clicks] : [])]
+      ).join(' OR ')})`,
       `${SOURCE_SESSION_ID_FIELD} IS NOT NULL`,
       ...sessionScopeConditions(options),
     ].join(' AND ')}`,
     ...(filterEvals.length > 0 ? [`| EVAL ${filterEvals.join(', ')}`] : []),
     ...(documentConditions.length > 0 ? [`| WHERE ${documentConditions.join(' AND ')}`] : []),
-    ...stepEvals(),
+    ...(kind === 'click' || kind === 'action' ? nonPageStepEvals(kind) : stepEvals()),
     `| WHERE step IS NOT NULL`,
   ];
 };
@@ -460,17 +493,27 @@ export const journeyQuery = ({
   ).addSetCommand('unmapped_fields', 'nullify');
 };
 
-/** The steps of the most sessions, clicks included, for the anchor picker. */
+/**
+ * The steps of the most sessions, clicks included, for the anchor picker. With a `type`, only the
+ * steps of that kind are ranked, so that a kind with few steps is not crowded out by the others;
+ * `limit` bounds how many are returned.
+ */
 export const journeyStepsQuery = ({
   sessionsBelow,
+  type,
+  limit = JOURNEY_STEP_OPTIONS,
   ...params
-}: JourneyQueryParams & Pick<JourneyStepEventsOptions, 'sessionsBelow'>): ComposerQuery =>
+}: JourneyQueryParams &
+  Pick<JourneyStepEventsOptions, 'sessionsBelow'> & {
+    type?: JourneyStep['type'];
+    limit?: number;
+  }): ComposerQuery =>
   esql(
     [
-      ...stepEvents(params, { includeClicks: true, sessionsBelow }),
+      ...stepEvents(params, { includeClicks: true, sessionsBelow, kind: type }),
       `| STATS sessions = COUNT_DISTINCT(session) BY step`,
       `| SORT sessions DESC, step ASC`,
-      `| LIMIT ${JOURNEY_STEP_OPTIONS}`,
+      `| LIMIT ${limit}`,
     ].join('\n')
   ).addSetCommand('unmapped_fields', 'nullify');
 
@@ -479,7 +522,8 @@ const STEP_DETAILS_ROWS = 2000;
 
 /**
  * Where the click and action steps of `steps` happened, and on what: each step's element tag,
- * `data-otel-action` name and page, the most frequent combinations first.
+ * readable name and where it comes from, and page: the most frequent combination of each step. A
+ * click's name is the one EDOT Browser gives it, or else its `data-otel-action`.
  */
 export const stepDetailsQuery = ({
   steps,
@@ -490,6 +534,8 @@ export const stepDetailsQuery = ({
   SessionScope & {
     steps: readonly JourneyStep[];
   }): ComposerQuery => {
+  const filterEvals = esqlFilterEvals(params.filters ?? {});
+  const documentConditions = esqlDocumentConditions(params.filters ?? {});
   const selectors = steps.filter(({ type }) => type === 'click').map(({ key }) => key);
   const actions = steps
     .filter(({ type }) => type === 'action')
@@ -507,12 +553,33 @@ export const stepDetailsQuery = ({
         ].join(' OR ')})`,
         ...sessionScopeConditions({ sessionIds, sessionsBelow }),
       ].join(' AND ')}`,
+      ...(filterEvals.length > 0 ? [`| EVAL ${filterEvals.join(', ')}`] : []),
+      ...(documentConditions.length > 0 ? [`| WHERE ${documentConditions.join(' AND ')}`] : []),
       ...stepEvals(),
+      // A blank name is no name, so that the next source names the click.
+      `| EVAL user_action_name = TRIM(TO_STRING(${SOURCE_USER_ACTION_NAME_FIELD})),
+          element_action = TRIM(TO_STRING(${SOURCE_ELEMENT_ACTION_FIELD}))`,
+      `| EVAL named_by_user_action = user_action_name IS NOT NULL AND user_action_name != "",
+          named_by_attribute = element_action IS NOT NULL AND element_action != ""`,
+      `| EVAL name = CASE(named_by_user_action, user_action_name, named_by_attribute, element_action, null),
+          name_source = CASE(
+            named_by_user_action, TO_STRING(${SOURCE_USER_ACTION_NAME_SOURCE_FIELD}),
+            named_by_attribute, "attribute",
+            null
+          )`,
       `| STATS events = COUNT(*) BY step,
           tag = TO_LOWER(TO_STRING(${SOURCE_TAG_NAME_FIELD})),
-          name = TO_STRING(${SOURCE_ELEMENT_ACTION_FIELD}),
+          name,
+          name_source,
           page`,
-      `| SORT events DESC`,
+      // Only each step's most frequent combination is kept, a named one before an unnamed one, so
+      // that the many names a shared selector can have do not crowd other steps out of the limit.
+      `| INLINE STATS named_combinations = COUNT(name) BY step`,
+      `| WHERE name IS NOT NULL OR named_combinations == 0`,
+      `| INLINE STATS top_events = MAX(events) BY step`,
+      `| WHERE events == top_events`,
+      // Ties are broken by the values, so that the same step reads the same on every request.
+      `| SORT step ASC, name ASC, name_source ASC, tag ASC, page ASC`,
       `| LIMIT ${STEP_DETAILS_ROWS}`,
     ].join('\n')
   ).addSetCommand('unmapped_fields', 'nullify');

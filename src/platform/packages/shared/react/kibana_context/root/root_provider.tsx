@@ -13,7 +13,7 @@ import React from 'react';
 import type { AnalyticsServiceStart } from '@kbn/core-analytics-browser';
 import type { I18nStart } from '@kbn/core-i18n-browser';
 import type { ExecutionContextStart } from '@kbn/core-execution-context-browser';
-import type { CoreEnv } from '@kbn/core-base-browser-internal';
+import type { CoreEnv } from '@kbn/core-base-browser/internal';
 import { SharedUXRouterContext } from '@kbn/shared-ux-router';
 import { CoreEnvContextProvider } from '@kbn/react-kibana-context-env';
 import { KibanaErrorBoundaryProvider } from '@kbn/shared-ux-error-boundary';

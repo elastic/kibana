@@ -196,7 +196,7 @@ const setup = ({
 };
 
 describe('DetectionCaseBuilder', () => {
-  it('grounds an engine case only while its evidence matches the stored signal', async () => {
+  it('grounds a join case only when its signal and member evidence match stored readings', async () => {
     const { builder, request, readHistory } = setup();
     const start = Date.parse('2026-11-13T10:00:00.000Z');
     const reading: DetectionSignalReading = {
@@ -225,7 +225,50 @@ describe('DetectionCaseBuilder', () => {
     });
     if (signal.dropped) throw new Error(signal.note);
     const caseId = signal.signal.group_hash;
-    const { case: judgeCase } = buildCase({ kind: 'new_event', signal: signal.signal });
+    const member: DetectionSignalReading = {
+      ...reading,
+      fingerprint: 'search-errors',
+      bucket_start: start - 60_000,
+      bucket_end: start,
+      evidence_esql:
+        'FROM search-logs | WHERE @timestamp >= "2026-11-13T09:59:00.000Z" AND @timestamp < "2026-11-13T10:00:00.000Z"',
+    };
+    const memberSignal = wrapReading({
+      reading: member,
+      spaceId: 'default',
+      strategyId: 'known_failures',
+      strategyVersion: 1,
+      scheduledMinute: member.bucket_end,
+    });
+    if (memberSignal.dropped) throw new Error(memberSignal.note);
+    const { case: judgeCase } = buildCase({
+      kind: 'join',
+      signal: signal.signal,
+      candidates: [
+        {
+          relation: 'working_set',
+          reasons: [],
+          event: {
+            id: 'existing-event',
+            title: member.title,
+            summary: member.description,
+            status: 'active',
+            members: [
+              {
+                group_hash: memberSignal.signal.group_hash,
+                title: member.title,
+                entity: member.entity,
+                evidence_esql: member.evidence_esql,
+                source_id: 'source-1',
+                strategy: 'known_failures',
+                unit: member.unit,
+                importance: member.importance,
+              },
+            ],
+          },
+        },
+      ],
+    });
     const params = {
       request,
       spaceId: 'default',
@@ -240,29 +283,37 @@ describe('DetectionCaseBuilder', () => {
             bucketStart: start,
           },
         ],
+        memberSignals: [
+          {
+            caseId: memberSignal.signal.group_hash,
+            strategy: 'known_failures',
+            strategyVersion: 1,
+            fingerprint: member.fingerprint,
+            bucketStart: member.bucket_start,
+          },
+        ],
       },
     };
-    readHistory.mockResolvedValue(new Map([[getSeriesKey(reading), [reading]]]));
+    const readings = new Map([
+      [getSeriesKey(reading), [reading]],
+      [getSeriesKey(member), [member]],
+    ]);
+    readHistory.mockResolvedValue(readings);
     const read = jest.mocked(summarizeLogs).mockReset().mockResolvedValue({ status: 'empty' });
 
     await builder.groundBatch(params);
 
-    expect(read).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(2);
     read.mockClear();
-    readHistory.mockResolvedValue(
-      new Map([
-        [
-          getSeriesKey(reading),
-          [
-            {
-              ...reading,
-              evidence_esql: 'FROM updated-checkout-logs',
-            },
-          ],
-        ],
-      ])
+    const alteredCases = structuredClone(params.cases);
+    alteredCases[0].case.evidence[1].query = 'FROM unrelated-logs';
+    await expect(builder.groundBatch({ ...params, cases: alteredCases })).rejects.toThrow(
+      EvidencePlanMismatchError
     );
 
+    readings.set(getSeriesKey(reading), [
+      { ...reading, evidence_esql: 'FROM updated-checkout-logs' },
+    ]);
     await expect(builder.groundBatch(params)).rejects.toThrow(EvidencePlanMismatchError);
     expect(read).not.toHaveBeenCalled();
   });

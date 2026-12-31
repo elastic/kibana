@@ -146,7 +146,7 @@ export class OwnerCredentialProvider {
   }
 
   private async checkAccess(document: WorkflowProperties, params: OwnerCredentialParams) {
-    const allowed = await checkOwnerProfilesExecuteAccess(
+    const profiles = await checkOwnerProfilesExecuteAccess(
       {
         authz: this.deps.authz,
         userProfile: this.deps.getCoreStart().userProfile,
@@ -154,7 +154,7 @@ export class OwnerCredentialProvider {
       params.spaceId,
       new Set([params.owner.profile_uid])
     );
-    return checkOwnerExecuteAccess(document, params, allowed);
+    return checkOwnerExecuteAccess(document, params, profiles);
   }
 
   private async store(params: OwnerCredentialParams, request: KibanaRequest, repair: boolean) {

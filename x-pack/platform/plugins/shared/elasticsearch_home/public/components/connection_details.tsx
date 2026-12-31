@@ -6,12 +6,13 @@
  */
 
 import React from 'react';
-import { EuiButton, EuiButtonIcon, EuiFlexGroup, EuiFlexItem, EuiToolTip } from '@elastic/eui';
+import { EuiButton, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { EndpointUrl } from '@kbn/shared-components';
 import { openWiredConnectionDetails } from '@kbn/cloud/connection_details';
 import { useTelemetryId } from '../context';
 import { useElasticsearchUrl } from '../hooks/use_elasticsearch_url';
+import { ConnectionDetailsButton } from './connection_details_button';
 import { endpointUrlItem } from './connection_details_styles';
 
 export const ConnectionDetails = () => {
@@ -51,25 +52,7 @@ export const ConnectionDetails = () => {
         </EuiButton>
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
-        <EuiToolTip
-          content={i18n.translate('xpack.elasticsearchHome.home.connectionDetails.tooltip', {
-            defaultMessage: 'Connection details',
-          })}
-        >
-          <EuiButtonIcon
-            display="base"
-            size="s"
-            iconSize="m"
-            iconType="plugs"
-            color="text"
-            onClick={() => openWiredConnectionDetails()}
-            data-test-subj="elasticsearchHomeConnectionDetailsButton"
-            data-telemetry-id={getTelemetryId('connectionDetails')}
-            aria-label={i18n.translate('xpack.elasticsearchHome.home.connectionDetails.ariaLabel', {
-              defaultMessage: 'Show connection details for connecting to the Elasticsearch API',
-            })}
-          />
-        </EuiToolTip>
+        <ConnectionDetailsButton data-test-subj="elasticsearchHomeConnectionDetailsButton" />
       </EuiFlexItem>
     </EuiFlexGroup>
   );

@@ -20,6 +20,7 @@ import {
 import { EdotLog } from '../edot_shared/edot_log';
 import { EdotSpan } from '../edot_shared/edot_span';
 import { asFloat } from '../edot_shared/as_float';
+import { resolveEdotBrowserClickName } from './click_name';
 import {
   EVENT_FEATURE_FLAG_EVALUATION,
   featureFlagAttributes,
@@ -463,6 +464,8 @@ export class EdotBrowserClient {
     cssSelector,
     button = 'left',
     otelAttributes = {},
+    label,
+    text,
   }: {
     pageX: number;
     pageY: number;
@@ -472,7 +475,19 @@ export class EdotBrowserClient {
     button?: MouseButton;
     /** The element's `data-otel-*` attributes, without the prefix. */
     otelAttributes?: Record<string, string>;
+    /** The `aria-label` of a button or link. */
+    label?: string;
+    /** The visible text of a button or link. */
+    text?: string;
   }) {
+    // EDOT Browser names every click: `data-otel-action`, the label or text of a button or link,
+    // or else the selector.
+    const name = resolveEdotBrowserClickName({
+      otelAttributes,
+      ariaLabel: label,
+      text,
+      cssSelector,
+    });
     return this.log('browser.user_action.click', 'user-action', {
       'browser.page.x': Math.round(pageX),
       'browser.page.y': Math.round(pageY),
@@ -480,6 +495,9 @@ export class EdotBrowserClient {
       'browser.element.attributes': otelAttributes,
       'browser.mouse_event.button': button,
       ...(cssSelector !== undefined ? { 'browser.css_selector': cssSelector } : {}),
+      ...(name
+        ? { 'browser.user_action.name': name.name, 'browser.user_action.name_source': name.source }
+        : {}),
     });
   }
 

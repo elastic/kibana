@@ -15,6 +15,7 @@ import type { DetectionSignal } from '../../../common/detection_signal';
 import type { CaseDetection, UnmappedDetection } from '../../../common/detection_case';
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../../common/time';
 import { getErrorMessage } from '../errors/get_error_message';
+import { GROUNDING_BOUNDS } from '../grounding/grounding_limits';
 import { wrapReading } from '../signals/wrap_reading';
 import {
   compileCountEvidenceQuery,
@@ -42,8 +43,6 @@ const SERIES_BUCKET_MINUTES = 1;
  * change while the newest-first reader still holds the rise: at most 125 minute buckets.
  */
 const SERIES_AFTER_WINDOW_MAX_MINUTES = 60;
-/** The history reaches back this many whole days before the hour that holds the change. */
-const HISTORY_DAYS = 7;
 const HISTORY_BUCKET_MINUTES = 60;
 /** What a query KI without a score counts as, as in the Known failures strategy. */
 const UNSCORED_IMPORTANCE = 50;
@@ -145,7 +144,7 @@ export function detectionsToSignals({
     // Whole hours only: the hour that holds the change is left out, because an hourly bucket
     // cannot say how much of it came before the change.
     const changeHour = Math.floor(bucketStart / HOUR_MS) * HOUR_MS;
-    const historyFrom = changeHour - HISTORY_DAYS * DAY_MS;
+    const historyFrom = changeHour - GROUNDING_BOUNDS.max_history_days * DAY_MS;
     // Both or neither: hours without the data start cannot be told from a quiet source.
     const history = compileHistory({
       esql: query.esql.query,
