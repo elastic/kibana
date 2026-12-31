@@ -89,16 +89,35 @@ const replaceAt = (text: string, places: readonly number[], length: number, to: 
     .reverse()
     .reduce((result, at) => result.slice(0, at) + to + result.slice(at + length), text);
 
+/** Whether a place in the text is free of the templates other enums already have in `templated`. */
+const isFreeOf = (
+  templated: string,
+  enumValues: ReadonlyMap<string, string>
+): ((at: number, length: number) => boolean) => {
+  const taken: Array<{ from: number; to: number }> = [];
+  let start = 0;
+  for (const part of templated.split(TEMPLATE_PARTS)) {
+    const replaced = TEMPLATE_PARTS.test(part) ? enumValues.get(part.slice(3, -3)) : undefined;
+    const end = start + (replaced ?? part).length;
+    if (replaced !== undefined) {
+      taken.push({ from: start, to: end });
+    }
+    start = end;
+  }
+  return (at, length) => taken.every(({ from, to }) => at + length <= from || at >= to);
+};
+
 /**
  * The places of an enum's value in a text that change with it: a fixed part of the text, or another
- * enum, may hold the same value.
+ * enum, may hold the same value. Places another enum already has are left out.
  */
 const changingPlaces = (
   sent: string,
   value: string,
-  others: ReadonlyArray<{ readonly value: string; readonly sent: unknown }>
+  others: ReadonlyArray<{ readonly value: string; readonly sent: unknown }>,
+  isFree: (at: number, length: number) => boolean
 ): number[] | undefined => {
-  const places = placesOf(sent, value);
+  const places = placesOf(sent, value).filter((at) => isFree(at, value.length));
   if (places.length > MAX_PLACES) {
     return undefined;
   }
@@ -207,6 +226,12 @@ export const mergeEnum = (
   const isValue = (candidate: unknown, enumValue: unknown): boolean =>
     candidate === enumValue || (!isJson && candidate === String(enumValue));
   if (isValue(sent, value) && others.every((other) => isValue(other.sent, other.value))) {
+    if (!isEqual(templated, sent)) {
+      fail(
+        `${where}: it sends ${templatePath} or another input, depending on their values`,
+        'conditional_value'
+      );
+    }
     return template;
   }
   if (typeof sent === 'string' && typeof templated === 'string') {
@@ -214,7 +239,8 @@ export const mergeEnum = (
     const places = changingPlaces(
       sent,
       text,
-      others.map((other) => ({ value: String(other.value), sent: other.sent }))
+      others.map((other) => ({ value: String(other.value), sent: other.sent })),
+      isFreeOf(templated, enumValues)
     );
     if (places && sent === text) {
       // Only a number or boolean the handler made text of gets here.

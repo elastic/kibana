@@ -73,8 +73,10 @@ export const templatize = (value: unknown, context: TemplateContext, where: stri
     if (exact !== undefined) {
       return `{{ ${exact} }}`;
     }
-    const number = lookupToken(placeholders, value);
-    if (where === 'body' && number !== undefined && placeholders.byToken.has(Number(value))) {
+    // Only the number itself: a longer text such as `5.0` holds the template within a text.
+    const number =
+      String(Number(value)) === value ? placeholders.byToken.get(Number(value)) : undefined;
+    if (where === 'body' && number !== undefined) {
       // A template that is a whole value keeps its input's type, so JSON would hold a number.
       fail(
         `it changes an input before sending it (${number}, a number, into text)`,

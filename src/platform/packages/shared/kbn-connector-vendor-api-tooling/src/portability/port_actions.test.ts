@@ -234,6 +234,30 @@ describe('portActions', () => {
       });
     });
 
+    it('gives enums whose values repeat each other a place each', async () => {
+      const part = z.enum(['a', 'aa']);
+      const { ported } = await port(z.object({ from: part, to: part }), ({ client }, given) =>
+        client.get(url, { params: { ...given, q: given.from + given.to } })
+      );
+      expect(ported.request.query).toEqual({
+        from: '{{ input.from }}',
+        to: '{{ input.to }}',
+        q: expect.stringMatching(
+          /^(\{\{ input\.from \}\}\{\{ input\.to \}\}|\{\{ input\.to \}\}\{\{ input\.from \}\})$/
+        ),
+      });
+    });
+
+    it('refuses a value that takes turns between two enums', async () => {
+      const kind = z.enum(['a', 'b']);
+      const { skipped } = await port(z.object({ from: kind, to: kind }), ({ client }, given) =>
+        client.get(url, {
+          params: { ...given, last: given.from > given.to ? given.from : given.to },
+        })
+      );
+      expect(skipped?.code).toBe('conditional_value');
+    });
+
     it('ports an enum value the URL has to encode', async () => {
       const { ported } = await port(z.object({ kind: z.enum(['a b', 'c d']) }), (ctx, given) =>
         ctx.client.get(`${url}/${encodeURIComponent(given.kind)}`)
@@ -263,6 +287,13 @@ describe('portActions', () => {
       expect(within.ported.request).toMatchObject({
         query: { id: '{{ input.id }}' },
         body: { id: '{{ input.id }}', name: 'item {{ input.id }}' },
+      });
+      const longer = await port(input, ({ client }, { id }) =>
+        client.post(url, { version: `${id}.0`, padded: ` ${id} ` })
+      );
+      expect(longer.ported?.request.body).toEqual({
+        version: '{{ input.id }}.0',
+        padded: ' {{ input.id }} ',
       });
     });
 
