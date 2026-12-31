@@ -28,8 +28,7 @@ import {
   clearEntityStoreIndices,
 } from '../../fixtures/maintainers/helpers';
 
-// Failing: See https://github.com/elastic/kibana/issues/291899
-apiTest.describe.skip(
+apiTest.describe(
   'Lead Generation - POST /internal/entity_analytics/leads/generate',
   { tag: LEAD_GENERATION_TAGS },
   () => {
@@ -53,12 +52,6 @@ apiTest.describe.skip(
       await waitForEntityStoreRunning(apiClient, publicHeaders);
 
       ({ connectorId, llmProxy } = await createLeadGenerationConnector({ apiServices, log }));
-
-      await apiClient.post(LEAD_GENERATION_ROUTES.ENABLE, {
-        headers: defaultHeaders,
-        responseType: 'json',
-        body: { connectorId },
-      });
     });
 
     apiTest.beforeEach(async ({ esClient }) => {
@@ -68,11 +61,6 @@ apiTest.describe.skip(
 
     apiTest.afterAll(async ({ apiClient, esClient, apiServices }) => {
       await cleanupLeadsIndex(esClient, DEFAULT_SPACE_ID);
-      await apiClient.post(LEAD_GENERATION_ROUTES.DISABLE, {
-        headers: defaultHeaders,
-        responseType: 'json',
-        body: {},
-      });
       await cleanupLeadGenerationConnector({ apiServices, connectorId, llmProxy });
       await apiClient.post(ENTITY_STORE_ROUTES.public.UNINSTALL, {
         headers: publicHeaders,
