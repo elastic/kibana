@@ -14,7 +14,7 @@ import {
 } from './deprecations_service.test.mocks';
 import { mockCoreContext } from '@kbn/core-base-server/mocks';
 import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-mocks';
-import { coreUsageDataServiceMock } from '@kbn/core-usage-data-server-mocks';
+import { coreUsageDataServiceMock } from '@kbn/core-usage-data-server-internal/mocks';
 import { configServiceMock } from '@kbn/config-mocks';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';

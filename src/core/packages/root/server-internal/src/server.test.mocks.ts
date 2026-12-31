@@ -15,12 +15,12 @@ import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal
 import { renderingServiceMock } from '@kbn/core-rendering-server-mocks';
 import { environmentServiceMock } from '@kbn/core-environment-server/mocks';
 import { nodeServiceMock } from '@kbn/core-node-server/mocks';
-import { metricsServiceMock } from '@kbn/core-metrics-server-mocks';
-import { statusServiceMock } from '@kbn/core-status-server-mocks';
+import { metricsServiceMock } from '@kbn/core-metrics-server-internal/mocks';
+import { statusServiceMock } from '@kbn/core-status-server/mocks';
 import { loggingServiceMock } from '@kbn/core-logging-server-mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-server/mocks';
 import { prebootServiceMock } from '@kbn/core-preboot-server/mocks';
-import { deprecationsServiceMock } from '@kbn/core-deprecations-server-mocks';
+import { deprecationsServiceMock } from '@kbn/core-deprecations-server-internal/mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import { userSettingsServiceMock } from '@kbn/core-user-settings-server/mocks';
 import { securityServiceMock } from '@kbn/core-security-server-mocks';
@@ -72,7 +72,7 @@ jest.doMock('@kbn/core-ui-settings-server-internal', () => ({
 }));
 
 import { customBrandingServiceMock } from '@kbn/core-custom-branding-server/mocks';
-import { coreUsageDataServiceMock } from '@kbn/core-usage-data-server-mocks';
+import { coreUsageDataServiceMock } from '@kbn/core-usage-data-server-internal/mocks';
 
 export const mockCustomBrandingService = customBrandingServiceMock.create();
 jest.doMock('@kbn/core-custom-branding-server/internal', () => ({
@@ -117,7 +117,7 @@ jest.doMock('@kbn/core-metrics-server-internal', () => ({
 }));
 
 export const mockStatusService = statusServiceMock.create();
-jest.doMock('@kbn/core-status-server-internal', () => ({
+jest.doMock('@kbn/core-status-server/internal', () => ({
   StatusService: jest.fn(() => mockStatusService),
 }));
 

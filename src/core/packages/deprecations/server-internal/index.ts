@@ -7,5 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { DeprecationsService, config, CoreDeprecationsRouteHandlerContext } from './src';
-export type { InternalDeprecationsServiceSetup, InternalDeprecationsServiceStart } from './src';
+export type {
+  InternalDeprecationsServiceSetup,
+  InternalDeprecationsServiceStart,
+} from './src/deprecations_service';
+
+export { DeprecationsService } from './src/deprecations_service';
+export { config } from './src/deprecation_config';
+export { CoreDeprecationsRouteHandlerContext } from './src/deprecations_route_handler_context';

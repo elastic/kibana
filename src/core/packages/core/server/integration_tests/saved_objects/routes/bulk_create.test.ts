@@ -13,7 +13,7 @@ import type { ICoreUsageStatsClient } from '@kbn/core-usage-data-base-server-int
 import {
   coreUsageStatsClientMock,
   coreUsageDataServiceMock,
-} from '@kbn/core-usage-data-server-mocks';
+} from '@kbn/core-usage-data-server-internal/mocks';
 
 import {
   registerBulkCreateRoute,

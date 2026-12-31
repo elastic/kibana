@@ -12,6 +12,8 @@ export type {
   GetDeprecationsContext,
   DeprecationsServiceSetup,
   DeprecationRegistryProvider,
+} from './src/contracts';
+export type {
   DeprecationsClient,
   DeprecationsRequestHandlerContext,
-} from './src';
+} from './src/request_handler_context';

@@ -533,7 +533,7 @@ export type {
   IntervalHistogram,
   IEventLoopDelaysMonitor,
 } from '@kbn/core-metrics-server';
-export { EventLoopDelaysMonitor } from '@kbn/core-metrics-collectors-server-internal';
+export { EventLoopDelaysMonitor } from '@kbn/core-metrics-collectors-server/internal';
 
 export type { I18nServiceSetup } from '@kbn/core-i18n-server';
 export type {

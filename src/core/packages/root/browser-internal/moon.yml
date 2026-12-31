@@ -32,7 +32,7 @@ dependsOn:
   - '@kbn/core-fatal-errors-browser'
   - '@kbn/core-http-browser-internal'
   - '@kbn/core-ui-settings-browser-internal'
-  - '@kbn/core-deprecations-browser-internal'
+  - '@kbn/core-deprecations-browser'
   - '@kbn/core-integrations-browser'
   - '@kbn/core-overlays-browser'
   - '@kbn/core-notifications-browser-internal'

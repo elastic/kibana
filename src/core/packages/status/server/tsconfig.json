@@ -8,12 +8,39 @@
     ]
   },
   "include": [
-    "**/*.ts",
+    "**/*.ts"
   ],
   "kbn_references": [
-    "@kbn/core-status-common"
+    "@kbn/core-status-common",
+    "@kbn/config-schema",
+    "@kbn/config",
+    "@kbn/std",
+    "@kbn/logging",
+    "@kbn/i18n",
+    "@kbn/core-base-common",
+    "@kbn/core-base-server",
+    "@kbn/core-http-server",
+    "@kbn/core-http-server-internal",
+    "@kbn/core-http-request-handler-context-server",
+    "@kbn/core-metrics-server",
+    "@kbn/core-metrics-server-internal",
+    "@kbn/core-usage-data-server",
+    "@kbn/core-analytics-server",
+    "@kbn/core-environment-server",
+    "@kbn/core-elasticsearch-server-internal",
+    "@kbn/core-saved-objects-server-internal",
+    "@kbn/core-usage-data-base-server-internal",
+    "@kbn/core-http-rate-limiter-server-internal",
+    "@kbn/core-http-router-server-mocks",
+    "@kbn/core-http-server-mocks",
+    "@kbn/config-mocks",
+    "@kbn/core-usage-data-server-internal",
+    "@kbn/core-logging-server-internal",
+    "@kbn/core-logging-server-mocks",
+    "@kbn/utility-types",
+    "@kbn/lazy-object"
   ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

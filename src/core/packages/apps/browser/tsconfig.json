@@ -27,7 +27,7 @@
     "@kbn/core-http-browser-internal",
     "@kbn/core-notifications-browser-mocks",
     "@kbn/core-http-browser-mocks",
-    "@kbn/core-metrics-collectors-server-mocks",
+    "@kbn/core-metrics-collectors-server",
     "@kbn/core-status-common",
     "@kbn/test-jest-helpers",
     "@kbn/react-kibana-context-theme",

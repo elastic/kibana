@@ -22,9 +22,8 @@ dependsOn:
   - '@kbn/core-base-server'
   - '@kbn/core-http-server-internal'
   - '@kbn/core-metrics-server'
-  - '@kbn/core-metrics-collectors-server-internal'
+  - '@kbn/core-metrics-collectors-server'
   - '@kbn/core-elasticsearch-server-internal'
-  - '@kbn/core-metrics-collectors-server-mocks'
   - '@kbn/logging-mocks'
   - '@kbn/core-http-server-mocks'
   - '@kbn/core-elasticsearch-client-server-internal'
@@ -36,6 +35,8 @@ dependsOn:
   - '@kbn/core-feature-flags-server'
   - '@kbn/core-status-common'
   - '@kbn/repo-info'
+  - '@kbn/utility-types'
+  - '@kbn/lazy-object'
 tags:
   - shared-server
   - package

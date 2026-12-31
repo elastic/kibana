@@ -15,7 +15,7 @@ import { executionContextServiceMock } from '@kbn/core-execution-context-browser
 import { fatalErrorsServiceMock } from '@kbn/core-fatal-errors-browser/mocks';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { uiSettingsServiceMock, settingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
-import { deprecationsServiceMock } from '@kbn/core-deprecations-browser-mocks';
+import { deprecationsServiceMock } from '@kbn/core-deprecations-browser/mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser/mocks';
