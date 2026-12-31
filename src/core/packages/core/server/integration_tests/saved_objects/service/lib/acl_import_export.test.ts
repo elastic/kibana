@@ -20,7 +20,7 @@ import {
   type ISavedObjectsExporter,
   type ISavedObjectsImporter,
 } from '@kbn/core-saved-objects-server';
-import type { Root } from '@kbn/core-root-server-internal';
+import type { Root } from '@kbn/core-root-server/internal';
 import {
   createRootWithCorePlugins,
   createTestServers,

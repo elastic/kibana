@@ -8,7 +8,7 @@
     ]
   },
   "include": [
-    "**/*.ts",
+    "**/*.ts"
   ],
   "kbn_references": [
     "@kbn/utils",
@@ -65,9 +65,9 @@
     "@kbn/tracing-utils",
     "@kbn/core-user-activity-server",
     "@kbn/core-user-storage-server",
-    "@kbn/zod",
+    "@kbn/zod"
   ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

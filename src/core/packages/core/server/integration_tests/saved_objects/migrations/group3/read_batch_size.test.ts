@@ -9,7 +9,7 @@
 
 import { setTimeout as timer } from 'timers/promises';
 import { join } from 'path';
-import type { Root } from '@kbn/core-root-server-internal';
+import type { Root } from '@kbn/core-root-server/internal';
 import {
   createRootWithCorePlugins,
   type TestElasticsearchUtils,

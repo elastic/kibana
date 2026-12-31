@@ -13,7 +13,7 @@ import {
   createTestServers,
   type TestElasticsearchUtils,
 } from '@kbn/core-test-helpers-kbn-server';
-import type { Root } from '@kbn/core-root-server-internal';
+import type { Root } from '@kbn/core-root-server/internal';
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 
 const { startES } = createTestServers({

@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { Server } from './server';
-export { registerServiceConfig } from './register_service_config';
-export { bootstrap } from './bootstrap';
-export { Root } from './root';
+module.exports = {
+  preset: '@kbn/jest',
+  rootDir: '../../../../..',
+  roots: ['<rootDir>/src/core/packages/root/browser'],
+};

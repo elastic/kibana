@@ -15,7 +15,7 @@ import {
   i18nGetIsInitialized,
   setAvailableLocalesMock,
 } from './kbn_bootstrap.test.mocks';
-import { __kbnBootstrap__ } from '.';
+import { __kbnBootstrap__ } from './kbn_bootstrap';
 
 const setMetadata = (
   translationsUrl: string | null = '/translations/abc123/en.json',

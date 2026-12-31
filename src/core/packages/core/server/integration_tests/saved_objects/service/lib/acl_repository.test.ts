@@ -13,7 +13,7 @@ import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import type { ISavedObjectsRepository } from '@kbn/core-saved-objects-api-server';
 import { createFailClosedOlsExtension } from '@kbn/core-saved-objects-api-server-internal/src/lib/fail_closed_ols_extension';
 import { MAIN_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
-import type { Root } from '@kbn/core-root-server-internal';
+import type { Root } from '@kbn/core-root-server/internal';
 import {
   createRootWithCorePlugins,
   createTestServers,

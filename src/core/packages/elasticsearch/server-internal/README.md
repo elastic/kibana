@@ -1,6 +1,6 @@
 # @kbn/core-elasticsearch-server-internal
 
-The [Kibana server](/src/core/packages/root/server-internal/src/server.ts) creates [ElasticsearchService](src/elasticsearch_service.ts) to connect to the configured cluster. The service owns the default `data` client and monitors compatibility. The [client implementation](/src/core/packages/elasticsearch/client-server/README.md) determines whose identity and routing each request uses.
+The [Kibana server](/src/core/packages/root/server/src/server.ts) creates [ElasticsearchService](src/elasticsearch_service.ts) to connect to the configured cluster. The service owns the default `data` client and monitors compatibility. The [client implementation](/src/core/packages/elasticsearch/client-server/README.md) determines whose identity and routing each request uses.
 
 ## Why this package is separate
 

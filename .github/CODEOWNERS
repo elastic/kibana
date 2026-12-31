@@ -225,8 +225,8 @@ src/core/packages/pubsub/server-internal @elastic/kibana-core
 src/core/packages/pubsub/server-mocks @elastic/kibana-core
 src/core/packages/rendering/browser @elastic/kibana-core
 src/core/packages/rendering/server-internal @elastic/kibana-core
-src/core/packages/root/browser-internal @elastic/kibana-core
-src/core/packages/root/server-internal @elastic/kibana-core
+src/core/packages/root/browser @elastic/kibana-core
+src/core/packages/root/server @elastic/kibana-core
 src/core/packages/saved-objects/api-server @elastic/kibana-core
 src/core/packages/saved-objects/api-server-internal @elastic/kibana-core
 src/core/packages/saved-objects/base-server @elastic/kibana-core

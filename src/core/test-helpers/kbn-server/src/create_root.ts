@@ -29,7 +29,7 @@ import { Env } from '@kbn/config';
 import { loadJsonFile } from '@kbn/utils';
 
 import type { InternalCoreSetup, InternalCoreStart } from '@kbn/core-lifecycle-server/internal';
-import { Root } from '@kbn/core-root-server-internal';
+import { Root } from '@kbn/core-root-server/internal';
 import { resolveKibanaVersion } from './utils';
 
 export type HttpMethod = 'delete' | 'get' | 'head' | 'post' | 'put' | 'patch';

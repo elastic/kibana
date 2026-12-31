@@ -7,5 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { CoreSystem, __kbnBootstrap__ } from './src';
-export type { CoreSystemParams } from './src';
+export { Server } from './src/server';
+export { registerServiceConfig } from './src/register_service_config';
+export { bootstrap } from './src/bootstrap';
+export { Root } from './src/root';

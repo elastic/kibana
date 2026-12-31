@@ -7,7 +7,7 @@
 
 import { sortBy } from 'lodash';
 
-import type { Root } from '@kbn/core-root-server-internal';
+import type { Root } from '@kbn/core-root-server/internal';
 import type { ISavedObjectTypeRegistry } from '@kbn/core-saved-objects-server';
 import {
   createRootWithCorePlugins,

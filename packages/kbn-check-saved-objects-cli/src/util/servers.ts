@@ -16,7 +16,7 @@ import { ENABLE_ALL_PLUGINS_CONFIG_PATH } from '@kbn/core-plugins-server-interna
 import { ToolingLog } from '@kbn/tooling-log';
 import { setTimeout as timer } from 'timers/promises';
 import { withTimeout } from '@kbn/std';
-import type { Root } from '@kbn/core-root-server-internal';
+import type { Root } from '@kbn/core-root-server/internal';
 
 export async function startElasticsearch(): Promise<TestElasticsearchUtils> {
   const { startES } = createTestServers({

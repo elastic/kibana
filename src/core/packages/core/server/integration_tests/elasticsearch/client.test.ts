@@ -11,7 +11,7 @@ import * as http from 'http';
 import type { AddressInfo } from 'net';
 import { ReplaySubject, firstValueFrom } from 'rxjs';
 
-import type { Root } from '@kbn/core-root-server-internal';
+import type { Root } from '@kbn/core-root-server/internal';
 import {
   createRootWithCorePlugins,
   createTestServers,

@@ -10,7 +10,7 @@
 import { getFips } from 'crypto';
 import { difference } from 'lodash';
 import { set } from '@kbn/safer-lodash-set';
-import type { Root } from '@kbn/core-root-server-internal';
+import type { Root } from '@kbn/core-root-server/internal';
 import { createRootWithCorePlugins } from '@kbn/core-test-helpers-kbn-server';
 import {
   PLUGIN_SYSTEM_ENABLE_ALL_PLUGINS_CONFIG_PATH,

@@ -14,7 +14,7 @@
     "target/**/*"
   ],
   "kbn_references": [
-    "@kbn/core-root-server-internal",
+    "@kbn/core-root-server",
     "@kbn/dev-cli-runner",
     "@kbn/core-test-helpers-kbn-server",
     "@kbn/core-plugins-server-internal",

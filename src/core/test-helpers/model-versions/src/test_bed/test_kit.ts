@@ -36,7 +36,7 @@ import type { ISavedObjectTypeRegistryInternal } from '@kbn/core-saved-objects-b
 import { esTestConfig, kibanaServerTestUser } from '@kbn/test';
 import type { LoggerFactory } from '@kbn/logging';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
-import { registerServiceConfig } from '@kbn/core-root-server-internal';
+import { registerServiceConfig } from '@kbn/core-root-server/internal';
 import { getDocLinks, getDocLinksMeta } from '@kbn/doc-links';
 import type { DocLinksServiceStart } from '@kbn/core-doc-links-server';
 import type { NodeRoles } from '@kbn/core-node-server';

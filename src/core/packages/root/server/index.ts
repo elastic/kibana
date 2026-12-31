@@ -7,6 +7,5 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { __kbnBootstrap__ } from './kbn_bootstrap';
-export { CoreSystem } from './core_system';
-export type { CoreSystemParams } from './core_system';
+// This service has no public contract.
+export {};

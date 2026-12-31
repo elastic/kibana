@@ -1487,12 +1487,12 @@ importers:
       '@kbn/core-rendering-server-internal':
         specifier: workspace:*
         version: link:src/core/packages/rendering/server-internal
-      '@kbn/core-root-browser-internal':
+      '@kbn/core-root-browser':
         specifier: workspace:*
-        version: link:src/core/packages/root/browser-internal
-      '@kbn/core-root-server-internal':
+        version: link:src/core/packages/root/browser
+      '@kbn/core-root-server':
         specifier: workspace:*
-        version: link:src/core/packages/root/server-internal
+        version: link:src/core/packages/root/server
       '@kbn/core-saved-objects-api-server':
         specifier: workspace:*
         version: link:src/core/packages/saved-objects/api-server
@@ -7263,9 +7263,9 @@ importers:
   src/core/packages/rendering/server-internal: {}
 
 
-  src/core/packages/root/browser-internal: {}
+  src/core/packages/root/browser: {}
 
-  src/core/packages/root/server-internal: {}
+  src/core/packages/root/server: {}
 
   src/core/packages/saved-objects/api-server: {}
 
