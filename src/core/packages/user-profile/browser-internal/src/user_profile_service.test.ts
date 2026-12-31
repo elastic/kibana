@@ -14,7 +14,7 @@ import {
 
 import type { MockedLogger } from '@kbn/logging-mocks';
 import { loggerMock } from '@kbn/logging-mocks';
-import { coreContextMock } from '@kbn/core-base-browser-mocks';
+import { coreContextMock } from '@kbn/core-base-browser/mocks';
 import type { CoreUserProfileDelegateContract } from '@kbn/core-user-profile-browser';
 import { UserProfileService } from './user_profile_service';
 

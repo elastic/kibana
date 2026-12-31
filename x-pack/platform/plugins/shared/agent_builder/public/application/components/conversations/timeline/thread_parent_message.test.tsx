@@ -197,6 +197,7 @@ describe('ThreadParentMessage', () => {
       attachmentRefs: undefined,
       conversationId: 'parent-1',
       readOnly: true,
+      codeBlockBackground: 'plain',
     });
   });
 
