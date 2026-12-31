@@ -181,7 +181,6 @@ const REDUX_TOOLKIT_V1_DIRS = [
   'src/platform/packages/shared/kbn-lens-embeddable-utils',
   'src/platform/packages/shared/shared-ux',
   'src/platform/plugins/shared/data_view_management',
-  'src/platform/plugins/shared/expressions',
   'src/platform/plugins/shared/unified_doc_viewer',
   'x-pack/platform/plugins/shared/workflows_management',
   'x-pack/platform/plugins/private/canvas',
