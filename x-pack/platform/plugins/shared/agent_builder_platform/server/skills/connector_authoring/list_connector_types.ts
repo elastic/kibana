@@ -7,7 +7,7 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 import { ToolType } from '@kbn/agent-builder-common';
-import { ToolResultType, isOtherResult } from '@kbn/agent-builder-common/tools/tool_result';
+import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { ConnectorSpecSummaryProvider } from '@kbn/agent-builder-server';
 import {
   createConnectorSpecProvider,
@@ -159,22 +159,5 @@ export const createListConnectorTypesTool = ({
         ],
       };
     }
-  },
-  summarizeToolReturn: (toolReturn) => {
-    if (toolReturn.results.length === 0) return undefined;
-    const result = toolReturn.results[0];
-    if (!isOtherResult(result)) return undefined;
-    const data = result.data as { total?: number; connector_types?: unknown[] };
-    const total = data.total ?? 0;
-    const returned = data.connector_types?.length ?? 0;
-    return [
-      {
-        ...result,
-        data: {
-          summary: `Listed ${returned} of ${total} connector types available for setup.`,
-          total,
-        },
-      },
-    ];
   },
 });

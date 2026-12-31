@@ -17,7 +17,6 @@ import type { ToolResultStore } from '@kbn/agent-builder-server/runner';
 import type { HandoverParams, PromptImageResolver } from '../prompts/types';
 import type { CurrentRun } from '../transient_state';
 import type { ProcessedConversation } from './prepare_conversation';
-import type { ToolCallResultTransformer } from './tool_summarization';
 import {
   historyView,
   resolveVisibility,
@@ -30,6 +29,7 @@ import {
   collectSubstitutionMarks,
   createMarkedResultTransformer,
   substituteToolCallResults,
+  type ToolCallResultTransformer,
 } from './filestore_substitution';
 import {
   standaloneEventToLangchain,
@@ -52,8 +52,6 @@ import {
 
 export interface VisibleContextDeps {
   resultStore: ToolResultStore;
-  /** Base transformer (tool-specific summarization); substitution marks are layered on top. */
-  resultTransformer: ToolCallResultTransformer;
   logger: Logger;
 }
 
@@ -63,7 +61,7 @@ export interface ContextView {
   visibility: ContextVisibility;
   /** `toolCallKey`s of the tool calls rendered as file references. */
   marks: Set<string>;
-  /** Transformer for a history round's tool results: the base one, then the marks. */
+  /** Transformer for a history round's tool results: applies the marks. */
   historyTransformer: (roundId: string) => ToolCallResultTransformer;
   substitution: CurrentRunSubstitution;
 }
@@ -74,7 +72,7 @@ export const buildContextView = (
     run,
     conversationTimestamp,
   }: { conversation: ProcessedConversation; run: CurrentRun; conversationTimestamp?: string },
-  { resultStore, resultTransformer, logger }: VisibleContextDeps
+  { resultStore, logger }: VisibleContextDeps
 ): ContextView => {
   const history = historyView(conversation, conversationTimestamp);
   const marks = collectSubstitutionMarks({ timeline: conversation.timeline, steps: run.steps });
@@ -90,7 +88,6 @@ export const buildContextView = (
     historyTransformer: createMarkedResultTransformer({
       marks,
       resultStore,
-      base: resultTransformer,
       logger,
     }),
     substitution: {

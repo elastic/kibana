@@ -26,7 +26,6 @@ export const getStructuredAnswerPrompt = async (
     run,
     handover,
     processedConversation,
-    resultTransformer,
     resultStore,
     logger,
     imageResolver,
@@ -41,7 +40,7 @@ export const getStructuredAnswerPrompt = async (
       imageResolver,
       conversationTimestamp,
     },
-    { resultStore, resultTransformer, logger }
+    { resultStore, logger }
   );
 
   return [

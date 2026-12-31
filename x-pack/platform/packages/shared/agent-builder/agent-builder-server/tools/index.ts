@@ -17,7 +17,6 @@ export type {
   ToolAvailabilityResult,
   ToolAvailabilityConfig,
   ToolSchemaContext,
-  ToolReturnSummarizerFn,
   BuiltInToolConfirmationPolicy,
   BuiltInToolConfirmationContext,
   McpToolAnnotations,

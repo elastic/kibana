@@ -133,7 +133,6 @@ const createTestGraph = ({
     contextManagement: {
       connector: { connectorId: 'test-connector' } as InferenceConnector,
       resultStore: createToolResultStoreMock(),
-      resultTransformer: jest.fn().mockResolvedValue([]),
       logger: loggerMock.create(),
     },
   });

@@ -48,7 +48,7 @@ import {
   type TimelineRound,
 } from './context_timeline';
 import { FULLY_VISIBLE, historyView, type ContextVisibility } from './context_coverage';
-import type { ToolCallResultTransformer } from './tool_summarization';
+import type { ToolCallResultTransformer } from './filestore_substitution';
 import { serializeCompactionSummary } from './compaction_serialize';
 import { renderHistorySteps } from './render_steps_to_messages';
 import { formatConversationEvent } from './conversation_event_presentation';

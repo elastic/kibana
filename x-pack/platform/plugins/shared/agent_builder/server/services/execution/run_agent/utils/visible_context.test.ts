@@ -90,7 +90,6 @@ const deps = (): VisibleContextDeps => ({
       metadata: { token_count: 9000 },
     })),
   } as unknown as ToolResultStore,
-  resultTransformer: async (toolCall) => toolCall.results,
   logger: loggerMock.create(),
 });
 

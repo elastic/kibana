@@ -14,7 +14,6 @@ import {
 import { reverseMap } from '@kbn/agent-builder-genai-utils/langchain/tools';
 import type { ToolOrigin, ToolType } from '@kbn/agent-builder-common';
 import type { AgentEventEmitterFn, ExecutableTool } from '@kbn/agent-builder-server';
-import type { ToolReturnSummarizerFn } from '@kbn/agent-builder-server/tools/builtin';
 import type {
   ToolManager as IToolManager,
   ToolName,
@@ -170,14 +169,6 @@ export class ToolManager implements IToolManager {
 
   public hasExecutableTool(toolId: string): boolean {
     return this.executableTools.has(toolId);
-  }
-
-  /**
-   * Gets the summarizer function for a tool by its internal tool ID.
-   * Returns undefined if the tool is not found or has no summarizer.
-   */
-  public getSummarizer(toolId: string): ToolReturnSummarizerFn | undefined {
-    return this.getExecutable(toolId)?.summarizeToolReturn;
   }
 
   public getDynamicTool(toolId: string): DynamicTool | undefined {

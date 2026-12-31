@@ -97,8 +97,8 @@ returned ~4,000 tokens of full document content per call even for simple
 lookups, with no parameter to control verbosity.
 
 **What the review should catch:** Duplicated data across result items,
-unbounded result sizes, and missing `summarizeToolReturn` or `maxResultTokens`
-for large payloads.
+unbounded result sizes, missing `maxResultTokens` for large payloads, and
+internal tools with large results missing from `filestoreAllowedInternalToolIds`.
 
 ## Error Handling (Q5)
 

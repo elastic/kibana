@@ -142,7 +142,6 @@ const setup = ({ historyBudget = 1_000_000 }: { historyBudget?: number } = {}) =
     chatModel,
     budget: { totalBudget: historyBudget * 2, historyBudget },
     resultStore: createToolResultStoreMock(),
-    resultTransformer: async (toolCall) => toolCall.results,
     logger,
   };
   return { invoke, deps };

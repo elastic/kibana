@@ -170,6 +170,9 @@ const filestoreAllowedInternalToolIds = new Set<string>([
   internalTools.describeApiType,
   internalTools.executeApi,
   internalTools.recall,
+  // They return attachment content, which can be large.
+  attachmentTools.read,
+  attachmentTools.diff,
 ]);
 
 export const isExcludedFromFilestore = (toolName: string) =>

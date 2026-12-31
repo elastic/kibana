@@ -56,7 +56,6 @@ export const convertTool = ({
       },
       getSchema,
       getHandler: () => tool.handler,
-      summarizeToolReturn: tool.summarizeToolReturn,
       maxResultTokens: tool.maxResultTokens,
       annotations: tool.annotations,
       excludeFromMcp: tool.excludeFromMcp,
@@ -97,7 +96,6 @@ export const convertTool = ({
         const props = await getDynamicProps();
         return props.getLlmDescription ? props.getLlmDescription(args) : tool.description;
       },
-      summarizeToolReturn: tool.summarizeToolReturn,
       maxResultTokens: tool.maxResultTokens,
       annotations: getDefaultAnnotationsForToolType(tool),
     };

@@ -40,7 +40,7 @@ import {
 } from './to_langchain_messages';
 import { formatAttachmentEvent } from './attachment_event_presentation';
 import { formatDate } from '../prompts/utils/helpers';
-import type { ToolCallResultTransformer } from './tool_summarization';
+import type { ToolCallResultTransformer } from './filestore_substitution';
 import type { ToolResult } from '@kbn/agent-builder-common/tools/tool_result';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import { createAttachmentStateManager } from '@kbn/agent-builder-server/attachments';

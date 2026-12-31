@@ -14,7 +14,7 @@ import type {
   AttachmentTypeDefinition,
   BuiltinAttachmentBoundedTool,
 } from '@kbn/agent-builder-server/attachments';
-import { ToolResultType, isOtherResult } from '@kbn/agent-builder-common/tools/tool_result';
+import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
 import { DEFAULT_PREVIEW_INDEX, SecurityAgentBuilderAttachments } from '../../../common/constants';
 import { securityAttachmentDataSchema } from './security_attachment_data_schema';
@@ -147,23 +147,6 @@ const getRulePreviewAlertsTool = (): BuiltinAttachmentBoundedTool<
         },
       ],
     };
-  },
-  summarizeToolReturn: (toolReturn) => {
-    const result = toolReturn.results[0];
-    if (!result || !isOtherResult<RulePreviewAlertsToolResult>(result)) {
-      return undefined;
-    }
-
-    return [
-      {
-        ...result,
-        data: {
-          summary: `Fetched ${result.data.alerts.length} of ${result.data.total} preview alerts for ${result.data.previewId}`,
-          previewId: result.data.previewId,
-          total: result.data.total,
-        },
-      },
-    ];
   },
 });
 

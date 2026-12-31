@@ -10,7 +10,6 @@ import type { MaybePromise } from '@kbn/utility-types';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { ToolDefinition, ToolType } from '@kbn/agent-builder-common';
 import type { RequestBoundRunToolParams, RunToolReturn } from './runner';
-import type { ToolReturnSummarizerFn } from '../tools/builtin';
 
 /**
  * Common interface shared across all tool providers.
@@ -51,12 +50,6 @@ export interface ExecutableTool<
    * When provided, will replace the description when converting to llm tool.
    */
   getLlmDescription?: LlmDescriptionHandler<TConfig>;
-  /**
-   * Optional function to summarize a tool return for conversation history.
-   * When provided, this function will be called when processing conversation history
-   * to replace large tool results with compact summaries.
-   */
-  summarizeToolReturn?: ToolReturnSummarizerFn;
   /**
    * Per-tool override of the tool-result length guardrail's token budget.
    * When set, replaces the ToolManager-wide default for this tool specifically.

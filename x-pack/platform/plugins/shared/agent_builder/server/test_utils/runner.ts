@@ -226,7 +226,6 @@ export const createToolManagerMock = (): ToolManagerMock => {
     getExecutable: jest.fn(),
     hasExecutableTool: jest.fn().mockReturnValue(false),
     syncDynamicTools: jest.fn(),
-    getSummarizer: jest.fn(),
     getDynamicTool: jest.fn(),
     hasDynamicTool: jest.fn().mockReturnValue(false),
     listDynamicTools: jest.fn().mockReturnValue([]),

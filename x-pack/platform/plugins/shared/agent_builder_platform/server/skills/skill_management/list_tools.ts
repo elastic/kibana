@@ -7,7 +7,7 @@
 
 import { z } from '@kbn/zod/v4';
 import { ToolType } from '@kbn/agent-builder-common';
-import { ToolResultType, isOtherResult } from '@kbn/agent-builder-common/tools/tool_result';
+import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import { getToolResultId, createErrorResult } from '@kbn/agent-builder-server';
 import type { BuiltinSkillBoundedTool } from '@kbn/agent-builder-server/skills';
 import type { ExecutableTool } from '@kbn/agent-builder-server';
@@ -74,21 +74,5 @@ export const createListToolsTool = (): BuiltinSkillBoundedTool<typeof listToolsS
         ],
       };
     }
-  },
-  summarizeToolReturn: (toolReturn) => {
-    if (toolReturn.results.length === 0) return undefined;
-    const result = toolReturn.results[0];
-    if (!isOtherResult(result)) return undefined;
-    const data = result.data as { total?: number };
-    const total = data.total ?? 0;
-    return [
-      {
-        ...result,
-        data: {
-          summary: `Listed ${total} available tools.`,
-          total,
-        },
-      },
-    ];
   },
 });

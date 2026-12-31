@@ -12,7 +12,6 @@ import type { ToolHandlerFn } from './handler';
 import type {
   ToolAvailabilityContext,
   ToolAvailabilityResult,
-  ToolReturnSummarizerFn,
   BuiltInToolConfirmationPolicy,
   McpToolAnnotations,
 } from './builtin';
@@ -47,12 +46,6 @@ export interface InternalToolDefinition<
    * when specified, this will fully replace the description when converting to LLM tools.
    */
   getLlmDescription?: LlmDescriptionHandler<TConfig>;
-  /**
-   * Optional function to summarize a tool return for conversation history.
-   * When provided, this function will be called when processing conversation history
-   * to replace large tool results with compact summaries.
-   */
-  summarizeToolReturn?: ToolReturnSummarizerFn;
   /**
    * Per-tool override of the tool-result length guardrail's token budget.
    * When set, replaces the ToolManager-wide default for this tool specifically.

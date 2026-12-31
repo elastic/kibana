@@ -33,7 +33,7 @@ import {
   type CurrentRunRenderOptions,
 } from './render_steps_to_messages';
 import { toolCallKey } from './filestore_substitution';
-import type { ToolCallResultTransformer } from './tool_summarization';
+import type { ToolCallResultTransformer } from './filestore_substitution';
 import { attachmentEventFixture } from '../../../../test_utils/timeline';
 import { createNoticeRenderer } from './notice_renderer';
 
