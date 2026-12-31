@@ -71,6 +71,27 @@ export const getXValues = (layers: CommonXYDataLayerConfig[]) => {
   );
 };
 
+const getNumericHistogramDomain = (
+  datatableUtilitites: DatatableUtilitiesService,
+  layers: CommonXYDataLayerConfig[],
+  interval: number,
+  hasBars: boolean
+): { min: number; max: number } | undefined => {
+  const domains = layers.flatMap(({ xAccessor, table }) => {
+    const xColumn = xAccessor ? getColumnByAccessor(xAccessor, table.columns) : undefined;
+    return (xColumn && datatableUtilitites.getNumberHistogramMeta(xColumn)?.domain) ?? [];
+  });
+
+  if (domains.length === 0) return;
+
+  const xValues = getXValues(layers).filter(Number.isFinite);
+  const min = Math.min(...domains.map((domain) => domain.min), ...xValues);
+  const lastBucket = Math.max(min, ...domains.map((domain) => domain.max), ...xValues);
+
+  // Bars already extend to the end of the last bucket.
+  return { min, max: hasBars ? lastBucket : lastBucket + interval };
+};
+
 export const getXDomain = (
   datatableUtilitites: DatatableUtilitiesService,
   layers: CommonXYDataLayerConfig[],
@@ -85,25 +106,18 @@ export const getXDomain = (
     const baseDomain = isHistogram ? { minInterval, min: NaN, max: NaN } : undefined;
 
     if (isFullyQualified(baseDomain)) {
-      if (xExtent) {
-        return {
-          baseDomain,
-          extendedDomain: {
-            min: xExtent.lowerBound ?? NaN,
-            max: xExtent.upperBound ?? NaN,
-            minInterval: baseDomain.minInterval,
-          },
-        };
-      }
+      const numericDomain = getNumericHistogramDomain(
+        datatableUtilitites,
+        layers,
+        baseDomain.minInterval,
+        hasBars
+      );
 
-      const xValues = getXValues(layers);
-      const domainMin = Math.min(xValues[0], baseDomain.min);
-      const domainMax = Math.max(xValues[xValues.length - 1], baseDomain.max);
       return {
         baseDomain,
         extendedDomain: {
-          min: domainMin,
-          max: domainMax,
+          min: xExtent?.lowerBound ?? numericDomain?.min ?? NaN,
+          max: xExtent?.upperBound ?? numericDomain?.max ?? NaN,
           minInterval: baseDomain.minInterval,
         },
       };
