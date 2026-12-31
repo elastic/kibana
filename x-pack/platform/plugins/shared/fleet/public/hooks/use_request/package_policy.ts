@@ -96,7 +96,7 @@ export function useGetPackagePoliciesQuery(
   options: Partial<{ enabled: boolean }> = {}
 ) {
   return useQuery<GetPackagePoliciesResponse, RequestError>(
-    ['packagePolicies'],
+    ['packagePolicies', query],
     () =>
       sendRequestForRq<GetPackagePoliciesResponse>({
         method: 'get',
