@@ -76,6 +76,15 @@ describe('ADMINISTERS_INTEGRATION_RELATIONSHIP_CONFIGS', () => {
   );
 
   it.each(ADMINISTERS_INTEGRATION_RELATIONSHIP_CONFIGS)(
+    '$id: override query lowercases host.name (AD keeps DC components in their original case)',
+    (config) => {
+      const query = buildTargetsPerActorQuery(config, 'default');
+      expect(query).toContain('EVAL rawKey0 = TO_LOWER(rawKey0)');
+      expect(query).not.toContain('MV_APPEND');
+    }
+  );
+
+  it.each(ADMINISTERS_INTEGRATION_RELATIONSHIP_CONFIGS)(
     '$id: override query guards against non-EUID target values via RLIKE',
     (config) => {
       const query = buildTargetsPerActorQuery(config, 'default');

@@ -420,6 +420,7 @@ export class SyntheticsPrivateLocation {
     const policiesToUpdate: UpdatePackagePolicyWithId[] = [];
     const policiesToCreate: NewPackagePolicyWithId[] = [];
     const policiesToDelete: string[] = [];
+    const replacementIdByLegacyId = new Map<string, string>();
 
     for (const { config, globalParams } of configs) {
       const { locations } = config;
@@ -454,6 +455,7 @@ export class SyntheticsPrivateLocation {
             } else if (hasAnyLegacyPolicyId) {
               policiesToDelete.push(...legacyPolicyIds);
               policiesToCreate.push({ ...newPolicy, id: newId } as NewPackagePolicyWithId);
+              legacyPolicyIds.forEach((legacyId) => replacementIdByLegacyId.set(legacyId, newId));
             } else {
               policiesToCreate.push({ ...newPolicy, id: newId } as NewPackagePolicyWithId);
             }
@@ -499,6 +501,17 @@ export class SyntheticsPrivateLocation {
       );
     }
 
+    // Never delete a legacy policy if creating its replacement failed.
+    const failedCreateIds = new Set(
+      createResponse.failed
+        .map(({ packagePolicy }) => (packagePolicy as NewPackagePolicyWithId).id)
+        .filter((id): id is string => Boolean(id))
+    );
+    const policyIdsToDelete = uniqueToDelete.filter((id) => {
+      const replacementId = replacementIdByLegacyId.get(id);
+      return !replacementId || !failedCreateIds.has(replacementId);
+    });
+
     const [failedUpdatesRes] = await Promise.all([
       this.packagePolicyService.bulkUpdate({
         policiesToUpdate,
@@ -506,7 +519,7 @@ export class SyntheticsPrivateLocation {
         deferredBumps,
       }),
       this.packagePolicyService.bulkDelete({
-        policyIdsToDelete: uniqueToDelete,
+        policyIdsToDelete,
         spaceId,
         deferredBumps,
       }),

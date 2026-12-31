@@ -1,5 +1,5 @@
 {
-  "sha1": "85796a232e56cf7d151233b307ba3432f36b0d71",
+  "sha1": "bf1901f86ec1450f967d2ebcc752c3b5908ce472",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -17,7 +17,7 @@
       "location": {
         "file": "src/platform/packages/shared/kbn-scout/test/scout/ui/tests/axe.spec.ts",
         "line": 16,
-        "column": 9
+        "column": 10
       }
     },
     {
@@ -32,8 +32,34 @@
       ],
       "location": {
         "file": "src/platform/packages/shared/kbn-scout/test/scout/ui/tests/axe.spec.ts",
-        "line": 41,
-        "column": 9
+        "line": 35,
+        "column": 7
+      }
+    },
+    {
+      "id": "598d58070f6b98f-d28d674f0dddbe2",
+      "title": "Browser proxy environment uses the proxy when launched without the Scout launch options",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/packages/shared/kbn-scout/test/scout/ui/tests/browser_proxy.spec.ts",
+        "line": 16,
+        "column": 5
+      }
+    },
+    {
+      "id": "598d58070f6b98f-531b1a4044b0ed0",
+      "title": "Browser proxy environment connects directly when launched with the Scout launch options",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/packages/shared/kbn-scout/test/scout/ui/tests/browser_proxy.spec.ts",
+        "line": 21,
+        "column": 69
       }
     },
     {
@@ -48,8 +74,8 @@
       ],
       "location": {
         "file": "src/platform/packages/shared/kbn-scout/test/scout/ui/tests/eui_wrappers/check_box.spec.ts",
-        "line": 23,
-        "column": 9
+        "line": 19,
+        "column": 14
       }
     },
     {
@@ -65,7 +91,7 @@
       "location": {
         "file": "src/platform/packages/shared/kbn-scout/test/scout/ui/tests/eui_wrappers/combo_box.spec.ts",
         "line": 19,
-        "column": 9
+        "column": 10
       }
     },
     {
@@ -80,7 +106,7 @@
       ],
       "location": {
         "file": "src/platform/packages/shared/kbn-scout/test/scout/ui/tests/eui_wrappers/combo_box.spec.ts",
-        "line": 68,
+        "line": 89,
         "column": 9
       }
     },
@@ -97,7 +123,7 @@
       "location": {
         "file": "src/platform/packages/shared/kbn-scout/test/scout/ui/tests/eui_wrappers/data_grid.spec.ts",
         "line": 19,
-        "column": 9
+        "column": 10
       }
     },
     {
@@ -113,7 +139,7 @@
       "location": {
         "file": "src/platform/packages/shared/kbn-scout/test/scout/ui/tests/eui_wrappers/field_text.spec.ts",
         "line": 19,
-        "column": 9
+        "column": 10
       }
     },
     {
@@ -129,7 +155,7 @@
       "location": {
         "file": "src/platform/packages/shared/kbn-scout/test/scout/ui/tests/eui_wrappers/selectable.spec.ts",
         "line": 19,
-        "column": 9
+        "column": 10
       }
     },
     {
@@ -145,7 +171,7 @@
       "location": {
         "file": "src/platform/packages/shared/kbn-scout/test/scout/ui/tests/eui_wrappers/toast.spec.ts",
         "line": 19,
-        "column": 9
+        "column": 10
       }
     },
     {
@@ -169,7 +195,7 @@
       "location": {
         "file": "src/platform/packages/shared/kbn-scout/test/scout/ui/tests/sanity_check/home_serverless.spec.ts",
         "line": 23,
-        "column": 9
+        "column": 68
       }
     },
     {
@@ -182,7 +208,7 @@
       ],
       "location": {
         "file": "src/platform/packages/shared/kbn-scout/test/scout/ui/tests/sanity_check/home_stateful.spec.ts",
-        "line": 19,
+        "line": 18,
         "column": 9
       }
     }
