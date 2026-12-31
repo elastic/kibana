@@ -60,6 +60,23 @@ describe('toDeclarative', () => {
     ]);
   });
 
+  it('keeps the items of the arrays in a union', () => {
+    const { declarative } = declarativeOf(
+      z.object({
+        fields: z.union([z.array(z.string()), z.boolean()]),
+        same: z.union([z.array(z.string()).max(1), z.array(z.string()).min(2)]),
+        other: z.union([
+          z.array(z.object({ a: z.string() })),
+          z.array(z.object({ b: z.string() })),
+        ]),
+      })
+    );
+    const { fields, same, other } = declarative.properties ?? {};
+    expect(fields).toEqual({ type: 'array', items: { type: 'string' } });
+    expect(same).toEqual({ type: 'array', items: { type: 'string' } });
+    expect(Object.keys(other.items?.properties ?? {})).toEqual(['a', 'b']);
+  });
+
   it('merges a union of objects into one object with every field', () => {
     const { declarative, loosened } = declarativeOf(
       z.union([z.object({ a: z.string() }), z.object({ b: z.string() })])
