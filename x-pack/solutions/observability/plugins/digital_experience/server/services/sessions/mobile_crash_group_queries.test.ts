@@ -13,8 +13,8 @@ describe('mobileCrashGroupSummaryQuery', () => {
   const { query, params } = mobileCrashGroupSummaryQuery(REBUILD, ['Abc-1', 'def'], 500);
 
   it('reads the on-time mobile events of the batch’s sessions in the rebuild window', () => {
-    // Crashes and freezes are log records, so the traces are never read
-    expect(query).toContain('FROM logs-*.otel-*');
+    // Crashes and freezes are log records, excluding replay and browser-only streams.
+    expect(query).toContain('FROM logs-*.otel-*, -logs-rum.replay.otel-*, -logs-browser.otel-*');
     expect(query).not.toContain('traces-*.otel-*');
     expect(query).not.toContain('METADATA');
     expect(query).toContain('@timestamp >= ?rebuild_from AND @timestamp < ?changed_to');

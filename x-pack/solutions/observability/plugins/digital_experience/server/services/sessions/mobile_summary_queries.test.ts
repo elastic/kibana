@@ -10,6 +10,7 @@ import {
   MOBILE_SESSION_ATTRIBUTE_FIELDS,
   MOBILE_SESSION_ATTRIBUTE_GROUPS,
   cancelledRequestEval,
+  mobileReplayStartQuery,
   mobileSessionEvents,
   mobileSessionRequestDurationQuery,
   mobileSessionSummaryQuery,
@@ -65,16 +66,18 @@ describe('mobileSessionSummaryQuery', () => {
 
   it('rebuilds the sessions from their events since the rebuild start', () => {
     expect(query).toMatch(/^SET unmapped_fields = "NULLIFY";/);
-    expect(query).toContain('FROM traces-*.otel-*, logs-*.otel-*\n');
+    expect(query).toContain(
+      'FROM traces-*.otel-*, -traces-browser.otel-*, logs-*.otel-*, -logs-rum.replay.otel-*, -logs-browser.otel-*\n'
+    );
     expect(query).toContain('@timestamp >= ?rebuild_from AND @timestamp < ?changed_to');
     expect(query).toContain('attributes.session.id IN ("a", "A", "b\\"c", "B\\"C")');
     expect(query).toContain(
       'BY service = resource.attributes.service.name, session = TO_LOWER(attributes.session.id)'
     );
     expect(query).toContain('LIMIT 10000');
-    expect(query).toContain('is_replay_start = event == "elastic.replay.start"');
-    expect(query).toContain('event_count = COUNT(@timestamp) WHERE NOT is_replay_start');
-    expect(query).toContain('replay_start_count = COUNT(*) WHERE is_replay_start');
+    expect(query).toContain('event_count = COUNT(@timestamp)');
+    expect(query).not.toContain('is_replay_start');
+    expect(query).not.toContain('replay_start_count');
     expect(params).toEqual([
       { rebuild_from: REBUILD.rebuildFrom },
       { changed_to: REBUILD.changedTo },
@@ -268,7 +271,7 @@ describe('mobileSessionRequestDurationQuery', () => {
   );
 
   it('reads the timed client spans from the traces', () => {
-    expect(query).toContain('FROM traces-*.otel-*\n');
+    expect(query).toContain('FROM traces-*.otel-*, -traces-browser.otel-*\n');
     expect(query).toContain('AND kind == "Client"\n');
     expect(query).toContain('AND TO_DOUBLE(duration) >= 0 AND span_id IS NOT NULL');
     expect(query).toContain('| WHERE is_http_request');
@@ -316,5 +319,33 @@ describe('mobileSessionRequestDurationQuery', () => {
 
   it('returns at most one row per session, within the row limit', () => {
     expect(query).toMatch(/\| LIMIT 500$/);
+  });
+});
+
+describe('mobileReplayStartQuery', () => {
+  it('reads elastic.replay.start from logs-rum.replay.otel-* for the matched mobile sessions', () => {
+    const { query, params, filter } = mobileReplayStartQuery(
+      REBUILD,
+      ['ABC-1'],
+      [{ service: 'shop', session: 'abc-1' }],
+      500
+    );
+
+    expect(query).toContain('FROM logs-rum.replay.otel-*');
+    expect(query).toContain('event_name == "elastic.replay.start"');
+    expect(query).toContain('session = TO_LOWER(attributes.session.id)');
+    expect(query).toContain('| LIMIT 500');
+    expect(params).toEqual([
+      { rebuild_from: REBUILD.rebuildFrom },
+      { changed_to: REBUILD.changedTo },
+    ]);
+    expect(filter).toEqual({
+      bool: {
+        filter: [
+          { terms: { 'attributes.session.id': ['ABC-1', 'abc-1'] } },
+          { terms: { 'resource.attributes.service.name': ['shop'] } },
+        ],
+      },
+    });
   });
 });

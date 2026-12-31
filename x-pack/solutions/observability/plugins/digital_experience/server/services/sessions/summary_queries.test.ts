@@ -18,6 +18,7 @@ import {
   SESSION_ATTRIBUTE_GROUPS,
   attributeColumn,
   attributeQueryParts,
+  browserReplayStartQuery,
   browserSessionEvents,
   bucketDigitsOf,
   changedSessionIdsQuery,
@@ -264,15 +265,31 @@ describe('sessionSummaryQuery', () => {
     }
   });
 
-  it('counts the replay start records apart, and leaves them out of the counts and times of the session', () => {
+  it('excludes session replay and mobile-only streams, reading telemetry without replay_start filters', () => {
     const { query } = sessionSummaryQuery(REBUILD, ['a']);
 
-    expect(query).toContain('is_replay_start = event == "elastic.replay.start"');
-    expect(query).toContain('start_time = MIN(@timestamp) WHERE NOT is_replay_start');
-    expect(query).toContain('end_time = MAX(@timestamp) WHERE NOT is_replay_start');
-    expect(query).toContain('event_count = COUNT(*) WHERE NOT is_replay_start');
-    expect(query).toContain('replay_start_count = COUNT(*) WHERE is_replay_start');
-    expect(query).toContain('replay_start_count = MAX(replay_start_count)');
+    expect(query).toContain('-logs-rum.replay.otel-*');
+    expect(query).toContain('-logs-android.otel-*');
+    expect(query).toContain('-traces-android.otel-*');
+    expect(query).toContain('-logs-ios.otel-*');
+    expect(query).toContain('-logs-react_native.otel-*');
+    expect(query).toContain('start_time = MIN(@timestamp)');
+    expect(query).toContain('end_time = MAX(@timestamp)');
+    expect(query).toContain('event_count = COUNT(*)');
+    expect(query).not.toContain('is_replay_start');
+    expect(query).not.toContain('replay_start_count');
+  });
+
+  it('narrows FROM when concrete source streams are provided', () => {
+    const { query } = sessionSummaryQuery(
+      REBUILD,
+      ['a'],
+      10_000,
+      'logs-browser.otel-default, traces-browser.otel-default'
+    );
+
+    expect(query).toContain('FROM logs-browser.otel-default, traces-browser.otel-default\n');
+    expect(Parser.parse(query).errors).toEqual([]);
   });
 
   it('takes the load time in a branch of its own, from the page loads that have a load event', () => {
@@ -444,5 +461,37 @@ describe('sessionSummaryQuery', () => {
       'ttfb_up_to_needs_improvement = COALESCE(ttfb_up_to_needs_improvement, 0)'
     );
     expect(query.slice(lastStage)).not.toContain('lcp_p75 = COALESCE');
+  });
+});
+
+describe('browserReplayStartQuery', () => {
+  it('reads elastic.replay.start from logs-rum.replay.otel-* using a terms filter', () => {
+    const { query, params, filter } = browserReplayStartQuery(
+      REBUILD,
+      ['S1', 's2'],
+      [
+        { service: 'shop', session: 'S1' },
+        { service: 'shop', session: 's2' },
+      ],
+      500
+    );
+
+    expect(Parser.parse(query).errors).toEqual([]);
+    expect(query).toContain('FROM logs-rum.replay.otel-*');
+    expect(query).toContain('event_name == "elastic.replay.start"');
+    expect(query).toContain('replay_start_count = COUNT(*)');
+    expect(query).toContain('| LIMIT 500');
+    expect(params).toEqual([
+      { rebuild_from: REBUILD.rebuildFrom },
+      { changed_to: REBUILD.changedTo },
+    ]);
+    expect(filter).toEqual({
+      bool: {
+        filter: [
+          { terms: { 'attributes.session.id': ['S1', 's2'] } },
+          { terms: { 'resource.attributes.service.name': ['shop'] } },
+        ],
+      },
+    });
   });
 });

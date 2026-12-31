@@ -29,12 +29,53 @@ export const OTEL_TRACES_INDEX = 'traces-*.otel-*';
 export const OTEL_REPLAY_LOGS_INDEX = 'logs-rum.replay.otel-*';
 
 /**
+ * Dedicated client OTel data streams sorted by service and session (`*-client.otel@template` in ES).
+ */
+export const OTEL_BROWSER_LOGS_INDEX = 'logs-browser.otel-*';
+export const OTEL_BROWSER_TRACES_INDEX = 'traces-browser.otel-*';
+export const OTEL_MOBILE_LOGS_INDICES = [
+  'logs-android.otel-*',
+  'logs-ios.otel-*',
+  'logs-react_native.otel-*',
+] as const;
+export const OTEL_MOBILE_TRACES_INDICES = [
+  'traces-android.otel-*',
+  'traces-ios.otel-*',
+  'traces-react_native.otel-*',
+] as const;
+
+/**
  * The logs without the replay records, for a query that counts what users did: a replay record
  * carries the session's id and application but not its sampling rate, so it would count the
  * session once more as one recorded in full, and outnumbers the telemetry by orders of magnitude.
  * The `-` leaves an index out of an ES|QL `FROM`.
  */
 export const OTEL_TELEMETRY_LOGS_INDEX = `${OTEL_LOGS_INDEX},-${OTEL_REPLAY_LOGS_INDEX}`;
+
+/** Browser telemetry sources: excludes session replay and mobile-only client data streams. */
+export const OTEL_BROWSER_SESSION_SOURCES = [
+  OTEL_TRACES_INDEX,
+  ...OTEL_MOBILE_TRACES_INDICES.map((index) => `-${index}`),
+  OTEL_LOGS_INDEX,
+  `-${OTEL_REPLAY_LOGS_INDEX}`,
+  ...OTEL_MOBILE_LOGS_INDICES.map((index) => `-${index}`),
+].join(', ');
+
+/** Mobile telemetry sources: excludes session replay and browser-only client data streams. */
+export const OTEL_MOBILE_TELEMETRY_LOGS_INDEX = [
+  OTEL_LOGS_INDEX,
+  `-${OTEL_REPLAY_LOGS_INDEX}`,
+  `-${OTEL_BROWSER_LOGS_INDEX}`,
+].join(', ');
+
+export const OTEL_MOBILE_TRACES_INDEX = [OTEL_TRACES_INDEX, `-${OTEL_BROWSER_TRACES_INDEX}`].join(
+  ', '
+);
+
+export const OTEL_MOBILE_SESSION_SOURCES = [
+  OTEL_MOBILE_TRACES_INDEX,
+  OTEL_MOBILE_TELEMETRY_LOGS_INDEX,
+].join(', ');
 
 /**
  * The signal of an OTel data stream's documents, a `constant_keyword`: unlike the index name, it

@@ -16,7 +16,7 @@ import {
   TELEMETRY_SDK_LANGUAGE,
 } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
-import { snakeCase } from 'lodash';
+import { snakeCase, uniq } from 'lodash';
 import {
   CORE_WEB_VITALS,
   CORE_WEB_VITAL_THRESHOLDS,
@@ -36,6 +36,8 @@ import {
   EVENT_REPLAY_START,
   EVENT_WEB_VITAL,
   FRUSTRATION_EVENTS,
+  OTEL_BROWSER_SESSION_SOURCES,
+  OTEL_REPLAY_LOGS_INDEX,
   OTEL_SPAN_NAME,
   PAGE_VIEW_EVENTS,
   SPAN_KIND_CLIENT,
@@ -112,30 +114,35 @@ export const SESSION_ATTRIBUTE_GROUPS = {
 } as const satisfies Record<string, readonly SessionAttribute[]>;
 
 /** The `FROM` and `WHERE` of a platform's events, from `?from` up to `?to`. */
-export type SessionEvents = (from: string, to: string) => string;
+export type SessionEvents = (from: string, to: string, sources?: string) => string;
 
-/** The events of `sources` that `condition` keeps, with a session and an application. */
+/** The events of `defaultSources` (or `sources` when narrowed) that `condition` keeps. */
 export const sessionEventsOf =
-  (condition: string, sources: string = SOURCES): SessionEvents =>
-  (from, to) =>
+  (condition: string, defaultSources: string = SOURCES): SessionEvents =>
+  (from, to, sources = defaultSources) =>
     `FROM ${sources}
 | WHERE @timestamp >= ?${from} AND @timestamp < ?${to}
   AND ${condition}
   AND ${SOURCE_SESSION_ID_FIELD} IS NOT NULL AND ${SOURCE_SESSION_ID_FIELD} != ""
   AND ${SOURCE_SERVICE_NAME_FIELD} IS NOT NULL AND ${SOURCE_SERVICE_NAME_FIELD} != ""`;
 
+export const BROWSER_REPLAY_CONDITION = `${TELEMETRY_SDK_LANGUAGE} == ${escapeStringValue(
+  BROWSER_SDK_LANGUAGE
+)}`;
+
 /**
- * The browser SDK events with a session and an application, but the replay events: a recording
- * has far more of them than its session has telemetry, and a recording is not activity. The replay
- * start records stay, which are one per segment and say that a session has a replay.
- * The condition spells out null so that Elasticsearch applies it to the index: a `!=` alone would
- * leave out the spans, which have no event name, and a `COALESCE` would be read for every event.
+ * The browser SDK telemetry events with a session and an application, excluding session replay
+ * streams and mobile-only client streams. `has_replay` is read separately from
+ * `logs-rum.replay.otel-*` via `browserReplayStartQuery` so the 7-branch FORK never scans replay
+ * shards. The `event_name != "elastic.replay.event"` guard stays in case a collector writes replay
+ * into a shared stream.
  */
 export const browserSessionEvents = sessionEventsOf(
-  `${TELEMETRY_SDK_LANGUAGE} == ${escapeStringValue(BROWSER_SDK_LANGUAGE)}
+  `${BROWSER_REPLAY_CONDITION}
   AND (${OTEL_EVENT_NAME} IS NULL OR ${OTEL_EVENT_NAME} != ${escapeStringValue(
     EVENT_REPLAY_EVENT
-  )})`
+  )})`,
+  OTEL_BROWSER_SESSION_SOURCES
 );
 
 const windowParams = ({ changedFrom, changedTo }: ChangedWindow): estypes.EsqlNamedValue[] => [
@@ -340,13 +347,10 @@ export const HTTP_REQUEST_STATS: Stat[] = Object.entries(HTTP_REQUEST_CONDITIONS
   ([column, condition]): Stat => [column, `COUNT(*) WHERE ${condition}`]
 );
 
-// The replay start records tell that a session has a replay; they are not its activity, so they
-// are left out of its counts and times.
 const SESSION_STATS: Stat[] = [
-  ['start_time', 'MIN(@timestamp) WHERE NOT is_replay_start'],
-  ['end_time', 'MAX(@timestamp) WHERE NOT is_replay_start'],
-  ['event_count', 'COUNT(*) WHERE NOT is_replay_start'],
-  ['replay_start_count', 'COUNT(*) WHERE is_replay_start'],
+  ['start_time', 'MIN(@timestamp)'],
+  ['end_time', 'MAX(@timestamp)'],
+  ['event_count', 'COUNT(*)'],
   ['page_view_count', 'COUNT(*) WHERE is_page_view'],
   ['page_load_count', `COUNT(*) WHERE event == ${escapeStringValue(EVENT_NAVIGATION_TIMING)}`],
   ['click_count', 'COUNT(*) WHERE is_click'],
@@ -420,7 +424,8 @@ export interface RebuildWindow {
 export type SummaryQueryOf = (
   window: RebuildWindow,
   sessionIds: readonly string[],
-  maxRows?: number
+  maxRows?: number,
+  sources?: string
 ) => SummaryQuery;
 
 /** A session as the summary query's rows key it: its service and lowercased id. */
@@ -438,7 +443,8 @@ export type SupplementQueryOf = (
   window: RebuildWindow,
   sessionIds: readonly string[],
   keys: readonly SessionKey[],
-  maxRows?: number
+  maxRows?: number,
+  sources?: string
 ) => SummaryQuery;
 
 /** The column a companion's rows are sorted on, which a next page starts after. */
@@ -452,7 +458,8 @@ export type CompanionQueryOf = (
   window: RebuildWindow,
   sessionIds: readonly string[],
   maxRows?: number,
-  after?: string
+  after?: string,
+  sources?: string
 ) => SummaryQuery;
 
 /**
@@ -464,14 +471,14 @@ export type CompanionQueryOf = (
 export const sessionSummaryQuery: SummaryQueryOf = (
   { changedTo, rebuildFrom },
   sessionIds,
-  maxRows = ESQL_MAX_ROWS
+  maxRows = ESQL_MAX_ROWS,
+  sources
 ) => ({
   query: `${NULLIFY_UNMAPPED_FIELDS}
-${browserSessionEvents('rebuild_from', 'changed_to')}
+${browserSessionEvents('rebuild_from', 'changed_to', sources)}
   AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIds)})
 | EVAL event = COALESCE(${OTEL_EVENT_NAME}, ""), span = COALESCE(${OTEL_SPAN_NAME}, "")
-| EVAL is_replay_start = event == ${escapeStringValue(EVENT_REPLAY_START)},
-       is_page_view = event IN (${texts(PAGE_VIEW_EVENTS)}),
+| EVAL is_page_view = event IN (${texts(PAGE_VIEW_EVENTS)}),
        is_click = event IN (${texts(CLICK_EVENTS)}) OR span IN (${texts(CLICK_EVENTS)}),
        is_frustration = event IN (${texts(FRUSTRATION_EVENTS)}),
        ${HTTP_REQUEST_EVALS},
@@ -529,6 +536,37 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
 | DROP ${RAW_PREFIX}*, ${CLEANED_PREFIX}*
 | LIMIT ${maxRows}`,
   params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],
+});
+
+/**
+ * Counts `elastic.replay.start` records in `logs-rum.replay.otel-*` for the sessions a browser
+ * summary batch returned, so the 7-branch summary FORK never scans session replay shards.
+ */
+export const browserReplayStartQuery: SupplementQueryOf = (
+  { changedTo, rebuildFrom },
+  sessionIds,
+  keys,
+  maxRows = ESQL_MAX_ROWS
+) => ({
+  query: `${NULLIFY_UNMAPPED_FIELDS}
+FROM ${OTEL_REPLAY_LOGS_INDEX}
+| WHERE @timestamp >= ?rebuild_from AND @timestamp < ?changed_to
+  AND ${BROWSER_REPLAY_CONDITION}
+  AND ${OTEL_EVENT_NAME} == ${escapeStringValue(EVENT_REPLAY_START)}
+  AND ${SOURCE_SESSION_ID_FIELD} IS NOT NULL AND ${SOURCE_SESSION_ID_FIELD} != ""
+  AND ${SOURCE_SERVICE_NAME_FIELD} IS NOT NULL AND ${SOURCE_SERVICE_NAME_FIELD} != ""
+| STATS replay_start_count = COUNT(*)
+  BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD}
+| LIMIT ${maxRows}`,
+  params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],
+  filter: {
+    bool: {
+      filter: [
+        { terms: { [SOURCE_SESSION_ID_FIELD]: [...sessionIds] } },
+        { terms: { [SOURCE_SERVICE_NAME_FIELD]: uniq(keys.map(({ service }) => service)) } },
+      ],
+    },
+  },
 });
 
 const MINUTE_MS = 60 * 1000;

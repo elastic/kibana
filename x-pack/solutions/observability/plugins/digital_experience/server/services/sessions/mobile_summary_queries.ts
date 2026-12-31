@@ -25,12 +25,14 @@ import {
   EVENT_WIDGET_CLICK,
   LOGS_DATA_STREAM_TYPE,
   OS_NAME,
+  OTEL_MOBILE_SESSION_SOURCES,
+  OTEL_MOBILE_TELEMETRY_LOGS_INDEX,
+  OTEL_MOBILE_TRACES_INDEX,
+  OTEL_REPLAY_LOGS_INDEX,
   OTEL_SCOPE_NAME,
-  OTEL_LOGS_INDEX,
   OTEL_SPAN_ID,
   OTEL_SPAN_NAME,
   OTEL_TRACE_ID,
-  OTEL_TRACES_INDEX,
   SCREEN_LOAD_SPAN,
   SPAN_KIND_CLIENT,
   TELEMETRY_DISTRO_NAME,
@@ -149,10 +151,12 @@ const MOBILE_SDK = BasicPrettyPrinter.print(
   })
 );
 
+export const MOBILE_REPLAY_CONDITION = MOBILE_SDK;
+
 /**
- * The EDOT Android and EDOT iOS events with a session and an application, excluding late crashes
- * and session replay event payloads (matching `browserSessionEvents`). `elastic.replay.start`
- * records stay so summaries can set `has_replay`.
+ * The EDOT Android and EDOT iOS telemetry events with a session and an application, excluding late
+ * crashes, session replay streams, and browser-only streams. `has_replay` is read separately from
+ * `logs-rum.replay.otel-*` via `mobileReplayStartQuery`.
  */
 const MOBILE_SESSION_CONDITION = `${MOBILE_SDK}
   AND NOT ${LATE_CRASH}
@@ -160,15 +164,21 @@ const MOBILE_SESSION_CONDITION = `${MOBILE_SDK}
     EVENT_REPLAY_EVENT
   )})`;
 
-export const mobileSessionEvents = sessionEventsOf(MOBILE_SESSION_CONDITION);
+export const mobileSessionEvents = sessionEventsOf(
+  MOBILE_SESSION_CONDITION,
+  OTEL_MOBILE_SESSION_SOURCES
+);
 
-/** `mobileSessionEvents` of the logs alone, which hold every crash and freeze. */
-export const mobileSessionLogEvents = sessionEventsOf(MOBILE_SESSION_CONDITION, OTEL_LOGS_INDEX);
+/** `mobileSessionEvents` of the telemetry logs alone, which hold every crash and freeze. */
+export const mobileSessionLogEvents = sessionEventsOf(
+  MOBILE_SESSION_CONDITION,
+  OTEL_MOBILE_TELEMETRY_LOGS_INDEX
+);
 
 /** `mobileSessionEvents` of the traces alone, which hold every HTTP request span. */
 export const mobileSessionTraceEvents = sessionEventsOf(
   MOBILE_SESSION_CONDITION,
-  OTEL_TRACES_INDEX
+  OTEL_MOBILE_TRACES_INDEX
 );
 
 // A span can carry `elastic.error.kind` too, but only a log record is a freeze report, as the crash
@@ -257,10 +267,9 @@ const MOBILE_HTTP_REQUEST_CONDITIONS = {
 };
 
 const MOBILE_SESSION_STATS: Stat[] = [
-  ['start_time', 'MIN(event_time) WHERE NOT is_replay_start'],
-  ['end_time', 'MAX(event_time) WHERE NOT is_replay_start'],
-  ['event_count', 'COUNT(@timestamp) WHERE NOT is_replay_start'],
-  ['replay_start_count', 'COUNT(*) WHERE is_replay_start'],
+  ['start_time', 'MIN(event_time)'],
+  ['end_time', 'MAX(event_time)'],
+  ['event_count', 'COUNT(@timestamp)'],
   ['crash_count', 'COUNT(*) WHERE is_crash'],
   ['exception_count', `COUNT(${EXCEPTION_TYPE_FIELD})`],
   ['native_crash_count', 'COUNT(*) WHERE is_native_crash'],
@@ -319,15 +328,15 @@ export const sessionIdVariants = (sessionIds: readonly string[]): string[] => [
 export const mobileSessionSummaryQuery: SummaryQueryOf = (
   { changedTo, rebuildFrom },
   sessionIds,
-  maxRows = ESQL_MAX_ROWS
+  maxRows = ESQL_MAX_ROWS,
+  sources
 ) => ({
   query: `${NULLIFY_UNMAPPED_FIELDS}
-${mobileSessionEvents('rebuild_from', 'changed_to')}
+${mobileSessionEvents('rebuild_from', 'changed_to', sources)}
   AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIdVariants(sessionIds))})
 | EVAL ${IOS_REPORT_EVALS.join(',\n       ')}
 | EVAL event = COALESCE(${OTEL_EVENT_NAME}, "")
-| EVAL is_replay_start = event == ${escapeStringValue(EVENT_REPLAY_START)},
-       is_crash = event IN (${texts(CRASH_EVENTS)}),
+| EVAL is_crash = event IN (${texts(CRASH_EVENTS)}),
        is_screen_view = COALESCE(${OTEL_SCOPE_NAME} == ${escapeStringValue(
          VIEW_CONTROLLER_SCOPE
        )} OR ${OTEL_SPAN_NAME} == ${escapeStringValue(SCREEN_LOAD_SPAN)}, false),
@@ -369,10 +378,11 @@ export const mobileSessionRequestDurationQuery: SupplementQueryOf = (
   { changedTo, rebuildFrom },
   sessionIds,
   keys,
-  maxRows = ESQL_MAX_ROWS
+  maxRows = ESQL_MAX_ROWS,
+  sources
 ) => ({
   query: `${NULLIFY_UNMAPPED_FIELDS}
-${mobileSessionTraceEvents('rebuild_from', 'changed_to')}
+${mobileSessionTraceEvents('rebuild_from', 'changed_to', sources)}
   AND ${KIND} == ${escapeStringValue(SPAN_KIND_CLIENT)}
   AND TO_DOUBLE(${DURATION}) >= 0 AND ${OTEL_SPAN_ID} IS NOT NULL
 | EVAL ${HTTP_REQUEST_EVALS}${cancelledRequestEval()}
@@ -383,6 +393,37 @@ ${mobileSessionTraceEvents('rebuild_from', 'changed_to')}
 | STATS http_request_duration_sum_ms = SUM(http_duration_ms),
         http_request_duration_count = COUNT(*)
   BY service, session
+| LIMIT ${maxRows}`,
+  params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],
+  filter: {
+    bool: {
+      filter: [
+        { terms: { [SOURCE_SESSION_ID_FIELD]: sessionIdVariants(sessionIds) } },
+        { terms: { [SOURCE_SERVICE_NAME_FIELD]: uniq(keys.map(({ service }) => service)) } },
+      ],
+    },
+  },
+});
+
+/**
+ * Counts `elastic.replay.start` records in `logs-rum.replay.otel-*` for the sessions a mobile
+ * summary batch returned, so the mobile summary query never scans session replay shards.
+ */
+export const mobileReplayStartQuery: SupplementQueryOf = (
+  { changedTo, rebuildFrom },
+  sessionIds,
+  keys,
+  maxRows = ESQL_MAX_ROWS
+) => ({
+  query: `${NULLIFY_UNMAPPED_FIELDS}
+FROM ${OTEL_REPLAY_LOGS_INDEX}
+| WHERE @timestamp >= ?rebuild_from AND @timestamp < ?changed_to
+  AND ${MOBILE_REPLAY_CONDITION}
+  AND ${OTEL_EVENT_NAME} == ${escapeStringValue(EVENT_REPLAY_START)}
+  AND ${SOURCE_SESSION_ID_FIELD} IS NOT NULL AND ${SOURCE_SESSION_ID_FIELD} != ""
+  AND ${SOURCE_SERVICE_NAME_FIELD} IS NOT NULL AND ${SOURCE_SERVICE_NAME_FIELD} != ""
+| STATS replay_start_count = COUNT(*)
+  BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = TO_LOWER(${SOURCE_SESSION_ID_FIELD})
 | LIMIT ${maxRows}`,
   params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],
   filter: {

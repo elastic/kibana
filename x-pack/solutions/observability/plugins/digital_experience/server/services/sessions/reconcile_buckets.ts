@@ -7,10 +7,7 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
-import { OTEL_EVENT_NAME } from '@kbn/apm-types';
-import { escapeStringValue } from '@kbn/esql-utils';
 import { chunk } from 'lodash';
-import { EVENT_REPLAY_START } from '../../../common/otel_data';
 import {
   NULLIFY_UNMAPPED_FIELDS,
   SOURCE_SERVICE_NAME_FIELD,
@@ -18,14 +15,17 @@ import {
 } from '../../../common/otel_source_fields';
 import { numberOr, stringOrNull } from '../../lib/helpers/values';
 import type { BucketReconcileConfig, SessionsPlatform } from './sessions_platforms';
+import { discoverWindowSources, type DiscoveredSources } from './source_streams';
 import {
   changedSessionIds,
   countChangedSessions,
   lookbackStart,
   queryBucketEventCounts,
   queryEsql,
+  sessionKeysOf,
   sessionsPerQuery,
   summarizeSessionIds,
+  supplementSessionIdsOf,
 } from './summarize_sessions';
 import { toEsqlRows, type EsqlRow } from './summary_documents';
 import {
@@ -196,21 +196,18 @@ FROM ${index}
   params: [],
 });
 
-/** Lightweight raw per-session event + replay-start counts over `rebuildWindow` (no FORK). */
+/** Lightweight raw per-session event counts over `rebuildWindow` (no FORK, no replay shards). */
 export const rawSessionCountsQuery = (
   window: RebuildWindow,
   sessionIds: readonly string[],
   events: SessionEvents,
-  maxRows: number = ESQL_MAX_ROWS
+  maxRows: number = ESQL_MAX_ROWS,
+  sources?: string
 ): SummaryQuery => ({
   query: `${NULLIFY_UNMAPPED_FIELDS}
-${events('rebuild_from', 'changed_to')}
+${events('rebuild_from', 'changed_to', sources)}
   AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIds)})
-| EVAL is_replay_start = COALESCE(${OTEL_EVENT_NAME}, "") == ${escapeStringValue(
-    EVENT_REPLAY_START
-  )}
-| STATS event_count = COUNT(*) WHERE NOT is_replay_start,
-        replay_start_count = COUNT(*) WHERE is_replay_start
+| STATS event_count = COUNT(*)
   BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD}
 | LIMIT ${maxRows}`,
   params: [{ rebuild_from: window.rebuildFrom }, { changed_to: window.changedTo }],
@@ -279,10 +276,15 @@ const diffBatch = async (
   window: RebuildWindow,
   batch: string[],
   signal: AbortSignal,
-  maxRows: number
+  maxRows: number,
+  discovered?: DiscoveredSources
 ): Promise<DiffBatchResult> => {
   const [rawResp, existingResp] = await Promise.all([
-    queryEsql(esClient, rawSessionCountsQuery(window, batch, platform.events, maxRows), signal),
+    queryEsql(
+      esClient,
+      rawSessionCountsQuery(window, batch, platform.events, maxRows, discovered?.all),
+      signal
+    ),
     queryEsql(
       esClient,
       existingSessionCountsQuery(`${platform.indexBase}-*`, batch, maxRows),
@@ -296,9 +298,30 @@ const diffBatch = async (
     const half = Math.ceil(batch.length / 2);
     return { halves: [batch.slice(0, half), batch.slice(half)] };
   }
+  const replayByPair = new Map<string, number>();
+  if (discovered?.hasReplay && platform.replayStartQuery) {
+    const keys = sessionKeysOf(rawResp);
+    const replayIds = supplementSessionIdsOf(batch, keys);
+    if (keys.length > 0 && replayIds.length > 0) {
+      const replayResp = await queryEsql(
+        esClient,
+        platform.replayStartQuery(window, replayIds, keys, maxRows),
+        signal
+      );
+      for (const row of sessionRowsOf(replayResp, 'service', 'session', (r) => ({
+        replayStartCount: numberOr(r.replay_start_count, 0),
+      }))) {
+        replayByPair.set(sessionPairKey(row.service, row.session), row.replayStartCount);
+      }
+    }
+  }
   const rawCounts = sessionRowsOf(rawResp, 'service', 'session', (row) => ({
     eventCount: numberOr(row.event_count, 0),
     replayStartCount: numberOr(row.replay_start_count, 0),
+  })).map((row) => ({
+    ...row,
+    replayStartCount:
+      replayByPair.get(sessionPairKey(row.service, row.session)) ?? row.replayStartCount,
   }));
   const existingCounts = sessionRowsOf(existingResp, 'service.name', 'session.id', (row) => ({
     eventCount: numberOr(row.event_count, 0),
@@ -317,6 +340,7 @@ export const filterStaleSessionIds = async ({
   concurrency,
   maxRows,
   stopAt,
+  discovered,
 }: {
   platform: SessionsPlatform;
   esClient: ElasticsearchClient;
@@ -326,6 +350,7 @@ export const filterStaleSessionIds = async ({
   concurrency: number;
   maxRows: number;
   stopAt: number;
+  discovered?: DiscoveredSources;
 }): Promise<{ staleIds: string[]; finished: boolean }> => {
   const batches = chunk(ids, sessionsPerQuery(maxRows));
   const stale = new Set<string>();
@@ -335,7 +360,9 @@ export const filterStaleSessionIds = async ({
     }
     const round = batches.splice(0, Math.max(1, concurrency));
     const results = await Promise.allSettled(
-      round.map((batch) => diffBatch(platform, esClient, window, batch, signal, maxRows))
+      round.map((batch) =>
+        diffBatch(platform, esClient, window, batch, signal, maxRows, discovered)
+      )
     );
     for (const result of results) {
       if (result.status === 'rejected') {
@@ -439,6 +466,14 @@ const processDirtyBuckets = async ({
     // all at once.
     let bucketFinished = true;
     if (changed > 0) {
+      const discovered = await discoverWindowSources({
+        esClient,
+        window: rebuildWindow,
+        events: platform.events,
+        replayCondition: platform.replayCondition,
+        signal,
+        logger,
+      });
       for await (const range of changedSessionIds(
         esClient,
         bucketWindow,
@@ -464,6 +499,7 @@ const processDirtyBuckets = async ({
           concurrency,
           maxRows,
           stopAt,
+          discovered,
         });
         if (!diff.finished) {
           bucketFinished = false;
@@ -479,7 +515,8 @@ const processDirtyBuckets = async ({
             concurrency,
             logger,
             maxRows,
-            stopAt
+            stopAt,
+            { discovered }
           );
           rebuiltSessions += written;
           if (!finished) {
