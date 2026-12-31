@@ -7,12 +7,12 @@
  */
 
 import { renderHook } from '@testing-library/react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery } from '@kbn/react-query';
 
 import { sendRequest } from './use_request';
 import { useGetPackagePoliciesQuery } from './package_policy';
 
-jest.mock('@tanstack/react-query', () => ({
+jest.mock('@kbn/react-query', () => ({
   useQuery: jest.fn(),
 }));
 
@@ -32,25 +32,34 @@ describe('useGetPackagePoliciesQuery', () => {
   });
 
   it('includes the query in the cache key', () => {
-    renderHook(() => useGetPackagePoliciesQuery({ page: 1, perPage: 10, query: 'name:foo' }));
+    const query = { page: 1, perPage: 10, kuery: 'name:foo' };
+
+    renderHook(() => useGetPackagePoliciesQuery(query));
 
     expect(mockUseQuery).toHaveBeenCalledWith(
-      expect.objectContaining({
-        queryKey: ['GET_PACKAGE_POLICIES', 1, 10, 'name:foo'],
-      })
+      ['packagePolicies', query],
+      expect.any(Function),
+      expect.anything()
     );
   });
 
   it('uses a different cache key when the query changes', () => {
     const { rerender } = renderHook(
-      ({ query }: { query: string }) => useGetPackagePoliciesQuery({ page: 1, perPage: 10, query }),
-      { initialProps: { query: 'name:foo' } }
+      ({ kuery }: { kuery: string }) =>
+        useGetPackagePoliciesQuery({ page: 1, perPage: 10, kuery }),
+      { initialProps: { kuery: 'name:foo' } }
     );
 
-    rerender({ query: 'name:bar' });
+    rerender({ kuery: 'name:bar' });
 
-    const queryKeys = mockUseQuery.mock.calls.map(([options]) => options.queryKey);
-    expect(queryKeys).toContainEqual(['GET_PACKAGE_POLICIES', 1, 10, 'name:foo']);
-    expect(queryKeys).toContainEqual(['GET_PACKAGE_POLICIES', 1, 10, 'name:bar']);
+    const queryKeys = mockUseQuery.mock.calls.map(([queryKey]) => queryKey);
+    expect(queryKeys).toContainEqual([
+      'packagePolicies',
+      { page: 1, perPage: 10, kuery: 'name:foo' },
+    ]);
+    expect(queryKeys).toContainEqual([
+      'packagePolicies',
+      { page: 1, perPage: 10, kuery: 'name:bar' },
+    ]);
   });
 });
