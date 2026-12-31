@@ -7,7 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { getOwnerCredentialParams, type OwnerCredentialParams } from './owner_credential';
+import {
+  getOwnerCredentialParams,
+  type OwnerCredentialParams,
+  type OwnerProfileAccess,
+} from './owner_credential';
 import { getWorkflowPermissions, type WorkflowAccessSubject } from '../../common/access_control';
 import type { EsWorkflow, EsWorkflowExecution } from '../../types/v1';
 import { GLOBAL_WORKFLOW_SPACE_ID } from '../constants';
@@ -49,10 +53,10 @@ export const matchesOwnerActivation = (
 export const checkOwnerExecuteAccess = (
   workflow: WorkflowAccessSubject,
   { owner }: OwnerCredentialParams,
-  allowedProfiles: ReadonlySet<string> | null
+  profiles: OwnerProfileAccess
 ): 'valid' | 'access_denied' | 'unavailable' => {
   const uid = owner.profile_uid;
   if (!getWorkflowPermissions(workflow, uid).execute) return 'access_denied';
-  if (!allowedProfiles) return 'unavailable';
-  return allowedProfiles.has(uid) ? 'valid' : 'access_denied';
+  if (!profiles || profiles.unavailable.has(uid)) return 'unavailable';
+  return profiles.allowed.has(uid) ? 'valid' : 'access_denied';
 };
