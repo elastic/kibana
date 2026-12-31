@@ -218,58 +218,40 @@ describe('runTool', () => {
     );
   });
 
-  it.each(['mcp', 'user'] as const)(
-    'does not cap oversized results for %s calls',
-    async (source) => {
+  it.each([
+    { origin: 'made through MCP', source: 'mcp' as const },
+    { origin: 'made through the API', source: 'user' as const },
+    { origin: 'whose results are not stored', source: 'agent' as const, storeResults: false },
+    { origin: 'made by another tool', source: 'agent' as const, nested: true },
+  ])(
+    'does not cap or keep the results of calls $origin',
+    async ({ source, storeResults, nested }) => {
       const bigData = { text: 'x'.repeat(3 * 1024 * 1024) };
-      toolHandler.mockReturnValue({
-        results: [{ type: ToolResultType.other, data: bigData }],
-      });
+      toolHandler.mockReturnValue({ results: [{ type: ToolResultType.other, data: bigData }] });
+      const parentManager = nested
+        ? runnerManager.createChild(
+            forkContextForToolRun({
+              parentContext: runnerManager.context,
+              toolId: 'outer-tool',
+              source: 'agent',
+            })
+          )
+        : runnerManager;
 
       const result = await runInternalTool({
         toolExecutionParams: {
           tool,
           toolParams: { foo: 'bar' },
           source,
-        } as ScopedRunnerRunInternalToolParams,
-        parentManager: runnerManager,
+          storeResults,
+        },
+        parentManager,
       });
 
-      // The caller gets the results directly: the oversized result passes through unchanged.
-      expect(result.results).toHaveLength(1);
       expect(result.results![0].data).toEqual(bigData);
+      expect(runnerDeps.resultStore.add).not.toHaveBeenCalled();
     }
   );
-
-  it.each([
-    { origin: 'whose results are not stored', storeResults: false, nested: false },
-    { origin: 'made by another tool', storeResults: undefined, nested: true },
-  ])('does not cap or keep the results of calls $origin', async ({ storeResults, nested }) => {
-    const bigData = { text: 'x'.repeat(3 * 1024 * 1024) };
-    toolHandler.mockReturnValue({ results: [{ type: ToolResultType.other, data: bigData }] });
-    const parentManager = nested
-      ? runnerManager.createChild(
-          forkContextForToolRun({
-            parentContext: runnerManager.context,
-            toolId: 'outer-tool',
-            source: 'agent',
-          })
-        )
-      : runnerManager;
-
-    const result = await runInternalTool({
-      toolExecutionParams: {
-        tool,
-        toolParams: { foo: 'bar' },
-        source: 'agent',
-        storeResults,
-      },
-      parentManager,
-    });
-
-    expect(result.results![0].data).toEqual(bigData);
-    expect(runnerDeps.resultStore.add).not.toHaveBeenCalled();
-  });
 
   it('caps oversized results for calls of an agent run by a tool', async () => {
     toolHandler.mockReturnValue({
