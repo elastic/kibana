@@ -15,6 +15,46 @@ import {
   QUERY_LOGS_SETTING_FILTER_PATH,
 } from '../constants';
 
+const readQueryLogEnabled = async (
+  esClient: ElasticsearchClient,
+  signal: AbortSignal
+): Promise<'true' | 'false' | undefined> => {
+  const settings = await esClient.cluster.getSettings(
+    {
+      flat_settings: true,
+      include_defaults: true,
+      filter_path: QUERY_LOGS_SETTING_FILTER_PATH,
+    },
+    { signal }
+  );
+  const enabled =
+    settings.transient?.[QUERY_LOGS_SETTING] ??
+    settings.persistent?.[QUERY_LOGS_SETTING] ??
+    settings.defaults?.[QUERY_LOGS_SETTING];
+  return enabled === 'true' || enabled === 'false' ? enabled : undefined;
+};
+
+const loggingOffStatus = async (
+  esClient: ElasticsearchClient,
+  signal: AbortSignal
+): Promise<QueryLogsStatusResponse> => {
+  try {
+    if ((await readQueryLogEnabled(esClient, signal)) !== 'false') {
+      return { state: 'enabled' };
+    }
+    const { cluster_uuid: clusterUuid } = await esClient.info(
+      { filter_path: 'cluster_uuid' },
+      { signal }
+    );
+    return clusterUuid
+      ? { state: 'enabled', loggingEnabled: false, clusterUuid }
+      : { state: 'enabled' };
+  } catch (error) {
+    if (signal.aborted) throw error;
+    return { state: 'enabled' };
+  }
+};
+
 export const getQueryLogsStatus = async (
   esClient: ElasticsearchClient,
   signal: AbortSignal
@@ -51,7 +91,9 @@ export const getQueryLogsStatus = async (
   const total = hits.total;
   const hitCount = typeof total === 'number' ? total : (total?.value ?? 0);
   if (hitCount > 0) {
-    return { state: 'enabled' };
+    // Older logs still belong on the page. The setting only decides the warning,
+    // so a missing privilege or a failed read leaves the page unchanged.
+    return hasMonitorPrivilege ? loggingOffStatus(esClient, signal) : { state: 'enabled' };
   }
   // An incomplete search cannot prove that there are no logs.
   if (timedOut || shards.failed) {
@@ -59,24 +101,12 @@ export const getQueryLogsStatus = async (
   }
 
   // Logs could have been shipped from another cluster, so read access is enough when
-  // any exist. Monitor is only needed to read this cluster's setting when none do.
+  // any exist. Monitor is required to read this cluster's setting when none do.
   if (!hasMonitorPrivilege) {
     return { state: 'noAccess', missingPrivilege: 'monitor' };
   }
 
-  const settings = await esClient.cluster.getSettings(
-    {
-      flat_settings: true,
-      include_defaults: true,
-      filter_path: QUERY_LOGS_SETTING_FILTER_PATH,
-    },
-    { signal }
-  );
-  const enabled =
-    settings.transient?.[QUERY_LOGS_SETTING] ??
-    settings.persistent?.[QUERY_LOGS_SETTING] ??
-    settings.defaults?.[QUERY_LOGS_SETTING];
-
+  const enabled = await readQueryLogEnabled(esClient, signal);
   if (enabled === 'true') {
     return { state: 'waiting' };
   }

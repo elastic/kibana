@@ -8,7 +8,8 @@
 import type { QUERY_TYPES } from './constants';
 
 export type QueryLogsStatusResponse =
-  | { state: 'enabled' | 'waiting' | 'notEnabled' }
+  | { state: 'waiting' | 'notEnabled' }
+  | { state: 'enabled'; loggingEnabled?: false; clusterUuid?: string }
   | { state: 'noAccess'; missingPrivilege: 'read' | 'monitor' };
 
 export interface SummaryRequest {
@@ -18,10 +19,16 @@ export interface SummaryRequest {
   includeBackground?: boolean;
 }
 
+export type QuerySourceKind = 'apiKey' | 'user';
+
 export interface QueryListOptions {
   problem?: 'any' | 'failed' | 'timedOut' | 'partial';
   slowOnly?: boolean;
   queryType?: (typeof QUERY_TYPES)[number];
+  source?: string;
+  sourceKind?: QuerySourceKind;
+  /** Owner of the selected API key. Omitted when that key has no owner. */
+  sourceOwner?: string;
   sortField: 'timestamp' | 'duration';
   sortDirection: 'asc' | 'desc';
 }

@@ -5,12 +5,13 @@
  * 2.0.
  */
 
+import { QUERY_LOGS_SETTING } from '../common/constants';
+
 export {
   QUERY_LOGS_INDEX,
   QUERY_LOGS_SELF_SEARCH,
   QUERY_LOGS_OPAQUE_ID,
+  QUERY_LOGS_SETTING,
 } from '../common/constants';
-
-export const QUERY_LOGS_SETTING = 'elasticsearch.querylog.enabled';
 
 export const QUERY_LOGS_SETTING_FILTER_PATH = `*.${QUERY_LOGS_SETTING.replaceAll('.', '\\.')}`;

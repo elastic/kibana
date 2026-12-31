@@ -8,6 +8,7 @@
 import React from 'react';
 import {
   EuiButton,
+  EuiCodeBlock,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
@@ -20,6 +21,7 @@ import {
 import type { IconType } from '@elastic/eui';
 import type { DocLinksStart } from '@kbn/core/public';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { QUERY_LOGS_SETTING } from '../../common/constants';
 import type { QueryLogsDeployment } from '../deployment';
 
 interface NotEnabledPromptProps {
@@ -28,7 +30,7 @@ interface NotEnabledPromptProps {
   cloudDeploymentUrl?: string;
 }
 
-const settingName = <code>elasticsearch.querylog.enabled</code>;
+const settingName = <code>{QUERY_LOGS_SETTING}</code>;
 
 const enableSettingStep = (
   <FormattedMessage
@@ -36,6 +38,30 @@ const enableSettingStep = (
     defaultMessage="Set the {settingName} cluster setting to true."
     values={{ settingName }}
   />
+);
+
+const enableQueryLoggingRequest = `PUT _cluster/settings
+{
+  "persistent": {
+    "${QUERY_LOGS_SETTING}": true
+  }
+}`;
+
+const selfManagedEnableStep = (
+  <EuiFlexGroup direction="column" gutterSize="s">
+    <EuiFlexItem>
+      <FormattedMessage
+        id="xpack.queryLogs.notEnabled.selfManagedEnableSettingDescription"
+        defaultMessage="In Dev Tools, set {settingName} to true."
+        values={{ settingName }}
+      />
+    </EuiFlexItem>
+    <EuiFlexItem>
+      <EuiCodeBlock isCopyable paddingSize="m" fontSize="s" language="json">
+        {enableQueryLoggingRequest}
+      </EuiCodeBlock>
+    </EuiFlexItem>
+  </EuiFlexGroup>
 );
 
 const setupStepsByDeployment: Record<QueryLogsDeployment, React.ReactNode[]> = {
@@ -47,10 +73,14 @@ const setupStepsByDeployment: Record<QueryLogsDeployment, React.ReactNode[]> = {
     enableSettingStep,
   ],
   selfManaged: [
-    enableSettingStep,
+    selfManagedEnableStep,
     <FormattedMessage
-      id="xpack.queryLogs.notEnabled.selfManagedShipperStep"
-      defaultMessage="Elasticsearch writes query logs to a file but does not index them. Use Elastic Agent or Filebeat to ship the file to this cluster."
+      id="xpack.queryLogs.notEnabled.selfManagedShipperStepDescription"
+      defaultMessage="Elasticsearch writes these logs to {fileName} and does not index that file. Ship it to this cluster with the Elasticsearch integration in Elastic Agent, or with the Filebeat {fileset} fileset."
+      values={{
+        fileName: <code>*_querylog.json</code>,
+        fileset: <code>querylog</code>,
+      }}
     />,
   ],
 };
@@ -88,7 +118,7 @@ const features: Array<{
     body: (
       <FormattedMessage
         id="xpack.queryLogs.notEnabled.sourcesFeatureDescription"
-        defaultMessage="Break traffic down by API key, app, and client library, so you know which service is sending what."
+        defaultMessage="Break traffic down by API key and user, with query count, latency, and problems."
       />
     ),
   },
@@ -104,7 +134,7 @@ const features: Array<{
     body: (
       <FormattedMessage
         id="xpack.queryLogs.notEnabled.problemsFeatureDescription"
-        defaultMessage="Filter to errors, slow queries, and searches that returned nothing, then open the exact request body."
+        defaultMessage="Filter to failed, timed out, partial, and slow queries, then open the logged request."
       />
     ),
   },
@@ -113,14 +143,14 @@ const features: Array<{
     iconType: 'dashboardApp',
     title: (
       <FormattedMessage
-        id="xpack.queryLogs.notEnabled.dashboardFeatureTitle"
-        defaultMessage="Get a dashboard automatically"
+        id="xpack.queryLogs.notEnabled.volumeAndLatencyFeatureTitle"
+        defaultMessage="See volume and latency over time"
       />
     ),
     body: (
       <FormattedMessage
-        id="xpack.queryLogs.notEnabled.dashboardFeatureDescription"
-        defaultMessage="A generated Query logs dashboard shows volume, latency, errors, and top queries once data arrives."
+        id="xpack.queryLogs.notEnabled.volumeAndLatencyFeatureDescription"
+        defaultMessage="The page charts how many queries ran and how long they took, with median and p95 latency."
       />
     ),
   },
@@ -192,7 +222,7 @@ export const NotEnabledPrompt = ({
           <EuiFlexGroup component="ol" direction="column" gutterSize="m">
             {setupSteps.map((step, index) => (
               <EuiFlexItem component="li" key={index}>
-                <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false}>
+                <EuiFlexGroup gutterSize="m" alignItems="flexStart" responsive={false}>
                   <EuiFlexItem grow={false}>
                     <EuiStepNumber number={index + 1} status="incomplete" titleSize="xs" />
                   </EuiFlexItem>

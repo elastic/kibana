@@ -6,7 +6,13 @@
  */
 
 import React, { useMemo } from 'react';
-import { EuiBasicTable, type EuiBasicTableColumn, EuiText, EuiSpacer } from '@elastic/eui';
+import {
+  EuiBasicTable,
+  type EuiBasicTableColumn,
+  EuiButtonEmpty,
+  EuiText,
+  EuiSpacer,
+} from '@elastic/eui';
 import type { HttpStart } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -19,7 +25,13 @@ export const sourcesTitle = i18n.translate('xpack.queryLogs.sources.title', {
   defaultMessage: 'Sources',
 });
 
-const columns: Array<EuiBasicTableColumn<QueryLogSource>> = [
+const viewQueriesLabel = i18n.translate('xpack.queryLogs.sources.viewQueries', {
+  defaultMessage: 'View queries',
+});
+
+const getColumns = (
+  onViewQueries: (source: QueryLogSource) => void
+): Array<EuiBasicTableColumn<QueryLogSource>> => [
   {
     name: i18n.translate('xpack.queryLogs.sources.source', { defaultMessage: 'Source' }),
     render: ({ apiKey, user }: QueryLogSource) =>
@@ -58,21 +70,51 @@ const columns: Array<EuiBasicTableColumn<QueryLogSource>> = [
     dataType: 'number',
     render: (value: number) => value.toLocaleString(i18n.getLocale()),
   },
+  {
+    name: i18n.translate('xpack.queryLogs.sources.actions', { defaultMessage: 'Actions' }),
+    render: (row: QueryLogSource) => {
+      const { apiKey, user } = row;
+      if (!apiKey && !user) return null;
+      return (
+        <EuiButtonEmpty
+          size="xs"
+          flush="both"
+          onClick={() => onViewQueries(row)}
+          aria-label={
+            apiKey && user
+              ? i18n.translate('xpack.queryLogs.sources.viewQueriesForOwned', {
+                  defaultMessage: 'View queries for {source}, owner {owner}',
+                  values: { source: apiKey, owner: user },
+                })
+              : i18n.translate('xpack.queryLogs.sources.viewQueriesFor', {
+                  defaultMessage: 'View queries for {source}',
+                  values: { source: apiKey ?? user },
+                })
+          }
+        >
+          {viewQueriesLabel}
+        </EuiButtonEmpty>
+      );
+    },
+  },
 ];
 
 interface SourcesProps {
   http: HttpStart;
   scope: SummaryRequest;
+  onViewQueries: (source: QueryLogSource) => void;
 }
 
 export const Sources = ({
   http,
   scope: { range, to, clusterUuid, includeBackground },
+  onViewQueries,
 }: SourcesProps) => {
   const query = useMemo(
     () => ({ range, to, clusterUuid, includeBackground }),
     [range, to, clusterUuid, includeBackground]
   );
+  const columns = useMemo(() => getColumns(onViewQueries), [onViewQueries]);
   const { rows, isLoading, hasError } = useQueryLogsTable(http, 'sources', query);
   return (
     <>

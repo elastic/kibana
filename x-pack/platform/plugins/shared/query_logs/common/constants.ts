@@ -13,6 +13,7 @@ export const PLUGIN_NAME = i18n.translate('xpack.queryLogs.pluginName', {
   defaultMessage: 'Query logs',
 });
 
+export const QUERY_LOGS_SETTING = 'elasticsearch.querylog.enabled';
 export const QUERY_LOGS_INDEX = 'logs-elasticsearch.querylog-*';
 
 // A fixed ID lets an exact term exclude this page's searches, even when expensive queries are disabled.

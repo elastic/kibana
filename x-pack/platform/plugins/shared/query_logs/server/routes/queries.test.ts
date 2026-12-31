@@ -67,6 +67,21 @@ describe(`GET ${API_BASE_PATH}/queries`, () => {
     expect(queriesSchema.validate({ ...scope, problem }).problem).toBe(problem);
   });
 
+  it('accepts one source together with its kind', () => {
+    expect(
+      queriesSchema.validate({
+        ...scope,
+        source: 'reports',
+        sourceKind: 'apiKey',
+        sourceOwner: 'Alice',
+      })
+    ).toMatchObject({
+      source: 'reports',
+      sourceKind: 'apiKey',
+      sourceOwner: 'Alice',
+    });
+  });
+
   it.each([
     { range: '30d' },
     { to: 0 },
@@ -79,6 +94,15 @@ describe(`GET ${API_BASE_PATH}/queries`, () => {
     { includeBackground: 'bad' },
     { slowOnly: 'bad' },
     { size: 26 },
+    { source: 'reports' },
+    { sourceKind: 'user' },
+    { source: '', sourceKind: 'user' },
+    { source: 'x'.repeat(257), sourceKind: 'apiKey' },
+    { source: 'reports', sourceKind: 'group' },
+    { sourceOwner: 'Alice' },
+    { source: 'Alice', sourceKind: 'user', sourceOwner: 'Alice' },
+    { source: 'reports', sourceKind: 'apiKey', sourceOwner: '' },
+    { source: 'reports', sourceKind: 'apiKey', sourceOwner: 'x'.repeat(257) },
   ])('rejects invalid input %j', (invalid) => {
     expect(() => queriesSchema.validate({ ...scope, ...invalid })).toThrow();
   });

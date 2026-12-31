@@ -69,6 +69,43 @@ describe('Query logs in Discover', () => {
     ]);
   });
 
+  it('preserves the selected source', () => {
+    const owned = getDiscoverParams({
+      range: '1h',
+      to: 3600000,
+      source: 'reports',
+      sourceKind: 'apiKey',
+      sourceOwner: 'Alice',
+      sortField: 'timestamp',
+      sortDirection: 'desc',
+    });
+    expect(owned.filters).toContainEqual({
+      meta: { index: owned.dataViewId },
+      query: {
+        bool: {
+          filter: [{ term: { 'apikey.name': 'reports' } }, { term: { 'user.name': 'Alice' } }],
+        },
+      },
+    });
+    const user = getDiscoverParams({
+      range: '1h',
+      to: 3600000,
+      source: 'Alice',
+      sourceKind: 'user',
+      sortField: 'timestamp',
+      sortDirection: 'desc',
+    });
+    expect(user.filters).toContainEqual({
+      meta: { index: user.dataViewId },
+      query: {
+        bool: {
+          filter: [{ term: { 'user.name': 'Alice' } }],
+          must_not: [{ term: { 'auth.type': 'API_KEY' } }, { exists: { field: 'apikey.id' } }],
+        },
+      },
+    });
+  });
+
   it.each(['failed', 'timedOut', 'partial'] as const)(
     'preserves the %s filter when including background activity',
     (problem) => {

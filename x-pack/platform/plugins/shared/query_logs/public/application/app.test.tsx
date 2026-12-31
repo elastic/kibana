@@ -9,7 +9,7 @@ import { renderWithKibanaRenderContext } from '@kbn/test-jest-helpers';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import { openAppMenuOverflow } from '@kbn/app-header/test_helpers';
 import { docLinksServiceMock, httpServiceMock } from '@kbn/core/public/mocks';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import type {
@@ -136,7 +136,7 @@ describe('QueryLogsApp', () => {
     const { http, getSummary, getQueries, getSources } = createHttp();
     getSummary.mockResolvedValueOnce({ ...emptySummary, hidden: 120, hiddenProblems: 3 });
     renderApp(http, { deployment: 'ech' });
-    const note = await screen.findByText(/Turn on Include Kibana background activity/);
+    const note = await screen.findByText(/Turn on Include background activity/);
     expect(note).toBeVisible();
     expect(screen.getByText('120 background queries hidden, 3 with problems')).toBeVisible();
     expect(screen.getByText('Logged queries')).toBeVisible();
@@ -150,7 +150,7 @@ describe('QueryLogsApp', () => {
     );
     expect(await screen.findByText('No queries match this selection.')).toBeVisible();
     expect(getSources).not.toHaveBeenCalled();
-    const name = 'Include Kibana background activity';
+    const name = 'Include background activity';
     const toggle = screen.getByRole('switch', { name });
     expect(toggle).not.toBeChecked();
     expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
@@ -176,18 +176,18 @@ describe('QueryLogsApp', () => {
       .mockRejectedValueOnce(new Error('private'));
     renderApp(http);
     await screen.findByText('120');
-    await user.click(screen.getByRole('switch', { name: 'Include Kibana background activity' }));
+    await user.click(screen.getByRole('switch', { name: 'Include background activity' }));
     expect(screen.queryByText('120')).not.toBeInTheDocument();
     await act(async () => pending.reject(new Error('private')));
     expect(await screen.findByText(/Unable to load query performance/)).toBeVisible();
     expect(screen.queryByText('120')).not.toBeInTheDocument();
     // Switching back restores the last results for that scope, even if the reload fails.
-    await user.click(screen.getByRole('switch', { name: 'Include Kibana background activity' }));
+    await user.click(screen.getByRole('switch', { name: 'Include background activity' }));
     expect(await screen.findByText(/Showing previous results/)).toBeVisible();
     expect(screen.getByText('120')).toBeInTheDocument();
   });
 
-  it('loads sources on demand with only the shared scope and restores recent query filters', async () => {
+  it('loads sources when that tab opens and keeps recent query filters', async () => {
     const user = userEvent.setup();
     const { http, getSources, getQueries, getSummary } = createHttp();
     getSources.mockResolvedValue([
@@ -200,6 +200,9 @@ describe('QueryLogsApp', () => {
     expect(getSources).not.toHaveBeenCalled();
     expect(screen.queryByRole('link', { name: 'Open in Discover' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'Sources' }));
+    expect(getSources).toHaveBeenCalledWith(
+      expect.objectContaining({ query: { range: '24h', to: summary.to } })
+    );
     expect(await screen.findByText('reports')).toBeInTheDocument();
     expect(screen.getByText('Owner: Alice')).toBeInTheDocument();
     expect(screen.getByText('Bob')).toBeInTheDocument();
@@ -218,7 +221,8 @@ describe('QueryLogsApp', () => {
     expect(getQueries).toHaveBeenCalledTimes(requests);
     await user.click(screen.getByRole('tab', { name: 'Recent queries' }));
     expect(screen.getByRole('switch', { name: 'Slow only' })).toBeChecked();
-    expect(screen.queryByText('reports')).not.toBeInTheDocument();
+    expect(screen.queryByText('Owner: Alice')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Source')).not.toBeInTheDocument();
   });
 
   it('cancels pending sources on tab change and keeps source failures local', async () => {
@@ -229,7 +233,9 @@ describe('QueryLogsApp', () => {
       .mockRejectedValueOnce(new Error('private'));
     renderApp(http);
     const tab = await screen.findByRole('tab', { name: 'Sources' });
+    expect(getSources).not.toHaveBeenCalled();
     await user.click(tab);
+    await waitFor(() => expect(getSources).toHaveBeenCalled());
     await user.click(screen.getByRole('tab', { name: 'Recent queries' }));
     expect(getSources.mock.calls[0][0].signal.aborted).toBe(true);
     await user.click(tab);
@@ -407,6 +413,126 @@ describe('QueryLogsApp', () => {
     expect(screen.getByText('120')).toBeInTheDocument();
   });
 
+  it('opens recent queries for one source and clears that filter', async () => {
+    const user = userEvent.setup();
+    const { http, getSummary, getQueries, getSources } = createHttp();
+    getSources.mockResolvedValue([
+      { apiKey: 'reports', user: 'Alice', count: 31, p95: 18, problems: 2 },
+      { apiKey: 'reports', count: 4, p95: 1, problems: 0 },
+      { user: 'Bob', count: 22, p95: 0, problems: 0 },
+      { count: 1, p95: null, problems: 0 },
+    ]);
+    renderApp(http);
+    expect(screen.queryByLabelText('Source')).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('tab', { name: 'Sources' }));
+    expect(
+      await screen.findByRole('button', { name: 'View queries for reports, owner Alice' })
+    ).toBeVisible();
+    expect(screen.getByRole('button', { name: 'View queries for reports' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'View queries for Bob' })).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: 'View queries for Not available' })
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'View queries for reports, owner Alice' }));
+    expect(getQueries).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        query: expect.objectContaining({
+          source: 'reports',
+          sourceKind: 'apiKey',
+          sourceOwner: 'Alice',
+        }),
+      })
+    );
+    expect(getSummary).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Source: reports, owner Alice')).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole('tabpanel', { name: 'Recent queries' })).toHaveFocus()
+    );
+    await user.selectOptions(screen.getByLabelText('Cluster'), 'a');
+    expect(getQueries).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        query: expect.objectContaining({
+          clusterUuid: 'a',
+          source: 'reports',
+          sourceKind: 'apiKey',
+          sourceOwner: 'Alice',
+        }),
+      })
+    );
+    await user.click(screen.getByRole('tab', { name: 'Sources' }));
+    await user.click(await screen.findByRole('button', { name: 'View queries for reports' }));
+    expect(getQueries).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        query: expect.objectContaining({ source: 'reports', sourceKind: 'apiKey' }),
+      })
+    );
+    expect(getQueries).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        query: expect.not.objectContaining({ sourceOwner: expect.anything() }),
+      })
+    );
+    expect(screen.getByText('Source: reports')).toBeVisible();
+    await user.click(screen.getByRole('tab', { name: 'Sources' }));
+    await user.click(await screen.findByRole('button', { name: 'View queries for Bob' }));
+    expect(getQueries).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        query: expect.objectContaining({ source: 'Bob', sourceKind: 'user' }),
+      })
+    );
+    expect(screen.getByText('Source: Bob')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(getQueries).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        query: {
+          range: '24h',
+          to: summary.to,
+          clusterUuid: 'a',
+          sortField: 'timestamp',
+          sortDirection: 'desc',
+        },
+      })
+    );
+    expect(screen.queryByText(/Source:/)).not.toBeInTheDocument();
+  });
+
+  it('warns when this cluster stopped logging and hides the warning for another cluster', async () => {
+    const user = userEvent.setup();
+    const { http, getStatus } = createHttp();
+    getStatus.mockResolvedValue({
+      state: 'enabled',
+      loggingEnabled: false,
+      clusterUuid: 'a',
+    });
+    renderApp(http);
+
+    const note = await screen.findByText(/Query logging is off for this cluster/);
+    expect(note).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Read the guide' })).toHaveAttribute(
+      'href',
+      queryLogsDocsUrl
+    );
+    expect(screen.getByText(/Logging settings, retention and shipping delays/)).toBeVisible();
+
+    await user.selectOptions(screen.getByLabelText('Cluster'), 'b');
+    expect(note).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Cluster'), 'a');
+    expect(screen.getByText(/Query logging is off for this cluster/)).toBeVisible();
+  });
+
+  it('does not warn when logging is off for a cluster that has no logs', async () => {
+    const { http, getStatus } = createHttp();
+    getStatus.mockResolvedValue({
+      state: 'enabled',
+      loggingEnabled: false,
+      clusterUuid: 'other',
+    });
+    renderApp(http);
+
+    expect(await screen.findByText('120')).toBeVisible();
+    expect(screen.queryByText(/Query logging is off/)).not.toBeInTheDocument();
+  });
+
   it('keeps table filters and sorting when the time range or cluster changes', async () => {
     const user = userEvent.setup();
     const { http, getQueries } = createHttp();
@@ -509,6 +635,11 @@ describe('QueryLogsApp', () => {
     expect(getSources).not.toHaveBeenCalled();
     await user.click(screen.getByRole('tab', { name: 'Sources' }));
     expect(await screen.findByText('No sources found.')).toBeVisible();
+    expect(getSources).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: { range: '24h', to: summary.to, clusterUuid: 'a' },
+      })
+    );
     await user.selectOptions(screen.getByLabelText('Time range'), '7d');
     expect(getSummary).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -668,9 +799,18 @@ describe('QueryLogsApp', () => {
       )
     ).toBeInTheDocument();
     const setupSteps = screen.getAllByRole('listitem');
-    expect(setupSteps[0]).toHaveTextContent('elasticsearch.querylog.enabled');
+    expect(setupSteps[0]).toHaveTextContent(
+      'In Dev Tools, set elasticsearch.querylog.enabled to true.'
+    );
+    expect(
+      within(setupSteps[0]).getByText(
+        (_, element) =>
+          element?.tagName === 'CODE' &&
+          element.textContent?.includes('PUT _cluster/settings') === true
+      )
+    ).toHaveTextContent('"elasticsearch.querylog.enabled": true');
     expect(setupSteps[1]).toHaveTextContent(
-      'Use Elastic Agent or Filebeat to ship the file to this cluster.'
+      'Elasticsearch writes these logs to *_querylog.json and does not index that file. Ship it to this cluster with the Elasticsearch integration in Elastic Agent, or with the Filebeat querylog fileset.'
     );
     expect(screen.queryByTestId('queryLogsGoToDeploymentLink')).not.toBeInTheDocument();
     expect(screen.getByTestId('queryLogsGoToDocsLink')).toHaveAttribute('href', queryLogsDocsUrl);

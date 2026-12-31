@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   EuiButtonEmpty,
   EuiFlexGroup,
@@ -24,13 +24,18 @@ import {
   EuiText,
 } from '@elastic/eui';
 import { AppHeader } from '@kbn/app-header';
-import type { HttpStart } from '@kbn/core/public';
+import type { DocLinksStart, HttpStart } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { KbnDangerCallout } from '@kbn/ui-callout';
+import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import type { QueryLogsDiscoverLocator } from './discover';
 import { PLUGIN_NAME, SLOW_QUERY_MS } from '../../common/constants';
-import type { QueryListOptions, QueryLogsSummary, SummaryRequest } from '../../common/types';
+import type {
+  QueryListOptions,
+  QueryLogSource,
+  QueryLogsSummary,
+  SummaryRequest,
+} from '../../common/types';
 import type { QueryLogsDeployment } from '../deployment';
 import { formatDuration, getIntlTimeZone } from './formatters';
 import { useCloudMenu } from './use_cloud_menu';
@@ -163,6 +168,8 @@ interface PerformanceOverviewProps {
   discoverLocator?: QueryLogsDiscoverLocator;
   deployment: QueryLogsDeployment;
   cloudDeploymentUrl?: string;
+  docLinks: DocLinksStart;
+  loggingOffClusterUuid?: string;
   timeZone: string;
 }
 
@@ -171,6 +178,8 @@ export const PerformanceOverview = ({
   discoverLocator,
   deployment,
   cloudDeploymentUrl,
+  docLinks,
+  loggingOffClusterUuid,
   timeZone,
 }: PerformanceOverviewProps) => {
   const menu = useCloudMenu(deployment, cloudDeploymentUrl);
@@ -183,18 +192,36 @@ export const PerformanceOverview = ({
     sortDirection: 'desc',
   });
   const { status, summary, clusters } = useQueryLogsSummary(http, query);
-  const showQueries = (filter: Drilldown) => {
-    setListOptions(
+  const openRecent = useCallback((options: QueryListOptions) => {
+    setListOptions(options);
+    setShowSources(false);
+    requestAnimationFrame(() => recentPanel.current?.focus());
+  }, []);
+  const showQueries = (filter: Drilldown) =>
+    openRecent(
       filter === 'slow'
         ? { slowOnly: true, sortField: 'duration', sortDirection: 'desc' }
         : { problem: filter, sortField: 'timestamp', sortDirection: 'desc' }
     );
-    setShowSources(false);
-    requestAnimationFrame(() => recentPanel.current?.focus());
-  };
-  const backgroundLabel = i18n.translate('xpack.queryLogs.overview.backgroundToggleSwitch', {
-    defaultMessage: 'Include Kibana background activity',
+  const showSourceQueries = useCallback(
+    ({ apiKey, user }: QueryLogSource) => {
+      const sort = { sortField: 'timestamp', sortDirection: 'desc' } as const;
+      if (apiKey) {
+        openRecent({ source: apiKey, sourceKind: 'apiKey', sourceOwner: user, ...sort });
+      } else if (user) {
+        openRecent({ source: user, sourceKind: 'user', ...sort });
+      }
+    },
+    [openRecent]
+  );
+  const backgroundLabel = i18n.translate('xpack.queryLogs.overview.includeBackgroundSwitch', {
+    defaultMessage: 'Include background activity',
   });
+
+  const showLoggingOffNote =
+    loggingOffClusterUuid !== undefined &&
+    (query.clusterUuid === undefined || query.clusterUuid === loggingOffClusterUuid) &&
+    clusters.some(({ uuid }) => uuid === loggingOffClusterUuid);
 
   const options = clusters.map(({ uuid, name }) => ({
     value: uuid,
@@ -208,6 +235,29 @@ export const PerformanceOverview = ({
     <>
       <AppHeader title={PLUGIN_NAME} spacing="flush" menu={menu} />
       <EuiSpacer size="m" />
+      {showLoggingOffNote && (
+        <>
+          <KbnWarningCallout
+            data-test-subj="queryLogsLoggingOffCallout"
+            title={
+              <FormattedMessage
+                id="xpack.queryLogs.overview.loggingOff"
+                defaultMessage="Query logging is off for this cluster. New queries on this cluster aren't being logged."
+              />
+            }
+            actionProps={{
+              primary: {
+                children: i18n.translate('xpack.queryLogs.overview.loggingOffDocs', {
+                  defaultMessage: 'Read the guide',
+                }),
+                href: docLinks.links.management.queryLogs,
+                target: '_blank',
+              },
+            }}
+          />
+          <EuiSpacer size="m" />
+        </>
+      )}
       <EuiFlexGroup alignItems="center" gutterSize="s" wrap>
         <EuiFlexItem>
           <EuiText size="s" color="subdued">
@@ -296,9 +346,9 @@ export const PerformanceOverview = ({
         <EuiFlexItem grow={false}>
           <EuiIconTip
             aria-label={backgroundLabel}
-            content={i18n.translate('xpack.queryLogs.overview.backgroundTooltip', {
+            content={i18n.translate('xpack.queryLogs.overview.includeBackgroundTooltip', {
               defaultMessage:
-                "Kibana runs some searches behind the scenes using its own built-in account. They're hidden by default so you can focus on searches from your users and applications.",
+                "Kibana's built-in account and Elastic components search behind the scenes. They're hidden so the page can focus on users and applications.",
             })}
           />
         </EuiFlexItem>
@@ -351,8 +401,8 @@ export const PerformanceOverview = ({
                 <EuiText size="s">
                   {!query.includeBackground && summary.hidden > 0 ? (
                     <FormattedMessage
-                      id="xpack.queryLogs.overview.onlyBackgroundDescription"
-                      defaultMessage="No queries to show. Turn on Include Kibana background activity to view the background queries logged for this selection."
+                      id="xpack.queryLogs.overview.onlyBackgroundEmpty"
+                      defaultMessage="No queries to show. Turn on Include background activity to view the background queries logged for this selection."
                     />
                   ) : (
                     <FormattedMessage
@@ -414,7 +464,13 @@ export const PerformanceOverview = ({
             )}
           </div>
           <div id="sourcesPanel" role="tabpanel" aria-labelledby="sourcesTab" hidden={!showSources}>
-            {showSources && <Sources http={http} scope={{ ...query, to: summary.to }} />}
+            {showSources && (
+              <Sources
+                http={http}
+                scope={{ ...query, to: summary.to }}
+                onViewQueries={showSourceQueries}
+              />
+            )}
           </div>
         </>
       )}

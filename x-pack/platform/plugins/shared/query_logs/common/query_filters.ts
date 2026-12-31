@@ -6,7 +6,7 @@
  */
 
 import { SLOW_QUERY_MS } from './constants';
-import type { SummaryRequest } from './types';
+import type { QuerySourceKind, SummaryRequest } from './types';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -20,13 +20,33 @@ export const TYPE_FIELD = 'elasticsearch.querylog.type';
 export const CLUSTER_UUID_FIELD = 'elasticsearch.cluster.uuid';
 export const DURATION_FIELD = 'elasticsearch.querylog.took_millis';
 export const SLOW_FILTER = { range: { [DURATION_FIELD]: { gte: SLOW_QUERY_MS } } };
+const notAnApiKey = [{ term: { 'auth.type': 'API_KEY' } }, { exists: { field: 'apikey.id' } }];
+// Built-in users and _xpack. A keyword substring match is an expensive query, so Fleet package-policy keys stay visible.
 export const BACKGROUND_FILTER = {
   bool: {
-    filter: [{ terms: { 'user.name': ['kibana_system', 'kibana', 'elastic/kibana'] } }],
+    filter: [{ terms: { 'user.name': ['kibana_system', 'kibana', 'elastic/kibana', '_xpack'] } }],
     // API key searches can report the key owner's name.
-    must_not: [{ term: { 'auth.type': 'API_KEY' } }, { exists: { field: 'apikey.id' } }],
+    must_not: notAnApiKey,
   },
 };
+
+/** Matches one Sources row: a user without that user's API keys, or one API key and its owner. */
+export const getSourceFilter = (
+  source: string,
+  sourceKind: QuerySourceKind,
+  sourceOwner?: string
+) =>
+  sourceKind === 'user'
+    ? { bool: { filter: [{ term: { 'user.name': source } }], must_not: notAnApiKey } }
+    : {
+        bool: {
+          filter: [
+            { term: { 'apikey.name': source } },
+            ...(sourceOwner ? [{ term: { 'user.name': sourceOwner } }] : []),
+          ],
+          ...(sourceOwner ? {} : { must_not: [{ exists: { field: 'user.name' } }] }),
+        },
+      };
 const failed = {
   bool: {
     minimum_should_match: 1,

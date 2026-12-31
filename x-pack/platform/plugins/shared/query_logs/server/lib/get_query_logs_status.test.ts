@@ -36,6 +36,9 @@ const createClient = () => {
     persistent: {},
     defaults: { [QUERY_LOGS_SETTING]: 'false' },
   });
+  esClient.info.mockResolvedValue({
+    cluster_uuid: 'local-cluster',
+  } as Awaited<ReturnType<typeof esClient.info>>);
 
   return esClient;
 };
@@ -101,6 +104,13 @@ describe('getQueryLogsStatus', () => {
 
   it('returns enabled when the total hit count is a number', async () => {
     const esClient = createClient();
+    esClient.security.hasPrivileges.mockResolvedValue({
+      username: 'user',
+      has_all_requested: false,
+      cluster: { monitor: false },
+      index: { [QUERY_LOGS_INDEX]: { read: true } },
+      application: {},
+    });
     esClient.search.mockResolvedValue({
       took: 0,
       timed_out: false,
@@ -110,6 +120,58 @@ describe('getQueryLogsStatus', () => {
 
     await expect(getQueryLogsStatus(esClient, signal)).resolves.toEqual({ state: 'enabled' });
     expect(esClient.cluster.getSettings).not.toHaveBeenCalled();
+  });
+
+  it('reports this cluster when logs exist and logging is off', async () => {
+    const esClient = createClient();
+    esClient.search.mockResolvedValue({
+      took: 0,
+      timed_out: false,
+      _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+      hits: { hits: [], total: { value: 1, relation: 'eq' } },
+    });
+
+    await expect(getQueryLogsStatus(esClient, signal)).resolves.toEqual({
+      state: 'enabled',
+      loggingEnabled: false,
+      clusterUuid: 'local-cluster',
+    });
+    expect(esClient.info).toHaveBeenCalledWith({ filter_path: 'cluster_uuid' }, { signal });
+  });
+
+  it('omits the logging warning when logs exist and logging is on', async () => {
+    const esClient = createClient();
+    esClient.search.mockResolvedValue({
+      took: 0,
+      timed_out: false,
+      _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+      hits: { hits: [], total: { value: 1, relation: 'eq' } },
+    });
+    esClient.cluster.getSettings.mockResolvedValue({
+      transient: {},
+      persistent: { [QUERY_LOGS_SETTING]: 'true' },
+      defaults: { [QUERY_LOGS_SETTING]: 'false' },
+    });
+
+    await expect(getQueryLogsStatus(esClient, signal)).resolves.toEqual({ state: 'enabled' });
+    expect(esClient.info).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the setting cannot be read', 'getSettings'],
+    ['the cluster id cannot be read', 'info'],
+  ] as const)('keeps the page available when logs exist and %s', async (_label, method) => {
+    const esClient = createClient();
+    esClient.search.mockResolvedValue({
+      took: 0,
+      timed_out: false,
+      _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+      hits: { hits: [], total: { value: 1, relation: 'eq' } },
+    });
+    const failing = method === 'getSettings' ? esClient.cluster.getSettings : esClient.info;
+    failing.mockRejectedValue(new Error('forbidden'));
+
+    await expect(getQueryLogsStatus(esClient, signal)).resolves.toEqual({ state: 'enabled' });
   });
 
   it.each([{ timed_out: true }, { _shards: { total: 2, successful: 1, skipped: 0, failed: 1 } }])(

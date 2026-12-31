@@ -108,8 +108,10 @@ export const QueryLogsApp = ({
             discoverLocator={discoverLocator}
             http={http}
             timeZone={timeZone}
+            docLinks={docLinks}
             deployment={deployment}
             cloudDeploymentUrl={cloudDeploymentUrl}
+            loggingOffClusterUuid={data.loggingEnabled === false ? data.clusterUuid : undefined}
           />
         );
     }

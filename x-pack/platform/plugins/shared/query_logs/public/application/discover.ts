@@ -14,6 +14,7 @@ import {
   BACKGROUND_FILTER,
   CLUSTER_UUID_FIELD,
   DURATION_FIELD,
+  getSourceFilter,
   PROBLEM_FILTERS,
   RANGES,
   SLOW_FILTER,
@@ -41,6 +42,9 @@ export const getDiscoverParams = ({
   problem,
   slowOnly,
   queryType,
+  source,
+  sourceKind,
+  sourceOwner,
   sortField,
   sortDirection,
 }: QueriesRequest): DiscoverAppLocatorParams => ({
@@ -61,6 +65,7 @@ export const getDiscoverParams = ({
       ...(problem ? [PROBLEM_FILTERS[problem]] : []),
       ...(slowOnly ? [SLOW_FILTER] : []),
       ...(queryType ? [{ term: { [TYPE_FIELD]: queryType } }] : []),
+      ...(source && sourceKind ? [getSourceFilter(source, sourceKind, sourceOwner)] : []),
     ].map((query) => ({ meta: { index: dataViewId }, query })),
   ],
   sort:

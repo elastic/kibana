@@ -181,6 +181,36 @@ describe('getRecentQueries', () => {
     expect(rows[2]).toEqual({ id: expect.any(String), indices: [], problem: false });
   });
 
+  it('sends the source filter for one API key or user', async () => {
+    const client = createClient();
+    client.search.mockResolvedValue(empty);
+    await getRecentQueries(
+      client,
+      { ...request, source: 'reports', sourceKind: 'apiKey', sourceOwner: 'Alice' },
+      signal
+    );
+    expect(client.search.mock.calls[0][0]).toMatchObject({ size: 25 });
+    expect(client.search.mock.calls[0][0]?.query?.bool?.filter).toContainEqual({
+      bool: {
+        filter: [{ term: { 'apikey.name': 'reports' } }, { term: { 'user.name': 'Alice' } }],
+      },
+    });
+    await getRecentQueries(client, { ...request, source: 'reports', sourceKind: 'apiKey' }, signal);
+    expect(client.search.mock.calls[1][0]?.query?.bool?.filter).toContainEqual({
+      bool: {
+        filter: [{ term: { 'apikey.name': 'reports' } }],
+        must_not: [{ exists: { field: 'user.name' } }],
+      },
+    });
+    await getRecentQueries(client, { ...request, source: 'Alice', sourceKind: 'user' }, signal);
+    expect(client.search.mock.calls[2][0]?.query?.bool?.filter).toContainEqual({
+      bool: {
+        filter: [{ term: { 'user.name': 'Alice' } }],
+        must_not: [{ term: { 'auth.type': 'API_KEY' } }, { exists: { field: 'apikey.id' } }],
+      },
+    });
+  });
+
   it('rejects incomplete results', async () => {
     const client = createClient();
     client.search.mockResolvedValue({ ...empty, timed_out: true });

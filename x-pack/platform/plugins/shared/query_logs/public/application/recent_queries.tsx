@@ -157,8 +157,17 @@ export const RecentQueries = ({
     [range, to, clusterUuid, includeBackground, options]
   );
   const { rows, isLoading, hasError } = useQueryLogsTable(http, 'queries', query);
-  const { problem, slowOnly, queryType, sortField, sortDirection } = options;
-  const isFiltered = Boolean(problem || slowOnly || queryType);
+  const {
+    problem,
+    slowOnly,
+    queryType,
+    source,
+    sourceKind,
+    sourceOwner,
+    sortField,
+    sortDirection,
+  } = options;
+  const isFiltered = Boolean(problem || slowOnly || queryType || source);
 
   return (
     <>
@@ -198,6 +207,25 @@ export const RecentQueries = ({
             onChange={({ target }) => onOptionsChange({ ...options, slowOnly: target.checked })}
           />
         </EuiFlexItem>
+        {source && (
+          <EuiFlexItem grow={false}>
+            <EuiText size="s">
+              {sourceKind === 'apiKey' && sourceOwner ? (
+                <FormattedMessage
+                  id="xpack.queryLogs.recent.selectedSourceWithOwner"
+                  defaultMessage="Source: {source}, owner {owner}"
+                  values={{ source, owner: sourceOwner }}
+                />
+              ) : (
+                <FormattedMessage
+                  id="xpack.queryLogs.recent.selectedSource"
+                  defaultMessage="Source: {source}"
+                  values={{ source }}
+                />
+              )}
+            </EuiText>
+          </EuiFlexItem>
+        )}
         <EuiFlexItem grow={false}>
           <EuiSelect
             compressed
