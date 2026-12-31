@@ -54,16 +54,14 @@ async function assertServiceMapAccess({
   return licensingContext;
 }
 
-/** With service map grouping enabled the client must send the data source, as the service inventory does. */
+/** The data source the client sent for service map grouping, as the service inventory does. */
 function getDocumentSource({
   documentType,
   rollupInterval,
   useDurationSummary,
 }: Partial<ServiceStatsSource>): ServiceStatsSource {
   if (!documentType || !rollupInterval) {
-    throw Boom.badRequest(
-      '`documentType` and `rollupInterval` are required when service map grouping is enabled'
-    );
+    throw Boom.badRequest('`documentType` and `rollupInterval` must be sent together');
   }
   return { documentType, rollupInterval, useDurationSummary: useDurationSummary ?? false };
 }
@@ -115,13 +113,14 @@ const serviceMapRoute = createApmServerRoute({
         isServiceMapGroupingEnabled({ context }),
       ]);
 
-    // Before any search, so a request with the flag on but without a source fails fast
-    const grouping: ServiceMapGroupingOptions = groupingEnabled
-      ? {
-          enabled: true,
-          source: getDocumentSource({ documentType, rollupInterval, useDurationSummary }),
-        }
-      : { enabled: false };
+    // A browser that reads the flag as off sends no source and expects the ungrouped map
+    const grouping: ServiceMapGroupingOptions =
+      groupingEnabled && (documentType || rollupInterval)
+        ? {
+            enabled: true,
+            source: getDocumentSource({ documentType, rollupInterval, useDurationSummary }),
+          }
+        : { enabled: false };
 
     const serviceMapLogger = logger.get('serviceMap');
 

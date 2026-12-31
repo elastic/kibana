@@ -165,11 +165,30 @@ apiTest.describe(
       }
     );
 
-    apiTest('rejects a request without a data source', async ({ apiClient }) => {
-      const response = await getServiceMap(apiClient, { headers, query: STATS_QUERY });
+    apiTest(
+      'returns the ungrouped map for a request without a data source',
+      async ({ apiClient }) => {
+        const response = await getServiceMap(apiClient, { headers, query: STATS_QUERY });
+
+        expect(response).toHaveStatusCode(200);
+        expect(Object.keys(getStatsByService(response.body)).sort()).toStrictEqual(ALL_SERVICES);
+        expect(response.body.servicesData.filter((service) => 'stats' in service)).toStrictEqual(
+          []
+        );
+        expect(response.body.serviceGrouping).toBeUndefined();
+      }
+    );
+
+    apiTest('rejects a request with an incomplete data source', async ({ apiClient }) => {
+      const response = await getServiceMap(apiClient, {
+        headers,
+        query: { ...STATS_QUERY, documentType: ApmDocumentType.ServiceTransactionMetric },
+      });
 
       expect(response).toHaveStatusCode(400);
-      expect(response.body.message).toContain('`documentType` and `rollupInterval` are required');
+      expect(response.body.message).toContain(
+        '`documentType` and `rollupInterval` must be sent together'
+      );
     });
   }
 );
