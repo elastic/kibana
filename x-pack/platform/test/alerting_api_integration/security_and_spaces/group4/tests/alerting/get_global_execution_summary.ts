@@ -13,18 +13,26 @@ import type { FtrProviderContext } from '../../../../common/ftr_provider_context
 export default function getGlobalExecutionSummaryTests({ getService }: FtrProviderContext) {
   const supertest = getService('supertest');
   const supertestWithoutAuth = getService('supertestWithoutAuth');
+  const spaces = getService('spaces');
 
   const retry = getService('retry');
 
   describe('getGlobalExecutionSummary', () => {
     const objectRemover = new ObjectRemover(supertest);
+    let spaceId: string;
+
+    before(async () => {
+      const { space } = await spaces.create();
+      spaceId = space.id;
+    });
 
     afterEach(() => objectRemover.removeAll());
+
+    after(() => spaces.delete(spaceId));
 
     it('should return summary only from the current space', async () => {
       const startTime = new Date().toISOString();
 
-      const spaceId = UserAtSpaceScenarios[1].space.id;
       const user = UserAtSpaceScenarios[1].user;
       const response = await supertest
         .post(`${getUrlPrefix(spaceId)}/api/alerting/rule`)
