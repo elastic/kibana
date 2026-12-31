@@ -12,6 +12,8 @@ import { isRecord } from '../../emulator/schema/schema_walk';
 import { HttpStatusError } from './http_status_error';
 import type { PostForm, PostJson } from './live_protocol_sources';
 import { introspectGraphql, listMcpTools } from './live_protocol_sources';
+import type { SavedSpecs } from './saved_specs';
+import { savedFetch, savingFetch } from './saved_specs';
 
 type FetchText = (url: string) => Promise<string>;
 type Authenticated = NonNullable<VendorApiManifest['sources'][string]['authenticated']>;
@@ -186,6 +188,8 @@ export interface SourceFetchers {
   readonly fetchWithHeaders?: SourceCredentialOptions['fetchWith'];
   readonly postJson?: PostJson;
   readonly postForm?: PostForm;
+  /** Saves what the authenticated sources answer, or reads it instead of using credentials. */
+  readonly savedSpecs?: SavedSpecs;
 }
 
 /**
@@ -194,18 +198,36 @@ export interface SourceFetchers {
  */
 export const fetchTextForSources = (
   manifest: VendorApiManifest | undefined,
-  { fetchText, fetchWithHeaders, postJson, postForm }: SourceFetchers
+  { fetchText, fetchWithHeaders, postJson, postForm, savedSpecs }: SourceFetchers
 ): FetchText => {
-  if (
-    manifest === undefined ||
-    Object.values(manifest.sources).every(({ authenticated }) => authenticated === undefined)
-  ) {
+  const origins = new Set(
+    Object.values(manifest?.sources ?? {}).flatMap(({ url, authenticated }) =>
+      authenticated === undefined ? [] : [new URL(url).origin]
+    )
+  );
+  if (manifest === undefined || origins.size === 0) {
     return fetchText;
+  }
+  // What the other origins serve takes no credential, so it is always fetched.
+  const forAuthenticated =
+    (authenticatedFetch: FetchText): FetchText =>
+    (url) =>
+      (origins.has(new URL(url).origin) ? authenticatedFetch : fetchText)(url);
+  if (savedSpecs?.mode === 'read') {
+    return forAuthenticated(savedFetch(savedSpecs.directory));
   }
   if (fetchWithHeaders === undefined) {
     throw new Error('An authenticated source needs fetchWithHeaders');
   }
-  return withSourceCredentials({ manifest, fetchWith: fetchWithHeaders, post: postJson, postForm });
+  const withCredentials = withSourceCredentials({
+    manifest,
+    fetchWith: fetchWithHeaders,
+    post: postJson,
+    postForm,
+  });
+  return savedSpecs === undefined
+    ? withCredentials
+    : forAuthenticated(savingFetch(savedSpecs.directory, withCredentials));
 };
 
 /**

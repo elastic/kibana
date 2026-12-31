@@ -43,6 +43,7 @@ import { errorMessage } from '../src/emulator/schema/error_message';
 import { hasManifest, MANIFEST, readManifest } from '../src/shared/common/vendor_api_files';
 import { fetchTextForSources, secretsOf } from '../src/shared/spec/source_credentials';
 import { JSON_HEADERS } from '../src/emulator/contract/json_headers';
+import type { SavedSpecs } from '../src/shared/spec/saved_specs';
 import { HttpStatusError } from '../src/shared/spec/http_status_error';
 import type { PostForm, PostJson, PostResponse } from '../src/shared/spec/live_protocol_sources';
 
@@ -200,6 +201,20 @@ run(
     );
     const captureFlagsGiven = Object.keys(captureFiles).length + Object.keys(notes).length > 0;
     const now = () => new Date();
+    const saveSpecs = flagsReader.string('save-specs');
+    const specsFrom = flagsReader.string('specs-from');
+    if (saveSpecs !== undefined && !flagsReader.boolean('drift')) {
+      throw createFlagError('--save-specs only applies to --drift');
+    }
+    if (saveSpecs !== undefined && specsFrom !== undefined) {
+      throw createFlagError('--save-specs needs the credentials that --specs-from does without');
+    }
+    const savedSpecs: SavedSpecs | undefined =
+      saveSpecs !== undefined
+        ? { directory: path.resolve(saveSpecs), mode: 'save' }
+        : specsFrom !== undefined
+          ? { directory: path.resolve(specsFrom), mode: 'read' }
+          : undefined;
     const createCache = (fetchSpec: typeof fetchText) =>
       createSpecCache({ directory: SPEC_CACHE, fetchText: fetchSpec, refresh, now, log });
 
@@ -436,6 +451,7 @@ run(
             fetchWithHeaders,
             postJson,
             postForm,
+            savedSpecs,
             fetchLatestPage,
             now,
             log,
@@ -522,6 +538,7 @@ run(
         fetchWithHeaders,
         postJson,
         postForm,
+        savedSpecs,
       })
     );
     const { changed, problems } = await updateVendorApi({
@@ -598,6 +615,8 @@ run(
         'not-moved',
         'left-out',
         'write-specs',
+        'save-specs',
+        'specs-from',
       ],
       boolean: [
         'refresh',
@@ -657,6 +676,10 @@ run(
         --secrets    Write the names of the Vault secrets that the authenticated sources of
                      --connector, or of every connector with a manifest, name, one per line, to
                      --report (default target/connector_vendor_api/secrets.txt)
+        --save-specs  With --drift, save what the authenticated sources answer to this folder, for a
+                     run without their credentials to read with --specs-from
+        --specs-from  With --drift, --refresh or --source, read the authenticated sources from this
+                     folder, as --save-specs left it, instead of fetching them
         --surface    Turn the --report into GitHub issues in --github-repo, with gh and its
                      GITHUB_TOKEN, and write a summary listing the connectors to refresh
                      and how much of every connector the check covers

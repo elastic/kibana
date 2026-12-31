@@ -1099,6 +1099,20 @@ actions:
       expect(outcome).toBe('issue');
     });
 
+    it('can be checked without the credential, from the specs a run with it saved', async () => {
+      const saved = path.join(directory, 'saved');
+      const fetchWithHeaders = async (url: string) => {
+        if (url !== SPEC_URL) throw new Error('404 Not Found');
+        return specYaml();
+      };
+      await detect({ fetchWithHeaders, savedSpecs: { directory: saved, mode: 'save' } });
+      delete process.env.CONNECTOR_VENDOR_API_SECRET_EXAMPLE;
+
+      const { sources } = await detect({ savedSpecs: { directory: saved, mode: 'read' } });
+
+      expect(sources.main).toMatchObject({ status: 'unchanged' });
+    });
+
     it('needs fetchWithHeaders to send the credential', async () => {
       await expect(detect()).rejects.toThrow('needs fetchWithHeaders');
     });

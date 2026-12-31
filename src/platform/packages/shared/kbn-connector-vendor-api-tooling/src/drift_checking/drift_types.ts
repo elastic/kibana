@@ -17,6 +17,7 @@ import type { DriftCoverage } from './drift_coverage';
 import type { DriftProblem } from '../shared/common/problems';
 import type { VendorApiLog } from '../shared/common/vendor_api_files';
 import type { PostForm, PostJson } from '../shared/spec/live_protocol_sources';
+import type { SavedSpecs } from '../shared/spec/saved_specs';
 import type { DiffSpecs } from './spec_diff/run_oasdiff';
 
 export type ChangeKind = 'breaking' | 'deprecation' | 'non-breaking';
@@ -266,6 +267,8 @@ export interface DetectDriftOptions {
   readonly postJson?: PostJson;
   /** Sends the token requests of an authenticated source whose credential is an OAuth client. */
   readonly postForm?: PostForm;
+  /** Saves what the authenticated sources answer, or reads it instead of using credentials. */
+  readonly savedSpecs?: SavedSpecs;
   /**
    * Reads the pages sources name in `latest`; defaults to `fetchText`. Specs choose the URLs
    * `fetchText` reads, through their `$ref`s, so only this one may send credentials.
