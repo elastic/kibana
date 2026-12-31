@@ -27,6 +27,7 @@ import {
   requestWhenSchema,
   validateRequestVariantList,
 } from './request_variants';
+import { responseMappingSchema } from './response_mapping';
 import { declarativeFieldMetaSchema, DeclarativeConnectorSpecError } from './types';
 
 const UNSAFE_PATH_SEGMENTS = new Set(['__proto__', 'prototype', 'constructor']);
@@ -159,17 +160,7 @@ const httpRequestShape = () => ({
   headers: z.record(z.string(), z.unknown()).optional(),
   body: z.unknown().optional(),
   bodyType: z.enum(['json', 'form', 'text']).optional(),
-  response: z
-    .object({
-      dataPath: z.string().optional(),
-      outputKey: z.string().optional(),
-      linkHeader: z
-        .object({ header: z.string().optional(), outputKey: z.string().min(1) })
-        .strict()
-        .optional(),
-    })
-    .strict()
-    .optional(),
+  response: responseMappingSchema.optional(),
 });
 
 const assertUrlFields = (
@@ -189,8 +180,25 @@ const assertUrlFields = (
   }
 };
 
+const assertPaginatedMethod = (
+  { method, response }: Pick<DeclarativeRequest, 'method' | 'response'>,
+  context: z.RefinementCtx
+): void => {
+  if (response?.paginate !== undefined && method !== 'GET') {
+    context.addIssue({
+      code: 'custom',
+      path: ['response', 'paginate'],
+      message: '"paginate" is only supported for GET requests.',
+    });
+  }
+};
+
 const httpRequestSchema = lazySchema(() =>
-  z.object(httpRequestShape()).strict().superRefine(assertUrlFields)
+  z
+    .object(httpRequestShape())
+    .strict()
+    .superRefine(assertUrlFields)
+    .superRefine(assertPaginatedMethod)
 );
 
 const requestVariantSchema = lazySchema(() =>
@@ -198,6 +206,7 @@ const requestVariantSchema = lazySchema(() =>
     .object({ ...httpRequestShape(), when: requestWhenSchema.optional() })
     .strict()
     .superRefine(assertUrlFields)
+    .superRefine(assertPaginatedMethod)
 );
 
 const actionRequestSchema = lazySchema(() =>

@@ -580,4 +580,20 @@ ${bodyYaml}`);
       ).toThrow(/may only read from input or config/);
     });
   });
+
+  it('accepts paginate on a GET and refuses it on other methods', () => {
+    const paged = (method: string): string =>
+      minimalSpec(`      method: ${method}
+      url: https://example.com/items
+      response:
+        dataPath: value
+        paginate:
+          nextLink: '@odata.nextLink'
+          maxPages: 10`);
+
+    expect(() => parseDeclarativeConnectorSpec(paged('GET'))).not.toThrow();
+    expect(() => parseDeclarativeConnectorSpec(paged('POST'))).toThrow(
+      '"paginate" is only supported for GET requests.'
+    );
+  });
 });

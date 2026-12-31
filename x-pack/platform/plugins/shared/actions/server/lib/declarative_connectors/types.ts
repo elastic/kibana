@@ -52,10 +52,37 @@ export type DeclarativeTemplateRoot = 'input' | 'config';
 
 export type DeclarativeHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
+/**
+ * When a JSON response with a success status reports a failure. Without `equals` or `notEquals`, a
+ * value at `path` other than null is a failure.
+ */
+export interface DeclarativeErrorWhen {
+  path: string;
+  equals?: string | number | boolean;
+  notEquals?: string | number | boolean;
+  /** Where the vendor's message is. */
+  messagePath?: string;
+}
+
+/**
+ * Follows the vendor's next link and joins the pages. The link is read from the response body
+ * (`nextLink`, a path) or from a header (`linkHeader`, its name), and must keep the origin of the
+ * first request.
+ */
+export interface DeclarativePaginate {
+  nextLink?: string;
+  linkHeader?: string;
+  maxPages: number;
+}
+
 export interface DeclarativeResponseMapping {
+  /** How the body is read: `json` when left out. `binary` returns it as base64. */
+  type?: 'json' | 'text' | 'binary';
   dataPath?: string;
   outputKey?: string;
   linkHeader?: { header?: string; outputKey: string };
+  errorWhen?: DeclarativeErrorWhen;
+  paginate?: DeclarativePaginate;
 }
 
 export interface DeclarativeRequest {
