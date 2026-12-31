@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { escapeTermsInclude } from './escape_terms_include';
+import { escapeTermsInclude, toCaseInsensitiveContainsInclude } from './escape_terms_include';
 
 describe('escapeTermsInclude', () => {
   it('leaves plain input untouched', () => {
@@ -36,5 +36,27 @@ describe('escapeTermsInclude', () => {
 
   it('returns an empty string for empty input', () => {
     expect(escapeTermsInclude('')).toBe('');
+  });
+});
+
+describe('toCaseInsensitiveContainsInclude', () => {
+  it('matches the query anywhere in the term, ignoring case', () => {
+    expect(toCaseInsensitiveContainsInclude('Db')).toBe('.*[dD][bB].*');
+  });
+
+  it('keeps digits and other caseless characters literal', () => {
+    expect(toCaseInsensitiveContainsInclude('v2-')).toBe('.*[vV]2-.*');
+  });
+
+  it('escapes regexp operators', () => {
+    expect(toCaseInsensitiveContainsInclude('a.b"c')).toBe('.*[aA]\\.[bB]\\"[cC].*');
+  });
+
+  it('matches non-ASCII letters in either case', () => {
+    expect(toCaseInsensitiveContainsInclude('é')).toBe('.*[éÉ].*');
+  });
+
+  it('keeps letters whose case maps to several characters literal', () => {
+    expect(toCaseInsensitiveContainsInclude('ß')).toBe('.*ß.*');
   });
 });

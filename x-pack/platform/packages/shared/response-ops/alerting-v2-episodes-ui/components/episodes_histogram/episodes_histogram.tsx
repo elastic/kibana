@@ -281,6 +281,8 @@ export const EpisodesHistogram = ({
       {hasFetchError(error, sourceErrors) && (
         <EpisodesFetchErrorCallOut
           title={EPISODES_HISTOGRAM_QUERY_ERROR}
+          queryError={error}
+          sourceErrors={sourceErrors}
           onRetry={refetch}
           data-test-subj="episodesHistogramError"
         />

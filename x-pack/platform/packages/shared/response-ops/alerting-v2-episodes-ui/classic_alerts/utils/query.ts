@@ -11,6 +11,7 @@ import { fromKueryExpression, toElasticsearchQuery } from '@kbn/es-query';
 import {
   ALERT_DURATION,
   ALERT_END,
+  ALERT_RULE_TAGS,
   ALERT_RULE_UUID,
   ALERT_SEVERITY,
   ALERT_START,
@@ -147,9 +148,18 @@ export const buildClassicAlertsQuery = (
     filters.push({ term: { [ALERT_UUID]: filterState.groupHash } });
   }
 
-  const tags = filterState?.tags?.map((tag) => tag.trim()).filter(Boolean);
-  if (tags?.length) {
-    filters.push({ terms: { [ALERT_WORKFLOW_TAGS]: tags } });
+  // Tags match exactly, surrounding whitespace included, so only empty values are dropped.
+  const selectedTags = filterState?.tags?.filter(Boolean) ?? [];
+  if (selectedTags.length) {
+    filters.push({
+      bool: {
+        should: [
+          { terms: { [ALERT_WORKFLOW_TAGS]: selectedTags } },
+          { terms: { [ALERT_RULE_TAGS]: selectedTags } },
+        ],
+        minimum_should_match: 1,
+      },
+    });
   }
 
   if (filterState?.severity?.length) {

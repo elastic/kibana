@@ -139,7 +139,7 @@ describe('EpisodesFilterBar', () => {
     jest.clearAllMocks();
     mockUseEuiContainerQuery.mockReturnValue(false);
     mockUseFetchEpisodeTagOptions.mockReturnValue({
-      data: [],
+      data: { tags: [], isIncomplete: false },
       isLoading: false,
     } as unknown as ReturnType<typeof useFetchEpisodeTagOptions>);
     mockUseFetchEpisodeConnectorSources.mockReturnValue({
@@ -325,6 +325,21 @@ describe('EpisodesFilterBar', () => {
     expect(screen.getByTestId('episodesFilterBar-tags-button')).toBeInTheDocument();
     expect(screen.getByTestId('episodesFilterBar-assignee-button')).toBeInTheDocument();
     expect(screen.getByTestId('episodesFilterBar-datePicker')).toBeInTheDocument();
+  });
+
+  it('offers the given rule tags in the tags filter', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(
+      <TestProviders>
+        <EpisodesFilterBar {...defaultProps} ruleTags={['team-a']} />
+      </TestProviders>
+    );
+
+    await user.click(screen.getByTestId('episodesFilterBar-tags-button'));
+
+    expect(
+      await screen.findByTestId('episodesFilterBar-tags-popover-option-team-a')
+    ).toBeInTheDocument();
   });
 
   it('collapses the date picker and hides time window buttons in a narrow container', () => {

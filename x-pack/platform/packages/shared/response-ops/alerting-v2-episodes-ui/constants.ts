@@ -16,6 +16,8 @@ export const ALERT_EPISODES_LIST_PAGE_SIZE = 1000;
 /** Row source id for native v2 episodes. Not a source-filter value. */
 export const ALERTING_V2_EPISODE_SOURCE_ID = 'v2';
 export const QUERY_STALE_TIME = 30_000;
+/** Max tag options a typed tags filter search shows. */
+export const TAG_FILTER_SEARCH_LIMIT = 50;
 /**
  * Fields produced by buildEpisodesHistogramQuery that are valid as breakdown dimensions.
  * Passed as esqlColumns to UnifiedBreakdownFieldSelector to restrict the picker to only

@@ -17,6 +17,7 @@ import {
   ALERT_RULE_CATEGORY,
   ALERT_RULE_CONSUMER,
   ALERT_RULE_NAME,
+  ALERT_RULE_TAGS,
   ALERT_RULE_TYPE_ID,
   ALERT_RULE_UUID,
   ALERT_SEVERITY,
@@ -126,6 +127,7 @@ export const CLASSIC_ALERT_EPISODE_SOURCE_FIELDS = [
   ALERT_REASON,
   ALERT_RULE_UUID,
   ALERT_RULE_NAME,
+  ALERT_RULE_TAGS,
   ALERT_RULE_CATEGORY,
   ALERT_RULE_TYPE_ID,
   ALERT_RULE_CONSUMER,
@@ -149,6 +151,7 @@ export interface ClassicAlertSource {
   [ALERT_REASON]?: string;
   [ALERT_RULE_UUID]?: string;
   [ALERT_RULE_NAME]?: string;
+  [ALERT_RULE_TAGS]?: string | string[];
   [ALERT_RULE_CATEGORY]?: string;
   [ALERT_RULE_TYPE_ID]?: string;
   [ALERT_SEVERITY]?: string;
@@ -250,6 +253,7 @@ export const mapClassicAlertToEpisode = (
     source_grouping: grouping ? flattenObject(grouping) : undefined,
     is_flapping: source[ALERT_FLAPPING] ?? false,
     maintenance_window_ids: asStringArray(source[ALERT_MAINTENANCE_WINDOW_IDS]),
+    source_rule_tags: asStringArray(source[ALERT_RULE_TAGS]),
     ...(customFields ? { custom_fields: customFields } : {}),
   };
 };

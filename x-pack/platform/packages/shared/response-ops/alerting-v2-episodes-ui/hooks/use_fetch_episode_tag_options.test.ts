@@ -13,15 +13,18 @@ import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
 import type { HttpStart } from '@kbn/core-http-browser';
 import { useFetchEpisodeTagOptions } from './use_fetch_episode_tag_options';
 import { fetchEpisodeTagOptions } from '../apis/fetch_episode_tag_options';
+import { fetchRuleTagsSearch } from '../apis/fetch_rule_tags_search';
 import { createTestEpisodeSource } from '../types/episode_data_source.mock';
 import type { EpisodeDataSource } from '../types/episode_data_source';
 import { EpisodeDataSourceProvider } from '../context/episode_data_source_context';
 import { useSpaceId } from './use_space_id';
 
 jest.mock('../apis/fetch_episode_tag_options');
+jest.mock('../apis/fetch_rule_tags_search');
 jest.mock('./use_space_id');
 
 const mockFetchEpisodeTagOptions = jest.mocked(fetchEpisodeTagOptions);
+const mockFetchRuleTagsSearch = jest.mocked(fetchRuleTagsSearch);
 const mockUseSpaceId = jest.mocked(useSpaceId);
 mockUseSpaceId.mockReturnValue('default');
 
@@ -74,7 +77,8 @@ describe('useFetchEpisodeTagOptions', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    expect(result.current.data).toEqual(['prod', 'staging']);
+    expect(result.current.data?.tags).toEqual(['prod', 'staging']);
+    expect(result.current.data?.isIncomplete).toBe(false);
   });
 
   it('merges source tags with v2 episode tags', async () => {
@@ -86,8 +90,8 @@ describe('useFetchEpisodeTagOptions', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    expect(result.current.data).toEqual(expect.arrayContaining(['prod', 'staging', 'infra']));
-    expect(result.current.data).toHaveLength(3);
+    expect(result.current.data?.tags).toEqual(expect.arrayContaining(['prod', 'staging', 'infra']));
+    expect(result.current.data?.tags).toHaveLength(3);
   });
 
   it('deduplicates tags that appear in both the source and v2', async () => {
@@ -99,7 +103,7 @@ describe('useFetchEpisodeTagOptions', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    expect(result.current.data).toEqual(['prod', 'shared-tag', 'source-only']);
+    expect(result.current.data?.tags).toEqual(['prod', 'shared-tag', 'source-only']);
   });
 
   it('returns v2-only tags when a source fetch fails', async () => {
@@ -111,7 +115,7 @@ describe('useFetchEpisodeTagOptions', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    expect(result.current.data).toEqual(['prod']);
+    expect(result.current.data).toEqual({ tags: ['prod'], isIncomplete: true });
     expect(result.current.isError).toBe(false);
   });
 
@@ -122,7 +126,7 @@ describe('useFetchEpisodeTagOptions', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    expect(result.current.data).toEqual(['staging']);
+    expect(result.current.data).toEqual({ tags: ['staging'], isIncomplete: true });
     expect(result.current.isError).toBe(false);
   });
 
@@ -135,7 +139,7 @@ describe('useFetchEpisodeTagOptions', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(mockFetchEpisodeTagOptions).not.toHaveBeenCalled();
-    expect(result.current.data).toEqual(['staging']);
+    expect(result.current.data?.tags).toEqual(['staging']);
   });
 
   it('skips additional data source that does not implement tag options', async () => {
@@ -145,7 +149,7 @@ describe('useFetchEpisodeTagOptions', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    expect(result.current.data).toEqual(['prod']);
+    expect(result.current.data?.tags).toEqual(['prod']);
   });
 
   it('returns empty array when both v2 and additional data source return no tags', async () => {
@@ -155,6 +159,83 @@ describe('useFetchEpisodeTagOptions', () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    expect(result.current.data).toEqual([]);
+    expect(result.current.data?.tags).toEqual([]);
+  });
+
+  describe('with search text', () => {
+    const renderSearch = (search: string, dataSource?: EpisodeDataSource) =>
+      renderHook(
+        () =>
+          useFetchEpisodeTagOptions({
+            services: mockServices,
+            timeRange: mockTimeRange,
+            search,
+          }),
+        { wrapper: createWrapper(dataSource) }
+      );
+
+    it('searches Universal alert and rule tags and the source tags with the trimmed text', async () => {
+      mockFetchEpisodeTagOptions.mockResolvedValue([{ tags: 'prod-alert' }]);
+      mockFetchRuleTagsSearch.mockResolvedValue(['prod-rule']);
+      const fetchTagOptions = jest.fn().mockResolvedValue(['prod-classic']);
+
+      const { result } = renderSearch(' prod ', sourceWithTags(fetchTagOptions));
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.data?.tags).toEqual(['prod-alert', 'prod-rule', 'prod-classic']);
+      expect(mockFetchEpisodeTagOptions).toHaveBeenCalledWith(
+        expect.objectContaining({ search: 'prod' })
+      );
+      expect(mockFetchRuleTagsSearch).toHaveBeenCalledWith(
+        expect.objectContaining({ search: 'prod' })
+      );
+      expect(fetchTagOptions).toHaveBeenCalledWith(expect.objectContaining({ search: 'prod' }));
+    });
+
+    it('keeps Universal alert tags when the rule tag search fails', async () => {
+      mockFetchEpisodeTagOptions.mockResolvedValue([{ tags: 'prod-alert' }]);
+      mockFetchRuleTagsSearch.mockRejectedValue(new Error('rules unavailable'));
+
+      const { result } = renderSearch('prod');
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.data).toEqual({ tags: ['prod-alert'], isIncomplete: true });
+    });
+
+    it('keeps Universal rule tags when the alert tag search fails', async () => {
+      mockFetchEpisodeTagOptions.mockRejectedValue(new Error('esql unavailable'));
+      mockFetchRuleTagsSearch.mockResolvedValue(['prod-rule']);
+
+      const { result } = renderSearch('prod');
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.data).toEqual({ tags: ['prod-rule'], isIncomplete: true });
+    });
+
+    it('reports the search as incomplete when every Universal search fails', async () => {
+      mockFetchEpisodeTagOptions.mockRejectedValue(new Error('esql unavailable'));
+      mockFetchRuleTagsSearch.mockRejectedValue(new Error('rules unavailable'));
+      const fetchTagOptions = jest.fn().mockResolvedValue(['prod-classic']);
+
+      const { result } = renderSearch('prod', sourceWithTags(fetchTagOptions));
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.data).toEqual({ tags: ['prod-classic'], isIncomplete: true });
+    });
+
+    it('lists alert tags when the text is blank', async () => {
+      mockFetchEpisodeTagOptions.mockResolvedValue([{ tags: 'prod' }]);
+
+      const { result } = renderSearch('   ');
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.data?.tags).toEqual(['prod']);
+      expect(mockFetchRuleTagsSearch).not.toHaveBeenCalled();
+    });
   });
 });

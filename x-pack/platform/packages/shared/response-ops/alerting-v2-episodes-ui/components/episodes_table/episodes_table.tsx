@@ -757,6 +757,8 @@ export const EpisodesTable = ({
       {hasFetchError(episodesError, episodesSourceErrors) && (
         <EpisodesFetchErrorCallOut
           title={EPISODES_LIST_FETCH_ERROR}
+          queryError={episodesError}
+          sourceErrors={episodesSourceErrors}
           onRetry={refetchEpisodes}
           data-test-subj="alertingV2EpisodesListFetchError"
         />

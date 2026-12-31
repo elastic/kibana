@@ -6,7 +6,7 @@
  */
 
 import { fromKueryExpression } from '@kbn/es-query';
-import { buildRuleSoFilter } from './build_rule_filter';
+import { buildRuleSoFilter, buildRuleTagsFilter } from './build_rule_filter';
 
 jest.mock('@kbn/es-query', () => ({
   __esModule: true,
@@ -16,6 +16,8 @@ jest.mock('@kbn/es-query', () => ({
   toKqlExpression: (...args: unknown[]) =>
     jest.requireActual('@kbn/es-query').toKqlExpression(...args),
   KQLSyntaxError: jest.requireActual('@kbn/es-query').KQLSyntaxError,
+  nodeBuilder: jest.requireActual('@kbn/es-query').nodeBuilder,
+  nodeTypes: jest.requireActual('@kbn/es-query').nodeTypes,
 }));
 
 const fromKueryExpressionMock = fromKueryExpression as jest.Mock;
@@ -224,5 +226,29 @@ describe('buildRuleSoFilter', () => {
         })
       );
     });
+  });
+});
+
+describe('buildRuleTagsFilter', () => {
+  it('matches alert rules carrying the tag', () => {
+    expect(buildRuleTagsFilter(['prod'])).toBe('(kind: alert AND metadata.tags: "prod")');
+  });
+
+  it('matches alert rules carrying any of the tags', () => {
+    expect(buildRuleTagsFilter(['prod', 'payments'])).toBe(
+      '(kind: alert AND (metadata.tags: "prod" OR metadata.tags: "payments"))'
+    );
+  });
+
+  it('quotes each tag so it matches exactly, surrounding whitespace and KQL syntax included', () => {
+    expect(buildRuleTagsFilter([' prod ', 'a:b*', 'say "hi"'])).toBe(
+      '(kind: alert AND (metadata.tags: " prod " OR metadata.tags: "a:b*" OR metadata.tags: "say \\"hi\\""))'
+    );
+  });
+
+  it('builds a filter the rules saved-object filter accepts', () => {
+    expect(buildRuleSoFilter(buildRuleTagsFilter(['prod', 'payments']))).toBe(
+      '(alerting_rule.attributes.kind: alert AND (alerting_rule.attributes.metadata.tags: "prod" OR alerting_rule.attributes.metadata.tags: "payments"))'
+    );
   });
 });

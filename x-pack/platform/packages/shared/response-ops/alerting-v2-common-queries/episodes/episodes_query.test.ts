@@ -400,11 +400,105 @@ describe('buildEpisodesQuery', () => {
     const query = buildEpisodesQuery(
       SPACE_ID,
       { sortField: '@timestamp', sortDirection: 'desc' },
-      { tags: ['  ', ''] }
+      { tags: [''] }
     );
     const queryString = query.print('basic');
 
     expect(queryString).not.toContain('MV_CONTAINS(last_tags');
+  });
+
+  it('should match a tag with surrounding whitespace exactly', () => {
+    const query = buildEpisodesQuery(
+      SPACE_ID,
+      { sortField: '@timestamp', sortDirection: 'desc' },
+      { tags: ['prod '] }
+    );
+    const queryString = query.print('basic');
+
+    expect(queryString).toContain('MV_CONTAINS(last_tags, "prod ")');
+    expect(queryString).not.toContain('MV_CONTAINS(last_tags, "prod")');
+  });
+
+  it('should keep filtering when the only selected tag is whitespace', () => {
+    const query = buildEpisodesQuery(
+      SPACE_ID,
+      { sortField: '@timestamp', sortDirection: 'desc' },
+      { tags: ['  '] },
+      { tagRuleIds: ['rule-1'] }
+    );
+    const queryString = query.print('basic');
+
+    expect(queryString).toContain(
+      '| WHERE MV_CONTAINS(last_tags, "  ") OR (`rule.id` IN ("rule-1")) |'
+    );
+  });
+
+  it('should OR the tags with the rules resolved from rule tags', () => {
+    const query = buildEpisodesQuery(
+      SPACE_ID,
+      { sortField: '@timestamp', sortDirection: 'desc' },
+      { tags: ['prod'] },
+      { tagRuleIds: ['rule-1', 'rule-2'] }
+    );
+    const queryString = query.print('basic');
+
+    expect(queryString).toContain(
+      '| WHERE MV_CONTAINS(last_tags, "prod") OR (`rule.id` IN ("rule-1", "rule-2")) |'
+    );
+  });
+
+  it('should escape the resolved rule ids', () => {
+    const query = buildEpisodesQuery(
+      SPACE_ID,
+      { sortField: '@timestamp', sortDirection: 'desc' },
+      { tags: ['prod'] },
+      { tagRuleIds: ['a"b'] }
+    );
+    const queryString = query.print('basic');
+
+    expect(queryString).toContain('`rule.id` IN ("a\\"b")');
+  });
+
+  it('should not add a rule id clause when no rules were resolved', () => {
+    const query = buildEpisodesQuery(
+      SPACE_ID,
+      { sortField: '@timestamp', sortDirection: 'desc' },
+      { tags: ['a', 'b'] },
+      { tagRuleIds: [] }
+    );
+    const queryString = query.print('basic');
+
+    expect(queryString).toContain(
+      '| WHERE MV_CONTAINS(last_tags, "a") OR MV_CONTAINS(last_tags, "b") |'
+    );
+    expect(queryString).not.toContain('`rule.id` IN');
+  });
+
+  it('should ignore resolved rule ids when no tags are selected', () => {
+    const query = buildEpisodesQuery(
+      SPACE_ID,
+      { sortField: '@timestamp', sortDirection: 'desc' },
+      { tags: [] },
+      { tagRuleIds: ['rule-1'] }
+    );
+    const queryString = query.print('basic');
+
+    expect(queryString).not.toContain('`rule.id` IN');
+  });
+
+  it('should AND the widened tags filter with the rule filter', () => {
+    const query = buildEpisodesQuery(
+      SPACE_ID,
+      { sortField: '@timestamp', sortDirection: 'desc' },
+      { tags: ['prod'], ruleId: 'rule-9' },
+      { tagRuleIds: ['rule-1'] }
+    );
+    const queryString = query.print('basic');
+
+    expect(queryString).toContain('WHERE rule.id == "rule-9" OR rule_id == "rule-9"');
+    expect(queryString).toContain(
+      '| WHERE MV_CONTAINS(last_tags, "prod") OR (`rule.id` IN ("rule-1")) |'
+    );
   });
 
   it('should apply single severity filter', () => {

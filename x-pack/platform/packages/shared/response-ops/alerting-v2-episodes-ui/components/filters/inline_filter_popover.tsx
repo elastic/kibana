@@ -6,9 +6,10 @@
  */
 
 import React, { useCallback, useMemo } from 'react';
-import { EuiSelectable, EuiPopoverTitle } from '@elastic/eui';
+import { EuiSelectable, EuiPopoverTitle, EuiPopoverFooter } from '@elastic/eui';
 import type { EuiSelectableOption } from '@elastic/eui';
 import { css } from '@emotion/react';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import * as i18n from './translations';
 
 const INLINE_FILTER_POPOVER_MIN_WIDTH = 220;
@@ -25,7 +26,12 @@ interface InlineFilterPopoverProps {
   onSearchChange?: (value: string) => void;
   searchPlaceholder?: string;
   emptyMessage: string;
+  /** Replaces the options with a loading message. */
   isLoading?: boolean;
+  /** Shows a spinner in the search field and keeps the options listed. */
+  isSearching?: boolean;
+  /** Warning shown under the options, such as options that could not all be loaded. */
+  notice?: string;
   'data-test-subj': string;
 }
 
@@ -41,6 +47,8 @@ export function InlineFilterPopover({
   searchPlaceholder,
   emptyMessage,
   isLoading = false,
+  isSearching = false,
+  notice,
   'data-test-subj': dataTestSubj,
 }: InlineFilterPopoverProps) {
   const selectableOptions: EuiSelectableOption[] = useMemo(
@@ -84,6 +92,7 @@ export function InlineFilterPopover({
             onChange: onSearchChange,
             compressed: true,
             placeholder: searchPlaceholder,
+            isLoading: isSearching,
           },
         })}
       onChange={handleChange}
@@ -104,6 +113,15 @@ export function InlineFilterPopover({
         >
           {searchable && <EuiPopoverTitle paddingSize="s">{search}</EuiPopoverTitle>}
           {list}
+          {notice && (
+            <EuiPopoverFooter paddingSize="s">
+              <KbnWarningCallout
+                size="s"
+                title={notice}
+                data-test-subj={`${dataTestSubj}-notice`}
+              />
+            </EuiPopoverFooter>
+          )}
         </div>
       )}
     </EuiSelectable>
