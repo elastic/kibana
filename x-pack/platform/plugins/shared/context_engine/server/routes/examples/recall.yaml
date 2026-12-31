@@ -34,6 +34,28 @@ requestBody:
               - checkout-incident-2026-12-01
             include:
               - session_memory
+        recallSessionEventsRequestExample:
+          summary: "Recall messages from a session"
+          description: "Search the caller's user and assistant messages in one session and return JSON"
+          value:
+            query: What did we check during the checkout incident?
+            include:
+              - session_events
+            session_ids:
+              - checkout-incident-2026-12-01
+            format: json
+        recallCombinedRequestExample:
+          summary: "Recall across all three stores"
+          description: "Limit events and memories to one session while searching the entire readable ops-memory AI index"
+          value:
+            query: What caused checkout latency and when should we roll back?
+            include:
+              - session_events
+              - session_memory
+              - ai_index:ops-memory
+            session_ids:
+              - checkout-incident-2026-12-01
+            format: json
 responses:
   200:
     content:
@@ -76,6 +98,41 @@ responses:
                     date: "2026-12-01T10:05:41.000Z"
                     content: The team rolls back a deploy when p95 latency stays above 800 ms for 10 minutes.
               took_ms: 31
+          sessionEventsResponseExample:
+            summary: "Recalled session event"
+            description: "The role identifies who sent the message"
+            value:
+              results:
+                - id: evt-002
+                  session_id: checkout-incident-2026-12-01
+                  source: session_events
+                  date: "2026-12-01T10:01:00.000Z"
+                  role: assistant
+                  content: We checked the checkout connection pool after the 3.2 deploy.
+              took_ms: 24
+          combinedResponseExample:
+            summary: "Results from all three stores"
+            description: "Each result identifies its source. Only session events and memories carry a session ID"
+            value:
+              results:
+                - id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
+                  source: ai_index:ops-memory
+                  date: "2026-12-01T09:42:17.000Z"
+                  content: checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.
+                  attributes:
+                    memory.number_of_occurrences: 2
+                - id: 5d0a9c34-7e12-4b8f-a3c6-91e4d2b07f58
+                  session_id: checkout-incident-2026-12-01
+                  source: session_memory
+                  date: "2026-12-01T10:05:41.000Z"
+                  content: The team rolls back a deploy when p95 latency stays above 800 ms for 10 minutes.
+                - id: evt-002
+                  session_id: checkout-incident-2026-12-01
+                  source: session_events
+                  date: "2026-12-01T10:01:00.000Z"
+                  role: assistant
+                  content: We checked the checkout connection pool after the 3.2 deploy.
+              took_ms: 93
           noResultsExample:
             summary: "No results"
             description: "Default `yaml` response when nothing in the searched AI indices matched the question, or the caller cannot read their backing indices"
