@@ -74,7 +74,6 @@ describe('createRunSummary', () => {
     expect(summary).toMatchObject({
       status: 'partial',
       published_signals: 1,
-      triage_waiting: 2,
       triage_stop: 'deadline',
     });
   });

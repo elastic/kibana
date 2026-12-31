@@ -12,8 +12,8 @@ space** finds or creates the `nightshift_detection` service account as the curre
 the engine's health (`/health`); **Runs** lists the space's newest run summaries through
 `GET /internal/nightshift/detection/_debug/runs` (`manage_nightshift`), and a run opens what each
 strategy did and noted. A tick and an opened run also show what triage did: signals published,
-outcomes, events opened, changed and closed, triager calls and template fallbacks, and the queue
-entries left for the next run after a write conflict. It has no nav link
+outcomes, events opened, changed and closed, and triager calls and template fallbacks. A tick also
+shows the queue entries left for the next run after a write conflict. It has no nav link
 and no gate besides the plugin being enabled, so it is deleted, with `public/`, the `_debug` routes
 and the `nightshiftDetection` entry in `packages/kbn-rspack-optimizer/limits.yml`, before the plugin
 is turned on in any shipped config.

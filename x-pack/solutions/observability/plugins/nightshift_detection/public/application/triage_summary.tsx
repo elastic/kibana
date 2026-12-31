@@ -24,7 +24,7 @@ const STOP_LABEL = {
 export interface TriageSummaryProps {
   publishedSignals: number;
   /** Queue entries left for the next run because a queue write conflicted. */
-  waiting: number;
+  waiting?: number;
   outcomes: Record<string, number>;
   events: TickTriageResult['events'];
   judge: TickTriageResult['judge'];
@@ -35,7 +35,7 @@ export interface TriageSummaryProps {
 /** The triage of one run: what it published, how it was decided, and what it left for the next run. */
 export function TriageSummary({
   publishedSignals,
-  waiting,
+  waiting = 0,
   outcomes,
   events,
   judge,

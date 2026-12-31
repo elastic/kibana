@@ -83,7 +83,6 @@ function RunDetails({ run }: { run: RunSummary }) {
         <>
           <TriageSummary
             publishedSignals={run.published_signals}
-            waiting={run.triage_waiting ?? 0}
             outcomes={run.outcomes ?? {}}
             events={run.events ?? { opened: 0, changed: 0, closed: 0 }}
             judge={run.judge ?? { calls: 0, template_fallbacks: 0 }}

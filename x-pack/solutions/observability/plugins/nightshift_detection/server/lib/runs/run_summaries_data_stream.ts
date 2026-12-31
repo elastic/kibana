@@ -42,7 +42,6 @@ const runSummaryMappings = {
     }),
     outcomes: mappings.object({ enabled: false, properties: {} }),
     published_signals: mappings.long(),
-    triage_waiting: mappings.long(),
     triage_stop: mappings.keyword(),
     events: mappings.object({
       dynamic: 'strict',
