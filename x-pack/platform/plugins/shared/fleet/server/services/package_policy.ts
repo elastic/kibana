@@ -4016,7 +4016,10 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
             ...policy,
             attributes: {
               ...previousRevision?.attributes,
+              // A partial update keeps the keys the previous revision does not have: reset them
               inputs_for_versions: previousRevision?.attributes.inputs_for_versions ?? {},
+              package_agent_version_condition:
+                previousRevision?.attributes.package_agent_version_condition ?? '',
               revision: (policy?.attributes.revision ?? 0) + 1, // Bump revision
               latest_revision: true,
               // Ownership may have changed since the snapshot was taken; keep the current value.

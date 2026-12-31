@@ -15859,6 +15859,7 @@ describe('Package policy service', () => {
               enabled: true,
               inputs: [],
               inputs_for_versions: {},
+              package_agent_version_condition: '',
               package: { name: 'system', title: 'System', version: '2.2.0' },
               revision: 4,
               latest_revision: true,
@@ -15885,6 +15886,7 @@ describe('Package policy service', () => {
               enabled: true,
               inputs: [],
               inputs_for_versions: {},
+              package_agent_version_condition: '',
               package: { name: 'system', title: 'System', version: '2.2.0' },
               revision: 4,
               latest_revision: true,
@@ -16083,6 +16085,59 @@ describe('Package policy service', () => {
         });
       });
 
+      describe('package_agent_version_condition', () => {
+        const makePolicies = (
+          current: string | undefined,
+          previous: string | undefined
+        ): Array<SavedObjectsFindResult<PackagePolicySOAttributes>> =>
+          [
+            { id: 'condition-policy', version: '1.1.0', condition: current },
+            { id: 'condition-policy:prev', version: '1.0.0', condition: previous },
+          ].map(({ id: policyId, version, condition }) => ({
+            type: LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+            id: policyId,
+            namespaces: ['default'],
+            attributes: {
+              name: 'condition-1',
+              policy_ids: ['12345'],
+              enabled: true,
+              inputs: [],
+              package: { name: 'agent_version_condition', title: 'Condition', version },
+              revision: 1,
+              latest_revision: !policyId.endsWith(':prev'),
+              created_at: '2024-12-22T21:28:05.380Z',
+              created_by: 'elastic',
+              updated_at: '2024-12-22T21:28:05.380Z',
+              updated_by: 'elastic',
+              ...(condition !== undefined ? { package_agent_version_condition: condition } : {}),
+            },
+            references: [],
+            score: 0,
+          }));
+        const restoredAttributes = () => mockSoClient.bulkUpdate.mock.calls[0][0][0].attributes;
+
+        it('clears the condition when the previous revision has none', async () => {
+          // the update is partial: a key left out would keep the condition of the current version
+          await packagePolicyService.rollback(
+            mockSoClient,
+            makePolicies('^9.3.0', undefined),
+            '1.0.0'
+          );
+
+          expect(restoredAttributes()).toHaveProperty('package_agent_version_condition', '');
+        });
+
+        it('restores the condition of the previous revision', async () => {
+          await packagePolicyService.rollback(
+            mockSoClient,
+            makePolicies('>=9.3.5', '^9.3.0'),
+            '1.0.0'
+          );
+
+          expect(restoredAttributes()).toHaveProperty('package_agent_version_condition', '^9.3.0');
+        });
+      });
+
       it('should create temporary saved objects to back up package policies before updating them', async () => {
         await packagePolicyService.rollback(mockSoClient, mockPackagePolicySO, '2.2.0');
         expect(mockSoClient.bulkCreate).toHaveBeenNthCalledWith(
@@ -16175,6 +16230,7 @@ describe('Package policy service', () => {
                 enabled: true,
                 inputs: [],
                 inputs_for_versions: {},
+                package_agent_version_condition: '',
                 package: { name: 'system', title: 'System', version: '2.2.0' },
                 revision: 4,
                 latest_revision: true,
@@ -16210,6 +16266,7 @@ describe('Package policy service', () => {
                 enabled: true,
                 inputs: [],
                 inputs_for_versions: {},
+                package_agent_version_condition: '',
                 package: { name: 'system', title: 'System', version: '2.2.0' },
                 revision: 4,
                 latest_revision: true,
