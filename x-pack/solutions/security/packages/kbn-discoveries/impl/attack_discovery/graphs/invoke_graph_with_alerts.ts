@@ -259,14 +259,17 @@ export const invokeAttackDiscoveryGraphWithAlerts = async ({
           maxHallucinationFailures,
         } = graphResult;
 
-        throwSpanSafeErrorIfCountsExceeded({
-          errors,
-          generationAttempts,
-          hallucinationFailures,
-          logger,
-          maxGenerationAttempts,
-          maxHallucinationFailures,
-        });
+        // a run that has discoveries keeps them, even when the last allowed attempt is the one that produced them:
+        if (!graphResult.insights?.length) {
+          throwSpanSafeErrorIfCountsExceeded({
+            errors,
+            generationAttempts,
+            hallucinationFailures,
+            logger,
+            maxGenerationAttempts,
+            maxHallucinationFailures,
+          });
+        }
 
         const { discoveries, stats } = restoreAlertIds({
           aliasToId,

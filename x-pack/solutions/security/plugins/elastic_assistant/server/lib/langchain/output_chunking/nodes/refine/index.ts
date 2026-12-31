@@ -49,9 +49,10 @@ export const getRefineNode = <T extends GraphInsightTypes>({
   onRefusal?: 'throw' | 'useUnrefined';
   /**
    * What to do when the refine call runs out of retries or reaches the hallucination limit, and the
-   * generate call produced results: `countAsFailure` (default) returns the unrefined results with the
-   * counters at the limit, so a caller that checks the limits after the graph finishes fails the run;
-   * `useUnrefined` returns them without counting the failed refine call, so the run keeps its results.
+   * generate call produced results: `countAsFailure` (default) keeps the node's usual handling, which
+   * returns them only after a parse failure and ends the run without results after a hallucination or
+   * repeated response; `useUnrefined` returns them on every one of those paths and records the fallback
+   * in the graph errors.
    */
   onRetriesExhausted?: 'countAsFailure' | 'useUnrefined';
   responseIsHallucinated: (response: string) => boolean;
@@ -78,9 +79,9 @@ export const getRefineNode = <T extends GraphInsightTypes>({
     let combinedResponse = ''; // mutable, because it must be accessed in the catch block
     let partialResponse = ''; // mutable, because it must be accessed in the catch block
 
-    // when the retries or the hallucination limit are exhausted, the unrefined results are the answer. With
-    // `useUnrefined`, the counters go back to what they were: the invoke wrappers run `throwIfErrorCountsExceeded`
-    // after the graph finishes, and it throws once a counter reaches its limit even when there are discoveries.
+    // when the retries or the hallucination limit are exhausted, the unrefined results are the answer. The
+    // counters keep their real values: the invoke wrappers only run `throwIfErrorCountsExceeded` when the graph
+    // returned no discoveries.
     const getLimitsReached = ({
       generationAttempts: attempts,
       hallucinationFailures: failures,
@@ -117,8 +118,6 @@ export const getRefineNode = <T extends GraphInsightTypes>({
         ...nextState,
         insights: unrefinedResults,
         errors: [...nextState.errors, fallbackMessage],
-        generationAttempts,
-        hallucinationFailures,
       };
     };
 
@@ -230,9 +229,7 @@ export const getRefineNode = <T extends GraphInsightTypes>({
           ...state,
           insights: unrefinedResults,
           errors: [...state.errors, fallbackMessage],
-          // generationAttempts is left as is: the run has its results, so this call must not count towards the
-          // retry limit. `invokeAttackDiscoveryGraph` runs `throwIfErrorCountsExceeded` after the graph finishes, and it
-          // throws once the attempts reach the limit even when there are discoveries, which would discard these results.
+          // generationAttempts is left as is: the refused call produced nothing, so it is not counted as an attempt.
         };
       }
 

@@ -209,14 +209,17 @@ export const invokeAttackDiscoveryGraph = async ({
     maxHallucinationFailures,
   } = result;
 
-  throwIfErrorCountsExceeded({
-    errors,
-    generationAttempts,
-    hallucinationFailures,
-    logger,
-    maxGenerationAttempts,
-    maxHallucinationFailures,
-  });
+  // a run that has discoveries keeps them, even when the last allowed attempt is the one that produced them:
+  if (!attackDiscoveries?.length) {
+    throwIfErrorCountsExceeded({
+      errors,
+      generationAttempts,
+      hallucinationFailures,
+      logger,
+      maxGenerationAttempts,
+      maxHallucinationFailures,
+    });
+  }
 
   const { aliased } = aliasState;
   if (aliased == null) {

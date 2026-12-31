@@ -159,6 +159,27 @@ describe('invokeAttackDiscoveryGraph when the refine call runs out of retries', 
     expect(toTitlesAndAlertIds(result.attackDiscoveries)).toEqual(getExpectedDiscoveries());
   });
 
+  it('returns the refined discoveries when the refine call succeeds on the last allowed attempt', async () => {
+    mockLimits = { maxGenerationAttempts: 2 };
+    useModelResponses([getRawAttackDiscoveriesMock(), getRawAttackDiscoveriesMock()]);
+
+    const result = await invoke();
+
+    expect(toTitlesAndAlertIds(result.attackDiscoveries)).toEqual(getExpectedDiscoveries());
+  });
+
+  it('returns the discoveries when the generate response is completed on the last allowed attempt', async () => {
+    // the generate node combines the parts of a response that did not fit in one call, and every part but the
+    // last one fails to parse on its own:
+    mockLimits = { maxGenerationAttempts: 3 };
+    const raw = getRawAttackDiscoveriesMock();
+    useModelResponses([raw.slice(0, 100), raw.slice(100, 200), raw.slice(200)]);
+
+    const result = await invoke();
+
+    expect(toTitlesAndAlertIds(result.attackDiscoveries)).toEqual(getExpectedDiscoveries());
+  });
+
   it('still fails when the generate call keeps failing until the attempt limit', async () => {
     mockLimits = { maxGenerationAttempts: 2 };
     useModelResponses([UNPARSABLE, UNPARSABLE, UNPARSABLE]);

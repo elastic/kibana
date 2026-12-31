@@ -116,10 +116,8 @@ describe('invokeAttackDiscoveryGraphWithAlerts when the model refuses in the ref
     );
   });
 
-  it('does not count the refusal as a generation attempt, so a refusal on the last allowed attempt still returns the discoveries', async () => {
-    // with 2 allowed attempts, generate uses the first and the refine call refuses. The wrapper throws once
-    // the attempts reach the limit after the graph finishes, so a fallback that added to the counter
-    // (1 + 1 = 2) would discard the discoveries.
+  it('does not count the refusal as a generation attempt, and still returns the discoveries when it is on the last allowed attempt', async () => {
+    // with 2 allowed attempts, generate uses the first and the refine call refuses on the last one:
     mockMaxGenerationAttempts = 2;
     useModelResponses([getRawAttackDiscoveriesMock(), refusal()]);
 
