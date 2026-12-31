@@ -20,6 +20,7 @@ import { AttachmentType } from '@kbn/agent-builder-common/attachments';
 import {
   formatConnectorActionLine,
   getConnectorAuthType,
+  isActionSupportedForAuthType,
   isSpecificActionsSelection,
   type SelectedActions,
 } from '@kbn/connector-specs';
@@ -101,10 +102,16 @@ export const createConnectorSmlType = (deps: ConnectorSmlTypeDeps): SmlTypeDefin
         const displayName = spec?.displayName ?? actionTypeId;
         const description = spec?.description ?? '';
 
-        const isRestricted = isSpecificActionsSelection(selectedActions);
+        const authType = getConnectorAuthType({ config: attrs.config });
+        const isRestricted =
+          isSpecificActionsSelection(selectedActions) ||
+          (authType !== undefined &&
+            spec?.actions.some(
+              (action) => action.isTool && !isActionSupportedForAuthType(action, authType)
+            ));
         const visibleActions = spec
           ? filterSpecActionsBySelection(spec.actions, selectedActions, {
-              authType: getConnectorAuthType({ config: attrs.config }),
+              authType,
               requireDescription: true,
             })
           : [];

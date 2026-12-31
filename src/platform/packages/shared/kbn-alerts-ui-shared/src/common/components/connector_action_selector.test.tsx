@@ -261,10 +261,34 @@ describe('ConnectorActionSelector — auth type support', () => {
   });
 
   it('keeps the supported part of the selection when the auth type changes', () => {
-    render(<AuthFixture authType="api_key" initialSelected={['action02', 'sendEvent']} />);
+    const { rerender } = render(
+      <AuthFixture authType="integration_key" initialSelected={['action02', 'sendEvent']} />
+    );
+
+    // Switching the auth method unregisters its field for a moment, so the auth type is unknown.
+    rerender(<AuthFixture />);
+    rerender(<AuthFixture authType="api_key" />);
 
     expect(onValueChange).toHaveBeenCalledTimes(1);
     expect(onValueChange).toHaveBeenCalledWith(['action02']);
+  });
+
+  it('keeps a saved selection that the auth type cannot run, and asks for a supported action', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<AuthFixture initialSelected={['action01']} />);
+    // The form sets the auth type after the first render.
+    rerender(<AuthFixture authType="integration_key" />);
+
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(screen.getByTestId('connectorActionSelectorNoneSupported')).toBeInTheDocument();
+
+    await user.click(rowCheckbox('sendEvent'));
+    expect(onValueChange).toHaveBeenLastCalledWith(['action01', 'sendEvent']);
+    expect(screen.queryByTestId('connectorActionSelectorNoneSupported')).not.toBeInTheDocument();
+
+    await user.click(rowCheckbox('action01'));
+    expect(onValueChange).toHaveBeenLastCalledWith(['sendEvent']);
+    expect(rowCheckbox('action01')).toBeDisabled();
   });
 
   it('does not restore unsupported actions when toggling All → Custom', async () => {

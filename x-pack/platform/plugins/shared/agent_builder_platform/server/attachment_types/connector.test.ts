@@ -194,7 +194,7 @@ describe('connector attachment type', () => {
           id: '.github',
           displayName: 'GitHub',
           description: 'Generic GitHub connector',
-          actions: [],
+          actions: [{ name: 'searchCode', isTool: true }],
         });
 
         const attachment = createAttachment(validData);
@@ -401,6 +401,33 @@ describe('connector attachment type', () => {
         expect(representation.value).toContain(
           'Note: not every action may be available on this instance.'
         );
+      });
+
+      it('says that no sub-actions are available when the auth type can run none of the selected ones', async () => {
+        givenSpec({
+          id: '.slack2',
+          displayName: 'Slack',
+          description: 'Slack connector',
+          actions: [
+            { name: 'listChannels', isTool: true, supportedAuthTypes: ['bearer'] },
+            { name: 'sendMessage', isTool: true, supportedAuthTypes: ['bearer', 'webhook'] },
+          ],
+        });
+
+        const formatted = (await connectorType.format(
+          createAttachment({
+            ...validData,
+            connector_type: '.slack2',
+            selected_actions: ['listChannels'],
+            auth_type: 'webhook',
+          }),
+          formatContext
+        )) as AgentFormattedAttachment;
+        const representation = (await formatted.getRepresentation!()) as { value: string };
+
+        expect(representation.value).toContain('No sub-actions are available on this connector');
+        expect(representation.value).not.toContain('Required JSON shape');
+        expect(representation.value).not.toContain('documented for this connector type');
       });
 
       describe('annotation hints', () => {

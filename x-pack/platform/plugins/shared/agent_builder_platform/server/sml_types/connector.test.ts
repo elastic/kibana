@@ -368,6 +368,7 @@ describe('connectorSmlType', () => {
       expect(result!.content).toContain('searchMessages: Search Slack messages');
       expect(result!.content).toContain('sendMessage: Send a message to a channel');
       expect(result!.content).not.toContain('internalAction');
+      expect(result!.content).not.toContain('Only these actions are callable:');
     });
 
     it('includes only sub-actions the auth type can run', async () => {
@@ -404,7 +405,7 @@ describe('connectorSmlType', () => {
 
       const result = await connectorSmlType.getSmlEntry!('conn-1', createContext() as never);
 
-      expect(result!.content).toContain('sendMessage: Send');
+      expect(result!.content).toContain('Only these actions are callable:\nsendMessage: Send');
       expect(result!.content).not.toContain('searchMessages');
     });
 

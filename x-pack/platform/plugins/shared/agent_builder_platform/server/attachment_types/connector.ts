@@ -116,12 +116,22 @@ export const createConnectorAttachmentType = ({
             `Description: ${description}`,
             `Connector ID: ${connectorId}`,
             '',
+          ];
+
+          if (spec && subActionEntries.length === 0) {
+            parts.push(
+              `No sub-actions are available on this connector with its current settings. Do not call ${toolId} for it.`
+            );
+            return { type: 'text', value: parts.join('\n') };
+          }
+
+          parts.push(
             `Required JSON shape for tool ${toolId}:`,
             `{"connectorId":"${connectorId}","subAction":"<sub-action name>","params":{ ... }}`,
             subActionEntries.length > 0
               ? 'Use a sub-action name exactly as listed below; pass its arguments only inside params, not as top-level keys.'
-              : 'Put every sub-action argument inside params; use names documented for this connector type.',
-          ];
+              : 'Put every sub-action argument inside params; use names documented for this connector type.'
+          );
 
           if (subActionEntries.length > 0) {
             parts.push('');

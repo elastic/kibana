@@ -150,17 +150,15 @@ describe('SpecConnectorFormFields auth type', () => {
   };
 
   it('selects only actions the auth type can run, also after the auth type changes', async () => {
-    renderAuthForm(Slack, 'webhook');
+    renderAuthForm(Slack, 'bearer');
 
     await userEvent.click(await screen.findByRole('button', { name: 'Custom' }));
-    expect(await readSelectedActions()).toEqual(getSupportedActionNames(Slack, 'webhook'));
+    const selected = await readSelectedActions();
+    expect(selected).toContain('listChannels');
+    expect(getSupportedActionNames(Slack, 'bearer')).toEqual(expect.arrayContaining(selected));
 
-    await userEvent.click(screen.getByRole('radio', { name: /bot token/i }));
-    await waitFor(async () => {
-      const selected = await readSelectedActions();
-      expect(selected.length).toBeGreaterThan(0);
-      expect(getSupportedActionNames(Slack, 'bearer')).toEqual(expect.arrayContaining(selected));
-    });
+    await userEvent.click(screen.getByRole('radio', { name: /webhook/i }));
+    await waitFor(async () => expect(await readSelectedActions()).toEqual(['sendMessage']));
   });
 
   it('selects only sendEvent for a PagerDuty integration key', async () => {

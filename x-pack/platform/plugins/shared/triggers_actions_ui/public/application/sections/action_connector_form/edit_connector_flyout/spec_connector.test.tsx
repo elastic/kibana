@@ -555,6 +555,90 @@ describe('spec connector edit flyout Test tab', () => {
     expect(savedBody.name).toBe('Renamed connector');
     expect(savedBody.config.selectedActions).toEqual(['_test']);
   });
+
+  it('keeps saved actions that the auth type cannot run when only the name changes', async () => {
+    const spec = mockSpecResponse(true);
+    const config = { authType: 'integration_key', selectedActions: ['listIncidents'] };
+    const connector = createMockActionConnector({ ...specConnector, config });
+
+    appMockRenderer.coreStart.http.get = jest.fn().mockResolvedValue({
+      ...spec,
+      schema: {
+        ...spec.schema,
+        properties: {
+          ...spec.schema.properties,
+          secrets: {
+            ...spec.schema.properties.secrets,
+            anyOf: [
+              ...spec.schema.properties.secrets.anyOf,
+              {
+                type: 'object',
+                properties: {
+                  authType: { const: 'integration_key', type: 'string' },
+                  routingKey: {
+                    type: 'string',
+                    minLength: 1,
+                    label: 'Integration key',
+                    sensitive: true,
+                  },
+                },
+                required: ['authType', 'routingKey'],
+                label: 'Integration key authentication',
+              },
+            ],
+          },
+        },
+      },
+      actions: [
+        {
+          name: 'listIncidents',
+          is_tool: true,
+          scope: 'read',
+          supported_auth_types: ['api_key_header'],
+        },
+        {
+          name: 'sendEvent',
+          is_tool: true,
+          scope: 'destroy',
+          supported_auth_types: ['integration_key'],
+        },
+      ],
+    });
+    appMockRenderer.coreStart.http.put = jest.fn().mockResolvedValue({
+      id: connector.id,
+      name: 'Renamed connector',
+      connector_type_id: connector.actionTypeId,
+      config,
+      is_preconfigured: false,
+      is_deprecated: false,
+      is_missing_secrets: false,
+      is_system_action: false,
+    });
+
+    appMockRenderer.render(
+      <EditConnectorFlyout
+        actionTypeRegistry={actionTypeRegistry}
+        connector={connector}
+        onClose={onClose}
+        onConnectorUpdated={onConnectorUpdated}
+      />
+    );
+
+    const routingKeyInput = await screen.findByTestId('generator-field-secrets-routingKey');
+    expect(await screen.findByTestId('connectorActionSelectorTable')).toBeInTheDocument();
+    // Opening the form is not a change.
+    expect(screen.getByTestId('edit-connector-flyout-save-btn')).toBeDisabled();
+
+    const nameInput = screen.getByTestId('nameInput');
+    await userEvent.clear(nameInput);
+    await userEvent.type(nameInput, 'Renamed connector');
+    await userEvent.type(routingKeyInput, 'my-integration-key');
+    await userEvent.click(screen.getByTestId('edit-connector-flyout-save-btn'));
+
+    await waitFor(() => expect(onConnectorUpdated).toHaveBeenCalledTimes(1));
+    const [, { body }] = (appMockRenderer.coreStart.http.put as jest.Mock).mock.calls[0];
+    expect(JSON.parse(body)).toMatchObject({ name: 'Renamed connector', config });
+  });
 });
 
 describe('stack connector edit flyout — embedder path (no connector-types fetch)', () => {

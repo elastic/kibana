@@ -31,6 +31,7 @@ import {
 import { i18n } from '@kbn/i18n';
 import type { ActionScope } from '@kbn/connector-specs';
 import { isActionSupportedForAuthType, resolveActionScope } from '@kbn/connector-specs';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import type { ConnectorActionDef } from '../apis/fetch_connector_spec';
 
 const DEFAULT_PAGE_SIZE = 10;
@@ -158,12 +159,26 @@ export const ConnectorActionSelector: React.FC<ConnectorActionSelectorProps> = (
     }
   }, [rawSelected]);
 
-  // The auth type can change after actions were selected.
+  // Only a switch to another auth type changes the selection. Opening a saved connector must not,
+  // because the next save would then enable actions that the user did not select.
+  const previousAuthTypeRef = useRef(authType);
   useEffect(() => {
-    if (!readOnly && rawSelected?.some((name) => unsupportedActionNames.has(name))) {
+    const previousAuthType = previousAuthTypeRef.current;
+    if (authType === undefined || authType === previousAuthType) return;
+    previousAuthTypeRef.current = authType;
+    if (
+      previousAuthType !== undefined &&
+      !readOnly &&
+      rawSelected?.some((name) => unsupportedActionNames.has(name))
+    ) {
       onChange(keepSupported(rawSelected));
     }
-  }, [readOnly, rawSelected, unsupportedActionNames, keepSupported, onChange]);
+  }, [authType, readOnly, rawSelected, unsupportedActionNames, keepSupported, onChange]);
+
+  const isNoneSupported =
+    Array.isArray(rawSelected) &&
+    rawSelected.length > 0 &&
+    rawSelected.every((name) => unsupportedActionNames.has(name));
 
   const filteredActions = useMemo(() => {
     let result = actions;
@@ -243,7 +258,10 @@ export const ConnectorActionSelector: React.FC<ConnectorActionSelectorProps> = (
 
   const selection: EuiInMemoryTableProps<ConnectorActionDef>['selection'] = useMemo(
     () => ({
-      selectable: ({ name }) => !readOnly && !unsupportedActionNames.has(name),
+      // A saved action that the auth type can't run stays enabled until the user clears it.
+      selectable: (action) =>
+        !readOnly &&
+        (!unsupportedActionNames.has(action.name) || selectedCurrentPageItems.includes(action)),
       onSelectionChange: handleSelectionChange,
       selected: selectedCurrentPageItems,
     }),
@@ -489,6 +507,20 @@ export const ConnectorActionSelector: React.FC<ConnectorActionSelectorProps> = (
               )}
             </EuiFlexGroup>
             <EuiSpacer size="s" />
+            {isNoneSupported && !readOnly && (
+              <>
+                <KbnWarningCallout
+                  announceOnMount
+                  size="s"
+                  title={i18n.translate('alertsUIShared.connectorActionSelector.noneSupported', {
+                    defaultMessage:
+                      'The selected authentication method supports none of the selected actions. Select at least one supported action.',
+                  })}
+                  data-test-subj="connectorActionSelectorNoneSupported"
+                />
+                <EuiSpacer size="s" />
+              </>
+            )}
             {tableHeader}
             <EuiSpacer size="xs" />
             <EuiFormRow isInvalid={Boolean(errorMessage)} error={errorMessage} fullWidth>
