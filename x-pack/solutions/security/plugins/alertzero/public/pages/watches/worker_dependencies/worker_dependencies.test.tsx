@@ -222,6 +222,17 @@ describe('getWorkerWarningReasons', () => {
     );
   });
 
+  it('gives one reason per blocking reason, in the server order', () => {
+    expect(
+      ids(
+        warnings(
+          subject(RULE_COVERAGE, ['context_engine_disabled', 'elastic_defend_missing']),
+          enabledById({})
+        )
+      )
+    ).toEqual(['context_engine_disabled', 'elastic_defend_missing']);
+  });
+
   it('uses the Attack Discovery → Endpoint Analysis copy', () => {
     const state = enabledById({ [ATTACK_DISCOVERY]: false, [ENDPOINT_ANALYSIS]: true });
 

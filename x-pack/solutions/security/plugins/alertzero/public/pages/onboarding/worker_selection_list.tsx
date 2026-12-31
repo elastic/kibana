@@ -8,6 +8,7 @@
 import React from 'react';
 import { EuiPanel, EuiSpacer, EuiText, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
+import { isWorkerEnableBlocked } from '@kbn/alertzero-common';
 import type { CatalogWorker, ServerWorker } from './use_worker_selection';
 import { WorkerSelectionRow } from './worker_selection_row';
 import * as i18n from './translations';
@@ -50,6 +51,10 @@ export const WorkerSelectionList: React.FC<Props> = ({
     <>
       {workers.map((worker, index) => {
         const checked = workerEnabled[worker.id] ?? false;
+        // A Worker the server blocks (missing dependency, no model) stays Off and can't be switched.
+        const isBlocked = isWorkerEnableBlocked(
+          serverWorkers.get(worker.id)?.blockingReasons ?? []
+        );
         return (
           <React.Fragment key={worker.id}>
             {index > 0 && <EuiSpacer size="m" />}
@@ -64,7 +69,7 @@ export const WorkerSelectionList: React.FC<Props> = ({
                 serverWorker={serverWorkers.get(worker.id)}
                 scheduleInterval={serverWorkers.get(worker.id)?.settings?.scheduleInterval}
                 checked={checked}
-                disabled={(checked && enabledCount <= 1) || isSaving || isLocked}
+                disabled={isBlocked || (checked && enabledCount <= 1) || isSaving || isLocked}
                 onToggle={onToggle}
               />
             </EuiPanel>

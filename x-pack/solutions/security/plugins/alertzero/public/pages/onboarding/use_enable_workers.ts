@@ -10,9 +10,9 @@ import { useQueryClient } from '@kbn/react-query';
 import type { CoreStart } from '@kbn/core/public';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { i18n } from '@kbn/i18n';
-import { API_VERSIONS, buildWorkerUrl } from '@kbn/alertzero-common';
+import { API_VERSIONS, buildWorkerUrl, isWorkerEnableBlocked } from '@kbn/alertzero-common';
 import type { ListWorkersResponse, Worker } from '@kbn/alertzero-common';
-import { notifyWorkerUpdateError } from '../../hooks/use_workers_api';
+import { fetchWorkers, notifyWorkerUpdateError } from '../../hooks/use_workers_api';
 import { queryKeys } from '../../query_keys';
 import { useReportToastError } from '../../telemetry';
 import {
@@ -45,22 +45,35 @@ export const useEnableWorkers = (
   const handleEnableAndContinue = async () => {
     // Filter against the cached workers list so skill-gated workers absent from
     // the server response are not sent a PATCH that would return 404.
-    const cached = queryClient.getQueryData<ListWorkersResponse>(queryKeys.workers.list());
-    if (!cached) {
+    const initial = queryClient.getQueryData<ListWorkersResponse>(queryKeys.workers.list());
+    if (!initial) {
       // Cache miss: we cannot safely determine which workers exist server-side.
       // Bail out rather than blindly PATCHing all IDs and hitting 404s.
       return;
     }
-    const visibleIds = new Set(cached.workers.map((w) => w.id));
-    const idsToUpdate = workerIds.filter((id) => visibleIds.has(id));
 
     setIsSaving(true);
     onSavingChange?.(true);
+    // Re-read the list so dependency changes made while the page was open count. If the read
+    // fails the cached list is used, and the server's 400 is the backstop.
+    const cached = await queryClient
+      .fetchQuery({
+        queryKey: queryKeys.workers.list(),
+        queryFn: () => fetchWorkers(services.http!),
+        staleTime: 0,
+      })
+      .catch(() => initial);
+    const visibleIds = new Set(cached.workers.map((w) => w.id));
+    const idsToUpdate = workerIds.filter((id) => visibleIds.has(id));
     // Workers being turned on get their prebuilt service account first, including those whose
     // bound account has since disappeared. A Worker whose account cannot be set up stays off;
     // pressing the button again retries it.
     const workerById = new Map(cached.workers.map((worker) => [worker.id, worker]));
-    const needsAccount = idsToUpdate.filter((id) => workerEnabled[id] === true);
+    // A Worker blocked in the fresh list goes in as Off, which still installs it disabled.
+    const shouldEnable = (id: string): boolean =>
+      workerEnabled[id] === true &&
+      !isWorkerEnableBlocked(workerById.get(id)?.blockingReasons ?? []);
+    const needsAccount = idsToUpdate.filter(shouldEnable);
     const boundAccountIds = new Map(
       needsAccount.flatMap((id) => {
         const accountId = workerById.get(id)?.settings?.serviceAccountId;
@@ -90,7 +103,7 @@ export const useEnableWorkers = (
     let committedClear = false;
     const results = await Promise.allSettled(
       idsToPatch.map(async (id) => {
-        const turningOn = workerEnabled[id] === true;
+        const turningOn = shouldEnable(id);
         const account = accounts.get(id);
         const patchWorker = (body: object) =>
           services.http!.patch<{ worker: Worker }>(buildWorkerUrl(id), {

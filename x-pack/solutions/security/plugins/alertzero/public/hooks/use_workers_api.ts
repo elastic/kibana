@@ -6,7 +6,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@kbn/react-query';
-import type { IToasts } from '@kbn/core/public';
+import type { HttpStart, IToasts } from '@kbn/core/public';
 import { isHttpFetchError } from '@kbn/core-http-browser';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { i18n } from '@kbn/i18n';
@@ -23,17 +23,24 @@ import { queryKeys } from '../query_keys';
 import type { ReportToastError } from '../telemetry';
 import { classifyError, useReportToastError } from '../telemetry';
 
+export const fetchWorkers = (http: HttpStart): Promise<ListWorkersResponse> =>
+  http.get<ListWorkersResponse>(ALERTZERO_WORKERS_URL, { version: API_VERSIONS.internal.v1 });
+
+/** Reloads the Worker list (and its `blockingReasons`); call it after any dependency change. */
+export const invalidateWorkerList = (queryClient: QueryClient): Promise<void> =>
+  queryClient.invalidateQueries({ queryKey: queryKeys.workers.list() });
+
 export const useWorkers = () => {
   const { services } = useKibana();
 
   return useQuery({
     queryKey: queryKeys.workers.list(),
-    queryFn: async (): Promise<ListWorkersResponse> =>
-      services.http!.get<ListWorkersResponse>(ALERTZERO_WORKERS_URL, {
-        version: API_VERSIONS.internal.v1,
-      }),
+    queryFn: () => fetchWorkers(services.http!),
     keepPreviousData: true,
     retry: retryOnTransientError,
+    // Dependencies can be set up outside the app, so returning to the page or tab re-reads them.
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: 'always',
   });
 };
 

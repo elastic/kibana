@@ -11,6 +11,15 @@ export const MISSING_TITLE = i18n.translate('xpack.alertzero.workerDependencies.
   defaultMessage: 'Worker setup needs attention',
 });
 
+export const BLOCKED_TITLE = i18n.translate('xpack.alertzero.workerDependencies.blockedTitle', {
+  defaultMessage: "This Worker can't run until its setup is finished",
+});
+
+export const ONBOARDING_BLOCKED_TITLE = i18n.translate(
+  'xpack.alertzero.workerDependencies.onboardingBlockedTitle',
+  { defaultMessage: 'Needed before this Worker can be turned on' }
+);
+
 export const ONBOARDING_SETTINGS_TITLE = i18n.translate(
   'xpack.alertzero.workerDependencies.onboardingSettingsTitle',
   { defaultMessage: 'Settings to enable' }
