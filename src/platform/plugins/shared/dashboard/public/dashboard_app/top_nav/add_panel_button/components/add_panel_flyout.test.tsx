@@ -42,6 +42,10 @@ jest.mock('../../../../services/kibana_services', () => {
   };
 });
 
+jest.mock('./import_tab', () => ({
+  ImportTab: () => <div data-test-subj="mockImportTab">Import content</div>,
+}));
+
 const mockUseFeaturedItems = jest.fn((): { featuredItems: MenuItem[]; loading: boolean } => ({
   featuredItems: [],
   loading: false,
@@ -77,7 +81,7 @@ describe('AddPanelFlyout', () => {
       require('../use_menu_item_groups').useMenuItemGroups = () => ({});
     });
 
-    test('renders "New" and "From library" tabs', async () => {
+    test('renders "New", "From library" and "Import" tabs', async () => {
       render(<AddPanelFlyout dashboardApi={mockDashboardApi} ariaLabelledBy="addPanelFlyout" />, {
         wrapper: ContextWrapper,
       });
@@ -86,6 +90,22 @@ describe('AddPanelFlyout', () => {
       });
       expect(screen.getByTestId('addToDashboardTab-new')).toBeInTheDocument();
       expect(screen.getByTestId('addToDashboardTab-library')).toBeInTheDocument();
+      expect(screen.getByTestId('addToDashboardTab-import')).toBeInTheDocument();
+    });
+
+    test('switches to "Import" tab on click', async () => {
+      render(<AddPanelFlyout dashboardApi={mockDashboardApi} ariaLabelledBy="addPanelFlyout" />, {
+        wrapper: ContextWrapper,
+      });
+      await waitFor(async () => {
+        expect(screen.getByTestId('addToDashboardTab-import')).toBeInTheDocument();
+      });
+      await userEvent.click(screen.getByTestId('addToDashboardTab-import'));
+      expect(screen.getByTestId('mockImportTab')).toBeInTheDocument();
+      expect(screen.getByTestId('addToDashboardTab-import')).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
     });
 
     test('defaults to "New" tab', async () => {

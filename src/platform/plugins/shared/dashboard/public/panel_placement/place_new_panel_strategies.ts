@@ -68,12 +68,17 @@ export const runPanelPlacementStrategy = (
       };
 
     case PlacementStrategy.findTopLeftMostOpenSpace:
+      // Top-level panels and section headers share one row axis, where each section takes a single
+      // row. A top-level panel is only drawn after every section when its row is below the last one.
+      const firstRow = sectionId
+        ? 0
+        : Math.max(0, ...Object.values(currentSections).map((section) => section.grid.y + 1));
       let maxY = -1;
 
       const currentPanelsArray = Object.values(currentPanels);
       currentPanelsArray.forEach((panel) => {
         // only consider panels in the same section when calculating maxY
-        if (panel.grid.sectionId === sectionId) {
+        if (panel.grid.sectionId === sectionId && panel.grid.y >= firstRow) {
           maxY = Math.max(panel.grid.y + panel.grid.h, maxY);
         }
       });
@@ -86,7 +91,7 @@ export const runPanelPlacementStrategy = (
             ...currentPanels,
             [newPanel.uuid]: {
               type: newPanel.type,
-              grid: { x: 0, y: 0, w: width, h: height, ...(sectionId && { sectionId }) },
+              grid: { x: 0, y: firstRow, w: width, h: height, ...(sectionId && { sectionId }) },
             },
           },
         };
@@ -98,7 +103,7 @@ export const runPanelPlacementStrategy = (
       }
 
       currentPanelsArray.forEach((panel) => {
-        if (panel.grid.sectionId === sectionId) {
+        if (panel.grid.sectionId === sectionId && panel.grid.y >= firstRow) {
           for (let x = panel.grid.x; x < panel.grid.x + panel.grid.w; x++) {
             for (let y = panel.grid.y; y < panel.grid.y + panel.grid.h; y++) {
               const row = grid[y];
@@ -127,7 +132,7 @@ export const runPanelPlacementStrategy = (
         return true;
       };
 
-      for (let y = targetPanel?.grid.y ?? 0; y < maxY; y++) {
+      for (let y = Math.max(targetPanel?.grid.y ?? 0, firstRow); y < maxY; y++) {
         for (let x = 0; x < DASHBOARD_GRID_COLUMN_COUNT; x++) {
           if (isSpaceEmpty(x, y)) {
             return {

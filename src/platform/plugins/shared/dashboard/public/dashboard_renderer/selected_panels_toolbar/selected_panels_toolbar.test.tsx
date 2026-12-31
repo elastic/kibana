@@ -17,12 +17,25 @@ import {
   openCopyToDashboardModal,
   userCanCopyToDashboard,
 } from '../../dashboard_actions/copy_to_dashboard_action';
+import { openPanelsExportJsonFlyout } from '../../dashboard_actions/export_json_action';
+import type { DashboardLayout } from '../../dashboard_api/layout_manager';
 import { SelectedPanelsToolbar } from './selected_panels_toolbar';
 
 const mockDashboardApi = {
   selectedPanelIds$: new BehaviorSubject<string[]>([]),
   viewMode$: new BehaviorSubject<ViewMode>('edit'),
   children$: new BehaviorSubject<Record<string, { isDuplicable: boolean }>>({}),
+  // panel1 and panel2 side by side, with the markdown panel below them
+  layout$: new BehaviorSubject<DashboardLayout>({
+    panels: {
+      panel1: { type: 'lens', grid: { x: 0, y: 0, w: 24, h: 15 } },
+      panel2: { type: 'lens', grid: { x: 24, y: 0, w: 24, h: 15 } },
+      markdown: { type: 'markdown', grid: { x: 0, y: 15, w: 24, h: 15 } },
+    },
+    sections: {},
+    pinnedPanels: {},
+  }),
+  hasOverlays$: new BehaviorSubject<boolean>(false),
   canRemovePanels: jest.fn(() => true),
   removePanels: jest.fn(),
   groupPanelsInSection: jest.fn(),
@@ -36,6 +49,12 @@ jest.mock('../../dashboard_api/use_dashboard_api', () => ({
 jest.mock('../../dashboard_actions/copy_to_dashboard_action', () => ({
   openCopyToDashboardModal: jest.fn(),
   userCanCopyToDashboard: jest.fn(() => true),
+}));
+
+jest.mock('../../dashboard_actions/export_json_action', () => ({
+  apiCanExportJson: (api: { supportsJsonExport?: boolean } | undefined) =>
+    Boolean(api?.supportsJsonExport),
+  openPanelsExportJsonFlyout: jest.fn(),
 }));
 
 const renderToolbar = () =>
@@ -115,7 +134,8 @@ describe('SelectedPanelsToolbar', () => {
   });
 
   describe('Copy to dashboard', () => {
-    it('opens the copy modal with the selected panels', async () => {
+    it('opens the copy modal with the selected panels in dashboard order', async () => {
+      mockDashboardApi.selectedPanelIds$.next(['panel2', 'panel1']);
       renderToolbar();
 
       await userEvent.click(screen.getByTestId('dashboardSelectedPanelsCopyToDashboard'));
@@ -142,6 +162,19 @@ describe('SelectedPanelsToolbar', () => {
       expect(
         screen.queryByTestId('dashboardSelectedPanelsCopyToDashboard')
       ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Export JSON', () => {
+    it('exports only the selected panels that support it', async () => {
+      const exportable = { isDuplicable: true, supportsJsonExport: true };
+      mockDashboardApi.children$.next({ panel1: exportable, markdown: { isDuplicable: true } });
+      mockDashboardApi.selectedPanelIds$.next(['panel1', 'markdown']);
+      renderToolbar();
+
+      await userEvent.click(screen.getByTestId('dashboardSelectedPanelsExportJson'));
+
+      expect(openPanelsExportJsonFlyout).toHaveBeenCalledWith([exportable]);
     });
   });
 });
