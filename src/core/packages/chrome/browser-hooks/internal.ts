@@ -7,5 +7,5 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { useGlobalFooter } from './use_global_footer';
-export { useHasHeaderBanner } from './use_has_header_banner';
+export { useGlobalFooter } from './src/use_global_footer';
+export { useHasHeaderBanner } from './src/use_has_header_banner';

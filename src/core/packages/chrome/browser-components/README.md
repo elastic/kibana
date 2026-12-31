@@ -39,6 +39,6 @@ src/
 
 - Internal (`@kbn/core-chrome-browser-components`): hooks in `chrome_hooks.ts` read from `useChromeComponentsDeps()`; components use those hooks.
 - Service context (`@kbn/core-chrome-browser-context`, private): `ChromeServiceProvider` + `useChromeService`.
-- Public (`@kbn/core-chrome-browser-hooks`, shared): plugin-safe hooks built on `ChromeStart` (`useChromeStyle`, `useActiveSolutionNavId`, `useHasHeaderBanner`).
+- Public (`@kbn/core-chrome-browser-hooks`, shared): plugin-safe hooks built on `ChromeStart` (`useChromeStyle`, `useActiveSolutionNavId`).
 
 Rule of thumb: if a hook depends on `ChromeComponentsDeps`, keep it internal; if it can be expressed via `ChromeStart`, expose it from `browser-hooks`.

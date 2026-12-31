@@ -11,7 +11,7 @@
 jest.mock('perf_hooks');
 import { monitorEventLoopDelay } from 'perf_hooks';
 import { EventLoopDelaysMonitor, nsToMs } from './event_loop_delays_monitor';
-import { mocked } from './mocks_internal';
+import { mocked } from './event_loop_delays_monitor.mocks';
 
 describe('EventLoopDelaysMonitor', () => {
   beforeAll(() => {

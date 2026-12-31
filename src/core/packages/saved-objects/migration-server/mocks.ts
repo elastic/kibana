@@ -9,4 +9,4 @@
 
 export { mockKibanaMigrator } from './src/kibana_migrator.mock';
 export { migrationMocks, createSavedObjectsMigrationLoggerMock } from './src/migration.mocks';
-export { retryAsync } from './src/helpers/retry_async';
+export { retryAsync } from './src/test_helpers/retry_async';

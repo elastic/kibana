@@ -12,7 +12,7 @@ Registering a provider doesn't run it. The first read of `context.core` invokes 
 
 Core installs its accessors first. A provider can read a context as a direct property only if its accessor is already installed and both the handler and the provider can see it. A provider never receives its own accessor. Providers share the handler's `resolve` function, which reads from the full handler context, not the provider's direct properties.
 
-Core imports `ContextService` from the [package root](index.ts). Tests can use `contextServiceMock` and `contextMock` from [`@kbn/core-http-server-internal/mocks`](mocks.ts).
+Core imports `ContextService` from the [package root](index.ts). For context-only tests in Core, import `contextServiceMock` or `contextMock` from [`@kbn/core-http-server-internal/context.mocks`](context.mocks.ts). Unlike the full HTTP mocks, this entry avoids loading the request implementation, which patches Node and Hapi request prototypes.
 
 ## Choosing a test server
 

@@ -7,4 +7,4 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { GridLayout } from './grid_layout';
+export { GridLayout } from './src/layouts/grid/grid_layout';

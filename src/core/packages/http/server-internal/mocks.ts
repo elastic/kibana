@@ -18,6 +18,4 @@ export type {
   InternalHttpServiceSetupMock,
   InternalHttpServiceStartMock,
 } from './src/http_service.mock';
-export type { ContextContainerMock } from './src/context/context_container.mock';
-export { contextMock } from './src/context/context_container.mock';
-export { contextServiceMock } from './src/context/context_service.mock';
+export { contextMock, contextServiceMock, type ContextContainerMock } from './context.mocks';

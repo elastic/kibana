@@ -10,7 +10,7 @@
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import type { I18nService } from '../internal';
 import type { I18nStart } from '..';
-import { I18nProviderMock } from './i18n_context_mock';
+import { I18nProviderMock } from './i18n_context.mock';
 import { lazyObject } from '@kbn/lazy-object';
 
 const createStartContractMock = () => {

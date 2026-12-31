@@ -14,7 +14,7 @@ Top-level layout wiring for Kibana's Chrome application shell. Bridges core serv
 
 ## Available Layouts
 
-- **`GridLayout`** — modern CSS Grid-based layout (current default)
+- **`GridLayout`** — the CSS Grid layout used by Rendering through [`@kbn/core-chrome-layout/internal`](internal.ts)
 
 ## Related
 

@@ -23,6 +23,18 @@ describe('Core package entry points', () => {
     expect(classify('src/node_service.ts').visibility).toBe('private');
   });
 
+  it.each([
+    ['browser-hooks/src/use_global_footer.ts', 'private'],
+    ['browser-hooks/src/use_has_header_banner.ts', 'private'],
+    ['layout/core-chrome-layout/src/layouts/grid/grid_layout.tsx', 'private'],
+    ['layout/core-chrome-layout/internal.ts', 'private'],
+    ['layout/core-chrome-layout/constants.ts', 'shared'],
+  ])('classifies Chrome %s as %s', (file, visibility) => {
+    expect(
+      classifier.classify(resolve(REPO_ROOT, 'src/core/packages/chrome', file)).visibility
+    ).toBe(visibility);
+  });
+
   it('keeps source private even for a contract-only project', () => {
     const notifications = resolve(REPO_ROOT, 'src/core/packages/notifications/browser');
     expect(classifier.classify(resolve(notifications, 'index.ts')).visibility).toBe('shared');
