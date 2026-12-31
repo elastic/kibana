@@ -29,6 +29,7 @@ import {
   SetupMethodFilter,
   SortFilter,
 } from '../browse_integrations/components/search_and_filters_bar';
+import type { SetupMethodFilterLabels } from '../browse_integrations/components/search_and_filters_bar';
 import type {
   BrowseIntegrationSortType,
   SetupMethodFilterType,
@@ -44,6 +45,34 @@ import type { IntegrationDeploymentMode } from '../../../../../../../common/serv
 
 import { CollectionVariants } from './collection_variants';
 import { toSelection } from './to_selection';
+
+// Labels from the catalogue design; the browse page keeps its own until it moves to the design.
+const renderSortButtonLabel = (sortOption: string): React.ReactNode => (
+  <FormattedMessage
+    id="xpack.fleet.addIntegrationModal.catalogue.sortButtonLabel"
+    defaultMessage="Sort: {sortOption}"
+    values={{ sortOption }}
+  />
+);
+
+const SETUP_METHOD_FILTER_LABELS: SetupMethodFilterLabels = {
+  button: (
+    <FormattedMessage
+      id="xpack.fleet.addIntegrationModal.catalogue.howToCollectLabel"
+      defaultMessage="How to collect"
+    />
+  ),
+  popoverAriaLabel: i18n.translate(
+    'xpack.fleet.addIntegrationModal.catalogue.howToCollectPopoverAriaLabel',
+    { defaultMessage: 'How to collect options' }
+  ),
+  agentless: i18n.translate('xpack.fleet.addIntegrationModal.catalogue.howToCollectAgentless', {
+    defaultMessage: 'Agentless',
+  }),
+  elasticAgent: i18n.translate('xpack.fleet.addIntegrationModal.catalogue.howToCollectAgent', {
+    defaultMessage: 'Agent',
+  }),
+};
 
 const isDeploymentMode = (value: string): value is IntegrationDeploymentMode =>
   value === 'default' || value === 'agentless';
@@ -259,9 +288,17 @@ const CatalogueContent: React.FC<CatalogueProps & { prereleaseIntegrationsEnable
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiFilterGroup compressed>
-              <SortFilter sort={sort} onChange={setSort} />
+              <SortFilter
+                sort={sort}
+                onChange={setSort}
+                renderButtonLabel={renderSortButtonLabel}
+              />
               {showSetupMethodFilter && (
-                <SetupMethodFilter selectedMethods={setupMethods} onChange={setSetupMethods} />
+                <SetupMethodFilter
+                  selectedMethods={setupMethods}
+                  onChange={setSetupMethods}
+                  labels={SETUP_METHOD_FILTER_LABELS}
+                />
               )}
             </EuiFilterGroup>
           </EuiFlexItem>

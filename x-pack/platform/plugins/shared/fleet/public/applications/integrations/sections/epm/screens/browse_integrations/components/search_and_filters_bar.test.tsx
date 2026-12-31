@@ -211,7 +211,7 @@ describe('SearchAndFiltersBar', () => {
       const { getByTestId } = renderSearchAndFiltersBar();
       const sortButton = getByTestId('browseIntegrations.searchBar.sortBtn');
 
-      expect(sortButton).toHaveTextContent('Sort: A-Z');
+      expect(sortButton).toHaveTextContent('A-Z');
     });
 
     it('writes the selected sort option to the URL', () => {
@@ -265,7 +265,7 @@ describe('SearchAndFiltersBar', () => {
 
       // Sort button should show selection
       const sortButton = getByTestId('browseIntegrations.searchBar.sortBtn');
-      expect(sortButton).toHaveTextContent('Sort: A-Z');
+      expect(sortButton).toHaveTextContent('A-Z');
     });
   });
 });

@@ -414,7 +414,13 @@ describe('Catalogue', () => {
     );
     renderCatalogue();
 
+    expect(screen.getByTestId('browseIntegrations.searchBar.setupMethodBtn')).toHaveTextContent(
+      'How to collect'
+    );
     fireEvent.click(screen.getByTestId('browseIntegrations.searchBar.setupMethodBtn'));
+    expect(
+      screen.getByTestId('browseIntegrations.searchBar.setupMethodElasticAgentOption')
+    ).toHaveTextContent('Agent');
     fireEvent.click(screen.getByTestId('browseIntegrations.searchBar.setupMethodAgentlessOption'));
 
     expect(shownCardIds()).toEqual(['epr:aws-cloudtrail']);

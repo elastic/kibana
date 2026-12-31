@@ -65,7 +65,9 @@ export const StickyFlexItem = styled(EuiFlexItem)`
 export const SortFilter: React.FC<{
   sort?: BrowseIntegrationSortType;
   onChange: (sort: BrowseIntegrationSortType) => void;
-}> = ({ sort, onChange }) => {
+  /** The button's label for the selected option. Defaults to the option's label. */
+  renderButtonLabel?: (optionLabel: string) => React.ReactNode;
+}> = ({ sort, onChange, renderButtonLabel }) => {
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const togglePopover = useCallback(() => setIsOpen((prevIsOpen) => !prevIsOpen), []);
   const closePopover = useCallback(() => setIsOpen(false), []);
@@ -139,11 +141,7 @@ export const SortFilter: React.FC<{
           onClick={togglePopover}
           isSelected={isOpen}
         >
-          <FormattedMessage
-            id="xpack.fleet.epm.browseIntegrations.searchAndFilterBar.sortButtonLabel"
-            defaultMessage="Sort: {sortOption}"
-            values={{ sortOption: selectedOption.label }}
-          />
+          {renderButtonLabel ? renderButtonLabel(selectedOption.label) : selectedOption.label}
         </EuiFilterButton>
       }
     >
@@ -168,11 +166,20 @@ export const SortFilter: React.FC<{
   );
 };
 
-/** Filters the integrations by how they collect data. Renders nothing where agentless isn't available. */
+export interface SetupMethodFilterLabels {
+  button: React.ReactNode;
+  popoverAriaLabel: string;
+  agentless: string;
+  elasticAgent: string;
+}
+
+/** Filters the integrations by ingestion method. Renders nothing where agentless isn't available. */
 export const SetupMethodFilter: React.FC<{
   selectedMethods?: SetupMethodFilterType[];
   onChange: (methods: SetupMethodFilterType[]) => void;
-}> = ({ selectedMethods = [], onChange }) => {
+  /** Replaces the browse page's labels. */
+  labels?: SetupMethodFilterLabels;
+}> = ({ selectedMethods = [], onChange, labels }) => {
   const { isAgentlessEnabled } = useAgentless();
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const togglePopover = useCallback(() => setIsOpen((prevIsOpen) => !prevIsOpen), []);
@@ -181,25 +188,29 @@ export const SetupMethodFilter: React.FC<{
   const options: EuiSelectableOption[] = useMemo(
     () => [
       {
-        label: i18n.translate(
-          'xpack.fleet.epm.browseIntegrations.searchAndFilterBar.setupMethodAgentlessOptionLabel',
-          { defaultMessage: 'Agentless' }
-        ),
+        label:
+          labels?.agentless ??
+          i18n.translate(
+            'xpack.fleet.epm.browseIntegrations.searchAndFilterBar.setupMethodAgentlessOption',
+            { defaultMessage: 'Managed Integration' }
+          ),
         key: SETUP_METHOD_AGENTLESS,
         checked: selectedMethods.includes(SETUP_METHOD_AGENTLESS) ? 'on' : undefined,
         'data-test-subj': 'browseIntegrations.searchBar.setupMethodAgentlessOption',
       },
       {
-        label: i18n.translate(
-          'xpack.fleet.epm.browseIntegrations.searchAndFilterBar.setupMethodAgentOptionLabel',
-          { defaultMessage: 'Agent' }
-        ),
+        label:
+          labels?.elasticAgent ??
+          i18n.translate(
+            'xpack.fleet.epm.browseIntegrations.searchAndFilterBar.setupMethodElasticAgentOption',
+            { defaultMessage: 'Elastic Agent' }
+          ),
         key: SETUP_METHOD_ELASTIC_AGENT,
         checked: selectedMethods.includes(SETUP_METHOD_ELASTIC_AGENT) ? 'on' : undefined,
         'data-test-subj': 'browseIntegrations.searchBar.setupMethodElasticAgentOption',
       },
     ],
-    [selectedMethods]
+    [selectedMethods, labels]
   );
 
   const activeCount = selectedMethods.length;
@@ -224,10 +235,13 @@ export const SetupMethodFilter: React.FC<{
   return (
     <EuiPopover
       id="browseIntegrationsSetupMethodPopover"
-      aria-label={i18n.translate(
-        'xpack.fleet.epm.browseIntegrations.searchAndFilterBar.howToCollectPopoverAriaLabel',
-        { defaultMessage: 'How to collect options' }
-      )}
+      aria-label={
+        labels?.popoverAriaLabel ??
+        i18n.translate(
+          'xpack.fleet.epm.browseIntegrations.searchAndFilterBar.setupMethodPopoverAriaLabel',
+          { defaultMessage: 'Ingestion method options' }
+        )
+      }
       isOpen={isOpen}
       closePopover={closePopover}
       panelPaddingSize="s"
@@ -241,10 +255,12 @@ export const SetupMethodFilter: React.FC<{
           hasActiveFilters={activeCount > 0}
           numActiveFilters={activeCount}
         >
-          <FormattedMessage
-            id="xpack.fleet.epm.browseIntegrations.searchAndFilterBar.howToCollectLabel"
-            defaultMessage="How to collect"
-          />
+          {labels?.button ?? (
+            <FormattedMessage
+              id="xpack.fleet.epm.browseIntegrations.searchAndFilterBar.setupMethodLabel"
+              defaultMessage="Ingestion method"
+            />
+          )}
         </EuiFilterButton>
       }
     >
