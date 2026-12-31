@@ -23,7 +23,7 @@ import {
   type UnitRepository,
 } from '../../../../services/unit_repository';
 import { getFormattedError } from '../../../../util/errors';
-import type { StreamsTelemetryClient } from '../../../../telemetry/client';
+import type { UnitTelemetry } from '../../../../telemetry/unit_client';
 import { safeTrack } from '../../../../telemetry/safe_track';
 import { trackCreatedComponents } from '../../track_created_components';
 
@@ -40,7 +40,7 @@ export interface DestinationsTablePagination {
 export interface DestinationsTableStateInput extends DestinationsTimeDeps {
   unitDefinition?: Unit;
   toasts: CoreStart['notifications']['toasts'];
-  telemetryClient: StreamsTelemetryClient;
+  telemetryClient: UnitTelemetry;
   apiKeyGenerationDeps: DestinationApiKeyGenerationDeps;
   loadUnitDefinition: UnitRepository['load'];
   persistUnitDefinition: UnitRepository['persist'];
@@ -53,7 +53,7 @@ export interface DestinationsTableStateContext {
   pendingIntent?: 'create' | 'delete';
   pendingSecrets?: StreamsUnit.Secrets;
   destinationsRef: DestinationsActorRef;
-  telemetryClient: StreamsTelemetryClient;
+  telemetryClient: UnitTelemetry;
   query: string;
   selectedTypes: DestinationType[];
   sortingColumns: DestinationsTableSortingColumn[];

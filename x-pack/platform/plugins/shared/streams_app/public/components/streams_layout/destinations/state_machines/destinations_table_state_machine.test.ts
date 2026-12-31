@@ -11,7 +11,7 @@ import type { TimeState } from '@kbn/es-query';
 import { EMPTY } from 'rxjs';
 import { createActor, waitFor, type Actor } from 'xstate';
 import { createDefaultUnit } from '../../../../services/unit_repository';
-import type { StreamsTelemetryClient } from '../../../../telemetry/client';
+import type { UnitTelemetry } from '../../../../telemetry/unit_client';
 import { withUnitDestinations } from '../destination_models';
 import type { DestinationApiKeyGenerationDeps } from '../destination_api_keys';
 import { EMPTY_DESTINATION_CREATION_FORM } from '../types';
@@ -49,7 +49,7 @@ describe('destinationsTableStateMachine', () => {
     actor = createActor(destinationsTableStateMachine, {
       input: {
         toasts: coreMock.createStart().notifications.toasts,
-        telemetryClient: telemetryClient as unknown as StreamsTelemetryClient,
+        telemetryClient: telemetryClient as unknown as UnitTelemetry,
         apiKeyGenerationDeps: {
           streamsRepositoryClient: { fetch },
           unitId: STREAMS_DEFAULT_UNIT_ID,

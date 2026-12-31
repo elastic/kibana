@@ -26,6 +26,7 @@ import type {
   StreamsSourceCreateStartedProps,
   StreamsSourceCreatedProps,
   StreamsSourceCredentialsCopiedProps,
+  StreamsUnitContext,
 } from './unit_types';
 
 const keyword = (description: string) => ({
@@ -176,3 +177,17 @@ export const streamsDestinationExistingOpenedSchema: RootSchema<StreamsDestinati
   {
     target: keyword('What was opened from the destination index list: index'),
   };
+
+export const streamsUnitContextSchema: RootSchema<StreamsUnitContext> = {
+  unit_id: {
+    type: 'keyword',
+    _meta: {
+      description: 'A SHA-256 hash of the unit ID. The recipe is in hash_unit_id.ts',
+      optional: true,
+    },
+  },
+  user_role: {
+    type: 'keyword',
+    _meta: { description: 'The role of the user in Streams: viewer or editor', optional: true },
+  },
+};

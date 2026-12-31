@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { resolveEntryPoint, takeTaggedEntryPoint } from './entry_point';
+import { resolveEntryPoint } from './entry_point';
 
 describe('resolveEntryPoint', () => {
   it('attributes navigation from another app even if the document was reloaded', () => {
@@ -26,22 +26,5 @@ describe('resolveEntryPoint', () => {
       entry_point: 'navigation',
       from_app: 'other',
     });
-  });
-});
-
-describe('takeTaggedEntryPoint', () => {
-  it('keeps the other location state keys and removes only the tag', () => {
-    const history = {
-      location: {
-        pathname: '/v2/unit/default/map',
-        search: '?a=1',
-        hash: '',
-        state: { entryPoint: 'onboarding', other: 'kept' },
-      },
-      replace: jest.fn(),
-    };
-
-    expect(takeTaggedEntryPoint(history)).toBe('onboarding');
-    expect(history.replace).toHaveBeenCalledWith({ ...history.location, state: { other: 'kept' } });
   });
 });

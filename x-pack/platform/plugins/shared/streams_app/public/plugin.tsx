@@ -37,7 +37,7 @@ import {
   createDiscoverFlyoutStreamProcessingLink,
 } from './discover_features';
 import { StreamsTelemetryService } from './telemetry/service';
-import { takeTaggedEntryPoint } from './telemetry/entry_point';
+import { takeTaggedEntryPoint } from './telemetry/tagged_entry_point';
 import { StreamsAppLocatorDefinition } from '../common/locators';
 
 const StreamsApplication = dynamic(() =>
@@ -129,10 +129,7 @@ export class StreamsAppPlugin implements Plugin<
       ),
       mount: async (appMountParameters: AppMountParameters<unknown>) => {
         // Load application bundle and Get start services
-        const [[coreStart, pluginsStart]] = await Promise.all([
-          coreSetup.getStartServices(),
-          this.telemetry.loadUnitEvents(),
-        ]);
+        const [coreStart, pluginsStart] = await coreSetup.getStartServices();
 
         const services: StreamsAppServices = {
           dataStreamsClient: new DataStreamsStatsService()

@@ -8,7 +8,7 @@
 import { coreMock } from '@kbn/core/public/mocks';
 import { createActor, waitFor, type Actor } from 'xstate';
 import { createDefaultUnit } from '../../../../services/unit_repository';
-import type { StreamsTelemetryClient } from '../../../../telemetry/client';
+import type { UnitTelemetry } from '../../../../telemetry/unit_client';
 import { createUnitSource, withUnitSources } from '../source_models';
 import type { SourceApiKeyGenerationDeps } from '../source_api_keys';
 import { sourcesTableStateMachine } from './sources_table_state_machine';
@@ -40,7 +40,7 @@ describe('sourcesTableStateMachine telemetry', () => {
     actor = createActor(sourcesTableStateMachine, {
       input: {
         toasts: coreMock.createStart().notifications.toasts,
-        telemetryClient: telemetryClient as unknown as StreamsTelemetryClient,
+        telemetryClient: telemetryClient as unknown as UnitTelemetry,
         apiKeyGenerationDeps: {
           streamsRepositoryClient: { fetch: jest.fn(async () => ({})) },
           unitId: 'default',

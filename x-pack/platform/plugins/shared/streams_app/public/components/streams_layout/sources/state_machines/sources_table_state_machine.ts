@@ -22,7 +22,7 @@ import {
   type UnitRepository,
 } from '../../../../services/unit_repository';
 import { getFormattedError } from '../../../../util/errors';
-import type { StreamsTelemetryClient } from '../../../../telemetry/client';
+import type { UnitTelemetry } from '../../../../telemetry/unit_client';
 import { safeTrack } from '../../../../telemetry/safe_track';
 import { trackCreatedComponents } from '../../track_created_components';
 
@@ -41,7 +41,7 @@ export interface SourcesTableStateInput {
   metadataBySourceId?: Record<string, SourceRuntimeMetadata>;
   apiKeyGenerationDeps: SourceApiKeyGenerationDeps;
   toasts: CoreStart['notifications']['toasts'];
-  telemetryClient: StreamsTelemetryClient;
+  telemetryClient: UnitTelemetry;
   loadSourceEnvironment?: SourceEnvironmentLoader;
   loadUnitDefinition: UnitRepository['load'];
   persistUnitDefinition: UnitRepository['persist'];
@@ -53,7 +53,7 @@ export interface SourcesTableStateContext {
   pendingSourceIds?: string[];
   pendingIntent?: 'create' | 'delete';
   sourcesRef: SourcesActorRef;
-  telemetryClient: StreamsTelemetryClient;
+  telemetryClient: UnitTelemetry;
   query: string;
   selectedSourceIds: string[];
   selectedTypes: SourceType[];

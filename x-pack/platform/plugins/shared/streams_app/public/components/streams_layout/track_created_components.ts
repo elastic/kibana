@@ -6,7 +6,7 @@
  */
 
 import type { Unit } from '../../services/unit_repository';
-import type { StreamsTelemetryClient } from '../../telemetry/client';
+import type { UnitTelemetry } from '../../telemetry/unit_client';
 import type {
   StreamsDestinationCreatedProps,
   StreamsSourceCreatedProps,
@@ -52,7 +52,7 @@ export const getCreatedComponents = (
 
 /** Reports the managed sources and destinations that `after` adds to the persisted `before`. */
 export const trackCreatedComponents = (
-  telemetryClient: Pick<StreamsTelemetryClient, 'trackSourceCreated' | 'trackDestinationCreated'>,
+  telemetryClient: Pick<UnitTelemetry, 'trackSourceCreated' | 'trackDestinationCreated'>,
   before: Unit,
   after: Unit
 ): void => {

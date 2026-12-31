@@ -7,7 +7,7 @@
 
 import type { TimeState } from '@kbn/es-query';
 import type { AnalyticsServiceSetup } from '@kbn/core/public';
-import { EMPTY } from 'rxjs';
+import { BehaviorSubject, EMPTY } from 'rxjs';
 import { createActor, createMachine, waitFor } from 'xstate';
 import { coreMock } from '@kbn/core/public/mocks';
 import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
@@ -23,7 +23,7 @@ import {
   hasUnitChanges,
 } from './canvas_state_machine';
 import { defaultCanvasUrlState } from './types';
-import { StreamsTelemetryClient } from '../../../../../telemetry/client';
+import { UnitTelemetryClient } from '../../../../../telemetry/unit_client';
 import { runLeaveDiscard, waitForUnitSettled, type CanvasService } from './wait_for_unit_settled';
 
 const saved = { id: 'saved' };
@@ -115,9 +115,12 @@ describe('runLeaveDiscard', () => {
       timeState$: EMPTY,
       loadUnitDefinition: load,
       persistUnitDefinition: persist,
-      telemetryClient: new StreamsTelemetryClient({
-        reportEvent: jest.fn(),
-      } as unknown as AnalyticsServiceSetup),
+      telemetryClient: new UnitTelemetryClient(
+        {
+          reportEvent: jest.fn(),
+        } as unknown as AnalyticsServiceSetup,
+        new BehaviorSubject({})
+      ),
       createHistoryRef: { current: { record: jest.fn(), reset: jest.fn() } },
     });
     const idle = createMachine({ initial: 'idle', states: { idle: {} } });

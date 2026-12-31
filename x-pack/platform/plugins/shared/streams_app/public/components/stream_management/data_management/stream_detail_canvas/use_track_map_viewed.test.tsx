@@ -13,7 +13,7 @@ import { STATS_FIXTURE_RESPONSES } from '../../../../services/unit_stats_client/
 import { mapStatsResponse } from '../../../../services/unit_stats_client/map_stats_response';
 import { createDefaultUnit, type Unit } from '../../../../services/unit_repository';
 import { hashUnitId } from '../../../../telemetry/hash_unit_id';
-import { StreamsTelemetryService } from '../../../../telemetry/service';
+import { registerUnitTelemetry } from '../../../../telemetry/unit_events';
 import type { StreamsUnitContext } from '../../../../telemetry/unit_types';
 import type { StatsComponents } from '../../../unit_stats/state_management/types';
 import { MAP_VIEWED_STATS_TIMEOUT_MS, useTrackMapViewed } from './use_track_map_viewed';
@@ -194,9 +194,7 @@ describe('useTrackMapViewed', () => {
         }),
       reportEvent: (eventType: string) => reported.push({ eventType, context }),
     } as unknown as AnalyticsServiceSetup;
-    const service = new StreamsTelemetryService();
-    service.setup(analytics);
-    const client = service.getClient();
+    const client = registerUnitTelemetry(analytics)({});
     mockTelemetryClient.trackMapViewed.mockImplementation(client.trackMapViewed.bind(client));
 
     // The layout sets the context and clears it in a passive effect, as StreamsLayout does.

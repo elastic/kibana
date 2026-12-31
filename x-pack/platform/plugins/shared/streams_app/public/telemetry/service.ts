@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { BehaviorSubject, type Observable } from 'rxjs';
+import type { Observable } from 'rxjs';
 import type { AnalyticsServiceSetup } from '@kbn/core-analytics-browser';
 import {
   streamsAIGrokSuggestionAcceptedEventType,
@@ -26,18 +26,18 @@ import {
   streamsTabVisitedEventType,
 } from './events';
 import { StreamsTelemetryClient } from './client';
-import { streamsUnitContextSchema } from './unit_context_schema';
-import { UNIT_CONTEXT_PROVIDER_NAME } from './unit_constants';
-import type { StreamsUnitContext } from './unit_types';
+import type { UnitMountInfo, UnitTelemetry } from './unit_client';
+import type { CreateUnitTelemetryClient } from './unit_events';
+import { withUnitTelemetry } from './unit_telemetry_queue';
 
 const STREAMS_APP_ID = 'streams';
-const UNIT_EVENTS_MAX_WAIT_MS = 2000;
+
+export type StreamsAppTelemetryClient = StreamsTelemetryClient & UnitTelemetry;
 
 export class StreamsTelemetryService {
   private analytics?: AnalyticsServiceSetup;
-  private readonly unitContext$ = new BehaviorSubject<StreamsUnitContext>({});
   private previousAppId?: string;
-  private unitEventsRegistration?: Promise<void>;
+  private unitTelemetry?: Promise<CreateUnitTelemetryClient>;
 
   constructor() {}
 
@@ -59,11 +59,6 @@ export class StreamsTelemetryService {
     this.analytics.registerEventType(streamsFeatureIdentificationSavedEventType);
     this.analytics.registerEventType(streamsFeatureIdentificationDeletedEventType);
     this.analytics.registerEventType(streamsTabVisitedEventType);
-    this.analytics.registerContextProvider({
-      name: UNIT_CONTEXT_PROVIDER_NAME,
-      context$: this.unitContext$,
-      schema: streamsUnitContextSchema,
-    });
   }
 
   public start({ currentAppId$ }: { currentAppId$: Observable<string | undefined> }) {
@@ -72,43 +67,31 @@ export class StreamsTelemetryService {
     });
   }
 
-  public getClient({
-    taggedEntryPoint,
-    cloudId,
-  }: { taggedEntryPoint?: string; cloudId?: string } = {}) {
-    if (!this.analytics) {
-      throw new Error('Analytics service is not available.');
-    }
-
-    return new StreamsTelemetryClient(this.analytics, {
-      unitContext$: this.unitContext$,
-      taggedEntryPoint,
-      previousAppId: this.previousAppId,
-      cloudId,
-    });
-  }
-
-  /**
-   * Registers the unit events once across mounts. Await it before reporting any of them. A failure
-   * must not block the app, so the next mount retries.
-   */
-  public loadUnitEvents(): Promise<void> {
-    const { analytics } = this;
+  /** Call it once per mount. It starts loading the unit telemetry and never waits for it. */
+  public getClient(
+    mountInfo: Pick<UnitMountInfo, 'taggedEntryPoint' | 'cloudId'> = {}
+  ): StreamsAppTelemetryClient {
+    const { analytics, previousAppId } = this;
     if (!analytics) {
       throw new Error('Analytics service is not available.');
     }
 
-    this.unitEventsRegistration ??= import('./unit_events')
-      .then(({ registerUnitEventTypes }) => registerUnitEventTypes(analytics))
-      .catch(() => {
-        this.unitEventsRegistration = undefined;
-      });
+    return withUnitTelemetry(
+      new StreamsTelemetryClient(analytics),
+      this.loadUnitTelemetry(analytics).then((createClient) =>
+        createClient({ ...mountInfo, previousAppId })
+      )
+    );
+  }
 
-    // Telemetry must not delay opening Streams. A slow download finishes in the background.
-    let timer: ReturnType<typeof setTimeout>;
-    const maxWait = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, UNIT_EVENTS_MAX_WAIT_MS);
-    });
-    return Promise.race([this.unitEventsRegistration, maxWait]).finally(() => clearTimeout(timer));
+  // Registers once across mounts. After a failure the next mount tries again.
+  private loadUnitTelemetry(analytics: AnalyticsServiceSetup): Promise<CreateUnitTelemetryClient> {
+    this.unitTelemetry ??= import('./unit_events')
+      .then(({ registerUnitTelemetry }) => registerUnitTelemetry(analytics))
+      .catch((error) => {
+        this.unitTelemetry = undefined;
+        throw error;
+      });
+    return this.unitTelemetry;
   }
 }

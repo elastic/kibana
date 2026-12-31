@@ -28,24 +28,6 @@ export const resolveEntryPoint = ({
   return { entry_point: 'navigation', from_app: toFromApp(previousAppId) };
 };
 
-interface HistoryWithState {
-  location: { pathname: string; search: string; hash: string; state?: unknown };
-  replace: (location: { pathname: string; search: string; hash: string; state?: unknown }) => void;
-}
-
-export const takeTaggedEntryPoint = (history: HistoryWithState): string | undefined => {
-  const { state } = history.location;
-  if (typeof state !== 'object' || state === null || !('entryPoint' in state)) return undefined;
-  const { entryPoint, ...rest } = state;
-  if (typeof entryPoint !== 'string') return undefined;
-
-  history.replace({
-    ...history.location,
-    state: Object.keys(rest).length > 0 ? rest : undefined,
-  });
-  return entryPoint;
-};
-
 export const readNavigationType = (): string | undefined => {
   const [entry] = performance.getEntriesByType?.('navigation') ?? [];
   return entry && 'type' in entry ? String(entry.type) : undefined;

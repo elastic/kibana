@@ -10,126 +10,171 @@ import type { AnalyticsServiceSetup } from '@kbn/core-analytics-browser';
 import { hashUnitId } from './hash_unit_id';
 import { StreamsTelemetryService } from './service';
 import { UNIT_EVENT_TYPES } from './unit_constants';
-import { registerUnitEventTypes } from './unit_events';
+import { registerUnitTelemetry } from './unit_events';
+import { MAX_QUEUED_UNIT_EVENTS } from './unit_telemetry_queue';
+import type { StreamsUnitContext } from './unit_types';
 
 jest.mock('./unit_events', () => {
   const actual = jest.requireActual('./unit_events');
-  return { ...actual, registerUnitEventTypes: jest.fn(actual.registerUnitEventTypes) };
+  return { ...actual, registerUnitTelemetry: jest.fn(actual.registerUnitTelemetry) };
 });
 
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+// Rejects what the real client rejects: duplicate registrations and unregistered events.
 const setup = () => {
+  const types = new Set<string>();
+  const reported: Array<{ type: string; props: object; context: StreamsUnitContext }> = [];
+  let context$: BehaviorSubject<StreamsUnitContext> | undefined;
   const analytics = {
-    registerEventType: jest.fn(),
-    registerContextProvider: jest.fn(),
-    reportEvent: jest.fn(),
+    registerEventType: jest.fn(({ eventType }: { eventType: string }) => {
+      if (types.has(eventType)) throw new Error(`${eventType} is already registered`);
+      types.add(eventType);
+    }),
+    registerContextProvider: jest.fn(
+      (provider: { context$: BehaviorSubject<StreamsUnitContext> }) => {
+        if (context$) throw new Error('Context provider already registered');
+        context$ = provider.context$;
+      }
+    ),
+    reportEvent: jest.fn((type: string, props: object) => {
+      if (!types.has(type)) throw new Error(`${type} is not registered`);
+      reported.push({ type, props, context: context$?.getValue() ?? {} });
+    }),
   };
   const service = new StreamsTelemetryService();
   service.setup(analytics as unknown as AnalyticsServiceSetup);
-  return { analytics, service };
+  return { analytics, service, types, reported };
 };
 
 describe('StreamsTelemetryService', () => {
-  it('registers each unit event once across mounts, only when loaded', async () => {
-    const { analytics, service } = setup();
-    const getTypes = () =>
-      analytics.registerEventType.mock.calls.map(([{ eventType }]) => eventType);
-    expect(getTypes()).not.toContain(UNIT_EVENT_TYPES.pageViewed);
+  it('replays the calls made before loading in order, each with its own unit', async () => {
+    const { analytics, service, reported } = setup();
+    const client = service.getClient();
+    client.setUnitContext({ unitId: 'default', canManage: true });
+    client.trackPageViewed({ page: 'map' });
+    client.trackNodeOpened({ node_type: 'source', status: 'healthy' });
+    client.clearUnitContext();
+    client.setUnitContext({ unitId: 'other', canManage: false });
+    client.trackPageViewed({ page: 'sources' });
+    expect(analytics.reportEvent).not.toHaveBeenCalled();
 
-    await service.loadUnitEvents();
-    const types = getTypes();
-    expect(types).toEqual(expect.arrayContaining(Object.values(UNIT_EVENT_TYPES)));
+    await settle();
+    client.trackPageViewed({ page: 'destinations' });
 
-    await service.loadUnitEvents();
-    expect(getTypes()).toEqual(types);
-    expect(new Set(types).size).toBe(types.length);
+    const first = { unit_id: hashUnitId('default'), user_role: 'editor' };
+    const second = { unit_id: hashUnitId('other'), user_role: 'viewer' };
+    expect(reported).toEqual([
+      {
+        type: UNIT_EVENT_TYPES.pageViewed,
+        props: { page: 'map', entry_point: 'link' },
+        context: first,
+      },
+      {
+        type: UNIT_EVENT_TYPES.nodeOpened,
+        props: { node_type: 'source', status: 'healthy' },
+        context: first,
+      },
+      {
+        type: UNIT_EVENT_TYPES.pageViewed,
+        props: { page: 'sources', entry_point: 'in_app' },
+        context: second,
+      },
+      {
+        type: UNIT_EVENT_TYPES.pageViewed,
+        props: { page: 'destinations', entry_point: 'in_app' },
+        context: second,
+      },
+    ]);
   });
 
-  it('does not block or throw when loading fails, and retries on the next mount', async () => {
-    const { analytics, service } = setup();
-    jest.mocked(registerUnitEventTypes).mockImplementationOnce(() => {
+  it('drops the queue when loading fails, never throws, and loads on the next mount', async () => {
+    const { service, reported } = setup();
+    jest.mocked(registerUnitTelemetry).mockImplementationOnce(() => {
       throw new Error('ChunkLoadError');
     });
-    analytics.reportEvent.mockImplementation(() => {
-      throw new Error('before registering it');
-    });
 
-    await expect(service.loadUnitEvents()).resolves.toBeUndefined();
-    expect(() => service.getClient().trackPageViewed({ page: 'map' })).not.toThrow();
-    expect(analytics.reportEvent).toHaveBeenCalledTimes(1);
+    const failed = service.getClient();
+    failed.setUnitContext({ unitId: 'default', canManage: true });
+    failed.trackPageViewed({ page: 'map' });
+    await settle();
+    expect(() => failed.trackPageViewed({ page: 'sources' })).not.toThrow();
+    expect(() => failed.clearUnitContext()).not.toThrow();
 
-    await service.loadUnitEvents();
-    expect(analytics.registerEventType).toHaveBeenCalledWith(
-      expect.objectContaining({ eventType: UNIT_EVENT_TYPES.pageViewed })
-    );
+    const next = service.getClient();
+    next.setUnitContext({ unitId: 'default', canManage: true });
+    next.trackPageViewed({ page: 'destinations' });
+    await settle();
+
+    expect(reported).toEqual([
+      {
+        type: UNIT_EVENT_TYPES.pageViewed,
+        props: { page: 'destinations', entry_point: 'link' },
+        context: { unit_id: hashUnitId('default'), user_role: 'editor' },
+      },
+    ]);
   });
 
-  it('stops waiting when loading hangs', async () => {
-    jest.useFakeTimers();
-    try {
-      const { service } = setup();
-      jest.mocked(registerUnitEventTypes).mockImplementationOnce(() => new Promise<void>(() => {}));
-
-      const loaded = service.loadUnitEvents();
-      await jest.advanceTimersByTimeAsync(2000);
-      await expect(loaded).resolves.toBeUndefined();
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-
-  it('keeps the unit ID on the first page view of every mount', async () => {
-    const { analytics, service } = setup();
-    const [{ context$ }] = analytics.registerContextProvider.mock.calls[0];
-    const unitIds: unknown[] = [];
-    analytics.reportEvent.mockImplementation(() => unitIds.push(context$.getValue().unit_id));
+  it('registers once, only when Streams mounts, and keeps the unit ID on every mount', async () => {
+    const { analytics, service, types, reported } = setup();
+    expect(types).not.toContain(UNIT_EVENT_TYPES.pageViewed);
+    expect(analytics.registerContextProvider).not.toHaveBeenCalled();
 
     for (let mount = 0; mount < 2; mount++) {
-      await service.loadUnitEvents();
       const client = service.getClient();
       client.setUnitContext({ unitId: 'default', canManage: true });
       client.trackPageViewed({ page: 'map' });
       client.clearUnitContext();
+      await settle();
     }
 
-    expect(unitIds).toEqual([hashUnitId('default'), hashUnitId('default')]);
-  });
-
-  it('shares hashed unit context across clients and clears it on exit', () => {
-    const { analytics, service } = setup();
-    const [provider] = analytics.registerContextProvider.mock.calls[0];
-    const emitted: unknown[] = [];
-    provider.context$.subscribe((value: unknown) => emitted.push(value));
-
-    service.getClient().setUnitContext({ unitId: 'default', canManage: false });
-    service.getClient().clearUnitContext();
-
-    expect(emitted).toEqual([
-      {},
-      {
-        unit_id: '37a8eec1ce19687d132fe29051dca629d164e2c4958ba141d5f4133a33f0688f',
-        user_role: 'viewer',
-      },
-      {},
+    expect([...types]).toEqual(expect.arrayContaining(Object.values(UNIT_EVENT_TYPES)));
+    expect(analytics.registerEventType).toHaveBeenCalledTimes(types.size);
+    expect(analytics.registerContextProvider).toHaveBeenCalledTimes(1);
+    expect(reported.map(({ context }) => context.unit_id)).toEqual([
+      hashUnitId('default'),
+      hashUnitId('default'),
     ]);
   });
 
-  it('salts the unit ID hash with the Cloud ID', () => {
-    const { analytics, service } = setup();
-    const [{ context$ }] = analytics.registerContextProvider.mock.calls[0];
+  it('limits the queue but keeps the latest unit', async () => {
+    const { service, reported } = setup();
+    const client = service.getClient();
+    client.setUnitContext({ unitId: 'default', canManage: true });
+    for (let event = 0; event < MAX_QUEUED_UNIT_EVENTS * 2; event++) {
+      client.trackPageViewed({ page: 'map' });
+    }
+    client.clearUnitContext();
+    client.setUnitContext({ unitId: 'other', canManage: true });
+    await settle();
+    expect(reported).toHaveLength(MAX_QUEUED_UNIT_EVENTS - 1);
 
-    service
-      .getClient({ cloudId: 'my-cloud-id' })
-      .setUnitContext({ unitId: 'default', canManage: true });
+    client.trackPageViewed({ page: 'sources' });
+    expect(reported.at(-1)?.context.unit_id).toBe(hashUnitId('other'));
+  });
 
-    expect(context$.getValue()).toEqual({
+  it('reports the other Streams events right away', () => {
+    const { service, reported } = setup();
+    service.getClient().trackRetentionChanged({ inherit: {} }, 'wired');
+    expect(reported).toHaveLength(1);
+  });
+
+  it('salts the unit ID hash with the Cloud ID', async () => {
+    const { service, reported } = setup();
+    const client = service.getClient({ cloudId: 'my-cloud-id' });
+    client.setUnitContext({ unitId: 'default', canManage: true });
+    client.trackPageViewed({ page: 'map' });
+    await settle();
+
+    expect(reported[0].context).toEqual({
       // printf 'my-cloud-id:default' | shasum -a 256
       unit_id: '48026856b774940dfc8132245de01a73a68824d3c4fb6d5d8f04114cfed0b842',
       user_role: 'editor',
     });
   });
 
-  it('attributes only the first page view to the previous app', () => {
-    const { analytics, service } = setup();
+  it('attributes only the first page view to the previous app', async () => {
+    const { service, reported } = setup();
     const currentAppId$ = new BehaviorSubject<string | undefined>('discover');
     service.start({ currentAppId$ });
     currentAppId$.next(undefined);
@@ -137,13 +182,11 @@ describe('StreamsTelemetryService', () => {
     const client = service.getClient();
     client.trackPageViewed({ page: 'map' });
     client.trackPageViewed({ page: 'sources' });
+    await settle();
 
-    expect(analytics.reportEvent.mock.calls).toEqual([
-      [
-        UNIT_EVENT_TYPES.pageViewed,
-        { page: 'map', entry_point: 'navigation', from_app: 'discover' },
-      ],
-      [UNIT_EVENT_TYPES.pageViewed, { page: 'sources', entry_point: 'in_app' }],
+    expect(reported.map(({ props }) => props)).toEqual([
+      { page: 'map', entry_point: 'navigation', from_app: 'discover' },
+      { page: 'sources', entry_point: 'in_app' },
     ]);
   });
 });

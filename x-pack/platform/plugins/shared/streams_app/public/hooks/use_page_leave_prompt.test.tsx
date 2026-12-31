@@ -8,7 +8,7 @@
 import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
 import { createMemoryHistory, createPath } from 'history';
 import type { LocationDescriptorObject } from 'history';
-import { EMPTY } from 'rxjs';
+import { BehaviorSubject, EMPTY } from 'rxjs';
 import { createActor, createMachine, waitFor as waitForState } from 'xstate';
 import type {
   AnalyticsServiceSetup,
@@ -33,7 +33,7 @@ import {
   createCanvasMachineImplementations,
 } from '../components/stream_management/data_management/stream_detail_canvas/state_management/canvas_state_machine';
 import { defaultCanvasUrlState } from '../components/stream_management/data_management/stream_detail_canvas/state_management/types';
-import { StreamsTelemetryClient } from '../telemetry/client';
+import { UnitTelemetryClient } from '../telemetry/unit_client';
 import { discardBeforeLeaving } from '../components/stream_management/data_management/stream_detail_canvas/state_management/wait_for_unit_settled';
 import { useKibana } from './use_kibana';
 import { usePageLeavePrompt, type PageLeaveChoices } from './use_page_leave_prompt';
@@ -240,9 +240,12 @@ describe('usePageLeavePrompt', () => {
         persistUnitDefinition: jest.fn(async () => {
           throw new TypeError('Failed to fetch');
         }),
-        telemetryClient: new StreamsTelemetryClient({
-          reportEvent: jest.fn(),
-        } as unknown as AnalyticsServiceSetup),
+        telemetryClient: new UnitTelemetryClient(
+          {
+            reportEvent: jest.fn(),
+          } as unknown as AnalyticsServiceSetup,
+          new BehaviorSubject({})
+        ),
         createHistoryRef: { current: { record: jest.fn(), reset: jest.fn() } },
       });
       const idle = createMachine({ initial: 'idle', states: { idle: {} } });

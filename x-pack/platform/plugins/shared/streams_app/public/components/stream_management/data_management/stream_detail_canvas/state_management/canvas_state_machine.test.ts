@@ -9,7 +9,7 @@ import { act, renderHook } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
 import type { TimeState } from '@kbn/es-query';
 import type { AnalyticsServiceSetup } from '@kbn/core/public';
-import { EMPTY } from 'rxjs';
+import { BehaviorSubject, EMPTY } from 'rxjs';
 import { coreMock } from '@kbn/core/public/mocks';
 import { createKbnUrlStateStorage, type IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import { createStreamsRepositoryClient } from '@kbn/streams-plugin/public/api';
@@ -44,14 +44,14 @@ import type { DestinationApiKeyGenerationDeps } from '../../../../streams_layout
 import type { sourcesStateMachine } from '../../../../streams_layout/sources/state_machines/sources_state_machine';
 import { getUnitSources, withUnitSources } from '../../../../streams_layout/sources/source_models';
 import { defaultCanvasUrlState } from './types';
-import { StreamsTelemetryClient } from '../../../../../telemetry/client';
+import { UnitTelemetryClient } from '../../../../../telemetry/unit_client';
 import * as unitValueSets from '../../../../../telemetry/unit_value_sets';
 import { waitForUnitSettled } from './wait_for_unit_settled';
 import { selectIsDiscardRunning } from './use_canvas_state';
 import { useTrackReview } from '../use_track_review';
 import { useUnitReview } from '../use_unit_review';
 
-const mockServices: { telemetryClient?: StreamsTelemetryClient } = {};
+const mockServices: { telemetryClient?: UnitTelemetryClient } = {};
 jest.mock('../../../../../hooks/use_kibana', () => ({
   useKibana: () => ({ services: mockServices }),
 }));
@@ -99,9 +99,12 @@ const processor = {
 };
 
 const reportEvent = jest.fn();
-const telemetryClient = new StreamsTelemetryClient({
-  reportEvent,
-} as unknown as AnalyticsServiceSetup);
+const telemetryClient = new UnitTelemetryClient(
+  {
+    reportEvent,
+  } as unknown as AnalyticsServiceSetup,
+  new BehaviorSubject({})
+);
 mockServices.telemetryClient = telemetryClient;
 
 const reported = (eventType: string) =>

@@ -5,8 +5,11 @@
  * 2.0.
  */
 
+import { BehaviorSubject } from 'rxjs';
 import type { AnalyticsServiceSetup } from '@kbn/core-analytics-browser';
-import { UNIT_EVENT_TYPES } from './unit_constants';
+import { UnitTelemetryClient, type UnitMountInfo } from './unit_client';
+import { UNIT_CONTEXT_PROVIDER_NAME, UNIT_EVENT_TYPES } from './unit_constants';
+import type { StreamsUnitContext } from './unit_types';
 import {
   streamsConfigDiscardedSchema,
   streamsConfigReviewOpenedSchema,
@@ -27,9 +30,10 @@ import {
   streamsSourceCreateStartedSchema,
   streamsSourceCreatedSchema,
   streamsSourceCredentialsCopiedSchema,
+  streamsUnitContextSchema,
 } from './unit_schemas';
 
-export const registerUnitEventTypes = (analytics: AnalyticsServiceSetup): void => {
+const registerUnitEventTypes = (analytics: AnalyticsServiceSetup): void => {
   analytics.registerEventType({
     eventType: UNIT_EVENT_TYPES.pageViewed,
     schema: streamsPageViewedSchema,
@@ -106,4 +110,20 @@ export const registerUnitEventTypes = (analytics: AnalyticsServiceSetup): void =
     eventType: UNIT_EVENT_TYPES.destinationExistingOpened,
     schema: streamsDestinationExistingOpenedSchema,
   });
+};
+
+export type CreateUnitTelemetryClient = (mountInfo: UnitMountInfo) => UnitTelemetryClient;
+
+/** Registers the unit events and their context. Analytics rejects a second registration. */
+export const registerUnitTelemetry = (
+  analytics: AnalyticsServiceSetup
+): CreateUnitTelemetryClient => {
+  const unitContext$ = new BehaviorSubject<StreamsUnitContext>({});
+  registerUnitEventTypes(analytics);
+  analytics.registerContextProvider({
+    name: UNIT_CONTEXT_PROVIDER_NAME,
+    context$: unitContext$,
+    schema: streamsUnitContextSchema,
+  });
+  return (mountInfo) => new UnitTelemetryClient(analytics, unitContext$, mountInfo);
 };
