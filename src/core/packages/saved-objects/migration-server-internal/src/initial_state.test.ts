@@ -9,7 +9,7 @@
 
 import { ByteSizeValue } from '@kbn/config-schema';
 import type { DocLinksServiceSetup } from '@kbn/core-doc-links-server';
-import { docLinksServiceMock } from '@kbn/core-doc-links-server-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import {
   type SavedObjectsMigrationConfigType,
   SavedObjectTypeRegistry,

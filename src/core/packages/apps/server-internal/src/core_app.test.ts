@@ -9,7 +9,7 @@
 
 import { registerBundleRoutesMock } from './core_app.test.mocks';
 
-import { mockCoreContext } from '@kbn/core-base-server-mocks';
+import { mockCoreContext } from '@kbn/core-base-server/mocks';
 import type { Request } from '@hapi/hapi';
 import { mockRouter } from '@kbn/core-http-router-server-mocks';
 import type { UiPlugins } from '@kbn/core-plugins-base-server-internal';
