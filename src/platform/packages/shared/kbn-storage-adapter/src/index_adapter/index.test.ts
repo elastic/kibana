@@ -1224,4 +1224,50 @@ describe('StorageIndexAdapter - get, delete and bulk delete by id', () => {
       expect(esClient.bulk).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe.each([
+    ['no is_write_index flag', {}],
+    ['is_write_index: false', { is_write_index: false }],
+  ])('alias with 1 index and %s', (_, aliasSettings) => {
+    beforeEach(() => {
+      (esClient.indices.get as jest.Mock).mockResolvedValue({
+        'test_index-000001': {
+          mappings: { _meta: { version: 'current' } },
+          aliases: { test_index: aliasSettings },
+        },
+      } as any);
+    });
+
+    it('rejects a delete without sending it', async () => {
+      await expect(getClient().delete({ id: 'doc1' })).rejects.toThrow(
+        'Delete refused: Storage alias [test_index] resolves to [test_index-000001], but no index is marked as its write index (is_write_index: true). Nothing was deleted.'
+      );
+
+      expect(esClient.delete).not.toHaveBeenCalled();
+    });
+
+    it('rejects a versioned delete without sending it', async () => {
+      await expect(
+        getClient().delete({ id: 'doc1', if_seq_no: 4, if_primary_term: 1 })
+      ).rejects.toThrow('Delete refused');
+
+      expect(esClient.delete).not.toHaveBeenCalled();
+    });
+
+    it('rejects a bulk request with a delete without sending it', async () => {
+      await expect(getClient().bulk({ operations: [{ delete: { _id: 'doc1' } }] })).rejects.toThrow(
+        'Bulk delete refused: Storage alias [test_index] resolves to [test_index-000001], but no index is marked as its write index'
+      );
+
+      expect(esClient.bulk).not.toHaveBeenCalled();
+    });
+
+    it('still sends a bulk request without deletes', async () => {
+      await getClient().bulk({
+        operations: [{ index: { _id: 'doc2', document: { foo: 'bar' } } }],
+      });
+
+      expect(esClient.bulk).toHaveBeenCalledTimes(1);
+    });
+  });
 });
