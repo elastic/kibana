@@ -16,6 +16,7 @@ import { useCanAddIntegrations } from '../../../../common/hooks/use_can_add_inte
 import { useHasEntityResolutionLicense } from '../../../../common/hooks/use_has_entity_resolution_license';
 import { useMissingRiskEnginePrivileges } from '../../../hooks/use_missing_risk_engine_privileges';
 import { useEntityEnginePrivileges } from '../../entity_store/hooks/use_entity_engine_privileges';
+import { useCanModifyResolution } from '../../entity_resolution/hooks/use_can_modify_resolution';
 import { TabId } from '../../../pages/entity_analytics_management_header';
 import { OverviewFooterCell } from './overview_footer_cell';
 import type { OverviewFooterCellAction } from './overview_footer_cell';
@@ -49,6 +50,7 @@ export const OverviewFooter: React.FC = () => {
   // Entity resolution
   const hasEntityResolutionLicense = useHasEntityResolutionLicense();
   const resolveChat = useResolveEntitiesInChat();
+  const { canModify: canResolveEntities } = useCanModifyResolution();
 
   // Risk engine
   const riskEngine = useRiskEngineRunState();
@@ -137,7 +139,9 @@ export const OverviewFooter: React.FC = () => {
                     },
                   ]
                 : []),
-              settingsAction(TabId.EntityResolution, i18n.RESOLVE_IN_SETTINGS),
+              ...(canResolveEntities
+                ? [settingsAction(TabId.EntityResolution, i18n.RESOLVE_IN_SETTINGS)]
+                : []),
             ]}
           >
             <EuiText size="s" css={{ fontWeight: euiTheme.font.weight.bold }}>

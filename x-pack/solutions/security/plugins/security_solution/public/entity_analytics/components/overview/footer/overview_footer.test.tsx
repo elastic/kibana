@@ -178,6 +178,14 @@ describe('OverviewFooter', () => {
       await waitFor(() => expect(screen.getAllByText('No entities yet')).toHaveLength(2));
     });
 
+    it('uses the singular form when there is a single record and entity', async () => {
+      mockEntityStore({ counts: { records: 1, entities: 1, scored: 1 } });
+      renderFooter();
+
+      expect(await screen.findByText('1 of 1 entity scored')).toBeInTheDocument();
+      expect(screen.getByText('1 record → 1 entity')).toBeInTheDocument();
+    });
+
     it('refreshes the counts when entities are linked in the chat', async () => {
       renderFooter();
       expect(await screen.findByText('80 of 100 entities scored')).toBeInTheDocument();
@@ -302,7 +310,9 @@ describe('OverviewFooter', () => {
   describe('privileges', () => {
     it('only offers the shortcuts the user can use today', async () => {
       mockRiskPrivileges.mockReturnValue({ isLoading: false, hasAllRequiredPrivileges: false });
-      mockEntityEnginePrivileges.mockReturnValue({ data: { has_all_required: false } });
+      mockEntityEnginePrivileges.mockReturnValue({
+        data: { has_all_required: false, has_write_permissions: false },
+      });
       mockCanAddIntegrations.mockReturnValue(false);
       renderFooter();
 
@@ -310,29 +320,16 @@ describe('OverviewFooter', () => {
       expect(within(cell('Risk scoring')).queryByRole('link')).not.toBeInTheDocument();
       expect(within(cell('Risk engine')).queryByRole('link')).not.toBeInTheDocument();
       expect(within(cell('Data sources')).queryByRole('link')).not.toBeInTheDocument();
-      expect(
-        within(cell('Entity resolution')).getByRole('link', { name: 'Resolve in settings' })
-      ).toBeInTheDocument();
+      const resolution = within(cell('Entity resolution'));
+      expect(resolution.queryByRole('link')).not.toBeInTheDocument();
+      expect(resolution.queryByRole('button')).not.toBeInTheDocument();
     });
 
-    it.each([
-      [
-        'Agent Builder is not available',
-        () =>
-          mockAgentBuilderAvailability.mockReturnValue({
-            isAgentBuilderEnabled: false,
-            hasValidAgentBuilderLicense: true,
-          }),
-      ],
-      [
-        'the user cannot write resolution links',
-        () =>
-          mockEntityEnginePrivileges.mockReturnValue({
-            data: { has_all_required: true, has_write_permissions: false },
-          }),
-      ],
-    ])('only offers the settings shortcut for resolution when %s', async (_name, setUp) => {
-      setUp();
+    it('only offers the settings shortcut for resolution when Agent Builder is not available', async () => {
+      mockAgentBuilderAvailability.mockReturnValue({
+        isAgentBuilderEnabled: false,
+        hasValidAgentBuilderLicense: true,
+      });
       renderFooter();
 
       await screen.findByText('80 of 100 entities scored');
