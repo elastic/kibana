@@ -26,7 +26,7 @@ import { SESSION_FACET_FIELDS } from '../../sessions/list_sessions';
 export const SUMMARY_FILTER_FIELDS = [
   ['browser', SESSION_FACET_FIELDS.browsers],
   ['os', SESSION_FACET_FIELDS.os],
-  ['device', 'user_agent.device'],
+  ['device', SESSION_FACET_FIELDS.devices],
   ['country', SESSION_FACET_FIELDS.countries],
   ['appVersion', 'service.version'],
 ] as const satisfies ReadonlyArray<readonly [OverviewFilterName, string]>;

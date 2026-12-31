@@ -76,7 +76,7 @@ export function setupRoutes({
   core.http.registerRouteHandlerContext<CspRequestHandlerContext, typeof PLUGIN_ID>(
     PLUGIN_ID,
     async (context, request) => {
-      const [, { security, fleet, spaces }] = await core.getStartServices();
+      const [, { security, fleet, spaces, entityStore }] = await core.getStartServices();
       const coreContext = await context.core;
       await fleet.fleetSetupCompleted();
 
@@ -94,6 +94,8 @@ export function setupRoutes({
         esClient: coreContext.elasticsearch.client,
         soClient: coreContext.savedObjects.client,
         spacesService: spaces?.spacesService,
+        entityStore,
+        security,
         encryptedSavedObjects: coreContext.savedObjects.getClient({
           includedHiddenTypes: [INTERNAL_CSP_SETTINGS_SAVED_OBJECT_TYPE],
         }),

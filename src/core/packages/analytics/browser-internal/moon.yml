@@ -18,10 +18,9 @@ project:
   sourceRoot: src/core/packages/analytics/browser-internal
 dependsOn:
   - '@kbn/ebt-tools'
-  - '@kbn/core-base-browser-internal'
+  - '@kbn/core-base-browser'
   - '@kbn/core-injected-metadata-browser-internal'
   - '@kbn/core-analytics-browser'
-  - '@kbn/core-base-browser-mocks'
   - '@kbn/core-injected-metadata-browser-mocks'
   - '@kbn/lazy-object'
   - '@kbn/logging'

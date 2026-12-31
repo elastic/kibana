@@ -58,8 +58,15 @@ const BUTTON_ID_NEXT = 'next';
  * Provides step forward/backward and zoom out/in actions.
  */
 export function TimeWindowButtons({ config }: { config: TimeWindowButtonsConfig }) {
-  const { timeRange, applyRange, compressed, disabled, disabledTooltip, readOnly } =
-    useDateRangePickerContext();
+  const {
+    timeRange,
+    applyRange,
+    compressed,
+    disabled,
+    disabledTooltip,
+    readOnly,
+    transformOptions,
+  } = useDateRangePickerContext();
   const isDisabled = disabled || readOnly;
   const {
     showShiftArrows = true,
@@ -82,7 +89,7 @@ export function TimeWindowButtons({ config }: { config: TimeWindowButtonsConfig 
     timeRange.startDate,
     timeRange.endDate,
     applyRange,
-    { zoomFactor }
+    { zoomFactor, dateFormat: transformOptions.dateFormat }
   );
 
   const onChange = useCallback(
@@ -238,8 +245,9 @@ function useTimeWindow(
   startDate: Date | null,
   endDate: Date | null,
   apply: (range: { start: string; end: string }, textOverride?: string) => void,
-  options: { zoomFactor: number | string }
+  options: { zoomFactor: number | string; dateFormat?: string }
 ) {
+  const { dateFormat } = options;
   // Prefer pre-parsed dates when available to avoid passing non-standard date
   // strings (e.g. "Jan 2, 2025, 01:00:00") through dateMath.parse → moment(),
   // which triggers deprecation warnings for non-ISO/non-RFC2822 formats.
@@ -256,10 +264,10 @@ function useTimeWindow(
     (s: moment.Moment, e: moment.Moment) => {
       apply(
         { start: s.toISOString(), end: e.toISOString() },
-        formatInputDateRange(s.toDate(), e.toDate())
+        formatInputDateRange(s.toDate(), e.toDate(), dateFormat)
       );
     },
-    [apply]
+    [apply, dateFormat]
   );
 
   // Shifts by the elapsed duration of the current window. Range bounds are

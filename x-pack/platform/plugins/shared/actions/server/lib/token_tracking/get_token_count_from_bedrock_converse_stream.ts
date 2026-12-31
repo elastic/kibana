@@ -39,12 +39,26 @@ export const getTokensFromBedrockConverseStream = async function (
 
     if (usage) {
       const parsedResponse = JSON.parse(toUtf8(usage.metadata.body)) as {
-        usage: { inputTokens: number; outputTokens: number; totalTokens: number };
+        usage: {
+          inputTokens: number;
+          outputTokens: number;
+          totalTokens: number;
+          cacheReadInputTokens?: number;
+          cacheWriteInputTokens?: number;
+        };
       };
+      const {
+        inputTokens,
+        outputTokens,
+        totalTokens,
+        cacheReadInputTokens = 0,
+        cacheWriteInputTokens = 0,
+      } = parsedResponse.usage;
       return {
-        total_tokens: parsedResponse.usage.totalTokens,
-        prompt_tokens: parsedResponse.usage.inputTokens,
-        completion_tokens: parsedResponse.usage.outputTokens,
+        total_tokens: totalTokens,
+        // Bedrock counts cached tokens in totalTokens but reports them separately from inputTokens.
+        prompt_tokens: inputTokens + cacheReadInputTokens + cacheWriteInputTokens,
+        completion_tokens: outputTokens,
       };
     }
     return null; // Return the final tokens once the generator finishes

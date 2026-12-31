@@ -26,6 +26,22 @@ export const FOLLOW_POLL_INTERVAL_MS = 250;
 /** How often (ms) execution events are batched before being written to ES. */
 export const EVENT_BATCH_INTERVAL_MS = 250;
 
+/** Each event is a nested object. Keep batches below Elasticsearch's per-document limit. */
+export const EVENT_BATCH_MAX_EVENTS = 1_000;
+
+/** Backoff for retrying an unpublished batch while the event stream is still open. */
+export const EVENT_BATCH_RETRY_INITIAL_MS = 500;
+export const EVENT_BATCH_RETRY_MAX_MS = 5_000;
+
+/** Maximum attempts to store pending events after the stream ends. */
+export const FINAL_FLUSH_MAX_ATTEMPTS = 3;
+
+/** How long (ms) the last flush of an execution waits before each new attempt. */
+export const FINAL_FLUSH_RETRY_DELAY_MS = 500;
+
+/** How many event batches are fetched per request when reading the stored events of an execution. */
+export const EVENT_BATCH_READ_PAGE_SIZE = 100;
+
 /**
  * Max number of retries when reading remaining events after a terminal execution status.
  * ES near-real-time indexing may not make events searchable immediately after they are written.

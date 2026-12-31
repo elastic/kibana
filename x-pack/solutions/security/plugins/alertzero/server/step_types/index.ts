@@ -83,7 +83,7 @@ export const registerAlertZeroStepDefinitions = ({
   workflowsExtensions,
   ...deps
 }: ReportWorkerOutcomeStepDeps & {
-  workflowsExtensions: WorkflowsExtensionsServerPluginSetup;
+  workflowsExtensions: Pick<WorkflowsExtensionsServerPluginSetup, 'registerStepDefinition'>;
 }): void => {
   workflowsExtensions.registerStepDefinition(getReportWorkerOutcomeStepDefinition(deps));
 };

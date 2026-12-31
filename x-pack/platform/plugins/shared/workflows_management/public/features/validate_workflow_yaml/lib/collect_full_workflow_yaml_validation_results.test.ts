@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LineCounter, parseDocument } from 'yaml';
 import { monaco } from '@kbn/code-editor';
 
 const structuralResult: YamlValidationResult = {
@@ -44,6 +45,20 @@ const graphResult: YamlValidationResult = {
   startLineNumber: 3,
   startColumn: 1,
   endLineNumber: 3,
+  endColumn: 2,
+  hoverMessage: null,
+  afterMessage: null,
+};
+
+const schemaRefinementResult: YamlValidationResult = {
+  id: 'schema-refinement-error',
+  owner: 'schema-refinement-validation',
+  ruleId: 'schemaViolation',
+  severity: 'error',
+  message: 'Refinement failed',
+  startLineNumber: 7,
+  startColumn: 1,
+  endLineNumber: 7,
   endColumn: 2,
   hoverMessage: null,
   afterMessage: null,
@@ -103,6 +118,10 @@ jest.mock('./validate_graph_build', () => ({
   validateGraphBuild: jest.fn(() => [graphResult]),
 }));
 
+jest.mock('./validate_schema_refinements', () => ({
+  validateSchemaRefinements: jest.fn(() => [schemaRefinementResult]),
+}));
+
 jest.mock('./collect_all_step_property_items', () => ({
   collectAllStepPropertyItems: jest.fn(() => []),
 }));
@@ -120,18 +139,22 @@ jest.mock('../../../widgets/workflow_yaml_editor/lib/esql_validation/validate_es
 }));
 
 import type { YamlValidationResult } from '@kbn/workflows-yaml';
+import { z } from '@kbn/zod/v4';
 import { collectAllStepPropertyItems } from './collect_all_step_property_items';
 import { collectFullWorkflowYamlValidationResults } from './collect_full_workflow_yaml_validation_results';
 import { runWorkflowYamlValidations } from './run_workflow_yaml_validations';
 import { validateConnectorIds } from './validate_connector_ids';
 import { validateGraphBuild } from './validate_graph_build';
+import { validateSchemaRefinements } from './validate_schema_refinements';
 import { validateStepProperties } from './validate_step_properties';
 import { validateWorkflowInputs } from './validate_workflow_inputs';
 import { createMockWorkflowContextRegistry } from '../../../../common/lib/create_workflow_context_registry.mock';
+import type { EditorSecrets } from '../../../entities/secrets';
 import { performComputation } from '../../../entities/workflows/store/workflow_detail/utils/computation';
 import { validateEsqlSteps } from '../../../widgets/workflow_yaml_editor/lib/esql_validation/validate_esql_steps';
 
 const emptyRegistry = createMockWorkflowContextRegistry();
+const workflowZodSchema = z.object({});
 
 const mockValidateEsqlSteps = validateEsqlSteps as jest.Mock;
 const mockCollectAllStepPropertyItems = collectAllStepPropertyItems as jest.Mock;
@@ -153,6 +176,48 @@ describe('collectFullWorkflowYamlValidationResults', () => {
     jest.clearAllMocks();
   });
 
+  it.each([
+    { runAs: 'owner', enabled: true, unavailable: false },
+    { runAs: 'initiator', enabled: true, unavailable: true },
+    { runAs: 'owner', enabled: false, unavailable: true },
+    { runAs: 'initiator', enabled: false, unavailable: true },
+    { runAs: 'kibana/reader', enabled: true, unavailable: false },
+    { runAs: 'initiator', enabled: true, unavailable: true, trigger: 'scheduled' },
+    { runAs: 'initiator', enabled: true, unavailable: true, trigger: 'alert' },
+    { runAs: 'initiator', enabled: true, unavailable: true, trigger: 'custom.event' },
+  ])(
+    'validates $runAs when modes enabled=$enabled and trigger=$trigger',
+    async ({ runAs, enabled, unavailable, trigger }) => {
+      const yamlString = `${yaml}\ntriggers: [{ type: ${trigger ?? 'manual'} }]\nsettings:\n  run_as: ${runAs}`;
+      const model = monaco.editor.createModel(yamlString, 'yaml');
+      const lineCounter = new LineCounter();
+      const lookupServiceAccount = jest.fn().mockResolvedValue({ status: 'unknown' });
+      const results = await collectFullWorkflowYamlValidationResults({
+        yamlString,
+        model,
+        lineCounter,
+        yamlDocument: parseDocument(yamlString, { lineCounter }),
+        context: {
+          registry: emptyRegistry,
+          workflowZodSchema,
+          isManaged: false,
+          connectorTypes: { status: 'ready', value: {} },
+          connectorsManagementUrl: 'http://test/connectors',
+          workflows: null,
+          getPropertyHandler: () => null,
+          esqlCallbacks: {},
+          runAsModesEnabled: enabled,
+          lookupServiceAccount,
+        },
+      });
+      expect(results.filter(({ ruleId }) => ruleId === 'runAsModeUnavailable')).toHaveLength(
+        unavailable ? 1 : 0
+      );
+      expect(lookupServiceAccount).toHaveBeenCalledTimes(runAs === 'kibana/reader' ? 1 : 0);
+      model.dispose();
+    }
+  );
+
   it('layers contextual validators on top of structural validation', async () => {
     const model = monaco.editor.createModel(yaml, 'yaml');
 
@@ -167,6 +232,7 @@ describe('collectFullWorkflowYamlValidationResults', () => {
       graphBuildError: computed.graphBuildError,
       context: {
         registry: emptyRegistry,
+        workflowZodSchema,
         isManaged: false,
         connectorTypes: { status: 'ready', value: {} },
         connectorsManagementUrl: 'http://test/connectors',
@@ -179,6 +245,11 @@ describe('collectFullWorkflowYamlValidationResults', () => {
     expect(runWorkflowYamlValidations).toHaveBeenCalled();
     expect(validateConnectorIds).toHaveBeenCalled();
     expect(validateGraphBuild).toHaveBeenCalled();
+    expect(validateSchemaRefinements).toHaveBeenCalledWith(
+      yaml,
+      computed.yamlLineCounter,
+      workflowZodSchema
+    );
     expect(validateWorkflowInputs).toHaveBeenCalled();
     expect(mockValidateEsqlSteps).toHaveBeenCalled();
 
@@ -187,6 +258,7 @@ describe('collectFullWorkflowYamlValidationResults', () => {
         structuralResult,
         connectorResult,
         graphResult,
+        schemaRefinementResult,
         workflowInputResult,
         esqlResult,
       ])
@@ -217,6 +289,7 @@ describe('collectFullWorkflowYamlValidationResults', () => {
       graphBuildError: computed.graphBuildError,
       context: {
         registry: emptyRegistry,
+        workflowZodSchema,
         isManaged: false,
         connectorTypes,
         connectorsManagementUrl: 'http://test/connectors',
@@ -249,6 +322,7 @@ describe('collectFullWorkflowYamlValidationResults', () => {
       graphBuildError: computed.graphBuildError,
       context: {
         registry: emptyRegistry,
+        workflowZodSchema,
         isManaged: false,
         connectorTypes: { status: 'ready', value: {} },
         connectorsManagementUrl: 'http://test/connectors',
@@ -281,6 +355,7 @@ describe('collectFullWorkflowYamlValidationResults', () => {
       graphBuildError: computed.graphBuildError,
       context: {
         registry: emptyRegistry,
+        workflowZodSchema,
         isManaged: false,
         connectorTypes: { status: 'ready', value: {} },
         connectorsManagementUrl: 'http://test/connectors',
@@ -315,6 +390,7 @@ describe('collectFullWorkflowYamlValidationResults', () => {
       graphBuildError: computed.graphBuildError,
       context: {
         registry: emptyRegistry,
+        workflowZodSchema,
         isManaged: false,
         connectorTypes: { status: 'ready', value: {} },
         connectorsManagementUrl: 'http://test/connectors',
@@ -330,5 +406,56 @@ describe('collectFullWorkflowYamlValidationResults', () => {
     );
 
     model.dispose();
+  });
+
+  describe('secrets', () => {
+    // A console step cannot use secrets.
+    const yamlWithSecret = yaml.replace('message: hello', 'message: "{{ secrets.token }}"');
+    const computedWithSecret = performComputation(yamlWithSecret);
+
+    const collect = async (secrets: EditorSecrets | undefined) => {
+      const model = monaco.editor.createModel(yamlWithSecret, 'yaml');
+      const results = await collectFullWorkflowYamlValidationResults({
+        yamlString: yamlWithSecret,
+        model,
+        yamlDocument: computedWithSecret.yamlDocument!,
+        lineCounter: computedWithSecret.yamlLineCounter!,
+        workflowLookup: computedWithSecret.workflowLookup,
+        workflowGraph: computedWithSecret.workflowGraph,
+        workflowDefinition: computedWithSecret.workflowDefinition ?? undefined,
+        graphBuildError: computedWithSecret.graphBuildError,
+        context: {
+          registry: emptyRegistry,
+          workflowZodSchema,
+          isManaged: false,
+          connectorTypes: { status: 'ready', value: {} },
+          connectorsManagementUrl: 'http://test/connectors',
+          workflows: { workflows: {}, totalWorkflows: 0 },
+          getPropertyHandler: () => null,
+          esqlCallbacks: {},
+          secrets,
+        },
+      });
+      model.dispose();
+      return results;
+    };
+
+    it.each([
+      { secrets: { list: [] }, secretsEnabled: true, secretRuleIds: ['secretMisplaced'] },
+      { secrets: undefined, secretsEnabled: false, secretRuleIds: [] },
+    ])(
+      'checks secrets only while they are enabled (secretsEnabled=$secretsEnabled)',
+      async ({ secrets, secretsEnabled, secretRuleIds }) => {
+        const results = await collect(secrets);
+
+        // While enabled, the variable checks leave secrets to the secret rules.
+        expect(runWorkflowYamlValidations).toHaveBeenCalledWith(
+          expect.objectContaining({ secretsEnabled })
+        );
+        expect(
+          results.filter(({ owner }) => owner === 'secret-validation').map(({ ruleId }) => ruleId)
+        ).toEqual(secretRuleIds);
+      }
+    );
   });
 });

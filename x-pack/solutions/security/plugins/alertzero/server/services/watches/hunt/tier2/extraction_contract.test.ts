@@ -25,4 +25,18 @@ describe('ESQL_GENERATION_INSTRUCTIONS', () => {
   ])('contains the gate-critical fragment %j', (fragment) => {
     expect(ESQL_GENERATION_INSTRUCTIONS).toContain(fragment);
   });
+
+  it.each([
+    'host.name',
+    'user.name',
+    'process.name',
+    'process.command_line',
+    'process.parent.name',
+  ])('asks the query to keep %s, which the match check judges the rows on', (field) => {
+    const keepRule = ESQL_GENERATION_INSTRUCTIONS.split('\n- ').find((rule) =>
+      rule.startsWith('KEEP ')
+    );
+
+    expect(keepRule).toContain(field);
+  });
 });

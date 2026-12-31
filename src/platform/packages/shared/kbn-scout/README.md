@@ -430,6 +430,45 @@ On CI, `.buildkite/scripts/common/env.sh` exports `SCOUT_TARGET_ATTRIBUTES=fips`
 
 Limits are applied the same way test targets are: as a Playwright `--grep-invert` next to the `--grep` that selects the target. `scout run-tests` builds it from the declared attributes; CI lanes, which call the Playwright binary directly, receive the one `create-test-tracks` built for their track. A plain `playwright test` applies neither, so it runs every test regardless of target or limit — which is also what lets committed test config manifests (`**/test/scout/.meta/*.json`) record every test with its raw tags.
 
+#### Subset tags
+
+Subset tags mark a test as part of a named slice of the suite that some pipeline runs, so that pipeline can ask for just that slice. The format is `@subset/<name>`:
+
+| Subset        | Description                                                      |
+| ------------- | ---------------------------------------------------------------- |
+| `stagingGate` | Runs against a build candidate on Staging, before it is promoted |
+
+Unlike a limit tag, a subset tag is **additive**: it only matters to a run that asks for the subset by name. Adding one never takes the test out of the PR or on-merge runs it takes part in today.
+
+```ts
+import { test, tags } from '@kbn/scout';
+
+test.describe(
+  'build candidate smoke test',
+  { tag: [...tags.deploymentAgnostic, tags.subset.stagingGate] },
+  () => {
+    // ...
+  }
+);
+```
+
+Like limits, a subset narrows a target selection rather than being one, so a test carrying only a subset tag is rejected. The two combine with an "and": a run asking for `stagingGate` against a non-FIPS target skips a test tagged `@subset/stagingGate` **and** `@limit/only-fips`.
+
+Asking for a subset is a single `--subset <name>`, on both the discovery and the execution side:
+
+```bash
+# Discovery: only report configs that hold a test in the subset
+node scripts/scout discover-playwright-configs --target ech --subset stagingGate --save
+
+# Execution: run only the tests in the subset
+node scripts/scout run-tests --location cloud --arch stateful --domain classic \
+  --subset stagingGate --config <plugin-path>/test/scout/ui/playwright.config.ts
+```
+
+Omitting the flag changes nothing, which is why existing pipelines are unaffected. With it, the target tag and the subset tag are composed into the one `--grep` Playwright accepts, so a test needs both to run. Configs left without a runnable test drop out of discovery entirely, so a pipeline that creates a deployment per config does not create one that would run nothing.
+
+Adding a new subset means adding its name to `SCOUT_TEST_SUBSET_VALUES` in `@kbn/scout-info` and its tag to `tags.subset`; tagging tests for an existing subset touches only the test files.
+
 #### Target attributes in test events and runtime statistics
 
 Every Scout test event records the attributes its run was executed under as `test_run.target.attributes`. `scout update-test-config-stats` groups runtime statistics by that attribute set, and `scout create-test-tracks` prefers statistics gathered under the attributes the lane is about to run with — a FIPS run is not a useful runtime prediction for a non-FIPS one, and vice versa.
@@ -447,6 +486,8 @@ On CI, the 3-hourly `kibana-batch-testing` build publishes them to `gs://kibana-
 #### Target branch in test events
 
 Every Scout test event records the branch its build targets as `buildkite.target_branch`: the pull request's or merge queue's target branch, or the build's own branch (`buildkite.branch`) otherwise. On pull request and merge queue builds `buildkite.branch` is the source or a temporary branch, so `target_branch` is the one to group runs by.
+
+On pull request builds, `buildkite.merge_base_timestamp` records the commit time of the merge base between the PR and its target branch. Scout omits the field when Buildkite cannot determine the timestamp.
 
 #### Test run scope in test events
 
@@ -906,6 +947,70 @@ node scripts/playwright test \
 - **`--grep`**: Filters tests by tags (e.g., `serverless-search` for Elasticsearch or `serverless-observability_complete` for Observability).
 
 By following these steps, you can efficiently run tests in various environments using Scout.
+
+#### Upgrade tests
+
+An upgrade test checks that state created on a released version still works after an upgrade to the current version. A scenario is one folder with two spec files, in a `test/scout_upgrade` folder of the plugin or package that owns the feature:
+
+```
+<plugin-path>/test/scout_upgrade/api/
+  playwright.config.ts
+  tests/
+    snoozed_rule/
+      prepare.spec.ts   // runs on the released version and creates the state
+      verify.spec.ts    // runs after the upgrade and checks that state
+```
+
+What each step is for:
+
+| Step              | Runs on                                  | What you do there                                                                                                                                                                                 |
+| ----------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prepare.spec.ts` | The released version, before the upgrade | Create the state a user would have before they upgrade, for example a rule, a data view or documents. Assert that it was created. Store what verify needs to find it again, for example its id.    |
+| `verify.spec.ts`  | The current version, after the upgrade   | Load what prepare stored. Assert that the state is still there and still works: it can be read, it has the values prepare gave it and it still does its job. Verify does not create the state. |
+
+Both files use the `upgradeTest` test type. Its `upgrade` fixture gives every scenario:
+
+- `upgrade.spaceId`: a Kibana space for this scenario alone. It exists before the first prepare test runs.
+- `upgrade.saveRecord(data)`: prepare only. Stores values that exist only at runtime, for example the id of the rule it created. Several calls are merged.
+- `upgrade.loadRecord()`: verify only. Returns what prepare stored, so verify can find the same rule after the upgrade. It fails when prepare stored nothing.
+
+The record is the only way to pass values from prepare to verify:
+
+```ts
+// prepare.spec.ts
+upgradeTest('creates a rule', async ({ kbnClient, upgrade }) => {
+  const { data } = await kbnClient.request<{ id: string }>({
+    method: 'POST',
+    path: `/s/${upgrade.spaceId}/api/alerting/rule`,
+    body: ruleBody,
+  });
+  upgrade.saveRecord({ ruleId: data.id });
+});
+
+// verify.spec.ts
+upgradeTest('the rule is still there', async ({ kbnClient, upgrade }) => {
+  const { ruleId } = upgrade.loadRecord<{ ruleId: string }>();
+  // ...
+});
+```
+
+Run the scenarios of a config with a real upgrade on your machine:
+
+```bash
+node scripts/scout run-upgrade-tests \
+  --config <plugin-path>/test/scout_upgrade/api/playwright.config.ts
+```
+
+The command starts the released Elasticsearch and Kibana, runs every `prepare.spec.ts`, stops both, starts the current version on the same Elasticsearch data and runs every `verify.spec.ts`. It downloads the released Kibana once, or uses the one given with `--baseKibanaInstallDir`. Pass `--kibanaInstallDir` to upgrade to a built distribution and not to Kibana from source.
+
+Things to know when you write a scenario:
+
+- Prepare and verify are separate processes. Module variables do not survive, so use `upgrade.saveRecord()` and `upgrade.loadRecord()`.
+- All scenarios share one cluster. Create your state in `upgrade.spaceId` and only change what your own scenario created.
+- Use basic auth (`kbnClient`, `esClient`) in prepare. Scout revokes the API keys it creates when a worker ends, so a rule created with such a key stops working before verify.
+- The runner checks that the upgrade happened (newer version, same Elasticsearch cluster). A scenario does not check that.
+- A scenario whose prepare passed but whose verify did not run fails the run. A scenario whose prepare failed is reported as such and its verify is skipped.
+- Upgrade scenarios are not part of the normal Scout lanes, because one stack cannot run them.
 
 ### Contributing
 

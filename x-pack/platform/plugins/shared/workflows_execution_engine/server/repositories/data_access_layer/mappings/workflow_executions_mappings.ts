@@ -40,7 +40,13 @@ export const WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS = {
       },
     }),
     effectiveIdentity: mappings.object({
-      properties: { type: mappings.keyword(), id: mappings.keyword() },
+      properties: {
+        type: mappings.keyword(),
+        id: mappings.keyword(),
+        mode: mappings.keyword(),
+        profileUid: mappings.keyword(),
+        activationId: mappings.keyword(),
+      },
     }),
     startedAt: mappings.date(),
     finishedAt: mappings.date(),
@@ -58,6 +64,7 @@ export const WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS = {
       },
     }),
     concurrencyGroupKey: mappings.keyword(),
+    quotaKey: mappings.keyword(),
     // Aggregated token usage across all token-consuming steps, accumulated
     // incrementally as each step finishes.
     usage: TOKEN_USAGE_MAPPING,

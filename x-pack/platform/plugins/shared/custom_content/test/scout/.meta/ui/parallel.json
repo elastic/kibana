@@ -1,5 +1,5 @@
 {
-  "sha1": "017a828f155cb67f94aec214c69a498e202e69ea",
+  "sha1": "81df00b519c23a4b03c685edb34e76e4febd1171",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -84,8 +84,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/custom_content/test/scout/ui/parallel_tests/custom_content_interactions.spec.ts",
-        "line": 129,
-        "column": 35
+        "line": 142,
+        "column": 15
       }
     },
     {
@@ -98,8 +98,36 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/custom_content/test/scout/ui/parallel_tests/custom_content_interactions.spec.ts",
-        "line": 161,
-        "column": 6
+        "line": 172,
+        "column": 10
+      }
+    },
+    {
+      "id": "2ef4c88faa3024e-37663c5bc3225b5",
+      "title": "Custom content panel click to filter a click on a column that the query renames filters on the field it renames",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/custom_content/test/scout/ui/parallel_tests/custom_content_interactions.spec.ts",
+        "line": 189,
+        "column": 33
+      }
+    },
+    {
+      "id": "2ef4c88faa3024e-83164c422ce3456",
+      "title": "Custom content panel click to filter a click on a column that the query computes adds an ES|QL filter, which the panel applies",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/custom_content/test/scout/ui/parallel_tests/custom_content_interactions.spec.ts",
+        "line": 215,
+        "column": 17
       }
     }
   ]

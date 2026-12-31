@@ -26,9 +26,9 @@ export const AlertTimelineViewAllButton: React.FC<AlertTimelineViewAllButtonProp
         size="s"
         color="text"
         href={viewAllHref}
-        data-test-subj="alertTimelineViewAllEpisodes"
+        data-test-subj="alertTimelineViewAllAlerts"
       >
-        {i18n.translate('xpack.alertingV2.alertTimeline.viewAllEpisodes', {
+        {i18n.translate('xpack.alertingV2.alertTimeline.viewAllAlerts', {
           defaultMessage: 'View all alerts',
         })}
       </EuiButton>
@@ -42,11 +42,8 @@ export const AlertTimelineViewAllButton: React.FC<AlertTimelineViewAllButtonProp
       size="s"
       data-test-subj="alertTimelineViewAllSplitButton"
     >
-      <EuiSplitButton.ActionPrimary
-        href={viewAllHref}
-        data-test-subj="alertTimelineViewAllEpisodes"
-      >
-        {i18n.translate('xpack.alertingV2.alertTimeline.viewAllEpisodes', {
+      <EuiSplitButton.ActionPrimary href={viewAllHref} data-test-subj="alertTimelineViewAllAlerts">
+        {i18n.translate('xpack.alertingV2.alertTimeline.viewAllAlerts', {
           defaultMessage: 'View all alerts',
         })}
       </EuiSplitButton.ActionPrimary>

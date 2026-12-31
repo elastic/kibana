@@ -98,6 +98,7 @@ dependsOn:
   - '@kbn/discover-plugin'
   - '@kbn/workflows-execution-engine'
   - '@kbn/kibana-utils-browser'
+  - '@kbn/inference-langchain'
 tags:
   - plugin
   - prod
@@ -109,6 +110,7 @@ tags:
 fileGroups:
   src:
     - common/**/*
+    - integration_tests/**/*
     - public/**/*
     - server/**/*
     - '!target/**/*'

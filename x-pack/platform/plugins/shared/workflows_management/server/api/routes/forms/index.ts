@@ -7,10 +7,22 @@
 
 import { schema } from '@kbn/config-schema';
 import type { IKibanaResponse, KibanaRequest, KibanaResponseFactory } from '@kbn/core/server';
-import type { WorkflowFormSubmitErrorAttributes } from '@kbn/workflows-forms-plugin/common';
-import { WORKFLOW_FORM_API_PATH, WORKFLOW_FORM_PATH } from '@kbn/workflows-forms-plugin/common';
+import type { WorkflowFormSubmitErrorAttributes } from '@kbn/workflows/common/forms';
+import {
+  WORKFLOW_FORM_API_PATH,
+  WORKFLOW_FORM_BODY_MAX_BYTES,
+  WORKFLOW_FORM_PATH,
+} from '@kbn/workflows/common/forms';
+import { getAllConditionalFields } from '@kbn/workflows/spec/lib/conditional_inputs';
+import type { FormInputs } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 import { registerFormManagementRoutes } from './form_management_routes';
 import { isLicenseValid } from '../../../availability/is_license_valid';
+import {
+  FORM_SUBMISSION_COUNTER_TYPES,
+  FORM_SUBMITTED_EVENT_TYPE,
+  FORM_VIEWED_EVENT_TYPE,
+} from '../../../forms/form_events';
+import type { FormRequestEvent } from '../../../forms/form_events';
 import {
   createFormRateLimits,
   getFormKey,
@@ -33,7 +45,6 @@ import type { WorkflowsRequestHandlerContext } from '../../../types';
 import { EXTERNAL_RESUME_HTML_HEADERS } from '../executions/external_resume_route_helpers';
 import type { RouteDependencies } from '../types';
 
-const FORM_BODY_MAX_BYTES = 64 * 1024;
 const FORM_FIELD_NAME_MAX_LENGTH = 256;
 
 // A link id of the wrong form gets the same 404 as a wrong one, so the schema only bounds it.
@@ -68,6 +79,13 @@ const isAvailable = async (context: WorkflowsRequestHandlerContext): Promise<boo
   return isWorkflowsAvailable && license.isAvailable && license.isActive && isLicenseValid(license);
 };
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The number of fields a form declares: the root fields and the fields of every `if` branch. */
+const countFields = (inputs: FormInputs | undefined): number =>
+  Object.keys(getAllConditionalFields(inputs)?.properties ?? {}).length;
+
 /** Turns a form result into a JSON response. Every miss gets the same 404 body. */
 const respondJson = (response: KibanaResponseFactory, result: FormResult): IKibanaResponse => {
   switch (result.status) {
@@ -99,7 +117,16 @@ const respondJson = (response: KibanaResponseFactory, result: FormResult): IKiba
 
 /** Registers the form routes. Only with `workflowsManagement.forms.enabled`. */
 export function registerFormRoutes(routeDeps: RouteDependencies) {
-  const { router, httpResources, workflowsService, audit, logger, config } = routeDeps;
+  const {
+    router,
+    httpResources,
+    workflowsService,
+    audit,
+    logger,
+    config,
+    usageCounter,
+    analytics,
+  } = routeDeps;
   registerFormManagementRoutes(routeDeps);
 
   const limits = createFormRateLimits(config.forms);
@@ -114,6 +141,21 @@ export function registerFormRoutes(routeDeps: RouteDependencies) {
       ),
     consumeSubmitBudget: (ref) => limits.limiter.consume('submissions', getFormKey(ref)),
   };
+
+  /** Runs one telemetry call. A telemetry failure never changes the response of the visitor. */
+  const reportSafely = (name: string, report: () => void): void => {
+    try {
+      report();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      logger.warn(`Failed to report ${name}: ${message}`);
+    }
+  };
+
+  const reportFormEvent = (eventType: string, buildEvent: () => FormRequestEvent): void =>
+    reportSafely(`the ${eventType} event`, () =>
+      analytics.reportEvent<FormRequestEvent>(eventType, buildEvent())
+    );
 
   /** Resolves one form request, fails closed, and audits it. */
   const handle = async (
@@ -147,6 +189,7 @@ export function registerFormRoutes(routeDeps: RouteDependencies) {
     if (kind === 'view' && result.status === 'shell') {
       return result;
     }
+    // The audit record comes first: no telemetry failure can skip it.
     audit.logFormRequest(request, {
       kind,
       ref,
@@ -156,6 +199,28 @@ export function registerFormRoutes(routeDeps: RouteDependencies) {
       executionId: result.status === 'submitted' ? result.executionId : undefined,
       error,
     });
+    // A served shell returned above: its load reports the view, so a visit counts once.
+    if (kind !== 'submit') {
+      reportFormEvent(FORM_VIEWED_EVENT_TYPE, () => ({
+        workflowId: ref?.workflowId,
+        outcome: result.outcome,
+        fieldCount:
+          result.status === 'definition' ? countFields(result.definition.inputs) : undefined,
+      }));
+      return result;
+    }
+    const counterType = FORM_SUBMISSION_COUNTER_TYPES[result.outcome];
+    if (counterType) {
+      reportSafely('the form_submission counter', () =>
+        usageCounter?.incrementCounter({ counterName: 'form_submission', counterType })
+      );
+    }
+    reportFormEvent(FORM_SUBMITTED_EVENT_TYPE, () => ({
+      workflowId: ref?.workflowId,
+      outcome: result.outcome,
+      fieldCount: isRecord(request.body) ? Object.keys(request.body).length : undefined,
+      invalidFieldCount: result.status === 'invalid' ? result.issues.length : undefined,
+    }));
     return result;
   };
 
@@ -219,7 +284,7 @@ export function registerFormRoutes(routeDeps: RouteDependencies) {
       options: {
         access: 'internal',
         excludeFromOAS: true,
-        body: { maxBytes: FORM_BODY_MAX_BYTES, accepts: ['application/json'] },
+        body: { maxBytes: WORKFLOW_FORM_BODY_MAX_BYTES, accepts: ['application/json'] },
       },
       validate: {
         params: formParamsSchema,

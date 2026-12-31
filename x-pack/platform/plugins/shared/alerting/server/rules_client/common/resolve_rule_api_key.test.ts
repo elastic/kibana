@@ -173,6 +173,20 @@ describe('resolveRuleAPIKey', () => {
   });
 
   describe('create path (no existing rule, cloneApiKeysOnCreate false)', () => {
+    test('reuses the caller key without a grant when object-level security is on', async () => {
+      const context = createMockContext({
+        ols: {} as RulesClientContext['ols'],
+        isAuthenticationTypeAPIKey: jest.fn().mockReturnValue(true),
+      });
+
+      const result = await resolveRuleAPIKey(context, 'test-rule', true);
+
+      expect(result).toEqual({ createdAPIKey: userKey, isAuthTypeApiKey: true });
+      expect(context.getAuthenticationAPIKey).toHaveBeenCalledWith('test-rule-user-created');
+      expect(context.createAPIKey).not.toHaveBeenCalled();
+      expect(context.cloneAPIKey).not.toHaveBeenCalled();
+    });
+
     test('uses getAuthenticationAPIKey when request is API-key-authed', async () => {
       const context = createMockContext({
         isAuthenticationTypeAPIKey: jest.fn().mockReturnValue(true),
@@ -308,6 +322,66 @@ describe('resolveRuleAPIKey', () => {
       expect(result).toEqual({ createdAPIKey: userKey, isAuthTypeApiKey: true });
       expect(context.getAuthenticationAPIKey).toHaveBeenCalledWith('test-rule-user-created');
       expect(context.cloneAPIKey).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('refresh forwarding', () => {
+    const ols = {} as RulesClientContext['ols'];
+
+    test('forwards refresh: false to createAPIKey even when context.ols is set', async () => {
+      const context = createMockContext({ ols });
+
+      await resolveRuleAPIKey(context, 'test-rule', true, { refresh: false });
+
+      expect(context.createAPIKey).toHaveBeenCalledWith('test-rule', false);
+    });
+
+    test('forwards refresh: wait_for to createAPIKey when requested', async () => {
+      const context = createMockContext({ ols });
+
+      await resolveRuleAPIKey(context, 'test-rule', true, { refresh: 'wait_for' });
+
+      expect(context.createAPIKey).toHaveBeenCalledWith('test-rule', 'wait_for');
+    });
+
+    test('forwards refresh: wait_for to cloneAPIKey when requested', async () => {
+      const context = createMockContext({
+        ols,
+        isAuthenticationTypeAPIKey: jest.fn().mockReturnValue(true),
+      });
+
+      await resolveRuleAPIKey(context, 'test-rule', true, {
+        cloneApiKey: true,
+        refresh: 'wait_for',
+      });
+
+      expect(context.cloneAPIKey).toHaveBeenCalledWith('test-rule', 'wait_for');
+    });
+
+    test('forwards refresh: false to cloneAPIKey when requested', async () => {
+      const context = createMockContext({
+        ols,
+        isAuthenticationTypeAPIKey: jest.fn().mockReturnValue(true),
+      });
+
+      await resolveRuleAPIKey(context, 'test-rule', true, {
+        cloneApiKey: true,
+        refresh: false,
+      });
+
+      expect(context.cloneAPIKey).toHaveBeenCalledWith('test-rule', false);
+    });
+
+    test('calls cloneAPIKey with only name when refresh is omitted', async () => {
+      const context = createMockContext({
+        ols,
+        isAuthenticationTypeAPIKey: jest.fn().mockReturnValue(true),
+      });
+
+      await resolveRuleAPIKey(context, 'test-rule', true, { cloneApiKey: true });
+
+      expect(context.cloneAPIKey).toHaveBeenCalledWith('test-rule');
+      expect((context.cloneAPIKey as jest.Mock).mock.calls[0]).toHaveLength(1);
     });
   });
 });

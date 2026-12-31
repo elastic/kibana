@@ -252,7 +252,7 @@ beforeEach(() => {
 });
 
 /** The default status has the summaries being built; this one has them built and healthy. */
-const mockBuiltSummaries = () =>
+const mockBuiltSummaries = (retentionDays = 30) =>
   jest.mocked(useSessionsStatus).mockReturnValue({
     status: {
       mobile: {
@@ -261,7 +261,7 @@ const mockBuiltSummaries = () =>
         disabled: false,
         apiKeyInvalid: false,
         health: 'healthy',
-        retentionDays: 30,
+        retentionDays,
       },
     },
     refresh: refreshSessionsStatus,
@@ -366,7 +366,9 @@ describe('MobileOverview', () => {
     ['explains a comparison the summaries cannot cover', null, true],
     ['says nothing of a comparison the summaries cover', 10, false],
   ])('%s', async (_title, previous, explains) => {
-    mockBuiltSummaries();
+    // The fixed range of these tests is years back: summaries that reach that far leave the
+    // comparison as the only thing there is to explain.
+    mockBuiltSummaries(100 * 365);
     mockParams({ compare: 'true' });
     fetch.mockResolvedValue({ ...KPIS, sessions: { value: 12, previous, delta: null } });
     renderPage();

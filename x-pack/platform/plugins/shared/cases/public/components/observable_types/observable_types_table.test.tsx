@@ -48,15 +48,15 @@ describe('ObservableTypesTable', () => {
     expect(screen.getByTestId('observable-type-employee-id')).toBeInTheDocument();
   });
 
-  it('says that extraction runs for all fields of a type', () => {
+  it('lists the extracted fields of a type', () => {
     renderWithTestingProviders(<ObservableTypesTable {...props} />);
 
     expect(
       screen.getByTestId(`observable-type-fields-count-${OBSERVABLE_TYPE_AGENT_ID.key}`)
-    ).toHaveTextContent('Extracting from 1 field');
+    ).toHaveTextContent('agent.id');
   });
 
-  it('shows the built-in value pattern of IPv4 and None for a built-in type without one', () => {
+  it('shows the built-in value pattern of IPv4 and All values for a built-in type without one', () => {
     renderWithTestingProviders(<ObservableTypesTable {...props} />);
 
     expect(
@@ -64,10 +64,10 @@ describe('ObservableTypesTable', () => {
     ).toHaveTextContent(IPV4_VALUE_PATTERN);
     expect(
       screen.getByTestId(`observable-type-value-pattern-${OBSERVABLE_TYPE_AGENT_ID.key}`)
-    ).toHaveTextContent('None');
+    ).toHaveTextContent('All values');
   });
 
-  it('shows the value pattern of a type, or None', () => {
+  it('shows the match pattern of a type, or All values', () => {
     renderWithTestingProviders(
       <ObservableTypesTable
         {...props}
@@ -83,7 +83,7 @@ describe('ObservableTypesTable', () => {
     );
     expect(
       screen.getByTestId('observable-type-value-pattern-observable-type-url')
-    ).toHaveTextContent('None');
+    ).toHaveTextContent('All values');
   });
 
   it('says that a type has no fields to extract from', () => {
@@ -109,23 +109,76 @@ describe('ObservableTypesTable', () => {
     renderWithTestingProviders(<ObservableTypesTable {...props} rows={rows} />);
 
     expect(screen.getByTestId('observable-type-fields-count-employee-id')).toHaveTextContent(
-      'Extracting from 1 of 2 fields'
+      'user.employee_id'
     );
     expect(
       screen.getByTestId(`observable-type-fields-count-${OBSERVABLE_TYPE_AGENT_ID.key}`)
     ).toHaveTextContent('Extraction is off');
+    expect(screen.getByTestId('observable-type-fields-count-employee-id')).not.toHaveTextContent(
+      'user.badge'
+    );
+  });
+
+  it('shows the first 3 extracted fields and the number of the others', () => {
+    const rows = props.rows.map((row) =>
+      row.key === 'employee-id'
+        ? {
+            ...row,
+            paths: ['a.one', 'a.two', 'a.three', 'a.four', 'a.five'].map((path) => ({
+              path,
+              enabled: true,
+            })),
+          }
+        : row
+    );
+    renderWithTestingProviders(<ObservableTypesTable {...props} rows={rows} />);
+
+    expect(screen.getByTestId('observable-type-fields-count-employee-id')).toHaveTextContent(
+      'a.one, a.two, a.three +2 more'
+    );
+  });
+
+  it('lists all extracted fields in a tooltip when some are hidden', async () => {
+    const rows = props.rows.map((row) =>
+      row.key === 'employee-id'
+        ? {
+            ...row,
+            paths: ['a.one', 'a.two', 'a.three', 'a.four'].map((path) => ({
+              path,
+              enabled: true,
+            })),
+          }
+        : row
+    );
+    renderWithTestingProviders(<ObservableTypesTable {...props} rows={rows} />);
+
+    await userEvent.hover(screen.getByTestId('observable-type-fields-count-employee-id'));
+
+    expect(
+      await screen.findByTestId('observable-type-fields-tooltip-employee-id')
+    ).toHaveTextContent('a.onea.twoa.threea.four');
+  });
+
+  it('shows no tooltip when all extracted fields are visible', async () => {
+    renderWithTestingProviders(<ObservableTypesTable {...props} />);
+
+    await userEvent.hover(screen.getByTestId('observable-type-fields-count-employee-id'));
+
+    expect(
+      screen.queryByTestId('observable-type-fields-tooltip-employee-id')
+    ).not.toBeInTheDocument();
   });
 
   it('shows the fields of a type when the user expands the row', async () => {
     renderWithTestingProviders(<ObservableTypesTable {...props} />);
 
-    expect(screen.queryByText('agent.id')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('observable-type-path-name')).not.toBeInTheDocument();
 
     await userEvent.click(
       screen.getByTestId(`observable-type-expand-${OBSERVABLE_TYPE_AGENT_ID.key}`)
     );
 
-    expect(screen.getByText('agent.id')).toBeInTheDocument();
+    expect(screen.getByTestId('observable-type-path-name')).toHaveTextContent('agent.id');
   });
 
   it('hides the fields again when the user collapses the row', async () => {
@@ -135,7 +188,7 @@ describe('ObservableTypesTable', () => {
     await userEvent.click(expander);
     await userEvent.click(expander);
 
-    expect(screen.queryByText('agent.id')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('observable-type-path-name')).not.toBeInTheDocument();
   });
 
   it('returns all rows with the changed field when the user turns a field off', async () => {
@@ -320,17 +373,17 @@ describe('ObservableTypesTable', () => {
     });
   });
 
-  it('shows the value pattern column when showFields is true', () => {
+  it('shows the match pattern column when showFields is true', () => {
     renderWithTestingProviders(<ObservableTypesTable {...props} showFields />);
 
-    expect(screen.getByText('Value pattern')).toBeInTheDocument();
+    expect(screen.getByText('Match pattern')).toBeInTheDocument();
     expect(screen.getByTestId('observable-type-value-pattern-employee-id')).toBeInTheDocument();
   });
 
   it('hides the value pattern column when showFields is false', () => {
     renderWithTestingProviders(<ObservableTypesTable {...props} showFields={false} />);
 
-    expect(screen.queryByText('Value pattern')).not.toBeInTheDocument();
+    expect(screen.queryByText('Match pattern')).not.toBeInTheDocument();
     expect(
       screen.queryByTestId('observable-type-value-pattern-employee-id')
     ).not.toBeInTheDocument();
@@ -357,6 +410,9 @@ describe('ObservableTypesTable', () => {
 
     await userEvent.click(screen.getByTestId('observable-type-expand-__proto__'));
 
-    expect(screen.getByText('user.id')).toBeInTheDocument();
+    const expandedPaths = within(screen.getByTestId('observable-types-list')).getAllByTestId(
+      'observable-type-path-name'
+    );
+    expect(expandedPaths.map(({ textContent }) => textContent)).toContain('user.id');
   });
 });

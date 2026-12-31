@@ -41,6 +41,43 @@ export const mutationEvent = (timestamp: number, data: Record<string, unknown> =
 export const clickEvent = (timestamp: number): ReplayEvent =>
   toReplayEvent({ type: 3, timestamp, data: { source: 2, type: 2, id: 1, x: 1, y: 1 } });
 
+export const videoSegmentEvent = ({
+  startTimestamp,
+  endTimestamp = startTimestamp + 15_000,
+  width = 540,
+  height = 1200,
+  frameCount = 15,
+  url = `/internal/digital_experience/applications/test/sessions/session-1/replay/video/seg-0/${startTimestamp}`,
+  mime = 'video/mp4',
+  codecs = 'avc1.42E01E',
+}: {
+  startTimestamp: number;
+  endTimestamp?: number;
+  width?: number;
+  height?: number;
+  frameCount?: number;
+  url?: string;
+  mime?: string;
+  codecs?: string;
+}): ReplayEvent =>
+  toReplayEvent({
+    type: 5,
+    timestamp: startTimestamp,
+    data: {
+      tag: 'video',
+      payload: {
+        mime,
+        codecs,
+        width,
+        height,
+        startTimestamp,
+        endTimestamp,
+        frameCount,
+        url,
+      },
+    },
+  });
+
 export const element = (
   id: number,
   tagName: string,

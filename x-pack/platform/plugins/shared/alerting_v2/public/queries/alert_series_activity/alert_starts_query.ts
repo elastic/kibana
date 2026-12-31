@@ -23,7 +23,7 @@ export interface AlertStartRow {
   'episode.id': string;
   'episode.status': AlertEpisodeStatus;
   /** ISO timestamp — MIN(@timestamp) for this (alert, status) phase, across all time. */
-  episode_start: string;
+  alert_start: string;
 }
 
 /**
@@ -36,9 +36,9 @@ export const buildAlertStartsQuery = ({ ruleId, alertIds }: BuildAlertStartsQuer
   return (
     esql.from(ALERT_EVENTS_DATA_STREAM).where`type == "alert"`.where`rule.id == ${ruleId}`
       .where`episode.id IN (${alertLiterals})`
-      .pipe`STATS episode_start = MIN(@timestamp) BY episode.id, episode.status`
+      .pipe`STATS alert_start = MIN(@timestamp) BY episode.id, episode.status`
       // Explicit ceiling (≤4 phases × alerts) so the implicit result cap can't clip a phase.
       .limit(Math.max(alertIds.length * MAX_PHASES_PER_ALERT, 1))
-      .keep('episode.id', 'episode.status', 'episode_start')
+      .keep('episode.id', 'episode.status', 'alert_start')
   );
 };

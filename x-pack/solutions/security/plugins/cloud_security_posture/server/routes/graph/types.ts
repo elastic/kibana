@@ -6,9 +6,21 @@
  */
 
 import type { Logger, IScopedClusterClient } from '@kbn/core/server';
-import type { GraphRequest } from '@kbn/cloud-security-posture-common/types/graph/v1';
+import type {
+  EntityDocumentDataModel,
+  GraphRequest,
+} from '@kbn/cloud-security-posture-common/types/graph/v1';
 
 export type EsQuery = GraphRequest['query']['esQuery'];
+
+/** Compact AI summary of an entity, as returned under `documentsData[].entity.aiSummary`. */
+export type GraphAiSummary = NonNullable<EntityDocumentDataModel['aiSummary']>;
+
+/**
+ * Reads the persisted AI summary of one entity. Never rejects: any failure resolves to
+ * `undefined` so a summary problem cannot fail the graph request.
+ */
+export type AiSummaryReader = (entityId: string) => Promise<GraphAiSummary | undefined>;
 
 export interface OriginEventId {
   id: string;

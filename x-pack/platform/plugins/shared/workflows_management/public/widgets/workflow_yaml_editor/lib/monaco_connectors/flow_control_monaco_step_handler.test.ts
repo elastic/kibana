@@ -70,6 +70,7 @@ describe('FlowControlMonacoStepHandler', () => {
         'Pause execution until external input is provided (human-in-the-loop)'
       );
       expect(result?.value).toContain('message');
+      expect(result?.value).toContain('`ui`');
       expect(result?.value).not.toMatch(/connector/i);
     });
   });

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { asServiceAccountIdentity, getRunAsServiceAccountId } from '@kbn/workflows';
 import type { EsWorkflowExecution, WorkflowRepository } from '@kbn/workflows';
 import { WorkflowDisabledError } from '@kbn/workflows/common/errors';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
@@ -18,8 +19,9 @@ export const ensureBoundExecutionAdmitted = async (
   >,
   executions: Pick<WorkflowExecutionRepository, 'discardUnstartedExecution'>
 ): Promise<void> => {
-  const inheritsIdentity = !!execution.effectiveIdentity?.inheritedFrom;
-  if (!execution.workflowDefinition?.settings?.run_as && !inheritsIdentity) return;
+  const inheritsIdentity = !!asServiceAccountIdentity(execution.effectiveIdentity)?.inheritedFrom;
+  if (!getRunAsServiceAccountId(execution.workflowDefinition?.settings) && !inheritsIdentity)
+    return;
   const { id, workflowId, spaceId } = execution;
   if (!id || !workflowId || !spaceId) throw new Error('Missing bound execution coordinates.');
   try {

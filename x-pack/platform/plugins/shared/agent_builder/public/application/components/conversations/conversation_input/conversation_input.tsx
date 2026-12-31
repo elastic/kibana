@@ -49,6 +49,7 @@ import {
 import { useIsThread } from '../../../hooks/threads/use_thread';
 import { useIsAwaitingPrompt } from '../../../hooks/use_is_awaiting_prompt';
 import { MessageEditor, useMessageEditor, CommandBadgeSerializationError } from './message_editor';
+import type { MessageEditorController } from './message_editor';
 import { getLeadingMention } from './mentions/get_leading_mention';
 import { useCanMention } from './mentions/use_can_mention';
 import { useTriggerMode } from './use_trigger_mode';
@@ -202,6 +203,7 @@ interface ConversationInputProps {
   onSubmit?: () => void;
   onEditorFocus?: () => void;
   onSubmitOverride?: (message: string) => void;
+  editorControllerRef?: React.MutableRefObject<MessageEditorController | null>;
 }
 
 // A steer carries text only.
@@ -292,6 +294,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   onSubmit,
   onEditorFocus,
   onSubmitOverride,
+  editorControllerRef,
 }) => {
   const [hoveredAttachmentName, setHoveredAttachmentName] = useState<string | null>(null);
 
@@ -369,6 +372,9 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     maxLength: CHAT_MESSAGE_MAX_LENGTH,
   });
   messageEditorControllerRef.current = messageEditorController;
+  if (editorControllerRef) {
+    editorControllerRef.current = messageEditorController;
+  }
 
   useEffect(() => {
     return () => {
