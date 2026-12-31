@@ -42,12 +42,21 @@ describe('CAPE Sandbox connector', () => {
     expect(parse('cape.example.com')).toBe(false);
   });
 
-  it('takes the API token as the whole Authorization header value, always required', () => {
+  it('refuses an address with credentials, a query, a fragment or over 2048 characters', () => {
+    const parse = (url: string) => CapeSandbox.schema?.safeParse({ url }).success;
+    expect(parse('https://user:secret@cape.example.com')).toBe(false);
+    expect(parse('https://user@cape.example.com')).toBe(false);
+    expect(parse('https://cape.example.com?x=1')).toBe(false);
+    expect(parse('https://cape.example.com/?x=1')).toBe(false);
+    expect(parse('https://cape.example.com/#top')).toBe(false);
+    expect(parse('https://cape.example.com/#')).toBe(false);
+    expect(parse(`https://cape.example.com/${'a'.repeat(2048)}`)).toBe(false);
+    expect(parse('https://cape.example.com/cape/')).toBe(true);
+  });
+
+  it('takes the API token as the whole Authorization header value, with the optional TLS settings', () => {
     expect(CapeSandbox.auth?.types).toEqual([
-      expect.objectContaining({
-        type: 'api_key_header',
-        defaults: { headerField: 'Authorization' },
-      }),
+      expect.objectContaining({ type: 'api_key_header_with_tls', defaults: {} }),
     ]);
   });
 

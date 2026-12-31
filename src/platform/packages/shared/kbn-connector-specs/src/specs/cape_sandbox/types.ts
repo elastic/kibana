@@ -9,13 +9,13 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 import {
-  BYTES_PER_MB,
   DEFAULT_REPORT_BYTES,
   HASH_LENGTHS,
   HASH_TYPES,
   MAX_ANALYSIS_SECONDS,
   MAX_CONTENT_CHARS,
   MAX_DOWNLOAD_MB,
+  MAX_REPORT_BYTES,
   MAX_TASK_ID,
   REPORT_FORMATS,
 } from './constants';
@@ -123,7 +123,7 @@ export const SubmitUrlInputSchema = lazySchema(() =>
 export type SubmitUrlInput = z.infer<typeof SubmitUrlInputSchema>;
 
 export const TaskInputSchema = lazySchema(() =>
-  z.object({ taskId: taskId('CAPE task id, from data.task_ids of submitFile or submitUrl.') })
+  z.object({ taskId: taskId('CAPE task id, from data.task_ids of a submission.') }).strict()
 );
 export type TaskInput = z.infer<typeof TaskInputSchema>;
 
@@ -135,36 +135,40 @@ export const DeleteTaskInputSchema = lazySchema(() =>
 export type DeleteTaskInput = z.infer<typeof DeleteTaskInputSchema>;
 
 export const GetReportInputSchema = lazySchema(() =>
-  z.object({
-    taskId: taskId('CAPE task id whose status is reported.'),
-    reportFormat: z
-      .enum(REPORT_FORMATS)
-      .default('litereport')
-      .describe('litereport for the smaller summary (default) or json for the full report.'),
-    maxBytes: z
-      .number()
-      .int()
-      .min(1)
-      .max(MAX_DOWNLOAD_MB * BYTES_PER_MB)
-      .default(DEFAULT_REPORT_BYTES)
-      .describe(
-        'Largest report to accept, in bytes: 1 to 10485760 (10 MB), default 51200 (50 KB).'
-      ),
-  })
+  z
+    .object({
+      taskId: taskId('CAPE task id whose status is reported.'),
+      reportFormat: z
+        .enum(REPORT_FORMATS)
+        .default('litereport')
+        .describe('litereport for the smaller summary (default) or json for the full report.'),
+      maxBytes: z
+        .number()
+        .int()
+        .min(1)
+        .max(MAX_REPORT_BYTES)
+        .default(DEFAULT_REPORT_BYTES)
+        .describe(
+          'Largest report to accept, in bytes: 1 to 204800 (200 KB), default 51200 (50 KB).'
+        ),
+    })
+    .strict()
 );
 export type GetReportInput = z.infer<typeof GetReportInputSchema>;
 
 export const GetDroppedFilesInputSchema = lazySchema(() =>
-  z.object({
-    taskId: taskId('CAPE task id whose status is reported.'),
-    maxSizeMb: z
-      .number()
-      .int()
-      .min(1)
-      .max(MAX_DOWNLOAD_MB)
-      .default(MAX_DOWNLOAD_MB)
-      .describe('Largest archive to accept, in MB: 1 to 10, default 10.'),
-  })
+  z
+    .object({
+      taskId: taskId('CAPE task id whose status is reported.'),
+      maxSizeMb: z
+        .number()
+        .int()
+        .min(1)
+        .max(MAX_DOWNLOAD_MB)
+        .default(MAX_DOWNLOAD_MB)
+        .describe('Largest archive to accept, in MB: 1 to 10, default 10.'),
+    })
+    .strict()
 );
 export type GetDroppedFilesInput = z.infer<typeof GetDroppedFilesInputSchema>;
 
@@ -180,6 +184,7 @@ export const GetFileByHashInputSchema = lazySchema(() =>
         .regex(/^[A-Fa-f0-9]+$/, 'hash must be hexadecimal')
         .describe('Hex digest of the file: 32 characters for md5, 64 for sha256.'),
     })
+    .strict()
     .superRefine((input, refinement) => {
       const expected = HASH_LENGTHS[input.hashType];
       if (input.hash.length !== expected) {
@@ -193,4 +198,4 @@ export const GetFileByHashInputSchema = lazySchema(() =>
 );
 export type GetFileByHashInput = z.infer<typeof GetFileByHashInputSchema>;
 
-export const NoInputSchema = lazySchema(() => z.object({}));
+export const NoInputSchema = lazySchema(() => z.object({}).strict());

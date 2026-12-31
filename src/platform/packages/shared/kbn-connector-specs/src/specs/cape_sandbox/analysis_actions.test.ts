@@ -12,6 +12,7 @@ import { AxiosError } from 'axios';
 import { API, file, htmlPage, httpError, json, mockClient, parse, run } from './test_helpers';
 
 const MB = 1_048_576;
+const MAX_REPORT = 204_800;
 const BINARY = { responseType: 'arraybuffer' };
 const JSON_TYPE = { 'content-type': 'application/json' };
 // The error Axios raises when an answer passes Kibana's response limit: no response object.
@@ -58,14 +59,27 @@ describe('getReport', () => {
     );
   });
 
-  it('refuses a report over 10 MB from its Content-Length', async () => {
+  it('refuses a report over 200 KB from its Content-Length and points to litereport', async () => {
     mockClient.get.mockResolvedValueOnce({
       status: 200,
       data: Buffer.from('{}'),
-      headers: { ...JSON_TYPE, 'content-length': String(10 * MB + 1) },
+      headers: { ...JSON_TYPE, 'content-length': String(MAX_REPORT + 1) },
     });
-    await expect(run('getReport', { taskId: 42, maxBytes: 10 * MB })).rejects.toThrow(
-      'getReport: the file is larger than the limit of 10485760 bytes'
+    await expect(
+      run('getReport', { taskId: 42, reportFormat: 'json', maxBytes: MAX_REPORT })
+    ).rejects.toThrow(
+      'getReport: the file is larger than the limit of 204800 bytes. Use reportFormat litereport for a smaller report.'
+    );
+  });
+
+  it('does not suggest litereport when the lite report is already too large', async () => {
+    mockClient.get.mockResolvedValueOnce({
+      status: 200,
+      data: Buffer.from('{}'),
+      headers: { ...JSON_TYPE, 'content-length': String(MAX_REPORT + 1) },
+    });
+    await expect(run('getReport', { taskId: 42, maxBytes: MAX_REPORT })).rejects.toThrow(
+      /^getReport: the file is larger than the limit of 204800 bytes$/
     );
   });
 
@@ -85,7 +99,7 @@ describe('getReport', () => {
   it('lets the Axios error of an answer over the Kibana response limit through unchanged', async () => {
     const limitError = overLimit();
     mockClient.get.mockRejectedValueOnce(limitError);
-    await expect(run('getReport', { taskId: 42, maxBytes: 10 * MB })).rejects.toBe(limitError);
+    await expect(run('getReport', { taskId: 42, maxBytes: MAX_REPORT })).rejects.toBe(limitError);
   });
 
   it('throws an HTTP 500 of CAPE unchanged', async () => {
@@ -100,12 +114,19 @@ describe('getReport', () => {
     await expect(run('getReport', { taskId: 42 })).rejects.toBe(serverError);
   });
 
-  it('takes maxBytes from 1 to 10485760 and does not send it to CAPE', async () => {
-    expect(parse('getReport', { taskId: 1, maxBytes: 10 * MB }).success).toBe(true);
-    expect(parse('getReport', { taskId: 1, maxBytes: 10 * MB + 1 }).success).toBe(false);
+  it('refuses an input key the action does not know', () => {
+    expect(parse('getReport', { taskId: 1, unknown: true }).success).toBe(false);
+    expect(parse('getTaskStatus', { taskId: 1, unknown: true }).success).toBe(false);
+    expect(parse('getDroppedFiles', { taskId: 1, unknown: true }).success).toBe(false);
+    expect(parse('listMachines', { unknown: true }).success).toBe(false);
+  });
+
+  it('takes maxBytes from 1 to 204800 and does not send it to CAPE', async () => {
+    expect(parse('getReport', { taskId: 1, maxBytes: MAX_REPORT }).success).toBe(true);
+    expect(parse('getReport', { taskId: 1, maxBytes: MAX_REPORT + 1 }).success).toBe(false);
     expect(parse('getReport', { taskId: 1, maxBytes: 0 }).success).toBe(false);
     mockClient.get.mockResolvedValueOnce(file(JSON.stringify({ info: { id: 1 } }), JSON_TYPE));
-    await run('getReport', { taskId: 1, maxBytes: 5 * MB });
+    await run('getReport', { taskId: 1, maxBytes: 100_000 });
     expect(mockClient.get).toHaveBeenCalledWith(`${API}/tasks/get/report/1/litereport/`, BINARY);
   });
 });

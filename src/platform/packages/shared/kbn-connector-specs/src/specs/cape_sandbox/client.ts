@@ -9,6 +9,7 @@
 
 import type { AxiosResponse } from 'axios';
 import type { ActionContext } from '../../connector_spec';
+import { isRecord } from '../../lib/is_record';
 import { API_PREFIX } from './constants';
 
 type Segment = string | number;
@@ -26,9 +27,6 @@ export const apiUrl = (ctx: ActionContext, ...segments: Segment[]): string =>
 
 const header = (response: AxiosResponse, name: string): string =>
   String(response.headers?.[name] ?? '').toLowerCase();
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const unexpectedPage = (action: string, status: number) =>
   new Error(
@@ -63,8 +61,10 @@ export const getJson = async (
 ): Promise<Record<string, unknown>> =>
   readJson(action, await ctx.client.get(apiUrl(ctx, ...segments), params ? { params } : {}));
 
-const tooLarge = (action: string, limitBytes: number) =>
-  new Error(`${action}: the file is larger than the limit of ${limitBytes} bytes`);
+const tooLarge = (action: string, limitBytes: number, hint?: string) =>
+  new Error(
+    `${action}: the file is larger than the limit of ${limitBytes} bytes${hint ? `. ${hint}` : ''}`
+  );
 
 export interface Download {
   status: number;
@@ -76,13 +76,15 @@ export interface Download {
 /**
  * GET a CAPE file download as bytes. The size limit is checked on Content-Length and on the
  * bytes received; an HTML page is refused. A JSON answer is returned for the caller to read.
+ * `tooLargeHint` is added to the error of a file over the limit.
  */
 export const download = async (
   ctx: ActionContext,
   action: string,
   segments: Segment[],
   limitBytes: number,
-  params?: Params
+  params?: Params,
+  tooLargeHint?: string
 ): Promise<Download> => {
   const response = await ctx.client.get(apiUrl(ctx, ...segments), {
     responseType: 'arraybuffer',
@@ -90,7 +92,7 @@ export const download = async (
   });
   const declared = Number(response.headers?.['content-length']);
   if (Number.isFinite(declared) && declared > limitBytes) {
-    throw tooLarge(action, limitBytes);
+    throw tooLarge(action, limitBytes, tooLargeHint);
   }
   const contentType = header(response, 'content-type');
   if (contentType.includes('text/html')) {
@@ -98,7 +100,7 @@ export const download = async (
   }
   const body = Buffer.from(response.data ?? []);
   if (body.byteLength > limitBytes) {
-    throw tooLarge(action, limitBytes);
+    throw tooLarge(action, limitBytes, tooLargeHint);
   }
   const fileName = /filename="?([^";]+)"?/i.exec(
     String(response.headers?.['content-disposition'] ?? '')

@@ -42,7 +42,9 @@ const getReport = async (ctx: ActionContext, input: GetReportInput) => {
     ctx,
     'getReport',
     ['tasks', 'get', 'report', input.taskId, input.reportFormat],
-    input.maxBytes
+    input.maxBytes,
+    undefined,
+    input.reportFormat === 'json' ? 'Use reportFormat litereport for a smaller report.' : undefined
   );
   const report = parseJsonBody('getReport', file);
   throwIfCapeError('getReport', report);
