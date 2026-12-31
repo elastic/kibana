@@ -171,11 +171,10 @@ apiTest.describe(
         const response = await getServiceMap(apiClient, { headers, query: STATS_QUERY });
 
         expect(response).toHaveStatusCode(200);
-        expect(Object.keys(getStatsByService(response.body)).sort()).toStrictEqual(ALL_SERVICES);
-        expect(response.body.servicesData.filter((service) => 'stats' in service)).toStrictEqual(
-          []
-        );
-        expect(response.body.serviceGrouping).toBeUndefined();
+        const body: ServiceMapResponse = response.body;
+        expect(Object.keys(getStatsByService(body)).sort()).toStrictEqual(ALL_SERVICES);
+        expect(body.servicesData.some((service) => 'stats' in service)).toBe(false);
+        expect(body.serviceGrouping).toBeUndefined();
       }
     );
 
