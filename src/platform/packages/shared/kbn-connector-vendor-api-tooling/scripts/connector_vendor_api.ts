@@ -41,7 +41,7 @@ import {
 import { updateVendorApi } from '../src/record_connectors/record/update_vendor_api';
 import { errorMessage } from '../src/emulator/schema/error_message';
 import { hasManifest, MANIFEST, readManifest } from '../src/shared/common/vendor_api_files';
-import { secretsOf } from '../src/shared/spec/source_credentials';
+import { fetchTextForSources, secretsOf } from '../src/shared/spec/source_credentials';
 import { JSON_HEADERS } from '../src/emulator/contract/json_headers';
 import { HttpStatusError } from '../src/shared/spec/http_status_error';
 import type { PostForm, PostJson, PostResponse } from '../src/shared/spec/live_protocol_sources';
@@ -104,11 +104,13 @@ const readBounded = async (response: Response, url: string): Promise<string> => 
   return Buffer.concat(chunks).toString('utf8');
 };
 
-const fetchWith = async (url: string, headers: Record<string, string>): Promise<string> => {
+const fetchWith = async (
+  url: string,
+  headers: Record<string, string>,
+  redirect: 'follow' | 'error' = 'follow'
+): Promise<string> => {
   const deadline = timeoutSignal(FETCH_TIMEOUT_MS);
   try {
-    // A redirect would carry a credential's header to wherever it points, so one is an error.
-    const redirect = Object.keys(headers).length > 0 ? 'error' : 'follow';
     const response = await fetch(url, { signal: deadline, headers, redirect });
     if (!response.ok) {
       throw new HttpStatusError(response.status, response.statusText);
@@ -118,6 +120,10 @@ const fetchWith = async (url: string, headers: Record<string, string>): Promise<
     deadline.dispose();
   }
 };
+
+// A redirect would carry a credential's header to wherever it points, so one is an error.
+const fetchWithHeaders = (url: string, headers: Record<string, string>): Promise<string> =>
+  fetchWith(url, headers, Object.keys(headers).length > 0 ? 'error' : 'follow');
 
 const send = async (
   url: string,
@@ -134,7 +140,8 @@ const send = async (
       body,
     });
     if (!response.ok) {
-      throw new HttpStatusError(response.status, response.statusText);
+      const answer = await readBounded(response, url).catch(() => undefined);
+      throw new HttpStatusError(response.status, response.statusText, answer);
     }
     return {
       text: await readBounded(response, url),
@@ -160,7 +167,8 @@ const postForm: PostForm = (url, headers, form) =>
 const fetchText = (url: string): Promise<string> => fetchWith(url, {});
 
 // The GitHub API allows 60 unauthenticated requests an hour per address, which a CI agent's shared
-// address can use up. The `latest` pages manifests name there are read with the job's token.
+// address can use up. The `latest` pages manifests name there are read with the job's token. GitHub
+// redirects renamed repositories, and fetch drops the authorization header on leaving the origin.
 const fetchLatestPage = (url: string): Promise<string> => {
   const token = process.env.GITHUB_TOKEN;
   return fetchWith(
@@ -192,7 +200,50 @@ run(
     );
     const captureFlagsGiven = Object.keys(captureFiles).length + Object.keys(notes).length > 0;
     const now = () => new Date();
-    const cache = createSpecCache({ directory: SPEC_CACHE, fetchText, refresh, now, log });
+    const createCache = (fetchSpec: typeof fetchText) =>
+      createSpecCache({ directory: SPEC_CACHE, fetchText: fetchSpec, refresh, now, log });
+
+    if (flagsReader.boolean('secrets')) {
+      if (
+        check ||
+        refresh ||
+        flagsReader.boolean('inspect') ||
+        flagsReader.boolean('drift') ||
+        flagsReader.boolean('surface') ||
+        flagsReader.boolean('coverage') ||
+        flagsReader.boolean('portability')
+      ) {
+        throw createFlagError('--secrets only lists the secrets the manifests name');
+      }
+      const wanted = flagsReader.string('connector');
+      const connectors = wanted
+        ? [await findConnector(wanted)]
+        : (await listConnectors()).filter(({ directory }) => hasManifest(directory));
+      const names = new Set<string>();
+      for (const { connector, directory } of connectors) {
+        try {
+          const manifest = await readManifest(directory);
+          for (const secret of manifest ? secretsOf(manifest) : []) {
+            names.add(secret);
+          }
+        } catch (error) {
+          // --drift reports it for this connector; the others still need their secrets.
+          log.warning(`Skipping ${connector.metadata.id}: ${errorMessage(error)}`);
+        }
+      }
+      // One name per line, for the pipeline to read each secret from Vault. Never a value.
+      const secretsPath = path.resolve(flagsReader.string('report') ?? SECRETS_REPORT);
+      await fs.mkdir(path.dirname(secretsPath), { recursive: true });
+      await fs.writeFile(
+        secretsPath,
+        [...names]
+          .sort()
+          .map((name) => `${name}\n`)
+          .join('')
+      );
+      log.success(`Wrote ${names.size} secret names to ${secretsPath}`);
+      return;
+    }
 
     if (
       flagsReader.boolean('json') &&
@@ -355,42 +406,6 @@ run(
       return;
     }
 
-    if (flagsReader.boolean('secrets')) {
-      if (
-        check ||
-        refresh ||
-        flagsReader.boolean('inspect') ||
-        flagsReader.boolean('drift') ||
-        flagsReader.boolean('surface') ||
-        flagsReader.boolean('coverage')
-      ) {
-        throw createFlagError('--secrets only lists the secrets the manifests name');
-      }
-      const wanted = flagsReader.string('connector');
-      const connectors = wanted
-        ? [await findConnector(wanted)]
-        : (await listConnectors()).filter(({ directory }) => hasManifest(directory));
-      const names = new Set<string>();
-      for (const { directory } of connectors) {
-        const manifest = await readManifest(directory);
-        for (const secret of manifest ? secretsOf(manifest) : []) {
-          names.add(secret);
-        }
-      }
-      // One name per line, for the pipeline to read each secret from Vault. Never a value.
-      const secretsPath = path.resolve(flagsReader.string('report') ?? SECRETS_REPORT);
-      await fs.mkdir(path.dirname(secretsPath), { recursive: true });
-      await fs.writeFile(
-        secretsPath,
-        [...names]
-          .sort()
-          .map((name) => `${name}\n`)
-          .join('')
-      );
-      log.success(`Wrote ${names.size} secret names to ${secretsPath}`);
-      return;
-    }
-
     if (flagsReader.boolean('drift')) {
       const sourceFlagsGiven = [sources, formats, pages, endpoints, tools].some(
         (flags) => Object.keys(flags).length > 0
@@ -418,7 +433,7 @@ run(
             connector,
             directory,
             fetchText,
-            fetchWithHeaders: fetchWith,
+            fetchWithHeaders,
             postJson,
             postForm,
             fetchLatestPage,
@@ -452,6 +467,7 @@ run(
       }
       const inspectedId = flagsReader.string('connector');
       const directory = inspectedId ? await findVendorApiDirectory(inspectedId) : undefined;
+      const cache = createCache(fetchText);
       const { output, manifestUpdated, problems } = await inspectVendorApi({
         sources,
         formats,
@@ -498,6 +514,16 @@ run(
         `${id} has no vendor_api/manifest.json yet; pass its specs with --source`
       );
     }
+    // The drift pipeline refreshes what it found drifted, so authenticated sources take their
+    // credential here too.
+    const cache = createCache(
+      fetchTextForSources(await readManifest(directory), {
+        fetchText,
+        fetchWithHeaders,
+        postJson,
+        postForm,
+      })
+    );
     const { changed, problems } = await updateVendorApi({
       connector,
       directory,

@@ -67,6 +67,10 @@ const headerOf = (
   [header]: scheme === 'none' ? credential : `${scheme} ${credential}`,
 });
 
+// Tells whether two sources send the same credential the same way.
+const credentialKey = (authenticated: Authenticated): string =>
+  JSON.stringify([authenticated.secret, headerOf(authenticated, ''), authenticated.oauth]);
+
 const readFields = (
   authenticated: Authenticated,
   env: Env,
@@ -89,6 +93,22 @@ const readFields = (
     );
   }
   return values;
+};
+
+// A Basic header carries the client ID and secret form-encoded (RFC 6749, section 2.3.1).
+const formEncode = (value: string): string =>
+  new URLSearchParams([['', value]]).toString().slice(1);
+
+// The `error` code of a token endpoint's refusal (RFC 6749, section 5.2), such as `invalid_grant`.
+const oauthErrorOf = ({ body = '' }: HttpStatusError): string | undefined => {
+  try {
+    const answer: unknown = JSON.parse(body);
+    return isRecord(answer) && typeof answer.error === 'string' && /^\w+$/.test(answer.error)
+      ? answer.error
+      : undefined;
+  } catch {
+    return undefined;
+  }
 };
 
 // Exchanges an OAuth client for an access token. The client secret and refresh token go to the
@@ -114,7 +134,11 @@ const exchangeToken = async (
   const headers: Record<string, string> = {
     accept: 'application/json',
     ...(useBasic
-      ? { authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}` }
+      ? {
+          authorization: `Basic ${Buffer.from(
+            `${formEncode(clientId)}:${formEncode(clientSecret)}`
+          ).toString('base64')}`,
+        }
       : {}),
   };
   try {
@@ -125,14 +149,23 @@ const exchangeToken = async (
     }
     return body.access_token;
   } catch (error) {
-    // The vendor refusing the client or the refresh token means it lapsed, or was revoked.
-    if (error instanceof HttpStatusError && [400, 401, 403].includes(error.status)) {
-      throw new SourceCredentialError(
-        'expired',
-        `credential expired: ${oauth.tokenUrl} answered ${error.message} to the ${oauth.grant} request of ${secret}`
-      );
+    if (!(error instanceof HttpStatusError)) {
+      throw error;
     }
-    throw error;
+    const code = oauthErrorOf(error);
+    const refusal = `${oauth.tokenUrl} answered ${error.message}${code ? ` (${code})` : ''} to the ${
+      oauth.grant
+    } request of ${secret}`;
+    // The vendor refusing the client or the refresh token means it lapsed, or was revoked. Any other
+    // code, such as `invalid_scope`, is a mistake in the manifest.
+    const refused =
+      code === undefined
+        ? error.status === 401 || error.status === 403
+        : code === 'invalid_grant' || code === 'invalid_client';
+    if (refused) {
+      throw new SourceCredentialError('expired', `credential expired: ${refusal}`);
+    }
+    throw new Error(refusal);
   }
 };
 
@@ -146,6 +179,34 @@ export interface SourceCredentialOptions {
   /** Sends the token requests of sources whose credential is an OAuth client. */
   readonly postForm?: PostForm;
 }
+
+/** How a connector's sources are fetched, with and without credentials. */
+export interface SourceFetchers {
+  readonly fetchText: FetchText;
+  readonly fetchWithHeaders?: SourceCredentialOptions['fetchWith'];
+  readonly postJson?: PostJson;
+  readonly postForm?: PostForm;
+}
+
+/**
+ * The fetch for the sources of a manifest: `fetchText` itself, unless one is `authenticated`. Both
+ * the drift check and a refresh read the sources through it.
+ */
+export const fetchTextForSources = (
+  manifest: VendorApiManifest | undefined,
+  { fetchText, fetchWithHeaders, postJson, postForm }: SourceFetchers
+): FetchText => {
+  if (
+    manifest === undefined ||
+    Object.values(manifest.sources).every(({ authenticated }) => authenticated === undefined)
+  ) {
+    return fetchText;
+  }
+  if (fetchWithHeaders === undefined) {
+    throw new Error('An authenticated source needs fetchWithHeaders');
+  }
+  return withSourceCredentials({ manifest, fetchWith: fetchWithHeaders, post: postJson, postForm });
+};
 
 /**
  * Wraps a fetch so that requests to the origin of an `authenticated` source carry its credential,
@@ -162,11 +223,16 @@ export const withSourceCredentials = ({
   const byOrigin = new Map<string, Authenticated>();
   // The sources that ask the server instead of reading a document, by the URL they ask.
   const live = new Map<string, Authenticated>();
-  for (const { url, endpoints = [], authenticated } of Object.values(manifest.sources)) {
+  for (const { url, authenticated } of Object.values(manifest.sources)) {
     if (authenticated === undefined) continue;
-    for (const sourceUrl of [url, ...endpoints]) {
-      byOrigin.set(new URL(sourceUrl).origin, authenticated);
+    // Not the origins of its `endpoints`: those are what the connector calls, not where the spec is.
+    const { origin } = new URL(url);
+    const other = byOrigin.get(origin);
+    // A request only has its URL to tell which source it is for, so an origin takes one credential.
+    if (other !== undefined && credentialKey(other) !== credentialKey(authenticated)) {
+      throw new Error(`The authenticated sources at ${origin} need to use the same credential`);
     }
+    byOrigin.set(origin, authenticated);
     if (authenticated.fetch === 'introspection' || authenticated.fetch === 'tools_list') {
       live.set(url, authenticated);
     }
@@ -181,10 +247,10 @@ export const withSourceCredentials = ({
     if (postForm === undefined) {
       throw new Error(`${url} needs an OAuth token, so it needs a postForm`);
     }
-    const token =
-      tokens.get(authenticated.secret) ??
-      exchangeToken({ ...authenticated, oauth }, values, postForm);
-    tokens.set(authenticated.secret, token);
+    // Sources may share a client and ask for different scopes, so each request has its own token.
+    const key = JSON.stringify([authenticated.secret, oauth]);
+    const token = tokens.get(key) ?? exchangeToken({ ...authenticated, oauth }, values, postForm);
+    tokens.set(key, token);
     return token;
   };
 

@@ -11,6 +11,7 @@ import { parseManifest } from '../common/manifest';
 import { HttpStatusError } from './http_status_error';
 import {
   credentialVariable,
+  fetchTextForSources,
   secretsOf,
   SourceCredentialError,
   withSourceCredentials,
@@ -47,6 +48,40 @@ describe('withSourceCredentials', () => {
       authorization: 'Bearer secret-token',
     });
     expect(fetchWith).toHaveBeenNthCalledWith(2, 'https://elsewhere.example.com/b.json', {});
+  });
+
+  const graphql = {
+    format: 'graphql',
+    url: 'https://specs.vendor.example.com/schema.graphql',
+    endpoints: ['https://api.vendor.example.com/graphql'],
+    authenticated: { secret: 'vendor' },
+    fetchedAt: '2026-12-01T00:00:00.000Z',
+  };
+
+  it('does not send the credential to the endpoints the connector calls', async () => {
+    const other = parseManifest(JSON.stringify({ sources: { graphql }, operations: {} }));
+    const fetchWith = jest.fn().mockResolvedValue('');
+
+    await credentials(other, fetchWith, env)('https://api.vendor.example.com/graphql');
+
+    expect(fetchWith).toHaveBeenCalledWith('https://api.vendor.example.com/graphql', {});
+  });
+
+  it('refuses two credentials for one origin, as a request could be for either', () => {
+    const withSecond = (authenticated: Record<string, unknown>) =>
+      parseManifest(
+        JSON.stringify({
+          sources: { v1: source, v2: { ...source, authenticated } },
+          operations: {},
+        })
+      );
+
+    expect(() => credentials(withSecond({ secret: 'other' }), jest.fn(), env)).toThrow(
+      'https://api.vendor.example.com need to use the same credential'
+    );
+    expect(() =>
+      credentials(withSecond({ secret: 'vendor', scheme: 'Bearer' }), jest.fn(), env)
+    ).not.toThrow();
   });
 
   it('takes the header and scheme from the manifest', async () => {
@@ -147,6 +182,32 @@ describe('withSourceCredentials', () => {
   });
 });
 
+describe('fetchTextForSources', () => {
+  const variable = credentialVariable('vendor');
+
+  afterEach(() => {
+    delete process.env[variable];
+  });
+
+  it('sends credentials only when a source is authenticated', async () => {
+    process.env[variable] = 'secret-token';
+    const fetchText = jest.fn();
+    const fetchWithHeaders = jest.fn().mockResolvedValue('{}');
+    const open = parseManifest(
+      JSON.stringify({ sources: { v1: { ...source, authenticated: undefined } }, operations: {} })
+    );
+
+    expect(fetchTextForSources(undefined, { fetchText, fetchWithHeaders })).toBe(fetchText);
+    expect(fetchTextForSources(open, { fetchText, fetchWithHeaders })).toBe(fetchText);
+    await fetchTextForSources(manifest, { fetchText, fetchWithHeaders })(source.url);
+
+    expect(fetchWithHeaders).toHaveBeenCalledWith(source.url, {
+      authorization: 'Bearer secret-token',
+    });
+    expect(fetchText).not.toHaveBeenCalled();
+  });
+});
+
 describe('secretsOf', () => {
   it('names the secrets of the authenticated sources only', () => {
     const mixed = parseManifest(
@@ -181,7 +242,7 @@ describe('an OAuth client', () => {
   const URL_OF = 'https://api.vendor.example.com/x';
 
   it('exchanges client credentials once and sends the access token', async () => {
-    const manifest = oauthManifest({
+    const clientManifest = oauthManifest({
       grant: 'client_credentials',
       tokenUrl: 'https://api.vendor.example.com/oauth2/token',
       params: { box_subject_type: 'enterprise', box_subject_id: '42' },
@@ -192,7 +253,7 @@ describe('an OAuth client', () => {
       [credentialVariable('vendor_client_id')]: 'id',
       [credentialVariable('vendor_client_secret')]: 'shh',
     };
-    const fetchText = credentials(manifest, fetchWith, env, undefined, postForm);
+    const fetchText = credentials(clientManifest, fetchWith, env, undefined, postForm);
 
     await fetchText(URL_OF);
     await fetchText(URL_OF);
@@ -212,8 +273,40 @@ describe('an OAuth client', () => {
     expect(fetchWith).toHaveBeenCalledWith(URL_OF, { authorization: 'Bearer access-1' });
   });
 
+  it('exchanges a client again for a source that asks for another scope', async () => {
+    const oauth = {
+      grant: 'client_credentials',
+      tokenUrl: 'https://api.vendor.example.com/oauth2/token',
+    };
+    const clientManifest = parseManifest(
+      JSON.stringify({
+        sources: {
+          v1: { ...source, authenticated: { secret: 'vendor', oauth: { ...oauth, scope: 'a' } } },
+          v2: {
+            ...source,
+            url: 'https://other.vendor.example.com/openapi.json',
+            authenticated: { secret: 'vendor', oauth: { ...oauth, scope: 'b' } },
+          },
+        },
+        operations: {},
+      })
+    );
+    const postForm = jest.fn().mockResolvedValue(token);
+    const env = {
+      [credentialVariable('vendor_client_id')]: 'id',
+      [credentialVariable('vendor_client_secret')]: 'shh',
+    };
+    const fetchWith = jest.fn().mockResolvedValue('{}');
+    const fetchText = credentials(clientManifest, fetchWith, env, undefined, postForm);
+
+    await fetchText(URL_OF);
+    await fetchText('https://other.vendor.example.com/openapi.json');
+
+    expect(postForm.mock.calls.map(([, , form]) => form.scope)).toEqual(['a', 'b']);
+  });
+
   it('exchanges a refresh token, with no client secret for an app that has none', async () => {
-    const manifest = oauthManifest({
+    const clientManifest = oauthManifest({
       grant: 'refresh_token',
       tokenUrl: 'https://api.vendor.example.com/oauth2/token',
     });
@@ -224,7 +317,7 @@ describe('an OAuth client', () => {
     };
 
     await credentials(
-      manifest,
+      clientManifest,
       jest.fn().mockResolvedValue('{}'),
       env,
       undefined,
@@ -238,8 +331,8 @@ describe('an OAuth client', () => {
     });
   });
 
-  it('can send the client in a Basic header instead of the body', async () => {
-    const manifest = oauthManifest({
+  it('can send the client form-encoded in a Basic header instead of the body', async () => {
+    const clientManifest = oauthManifest({
       grant: 'client_credentials',
       tokenUrl: 'https://api.vendor.example.com/oauth2/token',
       clientAuth: 'basic',
@@ -247,11 +340,11 @@ describe('an OAuth client', () => {
     const postForm = jest.fn().mockResolvedValue(token);
     const env = {
       [credentialVariable('vendor_client_id')]: 'id',
-      [credentialVariable('vendor_client_secret')]: 'shh',
+      [credentialVariable('vendor_client_secret')]: 's+h:h',
     };
 
     await credentials(
-      manifest,
+      clientManifest,
       jest.fn().mockResolvedValue('{}'),
       env,
       undefined,
@@ -259,18 +352,18 @@ describe('an OAuth client', () => {
     )(URL_OF);
 
     const [, headers, form] = postForm.mock.calls[0];
-    expect(headers.authorization).toBe(`Basic ${Buffer.from('id:shh').toString('base64')}`);
+    expect(headers.authorization).toBe(`Basic ${Buffer.from('id:s%2Bh%3Ah').toString('base64')}`);
     expect(form).toEqual({ grant_type: 'client_credentials' });
   });
 
   it('names every missing field, and reports a refused client as expired', async () => {
-    const manifest = oauthManifest({
+    const clientManifest = oauthManifest({
       grant: 'client_credentials',
       tokenUrl: 'https://api.vendor.example.com/oauth2/token',
     });
 
     await expect(
-      credentials(manifest, jest.fn(), {}, undefined, jest.fn())(URL_OF)
+      credentials(clientManifest, jest.fn(), {}, undefined, jest.fn())(URL_OF)
     ).rejects.toThrow(
       /CONNECTOR_VENDOR_API_SECRET_VENDOR_CLIENT_ID, CONNECTOR_VENDOR_API_SECRET_VENDOR_CLIENT_SECRET not set/
     );
@@ -279,9 +372,9 @@ describe('an OAuth client', () => {
       [credentialVariable('vendor_client_id')]: 'id',
       [credentialVariable('vendor_client_secret')]: 'shh',
     };
-    const refused = jest.fn().mockRejectedValue(new HttpStatusError(400, 'Bad Request'));
+    const refused = jest.fn().mockRejectedValue(new HttpStatusError(401, 'Unauthorized'));
     const error = await credentials(
-      manifest,
+      clientManifest,
       jest.fn(),
       env,
       undefined,
@@ -291,13 +384,46 @@ describe('an OAuth client', () => {
     expect((error as Error).message).not.toContain('shh');
   });
 
+  it.each([
+    ['invalid_client', 401, 'expired'],
+    ['invalid_grant', 400, 'expired'],
+    ['invalid_scope', 400, undefined],
+    [undefined, 401, 'expired'],
+    [undefined, 400, undefined],
+  ])('reads the refusal %s with a %s as %s', async (code, status, reason) => {
+    const clientManifest = oauthManifest({
+      grant: 'client_credentials',
+      tokenUrl: 'https://api.vendor.example.com/oauth2/token',
+    });
+    const env = {
+      [credentialVariable('vendor_client_id')]: 'id',
+      [credentialVariable('vendor_client_secret')]: 'shh',
+    };
+    const refused = jest
+      .fn()
+      .mockRejectedValue(
+        new HttpStatusError(status, 'Refused', code && JSON.stringify({ error: code }))
+      );
+
+    const error = await credentials(
+      clientManifest,
+      jest.fn(),
+      env,
+      undefined,
+      refused
+    )(URL_OF).catch((e: unknown) => e);
+
+    expect((error as SourceCredentialError).reason).toBe(reason);
+    expect((error as Error).message).toContain(code ?? String(status));
+  });
+
   it('names the Vault fields a client reads', () => {
-    const manifest = oauthManifest({
+    const clientManifest = oauthManifest({
       grant: 'refresh_token',
       tokenUrl: 'https://api.vendor.example.com/oauth2/token',
     });
 
-    expect(secretsOf(manifest)).toEqual([
+    expect(secretsOf(clientManifest)).toEqual([
       'vendor_client_id',
       'vendor_client_secret',
       'vendor_refresh_token',

@@ -23,9 +23,9 @@ set -euo pipefail
 # names is read from the field of that name in CONNECTOR_VENDOR_API_VAULT_PATH, and handed to the
 # check as CONNECTOR_VENDOR_API_SECRET_<NAME>. (A source whose credential is an OAuth client names
 # several fields: <secret>_client_id, <secret>_client_secret and <secret>_refresh_token.) A field
-# that can't be read is left unset, which, when it is required, the
-# drift report names as a missing credential and opens the connector's issue for, instead of
-# failing the step. Values are registered with the log redactor before they are exported.
+# that can't be read is left unset: a required one is named in the drift report as a missing
+# credential, which opens the connector's issue instead of failing the step. Values are registered
+# with the log redactor before they are exported.
 
 source .buildkite/scripts/common/util.sh
 
@@ -96,8 +96,24 @@ export KBN_BOOTSTRAP_NO_PREBUILT=true
 # --max-old-space-size wins, so this overrides the CI default without dropping other options.
 export NODE_OPTIONS="${NODE_OPTIONS:-} --max-old-space-size=8192"
 
+# Coverage reads the committed artifacts only: no vendor is fetched and no spec is loaded, so
+# it costs seconds and cannot fail on a vendor being down. It runs before the drift check so
+# the report is uploaded even when that fails, as it did in the runs that ran out of heap and
+# left the build with no artifacts at all. It describes every connector in the repo, including
+# the ones the drift check never looks at, which is what makes it a coverage denominator.
+# A failure of its own fails the step at the end, but doesn't stop the drift check.
+exit_code=0
+echo "--- Report connector coverage"
+if node scripts/connector_vendor_api --coverage --json --report "$COVERAGE_PATH"; then
+  buildkite-agent artifact upload "$COVERAGE_PATH" || exit_code=1
+else
+  echo "The coverage report failed; checking drift without it"
+  exit_code=1
+fi
+
 # The credentials of the authenticated sources, from Vault. The names come from the manifests, so
-# adding such a source needs no change here; only the field in Vault.
+# adding such a source needs no change here; only the field in Vault. The check and the refresh both
+# use them; coverage doesn't, so it is reported first.
 echo "--- Read the spec credentials"
 secret_args=(--secrets --report "$SECRETS_PATH")
 if [[ -n "$CONNECTOR" ]]; then
@@ -122,21 +138,6 @@ while IFS= read -r secret; do
   echo "Read the credential for $secret"
 done < "$SECRETS_PATH"
 unset value
-
-# Coverage reads the committed artifacts only: no vendor is fetched and no spec is loaded, so
-# it costs seconds and cannot fail on a vendor being down. It runs before the drift check so
-# the report is uploaded even when that fails, as it did in the runs that ran out of heap and
-# left the build with no artifacts at all. It describes every connector in the repo, including
-# the ones the drift check never looks at, which is what makes it a coverage denominator.
-# A failure of its own fails the step at the end, but doesn't stop the drift check.
-exit_code=0
-echo "--- Report connector coverage"
-if node scripts/connector_vendor_api --coverage --json --report "$COVERAGE_PATH"; then
-  buildkite-agent artifact upload "$COVERAGE_PATH" || exit_code=1
-else
-  echo "The coverage report failed; checking drift without it"
-  exit_code=1
-fi
 
 echo "+++ Detect vendor API drift"
 drift_args=(--drift --report "$REPORT_PATH")

@@ -150,7 +150,7 @@ const sourceSchema = lazySchema(() =>
       /**
        * Set when the vendor only serves this spec to a request carrying credentials that Elastic
        * holds for the purpose (a free-tier account, used for nothing else). Unlike a `captured`
-       * source it is fetched like any other, so `--drift` follows it. `secret` names the Vault
+       * source it is fetched like any other, so `--drift` and `--refresh` follow it. `secret` names the Vault
        * secret, which the pipeline hands to the run as the environment variable
        * `CONNECTOR_VENDOR_API_SECRET_<SECRET>`; the credential is only ever sent to the source's own
        * origin, as the `header` (`authorization` by default) with the `scheme` in front of it

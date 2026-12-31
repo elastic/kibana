@@ -63,7 +63,7 @@ describe('listMcpTools', () => {
       switch (body.method) {
         case 'initialize':
           return json(
-            { jsonrpc: '2.0', id: body.id, result: {} },
+            { jsonrpc: '2.0', id: body.id, result: { protocolVersion: '2025-03-26' } },
             { header: (name) => (name === 'mcp-session-id' ? 'session-1' : null) }
           );
         case 'notifications/initialized':
@@ -75,9 +75,13 @@ describe('listMcpTools', () => {
                 id: body.id,
                 result: { tools: [tool('a')], nextCursor: 'c2' },
               })
-            : // The second page arrives as a server-sent event.
+            : // The second page arrives as a server-sent event of several data lines.
               {
-                text: `event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { tools: [tool('b')] } })}\n\n`,
+                text: `event: message\ndata: ${JSON.stringify(
+                  { jsonrpc: '2.0', id: body.id, result: { tools: [tool('b')] } },
+                  null,
+                  1
+                ).replaceAll('\n', '\ndata: ')}\n\n`,
                 contentType: 'text/event-stream',
                 header: () => null,
               };
@@ -95,6 +99,7 @@ describe('listMcpTools', () => {
     ]);
     expect(calls.every(({ headers }) => headers.authorization === 'k')).toBe(true);
     expect(calls[2].headers['mcp-session-id']).toBe('session-1');
+    expect(calls[2].headers['mcp-protocol-version']).toBe('2025-03-26');
     const spec = await loadProtocolSpec({
       url: 'https://mcp.example.com',
       fetchText: async () => text,

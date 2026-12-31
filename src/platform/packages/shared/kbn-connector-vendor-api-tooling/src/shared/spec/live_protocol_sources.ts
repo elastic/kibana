@@ -68,9 +68,15 @@ export const introspectGraphql = async (
 const messageOf = (response: PostResponse, id: number): Record<string, unknown> => {
   const candidates = response.contentType?.includes('text/event-stream')
     ? response.text
-        .split(/\r?\n/)
-        .filter((line) => line.startsWith('data:'))
-        .map((line) => line.slice('data:'.length).trim())
+        // Events end at a blank line, and one's data may be split over several `data:` lines.
+        .split(/(?:\r\n|\r|\n){2}/)
+        .map((event) =>
+          event
+            .split(/\r\n|\r|\n/)
+            .filter((line) => line.startsWith('data:'))
+            .map((line) => line.slice('data:'.length))
+            .join('\n')
+        )
     : [response.text];
   for (const candidate of candidates) {
     try {
@@ -120,11 +126,13 @@ export const listMcpTools = async (
       clientInfo: { name: 'kibana-connector-vendor-api', version: '1.0.0' },
     },
   });
-  resultOf(messageOf(initialize, id), 'initialize');
+  // The server may agree to another version than the one asked for, and refuse requests without it.
+  const { protocolVersion } = resultOf(messageOf(initialize, id), 'initialize');
   const sessionId = initialize.header('mcp-session-id');
   const session = {
     ...base,
-    'mcp-protocol-version': MCP_PROTOCOL_VERSION,
+    'mcp-protocol-version':
+      typeof protocolVersion === 'string' ? protocolVersion : MCP_PROTOCOL_VERSION,
     ...(sessionId === null ? {} : { 'mcp-session-id': sessionId }),
   };
   await post(url, session, { jsonrpc: '2.0', method: 'notifications/initialized' });
