@@ -115,7 +115,7 @@ const serviceMapRoute = createApmServerRoute({
 
     // A browser that reads the flag as off sends no source and expects the ungrouped map
     const grouping: ServiceMapGroupingOptions =
-      groupingEnabled && (documentType || rollupInterval)
+      groupingEnabled && (documentType || rollupInterval || useDurationSummary !== undefined)
         ? {
             enabled: true,
             source: getDocumentSource({ documentType, rollupInterval, useDurationSummary }),
