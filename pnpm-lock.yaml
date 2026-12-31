@@ -231,7 +231,6 @@ overrides:
   '@types/react': 18.2.79
   '@types/react-dom': 18.2.25
   '@typescript-eslint/utils': 8.73.0
-  adm-zip: 0.6.1
   apache-arrow: 20.x - 21.x
   baseline-browser-mapping: 2.9.14
   cheerio: 1.0.0-rc.12
@@ -4524,8 +4523,8 @@ importers:
         specifier: 12.12.1
         version: 12.12.1(@types/react-dom@18.2.25)(@types/react@18.2.79)(immer@11.1.8)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
       adm-zip:
-        specifier: 0.6.1
-        version: 0.6.1
+        specifier: 0.6.3
+        version: 0.6.3
       ajv-formats:
         specifier: 3.0.1
         version: 3.0.1(ajv@8.20.0)
@@ -15874,8 +15873,8 @@ packages:
     engines: {node: '>=0.4.0'}
     hasBin: true
 
-  adm-zip@0.6.1:
-    resolution: {integrity: sha512-Xwrja8nx9e5o2N1my4DsKCeKpdrnACyr1wtbPxBDgGzKzKyE9kRtBFA8mWldI+RVlD7CBZNWY/wQ2+ydwOR6kQ==}
+  adm-zip@0.6.3:
+    resolution: {integrity: sha512-f3vcU7RXMwe4j+wyQuFDukdS7intYeaFXfvMf5SfnxjwCmCt3QafEGvrsQvOcyK9SWPyJGXlib4NzxMPKNa1Bg==}
     engines: {node: '>=14.0'}
 
   after-all-results@2.0.0:
@@ -32017,7 +32016,7 @@ snapshots:
 
   acorn@8.19.2: {}
 
-  adm-zip@0.6.1: {}
+  adm-zip@0.6.3: {}
 
   after-all-results@2.0.0: {}
 
