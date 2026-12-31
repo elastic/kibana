@@ -18056,6 +18056,7 @@ packages:
 
   license-checker@25.0.1:
     resolution: {integrity: sha512-mET5AIwl7MR2IAKYYoVBBpV0OnkKQ1xGj2IMMeEFIs42QAkEVjRtFZGWmQ28WeU7MP779iAgOaOy93Mn44mn6g==}
+    deprecated: "This package has been\_deprecated. Please switch to @lizenz/checker."
     hasBin: true
 
   lie@3.3.0:
@@ -22788,10 +22789,6 @@ packages:
     resolution: {integrity: sha512-7dSzzRQ++CKnNI/krKnYRV7JKKPUXMEh61soaHKg9mrWEhzFWhFnxPxGl+69cD1Ou63C13NUPCnmIcrvqCuM6w==}
     engines: {node: '>=12'}
 
-  yargs@18.0.0:
-    resolution: {integrity: sha512-4UEqdc2RYGHZc7Doyqkrqiln3p9X2DZVxaGbwhn2pi7MrRagKaOcIKe8L3OxYcbhXLgLFUS3zAYuQjKBQgmuNg==}
-    engines: {node: ^20.19.0 || ^22.12.0 || >=23}
-
   yargs@18.2.1:
     resolution: {integrity: sha512-0jkW1G4tKoGBS83KX29iv8yjnnfWi2mpl/llURSvX+ldzzowcb7yfhGNWtoInymcYjRSqh1n/ZfcuJZoc/fZfQ==}
     engines: {node: ^20.19.0 || ^22.12.0 || >=23}
@@ -27425,7 +27422,7 @@ snapshots:
   '@puppeteer/browsers@3.2.6(proxy-agent@8.0.3(supports-color@8.1.1))(yauzl@3.2.1)':
     dependencies:
       modern-tar: 0.8.6
-      yargs: 18.0.0
+      yargs: 18.2.1
     optionalDependencies:
       proxy-agent: 8.0.3(supports-color@8.1.1)
       yauzl: 3.2.1
@@ -40446,15 +40443,6 @@ snapshots:
       string-width: 4.2.3
       y18n: 5.0.5
       yargs-parser: 21.1.1
-
-  yargs@18.0.0:
-    dependencies:
-      cliui: 9.0.1
-      escalade: 3.2.0
-      get-caller-file: 2.0.5
-      string-width: 7.2.0
-      y18n: 5.0.5
-      yargs-parser: 22.0.0
 
   yargs@18.2.1:
     dependencies:
