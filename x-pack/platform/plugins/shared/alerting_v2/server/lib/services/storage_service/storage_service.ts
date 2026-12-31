@@ -16,8 +16,6 @@ import { ALERTING_LOG_CODES } from '../../errors/error_codes';
 export interface BulkIndexDocsParams<TDocument extends Record<string, unknown>> {
   index: string;
   docs: readonly TDocument[];
-  /** Stable IDs for callers that retry individual observations. */
-  getId?: (doc: TDocument) => string;
   /** When `'wait_for'`, the bulk call blocks until the indexed documents are visible to search. Defaults to `false`. */
   refresh?: boolean | 'wait_for';
 }
@@ -150,11 +148,7 @@ export class StorageService implements StorageServiceContract {
   public async bulkIndexDocs<TDocument extends Record<string, unknown>>(
     params: BulkIndexDocsParams<TDocument>
   ): Promise<BulkIndexResult<TDocument>> {
-    const entries = params.docs.map((doc) => ({
-      index: params.index,
-      doc,
-      id: params.getId?.(doc),
-    }));
+    const entries = params.docs.map((doc) => ({ index: params.index, doc }));
     return this.writeBulk<TDocument>(entries, params.refresh ?? false);
   }
 
@@ -165,7 +159,7 @@ export class StorageService implements StorageServiceContract {
   }
 
   private async writeBulk<TDocument extends Record<string, unknown>>(
-    entries: ReadonlyArray<{ index: string; doc: TDocument; id?: string }>,
+    entries: ReadonlyArray<{ index: string; doc: TDocument }>,
     refresh: boolean | 'wait_for'
   ): Promise<BulkIndexResult<TDocument>> {
     if (entries.length === 0) {
@@ -173,23 +167,19 @@ export class StorageService implements StorageServiceContract {
     }
 
     const operations: NonNullable<BulkRequest<TDocument>['operations']> = entries.flatMap(
-      ({ index, doc, id }) => [{ create: { _index: index, ...(id && { _id: id }) } }, doc]
+      ({ index, doc }) => [{ create: { _index: index } }, doc]
     );
 
     const indexLabel = Array.from(new Set(entries.map((entry) => entry.index))).join(', ');
 
     try {
-      const request: BulkRequest<TDocument> = {
+      const response = await this.esClient.bulk({
         operations,
         refresh,
         // Without it, a write landing before the index template exists auto-creates a plain index
         // that then blocks the data stream from ever being created.
         require_data_stream: true,
-      };
-      // The publisher must reconcile a possibly committed ID before repeating a write after rollover.
-      const response = entries.some(({ id }) => id !== undefined)
-        ? await this.esClient.bulk(request, { maxRetries: 0 })
-        : await this.esClient.bulk(request);
+      });
 
       this.logBulkIndexResponse({ index: indexLabel, docsCount: entries.length, response });
 

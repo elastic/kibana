@@ -84,7 +84,7 @@ function createStore({ requestSpaceId = 'default' }: { requestSpaceId?: string }
 
 describe('RuleEventsSignalStore', () => {
   describe('publish', () => {
-    it('sends the final reading with a stable document ID', async () => {
+    it('sends the final reading when it is not stored yet', async () => {
       const { store, createSignalEvent, esClient } = createStore();
       const signal = createSignal();
       esClient.search.mockResolvedValue(searchResponse([]));
@@ -98,9 +98,18 @@ describe('RuleEventsSignalStore', () => {
           fingerprint: getSeriesFingerprint(signal.data),
           timestamp: signal.scheduled_timestamp,
           data: signal.data,
-        }),
-        { documentId: expect.any(String) }
+        })
       );
+    });
+
+    it('does not write a reading that is already stored', async () => {
+      const { store, createSignalEvent, esClient } = createStore();
+      const signal = createSignal();
+      esClient.search.mockResolvedValue(searchResponse([signal]));
+
+      await store.publish({ detectionSignal: signal, readingId: 'reading-1' });
+
+      expect(createSignalEvent).not.toHaveBeenCalled();
     });
 
     it('refuses to publish a signal outside the request space', async () => {

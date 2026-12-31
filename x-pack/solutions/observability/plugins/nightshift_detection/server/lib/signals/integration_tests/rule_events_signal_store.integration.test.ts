@@ -241,10 +241,10 @@ describe('RuleEventsSignalStore reading from .rule-events', () => {
       httpServerMock.createKibanaRequest(),
       {
         getAlertEventsClientWithRequest: async () => ({
-          createSignalEvent: async (event, options) => {
-            await esClient.create({
+          createSignalEvent: async (event) => {
+            await esClient.index({
               index: ALERT_EVENTS_DATA_STREAM,
-              id: options?.documentId ?? 'no-reading-id',
+              op_type: 'create',
               document: { '@timestamp': event.timestamp, ...signal, data: event.data },
             });
             throw new Error('lost acknowledgement');
