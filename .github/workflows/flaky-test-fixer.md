@@ -343,6 +343,13 @@ This run has a fixed AI-credit budget, and every tool result you read stays in t
 
 {{#import .github/workflows/shared/flaky-fix-guidelines.md}}
 
+### Preserve Scout deployment coverage
+
+- Compare each affected test's targets before and after the fix using `docs/extend/testing/deployment-tags.md`. Resolve tag helpers, limits and server configs. When unskipping, use the targets selected without the skip. Switching to `tags.local.*` or a custom config can silently drop ECH or MKI.
+- For a test that requires a specific feature flag value, check `docs/extend/testing/feature-flags.md` and the target's implementation or CI evidence before trusting a plugin README or sibling test. Cloud QA supports runtime overrides. Where supported, set the value explicitly with `apiServices.core.settings()` and restore the previous override in teardown (remove it if absent before). Use global setup and teardown for parallel suites because overrides are server-wide.
+- Fix interference in the suite that starts the work. Don't change Scout's shared `config_sets/default` to make an isolated failure pass locally while Cloud keeps different behavior.
+- If the only fix requires dropping a target or introducing that divergence, leave the decision to human reviewers, even for a documented limitation. Skip to step 8 and use **No PR opened** to name the affected targets and explain why.
+
 ## Validate the investigation is current
 
 The investigator's comment is a starting hint, not a verdict you can trust blindly — it is a snapshot from when it was written, and both the code and the failure pattern move on. Before you build a fix on it, confirm it still reflects reality. Treat the analysis as **stale or unsupported** and re-run a complete investigation yourself when **any** of these hold:
