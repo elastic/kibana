@@ -18,8 +18,8 @@ import {
   isFilteringByGroupValue,
 } from '../../entities_grid/queries/resolved_entities';
 import type { ResolvedEntityFilterOverrides } from '../../entities_grid/queries/resolved_entities';
-import { TILE_QUERY_CACHE_OPTIONS } from './tile_query_cache';
-import { retryUnlessTimedOut, runWithTileTimeout } from './tile_query_timeout';
+import { QUERY_CACHE_OPTIONS } from '../../queries/query_cache';
+import { retryUnlessTimedOut, runWithQueryTimeout } from '../../queries/query_timeout';
 
 /**
  * The entities index of the tile queries and their entity filter clauses. The tiles count groups,
@@ -50,7 +50,7 @@ export const useTileQueryInputs = (spaceId: string, entityFilters: EntityFilters
   const overrides = useQuery<ResolvedEntityFilterOverrides, Error>(
     ['tileEntityFilterOverrides', spaceId, indexName, entityExpression],
     ({ signal }) =>
-      runWithTileTimeout(signal, (tileSignal) =>
+      runWithQueryTimeout(signal, (tileSignal) =>
         fetchResolvedEntityFilterOverrides(
           overridesArgs,
           createEsqlRunner(data.search, 'needs_attention_tile_filter_overrides', tileSignal)
@@ -58,7 +58,7 @@ export const useTileQueryInputs = (spaceId: string, entityFilters: EntityFilters
       ),
     {
       enabled: needsOverrides && Boolean(indexName),
-      ...TILE_QUERY_CACHE_OPTIONS,
+      ...QUERY_CACHE_OPTIONS,
       refetchOnWindowFocus: false,
       retry: retryUnlessTimedOut,
     }

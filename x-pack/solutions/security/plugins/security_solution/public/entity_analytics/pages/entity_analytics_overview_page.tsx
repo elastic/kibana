@@ -21,6 +21,7 @@ import { WatchlistsSection } from '../components/overview/watchlists_section/wat
 import { useEntityAnalyticsReadAccess } from '../components/needs_attention/use_entity_analytics_read_access';
 import { useRefreshOnCriticalityChange } from '../components/overview/use_refresh_on_criticality_change';
 import { NeedsAttentionSection } from '../components/overview/needs_attention_section/needs_attention_section';
+import { RiskPostureSection } from '../components/overview/risk_posture/risk_posture_section';
 import { useOverviewAiBriefAction } from '../components/overview/ai_brief/use_overview_ai_brief_action';
 import { useNeedsAttentionSignals } from '../components/needs_attention/use_needs_attention_signals';
 import { RiskiestEntitiesSection } from '../components/overview/riskiest_entities_section/riskiest_entities_section';
@@ -80,6 +81,9 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
             <EuiFlexGroup direction="column" gutterSize="m" css={{ padding: euiTheme.size.base }}>
               <EuiFlexItem grow={false} css={{ alignSelf: 'flex-end' }}>
                 <TimeRangeSelector timeRange={timeRange} onTimeRangeChange={setTimeRange} />
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <RiskPostureSection timeRange={timeRange} />
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
                 <EuiFlexGrid columns={2} gutterSize="m">

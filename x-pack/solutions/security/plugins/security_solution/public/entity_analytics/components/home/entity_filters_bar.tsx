@@ -38,7 +38,7 @@ import {
 import type { EntityFilters } from './entities_grid';
 import type { RowsMode } from './entities_grid/common';
 import { useEntityFilterBarCounts } from './use_entity_filter_bar_counts';
-export { toBucketMap } from './use_entity_filter_bar_counts';
+export { toBucketMap } from './queries/entity_filter_counts';
 
 const ENTITY_TYPE_OPTIONS = getEntityAnalyticsEntityTypes();
 const RISK_LEVEL_OPTIONS = SEVERITY_UI_SORT_ORDER.slice().reverse();

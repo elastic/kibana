@@ -20,7 +20,7 @@ export const StatusMessage: React.FC<{
   children: React.ReactNode;
   size?: StatusMessageSize;
 }> = ({ children, size = 's' }) => (
-  <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+  <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
     <EuiFlexItem grow={false}>
       <EuiIcon
         type="warning"
