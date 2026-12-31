@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { fireEvent, screen } from '@testing-library/react';
-import { MockChromeContextProvider } from '@kbn/core-chrome-browser-context-mocks';
+import { MockChromeContextProvider } from '@kbn/core-chrome-browser-mocks/context';
 import { renderWithReduxStore } from '../../../mocks';
 import { FlyoutWrapper } from './flyout_wrapper';
 import type { FlyoutWrapperProps } from './types';

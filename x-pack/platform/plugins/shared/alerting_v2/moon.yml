@@ -140,7 +140,7 @@ dependsOn:
   - '@kbn/app-header'
   - '@kbn/flyout-template'
   - '@kbn/flyout-sections'
-  - '@kbn/core-chrome-browser-context-mocks'
+  - '@kbn/core-chrome-browser-mocks'
   - '@kbn/change-history'
   - '@kbn/change-history-ui'
   - '@kbn/content-list'

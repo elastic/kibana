@@ -7,4 +7,5 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { chromeServiceMock, createChromeStorybookStart } from './src';
+export { chromeServiceMock } from './src/chrome_service.mock';
+export { createChromeStorybookStart } from './src/chrome_service.storybook_mock';

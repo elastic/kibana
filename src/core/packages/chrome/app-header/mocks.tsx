@@ -11,11 +11,10 @@ import React from 'react';
 import {
   MockChromeContextProvider,
   type MockChromeContextProviderProps,
-} from '@kbn/core-chrome-browser-context-mocks';
+} from '@kbn/core-chrome-browser-mocks/context';
 
-// The chrome context provider needed to render an `AppHeader` in tests lives in the chrome-context
-// mocks package; re-exported here so header consumers have a single test entry point.
-export { MockChromeContextProvider } from '@kbn/core-chrome-browser-context-mocks';
+// Re-export the Chrome provider so header consumers have a single test entry point.
+export { MockChromeContextProvider } from '@kbn/core-chrome-browser-mocks/context';
 
 /**
  * Supplies everything an `AppHeader` needs to render in tests. Today that is just the chrome context,

@@ -9,7 +9,7 @@
 
 import React, { useState, type ReactNode } from 'react';
 import { ChromeServiceProvider } from '@kbn/core-chrome-browser-context';
-import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
+import { chromeServiceMock } from './chrome_service.mock';
 
 type MockChromeStart = ReturnType<typeof chromeServiceMock.createStartContract>;
 

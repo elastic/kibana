@@ -61,7 +61,7 @@ dependsOn:
   - '@kbn/core-http-browser'
   - '@kbn/es-errors'
   - '@kbn/app-header'
-  - '@kbn/core-chrome-browser-context-mocks'
+  - '@kbn/core-chrome-browser-mocks'
   - '@kbn/ui-callout'
   - '@kbn/core-http-server-internal'
   - '@kbn/core-test-helpers-model-versions'

@@ -19,7 +19,7 @@ import {
   EuiTitle,
 } from '@elastic/eui';
 import { AppHeader } from '@kbn/app-header';
-import { MockChromeContextProvider } from '@kbn/core-chrome-browser-context-mocks';
+import { MockChromeContextProvider } from '@kbn/core-chrome-browser-mocks/context';
 import { useChangeHistoryModal } from '@kbn/change-history-ui';
 import { createMockChangeHistoryAdapter } from '@kbn/change-history-ui/mocks';
 import { i18n } from '@kbn/i18n';

@@ -351,7 +351,6 @@ packages:
   - 'src/core/packages/chrome/browser'
   - 'src/core/packages/chrome/browser-components'
   - 'src/core/packages/chrome/browser-context'
-  - 'src/core/packages/chrome/browser-context-mocks'
   - 'src/core/packages/chrome/browser-hooks'
   - 'src/core/packages/chrome/browser-internal'
   - 'src/core/packages/chrome/browser-internal-types'
