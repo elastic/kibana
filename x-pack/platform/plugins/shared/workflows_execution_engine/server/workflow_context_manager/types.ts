@@ -9,7 +9,11 @@ import type { PluginStartContract as ActionsPluginStartContract } from '@kbn/act
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import type { SecretsPluginStart } from '@kbn/secrets-plugin/server';
-import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
+import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
+import type {
+  ExecutionCredentialClientContract,
+  TaskManagerStartContract,
+} from '@kbn/task-manager-plugin/server';
 import type { WorkflowRepository } from '@kbn/workflows';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import type { WorkflowsExecutionEngineConfig } from '../config';
@@ -22,8 +26,10 @@ import type { WorkflowsExecutionEnginePluginStart } from '../types';
 export interface ContextDependencies {
   cloudSetup: CloudSetup | undefined;
   coreStart: CoreStart;
+  authz?: SecurityPluginStart['authz'];
   actions: ActionsPluginStartContract;
   taskManager: TaskManagerStartContract;
+  ownerCredentials?: ExecutionCredentialClientContract;
   workflowsExtensions: WorkflowsExtensionsServerPluginStart;
   config: WorkflowsExecutionEngineConfig;
   workflowRepository?: WorkflowRepository;

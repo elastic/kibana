@@ -1285,6 +1285,7 @@
     "microsoft-teams.searchMessages",
     "microsoft-teams.sendChannelMessage",
     "microsoft-teams.sendChatMessage",
+    "microsoft-teams.sendWebhookMessage",
     "microsoft-teams.updateMessage",
     "microsoft_defender_endpoint2.batchDeleteIndicators",
     "microsoft_defender_endpoint2.batchSubmitIndicators",
@@ -1587,6 +1588,7 @@
     "pagerduty_mcp.manageStatusPages",
     "pagerduty_mcp.manageTeams",
     "pagerduty_mcp.resolveIncident",
+    "pagerduty_mcp.sendEvent",
     "pagerduty_mcp.triggerIncident",
     "pagerduty_mcp.updateIncident",
     "palo_alto_ngfw.blockApplication",
@@ -2323,11 +2325,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "d81b0412b24feb43bbf37dbd17b98468a3117fc49ccb0c3c35bc76ce866202ab"
+      "sha256": "bc87c7a14c093e55b0c25dbffb71477ff196ce430712e130659d72e0c2e6a3b8"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "9d56b8034217d55b0ab2a8504fd10117e279c348f08ab82501a6c0e27a2ce30f"
+      "sha256": "eb33346d1d8b60868c3069e7faa96f5e26e565c393bc7230fb73b4a57d446314"
     }
   }
 }

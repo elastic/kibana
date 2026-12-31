@@ -8,7 +8,7 @@
  */
 
 import type { RouteConfig } from '@kbn/core-http-server';
-import { mockCoreContext } from '@kbn/core-base-server-mocks';
+import { mockCoreContext } from '@kbn/core-base-server/mocks';
 import { httpServiceMock, httpServerMock } from '@kbn/core-http-server-mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-server-mocks';
 import type { PrebootDeps, SetupDeps } from './http_resources_service';

@@ -46,6 +46,16 @@ describe('FormValidator', () => {
     expect(errorSchema.steps?.__errors).toEqual(['This field is required']);
   });
 
+  it('puts a value over the size limits under its field', () => {
+    const { errorSchema } = validator.validateFormData(
+      { kind: 'bug', steps: 'x'.repeat(10_001) },
+      formSchema
+    );
+    expect(errorSchema.steps?.__errors).toEqual([
+      'This value is too long. The limit is 10,000 characters.',
+    ]);
+  });
+
   it('matches a const option for RJSF', () => {
     expect(validator.isValid({ const: 'a' } as RJSFSchema, 'a' as never)).toBe(true);
     expect(validator.isValid({ const: 'a' } as RJSFSchema, 'b' as never)).toBe(false);

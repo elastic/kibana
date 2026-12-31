@@ -46,6 +46,24 @@ describe('ServicenowSearch', () => {
       expect(types).toContain('oauth_client_credentials');
     });
 
+    it('accepts OAuth JWT bearer credentials', () => {
+      const schema = generateSecretsSchemaFromSpec(ServicenowSearch.auth, {
+        isPfxEnabled: false,
+      });
+
+      expect(
+        schema.safeParse({
+          authType: 'oauth_jwt_bearer',
+          tokenUrl: 'https://example.service-now.com/oauth_token.do',
+          clientId: 'client-id',
+          clientSecret: 'client-secret',
+          keyId: 'key-id',
+          subject: 'kibana@example.com',
+          privateKey: '-----BEGIN PRIVATE KEY-----',
+        }).success
+      ).toBe(true);
+    });
+
     it('supports oauth_authorization_code', () => {
       const oauthType = (
         ServicenowSearch.auth?.types as Array<
@@ -339,12 +357,30 @@ describe('ServicenowSearch', () => {
           params: {
             sysparm_limit: 10,
             sysparm_display_value: 'true',
-            sysparm_query: 'active=true^priority=1',
+            sysparm_query: 'active=true^priority=1^ORDERBYDESCsys_created_on',
             sysparm_fields: 'sys_id,number,short_description',
             sysparm_offset: 5,
-            sysparm_orderby: '-sys_created_on',
           },
         }
+      );
+    });
+
+    it.each([
+      ['sys_created_on', undefined, 'ORDERBYsys_created_on'],
+      ['-number', undefined, 'ORDERBYDESCnumber'],
+      ['number', 'active=true', 'active=true^ORDERBYnumber'],
+    ])('should order by %s with the encoded query %s', async (orderBy, encodedQuery, expected) => {
+      mockClient.get.mockResolvedValue({ data: { result: [] } });
+
+      await ServicenowSearch.actions.listRecords.handler(mockContext, {
+        table: 'incident',
+        encodedQuery,
+        orderBy,
+      });
+
+      expect(mockClient.get).toHaveBeenCalledWith(
+        'https://test-instance.service-now.com/api/now/table/incident',
+        { params: expect.objectContaining({ sysparm_query: expected }) }
       );
     });
 

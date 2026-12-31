@@ -49,7 +49,13 @@ export const DeploymentDetails = ({ closeModal }: { closeModal?: () => void }) =
       <EuiSpacer size="m" />
 
       {managementUrl && (
-        <EuiFlexGroup gutterSize="m" justifyContent="spaceBetween" alignItems="center">
+        <EuiFlexGroup
+          gutterSize="m"
+          justifyContent="spaceBetween"
+          alignItems="center"
+          responsive={false}
+          wrap
+        >
           <EuiFlexItem grow={false}>
             {/* eslint-disable-next-line @elastic/eui/href-or-on-click */}
             <EuiButtonEmpty

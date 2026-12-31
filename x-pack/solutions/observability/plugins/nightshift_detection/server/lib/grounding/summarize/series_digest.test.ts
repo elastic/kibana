@@ -46,20 +46,52 @@ describe('toSeriesDigest', () => {
       ['2026-12-01T10:04:00.000Z', 0]
     );
 
-    expect(toSeriesDigest(table, '2026-12-01T10:02:00.000Z')).toMatchObject({
+    const result = toSeriesDigest(table, '2026-12-01T10:02:00.000Z');
+    expect(result).toMatchObject({
       window_end: '2026-12-01T10:05:00.000Z',
       // Per hour, so a window of minutes compares with the hourly history.
       since_change: {
         matches: 70,
         minutes: 3,
         per_hour: 1400,
-        before_per_hour: 60,
-        // The highest earlier minute (1) over the same three minutes.
-        before_same_minutes: 3,
       },
+    });
+    const insufficient = result?.since_change;
+    expect(insufficient).not.toHaveProperty('before_same_minutes');
+    expect(insufficient).not.toHaveProperty('before_per_hour');
+    expect(toSeriesDigest(table, '2026-12-01T10:03:00.000Z')?.since_change).toMatchObject({
+      minutes: 2,
+      before_same_minutes: 30,
     });
     // Without a split there is no change to measure from.
     expect(toSeriesDigest(table)).not.toHaveProperty('since_change');
+  });
+
+  it('compares a sustained rise with the preceding hour and skips incomplete windows', () => {
+    const split = Date.parse('2026-12-01T10:00:00Z');
+    const rows = Array.from({ length: 121 }, (_, index): [string, number] => [
+      new Date(split + (index - 61) * 60_000).toISOString(),
+      index === 0 ? 500 : index === 1 ? 10 : 1,
+    ]);
+    const measure = (values: typeof rows) =>
+      toSeriesDigest(
+        tableOf(
+          [
+            ['bucket', 'date'],
+            ['errors', 'long'],
+          ],
+          ...values
+        ),
+        new Date(split).toISOString()
+      )?.since_change;
+    const newSource = rows.map(([period, count]): [string, number] => [
+      period,
+      Date.parse(period) < split ? 0 : count,
+    ]);
+    expect(measure(newSource)).not.toHaveProperty('before_per_hour');
+    expect(measure(rows)).toMatchObject({ minutes: 60, before_per_hour: 69 });
+    expect(measure(rows.filter((_, index) => index !== 30))).not.toHaveProperty('before_per_hour');
+    expect(measure(rows.filter((_, index) => index !== 90))).not.toHaveProperty('before_per_hour');
   });
 
   it('has no window end for a single bucket, whose spacing is unknown', () => {

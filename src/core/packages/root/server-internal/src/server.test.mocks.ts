@@ -13,15 +13,15 @@ import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { configServiceMock } from '@kbn/config-mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-server-mocks';
-import { environmentServiceMock } from '@kbn/core-environment-server-mocks';
-import { nodeServiceMock } from '@kbn/core-node-server-mocks';
+import { environmentServiceMock } from '@kbn/core-environment-server/mocks';
+import { nodeServiceMock } from '@kbn/core-node-server/mocks';
 import { metricsServiceMock } from '@kbn/core-metrics-server-mocks';
 import { statusServiceMock } from '@kbn/core-status-server-mocks';
 import { loggingServiceMock } from '@kbn/core-logging-server-mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-server-mocks';
-import { prebootServiceMock } from '@kbn/core-preboot-server-mocks';
+import { prebootServiceMock } from '@kbn/core-preboot-server/mocks';
 import { deprecationsServiceMock } from '@kbn/core-deprecations-server-mocks';
-import { docLinksServiceMock } from '@kbn/core-doc-links-server-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import { userSettingsServiceMock } from '@kbn/core-user-settings-server-mocks';
 import { securityServiceMock } from '@kbn/core-security-server-mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-server-mocks';
@@ -85,7 +85,7 @@ jest.doMock('@kbn/core-user-settings-server-internal', () => ({
 }));
 
 export const mockEnsureValidConfiguration = jest.fn();
-jest.doMock('@kbn/core-config-server-internal', () => ({
+jest.doMock('@kbn/core-config-server/internal', () => ({
   ensureValidConfiguration: mockEnsureValidConfiguration,
 }));
 
@@ -95,12 +95,12 @@ jest.doMock('@kbn/core-rendering-server-internal', () => ({
 }));
 
 export const mockEnvironmentService = environmentServiceMock.create();
-jest.doMock('@kbn/core-environment-server-internal', () => ({
+jest.doMock('@kbn/core-environment-server/internal', () => ({
   EnvironmentService: jest.fn(() => mockEnvironmentService),
 }));
 
 export const mockNodeService = nodeServiceMock.create();
-jest.doMock('@kbn/core-node-server-internal', () => ({
+jest.doMock('@kbn/core-node-server/internal', () => ({
   NodeService: jest.fn(() => mockNodeService),
 }));
 
@@ -133,7 +133,7 @@ jest.doMock('@kbn/core-i18n-server-internal', () => ({
 }));
 
 export const mockPrebootService = prebootServiceMock.create();
-jest.doMock('@kbn/core-preboot-server-internal', () => ({
+jest.doMock('@kbn/core-preboot-server/internal', () => ({
   PrebootService: jest.fn(() => mockPrebootService),
 }));
 
@@ -143,7 +143,7 @@ jest.doMock('@kbn/core-deprecations-server-internal', () => ({
 }));
 
 export const mockDocLinksService = docLinksServiceMock.create();
-jest.doMock('@kbn/core-doc-links-server-internal', () => ({
+jest.doMock('@kbn/core-doc-links-server/internal', () => ({
   DocLinksService: jest.fn(() => mockDocLinksService),
 }));
 

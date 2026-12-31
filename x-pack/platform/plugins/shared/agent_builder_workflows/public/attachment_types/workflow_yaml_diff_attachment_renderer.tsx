@@ -177,6 +177,7 @@ const MonacoDiffViewer: React.FC<{
       parameterHints: { enabled: false },
       renderIndicators: false,
       renderMarginRevertIcon: false,
+      renderLineHighlight: 'none',
     });
 
     diffEditor.setModel({ original: originalModel, modified: modifiedModel });
@@ -251,7 +252,7 @@ const MonacoDiffViewer: React.FC<{
   }, []);
 
   return (
-    <div css={styles.wrapper}>
+    <div css={styles.wrapper} data-test-subj="workflowYamlDiffEditorWrapper">
       <div style={isExpanded ? undefined : { height: collapsedHeight, overflow: 'hidden' }}>
         {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
         <div
@@ -266,7 +267,7 @@ const MonacoDiffViewer: React.FC<{
         />
       </div>
       {needsExpansion && (
-        <div css={styles.toggleBar}>
+        <div css={styles.toggleBar} data-test-subj="workflowYamlDiffToggleBar">
           <EuiButtonEmpty
             size="xs"
             color="primary"
@@ -318,7 +319,7 @@ const DiffInlineContent: React.FC<{
 
   return (
     <div>
-      <div css={styles.header}>
+      <div css={styles.header} data-test-subj="workflowYamlDiffHeader">
         <EuiFlexGroup
           alignItems="center"
           justifyContent="spaceBetween"
@@ -347,7 +348,7 @@ const componentStyles = {
   wrapper: ({ euiTheme }: UseEuiTheme) =>
     css({
       position: 'relative',
-      backgroundColor: euiTheme.colors.backgroundBaseSubdued,
+      backgroundColor: euiTheme.colors.backgroundBasePlain,
       '.diff-hidden-lines .center': {
         gap: euiTheme.size.s,
       },
@@ -358,7 +359,7 @@ const componentStyles = {
       alignItems: 'center',
       justifyContent: 'center',
       borderTop: euiTheme.border.thin,
-      backgroundColor: euiTheme.colors.backgroundBaseSubdued,
+      backgroundColor: euiTheme.colors.backgroundBasePlain,
       '.euiButtonEmpty': {
         width: '100%',
         height: 40,
@@ -369,7 +370,7 @@ const componentStyles = {
     css({
       padding: `${euiTheme.size.s} ${euiTheme.size.m}`,
       borderBottom: euiTheme.border.thin,
-      backgroundColor: euiTheme.colors.backgroundBaseSubdued,
+      backgroundColor: euiTheme.colors.backgroundBasePlain,
     }),
   headerName: css({
     overflow: 'hidden',

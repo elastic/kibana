@@ -8,6 +8,7 @@
 import Boom from '@hapi/boom';
 import isEqual from 'lodash/isEqual';
 import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
+import { getRunAsServiceAccountId } from '@kbn/workflows';
 import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
 import type { WorkflowsExecutionEnginePluginStart } from '@kbn/workflows-execution-engine/server';
 
@@ -154,7 +155,7 @@ export const ensureManagedWorkflowUpgradePreservesBinding = async ({
   options: IndexWorkflowDocumentOptions;
 }): Promise<void> => {
   const upgrade = options.managedWorkflowUpgrade;
-  const accountId = previous?.definition?.settings?.run_as;
+  const accountId = getRunAsServiceAccountId(previous?.definition?.settings);
   if (
     !upgrade ||
     options.request ||
@@ -162,7 +163,7 @@ export const ensureManagedWorkflowUpgradePreservesBinding = async ({
     options.ifSeqNo == null ||
     options.ifPrimaryTerm == null ||
     !accountId ||
-    accountId !== document.definition?.settings?.run_as ||
+    accountId !== getRunAsServiceAccountId(document.definition?.settings) ||
     !previous?.managed ||
     !document.managed ||
     previous.deleted_at ||
@@ -217,6 +218,15 @@ export const ensureManagedOrphanUnchanged = ({
   return document;
 };
 
+const isValidDisableUpdatedAt = (previousUpdatedAt: string, nextUpdatedAt: string): boolean => {
+  const nextMs = Date.parse(nextUpdatedAt);
+  if (!Number.isFinite(nextMs) || new Date(nextMs).toISOString() !== nextUpdatedAt) {
+    return false;
+  }
+  const previousMs = Date.parse(previousUpdatedAt);
+  return !Number.isFinite(previousMs) || nextMs > previousMs;
+};
+
 /** Authorizes the orphan sweep to disable a workflow it observed, leaving its identity unchanged. */
 export const ensureManagedOrphanDisablePreservesBinding = ({
   document,
@@ -235,7 +245,14 @@ export const ensureManagedOrphanDisablePreservesBinding = ({
     options.ifSeqNo == null ||
     options.ifPrimaryTerm == null ||
     !isObservedManagedOrphan(previous, orphan, document.spaceId) ||
-    !isEqual(document, applyWorkflowVersion(mutateWorkflowToDisabled(previous), previous))
+    !isValidDisableUpdatedAt(previous.updated_at, document.updated_at) ||
+    !isEqual(
+      document,
+      applyWorkflowVersion(
+        mutateWorkflowToDisabled(previous, new Date(document.updated_at)),
+        previous
+      )
+    )
   ) {
     throw Boom.forbidden(
       'The managed workflow may only be switched off, and must still be the one that was observed.'
