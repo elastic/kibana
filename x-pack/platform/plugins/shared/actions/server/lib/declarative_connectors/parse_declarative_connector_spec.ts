@@ -13,6 +13,7 @@ import { authTypeSpecs } from '@kbn/connector-specs/server';
 import { z, ZodError, lazySchema } from '@kbn/zod/v4';
 import { assertConditionalValuesAreValid } from './conditional_values';
 import { getPatternError, getRequiredGroupErrors, MAX_PATTERN_LENGTH } from './input_constraints';
+import { getOriginConfig, getOriginError, type OriginConfig } from './request_origin';
 import { isExactSpecVersion } from '../resolve_connector_spec_version';
 import { assertSupportedSchemaVersion } from './schema_version';
 import { tokenizeTemplate, TemplateFilterError } from './template_filters';
@@ -449,6 +450,17 @@ const assertTemplateRoots = (actionName: string, request: DeclarativeRequest): v
   }
 };
 
+const assertRequestOrigin = (
+  actionName: string,
+  request: DeclarativeRequest,
+  originConfig: OriginConfig
+): void => {
+  const error = getOriginError(request.url ?? request.baseUrl ?? '', originConfig);
+  if (error !== undefined) {
+    throw new DeclarativeConnectorSpecError(`Action "${actionName}": ${error}`);
+  }
+};
+
 const connectorSpecSchema = lazySchema(() =>
   z
     .object({
@@ -553,13 +565,13 @@ export const parseDeclarativeConnectorSpec = (raw: string): DeclarativeConnector
         'Declarative connector config does not support "oneOf" or "anyOf".'
       );
     }
+    const originConfig = getOriginConfig(connector.config);
     for (const [actionName, action] of Object.entries(connector.actions)) {
       const requests = getActionRequests(action);
       requests.forEach((request, index) => {
-        assertTemplateRoots(
-          Array.isArray(action.request) ? `${actionName}.request[${index}]` : actionName,
-          request
-        );
+        const name = Array.isArray(action.request) ? `${actionName}.request[${index}]` : actionName;
+        assertTemplateRoots(name, request);
+        assertRequestOrigin(name, request, originConfig);
       });
       if (Array.isArray(action.request)) {
         action.request.forEach((variant, index) => {
@@ -578,6 +590,7 @@ export const parseDeclarativeConnectorSpec = (raw: string): DeclarativeConnector
       }
     }
     assertTemplateRoots('test', connector.test.request);
+    assertRequestOrigin('test', connector.test.request, originConfig);
     return {
       ...connector,
       auth: {

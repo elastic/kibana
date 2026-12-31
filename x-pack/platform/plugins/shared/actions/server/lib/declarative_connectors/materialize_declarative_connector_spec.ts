@@ -13,6 +13,7 @@ import type {
 import type { z } from '@kbn/zod/v4';
 import { declarativeJsonSchemaToZod } from './json_schema_to_zod';
 import { executeDeclarativeRequest } from './execute_declarative_request';
+import { getOriginConfig } from './request_origin';
 import { defaultScopeForRequests, getActionRequests } from './request_variants';
 import type { DeclarativeConnectorSpec } from './types';
 import { DeclarativeConnectorSpecError } from './types';
@@ -24,6 +25,7 @@ const isZodObject = (schema: z.ZodType): schema is z.ZodObject =>
 export const materializeDeclarativeConnectorSpec = (
   connector: DeclarativeConnectorSpec
 ): ConnectorSpec => {
+  const originConfig = getOriginConfig(connector.config);
   const configSchema = declarativeJsonSchemaToZod(connector.config);
   if (!isZodObject(configSchema)) {
     throw new DeclarativeConnectorSpecError(
@@ -45,6 +47,7 @@ export const materializeDeclarativeConnectorSpec = (
             request: action.request,
             input: (input ?? {}) as Record<string, unknown>,
             config: ctx.config,
+            originConfig,
           }),
       },
     ])
@@ -77,6 +80,7 @@ export const materializeDeclarativeConnectorSpec = (
           request: connector.test.request,
           input: {},
           config: ctx.config,
+          originConfig,
         })) as ConnectorTestHandlerResult,
     },
   };

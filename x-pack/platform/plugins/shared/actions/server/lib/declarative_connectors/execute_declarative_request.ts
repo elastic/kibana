@@ -12,6 +12,12 @@ import type {
   DeclarativeRequestVariant,
   DeclarativeResponseMapping,
 } from './types';
+import {
+  DEFAULT_ORIGIN_CONFIG,
+  fillHostValues,
+  splitUrlField,
+  type OriginConfig,
+} from './request_origin';
 import { selectRequestVariant } from './request_variants';
 import { tokenizeTemplate } from './template_filters';
 import {
@@ -31,6 +37,8 @@ export interface ExecuteDeclarativeRequestOptions {
   request: DeclarativeRequest | DeclarativeRequestVariant[];
   input: Record<string, unknown>;
   config?: Record<string, unknown>;
+  /** The config that may decide where requests go: only `config.baseUrl` when left out. */
+  originConfig?: OriginConfig;
 }
 
 interface ClientResponse {
@@ -139,23 +147,27 @@ const assertUrlOrigin = (value: string, expectedOrigin: string): string => {
   return assertHttpUrl(value);
 };
 
-const buildUrl = (request: DeclarativeRequest, context: TemplateContext): string => {
+const getConfigUrl = (field: string, context: TemplateContext): string => {
+  const value = context.config[field];
+  if (typeof value !== 'string') {
+    throw new Error(`Declarative request config.${field} must resolve to a string.`);
+  }
+  return value;
+};
+
+const buildUrl = (
+  request: DeclarativeRequest,
+  context: TemplateContext,
+  originConfig: OriginConfig
+): string => {
   if (request.url !== undefined) {
-    const configPrefix = request.url.match(/^\{\{\s*config\.baseUrl\s*\}\}(.*)$/);
-    if (configPrefix) {
-      const baseUrl = context.config.baseUrl;
-      if (typeof baseUrl !== 'string') {
-        throw new Error('Declarative request config.baseUrl must resolve to a string.');
-      }
-      const suffix = configPrefix[1];
-      if (
-        suffix !== '' &&
-        !suffix.startsWith('/') &&
-        !suffix.startsWith('?') &&
-        !suffix.startsWith('#')
-      ) {
+    const urlField = splitUrlField(request.url, originConfig);
+    if (urlField) {
+      const { field, suffix } = urlField;
+      const baseUrl = getConfigUrl(field, context);
+      if (suffix !== '' && !/^[/?#]/.test(suffix)) {
         throw new Error(
-          'Declarative request config.baseUrl must be followed by a URL path separator.'
+          `Declarative request config.${field} must be followed by a URL path separator.`
         );
       }
       const baseOrigin = getUrlOrigin(baseUrl);
@@ -164,28 +176,32 @@ const buildUrl = (request: DeclarativeRequest, context: TemplateContext): string
         baseOrigin
       );
     }
-    const expectedOrigin = assertTemplateDoesNotControlOrigin(request.url);
-    const renderedUrl = renderUrlTemplate(request.url, context);
-    if (typeof renderedUrl !== 'string' || renderedUrl.length === 0) {
+    const url = fillHostValues(request.url, originConfig, context.config);
+    const expectedOrigin = assertTemplateDoesNotControlOrigin(url);
+    const renderedUrl = renderUrlTemplate(url, context);
+    if (renderedUrl.length === 0) {
       throw new Error('Declarative request url must render to a string.');
     }
     return assertUrlOrigin(renderedUrl, expectedOrigin);
   }
 
-  if (request.baseUrl?.includes('{{') && request.baseUrl.trim() !== '{{ config.baseUrl }}') {
-    throw new Error(
-      'Declarative request baseUrl templates must use the exact config.baseUrl value.'
-    );
-  }
-  const renderedBaseUrl = renderTemplateValue(request.baseUrl, context);
-  const renderedPath =
-    request.path === undefined ? undefined : renderUrlTemplate(request.path, context);
-  if (typeof renderedBaseUrl !== 'string' || typeof renderedPath !== 'string') {
+  if (request.baseUrl === undefined || request.path === undefined) {
     throw new Error('Declarative requests require a rendered URL or base URL and path.');
   }
+  const urlField = splitUrlField(request.baseUrl.trim(), originConfig);
+  const baseUrl =
+    urlField?.suffix === ''
+      ? getConfigUrl(urlField.field, context)
+      : fillHostValues(request.baseUrl, originConfig, context.config);
+  if (urlField?.suffix !== '' && baseUrl.includes('{{')) {
+    throw new Error(
+      'Declarative request baseUrl templates must be the exact config.baseUrl or another config URL, or use config enums in the hostname.'
+    );
+  }
+  const path = renderUrlTemplate(request.path, context);
   return assertUrlOrigin(
-    `${renderedBaseUrl.replace(/\/+$/, '')}/${renderedPath.replace(/^\/+/, '')}`,
-    getUrlOrigin(renderedBaseUrl)
+    `${baseUrl.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`,
+    getUrlOrigin(baseUrl)
   );
 };
 
@@ -395,10 +411,11 @@ export const executeDeclarativeRequest = async ({
   request: requestOrVariants,
   input,
   config,
+  originConfig = DEFAULT_ORIGIN_CONFIG,
 }: ExecuteDeclarativeRequestOptions): Promise<Record<string, unknown>> => {
   const request = selectRequestVariant(requestOrVariants, { input, config });
   const context: TemplateContext = { input, config: config ?? {} };
-  const url = buildUrl(request, context);
+  const url = buildUrl(request, context, originConfig);
   const renderedHeaders = toHeaderRecord(renderTemplateValue(request.headers ?? {}, context));
   const renderedQuery = renderTemplateValue(request.query ?? {}, context);
   const renderedBody =

@@ -646,4 +646,24 @@ ${bodyYaml}`);
       expect(() => parseDeclarativeConnectorSpec(spec)).toThrow('config does not support "oneOf"');
     });
   });
+
+  it('refuses a request whose origin comes from an input or free text', () => {
+    const spec = (url: string): string =>
+      minimalSpec(`      method: GET
+      url: '${url}'`).replace(
+        'config:\n  type: object\n',
+        `config:
+  type: object
+  properties:
+    region: { type: string, enum: [us-east-1, eu-west-1] }
+    host: { type: string }
+`
+      );
+    expect(() =>
+      parseDeclarativeConnectorSpec(spec('https://logs.{{ config.region }}.amazonaws.com/'))
+    ).not.toThrow();
+    for (const url of ['https://{{ config.host }}/', 'https://{{ input.host }}/']) {
+      expect(() => parseDeclarativeConnectorSpec(spec(url))).toThrow('The origin must be fixed');
+    }
+  });
 });
