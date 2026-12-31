@@ -12,7 +12,7 @@ import type { EndpointHeartbeat } from '@kbn/security-solution-plugin/common/end
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { ENDPOINT_HEARTBEAT_INDEX_PATTERN } from '@kbn/security-solution-plugin/common/endpoint/constants';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 
 import type { ServerlessSecurityConfig } from '../../config';
 

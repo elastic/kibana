@@ -6,7 +6,7 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { BoundInferenceClient } from '@kbn/inference-common';
 import { createTraceAccessor } from '../trace_accessor';
 import { createEvaluatorRegistry } from '../registry';

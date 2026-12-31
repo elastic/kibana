@@ -12,7 +12,7 @@ import { configServiceMock } from '@kbn/config-mocks';
 import { mockCoreContext } from '@kbn/core-base-server/mocks';
 import { httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { FeatureFlagsService } from '@kbn/core-feature-flags-server-internal';
 import { EventLoopWatchdogService, opsConfig } from '@kbn/core-metrics-server-internal';
 import { ServiceStatusLevels } from '@kbn/core-status-common';

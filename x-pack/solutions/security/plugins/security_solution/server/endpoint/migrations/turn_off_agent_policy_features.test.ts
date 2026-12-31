@@ -13,7 +13,7 @@ import type { ProductFeaturesService } from '../../lib/product_features_service/
 import { createProductFeaturesServiceMock } from '../../lib/product_features_service/mocks';
 import { turnOffAgentPolicyFeatures } from './turn_off_agent_policy_features';
 import { createEndpointFleetServicesFactoryMock } from '../services/fleet/endpoint_fleet_services_factory.mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { allowedExperimentalValues } from '../../../common';
 
 describe('Turn Off Agent Policy Features Migration', () => {

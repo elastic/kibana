@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { Logger } from '@kbn/core/server';
 import { createLoggerRetryReporter } from './logger_retry_reporter';
 import { RetryService } from './retry_service';

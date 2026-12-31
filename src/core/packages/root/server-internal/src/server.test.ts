@@ -43,7 +43,7 @@ import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal
 import { Server } from './server';
 import { MIGRATION_EXCEPTION_CODE } from './constants';
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import {
   deriveInternalCallerAttestation,

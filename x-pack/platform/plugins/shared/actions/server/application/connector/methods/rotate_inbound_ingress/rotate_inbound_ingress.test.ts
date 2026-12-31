@@ -14,7 +14,7 @@ import type { ActionsAuthorization } from '../../../../authorization/actions_aut
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { auditLoggerMock } from '@kbn/security-plugin/server/audit/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { z } from '@kbn/zod/v4';
 import type { Logger } from '@kbn/logging';
 import type { ActionTypeRegistry } from '../../../../action_type_registry';

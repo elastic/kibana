@@ -6,7 +6,7 @@
  */
 
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { NOTIFICATION_DATA_STREAM_NAME } from '../storage/notification_data_stream';
 import { UnreadStatusService } from './query_unread_status';
 

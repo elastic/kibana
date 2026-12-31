@@ -37,7 +37,7 @@ import type { InternalMetricsServiceSetup } from '@kbn/core-metrics-server-inter
 import type { InternalSavedObjectsServiceSetup } from '@kbn/core-saved-objects-server-internal';
 import type { InternalCoreUsageDataSetup } from '@kbn/core-usage-data-base-server-internal';
 import { type ServiceStatus, type CoreStatus } from '@kbn/core-status-common';
-import type { ILoggingSystem } from '@kbn/core-logging-server-internal';
+import type { ILoggingSystem } from '@kbn/core-logging-server/internal';
 import { registerStatusRoute, registerPrebootStatusRoute, registerReadyRoute } from './routes';
 
 import { statusConfig as config, type StatusConfigType } from './status_config';

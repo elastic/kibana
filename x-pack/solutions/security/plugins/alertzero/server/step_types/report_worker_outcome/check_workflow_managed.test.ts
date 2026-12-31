@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { ManagedWorkflowStateApi } from '@kbn/workflows/server/types';
 import { checkWorkflowManaged } from './check_workflow_managed';
 const STATE = {

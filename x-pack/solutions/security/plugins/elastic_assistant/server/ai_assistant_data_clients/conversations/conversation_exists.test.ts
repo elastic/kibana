@@ -6,7 +6,7 @@
  */
 
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { conversationExists } from './conversation_exists';
 import { getBasicEmptySearchResponse } from '../../__mocks__/response';
 import { getConversationSearchEsMock } from '../../__mocks__/conversations_schema.mock';

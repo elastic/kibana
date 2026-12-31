@@ -9,7 +9,7 @@ import type { DiagnosticResult } from '@elastic/elasticsearch';
 import { errors } from '@elastic/elasticsearch';
 import { Container, ContainerModule } from 'inversify';
 import { Logger } from '@kbn/core-di';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { ResourceManager } from '../lib/services/resource_service/resource_manager';
 import { REQUEST_RETRY_POLICY, STARTUP_RETRY_POLICY } from '../lib/services/retry_service';
 import { bindPlatformServices } from './bind_platform_services';

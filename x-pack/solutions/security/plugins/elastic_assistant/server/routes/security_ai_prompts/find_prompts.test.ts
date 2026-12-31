@@ -10,7 +10,7 @@ import { ELASTIC_AI_ASSISTANT_SECURITY_AI_PROMPTS_URL_FIND } from '@kbn/elastic-
 import { serverMock } from '../../__mocks__/server';
 import { requestContextMock } from '../../__mocks__/request_context';
 import { findSecurityAIPromptsRoute } from './find_prompts';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { AuthenticatedUser } from '@kbn/core-security-common';
 import { getPromptsByGroupId } from '../../lib/prompt';
 import { actionsClientMock } from '@kbn/actions-plugin/server/actions_client/actions_client.mock';

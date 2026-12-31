@@ -13,7 +13,7 @@ import {
   createInternalErrorHandlerMock,
 } from './cluster_client.test.mocks';
 import type { Client, TransportRequestParams } from '@elastic/elasticsearch';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import type {
   ElasticsearchClientConfig,

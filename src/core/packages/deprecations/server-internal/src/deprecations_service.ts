@@ -21,7 +21,7 @@ import type {
 } from '@kbn/core-deprecations-server';
 import type { InternalCoreUsageDataSetup } from '@kbn/core-usage-data-base-server-internal';
 import type { KibanaRequest } from '@kbn/core-http-server';
-import { type InternalLoggingServiceSetup } from '@kbn/core-logging-server-internal';
+import { type InternalLoggingServiceSetup } from '@kbn/core-logging-server/internal';
 import type { DocLinksServiceSetup } from '@kbn/core-doc-links-server';
 import { DeprecationsFactory } from './deprecations_factory';
 import { registerRoutes } from './routes';

@@ -8,7 +8,7 @@
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { httpServiceMock } from '@kbn/core/server/mocks';
 import type { MockedVersionedRouter } from '@kbn/core-http-router-server-mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { BoundInferenceClient } from '@kbn/inference-common';
 import { API_VERSIONS, EVALS_EVALUATE_URL } from '@kbn/evals-common';
 import { EVALS_API_PRIVILEGES } from '../../common';

@@ -9,7 +9,7 @@
 
 import fs from 'fs';
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 
 import { VerificationCode } from './verification_code';
 import { VerificationService } from './verification_service';

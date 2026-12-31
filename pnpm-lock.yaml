@@ -1388,18 +1388,15 @@ importers:
       '@kbn/core-lifecycle-server-internal':
         specifier: workspace:*
         version: link:src/core/packages/lifecycle/server-internal
-      '@kbn/core-logging-browser-internal':
+      '@kbn/core-logging-browser':
         specifier: workspace:*
-        version: link:src/core/packages/logging/browser-internal
+        version: link:src/core/packages/logging/browser
       '@kbn/core-logging-common-internal':
         specifier: workspace:*
         version: link:src/core/packages/logging/common-internal
       '@kbn/core-logging-server':
         specifier: workspace:*
         version: link:src/core/packages/logging/server
-      '@kbn/core-logging-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/logging/server-internal
       '@kbn/core-metrics-collectors-server':
         specifier: workspace:*
         version: link:src/core/packages/metrics/collectors-server
@@ -5319,12 +5316,6 @@ importers:
       '@kbn/core-lifecycle-server-mocks':
         specifier: workspace:*
         version: link:src/core/packages/lifecycle/server-mocks
-      '@kbn/core-logging-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/logging/browser-mocks
-      '@kbn/core-logging-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/logging/server-mocks
       '@kbn/core-notifications-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/notifications/browser-mocks
@@ -7250,17 +7241,14 @@ importers:
 
   src/core/packages/lifecycle/server-mocks: {}
 
-  src/core/packages/logging/browser-internal: {}
+  src/core/packages/logging/browser: {}
 
-  src/core/packages/logging/browser-mocks: {}
 
   src/core/packages/logging/common-internal: {}
 
   src/core/packages/logging/server: {}
 
-  src/core/packages/logging/server-internal: {}
 
-  src/core/packages/logging/server-mocks: {}
 
   src/core/packages/metrics/collectors-server: {}
 

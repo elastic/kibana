@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 
 import { inboundEventsRequestCounter, inboundEventsRequestResult } from './inbound_events_metrics';
 import { INBOUND_INGRESS_OUTCOMES, logInboundIngressOutcome } from './log_inbound_ingress_outcome';

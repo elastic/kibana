@@ -7,7 +7,7 @@
 
 import { ToolResultType, ToolType } from '@kbn/agent-builder-common';
 import { agentBuilderMocks } from '@kbn/agent-builder-plugin/server/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import type { WorkflowDetailDto } from '@kbn/workflows';
 

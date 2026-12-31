@@ -16,7 +16,7 @@ import Boom from '@hapi/boom';
 import { omit } from 'lodash';
 import { join } from 'path';
 import { ByteSizeValue, schema } from '@kbn/config-schema';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type {
   KibanaRequest,
   KibanaResponseFactory,

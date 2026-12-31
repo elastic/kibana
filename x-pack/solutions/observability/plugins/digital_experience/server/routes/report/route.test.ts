@@ -6,7 +6,7 @@
  */
 
 import { NEVER } from 'rxjs';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { encodeOverviewFilters } from '../../../common/overview_filters_param';
 import type { ScorecardReport } from '../../../common/types/scorecard';
 import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';

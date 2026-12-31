@@ -20,7 +20,7 @@ dependsOn:
   - '@kbn/logging'
   - '@kbn/core'
   - '@kbn/core-elasticsearch-client-server'
-  - '@kbn/core-logging-server-mocks'
+  - '@kbn/core-logging-server'
 tags:
   - shared-server
   - package

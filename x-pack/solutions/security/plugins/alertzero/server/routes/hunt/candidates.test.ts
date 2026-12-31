@@ -10,7 +10,7 @@ import {
   CandidatesResponse,
 } from '@kbn/alertzero-common';
 import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { MAX_PROPOSALS_PAGE_OFFSET, MAX_PROPOSALS_PAGE_SIZE } from '@kbn/proposals-common';
 import type { RouteDependencies } from '../register_routes';
 import { registerCandidatesRoute } from './candidates';

@@ -20,7 +20,7 @@
     "@kbn/std",
     "@kbn/i18n",
     "@kbn/utils",
-    "@kbn/core-logging-server-mocks",
+    "@kbn/core-logging-server",
     "@kbn/logging-mocks",
     "@kbn/core-http-server",
     "@kbn/core-plugins-server",

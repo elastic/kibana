@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { TopologySnapshotProperties } from '@kbn/significant-events-schema';
 import type { DependencyEdgeDraft } from '../../../common/dependency_map';
 import { MINUTE_MS } from '../../../common/time';

@@ -6,7 +6,7 @@
  */
 
 import { NEVER } from 'rxjs';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { mobileFiltersParam, type MobileFilters } from '../../../common/mobile/mobile_filters';
 import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from '../../../common/otel_data';
 import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';

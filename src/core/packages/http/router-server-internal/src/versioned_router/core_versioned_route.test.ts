@@ -24,7 +24,7 @@ import {
   ELASTIC_HTTP_VERSION_HEADER,
   ELASTIC_HTTP_VERSION_QUERY_PARAM,
 } from '@kbn/core-http-common';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { getEnvOptions, createTestEnv } from '@kbn/config-mocks';
 
 const notDevOptions = getEnvOptions();

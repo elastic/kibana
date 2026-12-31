@@ -10,7 +10,7 @@ import type { DataStreamsStart } from '@kbn/core-data-streams-server';
 import { clearTimeout as nodeClearTimeout, setTimeout as nodeSetTimeout } from 'node:timers';
 import { createRootWithCorePlugins, createTestServers } from '@kbn/core-test-helpers-kbn-server';
 import type { TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { EvaluationIndices, type IngestScoresRequestBodyInput } from '@kbn/evals-common';
 import { EvaluationScoreService } from '../storage/scores/evaluation_score_service';
 import { evaluationsDataStreamDefinition } from '../storage/scores/scores_index_template';

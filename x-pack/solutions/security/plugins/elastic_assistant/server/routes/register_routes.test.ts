@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { defaultInferenceEndpoints } from '@kbn/inference-common';
 
 import { registerRoutes } from './register_routes';

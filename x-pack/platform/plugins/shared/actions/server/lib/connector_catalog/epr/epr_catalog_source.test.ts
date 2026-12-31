@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { PackageRegistryClient } from '@kbn/package-registry-plugin/server';
 import type { ServedPackage, SigningKey } from '@kbn/package-registry-plugin/server/test_helpers';
 import {

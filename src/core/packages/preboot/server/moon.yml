@@ -22,7 +22,7 @@ dependsOn:
   - '@kbn/core-base-common'
   - '@kbn/config'
   - '@kbn/config-mocks'
-  - '@kbn/core-logging-server-mocks'
+  - '@kbn/core-logging-server'
   - '@kbn/repo-info'
   - '@kbn/utility-types'
   - '@kbn/lazy-object'

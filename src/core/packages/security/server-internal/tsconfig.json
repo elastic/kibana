@@ -22,7 +22,7 @@
     "@kbn/logging-mocks",
     "@kbn/core-http-server-internal",
     "@kbn/config",
-    "@kbn/core-logging-server-mocks",
+    "@kbn/core-logging-server",
     "@kbn/config-mocks",
     "@kbn/core-spaces-common",
     "@kbn/std",

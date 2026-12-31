@@ -8,7 +8,7 @@
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { readShorterHistory, summarizeLogs } from '../../lib/grounding/summarize/summarize_logs';
 import type { SummaryOutcome } from '../../lib/grounding/types';
 import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';

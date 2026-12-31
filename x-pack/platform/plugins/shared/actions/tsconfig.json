@@ -46,7 +46,7 @@
     "@kbn/core-saved-objects-common",
     "@kbn/core-saved-objects-api-server-internal",
     "@kbn/core-elasticsearch-server-internal",
-    "@kbn/core-logging-server-mocks",
+    "@kbn/core-logging-server",
     "@kbn/serverless",
     "@kbn/actions-types",
     "@kbn/core-http-server",

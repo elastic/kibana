@@ -33,7 +33,7 @@
     "@kbn/zod",
     "@kbn/inference-common",
     "@kbn/agent-builder-sml-plugin",
-    "@kbn/core-logging-server-mocks",
+    "@kbn/core-logging-server",
     "@kbn/core-http-server",
     "@kbn/core-ui-settings-server",
     "@kbn/core-spaces-common",

@@ -41,7 +41,7 @@ dependsOn:
   - '@kbn/std'
   - '@kbn/rule-data-utils'
   - '@kbn/logging-mocks'
-  - '@kbn/core-logging-server-mocks'
+  - '@kbn/core-logging-server'
   - '@kbn/securitysolution-rules'
   - '@kbn/apm-utils'
   - '@kbn/data-views-plugin'

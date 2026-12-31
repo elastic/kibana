@@ -6,7 +6,7 @@
  */
 
 import { NEVER } from 'rxjs';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { encode } from '@kbn/rison';
 import { FILTERS_PARAM_MAX_LENGTH } from '../../../common/filters_param';
 import { mobileFiltersParam } from '../../../common/mobile/mobile_filters';

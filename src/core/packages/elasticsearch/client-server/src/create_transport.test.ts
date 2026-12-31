@@ -12,7 +12,7 @@ import { transportConstructorMock, transportRequestMock } from './create_transpo
 import { errors } from '@elastic/elasticsearch';
 import type { BaseConnectionPool, TransportRequestOptions } from '@elastic/elasticsearch';
 import type { Logger } from '@kbn/logging';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { Readable } from 'stream';
 import type { InternalUnauthorizedErrorHandler } from './retry_unauthorized';
 import type { ErrorHandlerAccessor, OnRequestHandler } from './create_transport';

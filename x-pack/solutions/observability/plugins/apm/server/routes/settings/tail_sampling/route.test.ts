@@ -4,7 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { APMRouteHandlerResources } from '../../apm_routes/register_apm_server_routes';
 import { LocalTailSamplingControlApi, getTailSamplingControlApi } from './control_api';
 import { getPoliciesHash } from './get_policies_hash';

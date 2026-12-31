@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { InternalLoggingServicePreboot } from '@kbn/core-logging-server-internal';
+import type { InternalLoggingServicePreboot } from '@kbn/core-logging-server/internal';
 import type { AnalyticsServicePreboot } from '@kbn/core-analytics-server';
 import type { InternalPrebootServicePreboot } from '@kbn/core-preboot-server/internal';
 import type { InternalContextPreboot } from '@kbn/core-http-context-server/internal';

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { mockLoggingSystem } from './config_deprecation.test.mocks';
 import { createRoot } from '@kbn/core-test-helpers-kbn-server';
 import { getFips } from 'crypto';

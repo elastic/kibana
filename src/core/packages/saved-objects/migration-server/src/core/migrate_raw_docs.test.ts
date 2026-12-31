@@ -17,7 +17,7 @@ import {
 import type { DocumentsTransformFailed, DocumentsTransformSuccess } from './migrate_raw_docs';
 import { migrateRawDocs, migrateRawDocsSafely } from './migrate_raw_docs';
 import { TransformSavedObjectDocumentError } from './transform_saved_object_document_error';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { DocumentMigrator } from '../document_migrator';
 import type { SavedObjectsRawDocSource } from '@kbn/core-saved-objects-server';
 

@@ -32,7 +32,7 @@
 import 'reflect-metadata';
 import type { Type } from '@kbn/config-schema';
 import type { AppenderConfigType } from '@kbn/core-logging-server';
-import { appendersSchema } from '@kbn/core-logging-server-internal';
+import { appendersSchema } from '@kbn/core-logging-server/internal';
 import type {
   ExecutionContextSetup,
   ExecutionContextStart,

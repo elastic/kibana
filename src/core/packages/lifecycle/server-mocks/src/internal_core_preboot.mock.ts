@@ -12,7 +12,7 @@ import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-interna
 import { contextServiceMock } from '@kbn/core-http-context-server/mocks';
 import { httpResourcesMock } from '@kbn/core-http-resources-server/mocks';
 import { httpServiceMock } from '@kbn/core-http-server-internal/mocks';
-import { loggingServiceMock } from '@kbn/core-logging-server-mocks';
+import { loggingServiceMock } from '@kbn/core-logging-server/mocks';
 import { prebootServiceMock } from '@kbn/core-preboot-server/mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { lazyObject } from '@kbn/lazy-object';

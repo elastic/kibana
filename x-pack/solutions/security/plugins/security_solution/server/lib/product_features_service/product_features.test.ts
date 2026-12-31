@@ -6,7 +6,7 @@
  */
 
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { ProductFeatures } from './product_features';
 import type {
   ProductFeatureKeyType,

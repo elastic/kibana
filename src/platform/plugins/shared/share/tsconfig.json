@@ -31,7 +31,7 @@
     "@kbn/std",
     "@kbn/core-test-helpers-kbn-server",
     "@kbn/core-test-helpers-test-utils",
-    "@kbn/core-logging-server-mocks",
+    "@kbn/core-logging-server",
     "@kbn/core-http-router-server-mocks",
     "@kbn/licensing-types",
     "@kbn/es-query",

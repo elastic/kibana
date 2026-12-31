@@ -7,7 +7,7 @@
 
 import { LOCAL_INDICES, resolveIndices } from '../../common/indices';
 import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { AuthorizationServiceSetup } from '@kbn/security-plugin-types-server';
 import { ExecutionError } from '@kbn/workflows/server';
 import {

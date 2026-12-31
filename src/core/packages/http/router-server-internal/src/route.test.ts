@@ -10,7 +10,7 @@
 import { hapiMocks } from '@kbn/hapi-mocks';
 import { validateHapiRequest, handle } from './route';
 import { createRouter } from './versioned_router/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { Logger } from '@kbn/logging';
 import { RouteValidator } from './validator';
 import { schema } from '@kbn/config-schema';

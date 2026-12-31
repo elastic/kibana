@@ -18,7 +18,7 @@ project:
   sourceRoot: x-pack/platform/packages/shared/response-ops/retry-service
 dependsOn:
   - '@kbn/core'
-  - '@kbn/core-logging-server-mocks'
+  - '@kbn/core-logging-server'
 tags:
   - shared-server
   - package

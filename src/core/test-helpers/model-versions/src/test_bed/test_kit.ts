@@ -31,7 +31,7 @@ import {
   configureClient,
   getRequestHandlerFactory,
 } from '@kbn/core-elasticsearch-client-server/internal';
-import { type LoggingConfigType, LoggingSystem } from '@kbn/core-logging-server-internal';
+import { type LoggingConfigType, LoggingSystem } from '@kbn/core-logging-server/internal';
 import type { ISavedObjectTypeRegistryInternal } from '@kbn/core-saved-objects-base-server/internal';
 import { esTestConfig, kibanaServerTestUser } from '@kbn/test';
 import type { LoggerFactory } from '@kbn/logging';

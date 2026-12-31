@@ -8,7 +8,7 @@
  */
 
 import { CriticalError } from '@kbn/core-base-server/internal';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { FatalExitLogging } from './register_fatal_exit_logging';
 import { registerFatalExitLogging } from './register_fatal_exit_logging';
 

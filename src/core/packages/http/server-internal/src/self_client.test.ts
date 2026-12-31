@@ -20,7 +20,7 @@ import {
   UIAM_INTERNAL_CALLER_ATTESTATION_HEADER,
 } from '@kbn/core-security-server';
 import { X_ELASTIC_INTERNAL_ORIGIN_REQUEST } from '@kbn/core-http-common';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { mockRouter } from '@kbn/core-http-router-server-mocks';
 import { AuthHeadersStorage } from './auth_headers_storage';
 import type { HttpConfig } from './http_config';

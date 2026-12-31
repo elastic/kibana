@@ -8,7 +8,7 @@
 import { Frequency } from '@kbn/rrule';
 import { nodeBuilder } from '@kbn/es-query';
 import { adHocRunStatus, backfillInitiator } from '../../common/constants';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type {
   SavedObject,
   SavedObjectsBulkCreateObject,

@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'timers/promises';
 import type { Client } from '@elastic/elasticsearch';
 import type { TasksGetResponse } from '@elastic/elasticsearch/lib/api/types';
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { createTestServers } from '@kbn/core-test-helpers-kbn-server';
 import type { TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';

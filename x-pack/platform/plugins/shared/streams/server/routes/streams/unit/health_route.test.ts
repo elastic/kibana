@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { StatusError } from '../../../lib/streams/errors/status_error';
 import { getStreamsUnitHealthRoute } from './health_route';
 

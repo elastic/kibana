@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { DependencyGraph } from '../../../common/dependency_map';
 import type { DetectionSignal } from '../../../common/detection_signal';
 import { readReplayedDependencies } from './read_replayed_dependencies';

@@ -24,7 +24,7 @@
     "@kbn/core-http-context-server",
     "@kbn/core-http-router-server-internal",
     "@kbn/core-http-router-server-mocks",
-    "@kbn/core-logging-server-mocks",
+    "@kbn/core-logging-server",
     "@kbn/dev-utils",
     "@kbn/config",
     "@kbn/repo-info",

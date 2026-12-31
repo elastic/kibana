@@ -9,7 +9,7 @@
 
 import { writeFile, exists } from './fs';
 import { writePidFile } from './write_pid_file';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 
 jest.mock('./fs', () => ({
   writeFile: jest.fn(),

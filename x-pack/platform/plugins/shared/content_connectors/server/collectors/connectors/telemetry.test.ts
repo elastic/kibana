@@ -6,7 +6,7 @@
  */
 
 import { registerTelemetryUsageCollector } from './register_telemetry';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 
 const mockLogger = loggingSystemMock.createLogger().get();
 

@@ -11,7 +11,7 @@ import {
   ToolResultType,
 } from '@kbn/agent-builder-common';
 import { createWorkflowExecutionError } from '@kbn/agent-builder-common/base/errors';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { KibanaRequest } from '@kbn/core/server';
 import { createHooksRunner } from './hooks_runner';
 import type { CreateHooksRunnerDeps } from './hooks_runner';

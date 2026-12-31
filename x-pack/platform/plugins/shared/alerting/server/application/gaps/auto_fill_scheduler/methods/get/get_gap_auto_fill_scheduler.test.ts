@@ -13,7 +13,7 @@ import type { Logger } from '@kbn/core/server';
 import type { AlertingAuthorization } from '../../../../../authorization';
 import { alertingAuthorizationMock } from '../../../../../authorization/alerting_authorization.mock';
 import { ruleTypeRegistryMock } from '../../../../../rule_type_registry.mock';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import {
   savedObjectsClientMock,
   savedObjectsRepositoryMock,

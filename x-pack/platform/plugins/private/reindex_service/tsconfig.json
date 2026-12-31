@@ -26,7 +26,7 @@
     "@kbn/utility-types",
     "@kbn/config-schema",
     "@kbn/core-http-server-utils",
-    "@kbn/core-logging-server-mocks",
+    "@kbn/core-logging-server",
     "@kbn/core-http-server-internal",
     "@kbn/core-elasticsearch-client-server",
     "@kbn/i18n",

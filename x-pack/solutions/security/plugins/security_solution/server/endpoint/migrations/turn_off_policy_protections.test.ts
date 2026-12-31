@@ -29,7 +29,7 @@ import {
   DefaultPolicyNotificationMessage,
   DefaultPolicyRuleNotificationMessage,
 } from '../../../common/endpoint/models/policy_config';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { createEndpointFleetServicesFactoryMock } from '../services/fleet/endpoint_fleet_services_factory.mocks';
 import { setExportProviders } from '../../../common/endpoint/models/export_providers';
 import { validatePolicyAgainstProductFeatures } from '../../fleet_integration/handlers/validate_policy_against_product_features';

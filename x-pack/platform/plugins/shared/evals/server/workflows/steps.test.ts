@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { EVALS_EVALUATE_URL, EVALS_ONLINE_SCORES_URL } from '@kbn/evals-common';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { isOneShotStepDefinition } from '@kbn/workflows-extensions/server';

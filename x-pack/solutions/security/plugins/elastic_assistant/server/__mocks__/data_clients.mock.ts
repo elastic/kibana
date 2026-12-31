@@ -6,7 +6,7 @@
  */
 
 import type { PublicMethodsOf } from '@kbn/utility-types';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 
 import type { AIAssistantConversationsDataClient } from '../ai_assistant_data_clients/conversations';

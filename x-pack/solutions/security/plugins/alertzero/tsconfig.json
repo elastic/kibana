@@ -50,7 +50,7 @@
     "@kbn/logging-mocks",
     "@kbn/core-http-server-internal",
     "@kbn/core-security-server",
-    "@kbn/core-logging-server-mocks",
+    "@kbn/core-logging-server",
     "@kbn/core-http-server",
     "@kbn/charts-theme",
     "@kbn/i18n-react",

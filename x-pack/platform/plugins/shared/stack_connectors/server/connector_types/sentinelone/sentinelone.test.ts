@@ -13,7 +13,7 @@ import type {
 } from '@kbn/connector-schemas/sentinelone';
 import { API_PATH } from './sentinelone';
 import { ConnectorUsageCollector } from '@kbn/actions-plugin/server/types';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 
 describe('SentinelOne Connector', () => {
   let connectorInstance: ReturnType<typeof sentinelOneConnectorMocks.create>;

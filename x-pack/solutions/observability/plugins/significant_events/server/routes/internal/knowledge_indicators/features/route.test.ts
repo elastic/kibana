@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { SourceWriteConflictError } from '../../../../lib/errors/source_write_conflict_error';
 import { internalKIFeatureRoutes } from './route';
 

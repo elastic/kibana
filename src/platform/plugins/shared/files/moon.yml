@@ -35,7 +35,7 @@ dependsOn:
   - '@kbn/core-elasticsearch-server'
   - '@kbn/std'
   - '@kbn/core-saved-objects-api-server'
-  - '@kbn/core-logging-server-mocks'
+  - '@kbn/core-logging-server'
   - '@kbn/safer-lodash-set'
   - '@kbn/logging-mocks'
   - '@kbn/core-elasticsearch-server-internal'

@@ -10,7 +10,7 @@
 import { config as pathConfig } from '@kbn/utils';
 import type { ConfigService } from '@kbn/config';
 import type { ServiceConfigDescriptor } from '@kbn/core-base-server/internal';
-import { config as loggingConfig } from '@kbn/core-logging-server-internal';
+import { config as loggingConfig } from '@kbn/core-logging-server/internal';
 import { coreDeprecationProvider } from '@kbn/core-config-server/internal';
 import { nodeConfig } from '@kbn/core-node-server/internal';
 import { pidConfig } from '@kbn/core-environment-server/internal';

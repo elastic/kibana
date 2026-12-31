@@ -13,7 +13,7 @@
   "kbn_references": [
     "@kbn/core-elasticsearch-client-server",
     "@kbn/logging",
-    "@kbn/core-logging-server-mocks"
+    "@kbn/core-logging-server"
   ],
   "exclude": [
     "target/**/*",

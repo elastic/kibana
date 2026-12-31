@@ -34,7 +34,7 @@ dependsOn:
   - '@kbn/core-plugins-server'
   - '@kbn/config-mocks'
   - '@kbn/core-lifecycle-server-mocks'
-  - '@kbn/core-logging-server-mocks'
+  - '@kbn/core-logging-server'
   - '@kbn/repo-info'
   - '@kbn/jest-serializers'
   - '@kbn/core-environment-server'

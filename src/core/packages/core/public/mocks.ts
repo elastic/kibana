@@ -33,7 +33,7 @@ export {
   scopedHistoryMock,
 } from '@kbn/core-application-browser-internal/mocks';
 export { deprecationsServiceMock } from '@kbn/core-deprecations-browser/mocks';
-export { loggingSystemMock } from '@kbn/core-logging-browser-mocks';
+export { loggingSystemMock } from '@kbn/core-logging-browser/mocks';
 export { securityServiceMock } from '@kbn/core-security-browser/mocks';
 import { lazyObject } from '@kbn/lazy-object';
 

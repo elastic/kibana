@@ -12,9 +12,20 @@
   ],
   "kbn_references": [
     "@kbn/logging",
-    "@kbn/config-schema"
+    "@kbn/config-schema",
+    "@kbn/safer-lodash-set",
+    "@kbn/core-base-server",
+    "@kbn/core-logging-common-internal",
+    "@kbn/logging-ecs",
+    "@kbn/logging-mocks",
+    "@kbn/std",
+    "@kbn/utility-types-jest",
+    "@kbn/utility-types",
+    "@kbn/security-hardening",
+    "@kbn/telemetry",
+    "@kbn/lazy-object"
   ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

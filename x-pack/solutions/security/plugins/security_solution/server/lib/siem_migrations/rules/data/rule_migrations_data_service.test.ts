@@ -6,7 +6,7 @@
  */
 
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { securityServiceMock } from '@kbn/core-security-server-internal/mocks';
 import { IndexPatternAdapter, IndexAdapter } from '@kbn/index-adapter';
 import { defaultInferenceEndpoints } from '@kbn/inference-common';

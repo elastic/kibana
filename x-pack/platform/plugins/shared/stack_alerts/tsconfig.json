@@ -45,7 +45,7 @@
     "@kbn/search-types",
     "@kbn/alerting-comparators",
     "@kbn/task-manager-plugin",
-    "@kbn/core-logging-server-mocks",
+    "@kbn/core-logging-server",
     "@kbn/core-saved-objects-server",
     "@kbn/alerting-rule-utils",
     "@kbn/response-ops-rule-params",

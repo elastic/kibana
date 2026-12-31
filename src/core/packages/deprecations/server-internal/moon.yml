@@ -40,7 +40,7 @@ dependsOn:
   - '@kbn/core-usage-data-server'
   - '@kbn/core-usage-data-server-internal'
   - '@kbn/core-http-router-server-internal'
-  - '@kbn/core-logging-server-internal'
+  - '@kbn/core-logging-server'
   - '@kbn/core-doc-links-server'
   - '@kbn/lazy-object'
 tags:

@@ -7,7 +7,7 @@
 
 import { NEVER, of, throwError } from 'rxjs';
 import type { Observable } from 'rxjs';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { attachmentTools, ChatEventType } from '@kbn/agent-builder-common';
 import { NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE } from '../../../../common/detection_case';

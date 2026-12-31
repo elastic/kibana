@@ -9,7 +9,7 @@ import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/m
 import type { DeleteConversationParams } from './delete_conversation';
 import { deleteConversation } from './delete_conversation';
 import { getConversation } from './get_conversation';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { getConversationResponseMock } from '../../__mocks__/response';
 
 jest.mock('./get_conversation', () => ({

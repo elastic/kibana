@@ -32,7 +32,7 @@
     "@kbn/core-ui-settings-server",
     "@kbn/core-usage-data-server-internal",
     "@kbn/core-http-request-handler-context-server",
-    "@kbn/core-logging-server-mocks",
+    "@kbn/core-logging-server",
     "@kbn/core-custom-branding-server",
     "@kbn/core-user-settings-server",
     "@kbn/core-security-server-internal",

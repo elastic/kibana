@@ -6,7 +6,7 @@
  */
 
 import { NEVER } from 'rxjs';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { LOCAL_INDICES } from '../../../common/indices';
 import { encodeOverviewFilters } from '../../../common/overview_filters_param';
 import { createTracedEsClientMock } from '../../lib/create_digital_experience_traced_es_client.test_helpers';

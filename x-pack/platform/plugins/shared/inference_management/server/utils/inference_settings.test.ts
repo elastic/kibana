@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { SavedObject } from '@kbn/core/server';
 import type { InferenceConnector } from '@kbn/inference-common';
 import { INFERENCE_SETTINGS_SO_TYPE } from '../../common/constants';

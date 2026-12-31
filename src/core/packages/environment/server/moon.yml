@@ -22,7 +22,7 @@ dependsOn:
   - '@kbn/config'
   - '@kbn/core-base-server'
   - '@kbn/core-analytics-server'
-  - '@kbn/core-logging-server-mocks'
+  - '@kbn/core-logging-server'
   - '@kbn/config-mocks'
   - '@kbn/config-schema'
   - '@kbn/utility-types'

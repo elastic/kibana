@@ -8,7 +8,7 @@
  */
 
 import { errors as EsErrors } from '@elastic/elasticsearch';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { retryEs } from './retry_es';
 
 describe('retryEs', () => {

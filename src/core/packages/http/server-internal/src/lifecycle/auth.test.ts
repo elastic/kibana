@@ -10,7 +10,7 @@
 import type { Request, ResponseToolkit } from '@hapi/hapi';
 import type { AuthenticationHandler, IKibanaResponse } from '@kbn/core-http-server';
 import { hapiMocks } from '@kbn/hapi-mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { adoptToHapiAuthFormat } from './auth';
 import { SELF_CALL_AUTH_CHALLENGE_HEADER, SELF_CALL_HEADER } from '../self_client_observer';
 

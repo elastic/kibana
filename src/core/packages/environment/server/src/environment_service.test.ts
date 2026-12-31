@@ -19,7 +19,7 @@ import { writePidFile } from './write_pid_file';
 
 import { configServiceMock } from '@kbn/config-mocks';
 import { mockCoreContext } from '@kbn/core-base-server/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-server/mocks';
 
 jest.mock('./resolve_uuid', () => ({

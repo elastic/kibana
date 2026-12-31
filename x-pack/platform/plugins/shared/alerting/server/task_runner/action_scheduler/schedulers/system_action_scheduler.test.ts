@@ -7,7 +7,7 @@
 
 import sinon from 'sinon';
 import { actionsClientMock, actionsMock } from '@kbn/actions-plugin/server/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { alertsClientMock } from '../../../alerts_client/alerts_client.mock';
 import { alertingEventLoggerMock } from '../../../lib/alerting_event_logger/alerting_event_logger.mock';
 import { RuleRunMetricsStore } from '../../../lib/rule_run_metrics_store';

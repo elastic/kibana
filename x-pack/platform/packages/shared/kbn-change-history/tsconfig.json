@@ -12,7 +12,7 @@
     "@kbn/data-streams",
     "@kbn/es-mappings",
     "@kbn/logging",
-    "@kbn/core-logging-server-mocks",
+    "@kbn/core-logging-server",
     "@kbn/tooling-log",
     "@kbn/test",
     "@kbn/apm-utils",

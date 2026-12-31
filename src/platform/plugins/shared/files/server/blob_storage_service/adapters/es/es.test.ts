@@ -10,7 +10,7 @@
 import { Readable } from 'stream';
 import { encode } from '@kbn/cbor';
 import { promisify } from 'util';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { Semaphore } from '@kbn/std';
 import { errors } from '@elastic/elasticsearch';

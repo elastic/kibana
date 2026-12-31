@@ -40,7 +40,7 @@ dependsOn:
   - '@kbn/shared-ux-page-kibana-template'
   - '@kbn/shared-ux-router'
   - '@kbn/i18n-react'
-  - '@kbn/core-logging-server-mocks'
+  - '@kbn/core-logging-server'
   - '@kbn/core-http-router-server-mocks'
   - '@kbn/code-editor'
   - '@kbn/llm-trace-waterfall'

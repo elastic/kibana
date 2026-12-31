@@ -6,7 +6,7 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { createInferenceProviderError } from '@kbn/inference-common';
 import type { TestableTaskType } from '../../common/types';
 import {

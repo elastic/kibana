@@ -32,7 +32,7 @@ import {
 } from '@kbn/core-elasticsearch-client-server/internal';
 
 import type { InternalSecurityServiceSetup } from '@kbn/core-security-server-internal';
-import type { ILoggingSystem } from '@kbn/core-logging-server-internal';
+import type { ILoggingSystem } from '@kbn/core-logging-server/internal';
 import { registerAnalyticsContextProvider } from './register_analytics_context_provider';
 import type { ElasticsearchConfigType } from './elasticsearch_config';
 import { ElasticsearchConfig } from './elasticsearch_config';

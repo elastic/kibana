@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { clientTypes } from '@kbn/connector-specs/server';
 import { McpError, McpErrorCode } from '@kbn/mcp-client';
 import {

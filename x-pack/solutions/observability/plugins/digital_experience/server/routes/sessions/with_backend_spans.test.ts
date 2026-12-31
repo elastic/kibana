@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { SessionRequest, SessionVisitsResponse } from '../../../common/sessions';
 import { createTracedEsClientMock } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { SESSION_BACKEND_TRACES_MAX, withBackendSpans } from './with_backend_spans';

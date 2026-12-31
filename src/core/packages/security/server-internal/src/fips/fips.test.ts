@@ -20,7 +20,7 @@ jest.mock('crypto', () => ({
 
 import type { SecurityServiceConfigType } from '../utils';
 import { isFipsEnabled, checkFipsConfig } from './fips';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 
 describe('fips', () => {
   let securityConfig: SecurityServiceConfigType;

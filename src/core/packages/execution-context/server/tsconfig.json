@@ -15,7 +15,7 @@
     "@kbn/config-schema",
     "@kbn/logging",
     "@kbn/core-base-server",
-    "@kbn/core-logging-server-mocks",
+    "@kbn/core-logging-server",
   ],
   "exclude": [
     "target/**/*"

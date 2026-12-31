@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { runPluginInitialize, SLOW_INITIALIZE_WARNING_MS } from './run_plugin_initialize';
 
 const run = (initialize: () => Promise<void>) => {

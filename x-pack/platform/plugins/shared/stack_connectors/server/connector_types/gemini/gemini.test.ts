@@ -9,7 +9,7 @@ import { GeminiConnector } from './gemini';
 import type { RunActionParams } from '@kbn/connector-schemas/gemini';
 import { actionsConfigMock } from '@kbn/actions-plugin/server/actions_config.mock';
 import { actionsMock } from '@kbn/actions-plugin/server/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { initDashboard } from '../lib/gen_ai/create_gen_ai_dashboard';
 import {
   DEFAULT_MODEL,

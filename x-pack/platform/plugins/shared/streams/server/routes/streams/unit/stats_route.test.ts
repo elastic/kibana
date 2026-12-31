@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { stripNullishRequestParameters } from '@kbn/server-route-repository/src/strip_nullish_request_parameters';
 import { StatusError } from '../../../lib/streams/errors/status_error';
 import { getStreamsUnitStatsRoute } from './stats_route';

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { maintenanceWindowCategoryIdTypes } from '@kbn/maintenance-windows-plugin/server';
 import { maintenanceWindowClientMock } from '@kbn/maintenance-windows-plugin/server/maintenance_window_client.mock';
 import { MaintenanceWindowStatus } from '@kbn/maintenance-windows-plugin/common';

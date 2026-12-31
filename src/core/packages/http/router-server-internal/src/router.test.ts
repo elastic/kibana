@@ -8,7 +8,7 @@
  */
 
 import type { ResponseToolkit, ResponseObject } from '@hapi/hapi';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { isConfigSchema, schema } from '@kbn/config-schema';
 import { createRequestMock } from '@kbn/hapi-mocks/src/request';
 import { createFooValidation } from './router.test.util';

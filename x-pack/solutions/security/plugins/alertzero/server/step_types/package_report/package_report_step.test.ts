@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { createOpenProposalChecker } from '../../services/watches/hunt/packaging/check_open_proposals';
 import { createAlsoRaisedByAppender } from '../../services/proposals/dedup/converge_on_live_proposal';
 import { createProposalSlotResolver } from '../../services/proposals/dedup/resolve_proposal_slot';

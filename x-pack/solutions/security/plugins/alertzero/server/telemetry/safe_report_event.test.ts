@@ -6,7 +6,7 @@
  */
 
 import { coreMock } from '@kbn/core/server/mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { ALERTZERO_TELEMETRY_EVENTS } from './constants';
 import type { AlertZeroWorkerInvestigationClosedPayload } from './event_types';
 import { createAlertZeroTelemetryReporter, safeReportEvent } from './safe_report_event';

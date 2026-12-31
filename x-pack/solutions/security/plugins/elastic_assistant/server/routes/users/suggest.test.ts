@@ -11,7 +11,7 @@ import { serverMock } from '../../__mocks__/server';
 import { requestContextMock } from '../../__mocks__/request_context';
 import { getSuggestUsersResponseMock } from '../../__mocks__/response';
 import { suggestUsersRoute } from './suggest';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { AuthenticatedUser } from '@kbn/core-security-common';
 
 describe('Suggest users route', () => {

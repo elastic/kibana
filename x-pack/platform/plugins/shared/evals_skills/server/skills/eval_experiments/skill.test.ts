@@ -6,7 +6,7 @@
  */
 
 import { validateSkillDefinition } from '@kbn/agent-builder-server/skills/type_definition';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { EvalExperimentsToolDeps } from './tools/deps';
 import { evalsExperimentTools } from './tools/tool_utils';
 import { createEvalExperimentsSkill } from './skill';

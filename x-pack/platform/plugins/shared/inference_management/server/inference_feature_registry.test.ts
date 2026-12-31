@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { InferenceFeatureConfig } from './types';
 import { InferenceFeatureRegistry } from './inference_feature_registry';
 

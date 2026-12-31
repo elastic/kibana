@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { createEsqlClient, tableOf, verificationError } from '../../../test_utils/esql_client';
 import { sampleLogs } from './sample_logs';
 import { fitGroundingResult } from '../fit_grounding_result';

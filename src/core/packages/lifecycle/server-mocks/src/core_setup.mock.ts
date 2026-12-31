@@ -20,7 +20,7 @@ import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-server/mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 import { statusServiceMock } from '@kbn/core-status-server/mocks';
-import { loggingServiceMock } from '@kbn/core-logging-server-mocks';
+import { loggingServiceMock } from '@kbn/core-logging-server/mocks';
 import { metricsServiceMock } from '@kbn/core-metrics-server-internal/mocks';
 import { deprecationsServiceMock } from '@kbn/core-deprecations-server-internal/mocks';
 import { userActivityServiceMock } from '@kbn/core-user-activity-server/mocks';

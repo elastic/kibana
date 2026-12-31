@@ -9,7 +9,7 @@ import fs from 'fs/promises';
 
 import { omit } from 'lodash';
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 
 import { appContextService } from '../../app_context';
 

@@ -33,7 +33,7 @@
     "@kbn/isomer-plugin",
     "@kbn/deeplinks-agent-builder",
     "@kbn/deeplinks-analytics",
-    "@kbn/core-logging-server-mocks",
+    "@kbn/core-logging-server",
     "@kbn/connector-specs",
     "@kbn/connector-schemas",
     "@kbn/core-saved-objects-api-server",

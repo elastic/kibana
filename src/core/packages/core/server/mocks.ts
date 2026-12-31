@@ -11,7 +11,7 @@ import { of } from 'rxjs';
 import { duration } from 'moment';
 import { ByteSizeValue } from '@kbn/config-schema';
 import { isPromise } from '@kbn/std';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { nodeServiceMock } from '@kbn/core-node-server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { typeRegistryMock as savedObjectsTypeRegistryMock } from '@kbn/core-saved-objects-base-server/mocks';
@@ -30,7 +30,7 @@ import type {
 import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-server-internal/mocks';
 
 export { configServiceMock, configDeprecationsMock } from '@kbn/config-mocks';
-export { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+export { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 export {
   httpServerMock,
   sessionStorageMock,

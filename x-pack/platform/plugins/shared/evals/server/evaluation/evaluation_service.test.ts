@@ -7,7 +7,7 @@
 
 import { errors } from '@elastic/elasticsearch';
 import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { EvaluateResponse } from '@kbn/evals-common';
 import type { ChatCompletionTokenCount, InferenceCallbacks } from '@kbn/inference-common';
 import { createInferenceProviderError } from '@kbn/inference-common';

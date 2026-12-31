@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { sourceWithSlug } from '../../utils/test_helpers';
 import { validateEsqlQueryForSourceOrThrow } from '../../../lib/significant_events/validate_esql_query';
 import { createQueryKnowledgeIndicatorToolHandler } from './handler';

@@ -15,7 +15,7 @@ import type { UiSettingsRuntimeEntry, UserProvidedValues } from '@kbn/core-ui-se
 import {
   config as loggingConfigDef,
   type LoggingConfigWithBrowserType,
-} from '@kbn/core-logging-server-internal';
+} from '@kbn/core-logging-server/internal';
 
 export const getSettingValue = <T>(
   settingName: string,

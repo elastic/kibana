@@ -6,7 +6,7 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { createEsqlClient, tableOf, verificationError } from '../../../test_utils/esql_client';
 import {
   compileCountEvidenceQuery,

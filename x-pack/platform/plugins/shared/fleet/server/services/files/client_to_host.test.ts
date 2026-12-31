@@ -8,7 +8,7 @@
 import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 
 import { createFileClientMock } from '@kbn/files-plugin/server/mocks';
 

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import type { InternalSkillDefinition } from '@kbn/agent-builder-server/skills';
 import type { ModelProvider } from '@kbn/agent-builder-server/runner';
 import {

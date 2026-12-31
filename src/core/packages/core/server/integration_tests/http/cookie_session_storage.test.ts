@@ -15,7 +15,7 @@ import { REPO_ROOT } from '@kbn/repo-info';
 import { ByteSizeValue } from '@kbn/config-schema';
 import { Env } from '@kbn/config';
 import { getEnvOptions } from '@kbn/config-mocks';
-import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { userActivityServiceMock } from '@kbn/core-user-activity-server/mocks';
 import { executionContextServiceMock } from '@kbn/core-execution-context-server/mocks';
 import type { CoreContext } from '@kbn/core-base-server/internal';
