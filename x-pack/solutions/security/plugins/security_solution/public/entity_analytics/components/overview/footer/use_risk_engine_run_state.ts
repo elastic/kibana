@@ -15,13 +15,15 @@ type RiskEngineRunState =
   | { status: 'not_running' }
   | { status: 'never_ran' }
   | { status: 'failed'; at: string }
+  | { status: 'partial'; at: string }
   | { status: 'stale'; at: string }
   | { status: 'ok'; at: string };
 
 type MaintainerRunFields = Pick<
   EntityMaintainerResponseItem,
   'taskStatus' | 'interval' | 'lastSuccessTimestamp' | 'lastErrorTimestamp'
->;
+> &
+  Partial<Pick<EntityMaintainerResponseItem, 'lastRunFailure'>>;
 
 const REFETCH_INTERVAL_MS = 60_000;
 const UNIT_MS = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 } as const;
@@ -64,12 +66,16 @@ export const getRiskEngineRunState = (
 ): RiskEngineRunState => {
   if (!maintainer || maintainer.taskStatus !== 'started') return { status: 'not_running' };
 
-  const { lastSuccessTimestamp, lastErrorTimestamp, interval } = maintainer;
+  const { lastSuccessTimestamp, lastErrorTimestamp, lastRunFailure, interval } = maintainer;
   const failedAfterLastSuccess =
     lastErrorTimestamp != null &&
     (lastSuccessTimestamp == null ||
       Date.parse(lastErrorTimestamp) > Date.parse(lastSuccessTimestamp));
   if (failedAfterLastSuccess) return { status: 'failed', at: lastErrorTimestamp };
+
+  if (lastRunFailure?.kind === 'partial' && lastErrorTimestamp != null) {
+    return { status: 'partial', at: lastErrorTimestamp };
+  }
 
   if (lastSuccessTimestamp == null) return { status: 'never_ran' };
 

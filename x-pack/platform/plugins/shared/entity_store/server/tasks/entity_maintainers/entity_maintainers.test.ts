@@ -640,6 +640,95 @@ describe('entity_maintainer task', () => {
       expect(result.state.metadata.lastErrorTimestamp).toBeNull();
     });
 
+    describe('when run reports a failure without throwing', () => {
+      const taskType = 'entity_store:v2:entity_maintainer_task:test-maintainer';
+
+      // Registers the maintainer once and returns a factory for runners, as the scheduler would.
+      const setUpRunners = async (run: jest.Mock) => {
+        const { logger, taskManagerSetup, core, analytics } = createMockDeps();
+        mockWriteRun.mockClear();
+        mockRegisterTaskDefinitions.mockClear();
+        registerEntityMaintainerTask({
+          taskManager: taskManagerSetup as any,
+          logger,
+          config: createMockConfig({ run }),
+          core: core as any,
+          analytics,
+        });
+        await core.getStartServices();
+        const [defs] = mockRegisterTaskDefinitions.mock.calls[0];
+        return (state: Record<string, unknown> = {}) =>
+          defs[taskType].createTaskRunner(
+            taskManagerMock.createRunContext({
+              taskInstance: {
+                id: 'test-maintainer:default',
+                state: { namespace: 'default', ...state },
+              } as any,
+              fakeRequest: { headers: {} } as KibanaRequest,
+            })
+          );
+      };
+
+      it('records a partial run as both a success and an error, keeping the returned state', async () => {
+        const run = jest.fn().mockImplementation(async ({ reportRunFailure }) => {
+          reportRunFailure({ kind: 'partial', failures: ['host'] });
+          return { done: true };
+        });
+
+        const createRunner = await setUpRunners(run);
+        const { state } = await createRunner().run();
+
+        expect(state.state).toEqual({ done: true });
+        expect(state.metadata.lastSuccessTimestamp).toEqual(expect.any(String));
+        expect(state.metadata.lastErrorTimestamp).toEqual(expect.any(String));
+        expect(state.metadata.lastRunFailure).toEqual({ kind: 'partial', failures: ['host'] });
+        expect(mockWriteRun).toHaveBeenCalledWith(
+          expect.objectContaining({
+            outcome: 'failure',
+            reason: 'partial',
+            error: new Error('Run finished with partial failures: host'),
+          })
+        );
+      });
+
+      it('records a total failure without a success', async () => {
+        const run = jest.fn().mockImplementation(async ({ reportRunFailure }) => {
+          reportRunFailure({ kind: 'total', message: 'Scoring is blocked' });
+          return { done: true };
+        });
+
+        const createRunner = await setUpRunners(run);
+        const { state } = await createRunner().run();
+
+        expect(state.metadata.lastSuccessTimestamp).toBeNull();
+        expect(state.metadata.lastErrorTimestamp).toEqual(expect.any(String));
+        expect(state.metadata.lastRunFailure).toEqual({ kind: 'total', failures: [] });
+        expect(mockWriteRun).toHaveBeenCalledWith(
+          expect.objectContaining({
+            outcome: 'failure',
+            error: new Error('Scoring is blocked'),
+          })
+        );
+      });
+
+      it('forgets the reported failure on the next run that reports nothing', async () => {
+        const run = jest
+          .fn()
+          .mockImplementationOnce(async ({ reportRunFailure }) => {
+            reportRunFailure({ kind: 'partial', failures: ['host'] });
+            return {};
+          })
+          .mockResolvedValueOnce({});
+
+        const createRunner = await setUpRunners(run);
+        const first = await createRunner().run();
+        const second = await createRunner(first.state).run();
+
+        expect(second.state.metadata.lastRunFailure).toBeUndefined();
+        expect(mockWriteRun).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: 'success' }));
+      });
+    });
+
     it('should return current state without calling run when fakeRequest is missing', async () => {
       const { logger, taskManagerSetup, core, analytics } = createMockDeps();
       const run = jest.fn();

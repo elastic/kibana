@@ -70,6 +70,9 @@ export const OverviewFooter: React.FC = () => {
       case 'failed':
         text = i18n.lastRunFailedAt(moment(runState.at).fromNow());
         break;
+      case 'partial':
+        text = i18n.lastRunHadErrorsAt(moment(runState.at).fromNow());
+        break;
       case 'never_ran':
         text = i18n.NEVER_RAN;
         break;
@@ -81,7 +84,7 @@ export const OverviewFooter: React.FC = () => {
       <EuiText
         size="s"
         css={{ fontWeight: euiTheme.font.weight.bold }}
-        color={runState?.status !== 'ok' ? 'warning' : undefined}
+        color={runState?.status === 'failed' || runState?.status === 'partial' ? 'warning' : undefined}
       >
         {text}
       </EuiText>

@@ -243,6 +243,15 @@ describe('OverviewFooter', () => {
   describe('Risk engine cell', () => {
     it.each([
       ['failed', { lastErrorTimestamp: minutesAgo(2) }, 'Last run failed 2 minutes ago'],
+      [
+        'ran with errors',
+        {
+          lastSuccessTimestamp: minutesAgo(2),
+          lastErrorTimestamp: minutesAgo(2),
+          lastRunFailure: { kind: 'partial', failures: ['host'] },
+        },
+        'Last run had errors 2 minutes ago',
+      ],
       ['stale', { lastSuccessTimestamp: minutesAgo(180) }, 'Last ran 3 hours ago'],
       ['never run', { lastSuccessTimestamp: null }, "Hasn't run yet"],
       ['stopped', { taskStatus: 'stopped' }, 'Not running'],

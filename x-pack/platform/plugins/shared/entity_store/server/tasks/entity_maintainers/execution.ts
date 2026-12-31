@@ -14,6 +14,7 @@ import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extens
 import {
   EntityMaintainerTaskStatus,
   EntityMaintainerTelemetryEventType,
+  type EntityMaintainerRunFailure,
   type EntityMaintainerState,
   type EntityMaintainerStatus,
   type EntityMaintainerTaskMethod,
@@ -34,6 +35,7 @@ import {
   SYSTEM_EVENT_ACTION,
   SYSTEM_EVENT_REASON,
   SystemEventsWriter,
+  type RunEventInput,
   type SystemEventTrigger,
 } from '../../domain/system_events';
 
@@ -282,7 +284,14 @@ export async function runEntityMaintainerTask({
   const namespace = status.metadata.namespace;
   let aborted = false;
   let caughtError: unknown;
+  // Held in an object because it is written from the callback, which TypeScript cannot follow.
+  const reported: { failure?: EntityMaintainerRunFailure } = {};
+  const reportRunFailure = (failure: EntityMaintainerRunFailure) => {
+    reported.failure = failure;
+  };
   const runStartedAt = Date.now();
+  // A reported failure describes one run only, so a previous run's must never carry over.
+  delete status.metadata.lastRunFailure;
 
   const onAbort = () => {
     aborted = true;
@@ -299,6 +308,7 @@ export async function runEntityMaintainerTask({
     if (isFirstRun && setup) {
       logger.debug(`First run, executing setup`);
       status.state = await setup({
+        reportRunFailure,
         status: { ...status },
         signal,
         logger,
@@ -320,6 +330,7 @@ export async function runEntityMaintainerTask({
     logger.debug(`Executing run`);
     status.state = await run({
       setCustomTaskRunEventFields,
+      reportRunFailure,
       status: { ...status },
       signal,
       logger,
@@ -337,7 +348,15 @@ export async function runEntityMaintainerTask({
       namespace,
       type: EntityMaintainerTelemetryEventType.RUN,
     });
-    status.metadata.lastSuccessTimestamp = new Date().toISOString();
+    const finishedAt = new Date().toISOString();
+    const { failure } = reported;
+    if (failure?.kind !== 'total') {
+      status.metadata.lastSuccessTimestamp = finishedAt;
+    }
+    if (failure) {
+      status.metadata.lastErrorTimestamp = finishedAt;
+      status.metadata.lastRunFailure = { kind: failure.kind, failures: failure.failures ?? [] };
+    }
   } catch (err) {
     caughtError = err;
     status.metadata.lastErrorTimestamp = new Date().toISOString();
@@ -370,6 +389,24 @@ export async function runEntityMaintainerTask({
     }
   }
 
+  let runResult: Pick<RunEventInput, 'outcome' | 'reason' | 'error'> = { outcome: 'success' };
+  if (caughtError !== undefined) {
+    runResult = {
+      outcome: 'failure',
+      reason: aborted ? SYSTEM_EVENT_REASON.aborted : undefined,
+      error: caughtError,
+    };
+  } else if (reported.failure) {
+    const { kind, failures, message } = reported.failure;
+    const summary =
+      message ?? (kind === 'partial' ? 'Run finished with partial failures' : 'Run failed');
+    runResult = {
+      outcome: 'failure',
+      reason: kind === 'partial' ? SYSTEM_EVENT_REASON.partial : undefined,
+      error: new Error(failures?.length ? `${summary}: ${failures.join(', ')}` : summary),
+    };
+  }
+
   await systemEventsWriter?.writeRun({
     action: SYSTEM_EVENT_ACTION.maintainer,
     startedAt: runStartedAt,
@@ -377,13 +414,7 @@ export async function runEntityMaintainerTask({
     taskType,
     executionUuid,
     maintainerId: id,
-    ...(caughtError === undefined
-      ? { outcome: 'success' }
-      : {
-          outcome: 'failure',
-          ...(aborted ? { reason: SYSTEM_EVENT_REASON.aborted } : {}),
-          error: caughtError,
-        }),
+    ...runResult,
   });
 
   return {

@@ -28,6 +28,21 @@ describe('getRiskEngineRunState', () => {
     });
   });
 
+  it('reports a run that finished with errors', () => {
+    const at = minutesAgo(3);
+    expect(
+      getRiskEngineRunState(
+        {
+          ...started,
+          lastSuccessTimestamp: at,
+          lastErrorTimestamp: at,
+          lastRunFailure: { kind: 'partial' as const, failures: ['host'] },
+        },
+        NOW
+      )
+    ).toEqual({ status: 'partial', at });
+  });
+
   it('reports a started engine without any run yet', () => {
     expect(getRiskEngineRunState(started, NOW)).toEqual({ status: 'never_ran' });
   });

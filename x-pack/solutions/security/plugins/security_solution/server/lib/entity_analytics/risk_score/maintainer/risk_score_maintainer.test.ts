@@ -39,6 +39,7 @@ describe('createRiskScoreMaintainer run', () => {
   const logger = loggingSystemMock.createLogger();
   const callOrder: string[] = [];
   const reportEvent = jest.fn();
+  const reportRunFailure = jest.fn();
   let crudClient: { latestIndexName: jest.Mock };
   let abortController: AbortController;
 
@@ -85,6 +86,7 @@ describe('createRiskScoreMaintainer run', () => {
       signal: abortController.signal,
       telemetry: { report: jest.fn() },
       setCustomTaskRunEventFields: jest.fn(),
+      reportRunFailure,
     } as unknown as Parameters<typeof maintainer.run>[0]);
   };
 
@@ -175,13 +177,15 @@ describe('createRiskScoreMaintainer run', () => {
     );
   });
 
-  it('reports a failed resolution stage as an error and resets only the base scores', async () => {
+  it('reports a failed resolution stage as a partial failure and resets only the base scores', async () => {
     jest
       .mocked(runResolutionScoringStep)
       .mockRejectedValue(new Error('verification_exception: Unknown index'));
 
     await runMaintainer();
 
+    // Base scoring already wrote this type's scores, so the run did not fail completely.
+    expect(reportRunFailure).toHaveBeenCalledWith({ kind: 'partial', failures: ['host'] });
     expect(reportEvent).toHaveBeenCalledWith(
       RISK_SCORE_MAINTAINER_STAGE_SUMMARY_EVENT.eventType,
       expect.objectContaining({
@@ -191,6 +195,54 @@ describe('createRiskScoreMaintainer run', () => {
       })
     );
     expect(resetToZero).toHaveBeenCalledWith(expect.objectContaining({ skipResolution: true }));
+  });
+
+  it('reports a total failure, without failing the run, when scoring fails for every entity type', async () => {
+    jest.mocked(scoreBaseEntities).mockRejectedValue(new Error('alerts index is blocked'));
+
+    await expect(runMaintainer()).resolves.toBeUndefined();
+
+    expect(reportRunFailure).toHaveBeenCalledWith({ kind: 'total', failures: ['host'] });
+  });
+
+  it('reports a partial failure naming the entity type when only one of them fails', async () => {
+    jest.mocked(getConfiguration).mockResolvedValue({
+      dataViewId: 'security-solution-default',
+    } as Awaited<ReturnType<typeof getConfiguration>>);
+    jest.mocked(scoreBaseEntities).mockRejectedValueOnce(new Error('alerts index is blocked'));
+
+    await runMaintainer();
+
+    expect(reportRunFailure).toHaveBeenCalledTimes(1);
+    expect(reportRunFailure).toHaveBeenCalledWith({
+      kind: 'partial',
+      failures: [expect.any(String)],
+    });
+  });
+
+  it('reports a partial failure when some scores are rejected without an error being thrown', async () => {
+    jest.mocked(scoreBaseEntities).mockResolvedValue({ ...summary, scoresFailed: 2 });
+
+    await runMaintainer();
+
+    expect(reportRunFailure).toHaveBeenCalledWith({ kind: 'partial', failures: ['host'] });
+  });
+
+  it('reports nothing when every entity type is scored', async () => {
+    await runMaintainer();
+
+    expect(reportRunFailure).not.toHaveBeenCalled();
+  });
+
+  it('reports nothing when the run is aborted', async () => {
+    jest.mocked(scoreBaseEntities).mockImplementation(async () => {
+      abortController.abort();
+      throw new Error('aborted mid-scoring');
+    });
+
+    await runMaintainer();
+
+    expect(reportRunFailure).not.toHaveBeenCalled();
   });
 
   it('correlates run, stage, and performance telemetry and forwards resolution counts', async () => {

@@ -33,6 +33,7 @@ function toGetMaintainersResponseItem(
     runs: snapshot?.runs ?? 0,
     lastSuccessTimestamp: snapshot?.lastSuccessTimestamp ?? null,
     lastErrorTimestamp: snapshot?.lastErrorTimestamp ?? null,
+    lastRunFailure: snapshot?.lastRunFailure ?? null,
   };
 }
 

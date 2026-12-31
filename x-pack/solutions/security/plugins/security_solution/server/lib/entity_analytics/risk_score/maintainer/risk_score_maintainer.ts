@@ -145,6 +145,7 @@ export const createRiskScoreMaintainer = ({
       signal,
       telemetry: frameworkTelemetry,
       setCustomTaskRunEventFields,
+      reportRunFailure,
     }) => {
       const maintainerRunStartedAtMs = Date.now();
       return wrapTaskRun({
@@ -185,6 +186,10 @@ export const createRiskScoreMaintainer = ({
           const metricsTracker = createRunMetricsTracker();
           const runHealth = runHealthTracker.start();
           let outcome: 'success' | 'error' = 'success';
+          // Base scoring threw, so nothing was scored for these types.
+          const failedEntityTypes: string[] = [];
+          // Base scoring completed but a later stage failed or some writes were rejected.
+          const partiallyFailedEntityTypes: string[] = [];
           const instrumentation = createRunInstrumentation({
             logger,
             telemetry,
@@ -242,9 +247,13 @@ export const createRiskScoreMaintainer = ({
                         markStage: (stage) => runHealth.mark(`${entityType}.${stage}`),
                       }),
                   });
-                  if (entityOutcome === 'error') outcome = 'error';
+                  if (entityOutcome === 'partial') {
+                    outcome = 'error';
+                    partiallyFailedEntityTypes.push(entityType);
+                  }
                 } catch (error) {
                   outcome = 'error';
+                  failedEntityTypes.push(entityType);
                   const errorMessage = error instanceof Error ? error.message : String(error);
                   logger.error(`Entity type "${entityType}" run failed: ${errorMessage}`);
                 }
@@ -270,6 +279,16 @@ export const createRiskScoreMaintainer = ({
                 status: signal.aborted ? 'aborted' : outcome,
               })
             );
+            // Per-type failures are isolated above so the other types still complete. Reporting
+            // them lets the framework record the run as failed instead of as a success.
+            const failures = [...failedEntityTypes, ...partiallyFailedEntityTypes];
+            if (failures.length > 0 && !signal.aborted) {
+              reportRunFailure({
+                // Only a run where base scoring failed for every type produced nothing useful.
+                kind: failedEntityTypes.length === runConfig.entityTypes.length ? 'total' : 'partial',
+                failures,
+              });
+            }
             return status.state;
           } finally {
             const health = runHealth.stop();
@@ -447,7 +466,7 @@ const executeEntityTypeRun = async ({
   runNow: string;
   markStage: (stage: RiskScoreFrameworkStageSummary['name']) => void;
   instrumentation: RunInstrumentation;
-}): Promise<'success' | 'error' | 'aborted' | undefined> => {
+}): Promise<'success' | 'partial' | 'aborted' | undefined> => {
   const entityRunStartedAtMs = Date.now();
   const runLogger = withLogContext(
     logger,
@@ -458,6 +477,9 @@ const executeEntityTypeRun = async ({
   const markRunError = () => {
     runStatus = 'error';
   };
+  // Read through a function: TypeScript cannot see the closures that change the status and would
+  // narrow it to 'success' wherever it is compared.
+  const getRunStatus = () => runStatus;
   let runErrorKind: MaintainerErrorKind | undefined;
   const runMetrics = metricsTracker.newRun();
   const frameworkTelemetryStages: RiskScoreFrameworkStageSummary[] = [];
@@ -858,7 +880,11 @@ const executeEntityTypeRun = async ({
     'Risk score entity run summary',
     riskScoreLogMeta({ calculationRunId, ...runSummary })
   );
-  return runStatus;
+  const finalRunStatus = getRunStatus();
+  if (finalRunStatus === 'aborted') return 'aborted';
+  // A base scoring failure throws above, so reaching here with an error means a later stage failed.
+  // Writes rejected without throwing leave the entity's scores partly out of date, too.
+  return finalRunStatus === 'error' || runSummary.scoresFailedTotal > 0 ? 'partial' : 'success';
 };
 
 export type RegisterRiskScoreMaintainerDeps = RiskScoreMaintainerDeps;

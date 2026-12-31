@@ -63,6 +63,11 @@ export const lastRunFailedAt = (time: string) =>
     defaultMessage: 'Last run failed {time}',
     values: { time },
   });
+export const lastRunHadErrorsAt = (time: string) =>
+  i18n.translate(`xpack.securitySolution.entityAnalytics.overview.footer.riskEngine.lastRunHadErrors`, {
+    defaultMessage: 'Last run had errors {time}',
+    values: { time },
+  });
 export const NEVER_RAN = i18n.translate(`xpack.securitySolution.entityAnalytics.overview.footer.riskEngine.neverRan`, {
   defaultMessage: "Hasn't run yet",
 });

@@ -31,6 +31,7 @@ import {
 } from '../../tasks/entity_maintainers/execution';
 import { entityMaintainersRegistry } from '../../tasks/entity_maintainers/entity_maintainers_registry';
 import type {
+  EntityMaintainerLastRunFailure,
   EntityMaintainerState,
   EntityMaintainerStatus,
 } from '../../tasks/entity_maintainers/types';
@@ -47,6 +48,7 @@ interface TaskSnapshot {
   runs: number;
   lastSuccessTimestamp: string | null;
   lastErrorTimestamp: string | null;
+  lastRunFailure: EntityMaintainerLastRunFailure | null;
   state: EntityMaintainerState;
 }
 
@@ -417,6 +419,7 @@ const getMaintainers = async ({
           runs,
           lastSuccessTimestamp,
           lastErrorTimestamp,
+          lastRunFailure: metadata?.lastRunFailure ?? null,
           state,
         };
       } catch (error) {
