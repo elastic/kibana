@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { createCoreSetupMock } from '@kbn/core-lifecycle-server-mocks/src/core_setup.mock';
+import { coreLifecycleMock } from '@kbn/core-lifecycle-server/mocks';
 import {
   WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID,
   WORKFLOWS_FORMS_ENABLED_SETTING_ID,
@@ -18,10 +18,10 @@ import type { WorkflowsServerPluginSetupDeps } from './types';
 import { registerUISettings } from './ui_settings';
 
 describe('Workflows Management UI Settings', () => {
-  let coreSetupMock: ReturnType<typeof createCoreSetupMock>;
+  let coreSetupMock: ReturnType<typeof coreLifecycleMock.createCoreSetup>;
 
   beforeEach(() => {
-    coreSetupMock = createCoreSetupMock();
+    coreSetupMock = coreLifecycleMock.createCoreSetup();
   });
 
   it('should register workflows UI settings', () => {

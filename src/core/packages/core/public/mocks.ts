@@ -12,8 +12,8 @@ import { themeServiceMock } from '@kbn/core-theme-browser/mocks';
 import { coreContextMock } from '@kbn/core-base-browser/mocks';
 import { CoreScopedHistory } from '@kbn/core-application-browser-internal';
 import type { AppMountParameters } from '@kbn/core-application-browser';
-import { pluginsServiceMock } from '@kbn/core-plugins-browser-mocks';
-import { coreLifecycleMock } from '@kbn/core-lifecycle-browser-mocks';
+import { pluginsServiceMock } from '@kbn/core-plugins-browser-internal/mocks';
+import { coreLifecycleMock } from '@kbn/core-lifecycle-browser/mocks';
 
 export { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser/mocks';
 export { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { createCoreSetupMock } from '@kbn/core-lifecycle-browser-mocks/src/core_setup.mock';
+import { coreLifecycleMock } from '@kbn/core-lifecycle-browser/mocks';
 import type { ChartsPlugin } from './plugin';
 import { themeServiceMock } from './services/theme/mock';
 import { activeCursorMock } from './services/active_cursor/mock';
@@ -20,13 +20,13 @@ export type Start = jest.Mocked<ReturnType<ChartsPlugin['start']>>;
 
 const createSetupContract = (): Setup => ({
   theme: themeServiceMock,
-  palettes: paletteServiceMock.setup(createCoreSetupMock().theme.theme$),
+  palettes: paletteServiceMock.setup(coreLifecycleMock.createCoreSetup().theme.theme$),
 });
 
 const createStartContract = (): Start => ({
   theme: themeServiceMock,
   activeCursor: activeCursorMock,
-  palettes: paletteServiceMock.setup(createCoreSetupMock().theme.theme$),
+  palettes: paletteServiceMock.setup(coreLifecycleMock.createCoreSetup().theme.theme$),
 });
 
 export const chartPluginMock = {

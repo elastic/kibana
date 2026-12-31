@@ -12,7 +12,7 @@ jest.mock('../../management/links', () => ({
 
 import { getFilteredLinks } from './app_links';
 import type { LinkItem } from '../../common/links/types';
-import { createCoreStartMock } from '@kbn/core-lifecycle-browser-mocks/src/core_start.mock';
+import { coreLifecycleMock } from '@kbn/core-lifecycle-browser/mocks';
 import type { StartPlugins } from '../../types';
 import { getManagementFilteredLinks } from '../../management/links';
 import { SecurityPageName } from '@kbn/security-solution-navigation';
@@ -33,7 +33,7 @@ const createMockLinkItem = (overrides: Partial<LinkItem> = {}): LinkItem => ({
 });
 
 describe('getFilteredLinks', () => {
-  const mockCore = createCoreStartMock();
+  const mockCore = coreLifecycleMock.createCoreStart();
   const mockPlugins = {} as StartPlugins;
   const mockExperimentalFeatures = { ...allowedExperimentalValues };
   const mockManagementLinks = createMockLinkItem({

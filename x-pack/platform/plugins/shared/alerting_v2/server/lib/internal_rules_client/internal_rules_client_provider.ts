@@ -8,7 +8,7 @@
 import type { SavedObjectsClientContract, SavedObjectsServiceStart } from '@kbn/core/server';
 import { CoreStart, Request } from '@kbn/core-di-server';
 import { type CoreDiServiceStart } from '@kbn/core-di';
-import { Global } from '@kbn/core-di-internal';
+import { Global } from '@kbn/core-di/internal';
 import type { SpaceId } from '@kbn/core-spaces-common';
 import { inject, injectable } from 'inversify';
 import { ALERTING_LOG_CODES } from '../errors/error_codes';

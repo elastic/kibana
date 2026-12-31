@@ -15,7 +15,7 @@ import {
   type TestElasticsearchUtils,
   request,
 } from '@kbn/core-test-helpers-kbn-server';
-import { PLUGIN_SYSTEM_ENABLE_ALL_PLUGINS_CONFIG_PATH } from '@kbn/core-plugins-server-internal/src/constants';
+import { PLUGIN_SYSTEM_ENABLE_ALL_PLUGINS_CONFIG_PATH } from '@kbn/core-plugins-server-internal';
 import { getFips } from 'crypto';
 
 if (getFips() === 0) {

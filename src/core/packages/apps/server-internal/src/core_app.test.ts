@@ -17,7 +17,7 @@ import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { httpResourcesMock } from '@kbn/core-http-resources-server/mocks';
 import { PluginType } from '@kbn/core-base-common';
 import type { RequestHandlerContext } from '@kbn/core-http-request-handler-context-server';
-import { coreInternalLifecycleMock } from '@kbn/core-lifecycle-server-mocks';
+import { coreInternalLifecycleMock } from '@kbn/core-lifecycle-server/internal.mocks';
 import { of, ReplaySubject } from 'rxjs';
 import { CoreAppsService } from './core_app';
 import type { CoreAppConfig } from './core_app_config';

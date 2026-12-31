@@ -43,7 +43,7 @@ import { createMockedFullReference, createMockedManagedReference } from './mocks
 import type { OperationDefinition } from './definitions';
 import type { TinymathAST } from '@kbn/tinymath';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
-import { createCoreStartMock } from '@kbn/core-lifecycle-browser-mocks/src/core_start.mock';
+import { coreLifecycleMock } from '@kbn/core-lifecycle-browser/mocks';
 
 const dataMock = dataPluginMock.createStartContract();
 dataMock.query.timefilter.timefilter.getAbsoluteTime = jest
@@ -57,7 +57,7 @@ jest.mock('../dimension_panel/reference_editor', () => ({
 }));
 const TARGET_BAR_COUNT = 100;
 
-const CoreStartMock = createCoreStartMock();
+const CoreStartMock = coreLifecycleMock.createCoreStart();
 CoreStartMock.uiSettings.get.mockReturnValue(TARGET_BAR_COUNT);
 
 const indexPatternFields = [

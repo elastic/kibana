@@ -13,7 +13,7 @@ import type {
   SavedObject,
   SavedObjectsClient,
 } from '@kbn/core/server';
-import type { InternalCoreStart } from '@kbn/core-lifecycle-server-internal';
+import type { InternalCoreStart } from '@kbn/core-lifecycle-server/internal';
 import {
   createRootWithCorePlugins,
   createTestServers,

@@ -6,7 +6,7 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core/server';
-import type { InternalCoreStart } from '@kbn/core-lifecycle-server-internal';
+import type { InternalCoreStart } from '@kbn/core-lifecycle-server/internal';
 import { createTestServers } from '@kbn/core-test-helpers-kbn-server';
 import type {
   createRootWithCorePlugins,

@@ -8,7 +8,7 @@
 import expect from 'expect';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
-import { createCoreSetupMock } from '@kbn/core-lifecycle-browser-mocks/src/core_setup.mock';
+import { coreLifecycleMock } from '@kbn/core-lifecycle-browser/mocks';
 import type {
   AnalyticsServiceSetup,
   CoreSetup,
@@ -202,7 +202,7 @@ describe('AutomaticImportService data stream edits', () => {
       loggerMock.create(),
       savedObjectsServiceMock.createSetupContract(),
       { registerTaskDefinitions: jest.fn() } as unknown as TaskManagerSetupContract,
-      createCoreSetupMock() as unknown as CoreSetup<AutomaticImportPluginStartDependencies>,
+      coreLifecycleMock.createCoreSetup() as unknown as CoreSetup<AutomaticImportPluginStartDependencies>,
       { reportEvent, registerEventType: jest.fn() } as unknown as AnalyticsServiceSetup
     );
 

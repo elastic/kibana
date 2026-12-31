@@ -13,7 +13,7 @@ import { ContainerModule } from 'inversify';
 import type { DiscoveredPlugin } from '@kbn/core-base-common';
 import { PluginType } from '@kbn/core-base-common';
 import { PluginSetup, PluginStart, Setup, Start } from '@kbn/core-di';
-import { injectionServiceMock } from '@kbn/core-di-mocks';
+import { injectionServiceMock } from '@kbn/core-di/mocks';
 import { CoreSetup, CoreStart, PluginInitializer } from '@kbn/core-di-browser';
 import { createPluginInitializerContextMock } from './test_helpers';
 import { PluginWrapper } from './plugin';

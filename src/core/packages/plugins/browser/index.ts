@@ -7,4 +7,5 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export type { Plugin, PluginInitializer, PluginInitializerContext } from './src';
+export type { Plugin } from './src/plugin';
+export type { PluginInitializer, PluginInitializerContext } from './src/plugin_initializer';

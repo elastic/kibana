@@ -12,7 +12,7 @@ import fs from 'fs/promises';
 import '../../migrations/jest_matchers';
 import { URL } from 'url';
 import type { ISavedObjectsRepository } from '@kbn/core-saved-objects-api-server';
-import type { InternalCoreSetup } from '@kbn/core-lifecycle-server-internal';
+import type { InternalCoreSetup } from '@kbn/core-lifecycle-server/internal';
 import type { Root } from '@kbn/core-root-server-internal';
 import {
   createRootWithCorePlugins,

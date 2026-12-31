@@ -1,6 +1,7 @@
 # @kbn/core-plugins-contracts-browser
 
-This package contains the public types for core's browser-side plugins service's contracts.
+This package defines the plugin contracts used by the browser lifecycle.
 
-The dedicated package was required to avoid a cyclic dependencies between the `plugins` and `lifecycle` domains.
+## Why this package is separate
 
+`@kbn/core-plugins-browser` depends on `@kbn/core-lifecycle-browser`. Lifecycle needs these plugin contracts, so moving them into `@kbn/core-plugins-browser` would make the two projects depend on each other.

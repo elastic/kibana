@@ -18,7 +18,7 @@ import type {
 } from '@kbn/core-plugins-browser';
 import type { ServiceToken } from '@kbn/core-di';
 import { Setup, Start } from '@kbn/core-di';
-import { createSetupModule, createStartModule } from '@kbn/core-di-internal';
+import { createSetupModule, createStartModule } from '@kbn/core-di/internal';
 import { type PluginDefinition, read } from './plugin_reader';
 
 /**

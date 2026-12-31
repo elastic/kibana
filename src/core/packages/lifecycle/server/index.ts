@@ -7,4 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export type { CorePreboot, CoreSetup, CoreStart, StartServicesAccessor } from './src';
+export type { CorePreboot } from './src/core_preboot';
+export type { CoreSetup, StartServicesAccessor } from './src/core_setup';
+export type { CoreStart } from './src/core_start';

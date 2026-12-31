@@ -12,8 +12,10 @@ import { difference } from 'lodash';
 import { set } from '@kbn/safer-lodash-set';
 import type { Root } from '@kbn/core-root-server-internal';
 import { createRootWithCorePlugins } from '@kbn/core-test-helpers-kbn-server';
-import { PLUGIN_SYSTEM_ENABLE_ALL_PLUGINS_CONFIG_PATH } from '@kbn/core-plugins-server-internal/src/constants';
-import { getExposedConfigKeys } from '@kbn/core-plugins-server-internal/src/create_browser_config';
+import {
+  PLUGIN_SYSTEM_ENABLE_ALL_PLUGINS_CONFIG_PATH,
+  getExposedConfigKeys,
+} from '@kbn/core-plugins-server-internal';
 import { filterUiPlugins } from '@kbn/core-rendering-server-internal';
 
 const EXPOSED_CONFIG_SETTINGS_ERROR = `Actual config settings exposed to the browser do not match the list defined in this test.

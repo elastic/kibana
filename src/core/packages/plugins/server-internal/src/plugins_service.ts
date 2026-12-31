@@ -24,7 +24,7 @@ import type {
   InternalCorePreboot,
   InternalCoreSetup,
   InternalCoreStart,
-} from '@kbn/core-lifecycle-server-internal';
+} from '@kbn/core-lifecycle-server/internal';
 import type { PluginConfigDescriptor } from '@kbn/core-plugins-server';
 import type { DiscoveredPlugin } from '@kbn/core-base-common';
 import type { PluginDiscoveryError } from './discovery';

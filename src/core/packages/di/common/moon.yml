@@ -18,6 +18,9 @@ project:
   sourceRoot: src/core/packages/di/common
 dependsOn:
   - '@kbn/logging'
+  - '@kbn/core-base-common'
+  - '@kbn/utility-types'
+  - '@kbn/lazy-object'
 tags:
   - shared-common
   - package

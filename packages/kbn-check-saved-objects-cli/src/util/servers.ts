@@ -12,7 +12,7 @@ import { resolve } from 'path';
 
 import type { TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
 import { createRootWithCorePlugins, createTestServers } from '@kbn/core-test-helpers-kbn-server';
-import { ENABLE_ALL_PLUGINS_CONFIG_PATH } from '@kbn/core-plugins-server-internal/src/constants';
+import { ENABLE_ALL_PLUGINS_CONFIG_PATH } from '@kbn/core-plugins-server-internal';
 import { ToolingLog } from '@kbn/tooling-log';
 import { setTimeout as timer } from 'timers/promises';
 import { withTimeout } from '@kbn/std';

@@ -7,7 +7,7 @@
 
 import { of } from 'rxjs';
 import { cloudMock } from '@kbn/cloud-plugin/public/mocks';
-import { coreLifecycleMock } from '@kbn/core-lifecycle-browser-mocks';
+import { coreLifecycleMock } from '@kbn/core-lifecycle-browser/mocks';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { fieldFormatsServiceMock } from '@kbn/field-formats-plugin/public/mocks';

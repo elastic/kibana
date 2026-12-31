@@ -27,7 +27,7 @@ import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 
 import { PluginWrapper } from './plugin';
 import { findCircularDependencies, normalizeCycle, PluginsSystem } from './plugins_system';
-import { coreInternalLifecycleMock } from '@kbn/core-lifecycle-server-mocks';
+import { coreInternalLifecycleMock } from '@kbn/core-lifecycle-server/internal.mocks';
 
 function createPlugin(
   id: string,

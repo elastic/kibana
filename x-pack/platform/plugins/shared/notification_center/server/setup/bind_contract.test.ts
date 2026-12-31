@@ -7,7 +7,7 @@
 
 import { Container } from 'inversify';
 import { KibanaContainerModule, Setup } from '@kbn/core-di';
-import { start } from '@kbn/core-di-mocks';
+import { start } from '@kbn/core-di/mocks';
 import { NOTIFICATION_TYPES } from '../../common';
 import { NotificationSubmitService } from '../lib/submit';
 import type { NotificationCenterPluginSetup } from '../types';

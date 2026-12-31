@@ -19,7 +19,8 @@ export type {
   MakeUsageFromSchema,
   ExposedToBrowserDescriptor,
   DynamicConfigDescriptor,
-  PluginInitialization,
-} from './src';
+} from './src/types';
 
-export { SharedGlobalConfigKeys } from './src';
+export { SharedGlobalConfigKeys } from './src/shared_global_config';
+
+export type { PluginInitialization } from './src/plugin_initialization';

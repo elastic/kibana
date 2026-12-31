@@ -28,7 +28,7 @@ import type { CliArgs, RawPackageInfo } from '@kbn/config';
 import { Env } from '@kbn/config';
 import { loadJsonFile } from '@kbn/utils';
 
-import type { InternalCoreSetup, InternalCoreStart } from '@kbn/core-lifecycle-server-internal';
+import type { InternalCoreSetup, InternalCoreStart } from '@kbn/core-lifecycle-server/internal';
 import { Root } from '@kbn/core-root-server-internal';
 import { resolveKibanaVersion } from './utils';
 

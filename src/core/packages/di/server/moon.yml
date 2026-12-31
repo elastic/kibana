@@ -31,7 +31,11 @@ dependsOn:
   - '@kbn/core-ui-settings-server'
   - '@kbn/core-user-profile-common'
   - '@kbn/core-user-profile-server'
-  - '@kbn/core-di-internal'
+  - '@kbn/core-elasticsearch-server-internal'
+  - '@kbn/core-saved-objects-api-server-internal'
+  - '@kbn/core-security-server-internal'
+  - '@kbn/core-http-server-internal'
+  - '@kbn/core-http-request-handler-context-server'
 tags:
   - shared-server
   - package

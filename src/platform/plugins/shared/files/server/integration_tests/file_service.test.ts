@@ -9,7 +9,7 @@
 
 import assert from 'assert';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import type { InternalCoreStart } from '@kbn/core-lifecycle-server-internal';
+import type { InternalCoreStart } from '@kbn/core-lifecycle-server/internal';
 import type { createRootWithCorePlugins } from '@kbn/core-test-helpers-kbn-server';
 import { createTestServers, type TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
 import { securityMock } from '@kbn/security-plugin/server/mocks';

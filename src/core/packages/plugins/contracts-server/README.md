@@ -1,5 +1,7 @@
 # @kbn/core-plugins-contracts-server
 
-This package contains the public types for core's server-side plugins service's contracts.
+This package defines the plugin contracts used by the server lifecycle.
 
-The dedicated package was required to avoid a cyclic dependencies between the `plugins` and `lifecycle` domains.
+## Why this package is separate
+
+`@kbn/core-plugins-server` depends on `@kbn/core-lifecycle-server`. Lifecycle needs these plugin contracts, so moving them into `@kbn/core-plugins-server` would make the two projects depend on each other.

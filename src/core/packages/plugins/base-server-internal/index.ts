@@ -7,4 +7,4 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export type { UiPlugins, InternalPluginInfo } from './src';
+export type { UiPlugins, InternalPluginInfo } from './src/types';

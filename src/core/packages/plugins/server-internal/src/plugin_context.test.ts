@@ -30,7 +30,7 @@ import { schema, ByteSizeValue } from '@kbn/config-schema';
 import { ConfigService, Env } from '@kbn/config';
 import { PluginWrapper } from './plugin';
 
-import { coreInternalLifecycleMock } from '@kbn/core-lifecycle-server-mocks';
+import { coreInternalLifecycleMock } from '@kbn/core-lifecycle-server/internal.mocks';
 import { mockCoreContext } from '@kbn/core-base-server/mocks';
 import {
   createCoreContextConfigServiceMock,
