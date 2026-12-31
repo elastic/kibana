@@ -9,9 +9,11 @@ import {
   DURATION_ESTIMATE_STEPS,
   estimateMeanDuration,
   estimateSelectedMeanDuration,
+  estimateSelectedPercentile,
   getDurationEstimatePoints,
   getSelectionDocumentFilters,
   getSelectionDurationRange,
+  getSelectionHistogramAggregations,
   getSelectionWindow,
 } from './trace_selection';
 
@@ -201,5 +203,57 @@ describe('estimateSelectedMeanDuration', () => {
       )
     ).toBeUndefined();
     expect(estimateSelectedMeanDuration(points, [])).toBeUndefined();
+  });
+});
+
+describe('estimateSelectedPercentile', () => {
+  const points = getDurationEstimatePoints(1000, 10_000);
+  const rank = (durations: number[]) =>
+    points.map(
+      (point) => (100 * durations.filter((duration) => duration <= point).length) / durations.length
+    );
+
+  it('is the duration under which the percentile of the ones inside falls', () => {
+    const durations = [500, 2000, 2000, 2000, 8000, 20_000];
+    // Inside: 2,000 three times and 8,000 once. Half of them are at or under 2,000.
+    expect(estimateSelectedPercentile(points, rank(durations), 50)).toBeCloseTo(2000, -2);
+    expect(estimateSelectedPercentile(points, rank(durations), 99)).toBeCloseTo(8000, -2);
+  });
+
+  it('reads a percentile between two points on the log scale', () => {
+    // Evenly spread inside: the median is near the geometric middle of the range.
+    const durations = Array.from({ length: 100 }, (_, index) => 1000 * 10 ** (index / 100));
+    const median = estimateSelectedPercentile(points, rank(durations), 50) as number;
+    expect(median).toBeGreaterThan(2800);
+    expect(median).toBeLessThan(3600);
+  });
+
+  it('is undefined when no duration is inside, or a rank is unknown', () => {
+    expect(estimateSelectedPercentile(points, rank([500, 20_000]), 95)).toBeUndefined();
+    expect(
+      estimateSelectedPercentile(points, [null, ...rank([2000]).slice(1)], 95)
+    ).toBeUndefined();
+    expect(estimateSelectedPercentile(points, [], 95)).toBeUndefined();
+  });
+});
+
+describe('getSelectionHistogramAggregations', () => {
+  it('counts the transactions inside the selection and ranks the estimate points', () => {
+    const aggregations = getSelectionHistogramAggregations({
+      field: 'transaction.duration.histogram',
+      durationRange: { from: 1000, to: 10_000 },
+      estimatePoints: [1000, 10_000],
+      hdr: { hdr: { number_of_significant_value_digits: 2 } },
+    });
+    expect(aggregations.in_selection.range.ranges).toEqual([
+      { key: 'selected', from: 1000, to: 10_000 },
+      { key: 'all', from: 0 },
+    ]);
+    expect(aggregations.duration_ranks.percentile_ranks).toEqual({
+      field: 'transaction.duration.histogram',
+      values: [1000, 10_000],
+      hdr: { number_of_significant_value_digits: 2 },
+      keyed: false,
+    });
   });
 });

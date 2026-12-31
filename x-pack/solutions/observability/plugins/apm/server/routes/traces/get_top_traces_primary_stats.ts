@@ -23,7 +23,6 @@ import {
   AGENT_NAME,
   SERVICE_NAME,
   TRANSACTION_DURATION,
-  TRANSACTION_DURATION_HISTOGRAM,
   TRANSACTION_TYPE,
   TRANSACTION_NAME,
 } from '../../../common/es_fields/apm';
@@ -32,22 +31,17 @@ import type { APMEventClient } from '../../lib/helpers/create_es_client/create_a
 import { getRootTransactionFilters } from './get_root_transaction_filters';
 import { getHdrOption } from './get_traces_latency_map';
 import {
+  ALL_RANGE_KEY,
+  SELECTED_RANGE_KEY,
+  countInRange,
   estimateSelectedMeanDuration,
-  getDurationEstimatePoints,
   getSelectionDocumentFilters,
   getSelectionDurationRange,
+  getSelectionEstimatePoints,
+  getSelectionHistogramAggregations,
   getSelectionWindow,
 } from './trace_selection';
 import type { TraceSelection } from './trace_selection';
-
-/** The keys of the ranges counted over a duration histogram: Elasticsearch orders them by bound. */
-const SELECTED_RANGE_KEY = 'selected';
-const ALL_RANGE_KEY = 'all';
-
-type InSelection = { buckets: Array<{ key: string | number; doc_count: number }> } | undefined;
-
-const countInRange = (inSelection: InSelection, key: string): number | undefined =>
-  inSelection?.buckets.find((range) => range.key === key)?.doc_count;
 
 export type BucketKey = Record<typeof TRANSACTION_NAME | typeof SERVICE_NAME, string>;
 
@@ -67,39 +61,6 @@ interface TopTracesParams {
   /** The region of the latency map the groups are narrowed to. */
   selection?: TraceSelection;
 }
-
-/**
- * The durations a selection keeps of the range it is read in, as the points the duration
- * histograms are ranked at: from the selection's bounds, or from the fastest and the slowest
- * transaction where it has none or the data ends before them.
- */
-const getSelectionEstimatePoints = async ({
-  apmEventClient,
-  filter,
-  durationRange,
-}: {
-  apmEventClient: APMEventClient;
-  filter: QueryDslQueryContainer[];
-  durationRange: { from?: number; to?: number };
-}): Promise<number[] | undefined> => {
-  const response = await apmEventClient.search('get_transaction_group_duration_bounds', {
-    apm: { events: [ProcessorEvent.metric] },
-    track_total_hits: false,
-    size: 0,
-    query: { bool: { filter } },
-    aggs: {
-      min: { min: { field: TRANSACTION_DURATION_HISTOGRAM } },
-      max: { max: { field: TRANSACTION_DURATION_HISTOGRAM } },
-    },
-  });
-  const min = response.aggregations?.min.value;
-  const max = response.aggregations?.max.value;
-  if (min === null || min === undefined || max === null || max === undefined) return undefined;
-  // Just outside the data, so that the fastest and the slowest are between the points.
-  const from = Math.max(durationRange.from ?? 0, min * 0.99);
-  const to = Math.min(durationRange.to ?? Infinity, max * 1.01);
-  return to > from ? getDurationEstimatePoints(from, to) : undefined;
-};
 
 export async function getTopTracesPrimaryStats({
   environment,
@@ -133,7 +94,12 @@ export async function getTopTracesPrimaryStats({
     ];
     const estimatePoints =
       durationRange && searchAggregatedTransactions
-        ? await getSelectionEstimatePoints({ apmEventClient, filter, durationRange })
+        ? await getSelectionEstimatePoints({
+            apmEventClient,
+            apm: { events: [ProcessorEvent.metric] },
+            filter,
+            durationRange,
+          })
         : undefined;
     // No transaction of the window is inside the duration range: no group is either.
     if (durationRange && searchAggregatedTransactions && !estimatePoints) return { items: [] };
@@ -200,28 +166,12 @@ export async function getTopTracesPrimaryStats({
                     },
                   },
                   ...(durationRange && estimatePoints
-                    ? {
-                        // Leaves over the histogram: the transactions inside the selection and
-                        // all of the group's, and the share of the group at or under each
-                        // point of it.
-                        in_selection: {
-                          range: {
-                            field: durationField,
-                            ranges: [
-                              { key: SELECTED_RANGE_KEY, ...durationRange },
-                              { key: ALL_RANGE_KEY, from: 0 },
-                            ],
-                          },
-                        },
-                        duration_ranks: {
-                          percentile_ranks: {
-                            field: durationField,
-                            values: estimatePoints,
-                            ...hdr,
-                            keyed: false as const,
-                          },
-                        },
-                      }
+                    ? getSelectionHistogramAggregations({
+                        field: durationField,
+                        durationRange,
+                        estimatePoints,
+                        hdr,
+                      })
                     : {}),
                 },
               },

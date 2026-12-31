@@ -9,7 +9,7 @@ import { BooleanFromString } from '@kbn/zod-helpers/v4';
 import { latencyAggregationTypeSchema } from '@kbn/apm-types';
 import { environmentSchema } from '@kbn/apm-types';
 import { defineRoute } from '../types';
-import { rangeSchema, transactionDataSourceSchema } from '../../default_api_types';
+import { rangeSchema, selectionSchema, transactionDataSourceSchema } from '../../default_api_types';
 
 export interface MergedServiceTransactionGroupsResponse {
   transactionGroups: Array<{
@@ -24,6 +24,11 @@ export interface MergedServiceTransactionGroupsResponse {
   maxCountExceeded: boolean;
   transactionOverflowCount: number;
   hasActiveAlerts: boolean;
+  /**
+   * With a duration selection over pre-aggregated metrics, the latency and the impact of a
+   * group are estimated from its duration histogram. Absent when they are exact.
+   */
+  isLatencyEstimated?: boolean;
 }
 
 export const transactionGroupsMainStatisticsRoute =
@@ -45,7 +50,8 @@ export const transactionGroupsMainStatisticsRoute =
               latencyAggregationType: latencyAggregationTypeSchema,
             })
           )
-          .merge(transactionDataSourceSchema),
+          .merge(transactionDataSourceSchema)
+          .merge(selectionSchema),
       })
     ),
   });

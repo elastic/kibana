@@ -53,6 +53,11 @@ const transactionGroupsMainStatisticsRoute = createApmServerRoute({
         rollupInterval,
         useDurationSummary,
         searchQuery,
+        selectionStart,
+        selectionEnd,
+        selectionMinDuration,
+        selectionMaxDuration,
+        selectionFailedOnly,
       },
     } = params;
 
@@ -73,6 +78,13 @@ const transactionGroupsMainStatisticsRoute = createApmServerRoute({
         documentType,
         rollupInterval,
         useDurationSummary,
+        selection: {
+          start: selectionStart,
+          end: selectionEnd,
+          minDuration: selectionMinDuration,
+          maxDuration: selectionMaxDuration,
+          failedOnly: selectionFailedOnly,
+        },
         ...commonProps,
       }),
       getServiceTransactionGroupsAlerts({
@@ -88,7 +100,7 @@ const transactionGroupsMainStatisticsRoute = createApmServerRoute({
       }),
     ]);
 
-    const { transactionGroups, maxCountExceeded, transactionOverflowCount } =
+    const { transactionGroups, maxCountExceeded, transactionOverflowCount, isLatencyEstimated } =
       serviceTransactionGroups;
 
     const { transactionGroups: transactionGroupsWithAlerts, hasActiveAlerts } =
@@ -102,6 +114,7 @@ const transactionGroupsMainStatisticsRoute = createApmServerRoute({
       maxCountExceeded,
       transactionOverflowCount,
       hasActiveAlerts,
+      ...(isLatencyEstimated ? { isLatencyEstimated } : {}),
     };
   },
 });

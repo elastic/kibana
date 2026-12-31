@@ -491,6 +491,64 @@ describe('useServiceFlyoutTransactionData', () => {
     });
   });
 
+  describe('with a selection of the latency map', () => {
+    const selection = { minDuration: 1500.5, maxDuration: 2000, failedOnly: true };
+
+    it('narrows the main statistics to the selection', async () => {
+      const http = makeHttp({ ...EMPTY_MAIN_RESPONSE, isLatencyEstimated: true });
+
+      const { result } = renderHook(() =>
+        useServiceFlyoutTransactionData({ http, ...BASE_PARAMS, selection })
+      );
+
+      await waitFor(() =>
+        expect(http.get).toHaveBeenCalledWith(
+          '/internal/apm/services/my-service/transactions/groups/main_statistics',
+          expect.objectContaining({
+            query: expect.objectContaining({
+              selectionMinDuration: 1500.5,
+              selectionMaxDuration: 2000,
+              selectionFailedOnly: true,
+            }),
+          })
+        )
+      );
+      await waitFor(() => expect(result.current.isLatencyEstimated).toBe(true));
+    });
+
+    it('sends no selection param that is not set', async () => {
+      const http = makeHttp(EMPTY_MAIN_RESPONSE);
+
+      renderHook(() =>
+        useServiceFlyoutTransactionData({ http, ...BASE_PARAMS, selection: { failedOnly: true } })
+      );
+
+      await waitFor(() => expect(http.get).toHaveBeenCalled());
+      const { query } = (http.get as jest.Mock).mock.calls[0][1];
+      expect(query).toMatchObject({ selectionFailedOnly: true });
+      expect(query).not.toHaveProperty('selectionMinDuration');
+      expect(query).not.toHaveProperty('selectionMaxDuration');
+    });
+
+    it('loads no series, which would be of every transaction of a group', async () => {
+      const http = makeHttp(
+        { ...EMPTY_MAIN_RESPONSE, transactionGroups: TRANSACTION_GROUPS },
+        EMPTY_DETAILED_RESPONSE
+      );
+
+      const { result } = renderHook(() =>
+        useServiceFlyoutTransactionData({ http, ...BASE_PARAMS, selection })
+      );
+
+      await waitFor(() => expect(result.current.items).toHaveLength(2));
+      expect(http.get).not.toHaveBeenCalledWith(
+        expect.stringContaining('detailed_statistics'),
+        expect.anything()
+      );
+      expect(result.current.isSparklineLoading).toBe(false);
+    });
+  });
+
   describe('detailed statistics', () => {
     it('calls the detailed_statistics endpoint after main stats resolve', async () => {
       const http = makeHttp(

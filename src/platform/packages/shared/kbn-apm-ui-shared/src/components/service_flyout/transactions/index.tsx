@@ -29,6 +29,9 @@ import type { TransactionGroup } from '../../transactions_table/types';
 import { TransactionsTable } from '../../transactions_table';
 import { SERVICE_FLYOUT_TRANSACTIONS_EBT_ELEMENTS } from './ebt_constants';
 import { useServiceFlyoutTransactionData } from './hooks/use_service_flyout_transaction_data';
+import type { TransactionsSelection } from './hooks/use_service_flyout_transaction_data';
+
+export type { TransactionsSelection };
 
 /** Parent filters a transactions-list notification was requested with. */
 export interface TransactionsListFilters {
@@ -36,6 +39,7 @@ export interface TransactionsListFilters {
   start: string;
   end: string;
   transactionType: string;
+  selection?: TransactionsSelection;
 }
 
 export interface TransactionsListChangeMeta {
@@ -89,6 +93,8 @@ interface ServiceFlyoutTransactionsSectionProps {
    */
   onTransactionsChange?: (items: TransactionGroup[], meta: TransactionsListChangeMeta) => void;
   projectRouting?: string;
+  /** Narrows the groups to a region of the latency map. Only given when it narrows. */
+  selection?: TransactionsSelection;
 }
 
 export function ServiceFlyoutTransactionsSection({
@@ -107,6 +113,7 @@ export function ServiceFlyoutTransactionsSection({
   isTransactionExpanded,
   onTransactionsChange,
   projectRouting,
+  selection,
 }: ServiceFlyoutTransactionsSectionProps) {
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -116,6 +123,7 @@ export function ServiceFlyoutTransactionsSection({
     isServerSearch = false,
     isLoading,
     isSparklineLoading,
+    isLatencyEstimated,
     maxCountExceeded,
     hasActiveAlerts,
     error,
@@ -132,6 +140,7 @@ export function ServiceFlyoutTransactionsSection({
     searchQuery,
     refreshToken,
     projectRouting,
+    selection,
   });
 
   const listFilters = useMemo<TransactionsListFilters>(
@@ -140,8 +149,9 @@ export function ServiceFlyoutTransactionsSection({
       start,
       end,
       transactionType: transactionType ?? '',
+      ...(selection ? { selection } : {}),
     }),
-    [environment, start, end, transactionType]
+    [environment, start, end, transactionType, selection]
   );
 
   const listError = mainError ?? error;
@@ -227,6 +237,8 @@ export function ServiceFlyoutTransactionsSection({
       items={items}
       isLoading={isLoading}
       isSparklineLoading={isSparklineLoading}
+      {...(selection ? { showSparklines: false } : {})}
+      isLatencyEstimated={isLatencyEstimated}
       maxCountExceeded={maxCountExceeded}
       latencyAggregationType={latencyAggregationType}
       columns={[
