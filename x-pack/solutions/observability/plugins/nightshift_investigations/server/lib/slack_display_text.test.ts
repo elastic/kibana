@@ -5,49 +5,21 @@
  * 2.0.
  */
 
-import { replaceSlackEmoji, toSlackDisplayText, truncateAtWord } from './slack_display_text';
-
-describe('replaceSlackEmoji', () => {
-  it('replaces standard shortcodes with their emoji', () => {
-    expect(replaceSlackEmoji(':large_orange_circle: deploy :white_check_mark:')).toBe(
-      '🟠 deploy ✅'
-    );
-  });
-
-  it('drops custom workspace emoji, which have no Unicode form', () => {
-    expect(replaceSlackEmoji(':cloud-analytics-alert-prod: failed')).toBe(' failed');
-  });
-
-  it('replaces a run of shortcodes, such as an emoji and its skin tone', () => {
-    expect(replaceSlackEmoji('nice :thumbsup::skin-tone-2:')).toBe('nice 👍🏻');
-  });
-
-  it('leaves colons between letters or digits alone', () => {
-    expect(replaceSlackEmoji('at 10:30:45 on node:fire:1')).toBe('at 10:30:45 on node:fire:1');
-  });
-
-  it('leaves shortcodes inside code spans as written', () => {
-    expect(replaceSlackEmoji('run `:fire:` or ```:x:``` :fire:')).toBe(
-      'run `:fire:` or ```:x:``` 🔥'
-    );
-  });
-
-  it('does not read object prototype keys as emoji', () => {
-    expect(replaceSlackEmoji(':constructor: :tostring:')).toBe(' ');
-  });
-});
+import { loadSlackEmoji } from '@kbn/slack-emoji';
+import { toSlackDisplayText, truncateAtWord } from './slack_display_text';
 
 describe('toSlackDisplayText', () => {
-  it('shows a Slack alert title with emoji and without the custom emoji', () => {
+  it('shows a Slack alert title with emoji and without the custom emoji', async () => {
     expect(
       toSlackDisplayText(
-        ':cloud-analytics-alert-prod: | :large_orange_circle: | *Kibana ECH migration failed*'
+        ':cloud-analytics-alert-prod: | :large_orange_circle: | *Kibana ECH migration failed*',
+        await loadSlackEmoji()
       )
     ).toBe('| 🟠 | Kibana ECH migration failed');
   });
 
-  it('returns an empty string when the message is only custom emoji', () => {
-    expect(toSlackDisplayText(':party-parrot: :custom-thing:')).toBe('');
+  it('returns an empty string when the message is only custom emoji', async () => {
+    expect(toSlackDisplayText(':party-parrot: :custom-thing:', await loadSlackEmoji())).toBe('');
   });
 });
 

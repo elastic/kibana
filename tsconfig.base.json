@@ -2753,6 +2753,8 @@
       "@kbn/significant-events-plugin/*": ["./x-pack/solutions/observability/plugins/significant_events/*"],
       "@kbn/significant-events-schema": ["./x-pack/platform/packages/shared/kbn-significant-events-schema"],
       "@kbn/significant-events-schema/*": ["./x-pack/platform/packages/shared/kbn-significant-events-schema/*"],
+      "@kbn/slack-emoji": ["./x-pack/platform/packages/shared/kbn-slack-emoji"],
+      "@kbn/slack-emoji/*": ["./x-pack/platform/packages/shared/kbn-slack-emoji/*"],
       "@kbn/slo-constants": ["./x-pack/platform/packages/shared/kbn-slo-constants"],
       "@kbn/slo-constants/*": ["./x-pack/platform/packages/shared/kbn-slo-constants/*"],
       "@kbn/slo-plugin": ["./x-pack/solutions/observability/plugins/slo"],

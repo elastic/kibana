@@ -6,7 +6,6 @@
   "include": [
     "common/**/*",
     "server/**/*",
-    "server/lib/slack_emoji/*.json",
     "public/**/*",
     "integration_tests/**/*",
     "scripts/**/*",
@@ -14,6 +13,7 @@
   ],
   "exclude": ["target/**/*"],
   "kbn_references": [
+    "@kbn/slack-emoji",
     "@kbn/elastic-apps-common",
     "@kbn/dev-cli-runner",
     "@kbn/share-plugin",

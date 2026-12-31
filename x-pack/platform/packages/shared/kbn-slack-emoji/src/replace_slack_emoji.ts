@@ -1,0 +1,33 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+/** Standard emoji by the shortcode name Slack uses, such as `large_orange_circle`. */
+export type SlackEmojiTable = ReadonlyMap<string, string>;
+
+/**
+ * Code spans, left as written, or a run of shortcodes such as `:thumbsup::skin-tone-2:`. A run
+ * stands apart from letters and digits on both sides, so `10:30:45` or `a:b:c` is not one.
+ */
+const SHORTCODE_RUN =
+  /(```[\s\S]*?```|`[^`\n]+`)|(?<![\p{L}\p{N}])((?::[a-z0-9_+'-]{1,100}:)+)(?![\p{L}\p{N}])/gu;
+const SHORTCODE = /:([^:]+):/g;
+
+/** Whether `text` has a Slack emoji shortcode outside code spans. */
+export const hasSlackShortcode = (text: string): boolean =>
+  Array.from(text.matchAll(SHORTCODE_RUN)).some(([, , run]) => run !== undefined);
+
+/**
+ * Replaces Slack emoji shortcodes with their emoji from `table`. A name the table does not have,
+ * such as a custom workspace emoji, has no Unicode form, so it is dropped rather than shown as raw
+ * text.
+ */
+export const replaceSlackEmoji = (text: string, table: SlackEmojiTable): string =>
+  text.replace(SHORTCODE_RUN, (match, code: string | undefined, run: string | undefined) =>
+    code !== undefined || run === undefined
+      ? match
+      : run.replace(SHORTCODE, (_, name: string) => table.get(name) ?? '')
+  );

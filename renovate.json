@@ -2686,10 +2686,10 @@
   ],
   "customManagers": [
     {
-      "description": "Update the iamcal/emoji-data release the Nightshift Slack emoji table is generated from",
+      "description": "Update the iamcal/emoji-data release the @kbn/slack-emoji table is generated from",
       "customType": "regex",
       "fileMatch": [
-        "^x-pack/solutions/observability/plugins/nightshift_investigations/server/lib/slack_emoji/emoji_data_version\\.ts$"
+        "^x-pack/platform/packages/shared/kbn-slack-emoji/src/emoji_data_version\\.ts$"
       ],
       "matchStrings": [
         "// renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nexport const EMOJI_DATA_VERSION = '(?<currentValue>[^']+)';"

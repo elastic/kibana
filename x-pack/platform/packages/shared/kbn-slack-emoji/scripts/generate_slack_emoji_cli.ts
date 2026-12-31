@@ -9,9 +9,9 @@ import { readFile, writeFile } from 'fs/promises';
 import { resolve } from 'path';
 import { run } from '@kbn/dev-cli-runner';
 import { createFailError } from '@kbn/dev-cli-errors';
-import { EMOJI_DATA_VERSION } from '../../server/lib/slack_emoji/emoji_data_version';
+import { EMOJI_DATA_VERSION } from '../src/emoji_data_version';
 
-const TABLE_PATH = resolve(__dirname, '../../server/lib/slack_emoji/slack_emoji.json');
+const TABLE_PATH = resolve(__dirname, '../src/slack_emoji.json');
 
 interface EmojiDataEntry {
   unified: string;

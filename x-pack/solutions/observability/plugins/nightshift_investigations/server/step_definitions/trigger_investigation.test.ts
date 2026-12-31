@@ -728,7 +728,7 @@ describe('triggerInvestigationStepDefinition', () => {
     );
   });
 
-  it('summarizes a Slack thread with emoji in place of their shortcodes', async () => {
+  it('keeps emoji shortcodes in a Slack thread summary, for the UI to convert', async () => {
     const start = jest.fn().mockResolvedValue({ investigation_id: 'investigation-1' });
     const { definition } = createDefinition(start);
 
@@ -747,7 +747,9 @@ describe('triggerInvestigationStepDefinition', () => {
 
     expect(start).toHaveBeenCalledWith(
       expect.objectContaining({
-        subject: expect.objectContaining({ summary: '🟠 Kibana ECH migration failed' }),
+        subject: expect.objectContaining({
+          summary: ':cloud-analytics-alert-prod: :large_orange_circle: Kibana ECH migration failed',
+        }),
       }),
       expect.anything()
     );

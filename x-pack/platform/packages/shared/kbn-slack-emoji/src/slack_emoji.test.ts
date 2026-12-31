@@ -9,7 +9,7 @@ import { EMOJI_DATA_VERSION } from './emoji_data_version';
 import slackEmoji from './slack_emoji.json';
 
 const REGENERATE =
-  'node x-pack/solutions/observability/plugins/nightshift_investigations/scripts/generate_slack_emoji.js';
+  'node x-pack/platform/packages/shared/kbn-slack-emoji/scripts/generate_slack_emoji.js';
 
 describe('slack_emoji.json', () => {
   it('is generated from the pinned iamcal/emoji-data release', () => {

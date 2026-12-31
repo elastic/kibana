@@ -48,6 +48,8 @@ import {
   resolveNightshiftModelForRequest,
   type NightshiftInferenceFeatureEndpoints,
 } from '@kbn/nightshift-ai';
+import { toSlackPlainText } from '@kbn/connector-specs';
+import { loadSlackEmoji, type SlackEmojiTable } from '@kbn/slack-emoji';
 import { UNKNOWN_ALERT_FIELD } from '../lib/alert_snapshot';
 import {
   getDependencyUnavailableMessage,
@@ -256,10 +258,16 @@ const toSlackThreadInvestigation = (
     statusMessageTs,
     question,
     duplicate,
-  }: { statusMessageTs: string | undefined; question: string | undefined; duplicate: boolean }
+    emoji,
+  }: {
+    statusMessageTs: string | undefined;
+    question: string | undefined;
+    duplicate: boolean;
+    emoji: SlackEmojiTable;
+  }
 ): SlackThreadInvestigation => ({
   investigation_id: id,
-  title: isInvestigationTitlePending(title) ? toSlackThreadTitle(question) : title,
+  title: isInvestigationTitlePending(title) ? toSlackThreadTitle(question, emoji) : title,
   ...(statusMessageTs ? { status_message_ts: statusMessageTs } : {}),
   ...(duplicate && { duplicate: true }),
 });
@@ -332,8 +340,8 @@ const toSlackThreadUpdate = (
 };
 
 /** A headline from the thread's question. */
-const toSlackThreadTitle = (text: string | undefined): string => {
-  const collapsed = toSlackDisplayText(text);
+const toSlackThreadTitle = (text: string | undefined, emoji: SlackEmojiTable): string => {
+  const collapsed = toSlackDisplayText(text, emoji);
   if (!collapsed) {
     return DEFAULT_SLACK_THREAD_TITLE;
   }
@@ -1644,6 +1652,7 @@ export class NightshiftInvestigationsClient {
       request: this.request,
     });
     const subjectsClient = agenticInvestigations.getSubjectsClient(this.request);
+    const emoji = await loadSlackEmoji();
     const findThreadSubject = async (conversationId: string) =>
       (await subjectsClient.listByConversationIds([conversationId])).find(
         ({ subjectType, subjectId }) =>
@@ -1663,6 +1672,7 @@ export class NightshiftInvestigationsClient {
       const response = {
         question: threadSubject?.summary,
         duplicate: isDuplicate(recorded),
+        emoji,
       };
       const update = toSlackThreadUpdate(recorded, activity);
       if (!update) {
@@ -1713,7 +1723,8 @@ export class NightshiftInvestigationsClient {
     const recorded = threadSubject?.slack;
     const update = toSlackThreadUpdate(recorded, activity);
     if (!threadSubject || update) {
-      const summary = toSlackDisplayText(text).slice(0, MAX_SLACK_SUBJECT_SUMMARY_LENGTH);
+      // Stored with its emoji shortcodes, which are converted where the summary is shown.
+      const summary = toSlackPlainText(text).slice(0, MAX_SLACK_SUBJECT_SUMMARY_LENGTH);
       await subjectsClient.upsertSubjects(conversation.id, [
         {
           ...subjectKey,
@@ -1729,6 +1740,7 @@ export class NightshiftInvestigationsClient {
       statusMessageTs: update?.status_message_ts ?? recorded?.status_message_ts,
       question: threadSubject?.summary ?? text,
       duplicate: isDuplicate(recorded),
+      emoji,
     });
   }
 

@@ -10,7 +10,7 @@
  * `slack_emoji.json` is generated from. Renovate opens a pull request when a new release is out,
  * and CI's `slack_emoji_table.sh` quick check regenerates the table and commits it to that pull
  * request. Without CI, regenerate it with
- * `node x-pack/solutions/observability/plugins/nightshift_investigations/scripts/generate_slack_emoji.js`.
+ * `node x-pack/platform/packages/shared/kbn-slack-emoji/scripts/generate_slack_emoji.js`.
  */
 // renovate: datasource=github-tags depName=iamcal/emoji-data
 export const EMOJI_DATA_VERSION = 'v16.0.0';

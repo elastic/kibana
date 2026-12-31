@@ -6,35 +6,13 @@
  */
 
 import { toSlackPlainText } from '@kbn/connector-specs';
-import slackEmoji from './slack_emoji/slack_emoji.json';
-
-/** Standard emoji by the shortcode name Slack uses, such as `large_orange_circle`. */
-const EMOJI_BY_NAME: ReadonlyMap<string, string> = new Map(Object.entries(slackEmoji.emoji));
-
-/**
- * Code spans, left as written, or a run of shortcodes such as `:thumbsup::skin-tone-2:`. A run
- * stands apart from letters and digits on both sides, so `10:30:45` or `a:b:c` is not one.
- */
-const SHORTCODE_RUN =
-  /(```[\s\S]*?```|`[^`\n]+`)|(?<![\p{L}\p{N}])((?::[a-z0-9_+'-]{1,100}:)+)(?![\p{L}\p{N}])/gu;
-const SHORTCODE = /:([^:]+):/g;
+import { replaceSlackEmoji, type SlackEmojiTable } from '@kbn/slack-emoji';
 
 const ELLIPSIS = '…';
 
-/**
- * Replaces Slack emoji shortcodes with their emoji. Custom workspace emoji have no Unicode form
- * and their images are not available here, so they are dropped rather than shown as raw text.
- */
-export const replaceSlackEmoji = (text: string): string =>
-  text.replace(SHORTCODE_RUN, (match, code: string | undefined, run: string | undefined) =>
-    code !== undefined || run === undefined
-      ? match
-      : run.replace(SHORTCODE, (_, name: string) => EMOJI_BY_NAME.get(name) ?? '')
-  );
-
 /** Slack message text as one readable line, with emoji in place of their shortcodes. */
-export const toSlackDisplayText = (text: string | undefined): string =>
-  replaceSlackEmoji(toSlackPlainText(text)).replace(/\s+/g, ' ').trim();
+export const toSlackDisplayText = (text: string | undefined, emoji: SlackEmojiTable): string =>
+  replaceSlackEmoji(toSlackPlainText(text), emoji).replace(/\s+/g, ' ').trim();
 
 /** Cuts `text` to at most `maxLength` characters, ending on a whole word followed by an ellipsis. */
 export const truncateAtWord = (text: string, maxLength: number): string => {
