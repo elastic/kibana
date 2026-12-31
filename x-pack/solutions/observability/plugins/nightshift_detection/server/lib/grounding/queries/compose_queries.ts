@@ -183,6 +183,27 @@ export const composePatterns = (
   );
 };
 
+/** Count all rows and optional failures together, including groups with no failures. */
+export const composeGroups = (scope: ResolvedScope, fields: readonly string[]): ScopeQuery => {
+  const projected = applyProjection(startFromScope(scope), scope);
+  const [first, second] = fields.map(toColumn);
+  const failing = toFailingCondition(scope);
+  const limit = GROUNDING_BOUNDS.max_groups + 1;
+  if (second === undefined) {
+    const grouped = failing
+      ? projected.pipe`STATS count = COUNT(*), failing = COUNT(*) WHERE ${failing} BY key1 = ${first}`
+      : projected.pipe`STATS count = COUNT(*) BY key1 = ${first}`;
+    return overPopulation(grouped.pipe`SORT count DESC, key1 ASC`.pipe`LIMIT ${limit}`, scope);
+  }
+  const grouped = failing
+    ? projected.pipe`STATS count = COUNT(*), failing = COUNT(*) WHERE ${failing} BY key1 = ${first}, key2 = ${second}`
+    : projected.pipe`STATS count = COUNT(*) BY key1 = ${first}, key2 = ${second}`;
+  return overPopulation(
+    grouped.pipe`SORT count DESC, key1 ASC, key2 ASC`.pipe`LIMIT ${limit}`,
+    scope
+  );
+};
+
 /** The fallback when grouping fails: three examples of `field` over the whole scope. */
 export const composeExamples = (
   scope: ResolvedScope,

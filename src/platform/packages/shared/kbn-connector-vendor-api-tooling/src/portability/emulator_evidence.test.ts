@@ -15,6 +15,7 @@ describe('needsEmulatorEvidence', () => {
   it('asks about a response type guessed from a handler failing on the placeholder response', () => {
     expect(
       needsEmulatorEvidence({
+        state: 'not_portable',
         code: 'response_type',
         reason: 'it throws after its request, on the response: x is not a function',
       })
@@ -22,16 +23,38 @@ describe('needsEmulatorEvidence', () => {
   });
 
   it('leaves alone what the port decided itself, and other codes', () => {
-    expect(needsEmulatorEvidence({ code: 'response_type', reason: 'it sends a Buffer body' })).toBe(
-      false
-    );
     expect(
       needsEmulatorEvidence({
+        state: 'not_portable',
+        code: 'response_type',
+        reason: 'it sends a Buffer body',
+      })
+    ).toBe(false);
+    expect(
+      needsEmulatorEvidence({
+        state: 'not_portable',
         code: 'pagination',
         reason: 'it throws after its request, on the response: nextLink',
       })
     ).toBe(false);
-    expect(needsEmulatorEvidence({ code: null, reason: null })).toBe(false);
+  });
+
+  it('asks about what an empty placeholder response can hide', () => {
+    expect(needsEmulatorEvidence({ state: 'portable', code: null, reason: null })).toBe(true);
+    expect(
+      needsEmulatorEvidence({
+        state: 'not_portable',
+        code: 'handler_default',
+        reason: 'it has its own fallback for an input: input.limit falls back to 100',
+      })
+    ).toBe(true);
+    expect(
+      needsEmulatorEvidence({
+        state: 'not_portable',
+        code: 'response_type',
+        reason: 'it only uses input.objectId after its request, on the response',
+      })
+    ).toBe(true);
   });
 });
 
@@ -51,9 +74,16 @@ describe('confirmedCode', () => {
     expect(confirmedCode('response_type', evidence)).toBe('response_type');
   });
 
+  it('turns a portable action into chained requests when it calls several operations', () => {
+    expect(confirmedCode(null, { operations: 2, threw: false })).toBe('chained_requests');
+    expect(confirmedCode(null, { operations: 1, threw: false })).toBeNull();
+    expect(confirmedCode('handler_default', { operations: 2, threw: false })).toBe(
+      'chained_requests'
+    );
+  });
+
   it('never changes another code', () => {
     expect(confirmedCode('pagination', { operations: 3, threw: false })).toBe('pagination');
-    expect(confirmedCode(null, { operations: 3, threw: false })).toBeNull();
   });
 });
 

@@ -5,7 +5,18 @@
  * 2.0.
  */
 
+import { PROJECT_ROUTING_ALL } from '@kbn/cps-server-utils';
+import { MAX_TEXT_LENGTH } from '../../../common/detection_signal';
+import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../../common/time';
 import { cutText } from '../../utils/string_utils';
+import { GROUNDING_BOUNDS } from '../grounding/grounding_limits';
+import {
+  compileCountEvidenceQuery,
+  compileDataStartQuery,
+  toMinuteSeries,
+} from '../strategies/known_failures/compile_known_failure_query';
+import { KNOWN_FAILURES_STRATEGY_ID } from '../strategies/known_failures/constants';
+import { parseEvidenceQuery } from '../strategies/known_failures/parse_evidence_query';
 import { JUDGE_CASE_SETTINGS, SIGNAL_EVIDENCE_ID } from './constants';
 import type {
   BuildCaseParams,
@@ -179,6 +190,58 @@ const toSignalView = (signal: CaseSignal): CaseSignalView => {
   };
 };
 
+const planSignalMeasurements = ({ data }: CaseSignal): Pick<CaseEvidence, 'series' | 'history'> => {
+  const {
+    evidence_history_esql: query,
+    evidence_history_start_esql: dataStartQuery,
+    evidence_series_esql: seriesQuery,
+  } = data;
+  const planned = {
+    ...(seriesQuery && {
+      series: { query: seriesQuery, split_at: new Date(data.bucket_start).toISOString() },
+    }),
+    ...(query && dataStartQuery && { history: { query, data_start_query: dataStartQuery } }),
+  };
+  if (planned.history || data.strategy !== KNOWN_FAILURES_STRATEGY_ID) return planned;
+
+  // Recover the filters from the stored evidence so replay can also ground older engine signals.
+  const evidence = parseEvidenceQuery(data.evidence_esql, { includeTimeRange: false });
+  if ('reason' in evidence) return planned;
+  const { project_routing: routing } = evidence.settings;
+  if (routing !== undefined && routing !== PROJECT_ROUTING_ALL) return planned;
+  const since = typeof data.details.since === 'string' ? Date.parse(data.details.since) : NaN;
+  const change = Number.isFinite(since) && since <= data.bucket_start ? since : data.bucket_start;
+  const to = Math.floor(change / HOUR_MS) * HOUR_MS;
+  const from = to - GROUNDING_BOUNDS.max_history_days * DAY_MS;
+  const range = {
+    esql: evidence.population,
+    from,
+    to,
+    cpsEnabled: routing === PROJECT_ROUTING_ALL,
+  };
+  try {
+    if (!planned.series && evidence.kind === 'series' && change === since) {
+      // Slow rises store ten-minute buckets. Use minute counts for the same window so the
+      // split, freshness check and fallback rates all use the same units as lasting rises.
+      const minuteQuery = toMinuteSeries(data.evidence_esql);
+      if (minuteQuery) {
+        planned.series = { query: minuteQuery, split_at: new Date(change).toISOString() };
+      }
+    }
+    const counts = compileCountEvidenceQuery({ ...range, bucketMinutes: HOUR_MS / MINUTE_MS });
+    const dataStart = compileDataStartQuery({ ...range, from: from - HOUR_MS });
+    if (counts.length <= MAX_TEXT_LENGTH && dataStart.length <= MAX_TEXT_LENGTH) {
+      return {
+        ...planned,
+        history: { query: counts, data_start_query: dataStart, on_demand: true },
+      };
+    }
+  } catch {
+    // The existing evidence is still usable when its filters cannot be counted.
+  }
+  return planned;
+};
+
 /**
  * Builds the case the judge reads for one signal: its own evidence as E1 and the evidence of up to
  * two members of each candidate event (or of the closed event) as E2 to En. It plans the queries
@@ -187,24 +250,13 @@ const toSignalView = (signal: CaseSignal): CaseSignalView => {
 export const buildCase = (params: BuildCaseParams): BuiltCase => {
   const { kind, signal } = params;
 
-  const {
-    details: { ki_id: kiId },
-    evidence_series_esql: seriesQuery,
-    evidence_history_esql: historyQuery,
-    evidence_history_start_esql: dataStartQuery,
-    bucket_start: bucketStart,
-  } = signal.data;
+  const { ki_id: kiId } = signal.data.details;
   const planned: CaseEvidence[] = [
     {
       id: SIGNAL_EVIDENCE_ID,
       ...(typeof kiId === 'string' ? { ki_id: kiId } : {}),
       query: signal.data.evidence_esql,
-      ...(seriesQuery === undefined
-        ? {}
-        : { series: { query: seriesQuery, split_at: new Date(bucketStart).toISOString() } }),
-      ...(historyQuery === undefined || dataStartQuery === undefined
-        ? {}
-        : { history: { query: historyQuery, data_start_query: dataStartQuery } }),
+      ...planSignalMeasurements(signal),
     },
   ];
   const plannedQueries = new Map([[signal.data.evidence_esql, SIGNAL_EVIDENCE_ID]]);

@@ -10,7 +10,7 @@
 import { firstValueFrom } from 'rxjs';
 import { camelCase } from 'lodash';
 import type { IConfigService } from '@kbn/config';
-import type { CoreContext } from '@kbn/core-base-server-internal';
+import type { CoreContext } from '@kbn/core-base-server/internal';
 import type { ILoggingSystem } from '@kbn/core-logging-server-internal';
 import type { Logger } from '@kbn/logging';
 import type { NodeRoles } from './types';

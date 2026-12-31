@@ -8,6 +8,7 @@
  */
 
 import type { ConnectorSpec } from '@kbn/connector-specs';
+import { parse } from 'yaml';
 import { z } from '@kbn/zod/v4';
 import { pickAuth, portConnector } from './port_connector';
 import type { AuthRewrite } from './secret_auth';
@@ -56,7 +57,10 @@ describe('pickAuth', () => {
 describe('portConnector', () => {
   it("only blames a handler's fallback when nothing about the connector is in the way", async () => {
     interface Context {
-      readonly client: { get: (url: string) => Promise<{ data: unknown }> };
+      readonly client: {
+        get: (url: string) => Promise<{ data: unknown }>;
+        post: (url: string, data: unknown) => Promise<{ data: unknown }>;
+      };
       readonly config: Record<string, string>;
     }
     const input = z.object({ limit: z.number().optional() });
@@ -92,6 +96,25 @@ describe('portConnector', () => {
       elsewhere: { code: 'multiple_urls' },
     });
 
+    // A schema's default is fixed, so it can't hold a fallback that comes from config.
+    const fromConfig = {
+      input: z.object({ site: z.string().optional() }),
+      handler: async ({ client, config }: Context, { site }: { site?: string }) =>
+        (await client.post(`${config.apiUrl}/items`, { site: site ?? config.otherUrl })).data,
+    };
+    const withConfig = await portConnector({
+      ...spec,
+      actions: { one: spec.actions.one, fromConfig },
+    } as unknown as ConnectorSpec);
+    expect(withConfig.skippedActions).toMatchObject({
+      one: { code: 'handler_default' },
+      fromConfig: {
+        code: 'config_default',
+        reason:
+          'it has its own fallback for an input, from config or another input: input.site falls back to config.otherUrl',
+      },
+    });
+
     // A portable action isn't left out for the base URL of actions that aren't.
     const plain = {
       input: z.object({}),
@@ -121,5 +144,41 @@ describe('portConnector', () => {
     } as unknown as ConnectorSpec);
     expect(Object.keys(withLiteral.actions)).toEqual(['literal']);
     expect(withLiteral.skippedActions).toMatchObject({ one: { code: 'handler_default' } });
+  });
+
+  it('builds a spec whose test and config come from its own actions', async () => {
+    interface Context {
+      readonly client: { get: (url: string) => Promise<{ data: unknown }> };
+      readonly config: Record<string, string>;
+    }
+    const read = (url: (config: Record<string, string>) => string) => ({
+      input: z.object({}),
+      scope: 'read',
+      handler: async ({ client, config }: Context) => (await client.get(url(config))).data,
+    });
+    const port = await portConnector({
+      metadata: {
+        id: '.test',
+        displayName: 'Test',
+        description: 'Test',
+        minimumLicense: 'enterprise',
+        supportedFeatureIds: ['workflows'],
+      },
+      auth: { types: ['bearer'] },
+      schema: z.object({ apiUrl: z.url(), team: z.string() }),
+      actions: {
+        one: read(({ apiUrl, team }) => `${apiUrl}/items?team=${team}`),
+        two: read(({ apiUrl }) => `${apiUrl}/users`),
+      },
+    } as unknown as ConnectorSpec);
+
+    const both = parse(port.specFor?.(['one', 'two'])?.yaml ?? '');
+    expect(both.test.description).toBe('Calls one.');
+    expect(Object.keys(both.config.properties).sort()).toEqual(['baseUrl', 'team']);
+
+    const second = parse(port.specFor?.(['two'])?.yaml ?? '');
+    expect(Object.keys(second.actions)).toEqual(['two']);
+    expect(second.test.description).toBe('Calls two.');
+    expect(Object.keys(second.config.properties)).toEqual(['baseUrl']);
   });
 });

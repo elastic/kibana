@@ -19,7 +19,11 @@ export interface TriagerToolUsage {
   failures: number;
   /** Total serialized tool result data in characters. */
   resultChars: number;
-  shorterHistoryAttempts: number;
+  historyAttempts: number;
+  /** Distinct non-attachment tool groups, when every call has a group ID. */
+  explorationRounds?: number;
+  repeatedReads: number;
+  possibleRetries: number;
 }
 
 export type TriagerActivityContext =
