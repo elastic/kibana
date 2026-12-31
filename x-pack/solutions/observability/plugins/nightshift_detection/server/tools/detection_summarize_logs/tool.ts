@@ -15,7 +15,7 @@ import { resolveScope } from '../../lib/grounding/scope/resolve_scope';
 import { groundingScopeSchema } from '../../lib/grounding/scope/scope_schema';
 import { readShorterHistory, summarizeLogs } from '../../lib/grounding/summarize/summarize_logs';
 import type { SummaryOutcome } from '../../lib/grounding/types';
-import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
+import type { DetectionCaseBuilder } from '../../lib/triager_case/detection_case_builder';
 
 /** In the protected `platform.nightshift` namespace, so only this plugin can register the id. */
 export const DETECTION_SUMMARIZE_LOGS_TOOL_ID = 'platform.nightshift.detection_summarize_logs';

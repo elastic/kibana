@@ -160,7 +160,7 @@ describe('Activity log of a tick', () => {
   });
 
   // A tick fills none of these fields, and the strict mapping refuses any it does not know.
-  it('stores the fields a reconciliation and the judge record', async () => {
+  it('stores the fields a reconciliation and the triager record', async () => {
     const logger = loggingSystemMock.createLogger();
     const activity = new DataStreamActivityLog({
       spaceId: OTHER_SPACE_ID,
@@ -177,13 +177,13 @@ describe('Activity log of a tick', () => {
     });
     activity.record({ step: 'rules', action: 'strategy_error', message: 'boom' });
     activity.record({
-      step: 'judge',
+      step: 'triager',
       action: 'answered',
-      message: 'The judge kept the event.',
+      message: 'The triager kept the event.',
       event_id: 'event-1',
       signal_group_hash: 'hash-1',
       notes: ['first note'],
-      judge: {
+      triager: {
         case_kind: 'new_event',
         instructions_version: 'v1',
         answer: { verdict: 'keep', nested: { confidence: 0.9 } },
@@ -204,6 +204,6 @@ describe('Activity log of a tick', () => {
 
     expect(logger.warn).not.toHaveBeenCalled();
     expect(entries.map(({ action }) => action)).toEqual(['created', 'strategy_error', 'answered']);
-    expect(entries[2].judge?.answer).toEqual({ verdict: 'keep', nested: { confidence: 0.9 } });
+    expect(entries[2].triager?.answer).toEqual({ verdict: 'keep', nested: { confidence: 0.9 } });
   });
 });

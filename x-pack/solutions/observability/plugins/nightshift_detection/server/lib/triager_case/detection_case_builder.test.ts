@@ -246,7 +246,7 @@ describe('DetectionCaseBuilder', () => {
       scheduledMinute: member.bucket_end,
     });
     if (memberSignal.dropped) throw new Error(memberSignal.note);
-    const { case: judgeCase } = buildCase({
+    const { case: triagerCase } = buildCase({
       kind: 'join',
       signal: signal.signal,
       candidates: [
@@ -277,7 +277,7 @@ describe('DetectionCaseBuilder', () => {
     const params = {
       request,
       spaceId: 'default',
-      cases: [{ detection_id: caseId, case: judgeCase }],
+      cases: [{ detection_id: caseId, case: triagerCase }],
       plan: {
         signals: [
           {

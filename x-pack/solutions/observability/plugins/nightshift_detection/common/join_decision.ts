@@ -8,16 +8,16 @@
 import type { JoinCandidate, JoinRelation } from './join_candidates';
 
 /**
- * What settles which event a signal joins without asking the judge, and what is left for it. It
- * says nothing about whether the judge is called for a `new` or `join` decision: the caller owns that.
+ * What settles which event a signal joins without asking the triager, and what is left for it. It
+ * says nothing about whether the triager is called for a `new` or `join` decision: the caller owns that.
  */
 export interface JoinDecisionSettings {
-  /** Turn it off and every candidate goes to the judge, so evals can compare the two. */
+  /** Turn it off and every candidate goes to the triager, so evals can compare the two. */
   deterministic_accept: boolean;
-  /** Relations that join without asking the judge which event. Per-relation windows stay in `JoinSettings`. */
+  /** Relations that join without asking the triager which event. Per-relation windows stay in `JoinSettings`. */
   accept_relations: readonly JoinRelation[];
   /**
-   * At most this many candidates go to the judge, best first; values under 1 and `NaN` count as 1,
+   * At most this many candidates go to the triager, best first; values under 1 and `NaN` count as 1,
    * `Infinity` lifts the limit. A tie at the top accepted rank is sent whole, even past it.
    */
   max_ask_candidates: number;
@@ -26,8 +26,8 @@ export interface JoinDecisionSettings {
 /**
  * - `accepted_relation`: the single best accepted candidate joins.
  * - `no_candidates`: nothing is related, so the signal opens its own event.
- * - `uncertain`: no candidate is accepted, so the judge picks among them or none.
- * - `tied_accept`: two or more candidates share the top accepted rank; the judge picks among all of them.
+ * - `uncertain`: no candidate is accepted, so the triager picks among them or none.
+ * - `tied_accept`: two or more candidates share the top accepted rank; the triager picks among all of them.
  * - `acceptance_off`: acceptance is off and the best candidate would have joined; `would_join`
  *   names it. With acceptance off, the other two `ask` rules keep their own name.
  */
@@ -40,9 +40,9 @@ export type JoinDecisionRule =
 
 interface JoinAsk {
   decision: 'ask';
-  /** What the judge is shown, best first. */
+  /** What the triager is shown, best first. */
   candidates: JoinCandidate[];
-  /** Related events left out by the limit, so the judge knows the list is not every one. */
+  /** Related events left out by the limit, so the triager knows the list is not every one. */
   omitted: number;
 }
 

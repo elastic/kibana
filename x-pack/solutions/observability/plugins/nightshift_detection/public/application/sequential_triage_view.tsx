@@ -73,7 +73,7 @@ const signalColumns: Array<EuiBasicTableColumn<SignalRow>> = [
       defaultMessage: 'Outcome',
     }),
     width: '12em',
-    render: ({ triage, skipReason, judgeResult, error }: SignalRow) => {
+    render: ({ triage, skipReason, triagerResult, error }: SignalRow) => {
       if (error === 'baseline_read_failed') {
         return (
           <EuiBadge color="warning">
@@ -89,7 +89,7 @@ const signalColumns: Array<EuiBasicTableColumn<SignalRow>> = [
       return (
         <div>
           <EuiBadge color="hollow">{readableValue(outcome)}</EuiBadge>
-          {reason && reason !== judgeResult?.reason && (
+          {reason && reason !== triagerResult?.reason && (
             <EuiText size="xs" color="subdued">
               {readableValue(reason)}
             </EuiText>
@@ -99,12 +99,12 @@ const signalColumns: Array<EuiBasicTableColumn<SignalRow>> = [
     },
   },
   {
-    name: i18n.translate('xpack.nightshiftDetection.inspector.dryRun.judge', {
-      defaultMessage: 'Judge',
+    name: i18n.translate('xpack.nightshiftDetection.inspector.dryRun.triager', {
+      defaultMessage: 'Triager',
     }),
     width: '14em',
-    render: ({ judgeResult, groundingFailure }: SignalRow) => {
-      if (judgeResult?.reason === 'mode') {
+    render: ({ triagerResult, groundingFailure }: SignalRow) => {
+      if (triagerResult?.reason === 'mode') {
         return (
           <EuiBadge color="hollow">
             {i18n.translate('xpack.nightshiftDetection.inspector.dryRun.configuredTemplate', {
@@ -113,13 +113,13 @@ const signalColumns: Array<EuiBasicTableColumn<SignalRow>> = [
           </EuiBadge>
         );
       }
-      if (judgeResult?.template) {
+      if (triagerResult?.template) {
         const reason =
-          judgeResult.reason === 'budget'
-            ? i18n.translate('xpack.nightshiftDetection.inspector.dryRun.judgeBudgetReached', {
-                defaultMessage: 'Judge call budget reached',
+          triagerResult.reason === 'budget'
+            ? i18n.translate('xpack.nightshiftDetection.inspector.dryRun.triagerBudgetReached', {
+                defaultMessage: 'Triager call budget reached',
               })
-            : readableValue(judgeResult.reason);
+            : readableValue(triagerResult.reason);
         return (
           <EuiFlexGroup
             direction="column"
@@ -134,7 +134,7 @@ const signalColumns: Array<EuiBasicTableColumn<SignalRow>> = [
                 })}
               </EuiBadge>
             </EuiFlexItem>
-            {(groundingFailure || judgeResult.reason) && (
+            {(groundingFailure || triagerResult.reason) && (
               <EuiFlexItem grow={false}>
                 <EuiText size="xs" color="subdued">
                   {groundingFailure ? GROUNDING_LABEL[groundingFailure] : reason}
@@ -144,7 +144,7 @@ const signalColumns: Array<EuiBasicTableColumn<SignalRow>> = [
           </EuiFlexGroup>
         );
       }
-      return judgeResult?.answer
+      return triagerResult?.answer
         ? i18n.translate('xpack.nightshiftDetection.inspector.dryRun.answered', {
             defaultMessage: 'Answered',
           })
@@ -187,7 +187,7 @@ export function SequentialTriageView({ result }: SequentialTriageViewProps) {
     groundingFailure: groundingFailures.get(row.caseId),
   }));
   const fallbacks = result.signals.filter(
-    ({ judgeResult }) => judgeResult?.template && judgeResult.reason !== 'mode'
+    ({ triagerResult }) => triagerResult?.template && triagerResult.reason !== 'mode'
   ).length;
   return (
     <div data-test-subj="nightshiftDetectionSequentialTriageView">
@@ -205,7 +205,7 @@ export function SequentialTriageView({ result }: SequentialTriageViewProps) {
       <EuiText size="s">
         {i18n.translate('xpack.nightshiftDetection.inspector.dryRun.summary', {
           defaultMessage:
-            'Latest signal per series, up to 10, replayed from an empty working set. {mode, select, template {Configured template mode.} other {{calls, plural, one {# judge call} other {# judge calls}}, {fallbacks, plural, one {# template fallback} other {# template fallbacks}}.}} No events or signals were written.',
+            'Latest signal per series, up to 10, replayed from an empty working set. {mode, select, template {Configured template mode.} other {{calls, plural, one {# triager call} other {# triager calls}}, {fallbacks, plural, one {# template fallback} other {# template fallbacks}}.}} No events or signals were written.',
           values: { mode: result.mode, calls: result.calls, fallbacks },
         })}
       </EuiText>

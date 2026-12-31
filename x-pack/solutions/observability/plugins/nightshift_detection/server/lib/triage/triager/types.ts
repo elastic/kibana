@@ -7,7 +7,7 @@
 
 import type { BaselineComparisonResult } from '../../../../common/baseline_comparison';
 import type { GroundingFailure, TriagerToolUsage } from '../../../../common/triager_replay';
-import type { JudgeCase } from '../../judge_case/judge_case_types';
+import type { TriagerCase } from '../../triager_case/triager_case_types';
 
 /**
  * The Agent Builder run contract the runner relies on, read from
@@ -52,7 +52,7 @@ export type TriageBatch = TriageCandidate[];
 /** The planned case shared by the agent, fallback and answer validator. */
 export interface TriageCase {
   candidate: TriageCandidate;
-  judgeCase: JudgeCase;
+  triagerCase: TriagerCase;
   /** How the signal compares with normal; the template shows it, and omits it when absent. */
   baseline?: BaselineComparisonResult;
 }

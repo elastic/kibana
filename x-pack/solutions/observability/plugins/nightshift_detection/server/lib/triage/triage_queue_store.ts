@@ -85,7 +85,7 @@ export class TriageQueueStore<Decision extends object> {
     }
   }
 
-  /** Supplies the immutable reading to verify a judge case before it is published. */
+  /** Supplies the immutable reading to verify a triager case before it is published. */
   public async readSignal(
     groupHash: string,
     bucketStart: number

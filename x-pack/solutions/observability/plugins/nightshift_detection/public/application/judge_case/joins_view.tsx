@@ -51,8 +51,8 @@ const formatDecision = ({
       const count = candidates.length;
       const subject =
         omitted > 0
-          ? `ask the judge about the best ${count} of ${count + omitted} candidates`
-          : `ask the judge about ${count} ${count === 1 ? 'candidate' : 'candidates'}`;
+          ? `ask the triager about the best ${count} of ${count + omitted} candidates`
+          : `ask the triager about ${count} ${count === 1 ? 'candidate' : 'candidates'}`;
       switch (decision.rule) {
         case 'tied_accept':
           return `${subject}, because the best candidate is tied with another`;
@@ -171,8 +171,8 @@ const formatDecisionSettings = (settings?: JoinDecisionSettings): string => {
 };
 
 /**
- * What the decision does with a candidate, by event id: it joins, the judge is shown it, or the
- * judge is shown it and it would have joined with acceptance on.
+ * What the decision does with a candidate, by event id: it joins, the triager is shown it, or the
+ * triager is shown it and it would have joined with acceptance on.
  */
 const getDecisionRoles = (decision?: JoinDecision): Map<string, string> => {
   if (!decision || decision.decision === 'new') {
@@ -181,9 +181,9 @@ const getDecisionRoles = (decision?: JoinDecision): Map<string, string> => {
   if (decision.decision === 'join') {
     return new Map([[decision.candidate.event_id, 'Joins']]);
   }
-  const roles = new Map(decision.candidates.map(({ event_id: id }) => [id, 'Sent to judge']));
+  const roles = new Map(decision.candidates.map(({ event_id: id }) => [id, 'Sent to triager']));
   if (decision.rule === 'acceptance_off') {
-    roles.set(decision.would_join.event_id, 'Sent to judge, would join');
+    roles.set(decision.would_join.event_id, 'Sent to triager, would join');
   }
   return roles;
 };
@@ -191,8 +191,8 @@ const getDecisionRoles = (decision?: JoinDecision): Map<string, string> => {
 const getColumns = (roles: Map<string, string>): Array<EuiBasicTableColumn<JoinReplayStandIn>> => [
   {
     name: 'Outcome',
-    // Fits the longest role badge, "Sent to judge, would join", on one line.
-    width: '16em',
+    // Fits the longest role badge, "Sent to triager, would join", on one line.
+    width: '18em',
     render: ({ outcome, group_hash: groupHash }: JoinReplayStandIn) => {
       const { label, color } = OUTCOME_BADGE[outcome.kind];
       const role = roles.get(groupHash);
@@ -302,7 +302,8 @@ export function JoinsView({ joins, signalTitle }: JoinsViewProps) {
       <EuiText size="xs" color="subdued">
         The question: which open events could <strong>{signalTitle}</strong> join? No engine events
         exist yet, so every other breached signal of this replay stands in as an open event with one
-        member. Candidates are what the judge would be shown; the rest are why a signal is not one.
+        member. Candidates are what the triager would be shown; the rest are why a signal is not
+        one.
       </EuiText>
       <EuiSpacer size="s" />
       <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>

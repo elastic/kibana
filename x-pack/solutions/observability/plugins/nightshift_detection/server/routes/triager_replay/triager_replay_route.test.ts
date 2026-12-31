@@ -21,7 +21,7 @@ import { configSchema } from '../../config';
 import type { AccountScope } from '../../lib/engine/account_scope';
 import { DependencyMap } from '../../lib/dependency_map/tokens';
 import { StrategyCatalog } from '../../lib/strategies/strategy_catalog';
-import { buildCase } from '../../lib/judge_case/build_case';
+import { buildCase } from '../../lib/triager_case/build_case';
 import type { DetectionAccountService } from '../../lib/service_account/detection_account';
 import { DetectionSignalStore } from '../../lib/signals/signal_store';
 import { wrapReading } from '../../lib/signals/wrap_reading';
@@ -172,7 +172,7 @@ describe('TriagerReplayRoute', () => {
         signals: expect.arrayContaining([
           expect.objectContaining({
             caseId: 'search',
-            judgeResult: expect.objectContaining({
+            triagerResult: expect.objectContaining({
               template: expect.objectContaining({
                 summary: expect.stringContaining('It may relate to Billing latency (billing)'),
               }),
@@ -245,7 +245,7 @@ describe('TriagerReplayRoute', () => {
       .mockResolvedValueOnce(reply('another-series', 'dry-run-event-1'))
       .mockResolvedValueOnce(reply('third-series', 'dry-run-event-1'));
     const { route, readNewest, response, request } = setup(
-      'judge',
+      'triager',
       {
         agents: {
           getRegistry: async () => ({
@@ -364,7 +364,7 @@ describe('TriagerReplayRoute', () => {
     });
   });
 
-  it('returns completed rows and aborts the active judge at the replay deadline', async () => {
+  it('returns completed rows and aborts the active triager at the replay deadline', async () => {
     const executeAgent = jest
       .fn()
       .mockResolvedValueOnce({
@@ -384,7 +384,7 @@ describe('TriagerReplayRoute', () => {
       })
       .mockResolvedValueOnce({ events$: NEVER });
     const { route, readNewest, response } = setup(
-      'judge',
+      'triager',
       {
         agents: {
           getRegistry: async () => ({
@@ -514,7 +514,7 @@ describe('TriagerReplayRoute', () => {
       service_account_id: ACCOUNT_ID,
       configuration: { instructions: 'edited', tools: [] },
     });
-    const { route, response, request, accountRequest, getConnectorById } = setup('judge', {
+    const { route, response, request, accountRequest, getConnectorById } = setup('triager', {
       agents: {
         getRegistry: async () => ({ get: getAgent }),
       },
@@ -593,7 +593,7 @@ describe('TriagerReplayRoute', () => {
           expect.objectContaining({
             action: 'answered',
             caseId: signal.group_hash,
-            judge: {
+            triager: {
               case_kind: 'new_event',
               instructions_version: expect.any(String),
               shipped_instructions_version: expect.any(String),
@@ -611,7 +611,7 @@ describe('TriagerReplayRoute', () => {
       endpoints: [{ connectorId: 'configured-triager-connector' }],
     });
     const { route, accountRequest } = setup(
-      'judge',
+      'triager',
       {
         agents: {
           getRegistry: async () => ({
@@ -647,7 +647,7 @@ describe('TriagerReplayRoute', () => {
     'uses the template for a profile bound to %s',
     async (serviceAccountId) => {
       const executeAgent = jest.fn();
-      const { route, response } = setup('judge', {
+      const { route, response } = setup('triager', {
         agents: {
           getRegistry: async () => ({
             get: async () => ({ service_account_id: serviceAccountId }),

@@ -49,9 +49,9 @@ export interface EngineHealth {
   last_run_at: string | null;
   /** Events opened in the last hour (#2083). */
   events_opened_last_hour: number;
-  /** Judge calls since midnight UTC (#2079). */
-  judge_calls_today: number;
-  /** What the judge cost since midnight UTC, in US dollars (#2089). */
+  /** Triager calls since midnight UTC (#2079). */
+  triager_calls_today: number;
+  /** What the triager cost since midnight UTC, in US dollars (#2089). */
   cost_today_usd: number;
   strategies: StrategyHealth[];
 }

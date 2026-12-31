@@ -32,7 +32,7 @@ describe('ResultCard', () => {
           outcome: {
             view: 'sequentialTriage',
             response: {
-              mode: 'judge',
+              mode: 'triager',
               calls: 2,
               signals: [
                 {
@@ -47,7 +47,7 @@ describe('ResultCard', () => {
                     event_id: 'event-1',
                     outcome_reason: 'agent_error',
                   },
-                  judgeResult: {
+                  triagerResult: {
                     caseId: 'signal-1',
                     severity: 'medium',
                     reason: 'agent_error',
@@ -72,9 +72,9 @@ describe('ResultCard', () => {
               ],
               activity: [
                 {
-                  step: 'judge',
+                  step: 'triager',
                   action: 'call',
-                  message: 'Judge call failed',
+                  message: 'Triager call failed',
                   batch: {
                     caseIds: ['signal-1'],
                     status: 'error',
@@ -107,7 +107,7 @@ describe('ResultCard', () => {
     expect(screen.getByText(/"cases": \[\]/)).toBeInTheDocument();
   });
 
-  it('distinguishes configured templates from judge fallbacks', () => {
+  it('distinguishes configured templates from triager fallbacks', () => {
     render(
       <ResultCard
         result={{
@@ -123,7 +123,7 @@ describe('ResultCard', () => {
                   title: 'Checkout errors',
                   bucketStart: 0,
                   decision: 'new_event',
-                  judgeResult: {
+                  triagerResult: {
                     caseId: 'signal-1',
                     severity: 'medium',
                     reason: 'mode',

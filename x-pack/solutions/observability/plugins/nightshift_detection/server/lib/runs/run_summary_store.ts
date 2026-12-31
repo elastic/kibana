@@ -47,9 +47,9 @@ const HEALTH_FIELDS = [
 export interface RecentRunSummaries {
   /** Newest first. */
   lastHour: HealthRunSummary[];
-  /** Judge calls since midnight UTC. */
-  judgeCallsToday: number;
-  /** Judge cost since midnight UTC, in US dollars. */
+  /** Triager calls since midnight UTC. */
+  triagerCallsToday: number;
+  /** Triager cost since midnight UTC, in US dollars. */
   costTodayUsd: number;
 }
 
@@ -141,7 +141,7 @@ export class RunSummaryStore {
     return hits.hits.flatMap(({ _source: source }) => (source ? [source] : []));
   }
 
-  /** The space's runs of the last hour, and its judge calls and cost since midnight UTC. */
+  /** The space's runs of the last hour, and its triager calls and cost since midnight UTC. */
   public async readRecent({
     spaceId,
     now,
@@ -157,7 +157,7 @@ export class RunSummaryStore {
 
     const { hits, aggregations } = await this.esClient.search<
       Omit<HealthRunSummary, 'strategies'> & { strategies?: HealthRunSummary['strategies'] },
-      Record<'today', { judge_calls: { value: number }; cost_usd: { value: number } }>
+      Record<'today', { triager_calls: { value: number }; cost_usd: { value: number } }>
     >({
       index: RUN_SUMMARIES_DATA_STREAM,
       _source: HEALTH_FIELDS,
@@ -173,7 +173,7 @@ export class RunSummaryStore {
         today: {
           filter: sinceGte(midnight),
           aggs: {
-            judge_calls: { sum: { field: 'judge.calls' } },
+            triager_calls: { sum: { field: 'triager.calls' } },
             cost_usd: { sum: { field: 'cost.usd' } },
           },
         },
@@ -185,14 +185,14 @@ export class RunSummaryStore {
     });
 
     // No aggregations when the stream does not exist yet.
-    const { judge_calls: judgeCalls, cost_usd: costUsd } = aggregations?.today ?? {};
+    const { triager_calls: triagerCalls, cost_usd: costUsd } = aggregations?.today ?? {};
 
     return {
       // Source filtering can leave out the empty `strategies` of a busy run.
       lastHour: hits.hits.flatMap(({ _source: source }) =>
         source ? [{ ...source, strategies: source.strategies ?? [] }] : []
       ),
-      judgeCallsToday: judgeCalls?.value ?? 0,
+      triagerCallsToday: triagerCalls?.value ?? 0,
       costTodayUsd: costUsd?.value ?? 0,
     };
   }

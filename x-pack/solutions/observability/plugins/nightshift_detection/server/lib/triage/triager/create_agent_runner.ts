@@ -27,7 +27,7 @@ import {
 } from '../../../../common/detection_triager_answer';
 import { DETECTION_GROUNDING_FAILURE, DETECTION_PLAN_MISMATCH } from '../../error_messages';
 import { getErrorMessage } from '../../errors/get_error_message';
-import type { DetectionBatchData } from '../../judge_case/detection_case_builder';
+import type { DetectionBatchData } from '../../triager_case/detection_case_builder';
 import type {
   AgentRunOutput,
   GroundingFailure,

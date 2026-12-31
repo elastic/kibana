@@ -47,7 +47,7 @@ const runSummaryMappings = {
       dynamic: 'strict',
       properties: { opened: mappings.long(), changed: mappings.long(), closed: mappings.long() },
     }),
-    judge: mappings.object({
+    triager: mappings.object({
       dynamic: 'strict',
       properties: { calls: mappings.long(), template_fallbacks: mappings.long() },
     }),

@@ -36,9 +36,9 @@ import {
   RunContext,
 } from '../engine/tokens';
 import { EventStore, getEventBaselineWindows, type StoredEvent } from '../events/event_store';
-import { getMemberSignalRefs, toSignalRef } from '../judge_case/signal_evidence_refs';
-import { buildCaseTopology } from '../judge_case/case_topology';
-import type { CaseTopology } from '../judge_case/case_topology';
+import { getMemberSignalRefs, toSignalRef } from '../triager_case/signal_evidence_refs';
+import { buildCaseTopology } from '../triager_case/case_topology';
+import type { CaseTopology } from '../triager_case/case_topology';
 import { DetectionSignalStore } from '../signals/signal_store';
 import { DetectionStateClient } from '../state';
 import { StrategyCatalog } from '../strategies/strategy_catalog';
@@ -76,7 +76,7 @@ interface CoveredWindow {
 const QUEUE_SCAN_OVERLAP_MS = 10 * 60_000;
 
 export interface ScheduledTriageResult extends TriageRunCounts {
-  judge: { calls: number; template_fallbacks: number };
+  triager: { calls: number; template_fallbacks: number };
 }
 
 const latestMemberTime = ({ event }: StoredEvent): number =>
@@ -121,12 +121,12 @@ export class ScheduledTriage {
     now,
     abortSignal,
     coveredWindows,
-    judge,
+    triager,
   }: {
     now: number;
     abortSignal: AbortSignal;
     coveredWindows: ReadonlyMap<string, CoveredWindow>;
-    judge: ScheduledTriageResult['judge'];
+    triager: ScheduledTriageResult['triager'];
   }): Promise<ScheduledTriageResult> {
     const { runId, spaceId } = this.runContext;
     const scanStart = Date.now();
@@ -160,25 +160,25 @@ export class ScheduledTriage {
       detectionSignals,
       activity: this.activity,
       addedSince: previousScan === undefined ? undefined : previousScan - QUEUE_SCAN_OVERLAP_MS,
-      prepare: () => this.prepare({ now, abortSignal, coveredWindows, judge, publishedInTick }),
+      prepare: () => this.prepare({ now, abortSignal, coveredWindows, triager, publishedInTick }),
     });
     if (!abortSignal.aborted) {
       await this.state.advanceTriageQueueScanStart(spaceId, scanStart);
     }
-    return { ...counts, judge };
+    return { ...counts, triager };
   }
 
   private async prepare({
     now,
     abortSignal,
     coveredWindows,
-    judge: judgeCounts,
+    triager: triagerCounts,
     publishedInTick,
   }: {
     now: number;
     abortSignal: AbortSignal;
     coveredWindows: ReadonlyMap<string, CoveredWindow>;
-    judge: ScheduledTriageResult['judge'];
+    triager: ScheduledTriageResult['triager'];
     publishedInTick: ReadonlyMap<string, ReadonlyMap<number, DetectionSignal>>;
   }) {
     const { spaceId } = this.runContext;
@@ -195,7 +195,7 @@ export class ScheduledTriage {
     });
     let currentSignal: DetectionSignal | undefined;
     let currentTopology: CaseTopology | undefined;
-    const judgeDeps = await this.createJudge({
+    const triagerDeps = await this.createTriagerDeps({
       mode: values.mode,
       spaceId,
       abortSignal,
@@ -210,14 +210,14 @@ export class ScheduledTriage {
               detection_id: ref.caseId,
               source_id: ref.source_id,
               case: {
-                ...entry.judgeCase,
+                ...entry.triagerCase,
                 ...(currentTopology && { topology: currentTopology }),
               },
             },
           ],
           plan: {
             signals: [{ ...ref, fromQueue: true }],
-            memberSignals: getMemberSignalRefs(entry.judgeCase, (eventId, groupHash) => {
+            memberSignals: getMemberSignalRefs(entry.triagerCase, (eventId, groupHash) => {
               const member = workingSet
                 .get(eventId)
                 ?.event.members.find((entryMember) => entryMember.group_hash === groupHash);
@@ -229,12 +229,12 @@ export class ScheduledTriage {
     });
 
     const resolve = createSignalTriageResolver(spaceId, {
-      ...judgeDeps,
+      ...triagerDeps,
       settings,
       budget,
       reserveCall: async () =>
         !abortSignal.aborted &&
-        this.state.reserveJudgeCall({
+        this.state.reserveTriagerCall({
           spaceId,
           now: Date.now(),
           limit: Math.floor(values.maxCallsPerDay),
@@ -340,10 +340,10 @@ export class ScheduledTriage {
         } finally {
           currentSignal = undefined;
           currentTopology = undefined;
-          judgeCounts.calls = budget.callsMade;
+          triagerCounts.calls = budget.callsMade;
         }
-        if (result.judgeResult?.template && result.judgeResult.reason !== 'mode') {
-          judgeCounts.template_fallbacks++;
+        if (result.triagerResult?.template && result.triagerResult.reason !== 'mode') {
+          triagerCounts.template_fallbacks++;
         }
         if (result.kind === 'skip') {
           return {};
@@ -364,7 +364,7 @@ export class ScheduledTriage {
           triage,
           threshold: result.baseline.threshold,
           nodes: nodes.get(groupHash) ?? [],
-          judgeResult: result.judgeResult,
+          triagerResult: result.triagerResult,
           current: current?.event,
           memberPatch: result.memberPatch,
           readingId,
@@ -375,7 +375,7 @@ export class ScheduledTriage {
     };
   }
 
-  private async createJudge({
+  private async createTriagerDeps({
     mode,
     spaceId,
     abortSignal,
@@ -385,10 +385,10 @@ export class ScheduledTriage {
     spaceId: string;
     abortSignal: AbortSignal;
     getBatchData: CreateTriagerAgentRunnerParams['getBatchData'];
-  }): Promise<Pick<RunTriagerDeps, 'judge' | 'judgeUnavailableNote'>> {
+  }): Promise<Pick<RunTriagerDeps, 'triager' | 'triagerUnavailableNote'>> {
     const { accountId } = this.runContext;
     const { agentBuilder, request } = this;
-    if (mode !== 'judge' || !agentBuilder || !accountId || abortSignal.aborted) {
+    if (mode !== 'triager' || !agentBuilder || !accountId || abortSignal.aborted) {
       return {};
     }
     try {
@@ -403,16 +403,16 @@ export class ScheduledTriage {
       });
       if (!allowed) {
         return {
-          judgeUnavailableNote:
+          triagerUnavailableNote:
             'The detection account cannot invoke the bound triager in this space.',
         };
       }
     } catch (error) {
       this.logger.warn(`Could not check the bound triager privilege: ${getErrorMessage(error)}`);
-      return { judgeUnavailableNote: 'Could not verify access to the bound triager.' };
+      return { triagerUnavailableNote: 'Could not verify access to the bound triager.' };
     }
     return {
-      judge: {
+      triager: {
         runner: createTriagerAgentRunner({
           agentBuilder,
           request,

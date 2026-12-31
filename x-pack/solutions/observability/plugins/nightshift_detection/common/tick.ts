@@ -46,7 +46,7 @@ export interface StrategyRunResult {
 export interface TickTriageResult {
   outcomes: Record<string, number>;
   events: { opened: number; changed: number; closed: number };
-  judge: { calls: number; template_fallbacks: number };
+  triager: { calls: number; template_fallbacks: number };
   published_signals: number;
   published_range?: { from: string; to: string };
   stopped?: 'deadline' | 'cancelled';

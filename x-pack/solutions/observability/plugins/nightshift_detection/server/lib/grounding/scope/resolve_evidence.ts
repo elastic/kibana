@@ -6,7 +6,7 @@
  */
 
 import { parseEvidenceQuery } from '../../strategies/known_failures/parse_evidence_query';
-import type { PlannedEvidence } from '../../judge_case/judge_case_types';
+import type { PlannedEvidence } from '../../triager_case/triager_case_types';
 import type { GroundingRefusal, ResolvedScope } from '../types';
 
 /** Resolve a planned read identically for batch grounding and follow-up tools. */

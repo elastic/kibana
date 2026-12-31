@@ -27,10 +27,10 @@ import type {
 
 /** What the runner needs, passed in so nothing is module state. */
 export interface RunTriagerDeps {
-  judgeUnavailableNote?: string;
+  triagerUnavailableNote?: string;
   /** Reserves a durable daily slot for callers that enforce a budget across ticks. */
   reserveCall?: () => Promise<boolean>;
-  judge?: {
+  triager?: {
     runner: TriagerAgentRunner;
     /** Installs the agent in the space and waits until it is searchable. */
     ensureAgent: (spaceId: string) => Promise<void>;
@@ -116,7 +116,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 /** Shares log refs across the batch and resolves case-local refs through explicit evidence aliases. */
 const getCitations = (
-  { judgeCase, candidate }: TriageCase,
+  { triagerCase, candidate }: TriageCase,
   toolSteps: readonly ToolStepSummary[],
   batchSize: number
 ): Pick<ValidationContext, 'scopedRefs' | 'batchRefs' | 'renames'> => {
@@ -134,7 +134,7 @@ const getCitations = (
   const scopedRefs = new Set(toolSteps.filter(own).flatMap(({ refs }) => refs));
   const renames = new Map<string, string>();
   const ownRefs = new Set(scopedRefs);
-  for (const { id, same_as: sameAs } of judgeCase.evidence) {
+  for (const { id, same_as: sameAs } of triagerCase.evidence) {
     if (sameAs === undefined) {
       continue;
     }
@@ -172,7 +172,7 @@ export const runTriager = async (
   { spaceId, batches, templated, cases, deadline, timeoutPolicy }: RunTriagerParams,
   deps: RunTriagerDeps
 ): Promise<TriagerResult[]> => {
-  const { judge, budget, breaker, activity, logger, now } = deps;
+  const { triager, budget, breaker, activity, logger, now } = deps;
   const settings = deps.settings.get(spaceId);
   const ordered = [...batches.flat(), ...templated];
   const missing = ordered.find(({ caseId }) => !cases.has(caseId));
@@ -190,14 +190,14 @@ export const runTriager = async (
   };
 
   const useTemplate = (caseId: string, reason: FallbackReason, note?: string): void => {
-    const { candidate, judgeCase, baseline } = getCase(caseId);
-    const template = buildTemplate({ judgeCase, baseline });
+    const { candidate, triagerCase, baseline } = getCase(caseId);
+    const template = buildTemplate({ triagerCase, baseline });
     state.results.set(caseId, { caseId, template, severity: template.severity, reason });
     if (reason === 'budget' || reason === 'daily_cap') {
       activity.record(
         {
           step: 'cap',
-          action: reason === 'budget' ? 'judge_call_cap' : 'new_event_cap',
+          action: reason === 'budget' ? 'triager_call_cap' : 'new_event_cap',
           message: `${caseId} was capped (${reason})`,
           strategy: candidate.strategyId,
           signal_group_hash: candidate.groupHash,
@@ -207,7 +207,7 @@ export const runTriager = async (
     }
     activity.record(
       {
-        step: 'judge',
+        step: 'triager',
         action: 'template_fallback',
         message: `${caseId} got the template (${reason})${note ? `: ${note}` : ''}`,
         strategy: candidate.strategyId,
@@ -225,14 +225,14 @@ export const runTriager = async (
     return collect(ordered, state);
   }
 
-  if (!judge) {
+  if (!triager) {
     batches
       .flat()
       .forEach(({ caseId }) =>
         useTemplate(
           caseId,
           'agent_error',
-          deps.judgeUnavailableNote ?? 'Agent Builder is unavailable for triage.'
+          deps.triagerUnavailableNote ?? 'Agent Builder is unavailable for triage.'
         )
       );
     templateAll(templated, 'budget');
@@ -251,7 +251,7 @@ export const runTriager = async (
     }
     if (!agentReady) {
       try {
-        await judge.ensureAgent(spaceId);
+        await triager.ensureAgent(spaceId);
         agentReady = true;
       } catch {
         batch.forEach(({ caseId }) =>
@@ -276,7 +276,7 @@ export const runTriager = async (
       try {
         reserved = await deps.reserveCall();
       } catch (error) {
-        logger.error(`Could not reserve a judge call: ${getErrorMessage(error)}`);
+        logger.error(`Could not reserve a triager call: ${getErrorMessage(error)}`);
         templateAll(batch, 'agent_error');
         continue;
       }
@@ -287,11 +287,11 @@ export const runTriager = async (
     }
     const batchCases = batch.map(({ caseId }) => getCase(caseId));
     const startedAt = now();
-    const output = await runSafely(() => judge.runner.run({ cases: batchCases, timeoutMs }));
+    const output = await runSafely(() => triager.runner.run({ cases: batchCases, timeoutMs }));
     const { instructionsVersion, usage, tools } = output;
     activity.record(
       {
-        step: 'judge',
+        step: 'triager',
         action: 'call',
         message: `triager call for ${batch.length} cases: ${output.status}`,
         count: batch.length,
@@ -359,7 +359,11 @@ export const runTriager = async (
         return;
       }
       const earlier = batch.slice(0, index).map(({ caseId }) => caseId);
-      const { candidates: eventCandidates, closed_event: closedEvent, kind } = triageCase.judgeCase;
+      const {
+        candidates: eventCandidates,
+        closed_event: closedEvent,
+        kind,
+      } = triageCase.triagerCase;
       const candidateEventIds = new Set((eventCandidates ?? []).map(({ event }) => event.id));
       if (kind === 'new_episode' && closedEvent) {
         candidateEventIds.add(closedEvent.id);
@@ -370,7 +374,7 @@ export const runTriager = async (
           caseId: candidate.caseId,
           earlierCaseIds: new Set(earlier),
           candidateEventIds,
-          evidenceIds: new Set(triageCase.judgeCase.evidence.map(({ id }) => id)),
+          evidenceIds: new Set(triageCase.triagerCase.evidence.map(({ id }) => id)),
           ...getCitations(triageCase, output.toolSteps, batch.length),
         },
       });
@@ -411,13 +415,13 @@ export const runTriager = async (
       });
       activity.record(
         {
-          step: 'judge',
+          step: 'triager',
           action: 'answered',
           message: `the triager answered ${candidate.caseId}`,
           strategy: candidate.strategyId,
           signal_group_hash: candidate.groupHash,
-          judge: {
-            case_kind: triageCase.judgeCase.kind,
+          triager: {
+            case_kind: triageCase.triagerCase.kind,
             instructions_version: instructionsVersion?.effective,
             shipped_instructions_version: instructionsVersion?.shipped,
             answer,

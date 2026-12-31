@@ -27,7 +27,7 @@ Enterprise license.
 
 Server code is grouped by what it does, so a new feature adds a folder instead of growing a shared one:
 
-- `server/lib/<domain>/`: the logic. `engine/` runs a tick, `strategies/` holds what a tick runs, `signals/` and `state/` store what it finds and where it stopped, `service_account/` binds a space to its account, `workflows/` installs the managed workflows, `judge_case/` plans the case the judge reads, capping candidates, members per event and string length, and `grounding/` reads the evidence for the attachment and the tools. Only the plans are stored on the case.
+- `server/lib/<domain>/`: the logic. `engine/` runs a tick, `strategies/` holds what a tick runs, `signals/` and `state/` store what it finds and where it stopped, `service_account/` binds a space to its account, `workflows/` installs the managed workflows, `triager_case/` plans the case the triager reads, capping candidates, members per event and string length, and `grounding/` reads the evidence for the attachment and the tools. Only the plans are stored on the case.
 - `server/agents/<agent>/` and `server/tools/<tool>/`: the Agent Builder agents and the tools they call, laid out as in `nightshift_investigations`.
 - `server/utils/`: small helpers that more than one domain uses, one function per file, as in other Kibana plugins. A helper only one domain uses stays in that domain's folder.
 - `server/routes/<feature>/`: one folder of routes per feature, built on `BaseEngineRoute`.
@@ -163,7 +163,7 @@ signal links nothing. The engine's own scoring does not do this.
 
 #### The triager service
 
-**Triage → Run batch triage** runs the judge on the current space's signals through
+**Triage → Run batch triage** runs the triager on the current space's signals through
 `POST /internal/nightshift/detection/_triager_replay`. Replay waits under Agent Builder's limits
 and returns validated answers in `results` and diagnostics in `activity`. Scheduled ticks still
 generate signals. Replay uses GPT-6 Luna by default, like Discovery. To select a different endpoint
@@ -173,30 +173,30 @@ With any other default, the model is blocked and every case gets the template.
 Only the connector saved for Detection triager is used: its saved reasoning effort is not applied.
 
 The service batches up to ten cases, keeps the newest case per series, and falls back to a
-medium-severity template when the judge cannot answer or exceeds its budget.
+medium-severity template when the triager cannot answer or exceeds its budget.
 
 **Triage → Run sequential triage (dry run)** on `/app/nightshiftDetectionDebug` replays
 the latest stored signal per series, up to ten series,
 oldest minute first and highest importance first within a minute. It starts with an empty working
-set and applies each outcome before judging the next signal. Like batch replay, it waits under
-Agent Builder's limits. Each replay starts its judge and new-event counts at zero. The result
+set and applies each outcome before triaging the next signal. Like batch replay, it waits under
+Agent Builder's limits. Each replay starts its triager and new-event counts at zero. The result
 shows the signal outcomes and simulated event membership.
-Expand **Raw response** to inspect judge answers and activity, or use **Cancel dry run** to stop
+Expand **Raw response** to inspect triager answers and activity, or use **Cancel dry run** to stop
 an in-progress replay. The replay writes no signals or events.
 
 Both replay modes ground cases against stored readings in the current space and use the space's
 bound detection agent.
 
-Setup returns `triagerBindingWarning` if judge binding fails. The engine stays enabled and replay
-uses the template until the judge is bound. An Agent Builder admin with `manage_security` and
-profile write access can rerun setup to bind the judge.
+Setup returns `triagerBindingWarning` if triager binding fails. The engine stays enabled and replay
+uses the template until the triager is bound. An Agent Builder admin with `manage_security` and
+profile write access can rerun setup to bind the triager.
 An unbound profile must be system-owned, unmodified and Shared without explicit grants.
 For an edited unbound profile, save any changes, delete it in Agent Builder, and rerun setup to
 reinstall and bind it. Deleting the profile removes its saved configuration.
 
 ```yaml
 xpack.nightshiftDetection.triager:
-  mode: judge
+  mode: triager
   spaceModes:
     evals: template
   maxCallsPerRun: 8
@@ -286,7 +286,7 @@ nothing to record, such as a reconciliation that changes no rule, writes nothing
 apart: a flush that failed or timed out logs a warning with the run id. A warning does not prove the
 entries are lost, so check the stream for that run id.
 
-The stream's mapping is strict: a new field needs a mapping and a `version` bump. The judge and cost
+The stream's mapping is strict: a new field needs a mapping and a `version` bump. The triager and cost
 fields are mapped already.
 
 ## Run summaries and health
@@ -297,7 +297,7 @@ refused: its status (`ok`, `partial`, `failed`, `aborted`, `busy`), how long it 
 strategy the window, the signals stored and breached, the skipped minutes, notes and error. A `busy`
 tick writes one too, so a minute another run held reads differently from a minute nothing ran, and so
 does a tick whose availability check throws, as `failed`. The counts later phases produce (outcomes,
-events, judge calls, tokens, cost) are mapped and stay empty until those phases fill them. Writing is best effort and gives up after 10 seconds, like the activity log.
+events, triager calls, tokens, cost) are mapped and stay empty until those phases fill them. Writing is best effort and gives up after 10 seconds, like the activity log.
 
 `GET /internal/nightshift/detection/health` (`read_nightshift`) computes the space's health from the
 last hour of summaries, the strategies' generator states and the space's service account
@@ -352,7 +352,7 @@ The account's role must exist, and the engine never creates it:
   `@kbn/nightshift-shared` (tests, evals and local development do).
 - Serverless: the role `_nightshift_detection` is predefined.
 
-Scheduled judge calls require the detection account to have Agent Builder's `invoke_bound_agents`
+Scheduled triager calls require the detection account to have Agent Builder's `invoke_bound_agents`
 privilege in the space. The tick checks the grant before invoking the bound triager and uses templates
 when the account lacks it.
 

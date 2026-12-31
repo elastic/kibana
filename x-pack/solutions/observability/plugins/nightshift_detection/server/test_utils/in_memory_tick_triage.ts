@@ -28,7 +28,7 @@ export function createInMemoryTickTriage({
         throw new Error(`${rejected.data.fingerprint}: rejected by the test`);
       }
     },
-    async run({ judge }) {
+    async run({ triager }) {
       const signals = queued.splice(0);
       await store.write(signals);
       return {
@@ -40,7 +40,7 @@ export function createInMemoryTickTriage({
           bucketStart: data.bucket_start,
           breached: status === 'breached',
         })),
-        judge,
+        triager,
       };
     },
   };

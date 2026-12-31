@@ -8,7 +8,7 @@
 import type { DetectionSignal } from '../../../common/detection_signal';
 import type { SignalEvidenceRef } from './detection_case_builder';
 import { SIGNAL_EVIDENCE_ID } from './constants';
-import type { JudgeCase } from './judge_case_types';
+import type { TriagerCase } from './triager_case_types';
 
 export const toSignalRef = ({ group_hash: caseId, data }: DetectionSignal): SignalEvidenceRef => ({
   caseId,
@@ -21,7 +21,7 @@ export const toSignalRef = ({ group_hash: caseId, data }: DetectionSignal): Sign
 
 /** Resolves the first member for each evidence ID the case reads. */
 export function getMemberSignalRefs(
-  { candidates, closed_event: closedEvent }: JudgeCase,
+  { candidates, closed_event: closedEvent }: TriagerCase,
   findRef: (eventId: string, groupHash: string) => SignalEvidenceRef | undefined
 ): SignalEvidenceRef[] {
   const events = (candidates ?? []).map(({ event }) => event);
