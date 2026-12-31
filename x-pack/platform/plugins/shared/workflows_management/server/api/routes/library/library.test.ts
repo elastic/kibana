@@ -872,6 +872,37 @@ describe('Library Routes', () => {
       expect(response.ok).toHaveBeenCalledWith({ body: createdWorkflow });
     });
 
+    it('creates a remix with explicit sharing and its catalog origin in one write', async () => {
+      setToggle(true);
+      mockLibraryService.listTemplates.mockResolvedValue([{ slug: 'demo', version: '1.0.0' }]);
+      mockApi.createWorkflow.mockResolvedValue({ id: 'wf-remix' });
+      const access = {
+        access_mode: 'private',
+        entries: [{ type: 'user', id: 'bob', role: 'viewer' }],
+      };
+      const request = httpServerMock.createKibanaRequest({
+        params: { slug: 'demo' },
+        body: { yaml: REMIXED_YAML, version: '1.0.0', access_control: access },
+      });
+      await routeHandlers[`POST:${REMIX_PATH}`].handler(
+        mockContext,
+        request,
+        httpServerMock.createResponseFactory()
+      );
+      expect(mockApi.createWorkflow).toHaveBeenCalledWith(
+        { yaml: REMIXED_YAML, access_control: access },
+        'default',
+        request,
+        {
+          templateOrigin: {
+            templateSlug: 'demo',
+            templateVersion: '1.0.0',
+            templateOrigin: 'remix',
+          },
+        }
+      );
+    });
+
     it('should store a remix of a template outside the catalog as custom', async () => {
       setToggle(true);
       mockLibraryService.listTemplates.mockResolvedValue([{ slug: 'demo' }]);

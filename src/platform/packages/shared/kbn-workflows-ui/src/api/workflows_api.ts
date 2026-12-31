@@ -442,16 +442,16 @@ export class WorkflowApi {
    * template it started from.
    */
   async createWorkflowFromTemplateRemix({
-    yaml,
     template,
-  }: {
-    yaml: string;
+    yaml,
+    access_control,
+  }: Pick<CreateWorkflowCommand, 'yaml' | 'access_control'> & {
     template: WorkflowsCreateRouteTemplate;
   }): Promise<WorkflowDetailDto> {
     return this.http.post(
       `${INTERNAL_BASE}/library/templates/${encodeURIComponent(template.slug)}/remix`,
       {
-        body: JSON.stringify({ yaml, version: template.version }),
+        body: JSON.stringify({ yaml, version: template.version, access_control }),
         version: INTERNAL_API_VERSION,
       }
     );
