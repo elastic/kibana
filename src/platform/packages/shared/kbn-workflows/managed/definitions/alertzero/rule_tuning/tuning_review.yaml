@@ -136,7 +136,7 @@ consts:
   # Mirrors the `maxLength` of `name` in the add-rule-exception action input. Applied by
   # build_exception_name, not in the agent schema, for the same reason as the caps above.
   max_exception_name_length: 256
-  max_exception_comment_excerpt_length: 200
+  max_exception_comment_excerpt_words: 40
   max_exception_comment_length: 1024
   # Mirrors ALERTS_BATCH_MAX_SIZE. `security.alerts` rejects a longer `alertIds`
   # list. The attachment shows the first 20 ids. The proposal text does not.
@@ -594,8 +594,9 @@ steps:
 
         The analyst sees your output as a proposal card, so fill every field for a
         reader who has not seen the alerts: title is one short line naming the
-        change; summary says why the rule needs tuning; fp_pattern describes the
-        recurring benign pattern; reasoning is a numbered list of the steps that led
+        change; summary says in one or two sentences why the rule needs tuning;
+        fp_pattern is one sentence that names the field values the false positives
+        share; reasoning is a numbered list of the steps that led
         to the recommendation; confidence is how sure you are that the change removes
         the false positives without losing detections.
 
@@ -1463,8 +1464,8 @@ steps:
         {%- capture details -%}
         Proposed by Rule Tuning worker.
         Exception: {{ steps.build_exception_name.output.name | replace: '~~~', '~ ~ ~' | truncate: 100, '…' }}
-        Reason: {{ diagnosis.summary | strip | default: 'See the investigation for the reason for this change.' | replace: '~~~', '~ ~ ~' | strip_newlines | truncate: consts.max_exception_comment_excerpt_length, '…' }}
-        {{ diagnosis.fp_pattern | strip | default: "See the investigation for the reviewed alerts." | replace: '~~~', '~ ~ ~' | strip_newlines | truncate: consts.max_exception_comment_excerpt_length, '…' }}
+        Reason: {{ diagnosis.summary | strip | default: 'See the investigation for the reason for this change.' | replace: '~~~', '~ ~ ~' | normalize_whitespace | truncatewords: consts.max_exception_comment_excerpt_words, '…' }}
+        Pattern: {{ diagnosis.fp_pattern | strip | default: "See the investigation for the reviewed alerts." | replace: '~~~', '~ ~ ~' | normalize_whitespace | truncatewords: consts.max_exception_comment_excerpt_words, '…' }}
         {%- endcapture -%}
         {{ details | truncate: details_limit, '…' }}
         {{ investigation }}

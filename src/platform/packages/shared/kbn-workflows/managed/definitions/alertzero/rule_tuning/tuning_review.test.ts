@@ -156,7 +156,7 @@ describe('tuning_review exception comment', () => {
       'Proposed by Rule Tuning worker.',
       'Exception: Exclude scheduled backups',
       'Reason: Scheduled backups are expected',
-      'Alerts match the backup job',
+      'Pattern: Alerts match the backup job',
       `Investigation: ${investigation}`,
     ]);
     expect(preview).toContain(text);
@@ -172,8 +172,28 @@ describe('tuning_review exception comment', () => {
     const text = draft('~~~'.repeat(500), 'Long evidence '.repeat(100), spaceId, 'a'.repeat(256));
     expect(text.length).toBeLessThanOrEqual(1024);
     expect(text).not.toContain('~~~');
-    expect(text).toContain('\nLong evidence');
+    expect(text).toContain('\nPattern: Long evidence');
     expect(text).toContain(`Investigation: ${investigation.replace('tuning-test', spaceId)}`);
+  });
+
+  it('cuts long excerpts at a word boundary and keeps the labels', () => {
+    const words = Array.from({ length: 60 }, (_, i) => `word${i}`);
+    const text = draft(
+      'unused',
+      words.join(' '),
+      'tuning-test',
+      'Exclude scheduled backups',
+      words.join(' ')
+    );
+    const kept = `${words.slice(0, 40).join(' ')}…`;
+
+    expect(text.split('\n')).toEqual([
+      'Proposed by Rule Tuning worker.',
+      'Exception: Exclude scheduled backups',
+      `Reason: ${kept}`,
+      `Pattern: ${kept}`,
+      `Investigation: ${investigation}`,
+    ]);
   });
 
   it('uses the short summary and removes markdown line breaks before truncating', () => {
@@ -184,7 +204,9 @@ describe('tuning_review exception comment', () => {
 
     expect(text).toContain(`Reason: ${summary}`);
     expect(text).not.toContain(reasoning);
-    expect(text).toContain('Known backup activity.- Same service account.- Same destination.');
+    expect(text).toContain(
+      'Pattern: Known backup activity. - Same service account. - Same destination.'
+    );
     expect(text).not.toContain('Known backup activity.\n');
   });
 });
