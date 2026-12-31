@@ -8,17 +8,34 @@
  */
 
 import { calculatePopoverPosition } from '@elastic/eui';
+import type { Item, SceneItem, View } from 'vega';
 import { formatValue as createTooltipContent } from 'vega-tooltip';
 import _ from 'lodash';
+import type { ParsedTooltipConfig } from '../data_model/types';
 
 // Some of this code was adapted from https://github.com/vega/vega-tooltip
 
 const tooltipId = 'vega-kibana-tooltip';
 
+/** The scenegraph handler Vega passes as the first argument of a tooltip handler. */
+interface SceneHandler {
+  origin(): [number, number];
+}
+
+/** vega's `Item` type omits the scenegraph bounds that the tooltip is anchored to. */
+type BoundedItem = Item & Pick<SceneItem, 'bounds'>;
+
+/** A group enclosing a mark; vega's typings leave `mark.group` untyped. */
+interface GroupItem {
+  x: number;
+  y: number;
+  mark: { group?: GroupItem };
+}
+
 /**
  * Simulate the result of the DOM's getBoundingClientRect()
  */
-function createRect(left, top, width, height) {
+function createRect(left: number, top: number, width: number, height: number) {
   return {
     left,
     top,
@@ -35,8 +52,16 @@ function createRect(left, top, width, height) {
  * The tooltip handler class.
  */
 export class TooltipHandler {
-  constructor(container, view, opts) {
-    this.container = container;
+  private readonly position: ParsedTooltipConfig['position'];
+  private readonly padding: number;
+  private readonly centerOnMark: number;
+  private readonly textTruncate: boolean;
+
+  constructor(
+    private readonly container: HTMLElement,
+    view: View,
+    opts: ParsedTooltipConfig
+  ) {
     this.position = opts.position;
     this.padding = opts.padding;
     this.centerOnMark = opts.centerOnMark;
@@ -48,7 +73,7 @@ export class TooltipHandler {
   /**
    * The handler function.
    */
-  handler(view, event, item, value) {
+  handler(sceneHandler: SceneHandler, event: MouseEvent, item: Item, value: unknown): void {
     this.hideTooltip();
 
     // hide tooltip for null, undefined, or empty string values
@@ -72,26 +97,28 @@ export class TooltipHandler {
     // add to DOM to calculate tooltip size
     document.body.appendChild(el);
 
+    const { bounds } = item as BoundedItem;
+
     // if centerOnMark numeric value is smaller than the size of the mark, use mouse [x,y]
     let anchorBounds;
-    if (item.bounds.width() > this.centerOnMark || item.bounds.height() > this.centerOnMark) {
+    if (bounds.width() > this.centerOnMark || bounds.height() > this.centerOnMark) {
       // I would expect clientX/Y, but that shows incorrectly
       anchorBounds = createRect(event.clientX, event.clientY, 0, 0);
     } else {
       const containerBox = this.container.getBoundingClientRect();
-      let left = containerBox.left + view._origin[0] + item.bounds.x1;
-      let top = containerBox.top + view._origin[1] + item.bounds.y1;
+      const [originX, originY] = sceneHandler.origin();
+      let left = containerBox.left + originX + bounds.x1;
+      let top = containerBox.top + originY + bounds.y1;
 
       // loop item mark group
-      let ancestorItem = item;
-
-      while (ancestorItem.mark.group) {
-        ancestorItem = ancestorItem.mark.group;
-        left += ancestorItem.x;
-        top += ancestorItem.y;
+      let group: GroupItem | undefined = item.mark.group;
+      while (group) {
+        left += group.x;
+        top += group.y;
+        group = group.mark.group;
       }
 
-      anchorBounds = createRect(left, top, item.bounds.width(), item.bounds.height());
+      anchorBounds = createRect(left, top, bounds.width(), bounds.height());
     }
 
     const pos = calculatePopoverPosition(
@@ -104,7 +131,7 @@ export class TooltipHandler {
     el.setAttribute('style', `top: ${pos.top}px; left: ${pos.left}px`);
   }
 
-  hideTooltip() {
+  hideTooltip(): void {
     const el = document.getElementById(tooltipId);
     if (el) el.remove();
   }

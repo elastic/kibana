@@ -10,7 +10,14 @@
 import { of } from 'rxjs';
 import { cloneDeep } from 'lodash';
 import moment from 'moment';
+import type { estypes } from '@elastic/elasticsearch';
+import { coreMock } from '@kbn/core/public/mocks';
+import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
+import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { EsQueryParser } from './es_query_parser';
+import { SearchAPI } from './search_api';
+import { TimeCache } from './time_cache';
+import type { EsQueryRequest, UrlObject } from './types';
 
 const second = 1000;
 const minute = 60 * second;
@@ -26,14 +33,41 @@ const ctxObj = {
   bool: { must: { match_all: { a: 1 } }, must_not: { b: 2 }, filter: { e: 6 } },
 };
 
-function create(min, max, dashboardCtx) {
+const emptyResponse: estypes.SearchResponse = {
+  took: 0,
+  timed_out: false,
+  _shards: { total: 0, successful: 0, failed: 0 },
+  hits: { hits: [] },
+};
+
+const createRequest = (url: UrlObject): EsQueryRequest => ({
+  url,
+  name: '',
+  dataObject: { values: emptyResponse },
+});
+
+const createTimeCache = (min: number, max: number) => {
+  const timeCache = new TimeCache(
+    dataPluginMock.createStartContract().query.timefilter.timefilter,
+    0
+  );
+  jest.spyOn(timeCache, 'getTimeBounds').mockReturnValue({ min, max });
+  return timeCache;
+};
+
+const createSearchAPI = () =>
+  new SearchAPI({
+    search: dataPluginMock.createStartContract().search,
+    indexPatterns: dataViewPluginMocks.createStartContract(),
+    uiSettings: coreMock.createStart().uiSettings,
+  });
+
+function create(min: number, max: number, dashboardCtx?: object) {
   const inst = new EsQueryParser(
-    {
-      getTimeBounds: () => ({ min, max }),
-    },
-    () => {},
+    createTimeCache(min, max),
+    createSearchAPI(),
     cloneDeep(dashboardCtx),
-    () => (inst.$$$warnCount = (inst.$$$warnCount || 0) + 1)
+    jest.fn()
   );
   return inst;
 }
@@ -89,39 +123,35 @@ describe(`EsQueryParser time`, () => {
 });
 
 describe('EsQueryParser.populateData', () => {
-  let searchApiStub;
-  let data;
-  let parser;
+  let searchApiStub: jest.SpiedFunction<SearchAPI['search']>;
+  let data: Array<{ name: string; rawResponse: estypes.SearchResponse }>;
+  let parser: EsQueryParser;
 
   beforeEach(() => {
-    searchApiStub = {
-      search: jest.fn(() => of(data)),
-    };
-    parser = new EsQueryParser({}, searchApiStub, undefined, undefined);
+    const searchAPI = createSearchAPI();
+    searchApiStub = jest.spyOn(searchAPI, 'search').mockImplementation(() => of(data));
+    parser = new EsQueryParser(createTimeCache(0, 0), searchAPI, undefined, undefined);
   });
 
   test('should set the timeout for each request', async () => {
     data = [
-      { id: 0, rawResponse: {} },
-      { id: 1, rawResponse: {} },
+      { name: 'response 0', rawResponse: emptyResponse },
+      { name: 'response 1', rawResponse: emptyResponse },
     ];
-    await parser.populateData([
-      { url: { body: {} }, dataObject: {} },
-      { url: { body: {} }, dataObject: {} },
-    ]);
+    await parser.populateData([createRequest({ body: {} }), createRequest({ body: {} })]);
 
-    expect(searchApiStub.search.mock.calls[0][0][0].body).toBeDefined();
+    expect(searchApiStub.mock.calls[0][0][0].body).toBeDefined();
   });
 
   test('should remove possible timeout parameters on a request', async () => {
-    data = [{ id: 0, rawResponse: {} }];
-    await parser.populateData([{ url: { body: { timeout: '500h' } }, dataObject: {} }]);
-    expect(searchApiStub.search.mock.calls[0][0][0].body.timeout).toBeDefined();
+    data = [{ name: 'response 0', rawResponse: emptyResponse }];
+    await parser.populateData([createRequest({ body: { timeout: '500h' } })]);
+    expect(searchApiStub.mock.calls[0][0][0].body.timeout).toBeDefined();
   });
 });
 
 describe(`EsQueryParser.injectQueryContextVars`, () => {
-  function check(obj, expected, ctx) {
+  function check(obj: object, expected: object, ctx?: object) {
     return () => {
       create(rangeStart, rangeEnd, ctx)._injectContextVars(obj, true);
       expect(obj).toEqual(expected);
@@ -130,7 +160,7 @@ describe(`EsQueryParser.injectQueryContextVars`, () => {
 
   test(`empty`, check({}, {}));
   test(`simple`, () => {
-    const obj = { a: { c: 10 }, b: [{ d: 2 }, 4, 5], c: [], d: {} };
+    const obj: Record<string, unknown> = { a: { c: 10 }, b: [{ d: 2 }, 4, 5], c: [], d: {} };
     check(obj, cloneDeep(obj));
   });
   test(`must clause empty`, check({ arr: ['%dashboard_context-must_clause%'] }, { arr: [] }, {}));
@@ -214,7 +244,7 @@ describe(`EsQueryParser.injectQueryContextVars`, () => {
 });
 
 describe(`EsQueryParser.parseEsRequest`, () => {
-  function check(req, ctx, expected) {
+  function check(req: object, ctx: object, expected: object) {
     return () => {
       create(rangeStart, rangeEnd, ctx).parseUrl({}, req);
       expect(req).toEqual(expected);
