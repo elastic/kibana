@@ -8,7 +8,7 @@
  */
 
 import type { Logger } from '@kbn/logging';
-import type { CoreContext, CoreService } from '@kbn/core-base-server-internal';
+import type { CoreContext, CoreService } from '@kbn/core-base-server/internal';
 import {
   assertTopicName,
   PUBSUB_MAX_ID_LENGTH,

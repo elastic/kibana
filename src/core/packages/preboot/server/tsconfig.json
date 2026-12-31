@@ -15,7 +15,7 @@
   ],
   "kbn_references": [
     "@kbn/logging",
-    "@kbn/core-base-server-internal",
+    "@kbn/core-base-server",
     "@kbn/core-base-common",
     "@kbn/config",
     "@kbn/config-mocks",

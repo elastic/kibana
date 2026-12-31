@@ -19,6 +19,8 @@ export interface RequestFlyoutFilters {
   end: string;
   rangeFrom: string;
   rangeTo: string;
+  /** A latency map selection, as KQL. Absent when the map narrows nothing. */
+  kuery?: string;
 }
 
 /** Plugin services of the host (the APM app, or an embeddable) the flyout renders in. */
