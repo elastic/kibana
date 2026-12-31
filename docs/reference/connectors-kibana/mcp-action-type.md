@@ -56,10 +56,15 @@ The connector authenticates with static credentials that you store on the connec
 stack: preview 9.3-9.6, ga 9.7+
 ```
 
-The MCP connector follows the [action settings](../configuration-reference/alerting-settings.md) in `kibana.yml`:
+The MCP connector follows these [action settings](../configuration-reference/alerting-settings.md) in `kibana.yml`:
 
-- [`xpack.actions.allowedHosts`](../configuration-reference/alerting-settings.md#xpack-actions-allowedhosts) controls which hosts the connector can call.
-- From {{stack}} 9.3.2, the connector also follows [`xpack.actions.customHostSettings`](../configuration-reference/alerting-settings.md#xpack-actions-customhostsettings), [`xpack.actions.ssl.verificationMode`](../configuration-reference/alerting-settings.md#action-config-verification-mode), [`xpack.actions.proxyUrl`](../configuration-reference/alerting-settings.md#xpack-actions-proxyurl), and [`xpack.actions.proxyBypassHosts`](../configuration-reference/alerting-settings.md#xpack-actions-proxybypasshosts). For example, use `customHostSettings` to trust a private certificate authority. On 9.3.0 and 9.3.1, the connector ignores these settings, so a server behind a proxy or with a certificate from a private certificate authority can fail even when the settings are correct.
+- [`xpack.actions.allowedHosts`](../configuration-reference/alerting-settings.md#xpack-actions-allowedhosts): Controls which hosts the connector can call.
+- [`xpack.actions.customHostSettings`](../configuration-reference/alerting-settings.md#xpack-actions-customhostsettings): Sets TLS options for specific hosts, for example to trust a private certificate authority.
+- [`xpack.actions.ssl.verificationMode`](../configuration-reference/alerting-settings.md#action-config-verification-mode): Controls how the connector verifies the server certificate.
+- [`xpack.actions.proxyUrl`](../configuration-reference/alerting-settings.md#xpack-actions-proxyurl): Sends requests through a proxy.
+- [`xpack.actions.proxyBypassHosts`](../configuration-reference/alerting-settings.md#xpack-actions-proxybypasshosts): Lists hosts that the connector calls without the proxy.
+
+On {{stack}} 9.3.0 and 9.3.1, the connector follows only `allowedHosts`. It ignores the other settings, so a server behind a proxy or with a certificate from a private certificate authority can fail even when the settings are correct.
 
 ## Test connectors [mcp-action-configuration]
 
