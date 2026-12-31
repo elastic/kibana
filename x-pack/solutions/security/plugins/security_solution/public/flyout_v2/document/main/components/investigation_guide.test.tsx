@@ -76,6 +76,17 @@ describe('<InvestigationGuide />', () => {
     expect(getByTestId(INVESTIGATION_GUIDE_TEST_ID)).not.toHaveTextContent(NO_DATA_MESSAGE);
   });
 
+  it('should keep the investigation guide button while the rule refetches', () => {
+    (useRuleWithFallback as jest.Mock).mockReturnValue({
+      loading: true,
+      error: false,
+      rule: { note: 'test note' },
+    });
+    const { getByTestId, queryByTestId } = renderInvestigationGuide();
+    expect(getByTestId(INVESTIGATION_GUIDE_BUTTON_TEST_ID)).toBeInTheDocument();
+    expect(queryByTestId(INVESTIGATION_GUIDE_LOADING_TEST_ID)).not.toBeInTheDocument();
+  });
+
   it('should render no data message when there is no ruleId', () => {
     (useRuleWithFallback as jest.Mock).mockReturnValue({
       loading: false,

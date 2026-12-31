@@ -51,6 +51,7 @@ export const InvestigationGuide = memo(({ hit }: InvestigationGuideProps) => {
 
   const { loading, error, rule } = useRuleWithFallback(ruleId);
   const ruleNote = rule?.note;
+  const isInitialLoading = loading && !rule;
 
   return (
     <>
@@ -63,7 +64,7 @@ export const InvestigationGuide = memo(({ hit }: InvestigationGuideProps) => {
         <DocumentToolsFlyoutHeader title={INVESTIGATION_GUIDE_TITLE} hit={hit} />
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
-        {loading ? (
+        {isInitialLoading ? (
           <EuiSkeletonText
             contentAriaLabel={i18n.translate(
               'xpack.securitySolution.flyout.document.investigationGuide.loadingAriaLabel',
