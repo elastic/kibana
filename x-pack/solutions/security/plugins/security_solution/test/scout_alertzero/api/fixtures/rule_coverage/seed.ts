@@ -6,6 +6,7 @@
  */
 
 import { SYSTEM_INDICES_SUPERUSER, SYSTEM_INDICES_SUPERUSER_PASSWORD } from '@kbn/es';
+import { SECURITY_SOLUTION_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
 import { CONTEXT_ENGINE_ENABLED_SETTING_ID } from '@kbn/management-settings-ids';
 import type { EsClient } from '@kbn/scout-security';
 import { createDetectionsApi } from '@kbn/security-solution-test-api-clients/scout';
@@ -111,9 +112,6 @@ export const deleteCoveringRule = async (
   expectStatus(`Delete rule ${ruleId}`, deleted);
 };
 
-/** Prebuilt rule assets are saved objects shared by every space, in this index. */
-export const RULE_ASSET_INDEX = '.kibana_security_solution';
-
 /** The version of the prebuilt rule asset seeded for a test. */
 export const PREBUILT_RULE_VERSION = 1;
 
@@ -141,7 +139,7 @@ export const seedPrebuiltRuleAsset = async (
   const now = new Date().toISOString();
   await esClient.index(
     {
-      index: RULE_ASSET_INDEX,
+      index: SECURITY_SOLUTION_SAVED_OBJECT_INDEX,
       id: ruleAssetId(ruleId, version),
       refresh: 'wait_for',
       document: {
