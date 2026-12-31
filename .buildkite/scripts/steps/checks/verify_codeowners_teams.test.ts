@@ -18,7 +18,9 @@ jest.mock('../../../pipeline-utils/load_kibana_module.ts', () => ({
 }));
 
 import type { CodeOwnersEntry, Team } from '@kbn/code-owners';
+import ignore from 'ignore';
 import {
+  findAuthTypesOwnershipIssues,
   findConnectorSpecsOwnershipIssues,
   findUnrecognizedTeams,
   getCodeownersTeams,
@@ -28,8 +30,12 @@ import {
 const team = (id: string, githubTeam?: string): Team =>
   ({ id, name: id, github: { team: githubTeam } }) as Team;
 
-const entry = (teams: string[], pattern = '*'): CodeOwnersEntry =>
-  ({ pattern, teams }) as CodeOwnersEntry;
+const entry = (teams: string[], pattern = '*'): CodeOwnersEntry => ({
+  pattern,
+  teams,
+  areas: [],
+  matcher: ignore().add(pattern),
+});
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -158,6 +164,45 @@ describe('findConnectorSpecsOwnershipIssues', () => {
 
     expect(findConnectorSpecsOwnershipIssues(rootEntries, mockGetCodeOwnersEntries())).toEqual([
       'src/platform/packages/shared/kbn-connector-specs/src/specs/github/** must explicitly assign an @elastic team',
+    ]);
+  });
+});
+
+describe('findAuthTypesOwnershipIssues', () => {
+  it('reports test and source files masked by an ownerless override', () => {
+    const codeownersEntries = [
+      entry([], 'src/platform/packages/shared/kbn-connector-specs/src/auth_types/**'),
+      entry(['elastic/response-ops'], 'src/platform/packages/shared/kbn-connector-specs'),
+    ];
+
+    expect(
+      findAuthTypesOwnershipIssues(['new_auth.test.ts', 'new_auth.ts'], codeownersEntries)
+    ).toEqual([
+      'src/platform/packages/shared/kbn-connector-specs/src/auth_types/new_auth.test.ts must resolve to an @elastic team',
+      'src/platform/packages/shared/kbn-connector-specs/src/auth_types/new_auth.ts must resolve to an @elastic team',
+    ]);
+  });
+
+  it('accepts a later team rule and rejects an individual owner', () => {
+    const codeownersEntries = [
+      entry(
+        ['elastic/workflows-eng'],
+        'src/platform/packages/shared/kbn-connector-specs/src/auth_types/owned_auth*'
+      ),
+      entry(
+        ['individual'],
+        'src/platform/packages/shared/kbn-connector-specs/src/auth_types/individual_auth*'
+      ),
+      entry([], 'src/platform/packages/shared/kbn-connector-specs/src/auth_types/**'),
+    ];
+
+    expect(
+      findAuthTypesOwnershipIssues(
+        ['owned_auth.ts', 'owned_auth.test.ts', 'individual_auth.ts'],
+        codeownersEntries
+      )
+    ).toEqual([
+      'src/platform/packages/shared/kbn-connector-specs/src/auth_types/individual_auth.ts must resolve to an @elastic team',
     ]);
   });
 });

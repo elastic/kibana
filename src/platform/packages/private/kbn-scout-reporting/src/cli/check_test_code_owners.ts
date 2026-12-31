@@ -10,8 +10,8 @@
 import { run } from '@kbn/dev-cli-runner';
 import { createFailError } from '@kbn/dev-cli-errors';
 import { getRepoFiles } from '@kbn/get-repo-files';
-import { getCodeOwnersEntries } from '@kbn/code-owners';
-import ignore from 'ignore';
+import { getCodeOwnersEntries, type CodeOwnersEntry } from '@kbn/code-owners';
+import ignore, { type Ignore } from 'ignore';
 
 // Non-test artifacts that live under FTR trees (generated package.json, moon inputs, …)
 const IGNORED_FILENAMES = ['moon.yml', 'package.json'];
@@ -49,15 +49,46 @@ const TEST_FILE_GROUPS = [
   { label: 'Jest', patterns: JEST_TEST_PATTERNS },
 ];
 
+/** Return a fast owner predicate that respects the last matching CODEOWNERS entry. */
+export const createHasCodeOwner = (
+  codeOwnersEntries: readonly CodeOwnersEntry[]
+): ((repoPath: string) => boolean) => {
+  const ownedEntries = codeOwnersEntries.filter(({ teams }) => teams.length > 0);
+  const ownerlessEntries = codeOwnersEntries.filter(({ teams }) => teams.length === 0);
+  const ownedMatcher = ignore().add(ownedEntries.map(({ pattern }) => pattern));
+  const ownerlessMatcher = ignore().add(ownerlessEntries.map(({ pattern }) => pattern));
+  const laterOwnedMatchers = new Map<CodeOwnersEntry, Ignore>();
+
+  return (repoPath): boolean => {
+    if (!ownedMatcher.test(repoPath).ignored) return false;
+    if (!ownerlessMatcher.test(repoPath).ignored) return true;
+
+    // Entries are reversed: the first matching ownerless entry is the latest one in CODEOWNERS.
+    const lastOwnerlessEntry = ownerlessEntries.find(
+      ({ matcher }) => matcher.test(repoPath).ignored
+    );
+    if (!lastOwnerlessEntry) return false;
+
+    let laterOwnedMatcher = laterOwnedMatchers.get(lastOwnerlessEntry);
+    if (!laterOwnedMatcher) {
+      const entryIndex = codeOwnersEntries.indexOf(lastOwnerlessEntry);
+      laterOwnedMatcher = ignore().add(
+        codeOwnersEntries
+          .slice(0, entryIndex)
+          .filter(({ teams }) => teams.length > 0)
+          .map(({ pattern }) => pattern)
+      );
+      laterOwnedMatchers.set(lastOwnerlessEntry, laterOwnedMatcher);
+    }
+
+    return laterOwnedMatcher.test(repoPath).ignored;
+  };
+};
+
 export async function checkTestCodeOwnersCLI(): Promise<void> {
   await run(
     async ({ log }) => {
-      const matcher = ignore().add(
-        getCodeOwnersEntries()
-          .filter((entry) => entry.teams.length > 0)
-          .map((entry) => entry.pattern)
-      );
-      const hasOwner = (path: string): boolean => matcher.test(path).ignored;
+      const hasOwner = createHasCodeOwner(getCodeOwnersEntries());
 
       let totalFiles = 0;
       const allMissing: string[] = [];
