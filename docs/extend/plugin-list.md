@@ -235,6 +235,7 @@ mapped_pages:
 | [profilingDataAccess](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/profiling_data_access) | WARNING: Missing or empty README. |
 | [proposals](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/proposals/README.md) | A proposal is a recommendation an agent makes and a human decides. This plugin owns the record, its API, and its workflow steps, so a Worker in any solution can create one and any solution's UI can act on it. |
 | [queryActivity](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/query_activity/README.md) | A Kibana plugin for viewing and managing currently running queries. |
+| [queryLogs](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/query_logs) | WARNING: Missing or empty README. |
 | [reindexService](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/private/reindex_service/README.md) | Reindexing as a service |
 | [remoteClusters](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/private/remote_clusters/README.md) | This plugin helps users manage their remote clusters, which enable cross-cluster search and cross-cluster replication. |
 | [reporting](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/private/reporting/README.md) | An awesome Kibana reporting plugin |

@@ -278,6 +278,7 @@ export const getNavigationTreeDefinition = ({
                       link: 'monitoring',
                     },
                     { badgeType: 'new', link: 'management:queryActivity' },
+                    { badgeType: 'new', link: 'management:queryLogs' },
                   ],
                   title: i18n.translate(
                     'xpack.enterpriseSearch.searchNav.management.clusterPerformance',

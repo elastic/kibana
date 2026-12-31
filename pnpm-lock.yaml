@@ -3116,6 +3116,9 @@ importers:
       '@kbn/query-activity-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/shared/query_activity
+      '@kbn/query-logs-plugin':
+        specifier: workspace:*
+        version: link:x-pack/platform/plugins/shared/query_logs
       '@kbn/random-sampling':
         specifier: workspace:*
         version: link:x-pack/platform/packages/private/kbn-random-sampling
@@ -9662,6 +9665,8 @@ importers:
   x-pack/platform/plugins/shared/proposals: {}
 
   x-pack/platform/plugins/shared/query_activity: {}
+
+  x-pack/platform/plugins/shared/query_logs: {}
 
   x-pack/platform/plugins/shared/rule_registry: {}
 

@@ -1536,6 +1536,7 @@ packages:
   - 'x-pack/platform/plugins/shared/package_registry'
   - 'x-pack/platform/plugins/shared/proposals'
   - 'x-pack/platform/plugins/shared/query_activity'
+  - 'x-pack/platform/plugins/shared/query_logs'
   - 'x-pack/platform/plugins/shared/rule_registry'
   - 'x-pack/platform/plugins/shared/sample_data_ingest'
   - 'x-pack/platform/plugins/shared/sandbox'

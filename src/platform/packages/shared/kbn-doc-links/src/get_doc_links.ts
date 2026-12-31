@@ -621,6 +621,7 @@ export const getDocLinks = ({ kibanaBranch, buildFlavor }: GetDocLinkOptions): D
         ? `${ELASTIC_DOCS}deploy-manage/api-keys/serverless-project-api-keys`
         : `${ELASTIC_DOCS}deploy-manage/api-keys/elasticsearch-api-keys`,
       queryActivity: `${ELASTIC_DOCS}deploy-manage/monitor/query-activity`,
+      queryLogs: `${ELASTIC_DOCS}deploy-manage/monitor/logging-configuration/query-logs`,
     },
     ml: {
       guide: `${ELASTIC_DOCS}explore-analyze/machine-learning`,

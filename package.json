@@ -1061,6 +1061,7 @@
     "@kbn/proposals-ui": "workspace:*",
     "@kbn/pubsub-example-plugin": "workspace:*",
     "@kbn/query-activity-plugin": "workspace:*",
+    "@kbn/query-logs-plugin": "workspace:*",
     "@kbn/random-sampling": "workspace:*",
     "@kbn/react-env": "workspace:*",
     "@kbn/react-field": "workspace:*",

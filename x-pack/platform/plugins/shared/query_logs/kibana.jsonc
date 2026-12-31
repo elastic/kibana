@@ -1,0 +1,16 @@
+{
+  "type": "plugin",
+  "id": "@kbn/query-logs-plugin",
+  "owner": ["@elastic/search-ml-ux"],
+  "group": "platform",
+  "visibility": "shared",
+  "description": "Adds the Query logs page to Stack Management.",
+  "plugin": {
+    "id": "queryLogs",
+    "server": true,
+    "browser": true,
+    "requiredPlugins": ["features", "management", "share"],
+    "requiredBundles": ["esUiShared"],
+    "optionalPlugins": ["cloud"]
+  }
+}
