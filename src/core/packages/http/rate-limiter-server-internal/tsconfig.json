@@ -16,7 +16,7 @@
     "@kbn/core-http-server-mocks",
     "@kbn/core-metrics-server-mocks",
     "@kbn/utility-types",
-    "@kbn/core-base-server-internal",
+    "@kbn/core-base-server",
     "@kbn/core-metrics-server",
     "@kbn/core-metrics-server-internal",
     "@kbn/core-status-common",

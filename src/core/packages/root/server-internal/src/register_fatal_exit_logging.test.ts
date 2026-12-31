@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { CriticalError } from '@kbn/core-base-server-internal';
+import { CriticalError } from '@kbn/core-base-server/internal';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { FatalExitLogging } from './register_fatal_exit_logging';
 import { registerFatalExitLogging } from './register_fatal_exit_logging';

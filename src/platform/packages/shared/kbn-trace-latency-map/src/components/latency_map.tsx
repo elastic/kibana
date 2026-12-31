@@ -893,7 +893,7 @@ function LatencyMapView({
             size="xs"
             color="accent"
             position="absolute"
-            css={{ zIndex: 1 }}
+            css={{ zIndex: euiTheme.levels.content }}
             data-test-subj="traceLatencyMapProgressBar"
           />
         </EuiDelayRender>

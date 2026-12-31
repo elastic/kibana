@@ -1587,6 +1587,7 @@
     "pagerduty_mcp.manageStatusPages",
     "pagerduty_mcp.manageTeams",
     "pagerduty_mcp.resolveIncident",
+    "pagerduty_mcp.sendEvent",
     "pagerduty_mcp.triggerIncident",
     "pagerduty_mcp.updateIncident",
     "palo_alto_ngfw.blockApplication",
@@ -2323,11 +2324,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "d81b0412b24feb43bbf37dbd17b98468a3117fc49ccb0c3c35bc76ce866202ab"
+      "sha256": "8e3f4d1c596c4ef5767cfb6f5726d4c06d92bd137ed6ca9ca56635d5dfc28063"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "9d56b8034217d55b0ab2a8504fd10117e279c348f08ab82501a6c0e27a2ce30f"
+      "sha256": "42dab16baf2cfe526c7629c0799b13ddf20163f7ffe4f75b7d280b1db4cb78dd"
     }
   }
 }
