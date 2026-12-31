@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { olsAuditEvent, withUnknownOutcome } from './audit';
+import { accessChangeWithUnknownOutcome, olsAuditEvent } from './audit';
 
 describe('olsAuditEvent', () => {
   it('describes a single object without its title', () => {
@@ -109,11 +109,11 @@ describe('olsAuditEvent', () => {
     );
   });
 
-  describe('withUnknownOutcome', () => {
+  describe('accessChangeWithUnknownOutcome', () => {
     const params = { type: 'action', id: 'connector-1', spaceId: 'default' };
 
     it('reports an access change whose result is not known as an unknown change', () => {
-      const update = withUnknownOutcome(
+      const update = accessChangeWithUnknownOutcome(
         olsAuditEvent({
           ...params,
           action: 'ols_update',
@@ -121,7 +121,7 @@ describe('olsAuditEvent', () => {
           details: '(x)',
         })
       );
-      const transfer = withUnknownOutcome(
+      const transfer = accessChangeWithUnknownOutcome(
         olsAuditEvent({ ...params, action: 'ols_transfer', operation: 'transfer' })
       );
 
@@ -142,7 +142,7 @@ describe('olsAuditEvent', () => {
         operation: 'manage_access',
       });
 
-      expect(withUnknownOutcome(override)).toBe(override);
+      expect(accessChangeWithUnknownOutcome(override)).toBe(override);
     });
   });
 

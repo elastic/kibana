@@ -123,7 +123,7 @@ export const olsAuditEvent = ({
  * @param event An event from {@link olsAuditEvent}.
  * @returns The event with outcome `unknown` and a message that does not claim the change is stored.
  */
-export const withUnknownOutcome = (event: AuditEvent): AuditEvent => {
+export const accessChangeWithUnknownOutcome = (event: AuditEvent): AuditEvent => {
   const action = event.event?.action as OlsAuditAction | undefined;
   const message = action && UNKNOWN_OUTCOME_MESSAGES[action];
   if (!action || !message || !event.message.startsWith(MESSAGES[action])) {

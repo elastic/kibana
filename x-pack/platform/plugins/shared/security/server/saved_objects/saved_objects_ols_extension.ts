@@ -13,7 +13,7 @@ import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 import { AclChangeError, type AclObjectDecision } from '@kbn/ols';
 import type { AuditLogger } from '@kbn/security-plugin-types-server';
 
-import { withUnknownOutcome } from '../authorization/ols/audit';
+import { accessChangeWithUnknownOutcome } from '../authorization/ols/audit';
 import type { ScopedOlsServiceContract } from '../authorization/ols/scoped_ols_service';
 
 type OlsExtensionParams<K extends keyof ISavedObjectsOlsExtension> =
@@ -138,7 +138,9 @@ export class SavedObjectsOlsExtension implements ISavedObjectsOlsExtension {
       commitAudit: (outcome: 'success' | 'unknown' = 'success') => {
         try {
           for (const event of auditEvents) {
-            this.auditLogger.log(outcome === 'unknown' ? withUnknownOutcome(event) : event);
+            this.auditLogger.log(
+              outcome === 'unknown' ? accessChangeWithUnknownOutcome(event) : event
+            );
           }
         } catch (error) {
           this.logger.error(
