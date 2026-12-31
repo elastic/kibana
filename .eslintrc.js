@@ -2614,6 +2614,16 @@ module.exports = {
       },
     },
     {
+      // vega re-exports vega-util with `export * from 'vega-util'`, and vega-util only
+      // declares its entry point in package.json "exports", which eslint-plugin-import's
+      // node resolver cannot read. The re-exported names then look missing to
+      // import/named, so skip export analysis of vega. TypeScript still checks these imports.
+      files: ['src/platform/plugins/private/vis_types/vega/**/*.js'],
+      settings: {
+        'import/ignore': ['node_modules/vega/'],
+      },
+    },
+    {
       // Allow axios in files that already use it. New axios imports are blocked
       // globally by RESTRICTED_IMPORTS; this allowlist should only ever shrink
       // as consumers migrate to the native `fetch` API. Placed last so it wins
