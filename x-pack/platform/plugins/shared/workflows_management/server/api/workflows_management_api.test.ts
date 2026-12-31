@@ -4220,7 +4220,7 @@ steps:
         'default',
         { approved: true },
         mockRequest,
-        { fastResume: true }
+        { fastResume: true, stepExecutionId: 'step-exec-1' }
       );
       expect(mockWorkflowsExecutionEngine.resumeWorkflowExecution).toHaveBeenNthCalledWith(
         2,
@@ -4228,7 +4228,7 @@ steps:
         'default',
         { approved: true },
         mockRequest,
-        undefined
+        { stepExecutionId: 'step-exec-2' }
       );
     });
 

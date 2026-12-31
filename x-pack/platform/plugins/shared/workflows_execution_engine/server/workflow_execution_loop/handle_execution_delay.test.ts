@@ -133,6 +133,28 @@ describe('handleExecutionDelay', () => {
       }
     );
 
+    it('keeps the armed user wake when only the extra timer conflicts', async () => {
+      const params = makeParams();
+      jest.mocked(params.workflowRuntime.getWorkflowExecution).mockReturnValue({
+        ...params.workflowRuntime.getWorkflowExecution(),
+        effectiveIdentity: { type: 'user', mode: 'owner', username: 'alice', realm: 'native' },
+      });
+      jest.mocked(params.workflowExecutionGraph.getWorkflowLevelTimeout).mockReturnValue('2h');
+      jest
+        .mocked(params.workflowTaskManager.scheduleWorkflowGlobalTimeoutResumeTask)
+        .mockRejectedValue(new Error('409'));
+      await handleExecutionDelay(
+        params,
+        makeStepRuntime({
+          stepExecution: {
+            status: ExecutionStatus.WAITING_FOR_INPUT,
+          } as StepExecutionRuntime['stepExecution'],
+        })
+      );
+      expect(params.workflowLogger.logWarn).toHaveBeenCalledWith(expect.stringContaining('409'));
+      expect(params.workflowTaskManager.ensureWakeTask).not.toHaveBeenCalled();
+    });
+
     it('should schedule approval deadline for waitForApproval without workflow-level timeout', async () => {
       jest.useFakeTimers();
       try {

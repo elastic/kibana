@@ -40,7 +40,10 @@ import type { IWorkflowEventLogger } from '../workflow_event_logger';
  * // cleaned = [] - the self-reference is removed
  * ```
  */
-function removeCurrentNodeFromStackFrames(nodeId: string, stackFrames: StackFrame[]): StackFrame[] {
+export function removeCurrentNodeFromStackFrames(
+  nodeId: string,
+  stackFrames: StackFrame[]
+): StackFrame[] {
   const workflowScopeStack = WorkflowScopeStack.fromStackFrames(stackFrames);
 
   if (workflowScopeStack.isEmpty()) {

@@ -236,10 +236,10 @@ export class WorkflowRunFixture {
     }
   }
 
-  public resumeWorkflow(canDeferOwnerVerification?: boolean) {
+  public resumeWorkflow(canDeferIdentityVerification?: boolean) {
     this.bindIoClient();
     return resumeWorkflow({
-      canDeferOwnerVerification,
+      canDeferIdentityVerification,
       workflowRunId: this.executionId,
       spaceId: this.spaceId,
       signal: this.taskAbortController.signal,

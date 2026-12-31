@@ -38,6 +38,7 @@ describe('user-mode continuations', () => {
   let ownerCredentials: ReturnType<typeof taskManagerMock.createCredentialClient>;
   let mintedOwnerRequests: ReturnType<typeof httpServerMock.createKibanaRequest>[];
   const authenticate = jest.fn();
+  const getApiKey = jest.fn();
   const atSpace = jest.fn();
   const execution = () => {
     const run = fixture.workflowExecutionRepositoryMock.workflowExecutions.get(executionId);
@@ -108,13 +109,20 @@ describe('user-mode continuations', () => {
         executionId,
         spaceId,
         input: { approved: true },
+        stepExecutionId: [...fixture.stepExecutionRepositoryMock.stepExecutions.values()].find(
+          (step) => step.stepId === 'gate'
+        )?.id,
         request: httpServerMock.createKibanaRequest(),
       }
     );
 
   beforeEach(() => {
     fixture = new WorkflowRunFixture({ spaceId });
-    Object.assign(fixture.fakeKibanaRequest, { spaceId, isFakeRequest: true });
+    Object.assign(fixture.fakeKibanaRequest, {
+      spaceId,
+      isFakeRequest: true,
+      headers: { authorization: 'ApiKey test' },
+    });
     const { coreStart } = fixture.dependencies;
     current();
     const { authz } = securityMock.createStart();
@@ -126,7 +134,23 @@ describe('user-mode continuations', () => {
     ]);
     coreStart.userProfile.getCurrentProfileId.mockResolvedValue(owner.profile_uid);
     const scoped = elasticsearchServiceMock.createScopedClusterClient();
-    authenticate.mockResolvedValue({ username: owner.username, enabled: true });
+    authenticate.mockResolvedValue({
+      username: owner.username,
+      enabled: true,
+      api_key: { id: 'key' },
+    });
+    getApiKey.mockResolvedValue({
+      api_keys: [
+        {
+          id: 'key',
+          username: owner.username,
+          realm: owner.realm,
+          profile_uid: owner.profile_uid,
+          invalidated: false,
+        },
+      ],
+    });
+    scoped.asCurrentUser.security.getApiKey.mockImplementation(getApiKey);
     scoped.asCurrentUser.security.authenticate.mockImplementation(authenticate);
     jest.spyOn(coreStart.elasticsearch.client, 'asScoped').mockReturnValue(scoped);
     fixture.taskManagerMock.ensureScheduled = jest.fn().mockResolvedValue({});
@@ -232,11 +256,29 @@ describe('user-mode continuations', () => {
     }
   );
 
+  it('rejects a late approval if a timeout advances to another wait during preflight', async () => {
+    await start(approval + approval.replace('gate', 'next'));
+    atSpace.mockImplementationOnce(async () => {
+      await fixture.workflowExecutionRepositoryMock.updateWorkflowExecution({
+        id: executionId,
+        currentNodeId: 'next',
+        status: ExecutionStatus.WAITING_FOR_INPUT,
+      });
+      return { hasPrivilegeUids: [owner.profile_uid] };
+    });
+    await expect(approve()).rejects.toThrow('execution changed');
+    expect(execution().currentNodeId).toBe('next');
+    expect(execution().context?.resumeInput).toBeFalsy();
+    expect(fixture.internalResumeWorkflowExecutionMock).not.toHaveBeenCalled();
+  });
+
   it('keeps the approval while Owner verification is unavailable and continues once on recovery', async () => {
     await start(approval + retry);
     await approve();
     authenticate.mockRejectedValueOnce({ statusCode: 503 });
-    await expect(fixture.resumeWorkflow(true)).resolves.toEqual({ retryOwnerVerification: true });
+    await expect(fixture.resumeWorkflow(true)).resolves.toEqual({
+      retryIdentityVerification: true,
+    });
     expect(execution()).toMatchObject({
       status: ExecutionStatus.WAITING_FOR_INPUT,
       context: { resumedBy: 'bob', resumeInput: { approved: true } },
@@ -247,11 +289,35 @@ describe('user-mode continuations', () => {
     expect(getRequest()).toBe(mintedOwnerRequests.at(-1));
   });
 
+  it('stops waiting for profile checks on task cancellation and never starts late work', async () => {
+    await start(approval + retry);
+    await approve();
+    const checked = Promise.withResolvers<void>();
+    const profiles = Promise.withResolvers<{ hasPrivilegeUids: string[] }>();
+    atSpace.mockImplementationOnce(() => {
+      checked.resolve();
+      return profiles.promise;
+    });
+    const result = fixture.resumeWorkflow(false);
+    await checked.promise;
+    const reason = new Error('cancelled by Task Manager');
+    fixture.taskAbortController.abort(reason);
+    await expect(result).rejects.toBe(reason);
+    profiles.resolve({ hasPrivilegeUids: [owner.profile_uid] });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(ownerCredentials.withRequest).toHaveBeenCalledTimes(1);
+    expect(execution().status).toBe(ExecutionStatus.WAITING_FOR_INPUT);
+    expect(fixture.scopedActionsClientMock.execute).not.toHaveBeenCalled();
+  });
+
   it('finalizes an unavailable Owner once the task has exhausted its deferrals', async () => {
     await start(approval + retry);
     await approve();
-    atSpace.mockRejectedValueOnce(new Error('unavailable'));
+    atSpace.mockRejectedValueOnce(new Error('profile backend offline'));
     await expect(fixture.resumeWorkflow(false)).resolves.toEqual({});
+    expect(fixture.loggerMock.warn).toHaveBeenCalledWith(
+      expect.stringContaining('profile backend offline')
+    );
     expect(execution()).toMatchObject({
       status: ExecutionStatus.FAILED,
       error: { type: 'OwnerExecutionError', message: expect.stringContaining('unavailable') },
@@ -275,6 +341,82 @@ describe('user-mode continuations', () => {
     expect(execution().status).toBe(ExecutionStatus.FAILED);
     expect(ownerCredentials.withRequest).toHaveBeenCalledTimes(1);
     expect(getRequest()).toBe(mintedOwnerRequests[0]);
+    expect(fixture.scopedActionsClientMock.execute).not.toHaveBeenCalled();
+  });
+
+  it.each(['owner', 'initiator'] as const)(
+    'skips %s verification on idle approval and timer polls',
+    async (mode) => {
+      await start(approval + wait + retry, mode);
+      authenticate.mockClear();
+      await fixture.resumeWorkflow(true);
+      expect(execution().status).toBe(ExecutionStatus.WAITING_FOR_INPUT);
+      expect(authenticate).not.toHaveBeenCalled();
+      await approve();
+      await fixture.resumeWorkflow();
+      authenticate.mockClear();
+      await fixture.resumeWorkflow(true);
+      expect(execution().status).toBe(ExecutionStatus.WAITING);
+      expect(authenticate).not.toHaveBeenCalled();
+    }
+  );
+
+  it('continues an existing Owner run after disabling new starts', async () => {
+    await start(wait + retry);
+    current({ enabled: false });
+    await fixture.resumeWorkflowAtScheduledTime();
+    expect(fixture.scopedActionsClientMock.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it('defers transient Initiator lookup failures without losing the response', async () => {
+    await start(approval + retry, 'initiator');
+    await approve();
+    getApiKey.mockRejectedValueOnce({ statusCode: 503 });
+    await expect(fixture.resumeWorkflow(true)).resolves.toEqual({
+      retryIdentityVerification: true,
+    });
+    expect(execution().context?.resumeInput).toEqual({ approved: true });
+    await fixture.resumeWorkflow(true);
+    expect(fixture.scopedActionsClientMock.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it('resumes a UIAM Initiator when Security verifies the key creator', async () => {
+    await start(wait + retry, 'initiator');
+    Object.assign(fixture.fakeKibanaRequest.headers, { authorization: 'ApiKey essu_test' });
+    authenticate.mockResolvedValueOnce({ username: owner.username, enabled: true });
+    getApiKey.mockClear();
+    await fixture.resumeWorkflowAtScheduledTime();
+    expect(getApiKey).not.toHaveBeenCalled();
+    expect(fixture.scopedActionsClientMock.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it('resolves a UIAM key from the credential without trusting an enriched fake request', async () => {
+    await start(wait + retry, 'initiator');
+    const authorization = 'ApiKey essu_test';
+    Object.assign(fixture.fakeKibanaRequest.headers, { authorization });
+    const profile = fixture.dependencies.coreStart.userProfile.getCurrentProfileId;
+    profile.mockImplementationOnce(async ({ request }) =>
+      request === fixture.fakeKibanaRequest ? owner.profile_uid : 'different'
+    );
+    await expect(fixture.resumeWorkflowAtScheduledTime()).rejects.toThrow('initiator credential');
+    expect(profile).toHaveBeenLastCalledWith({
+      request: expect.objectContaining({ headers: expect.objectContaining({ authorization }) }),
+    });
+    expect(fixture.scopedActionsClientMock.execute).not.toHaveBeenCalled();
+  });
+
+  it('rejects a different realm when the Initiator has no profile UID', async () => {
+    await start(wait + retry, 'initiator');
+    execution().effectiveIdentity = {
+      type: 'user',
+      mode: 'initiator',
+      username: owner.username,
+      realm: owner.realm,
+    };
+    getApiKey.mockResolvedValueOnce({
+      api_keys: [{ id: 'key', username: owner.username, realm: 'other' }],
+    });
+    await expect(fixture.resumeWorkflowAtScheduledTime()).rejects.toThrow('initiator credential');
     expect(fixture.scopedActionsClientMock.execute).not.toHaveBeenCalled();
   });
 
@@ -313,7 +455,9 @@ describe('user-mode continuations', () => {
   it('does not continue a delayed retry with a different profile for the same username', async () => {
     await start(retry, 'initiator');
     expect(fixture.scopedActionsClientMock.execute).toHaveBeenCalledTimes(1);
-    fixture.dependencies.coreStart.userProfile.getCurrentProfileId.mockResolvedValueOnce('other');
+    getApiKey.mockResolvedValueOnce({
+      api_keys: [{ id: 'key', username: owner.username, realm: owner.realm, profile_uid: 'other' }],
+    });
     await expect(fixture.resumeWorkflowAtScheduledTime()).rejects.toThrow('initiator credential');
     expect(execution().status).toBe(ExecutionStatus.FAILED);
     expect(fixture.scopedActionsClientMock.execute).toHaveBeenCalledTimes(1);

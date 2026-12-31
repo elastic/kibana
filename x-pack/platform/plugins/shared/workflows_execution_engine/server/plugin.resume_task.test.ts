@@ -18,6 +18,7 @@ import {
 import type { ConcreteTaskInstance, TaskRegisterDefinition } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { getErrorSource, TaskErrorSource } from '@kbn/task-manager-plugin/server/task_running';
+import { ExecutionStatus } from '@kbn/workflows';
 
 jest.mock('./repositories/data_access_layer', () => {
   const actual = jest.requireActual('./repositories/data_access_layer');
@@ -538,7 +539,7 @@ describe('workflow:resume task runner event fields', () => {
     setupPlugin();
     const workflowRunId = 'exec-owner-resume';
     const setCustomTaskRunEventFields = jest.fn();
-    const run = (workflowIdentityRetries: number) =>
+    const run = (workflowIdentityRetries: number, workflowIdentityRetryAt?: number) =>
       taskDefinitions[WORKFLOW_RESUME_TASK_TYPE]
         .createTaskRunner(
           taskManagerMock.createRunContext({
@@ -546,7 +547,7 @@ describe('workflow:resume task runner event fields', () => {
               ...taskManagerMock.createTask(),
               id: getWorkflowImmediateResumeTaskId(workflowRunId),
               params: { workflowRunId, spaceId: 'default' },
-              state: { kept: true, workflowIdentityRetries },
+              state: { kept: true, workflowIdentityRetries, workflowIdentityRetryAt },
               attempts: 1,
             },
             fakeRequest: {} as KibanaRequest,
@@ -554,19 +555,29 @@ describe('workflow:resume task runner event fields', () => {
           })
         )
         .run();
-    mockResumeWorkflow.mockResolvedValueOnce({ retryOwnerVerification: true });
+    mockResumeWorkflow.mockResolvedValueOnce({ retryIdentityVerification: true });
     const now = Date.now();
     const result = await run(2);
-    expect(result?.runAt?.getTime()).toBeGreaterThanOrEqual(now + 120_000);
+    expect(result?.runAt?.getTime()).toBeGreaterThanOrEqual(now + 60_000);
     expect(result?.runAt?.getTime()).toBeLessThanOrEqual(Date.now() + 120_000);
-    expect(result?.state).toEqual({ kept: true, workflowIdentityRetries: 3 });
+    const deadline = result?.runAt?.getTime();
+    expect(result?.state).toEqual({
+      kept: true,
+      workflowIdentityRetries: 3,
+      workflowIdentityRetryAt: deadline,
+    });
+    mockGetWorkflowExecutionById.mockResolvedValueOnce({
+      status: ExecutionStatus.WAITING_FOR_INPUT,
+    });
+    expect(await run(3, deadline)).toEqual(result);
+    expect(mockResumeWorkflow).toHaveBeenCalledTimes(1);
     expect(mockResumeWorkflow).toHaveBeenLastCalledWith(
-      expect.objectContaining({ canDeferOwnerVerification: true })
+      expect.objectContaining({ canDeferIdentityVerification: true })
     );
     expect(setCustomTaskRunEventFields).not.toHaveBeenCalled();
     await run(3);
     expect(mockResumeWorkflow).toHaveBeenLastCalledWith(
-      expect.objectContaining({ canDeferOwnerVerification: false })
+      expect.objectContaining({ canDeferIdentityVerification: false })
     );
     expect(mockResolveExhaustedWorkflowRunTask).not.toHaveBeenCalled();
   });

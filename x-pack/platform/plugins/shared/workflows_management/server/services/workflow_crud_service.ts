@@ -2238,7 +2238,7 @@ export class WorkflowCrudService {
     };
   }
 
-  private async getEsWorkflowForScheduler(id: string, spaceId: string): Promise<EsWorkflow | null> {
+  public async getEsWorkflowForScheduler(id: string, spaceId: string): Promise<EsWorkflow | null> {
     const { must } = buildWorkflowFilters({
       ids: [id],
       space: { id: spaceId },

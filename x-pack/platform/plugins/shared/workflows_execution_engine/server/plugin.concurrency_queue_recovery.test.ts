@@ -263,7 +263,7 @@ describe('concurrency queue recovery wiring', () => {
     if (!definition) throw new Error('Missing workflow:run definition');
     const now = Date.now();
     for (const [retries, delay] of [30_000, 60_000, 120_000].entries()) {
-      mockRunWorkflow.mockResolvedValueOnce({ retryOwnerVerification: true });
+      mockRunWorkflow.mockResolvedValueOnce({ retryIdentityVerification: true });
       const result = await definition
         .createTaskRunner({
           ...context,
@@ -275,12 +275,16 @@ describe('concurrency queue recovery wiring', () => {
         .run();
       expect(result).toEqual({
         runAt: expect.any(Date),
-        state: { kept: true, workflowIdentityRetries: retries + 1 },
+        state: {
+          kept: true,
+          workflowIdentityRetries: retries + 1,
+          workflowIdentityRetryAt: result?.runAt?.getTime(),
+        },
       });
-      expect(result?.runAt?.getTime()).toBeGreaterThanOrEqual(now + delay);
+      expect(result?.runAt?.getTime()).toBeGreaterThanOrEqual(now + delay / 2);
       expect(result?.runAt?.getTime()).toBeLessThanOrEqual(Date.now() + delay);
       expect(mockRunWorkflow).toHaveBeenLastCalledWith(
-        expect.objectContaining({ canDeferOwnerVerification: true })
+        expect.objectContaining({ canDeferIdentityVerification: true })
       );
     }
     await definition
@@ -290,7 +294,7 @@ describe('concurrency queue recovery wiring', () => {
       })
       .run();
     expect(mockRunWorkflow).toHaveBeenLastCalledWith(
-      expect.objectContaining({ canDeferOwnerVerification: false })
+      expect.objectContaining({ canDeferIdentityVerification: false })
     );
     expect(mockResolveExhaustedWorkflowRunTask).not.toHaveBeenCalled();
   });

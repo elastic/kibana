@@ -32,7 +32,7 @@ import { throwIfWorkflowTaskAborted } from '../workflow_task_shutdown';
 export interface WorkflowExecutionParams {
   signal: AbortSignal;
   /** Only Task Manager callers can defer verification. Inline callers must finish the run. */
-  canDeferOwnerVerification?: boolean;
+  canDeferIdentityVerification?: boolean;
   workflowRunId: string;
   spaceId: string;
   dependencies: ContextDependencies;
@@ -46,7 +46,19 @@ export interface WorkflowExecutionParams {
   meteringService?: WorkflowsMeteringService;
 }
 
-/** Defer transient Owner verification or finalize an identity failure before entering execution. */
+export const ownerVerificationOptions = ({
+  signal,
+  logger,
+  workflowRunId,
+}: WorkflowExecutionParams) => ({
+  signal,
+  onError: (error: Error) =>
+    logger.warn(
+      `Owner verification for workflow execution ${workflowRunId} failed: ${error.message}`
+    ),
+});
+
+/** Defer transient user verification or finalize an identity failure before entering execution. */
 export const handleWorkflowIdentityFailure = async ({
   error,
   execution,
@@ -59,16 +71,30 @@ export const handleWorkflowIdentityFailure = async ({
   ownerRun: boolean;
   initiatorRun?: boolean;
   params: WorkflowExecutionParams;
-}): Promise<{ retryOwnerVerification: true } | void> => {
-  const transientOwnerFailure = ownerRun && !isPermanentMintFailure(error);
-  if (transientOwnerFailure && params.canDeferOwnerVerification && !execution.cancelRequested) {
-    throwIfWorkflowTaskAborted(params.signal);
-    return { retryOwnerVerification: true };
+}): Promise<{ retryIdentityVerification: true } | void> => {
+  throwIfWorkflowTaskAborted(params.signal);
+  const transientIdentityFailure = (ownerRun || initiatorRun) && !isPermanentMintFailure(error);
+  if (transientIdentityFailure) {
+    params.logger.warn(
+      `Identity verification failed for workflow execution ${params.workflowRunId}: ${error instanceof Error ? error.message : 'unavailable'}`
+    );
+  }
+  if (
+    transientIdentityFailure &&
+    params.canDeferIdentityVerification &&
+    !execution.cancelRequested
+  ) {
+    return { retryIdentityVerification: true };
   }
   const executionError = ownerRun
     ? getOwnerExecutionError(error)
     : initiatorRun
-      ? INITIATOR_CREDENTIAL_ERROR
+      ? transientIdentityFailure
+        ? {
+            ...INITIATOR_CREDENTIAL_ERROR,
+            message: 'Could not verify the workflow initiator credential.',
+          }
+        : INITIATOR_CREDENTIAL_ERROR
       : getWorkflowIdentityFailure(execution, error);
 
   if (!executionError) {
@@ -97,6 +123,6 @@ export const handleWorkflowIdentityFailure = async ({
     cloudSetup: params.dependencies.cloudSetup,
   });
   // Another attempt after exhausting the budget would only find a terminal execution.
-  if (transientOwnerFailure && params.canDeferOwnerVerification !== undefined) return;
+  if (transientIdentityFailure && params.canDeferIdentityVerification !== undefined) return;
   throw toWorkflowIdentityTaskError(error);
 };

@@ -5,16 +5,24 @@
  * 2.0.
  */
 
-import { ExecutionStatus, isTerminalStatus, WorkflowRepository } from '@kbn/workflows';
+import {
+  type EsWorkflowExecution,
+  ExecutionStatus,
+  isTerminalStatus,
+  WorkflowRepository,
+} from '@kbn/workflows';
+import { type GraphNodeUnion, isGraphBuildError, WorkflowGraph } from '@kbn/workflows/graph';
 import { completeStartFailureCleanup } from './complete_start_failure_cleanup';
 import { finalizeOrphanedCancellation } from './finalize_workflow_start_failure';
 import { handlePostExecutionLoop } from './handle_post_execution_loop';
 import {
   handleWorkflowIdentityFailure,
+  ownerVerificationOptions,
   type WorkflowExecutionParams,
 } from './handle_workflow_identity_failure';
 import { setupDependencies } from './setup_dependencies';
 import { isWorkflowGraphSetupError } from './workflow_graph_setup_error';
+import { defaultWorkflowSettings } from '../default_workflow_settings';
 import { emitWorkflowExecutionFailedEventIfFailed } from '../lib/emit_workflow_execution_failed_event';
 import { isOwnerRun } from '../lib/resolve_owner_request';
 import {
@@ -23,6 +31,8 @@ import {
   withOwnerResumeRequest,
 } from '../lib/resolve_resume_request';
 import { withWorkflowExecutionIdentity } from '../service_account_execution';
+import { WorkflowExecutionState } from '../workflow_context_manager/workflow_execution_state';
+import { WorkflowRuntimeGraph } from '../workflow_context_manager/workflow_runtime_graph';
 import { workflowExecutionLoop } from '../workflow_execution_loop';
 import {
   ensureWorkflowIdleTimeoutResumeAfterLoop,
@@ -36,6 +46,75 @@ const LOST_RESUME_INPUT_RETRY_MS = 1_000;
 
 // Give the owner time to observe cancellation and flush its final updates.
 const CANCEL_GRACE_MS = 30_000;
+
+const isIdleWait = (execution: EsWorkflowExecution): boolean =>
+  !execution.cancelRequested &&
+  (execution.status === ExecutionStatus.WAITING ||
+    (execution.status === ExecutionStatus.WAITING_FOR_INPUT &&
+      execution.context?.resumeInput == null));
+
+async function getParkedResume(
+  loadedExecution: EsWorkflowExecution,
+  workflowExecutionGraph: WorkflowRuntimeGraph,
+  workflowExecutionState: WorkflowExecutionState,
+  node: GraphNodeUnion | null | undefined
+): Promise<{ retryAt?: Date } | undefined> {
+  const waitingForInput = loadedExecution.status === ExecutionStatus.WAITING_FOR_INPUT;
+  if (isIdleWait(loadedExecution) && node?.type !== 'enter-parallel' && node?.stepId) {
+    // resume() is what loads step documents, and it also marks the run RUNNING.
+    // The deadline has to be read first, from the persisted step (resumeAt,
+    // startedAt, dynamicTimeout). Without this load the index is empty and a
+    // notification is parked on the workflow timeout instead of the step's.
+    await workflowExecutionState.load();
+    const stepExecution = workflowExecutionState.getLatestStepExecution(node.stepId);
+    const deadline = getIdleTimeoutResumeDeadlineMs(
+      { workflowExecutionGraph, workflowExecutionState },
+      loadedExecution,
+      loadedExecution.scopeStack ?? [],
+      { node, startedAt: stepExecution?.startedAt, state: stepExecution?.state }
+    );
+    const resumeAt = stepExecution?.state?.resumeAt;
+    const waitDeadline = typeof resumeAt === 'string' ? new Date(resumeAt).getTime() : Infinity;
+    const nextRunAt = Math.min(waitingForInput ? Infinity : waitDeadline, deadline ?? Infinity);
+    if ((waitingForInput || typeof resumeAt === 'string') && nextRunAt > Date.now()) {
+      // A notification is not approval. Keep HITL parked until input, cancellation, or a deadline.
+      if (!Number.isFinite(nextRunAt)) return {};
+      return { retryAt: new Date(nextRunAt) };
+    }
+  }
+
+  return undefined;
+}
+
+// Polling a parked task needs only the graph and persisted steps, never a scoped client.
+async function checkUserModeWait(execution: EsWorkflowExecution, params: WorkflowExecutionParams) {
+  if (!execution.currentNodeId || !isIdleWait(execution)) {
+    return;
+  }
+  let graph: WorkflowGraph;
+  try {
+    graph = WorkflowGraph.fromWorkflowDefinition(
+      execution.workflowDefinition,
+      defaultWorkflowSettings
+    );
+  } catch (error) {
+    if (isGraphBuildError(error)) return; // setupDependencies records the graph failure.
+    throw error;
+  }
+  const runtimeGraph = new WorkflowRuntimeGraph(graph, execution.scopeStack ?? []);
+  const state = new WorkflowExecutionState(
+    execution,
+    params.workflowExecutionRepository,
+    params.stepExecutionRepository,
+    params.logger
+  );
+  return getParkedResume(
+    execution,
+    runtimeGraph,
+    state,
+    runtimeGraph.getNode(execution.currentNodeId)
+  );
+}
 
 async function resumeWorkflowWithRequest({
   workflowRunId,
@@ -124,33 +203,13 @@ async function resumeWorkflowWithRequest({
       return { retryAt: new Date(Date.now() + LOST_RESUME_INPUT_RETRY_MS) };
     }
   }
-  if (
-    !loadedExecution.cancelRequested &&
-    (loadedExecution.status === ExecutionStatus.WAITING || (waitingForInput && !hasResumeInput)) &&
-    node?.type !== 'enter-parallel' &&
-    node?.stepId
-  ) {
-    // resume() is what loads step documents, and it also marks the run RUNNING.
-    // The deadline has to be read first, from the persisted step (resumeAt,
-    // startedAt, dynamicTimeout). Without this load the index is empty and a
-    // notification is parked on the workflow timeout instead of the step's.
-    await workflowExecutionState.load();
-    const stepExecution = workflowExecutionState.getLatestStepExecution(node.stepId);
-    const deadline = getIdleTimeoutResumeDeadlineMs(
-      { workflowExecutionGraph, workflowExecutionState },
-      loadedExecution,
-      workflowExecutionCursor.currentStackFrames,
-      { node, startedAt: stepExecution?.startedAt, state: stepExecution?.state }
-    );
-    const resumeAt = stepExecution?.state?.resumeAt;
-    const waitDeadline = typeof resumeAt === 'string' ? new Date(resumeAt).getTime() : Infinity;
-    const nextRunAt = Math.min(waitingForInput ? Infinity : waitDeadline, deadline ?? Infinity);
-    if ((waitingForInput || typeof resumeAt === 'string') && nextRunAt > Date.now()) {
-      // A notification is not approval. Keep HITL parked until input, cancellation, or a deadline.
-      if (!Number.isFinite(nextRunAt)) return {};
-      return { retryAt: new Date(nextRunAt) };
-    }
-  }
+  const parked = await getParkedResume(
+    loadedExecution,
+    workflowExecutionGraph,
+    workflowExecutionState,
+    node
+  );
+  if (parked) return parked;
 
   // If the run cannot use its secrets, `loadSecrets` has already ended the execution (failed,
   // or cancelled when a cancel was requested). Run the clean-up of a finished run.
@@ -220,7 +279,7 @@ async function resumeWorkflowWithRequest({
 
 export const resumeWorkflow = async (
   params: WorkflowExecutionParams
-): Promise<{ retryAt?: Date; retryOwnerVerification?: boolean }> => {
+): Promise<{ retryAt?: Date; retryIdentityVerification?: boolean }> => {
   const execution = await params.workflowExecutionRepository.getWorkflowExecutionById(
     params.workflowRunId,
     params.spaceId
@@ -257,10 +316,15 @@ export const resumeWorkflow = async (
   let enteredExecution = false;
   const ownerRun = isOwnerRun(execution);
   const initiatorRun = isInitiatorRun(execution);
+  if (ownerRun || initiatorRun) {
+    throwIfWorkflowTaskAborted(params.signal);
+    const parked = await checkUserModeWait(execution, params);
+    throwIfWorkflowTaskAborted(params.signal);
+    if (parked) return parked;
+  }
   try {
     if (ownerRun) {
       const { dependencies, spaceId, logger } = params;
-      throwIfWorkflowTaskAborted(params.signal);
       const workflows = new WorkflowRepository({
         esClient: dependencies.coreStart.elasticsearch.client.asInternalUser,
         logger,
@@ -271,15 +335,16 @@ export const resumeWorkflow = async (
         workflows,
         dependencies,
         (runRequest) => {
-          throwIfWorkflowTaskAborted(params.signal);
           enteredExecution = true;
           return resumeWorkflowWithRequest({ ...params, fakeRequest: runRequest });
-        }
+        },
+        ownerVerificationOptions(params)
       );
     }
     if (initiatorRun) {
       const { dependencies, fakeRequest } = params;
-      await assertInitiatorRequest(execution, fakeRequest, dependencies.coreStart);
+      await assertInitiatorRequest(execution, fakeRequest, dependencies.coreStart, params.signal);
+      throwIfWorkflowTaskAborted(params.signal);
       enteredExecution = true;
       return await resumeWorkflowWithRequest(params);
     }

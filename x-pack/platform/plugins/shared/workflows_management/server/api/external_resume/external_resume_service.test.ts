@@ -12,7 +12,10 @@ import {
   HITL_TOKEN_HASH_INPUT_FIELD,
 } from '@kbn/workflows';
 import type { EsWorkflowStepExecution } from '@kbn/workflows';
-import { WorkflowExecutionInvalidStatusError } from '@kbn/workflows/common/errors';
+import {
+  WorkflowExecutionInvalidStatusError,
+  WorkflowResumeNotAppliedError,
+} from '@kbn/workflows/common/errors';
 import type { WorkflowsExecutionEnginePluginStart } from '@kbn/workflows-execution-engine/server';
 import { ExternalResumeError } from './external_resume_error';
 import {
@@ -60,6 +63,7 @@ describe('external resume service', () => {
     getStepExecution: jest.fn(),
     getWorkflowsExecutionEngine: jest.fn(),
     claimHitlStepForExternalResume: jest.fn(),
+    releaseHitlStepClaim: jest.fn().mockResolvedValue(true),
   } as unknown as jest.Mocked<WorkflowsService>;
 
   beforeEach(() => {
@@ -82,6 +86,37 @@ describe('external resume service', () => {
       }),
     } as unknown as WorkflowsExecutionEnginePluginStart);
   });
+
+  it.each([true, false])(
+    'restores the stripped token only for a known unapplied response (unapplied=%s)',
+    async (unapplied) => {
+      const engine = await workflowsService.getWorkflowsExecutionEngine();
+      const failure = new Error('unavailable');
+      jest
+        .mocked(engine.resumeWorkflowExecution)
+        .mockRejectedValueOnce(
+          unapplied ? new WorkflowResumeNotAppliedError('exec-1', failure) : failure
+        );
+      await expect(
+        resumeWorkflowExecutionExternallyWithInput(workflowsService, {
+          executionId: 'exec-1',
+          stepId: 'step-exec-1',
+          spaceId: 'default',
+          token: TOKEN,
+          input: { severity: 'high' },
+        })
+      ).rejects.toBe(failure);
+      if (unapplied) {
+        expect(workflowsService.releaseHitlStepClaim).toHaveBeenCalledWith(
+          'step-exec-1',
+          expect.objectContaining({ strippedToken: expect.objectContaining({ hash: TOKEN_HASH }) }),
+          'default'
+        );
+      } else {
+        expect(workflowsService.releaseHitlStepClaim).not.toHaveBeenCalled();
+      }
+    }
+  );
 
   it('resumes when the token is stored on step state', async () => {
     workflowsService.getStepExecution.mockResolvedValue(
@@ -115,7 +150,7 @@ describe('external resume service', () => {
       'default',
       { severity: 'high' },
       undefined,
-      { resumedBy: 'external_resume:step-exec-1' }
+      { resumedBy: 'external_resume:step-exec-1', stepExecutionId: 'step-exec-1' }
     );
   });
 
@@ -145,7 +180,7 @@ describe('external resume service', () => {
       'default',
       { severity: 'high' },
       undefined,
-      { resumedBy: 'external_resume:step-exec-1' }
+      { resumedBy: 'external_resume:step-exec-1', stepExecutionId: 'step-exec-1' }
     );
   });
 
@@ -174,7 +209,7 @@ describe('external resume service', () => {
       'default',
       { approved: true },
       undefined,
-      { resumedBy: 'external_resume:step-exec-1' }
+      { resumedBy: 'external_resume:step-exec-1', stepExecutionId: 'step-exec-1' }
     );
   });
 
@@ -225,7 +260,7 @@ describe('external resume service', () => {
       'default',
       { approved: true },
       undefined,
-      { resumedBy: 'external_resume:step-exec-1' }
+      { resumedBy: 'external_resume:step-exec-1', stepExecutionId: 'step-exec-1' }
     );
   });
 
@@ -299,7 +334,7 @@ describe('external resume service', () => {
       'default',
       { severity: 'high' },
       undefined,
-      { resumedBy: 'external_resume:step-exec-1' }
+      { resumedBy: 'external_resume:step-exec-1', stepExecutionId: 'step-exec-1' }
     );
   });
 
@@ -343,7 +378,7 @@ describe('external resume service', () => {
       'default',
       { tactics: ['initial_access', 'execution'] },
       undefined,
-      { resumedBy: 'external_resume:step-exec-1' }
+      { resumedBy: 'external_resume:step-exec-1', stepExecutionId: 'step-exec-1' }
     );
   });
 
@@ -378,7 +413,7 @@ describe('external resume service', () => {
       'default',
       { kind: 'bug', steps: 'open it' },
       undefined,
-      { resumedBy: 'external_resume:step-exec-1' }
+      { resumedBy: 'external_resume:step-exec-1', stepExecutionId: 'step-exec-1' }
     );
   });
 
@@ -402,7 +437,7 @@ describe('external resume service', () => {
       'default',
       { severity: 'high' },
       undefined,
-      { resumedBy: 'external_resume:step-exec-1' }
+      { resumedBy: 'external_resume:step-exec-1', stepExecutionId: 'step-exec-1' }
     );
   });
 
@@ -643,7 +678,7 @@ describe('external resume form', () => {
         'default',
         { severity: 'high', apiKey: 'secret' },
         undefined,
-        { resumedBy: 'external_resume:step-exec-1' }
+        { resumedBy: 'external_resume:step-exec-1', stepExecutionId: 'step-exec-1' }
       );
     });
 

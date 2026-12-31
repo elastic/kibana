@@ -18,6 +18,8 @@ import { resolveResumeRequest } from '../lib/resolve_resume_request';
 import type { RevertResumeContextResult } from '../repositories/resume_context_revert';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import type { InternalResumeWorkflowExecution, ResumeWorkflowExecutionResponse } from '../types';
+import { buildStepExecutionId } from '../utils';
+import { removeCurrentNodeFromStackFrames } from '../workflow_context_manager/step_execution_runtime_factory';
 import {
   FAST_RESUME_WINDOW_MS,
   isFastResume,
@@ -37,7 +39,9 @@ const HANDOFF_RETRY_OPTIONS = {
 export interface ResumeWaitingWorkflowExecutionDeps {
   workflowExecutionRepository: Pick<
     WorkflowExecutionRepository,
-    'getWorkflowExecutionById' | 'updateWorkflowExecution' | 'tryRevertResumeContext'
+    | 'getWorkflowExecutionWithVersion'
+    | 'tryUpdateWorkflowExecutionWithVersion'
+    | 'tryRevertResumeContext'
   >;
   workflowTaskManager: Pick<WorkflowTaskManager, 'isResumeInProgress'>;
   internalResumeWorkflowExecution: InternalResumeWorkflowExecution;
@@ -53,10 +57,12 @@ export interface ResumeWaitingWorkflowExecutionParams {
   input: Record<string, unknown>;
   request?: KibanaRequest;
   resumedBy?: string;
+  stepExecutionId?: string;
   fastResume?: boolean;
 }
 
 interface PreparedResume {
+  revision: { seqNo: number; primaryTerm: number };
   execution: EsWorkflowExecution;
   resumedBy: string;
   resumedAt: string;
@@ -78,20 +84,22 @@ const prepareResume = async (
     input,
     request,
     resumedBy,
+    stepExecutionId,
     fastResume,
   }: ResumeWaitingWorkflowExecutionParams
 ): Promise<PreparedResume> => {
   await deps.assertLicensed();
 
-  const execution = await deps.workflowExecutionRepository.getWorkflowExecutionById(
+  const snapshot = await deps.workflowExecutionRepository.getWorkflowExecutionWithVersion(
     executionId,
     spaceId
   );
 
-  if (!execution) {
+  if (!snapshot) {
     throw new WorkflowExecutionNotFoundError(executionId);
   }
 
+  const { execution, seqNo, primaryTerm } = snapshot;
   if (execution.status !== ExecutionStatus.WAITING_FOR_INPUT) {
     throw new WorkflowExecutionInvalidStatusError(
       executionId,
@@ -106,10 +114,30 @@ const prepareResume = async (
   // resumeInput and scheduling a resume task in that state is a no-op that
   // silently swallows the analyst's response. Reject explicitly so the
   // caller sees a 409 and can surface a real error.
-  if (execution.finishedAt) {
+  if (execution.finishedAt || execution.cancelRequested) {
     throw new WorkflowExecutionInvalidStatusError(
       executionId,
-      `${execution.status} (already finished at ${execution.finishedAt})`,
+      execution.finishedAt
+        ? `${execution.status} (already finished at ${execution.finishedAt})`
+        : 'cancellation requested',
+      ExecutionStatus.WAITING_FOR_INPUT
+    );
+  }
+
+  // HITL node IDs are step IDs. Include the scope so another iteration cannot accept this answer.
+  const { currentNodeId } = execution;
+  if (
+    stepExecutionId !== undefined &&
+    (!currentNodeId ||
+      buildStepExecutionId(
+        executionId,
+        currentNodeId,
+        removeCurrentNodeFromStackFrames(currentNodeId, execution.scopeStack ?? [])
+      ) !== stepExecutionId)
+  ) {
+    throw new WorkflowExecutionInvalidStatusError(
+      executionId,
+      'waiting on another step',
       ExecutionStatus.WAITING_FOR_INPUT
     );
   }
@@ -126,6 +154,7 @@ const prepareResume = async (
 
   return {
     execution,
+    revision: { seqNo, primaryTerm },
     resumedBy: resolvedResumedBy,
     resumedAt,
     ...(handOffRequest ? { handOffRequest } : {}),
@@ -146,7 +175,7 @@ const prepareResume = async (
 };
 
 /** Nothing has been written yet, so any failure other than the execution's state is not applied. */
-const prepareInteractiveResume = async (
+const prepareClaimedResume = async (
   deps: ResumeWaitingWorkflowExecutionDeps,
   params: ResumeWaitingWorkflowExecutionParams
 ): Promise<PreparedResume> => {
@@ -273,23 +302,33 @@ export const resumeWaitingWorkflowExecution = async (
 ): Promise<ResumeWorkflowExecutionResponse> => {
   const { executionId, spaceId, request } = params;
 
-  // External resumes keep their original flow; they hand off through the retained wake task.
-  if (!request) {
-    const { resumedBy, resumeContext } = await prepareResume(deps, params);
-    await deps.internalResumeWorkflowExecution(executionId, spaceId, resumeContext);
-    return { resumedBy };
-  }
+  const prepared = await prepareClaimedResume(deps, params);
 
-  const prepared = await prepareInteractiveResume(deps, params);
-
+  // Verification can outlive this wait. Never retry the write against a newer checkpoint.
+  let applied: boolean;
   try {
-    await deps.workflowExecutionRepository.updateWorkflowExecution({
-      id: executionId,
-      context: prepared.resumeContext,
-    });
+    applied = await deps.workflowExecutionRepository.tryUpdateWorkflowExecutionWithVersion(
+      { id: executionId, context: prepared.resumeContext },
+      prepared.revision
+    );
   } catch (error) {
+    if (!request) throw error;
     // A failed write may still have landed, so only the revert can tell what is pending.
     return settleFailedHandOff(deps, params, prepared, error, { checkProgress: false });
+  }
+  if (!applied) {
+    throw new WorkflowResumeNotAppliedError(
+      executionId,
+      new WorkflowExecutionInvalidStatusError(
+        executionId,
+        'execution changed',
+        ExecutionStatus.WAITING_FOR_INPUT
+      )
+    );
+  }
+  if (!request) {
+    await deps.internalResumeWorkflowExecution(executionId, spaceId, undefined);
+    return { resumedBy: prepared.resumedBy };
   }
 
   try {

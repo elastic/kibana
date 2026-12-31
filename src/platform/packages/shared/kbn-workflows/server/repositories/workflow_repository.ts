@@ -70,7 +70,7 @@ export class WorkflowRepository {
   async getWorkflow(
     workflowId: string,
     spaceId: string,
-    options?: WorkflowLookupOptions & { includeDeleted?: boolean }
+    options?: WorkflowLookupOptions & { includeDeleted?: boolean; signal?: AbortSignal }
   ): Promise<(EsWorkflow & { spaceId?: string }) | null> {
     try {
       const { must, must_not } = buildWorkflowFilters({
@@ -83,7 +83,7 @@ export class WorkflowRepository {
         managed: options?.managedFilter,
       });
 
-      const response = await this.options.esClient.search({
+      const query: estypes.SearchRequest = {
         index: this.options.indexName,
         allow_partial_search_results: false,
         query: {
@@ -94,7 +94,10 @@ export class WorkflowRepository {
         },
         size: 1,
         track_total_hits: false,
-      });
+      };
+      const response = options?.signal
+        ? await this.options.esClient.search(query, { signal: options.signal })
+        : await this.options.esClient.search(query);
 
       if (response.timed_out || response._shards.failed > 0) {
         throw new Error('Could not load workflow access from incomplete search results.');

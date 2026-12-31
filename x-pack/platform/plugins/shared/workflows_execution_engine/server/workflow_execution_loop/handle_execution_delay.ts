@@ -9,7 +9,10 @@ import type { EsWorkflowExecution, StackFrame } from '@kbn/workflows';
 import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import type { GraphNodeUnion } from '@kbn/workflows/graph';
 import { isEnterStepTimeoutZone } from '@kbn/workflows/graph';
-import { ResumeTaskSchedulingError } from './resume_task_scheduling_error';
+import {
+  isResumeTaskSchedulingError,
+  ResumeTaskSchedulingError,
+} from './resume_task_scheduling_error';
 import type { WorkflowExecutionLoopParams } from './types';
 import { DEFAULT_WORKFLOW_TIMEOUT } from '../default_workflow_settings';
 import { getResolvedStepTimeout } from '../step/timeout_zone_step/step_level/enter_step_timeout_zone_node_impl';
@@ -89,7 +92,7 @@ async function scheduleWorkflowGlobalTimeoutResumeTask(
   params: WorkflowExecutionLoopParams,
   workflowExecution: EsWorkflowExecution,
   hitlStep: IdleTimeoutHitlStep
-): Promise<{ taskId: string } | undefined> {
+): Promise<boolean> {
   const deadlineMs = getIdleTimeoutResumeDeadlineMs(
     params,
     workflowExecution,
@@ -97,27 +100,27 @@ async function scheduleWorkflowGlobalTimeoutResumeTask(
     hitlStep
   );
   if (deadlineMs === undefined) {
-    return undefined;
+    return false;
   }
 
   const resumeAtMs = Math.max(deadlineMs, new Date().getTime() + DUE_RESUME_FLOOR_MS);
 
   try {
-    return await params.workflowTaskManager.scheduleWorkflowGlobalTimeoutResumeTask({
+    await params.workflowTaskManager.scheduleWorkflowGlobalTimeoutResumeTask({
       workflowExecution: workflowExecution as EsWorkflowExecution,
       resumeAt: new Date(resumeAtMs),
       fakeRequest: params.fakeRequest,
     });
+    return true;
   } catch (error: unknown) {
-    if (workflowExecution.effectiveIdentity?.type === 'user') {
-      throw new ResumeTaskSchedulingError(error);
-    }
+    if (isResumeTaskSchedulingError(error)) throw error;
     params.workflowLogger.logWarn(
       `Failed to schedule idle-timeout resume (execution=${workflowExecution.id}): ${
         error instanceof Error ? error.message : String(error)
       }`
     );
-    return undefined;
+    // For user runs only a failed wake throws ResumeTaskSchedulingError. The extra timer is optional.
+    return workflowExecution.effectiveIdentity?.type === 'user';
   }
 }
 
