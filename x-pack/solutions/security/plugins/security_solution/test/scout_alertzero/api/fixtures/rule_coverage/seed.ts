@@ -199,10 +199,15 @@ export const seedCoverageGap = async ({
   esClient,
   spaceId,
   name,
+  status = 'pending',
+  createdAt = new Date(),
 }: {
   esClient: EsClient;
+  /** The space the gap belongs to. */
   spaceId: string;
   name: string;
+  status?: 'pending' | 'processed';
+  createdAt?: Date;
 }): Promise<{ indicatorId: string; eventsIndex: string }> => {
   const indicatorId = gapIndicatorId(name);
   const eventsIndex = gapEventsIndex(name);
@@ -229,23 +234,23 @@ export const seedCoverageGap = async ({
   }
 
   // The fields the coverage sweep and review read, in the shape `write_coverage_kis.ts` writes.
-  const now = new Date().toISOString();
+  const created = createdAt.toISOString();
   const writeIndicator = () =>
     esClient.index({
       index: GAP_INDICATOR_INDEX,
       id: indicatorId,
       refresh: 'wait_for',
       document: {
-        '@timestamp': now,
+        '@timestamp': created,
         id: indicatorId,
-        updated_at: now,
+        updated_at: created,
         type: 'security.coverage',
         title: `No rule detects ${GAP_PROCESS_NAME} reverse shells`,
         description: `Scout rule coverage review gap ${name}.`,
         content: `Hunt found ${GAP_PROCESS_NAME} opening outbound shells on database hosts. No rule alerts on it.`,
-        tags: ['consumer:detection', 'status:pending', 'watch:hunt'],
+        tags: ['consumer:detection', `status:${status}`, 'watch:hunt'],
         attributes: {
-          status: 'pending',
+          status,
           technique: 'T1059',
           watch_id: 'hunt',
           space_id: spaceId,

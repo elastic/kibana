@@ -149,7 +149,11 @@ export const setWorker = async ({
 }: SpaceArgs & {
   workerId: WorkerId;
   enabled: boolean;
-  settings?: { serviceAccountId: string; autonomy: 'manual' | 'assisted' };
+  settings?: {
+    serviceAccountId: string;
+    autonomy: 'manual' | 'assisted';
+    extras?: Record<string, number>;
+  };
 }): Promise<void> => {
   const listed = await apiClient.get<ListWorkersResponse>(
     spaceUrl(ALERTZERO_WORKERS_URL, spaceId),
