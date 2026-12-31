@@ -169,7 +169,7 @@ signal links nothing. The engine's own scoring does not do this.
 
 #### The triager service
 
-**Triage newest signals** runs the judge on the current space's signals through
+**Triage → Run batch triage** runs the judge on the current space's signals through
 `POST /internal/nightshift/detection/_triager_replay`. Replay waits under Agent Builder's limits
 and returns validated answers in `results` and diagnostics in `activity`. Scheduled ticks still
 generate signals. Replay uses GPT-6 Luna by default, like Discovery. To select a different endpoint
@@ -180,6 +180,18 @@ Only the connector saved for Detection triager is used: its saved reasoning effo
 
 The service batches up to ten cases, keeps the newest case per series, and falls back to a
 medium-severity template when the judge cannot answer or exceeds its budget.
+
+**Triage → Run sequential triage (dry run)** on `/app/nightshiftDetectionDebug` replays
+the latest stored signal per series, up to ten series,
+oldest minute first and highest importance first within a minute. It starts with an empty working
+set and applies each outcome before judging the next signal. Like batch replay, it waits under
+Agent Builder's limits. Each replay starts its judge and new-event counts at zero. The result
+shows the signal outcomes and simulated event membership.
+Expand **Raw response** to inspect judge answers and activity, or use **Cancel dry run** to stop
+an in-progress replay. The replay writes no signals or events.
+
+Both replay modes ground cases against stored readings in the current space and use the space's
+bound detection agent.
 
 Setup returns `triagerBindingWarning` if judge binding fails. The engine stays enabled and replay
 uses the template until the judge is bound. An Agent Builder admin with `manage_security` and
@@ -231,6 +243,18 @@ Two clients, two identities:
   `SpaceRunLock` takes in `.kibana_locks` (`@kbn/lock-manager`). The engine's data streams are
   registered with Core, which installs a stream's template only on its first `initializeClient`, so
   their writes go through Core's data stream client: the same kibana_system user.
+
+Events live in `.rule-events`. The hidden `.nightshift-detection_engine-triage-queue` data stream
+retains immutable queue revisions for 30 days. Core scopes writes and searches to the run's space.
+Each series and bucket progresses from pending to decided to published. A delayed enqueue cannot
+outrank a saved decision or publication. Resume the saved decision on retry.
+
+Deduplicate `queue_id` across pages within each tick. After rollover, replaying a reading with a
+different priority can place it on another page. Deferred entries stay eligible for later ticks.
+
+Run triage under the existing `SpaceRunLock`. Concurrent appends cannot enforce exclusive ownership.
+Before tick integration, verify the replay window fits retention and handle ambiguous publication
+acknowledgements.
 
 ## Activity log
 

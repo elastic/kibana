@@ -78,6 +78,8 @@ export interface CaseMember {
   importance: number;
   /** Populate from the event working set when triage is wired into the engine. */
   measure?: CaseMeasure;
+  /** The bucket from which this member's evidence was planned. */
+  window?: CaseSignalView['window'];
   baseline?: BaselineComparisonResult;
   /** The knowledge indicator the member's reading came from; it becomes its evidence item's `ki_id`. */
   ki_id?: string;
@@ -108,18 +110,21 @@ export type CaseEventSummary = Omit<CaseEvent, 'members'> & {
   unread_member_titles?: string[];
 };
 
+/** An unranked working-set offer has no join score or relation timing. */
+type CaseCandidateRelation =
+  | (Omit<JoinCandidate, 'event_id' | 'relation'> & {
+      relation: JoinCandidate['relation'] | 'linked_signals';
+    })
+  | { relation: 'working_set'; reasons: string[] };
+
 /**
- * An existing event the signal could join: join scoring's candidate with the event it names. The
- * judge needs `via` and `minutes_apart` to tell a cascade from a coincidence.
+ * An existing event the signal could join. A ranked candidate includes `via` and `minutes_apart`
+ * to help the judge tell a cascade from a coincidence.
  */
-export type CaseCandidate = Omit<JoinCandidate, 'event_id' | 'relation'> & {
-  /** `linked_signals`: every service between the two has a signal in the batch. Join scoring never gives it. */
-  relation: JoinCandidate['relation'] | 'linked_signals';
-  event: CaseEvent;
-};
+export type CaseCandidate = CaseCandidateRelation & { event: CaseEvent };
 
 /** A candidate as the case shows it. */
-export type CaseCandidateSummary = Omit<CaseCandidate, 'event'> & { event: CaseEventSummary };
+export type CaseCandidateSummary = CaseCandidateRelation & { event: CaseEventSummary };
 
 /** Where an evidence item of a batch was first planned. */
 export interface EvidenceLocation {
@@ -171,6 +176,8 @@ export interface CaseOmitted {
 export interface JudgeCase {
   kind: 'new_event' | 'join' | 'new_episode';
   signal: CaseSignalView;
+  /** The resolver's event assignment, which a grounded refutation can still prevent. */
+  assigned_event?: { event_id: string; relationship: 'joined' | 'reopened' };
   /** Candidate events, for a `join` case; absent when there are none. */
   candidates?: CaseCandidateSummary[];
   /**

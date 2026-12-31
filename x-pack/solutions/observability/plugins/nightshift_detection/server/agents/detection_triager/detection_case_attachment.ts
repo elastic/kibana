@@ -57,6 +57,12 @@ const judgeCaseShape = lazySchema(() =>
   z.looseObject({
     kind: z.string().max(64),
     signal: z.looseObject({}),
+    assigned_event: z
+      .object({
+        event_id: z.string().min(1).max(TRIAGER_ANSWER_LIMITS.event_id_max_length),
+        relationship: z.enum(['joined', 'reopened']),
+      })
+      .optional(),
     candidates: z
       .array(
         z.looseObject({
@@ -130,6 +136,17 @@ const caseDetectionsSchema = lazySchema(() =>
   z.array(caseDetectionSchema).min(1).max(TRIAGER_BATCH_MAX)
 );
 
+const signalEvidenceRefSchema = lazySchema(() =>
+  z.object({
+    caseId: z.string().min(1).max(TRIAGER_ANSWER_LIMITS.event_id_max_length),
+    strategy: z.string().min(1).max(MAX_TEXT_LENGTH),
+    strategyVersion: z.number().int().min(1),
+    fingerprint: z.string().min(1).max(MAX_TEXT_LENGTH),
+    source_id: z.string().min(1).max(MAX_ID_LENGTH).optional(),
+    bucketStart: z.number().int(),
+  })
+);
+
 const detectionBatchDataSchema = lazySchema(() =>
   z
     .object({
@@ -137,19 +154,8 @@ const detectionBatchDataSchema = lazySchema(() =>
         .union([
           z.object({ detections: caseDetectionsSchema, asOf: z.number().int().nonnegative() }),
           z.object({
-            signals: z
-              .array(
-                z.object({
-                  caseId: z.string().min(1).max(TRIAGER_ANSWER_LIMITS.event_id_max_length),
-                  strategy: z.string().min(1).max(MAX_TEXT_LENGTH),
-                  strategyVersion: z.number().int().min(1),
-                  fingerprint: z.string().min(1).max(MAX_TEXT_LENGTH),
-                  source_id: z.string().min(1).max(MAX_ID_LENGTH).optional(),
-                  bucketStart: z.number().int(),
-                })
-              )
-              .min(1)
-              .max(TRIAGER_BATCH_MAX),
+            signals: z.array(signalEvidenceRefSchema).min(1).max(TRIAGER_BATCH_MAX),
+            memberSignals: z.array(signalEvidenceRefSchema).max(TRIAGER_BATCH_MAX).optional(),
           }),
         ])
         .optional(),
