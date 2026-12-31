@@ -86,7 +86,7 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
     toolCallId = generateFakeToolCallId(),
     source = 'unknown',
     // the results of a call made by another tool go to that tool, not to the conversation
-    ignoreStorageLimit = parentManager.context.stack.at(-1)?.type === 'tool',
+    storeResults = parentManager.context.stack.at(-1)?.type !== 'tool',
   } = toolExecutionParams;
 
   const context = forkContextForToolRun({
@@ -225,9 +225,7 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
     );
     // Storage guardrail: cap the total persisted size of the results that can be stored
     const limited =
-      ignoreStorageLimit || isDirectCall(source)
-        ? undefined
-        : enforceResultSizeLimit(resultsWithIds);
+      storeResults && !isDirectCall(source) ? enforceResultSizeLimit(resultsWithIds) : undefined;
     const guardedResults = limited?.results ?? resultsWithIds;
     runToolReturn = { results: guardedResults };
 
@@ -270,7 +268,7 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
   const afterToolHooksResult = await hooks.run(HookLifecycle.afterToolCall, postContext);
   runToolReturn = afterToolHooksResult.toolReturn;
 
-  if (runToolReturn.results && !isExcludedFromFilestore(tool.id)) {
+  if (runToolReturn.results && storeResults && !isExcludedFromFilestore(tool.id)) {
     resultStore.add({
       tool_id: tool.id,
       tool_call_id: toolCallId,

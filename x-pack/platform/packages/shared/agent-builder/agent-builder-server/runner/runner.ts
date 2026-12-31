@@ -165,9 +165,10 @@ export interface ToolInvocationParams<TParams = Record<string, unknown>> {
    */
   source?: ToolCallSource;
   /**
-   * Set to true to skip the storage limit, for results that are not stored in a conversation.
+   * Set to false when only the caller uses the results: they are not added to the result store,
+   * and the storage limit does not apply to them.
    */
-  ignoreStorageLimit?: boolean;
+  storeResults?: boolean;
   /**
    * Optional event handler.
    */

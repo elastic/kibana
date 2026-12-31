@@ -242,9 +242,9 @@ describe('runTool', () => {
   );
 
   it.each([
-    { origin: 'that ignore the storage limit', ignoreStorageLimit: true, nested: false },
-    { origin: 'made by another tool', ignoreStorageLimit: undefined, nested: true },
-  ])('does not cap oversized results for calls $origin', async ({ ignoreStorageLimit, nested }) => {
+    { origin: 'whose results are not stored', storeResults: false, nested: false },
+    { origin: 'made by another tool', storeResults: undefined, nested: true },
+  ])('does not cap or keep the results of calls $origin', async ({ storeResults, nested }) => {
     const bigData = { text: 'x'.repeat(3 * 1024 * 1024) };
     toolHandler.mockReturnValue({ results: [{ type: ToolResultType.other, data: bigData }] });
     const parentManager = nested
@@ -262,12 +262,13 @@ describe('runTool', () => {
         tool,
         toolParams: { foo: 'bar' },
         source: 'agent',
-        ignoreStorageLimit,
+        storeResults,
       },
       parentManager,
     });
 
     expect(result.results![0].data).toEqual(bigData);
+    expect(runnerDeps.resultStore.add).not.toHaveBeenCalled();
   });
 
   it('caps oversized results for calls of an agent run by a tool', async () => {
@@ -385,7 +386,7 @@ describe('runTool', () => {
     expect(subTool.execute).toHaveBeenCalledWith({
       toolParams: { q: 'x' },
       source: 'agent',
-      ignoreStorageLimit: true,
+      storeResults: false,
     });
   });
 
