@@ -20,7 +20,7 @@ import {
   Subject,
   takeUntil,
 } from 'rxjs';
-import type { CoreService } from '@kbn/core-base-server-internal';
+import type { CoreService } from '@kbn/core-base-server/internal';
 import type { OnPreAuthHandler } from '@kbn/core-http-server';
 import type { InternalHttpServiceSetup } from '@kbn/core-http-server-internal';
 import type { EluMetrics } from '@kbn/core-metrics-server';

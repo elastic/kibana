@@ -1,3 +1,3 @@
 # @kbn/core-base-common
 
-Package containing base common public types of Core
+Browser and server plugins share the [plugin types](src/plugins.ts). Only Core uses the internal `CoreId` type.

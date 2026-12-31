@@ -13,6 +13,7 @@ import {
   DetectionStateClient,
   detectionStateSavedObjectType,
 } from '../lib/state';
+import { triageQueueDataStream } from '../lib/triage/triage_queue_data_stream';
 
 /**
  * The module's setup and start phases are the `OnSetup` hook and the `CoreStart` token: the type is
@@ -21,10 +22,11 @@ import {
  */
 export function bindState({ bind }: ContainerModuleLoadOptions): void {
   bind(OnSetup).toResolvedValue(
-    (savedObjects) => () => {
+    (savedObjects, dataStreams) => () => {
+      dataStreams.registerDataStream(triageQueueDataStream);
       savedObjects.registerType(detectionStateSavedObjectType);
     },
-    [CoreSetup('savedObjects')]
+    [CoreSetup('savedObjects'), CoreSetup('dataStreams')]
   );
 
   bind(DetectionStateClient)

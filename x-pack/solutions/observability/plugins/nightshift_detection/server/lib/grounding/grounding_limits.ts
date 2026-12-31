@@ -11,6 +11,7 @@ const MAX_SAMPLE_ROWS = 20;
 export const GROUNDING_BOUNDS = {
   /** Characters of one serialized result. */
   max_result_chars: 3_000,
+  max_groups: 10,
   max_patterns: 10,
   /** Prefer these patterns over column names when the summary is too large. */
   min_patterns_before_trimming_columns: 3,
@@ -31,6 +32,9 @@ export const GROUNDING_BOUNDS = {
   /** Field and value pairs a source scope filters on. */
   max_where_pairs: 3,
   max_window_minutes: 60,
+  default_history_days: 3,
+  /** Whole days of evidence history a tool call can request. */
+  max_history_days: 7,
   /** Patterns asked of Elasticsearch; the total and span come from an ungrouped read. */
   patterns_query_limit: 200,
   /** Column names a refusal lists to help the agent recover. */

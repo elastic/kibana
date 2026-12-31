@@ -87,7 +87,7 @@ export const loadSpecSources = async ({
     }
     if (pages[name] !== undefined && !takesPages(format)) {
       throw new Error(
-        `${name}: --pages only applies to Markdown and JSON-RPC references; pass --format`
+        `${name}: --pages only applies to Markdown, Tenable.sc, Qualys and JSON-RPC references; pass --format`
       );
     }
     log.info(`Loading ${name} from ${url}`);

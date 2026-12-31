@@ -86,6 +86,7 @@
     "@kbn/core-test-helpers-kbn-server",
     "@kbn/discover-plugin",
     "@kbn/workflows-execution-engine",
-    "@kbn/kibana-utils-browser"
+    "@kbn/kibana-utils-browser",
+    "@kbn/inference-langchain"
   ]
 }

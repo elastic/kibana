@@ -22,6 +22,18 @@ const summary = (overrides: Partial<LogSummary> = {}): LogSummary => ({
   ...overrides,
 });
 
+/** The hourly level before the change, which a trimmed series must never take with it. */
+const HISTORY = {
+  digest: {
+    hours: 168,
+    hours_with_matches: 168,
+    first_non_zero: '2026-11-24T10:00:00.000Z',
+    last_non_zero: '2026-12-01T09:00:00.000Z',
+    level: { lowest: 38, highest: 42, median: 40 },
+    data_start: '2026-11-24T10:00:00.000Z',
+  },
+};
+
 const pattern = (index: number, example: string) => ({
   ref: `E1#${index + 1}`,
   pattern: `pattern ${index}`,
@@ -61,9 +73,103 @@ describe('fitSampleToBudget', () => {
     expect(Object.keys(fitted.rows[0].row)).toEqual(Object.keys(row));
     expect(fitted.truncated).toBe(false);
   });
+
+  it.each([
+    { name: 'oldest_query first', query: 'q'.repeat(200), kept: 'query', dropped: 'oldest_query' },
+    { name: 'then query', query: 'q'.repeat(2_900), kept: undefined, dropped: 'query' },
+  ])('drops $name before the preferred rows and says so', ({ query, kept, dropped }) => {
+    const rows = ['early', 'late'].map((message, index) => ({
+      ref: `logs-1a2b3c#${index + 1}`,
+      row: { message: message.repeat(300) },
+    }));
+
+    const fitted = fitSampleToBudget(
+      { rows, truncated: true, query, oldest_query: 'o'.repeat(2_500) },
+      2
+    );
+
+    expect(fitted.rows).toHaveLength(2);
+    expect(fitted.queries_omitted).toBe(true);
+    expect(fitted).not.toHaveProperty(dropped);
+    expect(fitted).not.toHaveProperty('oldest_query');
+    if (kept) expect(fitted).toHaveProperty(kept);
+    expect(JSON.stringify(fitted).length).toBeLessThanOrEqual(3_000);
+  });
+
+  it('keeps the queries when the rows fit with them', () => {
+    const fitted = fitSampleToBudget({
+      rows: [{ ref: 'logs-1a2b3c#1', row: { message: 'boom' } }],
+      truncated: false,
+      query: 'FROM logs-*',
+    });
+
+    expect(fitted.query).toBe('FROM logs-*');
+    expect(fitted).not.toHaveProperty('queries_omitted');
+  });
 });
 
 describe('fitSummaryToBudget', () => {
+  it.each([
+    {
+      name: 'only the query exceeds the response budget',
+      reachQuery: 'FROM logs-* | STATS failing = COUNT(*)',
+      keptReachQuery: 'FROM logs-* | STATS failing = COUNT(*)',
+    },
+    {
+      name: 'the reach query does not fit either',
+      reachQuery: 'r'.repeat(2_900),
+      keptReachQuery: undefined,
+    },
+  ])(
+    'keeps the measured population and drops the query first when $name',
+    ({ reachQuery, keptReachQuery }) => {
+      const reachPopulation = {
+        source_id: 'source-1',
+        from: '2026-12-01T10:00:00.000Z',
+        to: '2026-12-01T10:30:00.000Z',
+        where: [{ field: 'product.id', value: 'sample-product', match: 'value' as const }],
+      };
+      const result = fitSummaryToBudget(
+        summary({
+          total: 35,
+          failing: 33,
+          reach_ref: 'logs-123456#1',
+          reach_query: reachQuery,
+          reach_population: reachPopulation,
+          query: 'q'.repeat(2_900),
+        })
+      );
+
+      expect(result).toMatchObject({
+        total: 35,
+        failing: 33,
+        reach_ref: 'logs-123456#1',
+        reach_population: reachPopulation,
+        queries_omitted: true,
+      });
+      expect(result).not.toHaveProperty('query');
+      expect(result.reach_query).toBe(keptReachQuery);
+    }
+  );
+
+  it('keeps the query of a reach read that fits the response budget', () => {
+    const result = fitSummaryToBudget(
+      summary({
+        reach_ref: 'logs-123456#1',
+        reach_population: {
+          source_id: 'source-1',
+          from: '2026-12-01T10:00:00.000Z',
+          to: '2026-12-01T10:30:00.000Z',
+          where: [{ field: 'product.id', value: 'sample-product', match: 'value' as const }],
+        },
+        query: 'FROM logs-*',
+      })
+    );
+
+    expect(result.query).toBe('FROM logs-*');
+    expect(result).not.toHaveProperty('queries_omitted');
+  });
+
   it('returns a summary that fits as it is', () => {
     const small = summary({ patterns: [pattern(0, 'boom')] });
 
@@ -107,22 +213,22 @@ describe('fitSummaryToBudget', () => {
     expect(fitted.columns[0].names.length).toBeGreaterThan(fitted.columns[1]?.names.length ?? 0);
   });
 
-  it('keeps the newest series buckets and the whole digest', () => {
-    const buckets = Array.from({ length: 200 }, (_, index) => ({
-      period: `2026-12-01T10:${String(59 - (index % 60)).padStart(2, '0')}:00.000Z`,
-      matches: index,
-    }));
-    const digest = {
-      buckets: 200,
-      total: 19_900,
-      peak: { period: '2026-12-01T10:00:00.000Z', matches: 199 },
+  it('keeps the whole series and history while patterns are cut to fit', () => {
+    const series = {
+      digest: {
+        buckets: 200,
+        total: 19_900,
+        peak: { period: '2026-12-01T10:00:00.000Z', matches: 199 },
+      },
+      window_end: '2026-12-01T10:30:00.000Z',
+      since_change: { matches: 70, minutes: 3, per_hour: 1_400 },
     };
+    const patterns = Array.from({ length: 10 }, (_, index) => pattern(index, 'x'.repeat(300)));
 
-    const fitted = fitSummaryToBudget(summary({ series: { digest, buckets, buckets_omitted: 0 } }));
+    const fitted = fitSummaryToBudget(summary({ patterns, series, history: HISTORY }));
 
-    expect(fitted.series?.digest).toEqual(digest);
-    expect(fitted.series?.buckets[0]).toEqual(buckets[0]);
-    expect(fitted.series?.buckets_omitted).toBe(200 - (fitted.series?.buckets.length ?? 0));
+    expect(fitted).toMatchObject({ series, history: HISTORY });
+    expect(fitted.patterns_omitted).toBeGreaterThan(0);
     expect(JSON.stringify(fitted).length).toBeLessThanOrEqual(3_000);
   });
 

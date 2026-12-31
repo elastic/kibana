@@ -10,8 +10,8 @@
 export interface OuterTopNFilterInput {
   /** Source of the main query, already escaped for `FROM`. */
   source: string;
-  /** Time range clause of the main query, omitted for data views without a time field. */
-  timeFilter?: string;
+  /** `WHERE` clauses of the main query that the subquery repeats, such as the panel query and time range. */
+  sourceFilters?: string[];
   /** ES|QL expression of the outer grouping column. */
   groupExpr: string;
   /**
@@ -33,17 +33,13 @@ export interface OuterTopNFilterInput {
  */
 export const buildOuterTopNSubquery = ({
   source,
-  timeFilter,
+  sourceFilters = [],
   groupExpr,
   scoreFragment,
   sortClause,
   size,
 }: OuterTopNFilterInput): string => {
-  const subqueryParts = [`FROM ${source}`];
-
-  if (timeFilter) {
-    subqueryParts.push(timeFilter);
-  }
+  const subqueryParts = [`FROM ${source}`, ...sourceFilters];
 
   subqueryParts.push(
     `WHERE ${groupExpr} IS NOT NULL`,

@@ -11,6 +11,7 @@ import {
   metaEvent,
   mutationEvent,
   T0,
+  videoSegmentEvent,
 } from '../test_helpers/replay_events';
 import {
   classifyFinishedRecording,
@@ -40,6 +41,12 @@ describe('playable events', () => {
     it('needs a viewport, a snapshot and at least the minimum number of events', () => {
       expect(MIN_PLAYABLE_EVENTS).toBe(2);
       expect(hasPlayablePrefix([metaEvent(T0), fullSnapshotEvent(T0 + 1)])).toBe(true);
+    });
+
+    it('treats a single valid Android B2 video segment event as playable', () => {
+      const segment = videoSegmentEvent({ startTimestamp: T0, endTimestamp: T0 + 15_000 });
+      expect(hasPlayablePrefix([segment])).toBe(true);
+      expect(classifyFinishedRecording([segment])).toBe('playable');
     });
 
     it.each([

@@ -11,6 +11,7 @@ import type {
   KibanaRequest,
   SavedObjectsClientContract,
 } from '@kbn/core/server';
+import { isSavedObjectErrorResult } from '@kbn/core/server';
 import type { ApiKeyType } from '../config';
 import type { ConcreteTaskInstance, TaskInstance, TaskUserScope } from '../task';
 import { INVALIDATE_API_KEY_SO_NAME } from '../saved_objects';
@@ -62,6 +63,26 @@ export type ApiKeyInvalidationSource = Pick<
   'apiKey' | 'uiamApiKey' | 'userScope'
 >;
 
+/**
+ * The credential fields {@link ApiKeyStrategy.getApiKeyForFakeRequest} needs, so that both a
+ * stored task and an execution credential can select a fake-request key without synthesizing a
+ * full task instance.
+ */
+export interface ApiKeyFakeRequestSource {
+  apiKey?: string;
+  uiamApiKey?: string;
+  userScope?: Pick<TaskUserScope, 'apiKeyCreatedByUser'>;
+}
+
+/** Optional flags passed to {@link ApiKeyStrategy.getApiKeyForFakeRequest}. */
+export interface GetApiKeyForFakeRequestOpts {
+  /**
+   * When false, skips emitting `kibana.task_manager.task_run` telemetry.
+   * Defaults to true.
+   */
+  recordTelemetry?: boolean;
+}
+
 export interface ApiKeyStrategy {
   readonly shouldGrantUiam: boolean;
   readonly typeToUse: ApiKeyType;
@@ -73,7 +94,10 @@ export interface ApiKeyStrategy {
     opts?: GrantApiKeysOpts
   ): Promise<Map<string, ApiKeySOFields>>;
 
-  getApiKeyForFakeRequest(taskInstance: ConcreteTaskInstance): string | undefined;
+  getApiKeyForFakeRequest(
+    source: ApiKeyFakeRequestSource,
+    opts?: GetApiKeyForFakeRequestOpts
+  ): string | undefined;
 
   getApiKeyIdsForInvalidation(source: ApiKeyInvalidationSource): InvalidationTarget[];
 
@@ -89,16 +113,29 @@ export interface ApiKeyStrategy {
  * only emits for user-scoped task runs — most background tasks never carry credentials
  * and would otherwise flood the `none` series.
  */
-export const recordTaskRunCredentialUsage = (taskInstance: ConcreteTaskInstance) => {
+export const recordTaskRunCredentialUsage = (source: ApiKeyFakeRequestSource) => {
   const isUserScoped =
-    Boolean(taskInstance.userScope) ||
-    Boolean(taskInstance.apiKey) ||
-    Boolean(taskInstance.uiamApiKey);
+    Boolean(source.userScope) || Boolean(source.apiKey) || Boolean(source.uiamApiKey);
   return (credentialType: CredentialType, credentialReason: CredentialReason): void => {
     if (isUserScoped) {
       taskManagerUiamTelemetry.recordTaskRun(credentialType, credentialReason);
     }
   };
+};
+
+const buildInvalidationSavedObjects = (targets: InvalidationTarget[]) => {
+  const createdAt = new Date().toISOString();
+  return targets.map((target) => ({
+    attributes: {
+      apiKeyId: target.apiKeyId,
+      createdAt,
+      ...(target.uiamApiKey ? { uiamApiKey: target.uiamApiKey } : {}),
+      ...(target.taskId && target.taskStartedAt
+        ? { taskId: target.taskId, taskStartedAt: target.taskStartedAt }
+        : {}),
+    },
+    type: INVALIDATE_API_KEY_SO_NAME,
+  }));
 };
 
 export const markApiKeysForInvalidation = async (
@@ -111,20 +148,65 @@ export const markApiKeysForInvalidation = async (
   }
 
   try {
-    await savedObjectsClient.bulkCreate(
-      targets.map((target) => ({
-        attributes: {
-          apiKeyId: target.apiKeyId,
-          createdAt: new Date().toISOString(),
-          ...(target.uiamApiKey ? { uiamApiKey: target.uiamApiKey } : {}),
-          ...(target.taskId && target.taskStartedAt
-            ? { taskId: target.taskId, taskStartedAt: target.taskStartedAt }
-            : {}),
-        },
-        type: INVALIDATE_API_KEY_SO_NAME,
-      }))
-    );
+    await savedObjectsClient.bulkCreate(buildInvalidationSavedObjects(targets));
   } catch (e) {
     logger.error(`Failed to bulk mark ${targets.length} API keys for invalidation: ${e.message}`);
   }
+};
+
+/**
+ * Thrown by {@link markApiKeysForInvalidationStrict} when bulk marker creation partially fails
+ * or returns an unexpected number of results. Carries any marker saved object IDs that were
+ * created so callers preparing a mutation can clean them up best-effort, while rollback paths
+ * can leave them intact.
+ */
+export class MarkApiKeysForInvalidationError extends Error {
+  public readonly createdMarkerIds: string[];
+
+  constructor(message: string, createdMarkerIds: string[] = []) {
+    super(message);
+    this.name = 'MarkApiKeysForInvalidationError';
+    this.createdMarkerIds = createdMarkerIds;
+  }
+}
+
+/**
+ * Queues API keys for invalidation and throws if the bulk write fails, returns a mismatched
+ * number of results, or reports any per-item error. Returns the created marker saved object IDs.
+ */
+export const markApiKeysForInvalidationStrict = async (
+  targets: InvalidationTarget[],
+  savedObjectsClient: SavedObjectsClientContract
+): Promise<string[]> => {
+  if (targets.length === 0) {
+    return [];
+  }
+
+  const response = await savedObjectsClient.bulkCreate(buildInvalidationSavedObjects(targets));
+  const savedObjects = response?.saved_objects;
+  const createdMarkerIds = Array.isArray(savedObjects)
+    ? savedObjects
+        .filter((so) => !isSavedObjectErrorResult(so) && typeof so.id === 'string')
+        .map((so) => so.id)
+    : [];
+
+  if (!Array.isArray(savedObjects) || savedObjects.length !== targets.length) {
+    throw new MarkApiKeysForInvalidationError(
+      `Failed to mark ${targets.length} API keys for invalidation: expected ${targets.length} results, got ${savedObjects?.length ?? 0}`,
+      createdMarkerIds
+    );
+  }
+
+  const failedObjects = savedObjects.filter(isSavedObjectErrorResult);
+  if (failedObjects.length > 0) {
+    const details = failedObjects
+      .map((so) => `${so.error.statusCode}: ${so.error.message}`)
+      .join('; ');
+    throw new MarkApiKeysForInvalidationError(
+      `Failed to mark ${failedObjects.length} of ${targets.length} API keys for invalidation: ${details}`,
+      createdMarkerIds
+    );
+  }
+
+  return createdMarkerIds;
 };

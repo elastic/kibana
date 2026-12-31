@@ -165,7 +165,7 @@ describe('EpisodeActionPolicyHistoryTab', () => {
       page: 1,
       perPage: 10,
       outcomes: undefined,
-      episodeIds: [EPISODE_ID],
+      alertIds: [EPISODE_ID],
     });
   });
 
@@ -177,7 +177,7 @@ describe('EpisodeActionPolicyHistoryTab', () => {
       page: 1,
       perPage: 10,
       outcomes: undefined,
-      episodeIds: [EPISODE_ID],
+      alertIds: [EPISODE_ID],
       from: '2026-01-01T00:00:00.000Z',
     });
   });
@@ -198,7 +198,7 @@ describe('EpisodeActionPolicyHistoryTab', () => {
     await userEvent.selectOptions(screen.getByTestId('executionHistoryOutcomeFilter'), 'success');
 
     expect(mockUseFetchExecutionHistory).toHaveBeenLastCalledWith(
-      expect.objectContaining({ outcomes: ['success'], episodeIds: [EPISODE_ID] })
+      expect.objectContaining({ outcomes: ['success'], alertIds: [EPISODE_ID] })
     );
   });
 
@@ -212,7 +212,7 @@ describe('EpisodeActionPolicyHistoryTab', () => {
 
     const calls = jest.mocked(UnifiedDataTable).mock.calls;
     const { columns } = calls[calls.length - 1][0] as Record<string, any>;
-    expect(columns).not.toContain(POLICY_EXECUTION_FIELDS.episodeCount);
+    expect(columns).not.toContain(POLICY_EXECUTION_FIELDS.alertCount);
     expect(columns).not.toContain(POLICY_EXECUTION_FIELDS.actionGroupCount);
     expect(columns).not.toContain(POLICY_EXECUTION_FIELDS.rules);
     expect(screen.queryByText('My Rule')).not.toBeInTheDocument();
