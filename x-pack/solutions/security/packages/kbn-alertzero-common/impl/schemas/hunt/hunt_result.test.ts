@@ -122,4 +122,96 @@ describe('huntResultSchema', () => {
 
     expect(result.success).toBe(true);
   });
+
+  describe("a behavior's unlinked_match", () => {
+    const unlinkedHit = (id: string) => ({
+      id,
+      index: 'logs-endpoint.events.process-default',
+      host: 'build-host',
+      fields: { 'process.name': 'schtasks.exe' },
+    });
+    const withUnlinkedMatch = (unlinkedMatch: unknown) => ({
+      ...baseResult,
+      tier2: {
+        status: 'behaviors_proposed' as const,
+        behaviors: [
+          {
+            technique_id: 'T1053.005',
+            tactic_ids: ['TA0003'],
+            confidence: 0.8,
+            title: 'Hunt: Scheduled Task (T1053.005)',
+            execution: {
+              executed: true,
+              row_count: 2,
+              hit: false,
+              inconclusive_reason: 'unlinked_to_report' as const,
+            },
+            unlinked_match: unlinkedMatch,
+          },
+        ],
+      },
+    });
+
+    it('keeps the hosts, users and rows of a match', () => {
+      const unlinkedMatch = {
+        hosts: ['build-host', 'web-host'],
+        users: ['svc-deploy'],
+        hits: [unlinkedHit('doc-1'), unlinkedHit('doc-2')],
+      };
+      const result = huntResultSchema.parse(withUnlinkedMatch(unlinkedMatch));
+
+      expect(result.tier2?.behaviors[0].unlinked_match).toEqual(unlinkedMatch);
+    });
+
+    it('keeps an inconclusive_reason this build does not name, so a later reason does not drop the finding', () => {
+      const result = huntResultSchema.safeParse(
+        withUnlinkedMatch({
+          hosts: ['build-host'],
+          hits: [unlinkedHit('doc-1')],
+        })
+      );
+      expect(result.success).toBe(true);
+
+      const withFutureReason = huntResultSchema.safeParse({
+        ...withUnlinkedMatch({ hosts: ['build-host'] }),
+        tier2: {
+          status: 'behaviors_proposed' as const,
+          behaviors: [
+            {
+              technique_id: 'T1053.005',
+              tactic_ids: ['TA0003'],
+              confidence: 0.8,
+              title: 'Hunt: Scheduled Task (T1053.005)',
+              execution: {
+                executed: true,
+                row_count: 2,
+                hit: false,
+                inconclusive_reason: 'future_reason_not_in_this_build',
+              },
+            },
+          ],
+        },
+      });
+      expect(withFutureReason.success).toBe(true);
+      if (withFutureReason.success) {
+        expect(withFutureReason.data.tier2?.behaviors[0].execution?.inconclusive_reason).toBe(
+          'future_reason_not_in_this_build'
+        );
+      }
+    });
+
+    it.each([
+      ['a host name over 512 characters', { hosts: ['h'.repeat(513)] }],
+      ['a user name over 512 characters', { users: ['u'.repeat(513)] }],
+      ['an empty host name', { hosts: [''] }],
+      ['more than 20 hosts', { hosts: Array.from({ length: 21 }, (_, i) => `host-${i}`) }],
+      ['more than 20 users', { users: Array.from({ length: 21 }, (_, i) => `user-${i}`) }],
+      [
+        'more than 10 rows',
+        { hits: Array.from({ length: 11 }, (_, i) => unlinkedHit(`doc-${i}`)) },
+      ],
+    ])('rejects %s', (_label, unlinkedMatch) => {
+      expect(huntResultSchema.safeParse(withUnlinkedMatch(unlinkedMatch)).success).toBe(false);
+    });
+  });
 });

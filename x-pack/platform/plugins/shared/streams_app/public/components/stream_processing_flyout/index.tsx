@@ -49,10 +49,15 @@ import {
   discardProcessingChangesPromptOptions,
 } from './prompt_options';
 import { ApplyToMapButton } from './apply_to_map_button';
-import { SAMPLE_FAILURE_KIND } from '../../services/unit_preview_client/sample_failure';
+import { PREVIEW_FAILURE_KIND } from '../../services/unit_preview_client/preview_failure';
+import type { UnitPreviewClient } from '../../services/unit_preview_client/types';
 import { SamplePreviewPane } from './preview/sample_preview_pane';
-import type { UnitPreviewSession } from './preview/state_management/unit_sample_machine';
+import {
+  PREVIEW_CALL,
+  type UnitPreviewSession,
+} from './preview/state_management/unit_preview_session';
 import { WithUnitPreview } from './preview/unit_preview_client_provider';
+import { useFlyoutPreview } from './preview/use_flyout_preview';
 
 const deleteAllLabel = i18n.translate('xpack.streams.processingFlyout.deleteAll', {
   defaultMessage: 'Delete all processors',
@@ -99,7 +104,9 @@ interface ProcessingFlyoutProps {
 export function ProcessingFlyout(props: ProcessingFlyoutProps) {
   return (
     <WithUnitPreview>
-      {({ session }) => <ProcessingFlyoutContent {...props} previewSession={session} />}
+      {({ client, session }) => (
+        <ProcessingFlyoutContent {...props} previewClient={client} previewSession={session} />
+      )}
     </WithUnitPreview>
   );
 }
@@ -107,14 +114,19 @@ export function ProcessingFlyout(props: ProcessingFlyoutProps) {
 function ProcessingFlyoutContent({
   flyout,
   readOnly = false,
+  previewClient,
   previewSession,
-}: ProcessingFlyoutProps & { previewSession: UnitPreviewSession }) {
+}: ProcessingFlyoutProps & {
+  previewClient: UnitPreviewClient;
+  previewSession: UnitPreviewSession;
+}) {
   const { euiTheme } = useEuiTheme();
   // Without a preview service the flyout is the list of processors alone, at the width it had.
   // TODO: remove once `xpack.streams.preview.url` is set everywhere. The first sample of a page
   // finds out (a 503) and the session remembers it, so later flyouts open without the preview.
   const [hasPreview, setHasPreview] = useState(
-    () => previewSession.getStopped()?.kind !== SAMPLE_FAILURE_KIND.notConfigured
+    () =>
+      previewSession.getStopped(PREVIEW_CALL.sample)?.kind !== PREVIEW_FAILURE_KIND.notConfigured
   );
   const hidePreview = useCallback(() => setHasPreview(false), []);
   const isNarrow = useIsWithinMaxBreakpoint('m');
@@ -142,6 +154,7 @@ function ProcessingFlyoutContent({
   const isSaving = useSelector(ref, (state) => state.matches('saving'));
   const hasChanges = useSelector(ref, (state) => state.context.hasChanges);
   const hasEditorChanges = useSelector(ref, (state) => state.context.hasEditorChanges);
+  const selectedKey = useSelector(ref, (state) => state.context.selectedKey);
   const editable = useSelector(ref, (state) => state.context.editable);
   const telemetry = useSelector(ref, (state) => state.context.telemetry);
   const diagnostics = useSelector(ref, (state) => state.context.diagnostics);
@@ -179,6 +192,18 @@ function ProcessingFlyoutContent({
     );
     return isolated?.pipelineId === slot.pipelineId ? isolated.unit : unit;
   }, [unit, savedUnit, line, slot]);
+  // A new processor gets the id that applying the list to the map would give it.
+  const reservedIds = useMemo(() => usedComponentIds(savedUnit), [savedUnit]);
+  const preview = useFlyoutPreview({
+    flyoutRef: ref,
+    client: previewClient,
+    session: previewSession,
+    unit: previewUnit,
+    slot,
+    readOnly,
+    reservedIds,
+    onNotConfigured: hidePreview,
+  });
 
   const isCatalogueUnsupported = unsupportedVersion !== undefined;
   const canEdit = editable && !isCatalogueUnsupported && !readOnly;
@@ -228,6 +253,11 @@ function ProcessingFlyoutContent({
   );
   const cancelStep = useCallback(() => ref.send({ type: 'step.cancel' }), [ref]);
   const changeStep = useCallback(() => ref.send({ type: 'step.change' }), [ref]);
+  const selectStep = useCallback((key: string) => ref.send({ type: 'step.select', key }), [ref]);
+  const draftStep = useCallback(
+    (draft: DraftProcessor | undefined) => ref.send({ type: 'step.draft', draft }),
+    [ref]
+  );
 
   const confirmClose = useDiscardConfirm(closeProcessingFlyout, {
     enabled: hasChanges || hasEditorChanges,
@@ -238,6 +268,10 @@ function ProcessingFlyoutContent({
     () => ref.send({ type: 'step.deleteAll' }),
     deleteAllProcessorsPromptOptions
   );
+
+  // The output of a processor is only there to look at with a preview that can simulate.
+  const canSelectStep =
+    hasPreview && preview.canSample && preview.simulate.sessionStopped === undefined;
 
   const renderProcessors = () => {
     if (loading && !listCatalogue) {
@@ -275,6 +309,8 @@ function ProcessingFlyoutContent({
         editable={canEdit && !isSaving}
         telemetry={telemetry}
         diagnostics={diagnostics}
+        results={preview.simulate.result?.stepsByKey}
+        selectedKey={canSelectStep ? selectedKey : undefined}
         sharedProcessorIds={sharedProcessorIds}
         componentRefs={componentRefs}
         checkComponent={checkComponent}
@@ -287,6 +323,8 @@ function ProcessingFlyoutContent({
         onCommit={commitStep}
         onCancel={cancelStep}
         onChange={changeStep}
+        onDraftChange={draftStep}
+        onSelect={canSelectStep ? selectStep : undefined}
       />
     );
   };
@@ -384,14 +422,7 @@ function ProcessingFlyoutContent({
       {renderProcessors()}
     </>
   );
-  const preview = (
-    <SamplePreviewPane
-      unit={previewUnit}
-      slot={flyout.slot}
-      readOnly={readOnly}
-      onNotConfigured={hidePreview}
-    />
-  );
+  const previewPane = <SamplePreviewPane preview={preview} />;
 
   return (
     <EuiFlyout
@@ -487,7 +518,7 @@ function ProcessingFlyoutContent({
                   border-top: ${euiTheme.border.thin};
                 `}
               >
-                {preview}
+                {previewPane}
               </div>
             ) : null}
           </>
@@ -505,11 +536,19 @@ function ProcessingFlyoutContent({
                   <EuiResizablePanel
                     initialSize={processorShare}
                     minSize={`${PROCESSOR_PANE_MIN_WIDTH}px`}
-                    paddingSize="l"
+                    // The padding is inside the scroll area and not on it: on it, the action bar
+                    // of the editor would stick above the padding, with the form showing below.
+                    paddingSize="none"
                     tabIndex={0}
                     data-test-subj="streamsProcessingFlyoutProcessors"
                   >
-                    {processors}
+                    <div
+                      css={css`
+                        padding: ${euiTheme.size.l};
+                      `}
+                    >
+                      {processors}
+                    </div>
                   </EuiResizablePanel>
                   <EuiResizableButton
                     indicator="border"
@@ -522,7 +561,7 @@ function ProcessingFlyoutContent({
                     scrollable={false}
                     data-test-subj="streamsProcessingFlyoutPreview"
                   >
-                    {preview}
+                    {previewPane}
                   </EuiResizablePanel>
                 </>
               );

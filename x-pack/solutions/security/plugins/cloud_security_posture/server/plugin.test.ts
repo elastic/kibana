@@ -39,6 +39,7 @@ import type {
 } from '@kbn/core/server';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
+import type { EntityStoreStartContract } from '@kbn/entity-store/server';
 
 const chance = new Chance();
 
@@ -65,6 +66,7 @@ describe('Cloud Security Posture Plugin', () => {
         security: securityMock.createStart(),
         licensing: licensingMock.createStart(),
         dataViews: createIndexPatternsStartMock(),
+        entityStore: {} as EntityStoreStartContract,
       };
 
       contextMock = coreMock.createCustomRequestHandlerContext(mockRouteContext);

@@ -248,6 +248,21 @@ describe('getPersistDiscoveriesStepDefinition', () => {
       });
     });
 
+    it('forwards `publicBaseUrl`, so the stored attack URL is absolute', async () => {
+      const stepDefinition = getPersistDiscoveriesStepDefinition({
+        adhocAttackDiscoveryDataClient: mockAdhocAttackDiscoveryDataClient,
+        getStartServices: mockGetStartServices,
+        logger: mockLogger,
+        publicBaseUrl: 'https://example.com/kibana',
+      });
+
+      await stepDefinition.handler(mockContext as never);
+
+      expect(mockValidateAttackDiscoveries).toHaveBeenCalledWith(
+        expect.objectContaining({ publicBaseUrl: 'https://example.com/kibana' })
+      );
+    });
+
     describe('generation_source', () => {
       it('forwards undefined when the step input does not set generation_source', async () => {
         const stepDefinition = getPersistDiscoveriesStepDefinition({

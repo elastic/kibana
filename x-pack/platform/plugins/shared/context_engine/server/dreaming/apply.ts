@@ -14,13 +14,13 @@ import {
   isDreamedKiType,
   LAST_SEEN_AT_ATTRIBUTE,
   OCCURRENCES_ATTRIBUTE,
-  RELATIONSHIP_KEY_ATTRIBUTE,
+  RELATIONSHIP_FROM_ATTRIBUTE,
   RELATIONSHIP_KI_TYPE,
   RELATIONSHIP_RELATION_ATTRIBUTE,
+  RELATIONSHIP_TO_ATTRIBUTE,
 } from '../../common/dreaming';
 import type { AccessPattern } from '../../common/step_types/apply_dream_changes';
 import type { AiIndexDest } from '../../common/http_api/ai_indices';
-import { kiUri } from '../../common/ki_uri';
 import { MAX_KI_REFERENCES } from '../../common/step_types/ki';
 import { KiConflictError, KiNotFoundError } from '../ai_indices/errors';
 import {
@@ -446,27 +446,6 @@ export const relationshipTitle = ({
 export const relationshipContent = (title: string, description: string | undefined): string =>
   description !== undefined ? `${title}.\n${description}` : `${title}.`;
 
-const endReference = ({ id }: Pick<DreamedKi, 'id'>): DreamedKiReference => ({
-  uri: kiUri(id),
-  relation: 'relates_to',
-});
-
-/**
- * The references of a relationship: its two ends, replacing any references to them it had, then
- * the rest of `current`, then `additions`.
- */
-export const relationshipReferences = (
-  from: Pick<DreamedKi, 'id'>,
-  to: Pick<DreamedKi, 'id'>,
-  current: readonly DreamedKiReference[] | undefined,
-  additions: readonly DreamedKiReference[] = []
-): DreamedKiReference[] => {
-  const ends = [endReference(from), endReference(to)];
-  const isEnd = ({ uri, relation }: DreamedKiReference): boolean =>
-    relation === 'relates_to' && ends.some((end) => end.uri === uri);
-  return addReferences([...ends, ...(current ?? []).filter((ref) => !isEnd(ref))], additions);
-};
-
 const upsertRelationship = (
   context: ApplyContext,
   operation: UpsertRelationshipOperation
@@ -476,9 +455,7 @@ const upsertRelationship = (
   build: (current) => {
     const title = relationshipTitle(operation);
     const description = operation.description ?? current?.description;
-    const references = relationshipReferences(
-      operation.from,
-      operation.to,
+    const references = addReferences(
       current?.references,
       sourceReferences(context, operation.sourceMemoryIds)
     );
@@ -498,8 +475,9 @@ const upsertRelationship = (
       content: relationshipContent(title, description),
       attributes: {
         ...current?.attributes,
+        [RELATIONSHIP_FROM_ATTRIBUTE]: operation.from.id,
         [RELATIONSHIP_RELATION_ATTRIBUTE]: operation.relation,
-        [RELATIONSHIP_KEY_ATTRIBUTE]: operation.key,
+        [RELATIONSHIP_TO_ATTRIBUTE]: operation.to.id,
       },
       references,
     };
@@ -836,11 +814,17 @@ const derivedTombstones = async (
   return derived;
 };
 
-const stillLinksAnOwner = (revision: KiRevision, owners: readonly string[]): boolean =>
-  !isKiDeleted(revision.source) &&
-  ((revision.source.references as DreamedKiReference[] | undefined) ?? []).some(({ uri }) =>
-    owners.some((owner) => uri === kiUri(owner))
+const stillLinksAnOwner = ({ source }: KiRevision, owners: readonly string[]): boolean => {
+  const { attributes } = source as DreamedKi;
+  return (
+    !isKiDeleted(source) &&
+    owners.some(
+      (owner) =>
+        attributes?.[RELATIONSHIP_FROM_ATTRIBUTE] === owner ||
+        attributes?.[RELATIONSHIP_TO_ATTRIBUTE] === owner
+    )
   );
+};
 
 const rejectionOf = (
   operation: Operation,

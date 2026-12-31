@@ -41,6 +41,40 @@ Legacy combined Slack messages retain their existing interpretation. New formatt
 on create or the next save; no bulk workflow regeneration or historical rewrite is performed.
 The stored `reasoningMode` remains compatible but is not exposed as an Investigate / Ask control.
 
+## Alert trigger filters
+
+Alert trigger rows can narrow which alerts start an investigation, besides rule names, tags,
+severities and alert sources:
+
+- `ruleTypeIds`: rule type ids, for example `slo.rules.burnRate`. Part of the workflow trigger
+  condition (`event.rule.ruleTypeId`).
+- `actionGroups`: action group ids the alert must be in when it becomes active, for example
+  `slo.burnRate.alert` for a critical SLO burn rate alert. Part of the trigger condition
+  (`event.alert.actionGroup`). Recoveries always pass, so they still reach the open investigation.
+- `messageFilter` with `messageFilterMatchMode` (`substring`, the default, or `regex`): matched
+  against the alert reason (`kibana.alert.reason`), case sensitive. The alert event has no reason,
+  so the trigger step reads the alert and checks it, as it does for a Slack regex filter. Regex
+  filters use RE2, so they have no lookarounds, and are capped at 1,000 compiled instructions. A
+  miss is a skipped run with `skip_reason: message_filter`.
+
+  The step reads the alert as the automations service account, so a reason filter only applies to
+  rule types whose alerts that account can read: `MESSAGE_FILTER_RULE_TYPE_IDS` in
+  `common/automation_limits.ts`, today SLO burn rate (`feature_slo.read`, on stateful and
+  Serverless). A row with a reason filter must set `ruleTypeIds`, all from that list, or saving it
+  fails. At run time, an alert of another rule type is a non-match (`skip_reason: message_filter`).
+  An alert the lookup cannot find is skipped with `skip_reason: alert_not_found`, and a lookup the
+  account is denied with `skip_reason: alert_unreadable`. Both log a warning with the rule type and
+  alert id, and neither fails nor retries the workflow. Missing read access usually shows as
+  `alert_not_found`, since the alerts client leaves out alerts the account cannot read.
+
+These three filters need fields only classic (Kibana rule) alerts carry, so a row that sets any of
+them matches classic alerts only, and is rejected when its alert sources exclude classic alerts.
+
+For SLO burn rate alerts, filter by action group rather than by reason where you can: the action
+group is a stable id, while the reason is translated text. Both are set when the alert becomes
+active. The trigger fires on status changes only, so an alert that escalates from high to critical
+while it stays active does not start another run.
+
 ## Scheduled automations
 
 Hourly, daily and weekly automation presets generate calendar-based workflow triggers. Daily and
@@ -522,7 +556,7 @@ source name or connector name.
 | `rules_wired_in` | Eligible rules matched by the alert trigger of at least one enabled automation that has a workflow: its rule names, name pattern and tags, when its source filter admits `internal` alerts. A trigger without a rule filter wires in every rule. Severity filters are ignored, because they apply to an alert when it fires, not to a rule. |
 | `rules_truncated` | `true` when the space has more than 10,000 eligible rules; `rules_wired_in` then covers the first 10,000 by name. |
 | `automations_total`, `automations_enabled` | Automations in the space, of any trigger kind. |
-| `automations_alert_total`, `automations_alert_enabled`, `automations_schedule_total`, `automations_schedule_enabled`, `automations_slack_total`, `automations_slack_enabled` | Automations that have a trigger of that kind. An automation counts once under each kind it has, so the kinds can sum above `automations_total`. |
+| `automations_alert_total`, `automations_alert_enabled`, `automations_significant_event_total`, `automations_significant_event_enabled`, `automations_schedule_total`, `automations_schedule_enabled`, `automations_slack_total`, `automations_slack_enabled` | Automations that have a trigger of that kind. An automation counts once under each kind it has, so the kinds can sum above `automations_total`. |
 | `connectors_configured`, `connectors_by_type` | Connectors of any type in the space, and a `{ connector_type, count }` entry per connector type id, Slack included. |
 | `slack_connected`, `slack_channels_bound` | Whether the Slack app is connected, and how many channels are bound (counted over at most 20 pages). Both are per deployment, so every space reports the same values. Contributed by the Significant Events plugin; absent when its read fails. |
 | `significant_event_rules`, `significant_event_rules_active` | Distinct rules backing a Query Knowledge Indicator, and how many of those rules exist and are enabled. |

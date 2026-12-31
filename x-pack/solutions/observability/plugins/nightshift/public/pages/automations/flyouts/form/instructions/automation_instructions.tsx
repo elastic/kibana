@@ -40,6 +40,13 @@ const labels = {
         'Optionally add context or priorities to guide the investigation when an alert triggers this automation…',
     }
   ),
+  significantEventPlaceholder: i18n.translate(
+    'xpack.nightshift.automations.flyout.significantEventInstructionsPlaceholder',
+    {
+      defaultMessage:
+        'Optionally add context or priorities to guide the investigation when a significant event is raised…',
+    }
+  ),
   slackPlaceholder: i18n.translate(
     'xpack.nightshift.automations.flyout.slackInstructionsPlaceholder',
     {
@@ -53,6 +60,19 @@ const labels = {
       defaultMessage: 'Describe what nightshift should investigate each time this automation runs…',
     }
   ),
+};
+
+const getInstructionsPlaceholder = (kind: TriggerFormValues['kind']): string => {
+  switch (kind) {
+    case 'every':
+      return labels.schedulePlaceholder;
+    case 'alert':
+      return labels.alertPlaceholder;
+    case 'significant_event':
+      return labels.significantEventPlaceholder;
+    default:
+      return labels.slackPlaceholder;
+  }
 };
 
 export const AutomationInstructions = ({
@@ -110,13 +130,7 @@ export const AutomationInstructions = ({
           maxLength={MAX_AUTOMATION_INSTRUCTIONS_LENGTH}
           aria-required={isScheduled}
           isInvalid={Boolean(error)}
-          placeholder={
-            isScheduled
-              ? labels.schedulePlaceholder
-              : trigger.kind === 'alert'
-                ? labels.alertPlaceholder
-                : labels.slackPlaceholder
-          }
+          placeholder={getInstructionsPlaceholder(trigger.kind)}
           value={instructions}
           onChange={(event) => onInstructionsChange(event.target.value)}
           onBlur={() => setHasBlurred(true)}

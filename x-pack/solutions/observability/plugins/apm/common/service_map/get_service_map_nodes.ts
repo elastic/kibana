@@ -22,7 +22,7 @@ import type {
   ConnectionEdge,
 } from './types';
 
-import { getEdgeId, getExitSpanNodeId, isExitSpan, toDisplayName } from './utils';
+import { getEdgeDirection, getEdgeId, getExitSpanNodeId, isExitSpan, toDisplayName } from './utils';
 import { FORBIDDEN_SERVICE_NAMES } from './constants';
 
 // Exports helper functions for use in React Flow transformation
@@ -298,6 +298,8 @@ export function markBidirectionalConnections({ connections }: { connections: Con
 
     if (reversedConnection) {
       reversedConnection.bidirectional = true;
+      // The inverse edge is dropped from the graph. Keep its ends so the flyout can switch direction.
+      reversedConnection.reverse = getEdgeDirection(connection);
       connection.isInverseEdge = true;
     }
 

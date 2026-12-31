@@ -98,6 +98,17 @@ export interface EdotBrowserClickTarget {
   cssSelector?: string;
   /** The element's `data-otel-*` attributes, without the prefix. */
   otelAttributes?: Record<string, string>;
+  /**
+   * The `aria-label` of a button or link. EDOT Browser names a click after it when the element
+   * has no `data-otel-action`.
+   */
+  label?: string;
+  /**
+   * The visible text of a button or link, which names a click that has neither a
+   * `data-otel-action` nor a label. EDOT Browser never reads the text of other elements, so it is
+   * unset for an image, a field or a plain container, and their clicks are named by selector.
+   */
+  text?: string;
   /** Request fired by clicking the element. */
   request?: EdotBrowserRequest;
   /** How often users click the element compared to the other ones of the page, 1 when unset. */
@@ -1335,6 +1346,15 @@ const interactWithPage = (
     repeatedClickTimes.push(...burst.slice(1));
     events.push(...burst.map((time) => client.click({ ...target, pageX, pageY }).timestamp(time)));
     clicks.push({ time: clickTime, target, pageX, pageY, count: burst.length, dead });
+    const actionName = target.otelAttributes?.action;
+    if (client.recordsActions && actionName && !failed && !thrown && !dead) {
+      // The app records what the click did once it worked: after its response, if it sent one.
+      events.push(
+        client
+          .action({ name: actionName, url: toUrl(site, page.path) })
+          .timestamp(Math.min(Math.max(settledAt, clickTime + 1), slotEnd))
+      );
+    }
     // A slow response that arrives still worked: retrying would send the same request again, and
     // the wait already shows as rage clicks.
     return {

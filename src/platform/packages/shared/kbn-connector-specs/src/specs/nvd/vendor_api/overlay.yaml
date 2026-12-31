@@ -1,0 +1,153 @@
+overlay: 1.0.0
+info:
+  title: NVD API 2.0 request contract
+  version: 1.0.0
+# NVD publishes no OpenAPI document, only JSON Schemas of its responses
+# (https://csrc.nist.gov/schema/nvd/api/2.0/). These actions wrap each schema in an OpenAPI 3.1
+# document with the request parameters from https://nvd.nist.gov/developers.
+actions:
+  - target: $
+    description: >-
+      Shared frame: the API host, the optional apiKey header, and an x-nvd-paths marker that the
+      actions below select on.
+    update:
+      openapi: 3.1.0
+      info:
+        title: NVD API 2.0
+        version: '2.0'
+      servers:
+        - url: https://services.nvd.nist.gov
+      security:
+        - {}
+        - apiKey: []
+      paths:
+        x-nvd-paths: true
+      components:
+        securitySchemes:
+          apiKey:
+            type: apiKey
+            in: header
+            name: apiKey
+  - target: $[?@['x-nvd-paths'] && $.properties.vulnerabilities]
+    description: >-
+      GET /rest/json/cves/2.0 (https://nvd.nist.gov/developers/vulnerabilities). Flags take an empty
+      value; a rejected request is HTTP 404 with the reason in the message header.
+    update:
+      /rest/json/cves/2.0:
+        get:
+          operationId: getCves
+          parameters:
+            - { name: cveId, in: query, schema: { type: string, pattern: '^CVE-\d{4}-\d{4,}$' } }
+            - { name: keywordSearch, in: query, schema: { type: string } }
+            - { name: keywordExactMatch, in: query, allowEmptyValue: true, schema: { type: string, maxLength: 0 } }
+            - { name: cpeName, in: query, schema: { type: string } }
+            - { name: virtualMatchString, in: query, schema: { type: string } }
+            - { name: isVulnerable, in: query, allowEmptyValue: true, schema: { type: string, maxLength: 0 } }
+            - { name: cvssV3Severity, in: query, schema: { type: string, enum: [LOW, MEDIUM, HIGH, CRITICAL] } }
+            - { name: cvssV4Severity, in: query, schema: { type: string, enum: [LOW, MEDIUM, HIGH, CRITICAL] } }
+            - { name: pubStartDate, in: query, schema: { type: string, format: date-time } }
+            - { name: pubEndDate, in: query, schema: { type: string, format: date-time } }
+            - { name: lastModStartDate, in: query, schema: { type: string, format: date-time } }
+            - { name: lastModEndDate, in: query, schema: { type: string, format: date-time } }
+            - { name: hasKev, in: query, allowEmptyValue: true, schema: { type: string, maxLength: 0 } }
+            - { name: noRejected, in: query, allowEmptyValue: true, schema: { type: string, maxLength: 0 } }
+            - { name: resultsPerPage, in: query, schema: { type: integer, minimum: 1, maximum: 2000 } }
+            - { name: startIndex, in: query, schema: { type: integer, minimum: 0 } }
+          responses:
+            '200':
+              description: One page of CVE records
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    required: [resultsPerPage, startIndex, totalResults, format, version, timestamp, vulnerabilities]
+                    properties:
+                      resultsPerPage: { $ref: '#/properties/resultsPerPage' }
+                      startIndex: { $ref: '#/properties/startIndex' }
+                      totalResults: { $ref: '#/properties/totalResults' }
+                      format: { $ref: '#/properties/format' }
+                      version: { $ref: '#/properties/version' }
+                      timestamp: { $ref: '#/properties/timestamp' }
+                      vulnerabilities: { $ref: '#/properties/vulnerabilities' }
+            '404':
+              description: A rejected parameter or API key; the reason is in the message header
+              headers:
+                message:
+                  schema:
+                    type: string
+  - target: $[?@['x-nvd-paths'] && $.properties.cveChanges]
+    description: GET /rest/json/cvehistory/2.0 (https://nvd.nist.gov/developers/vulnerabilities).
+    update:
+      /rest/json/cvehistory/2.0:
+        get:
+          operationId: getCveHistory
+          parameters:
+            - { name: cveId, in: query, schema: { type: string, pattern: '^CVE-\d{4}-\d{4,}$' } }
+            - { name: changeStartDate, in: query, schema: { type: string, format: date-time } }
+            - { name: changeEndDate, in: query, schema: { type: string, format: date-time } }
+            - name: eventName
+              in: query
+              schema:
+                type: string
+                enum: [CVE Received, Initial Analysis, Reanalysis, CVE Modified, Modified Analysis, CVE Translated, Vendor Comment, CVE Source Update, CPE Deprecation Remap, CWE Remap, Reference Tag Update, CVE Rejected, CVE Unrejected, CVE CISA KEV Update, Data Remediation, CVE Status Change]
+            - { name: resultsPerPage, in: query, schema: { type: integer, minimum: 1, maximum: 5000 } }
+            - { name: startIndex, in: query, schema: { type: integer, minimum: 0 } }
+          responses:
+            '200':
+              description: One page of CVE change events
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    required: [resultsPerPage, startIndex, totalResults, format, version, timestamp]
+                    properties:
+                      resultsPerPage: { $ref: '#/properties/resultsPerPage' }
+                      startIndex: { $ref: '#/properties/startIndex' }
+                      totalResults: { $ref: '#/properties/totalResults' }
+                      format: { $ref: '#/properties/format' }
+                      version: { $ref: '#/properties/version' }
+                      timestamp: { $ref: '#/properties/timestamp' }
+                      cveChanges: { $ref: '#/properties/cveChanges' }
+            '404':
+              description: A rejected parameter or API key; the reason is in the message header
+              headers:
+                message:
+                  schema:
+                    type: string
+  - target: $[?@['x-nvd-paths'] && $.properties.products]
+    description: GET /rest/json/cpes/2.0 (https://nvd.nist.gov/developers/products).
+    update:
+      /rest/json/cpes/2.0:
+        get:
+          operationId: getCpes
+          parameters:
+            - { name: keywordSearch, in: query, schema: { type: string } }
+            - { name: keywordExactMatch, in: query, allowEmptyValue: true, schema: { type: string, maxLength: 0 } }
+            - { name: cpeMatchString, in: query, schema: { type: string } }
+            - { name: resultsPerPage, in: query, schema: { type: integer, minimum: 1, maximum: 10000 } }
+            - { name: startIndex, in: query, schema: { type: integer, minimum: 0 } }
+          responses:
+            '200':
+              description: One page of products
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    required: [resultsPerPage, startIndex, totalResults, format, version, timestamp, products]
+                    properties:
+                      resultsPerPage: { $ref: '#/properties/resultsPerPage' }
+                      startIndex: { $ref: '#/properties/startIndex' }
+                      totalResults: { $ref: '#/properties/totalResults' }
+                      format: { $ref: '#/properties/format' }
+                      version: { $ref: '#/properties/version' }
+                      timestamp: { $ref: '#/properties/timestamp' }
+                      products: { $ref: '#/properties/products' }
+            '404':
+              description: A rejected parameter or API key; the reason is in the message header
+              headers:
+                message:
+                  schema:
+                    type: string
+  - target: $.paths['x-nvd-paths']
+    description: Drops the marker the three actions above select on.
+    remove: true

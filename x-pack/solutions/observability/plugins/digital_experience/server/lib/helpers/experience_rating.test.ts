@@ -8,6 +8,8 @@
 import {
   MOBILE_FRUSTRATED_CONDITION,
   MOBILE_TOLERATING_CONDITION,
+  mobileExperienceAggregation,
+  mobileExperienceQuery,
   toExperienceCounts,
   toExperienceSamples,
   webExperienceAggregation,
@@ -154,5 +156,47 @@ describe('mobile conditions', () => {
 
   it('keeps tolerating apart from frustrated', () => {
     expect(MOBILE_TOLERATING_CONDITION).toContain(`AND NOT ${MOBILE_FRUSTRATED_CONDITION}`);
+  });
+});
+
+describe('mobileExperienceQuery', () => {
+  const frustrated = {
+    bool: {
+      should: [
+        { range: { native_crash_count: { gte: 1 } } },
+        { range: { perceived_anr_count: { gte: 1 } } },
+        { range: { hang_count: { gte: 1 } } },
+      ],
+      minimum_should_match: 1,
+    },
+  };
+
+  it('finds the frustrated sessions by a crash, a perceived ANR or a hang', () => {
+    expect(mobileExperienceQuery('frustrated')).toEqual(frustrated);
+  });
+
+  it('finds the tolerating sessions by what the rule says, without the frustrated ones', () => {
+    const query = mobileExperienceQuery('tolerating');
+    expect(query).toEqual({
+      bool: { filter: [expect.anything()], must_not: [frustrated] },
+    });
+    const signals = JSON.stringify(query);
+    // Exceptions beyond the crashes, and the cold start average, compare fields of the session.
+    expect(signals).toContain("doc['exception_count'].value > doc['native_crash_count'].value");
+    expect(signals).toContain('"http_failed_request_count":{"gte":1}');
+    expect(signals).toContain('params.limit');
+    expect(signals).toContain('"limit":5000');
+  });
+
+  it('finds the good sessions as the ones with neither', () => {
+    const { bool } = mobileExperienceQuery('good') as { bool: { must_not: unknown[] } };
+    expect(bool.must_not).toHaveLength(2);
+    expect(bool.must_not[0]).toEqual(frustrated);
+  });
+
+  it('counts the sessions of every rating in one aggregation', () => {
+    const { filters } = mobileExperienceAggregation();
+    expect(Object.keys(filters.filters)).toEqual(['good', 'tolerating', 'frustrated']);
+    expect(filters.filters.frustrated).toEqual(frustrated);
   });
 });

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useState } from 'react';
 import {
   EuiBadge,
   EuiButton,
@@ -26,15 +26,19 @@ import {
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
 import { KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
+import { APPLICATION_SOURCE } from '../../../../common/application_source';
 import type { CrashGroupKind } from '../../../../common/mobile/crash_groups';
-import { SESSIONS_MAX_SESSION_MS } from '../../../../common/sessions';
-import type { MobileCrash, MobileCrashGroup } from '../../../../common/types/mobile';
+import type {
+  MobileCrash,
+  MobileCrashGroup,
+  MobileCrashReplay,
+} from '../../../../common/types/mobile';
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import {
   DIGITAL_EXPERIENCE_EBT_ACTIONS,
   MOBILE_CRASHES_EBT_ELEMENTS,
 } from '../../../ebt_constants';
-import { useDiscoverHref } from '../../../hooks/use_discover_href';
+import { useApplicationLinks } from '../../../hooks/use_application_links';
 import { useFormatters } from '../../../hooks/use_formatters';
 import {
   EVENTS_LABEL,
@@ -43,8 +47,7 @@ import {
   USERS_LABEL,
   newInReleaseLabel,
 } from '../../../labels';
-import { mobileSessionDiscoverEsql } from '../../../../common/mobile/discover';
-import { sessionTimeRange } from '../../session_detail/utils/session_discover';
+import { SessionReplay } from '../../session_detail/components/session_replay';
 import { formatDurationMs } from '../../../utils/format_duration';
 import { CrashBreakdowns } from './crash_breakdowns';
 import { CRASH_KIND_LABELS, type CrashKindLabels } from './crash_kind_labels';
@@ -53,6 +56,9 @@ import { useMobileCrashGroup } from './use_mobile_crash_group';
 
 /** Room for the breakdowns side by side and the timeline's columns. */
 const MIN_FLYOUT_WIDTH = 480;
+
+/** Lead-in before the crash timestamp so the viewer sees the actions leading up to it. */
+const REPLAY_LEAD_IN_MS = 5_000;
 
 const RELEASE_LABEL = i18n.translate('xpack.digitalExperience.mobile.crashes.flyout.release', {
   defaultMessage: 'App version',
@@ -68,12 +74,7 @@ const DEVICE_LABEL = i18n.translate('xpack.digitalExperience.mobile.crashes.flyo
 
 const OPEN_SESSION_LABEL = i18n.translate(
   'xpack.digitalExperience.mobile.crashes.flyout.openSession',
-  { defaultMessage: 'Open session in Discover' }
-);
-
-const OPEN_SESSION_NO_DISCOVER = i18n.translate(
-  'xpack.digitalExperience.mobile.crashes.flyout.openSessionNoDiscover',
-  { defaultMessage: 'Opening a session needs access to Discover.' }
+  { defaultMessage: 'Open session' }
 );
 
 const DURATION_LABEL = i18n.translate('xpack.digitalExperience.mobile.freezes.flyout.duration', {
@@ -111,45 +112,36 @@ function SectionTitle({ title }: { title: string }) {
   );
 }
 
-/**
- * The latest crash's session in Discover: its events from the longest a session lasts before the
- * crash up to when the crash was sent, so a crash EDOT iOS sent on the next launch is in it too.
- * The session page of #72 replaces it.
- */
+/** Opens the latest crash's mobile session investigation timeline, preserving return context. */
 function OpenSessionButton({
   serviceName,
+  fingerprint,
   crash,
   noSessionTooltip,
 }: {
   serviceName: string;
+  fingerprint: string;
   crash: MobileCrash;
   noSessionTooltip: string;
 }) {
-  const { sessionId, time, reportedAt } = crash;
-  const esql = useMemo(
-    () => (sessionId ? mobileSessionDiscoverEsql({ serviceName, sessionId }) : undefined),
-    [serviceName, sessionId]
-  );
-  const timeRange = useMemo(
-    () =>
-      sessionTimeRange({
-        startTime: new Date(Date.parse(time) - SESSIONS_MAX_SESSION_MS).toISOString(),
-        endTime: Date.parse(reportedAt) > Date.parse(time) ? reportedAt : time,
-      }),
-    [time, reportedAt]
-  );
-  const href = useDiscoverHref(esql, timeRange);
-  const noHrefReason = href ? undefined : OPEN_SESSION_NO_DISCOVER;
-  const disabledReason = sessionId ? noHrefReason : noSessionTooltip;
+  const { sessionHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
+  const { sessionId, cluster } = crash;
+  const href = sessionId
+    ? sessionHref(sessionId, undefined, undefined, {
+        fromCrash: fingerprint,
+        cluster: cluster ?? undefined,
+      })
+    : undefined;
+  const disabledReason = sessionId ? undefined : noSessionTooltip;
   const button = (
     <EuiButton
       size="s"
-      iconType="discoverApp"
+      iconType="list"
       href={href}
       isDisabled={disabledReason !== undefined}
       data-test-subj="digitalExperienceMobileCrashOpenSession"
       {...getEbtProps({
-        action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_IN_DISCOVER,
+        action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_SESSION,
         element: MOBILE_CRASHES_EBT_ELEMENTS.OPEN_SESSION,
       })}
     >
@@ -157,6 +149,66 @@ function OpenSessionButton({
     </EuiButton>
   );
   return disabledReason ? <EuiToolTip content={disabledReason}>{button}</EuiToolTip> : button;
+}
+
+function MobileCrashReplayToggle({
+  serviceName,
+  sessionId,
+  crashTime,
+  replay,
+  markerLabel,
+}: {
+  serviceName: string;
+  sessionId: string;
+  crashTime: string;
+  replay: MobileCrashReplay;
+  markerLabel: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <>
+      <EuiButton
+        size="s"
+        iconType={expanded ? 'chevronSingleUp' : 'play'}
+        aria-expanded={expanded}
+        onClick={() => setExpanded((open) => !open)}
+        data-test-subj="digitalExperienceMobileCrashReplayToggle"
+        {...getEbtProps({
+          action: expanded
+            ? DIGITAL_EXPERIENCE_EBT_ACTIONS.HIDE_REPLAY
+            : DIGITAL_EXPERIENCE_EBT_ACTIONS.PLAY_REPLAY,
+          element: MOBILE_CRASHES_EBT_ELEMENTS.REPLAY,
+        })}
+      >
+        {expanded
+          ? i18n.translate('xpack.digitalExperience.mobile.crashes.flyout.hideReplay', {
+              defaultMessage: 'Hide session replay',
+            })
+          : i18n.translate('xpack.digitalExperience.mobile.crashes.flyout.showReplay', {
+              defaultMessage: 'Show session replay',
+            })}
+      </EuiButton>
+      {expanded && (
+        <>
+          <EuiSpacer size="s" />
+          <SessionReplay
+            serviceName={serviceName}
+            sessionId={sessionId}
+            cluster={replay.cluster}
+            initialOffsetMs={Math.max(0, replay.offsetMs - REPLAY_LEAD_IN_MS)}
+            markers={[
+              {
+                id: 'mobile-crash',
+                kind: 'error',
+                timestamp: Date.parse(crashTime),
+                label: markerLabel,
+              },
+            ]}
+          />
+        </>
+      )}
+    </>
+  );
 }
 
 /**
@@ -294,9 +346,28 @@ export function MobileCrashFlyout({
         {partialAccess}
         <OpenSessionButton
           serviceName={serviceName}
+          fingerprint={fingerprint}
           crash={latestCrash}
           noSessionTooltip={labels.noSessionTooltip}
         />
+        {detail.replay && latestCrash.sessionId && (
+          <>
+            <EuiSpacer size="m" />
+            <MobileCrashReplayToggle
+              key={JSON.stringify([
+                serviceName,
+                latestCrash.sessionId,
+                detail.replay.cluster,
+                latestCrash.time,
+              ])}
+              serviceName={serviceName}
+              sessionId={latestCrash.sessionId}
+              crashTime={latestCrash.time}
+              replay={detail.replay}
+              markerLabel={title}
+            />
+          </>
+        )}
         <EuiSpacer size="l" />
         <SectionTitle title={labels.stacktrace} />
         <EuiSpacer size="s" />

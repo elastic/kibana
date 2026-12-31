@@ -1,0 +1,177 @@
+{
+  "sha1": "611038d917826c66ee66e46843a5abdbae53b8a7",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "5c3d5d73b848fb0-451d4f73f5bf866",
+      "title": "Anonymous authentication: audit log should log a single `user_login` and `user_logout` event per session",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_anonymous_credentials/api/tests/anonymous_audit.spec.ts",
+        "line": 32,
+        "column": 13
+      }
+    },
+    {
+      "id": "46b787a7ef1db5d-a34a5a84146074a",
+      "title": "Anonymous capabilities without anonymous service account: all capabilities are disabled",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_anonymous_credentials/api/tests/anonymous_capabilities.spec.ts",
+        "line": 107,
+        "column": 13
+      }
+    },
+    {
+      "id": "46b787a7ef1db5d-984007a190c9ca2",
+      "title": "Anonymous capabilities with anonymous service account without roles: all capabilities are disabled",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_anonymous_credentials/api/tests/anonymous_capabilities.spec.ts",
+        "line": 123,
+        "column": 23
+      }
+    },
+    {
+      "id": "46b787a7ef1db5d-e2748ecc83f5c2c",
+      "title": "Anonymous capabilities with properly configured anonymous service account: capabilities are properly defined",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_anonymous_credentials/api/tests/anonymous_capabilities.spec.ts",
+        "line": 129,
+        "column": 14
+      }
+    },
+    {
+      "id": "3131214924452ae-d3423976552c651",
+      "title": "Anonymous authentication should reject API requests if client is not authenticated",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_anonymous_credentials/api/tests/anonymous_login.spec.ts",
+        "line": 27,
+        "column": 11
+      }
+    },
+    {
+      "id": "3131214924452ae-42ca294b2efbe64",
+      "title": "Anonymous authentication does not prevent basic login",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_anonymous_credentials/api/tests/anonymous_login.spec.ts",
+        "line": 31,
+        "column": 97
+      }
+    },
+    {
+      "id": "3131214924452ae-a8ef150d63b2a98",
+      "title": "Anonymous authentication should properly set cookie and authenticate user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_anonymous_credentials/api/tests/anonymous_login.spec.ts",
+        "line": 55,
+        "column": 23
+      }
+    },
+    {
+      "id": "3131214924452ae-582d49e3c812173",
+      "title": "Anonymous authentication should fail if `Authorization` header is present, but not valid",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_anonymous_credentials/api/tests/anonymous_login.spec.ts",
+        "line": 67,
+        "column": 24
+      }
+    },
+    {
+      "id": "9c1f05706ffb6b4-339840dc5e9a7a1",
+      "title": "Anonymous authentication: logging out should redirect to `logged_out` page after successful logout",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_anonymous_credentials/api/tests/anonymous_logout.spec.ts",
+        "line": 28,
+        "column": 13
+      }
+    },
+    {
+      "id": "9c1f05706ffb6b4-129d870a0d4cccb",
+      "title": "Anonymous authentication: logging out should redirect to logged out page if session cookie is not provided",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_anonymous_credentials/api/tests/anonymous_logout.spec.ts",
+        "line": 44,
+        "column": 9
+      }
+    },
+    {
+      "id": "7bd6f794b453748-1a1ae0c6255616f",
+      "title": "Anonymous authentication: minimal authentication should support minimal authentication",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_anonymous_credentials/api/tests/anonymous_minimal_authentication.spec.ts",
+        "line": 28,
+        "column": 13
+      }
+    },
+    {
+      "id": "d1e49f7fa6fb318-70b1275418d10eb",
+      "title": "Anonymous authentication: API access with active session should not extend cookie for system AND non-system API calls",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_anonymous_credentials/api/tests/anonymous_session.spec.ts",
+        "line": 32,
+        "column": 23
+      }
+    },
+    {
+      "id": "d1e49f7fa6fb318-9999d93f4e2902c",
+      "title": "Anonymous authentication: API access with active session should fail and preserve session cookie if unsupported authentication schema is used",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_anonymous_credentials/api/tests/anonymous_session.spec.ts",
+        "line": 49,
+        "column": 16
+      }
+    }
+  ]
+}

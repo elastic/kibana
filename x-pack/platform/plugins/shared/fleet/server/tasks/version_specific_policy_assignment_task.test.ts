@@ -159,10 +159,6 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
 
   beforeEach(() => {
     mockContract = createAppContextStartContractMock();
-    mockContract.experimentalFeatures = {
-      ...mockContract.experimentalFeatures,
-      enableVersionSpecificPolicies: true,
-    };
     appContextService.start(mockContract);
     mockCore = coreSetupMock();
     mockTaskManagerSetup = tmSetupMock();
@@ -284,9 +280,6 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
     beforeEach(async () => {
       await mockCandidateAgentPolicies();
       jest
-        .spyOn(appContextService, 'getExperimentalFeatures')
-        .mockReturnValue({ enableVersionSpecificPolicies: true } as any);
-      jest
         .spyOn(appContextService, 'getInternalUserSOClientWithoutSpaceExtension')
         .mockReturnValue({} as any);
       jest
@@ -308,16 +301,6 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
 
     afterEach(() => {
       jest.restoreAllMocks();
-    });
-
-    it('Should not run if feature is disabled', async () => {
-      jest
-        .spyOn(appContextService, 'getExperimentalFeatures')
-        .mockReturnValue({ enableVersionSpecificPolicies: false } as any);
-
-      await runTask();
-
-      expect(mockAgentPolicyService.fetchAllAgentPolicies).not.toHaveBeenCalled();
     });
 
     it('Should return delete result for outdated task version', async () => {
@@ -1230,9 +1213,6 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
     beforeEach(async () => {
       await mockCandidateAgentPolicies();
       jest
-        .spyOn(appContextService, 'getExperimentalFeatures')
-        .mockReturnValue({ enableVersionSpecificPolicies: true } as any);
-      jest
         .spyOn(appContextService, 'getInternalUserSOClientWithoutSpaceExtension')
         .mockReturnValue({} as any);
 
@@ -1292,9 +1272,6 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
 
   describe('Orphaned version-specific policy sweep', () => {
     beforeEach(() => {
-      jest
-        .spyOn(appContextService, 'getExperimentalFeatures')
-        .mockReturnValue({ enableVersionSpecificPolicies: true } as any);
       jest
         .spyOn(appContextService, 'getInternalUserSOClientWithoutSpaceExtension')
         .mockReturnValue({} as any);
@@ -1767,9 +1744,6 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
 
     beforeEach(async () => {
       await mockCandidateAgentPolicies();
-      jest
-        .spyOn(appContextService, 'getExperimentalFeatures')
-        .mockReturnValue({ enableVersionSpecificPolicies: true } as any);
       jest
         .spyOn(appContextService, 'getInternalUserSOClientWithoutSpaceExtension')
         .mockReturnValue({} as any);

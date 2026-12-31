@@ -20,7 +20,7 @@ import {
   auditAlertUpdateResponseFailure,
   type AuditAlertUpdateTarget,
 } from './audit_alert_updates';
-import type { UpdateByQueryRequestWithRuntimeMappings } from '../../signals/alert_query_runtime_mappings';
+import type { UpdateByQueryRequestWithRuntimeMappings } from '../../../../../utils/alert_query_runtime_mappings';
 
 /** The alerts that a request changes: a list of ids, or a query with its options. */
 export type AlertsAssigneesSelector =

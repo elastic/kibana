@@ -36,7 +36,7 @@ import {
 const MAX_LISTED_SOURCES = 10_000;
 
 /** A container forked for one piece of work done as the space's detection service account. */
-type AccountScopeContainer = ReturnType<CoreDiServiceStart['fork']>;
+export type AccountScopeContainer = ReturnType<CoreDiServiceStart['fork']>;
 
 /**
  * Runs work done as the space's account, such as a tick, a rule reconciliation or a read of its
@@ -71,14 +71,16 @@ export class AccountScope {
     accountRequest,
     spaceId,
     runId,
+    activityLog,
     fn,
   }: {
     accountRequest: KibanaRequest;
     spaceId: string;
     runId: string;
+    activityLog?: ActivityLog;
     fn: (scope: AccountScopeContainer) => Promise<T>;
   }): Promise<T> {
-    const scope = await this.fork({ accountRequest, spaceId, runId });
+    const scope = await this.fork({ accountRequest, spaceId, runId, activityLog });
 
     try {
       return await fn(scope);
@@ -100,10 +102,12 @@ export class AccountScope {
     accountRequest,
     spaceId,
     runId,
+    activityLog,
   }: {
     accountRequest: KibanaRequest;
     spaceId: string;
     runId: string;
+    activityLog?: ActivityLog;
   }): Promise<AccountScopeContainer> {
     // Branded before forking, so a malformed id throws without leaving a forked container behind.
     const space = asSpaceId(spaceId);
@@ -113,12 +117,13 @@ export class AccountScope {
     scope.bind(ScopeSpaceId).toConstantValue(space);
     // One log per run: its entries carry the run id, and `run` flushes it once the work ends.
     scope.bind(ActivityLog).toConstantValue(
-      new DataStreamActivityLog({
-        spaceId,
-        runId,
-        dataStreams: this.dataStreams,
-        logger: this.logger.get('activity'),
-      })
+      activityLog ??
+        new DataStreamActivityLog({
+          spaceId,
+          runId,
+          dataStreams: this.dataStreams,
+          logger: this.logger.get('activity'),
+        })
     );
     // Customer data is read as the account, never as kibana_system.
     scope
@@ -137,13 +142,13 @@ export class AccountScope {
     scope
       .bind(DependencyMap)
       .toResolvedValue(
-        (cache, sources, topology, activityLog, logger) =>
+        (cache, sources, topology, scopeActivity, logger) =>
           new DependencyMapReader({
             spaceId,
             cache,
             sources,
             topology,
-            activityLog,
+            activityLog: scopeActivity,
             logger: logger.get('dependency-map'),
           }),
         [DependencyMapCache, Sources, TopologySnapshots, ActivityLog, CoreLogger]

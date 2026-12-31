@@ -147,13 +147,13 @@ export const AttachmentHeader: React.FC<AttachmentHeaderProps> = ({
   const hasCloseButton = Boolean(onClose);
   const hasActionButtons = actionButtons && actionButtons.length > 0;
 
-  if (!hasCloseButton && !hasActionButtons && previewBadgeState === 'none') {
+  if (!isHeaderOnly && !hasCloseButton && !hasActionButtons && previewBadgeState === 'none') {
     return null;
   }
 
   return (
     <div ref={setMeasureElement} style={{ width: '100%' }}>
-      <EuiSplitPanel.Inner color={color ?? 'subdued'} css={headerStyles} paddingSize="none">
+      <EuiSplitPanel.Inner color={color ?? 'plain'} css={headerStyles} paddingSize="none">
         {previewBadgeState === 'preview_available' && (
           <EuiBadge iconType="readOnly" css={badgeStyles}>
             {PREVIEW_ONLY_LABEL}

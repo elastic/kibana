@@ -50,7 +50,11 @@ export const testSubjectIds = {
   USER_PANEL_HEADER_TEST_ID: 'user-panel-header',
   SERVICE_PANEL_HEADER_TEST_ID: 'service-panel-header',
   GROUPED_ITEM_TEST_ID: 'GraphGroupedNodePreviewPanelGroupedItem',
+  GRAPH_ENTITY_NODE_TEST_ID: 'cloudSecurityGraphGraphInvestigationEntityNode',
   GRAPH_NODE_ENTITY_DETAILS_ID: 'cloudSecurityGraphGraphInvestigationEntityNodeDetails',
+  GRAPH_NODE_ENTITY_AI_SUMMARY_ID: 'cloudSecurityGraphGraphInvestigationEntityNodeAiSummary',
+  GRAPH_NODE_ENTITY_AI_SUMMARY_VIEW_DETAILS_ID:
+    'cloudSecurityGraphGraphInvestigationEntityNodeAiSummaryViewDetails',
   GRAPH_NODE_ENTITY_TAG_TEXT_ID: 'cloudSecurityGraphGraphInvestigationTagText',
   GRAPH_NODE_ENTITY_TAG_COUNT_ID: 'cloudSecurityGraphGraphInvestigationTagCount',
   GROUPED_ITEM_TITLE_TEST_ID_LINK: 'GraphGroupedNodePreviewPanelGroupedItemTitleLink',

@@ -46,6 +46,12 @@ export const crossingEdgesCondition = (start: number, end: number): string =>
 export interface EdgeCount {
   total: number;
   crossing: number;
+  /**
+   * The recorded count behind a `total` extrapolated for sampling, which `MIN_BOUNDED_COUNT` is
+   * meant for: a country with 6 sampled sessions at a rate of 0.1 counts 60, but one session is
+   * still more than 2% of it.
+   */
+  recorded?: number;
 }
 
 /**
@@ -55,7 +61,8 @@ export interface EdgeCount {
  */
 export const withinEdgeShare = (counts: readonly EdgeCount[]): boolean =>
   counts.every(
-    ({ total, crossing }) => total < MIN_BOUNDED_COUNT || crossing <= MAX_EDGE_SHARE * total
+    ({ total, crossing, recorded = total }) =>
+      recorded < MIN_BOUNDED_COUNT || crossing <= MAX_EDGE_SHARE * total
   );
 
 /**

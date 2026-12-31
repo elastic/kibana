@@ -364,6 +364,20 @@ describe('RelayClient', () => {
     });
   });
 
+  it('cancelInstall posts the claim id to the cancel endpoint', async () => {
+    requestMock.mockResolvedValue({ status: 200, data: { status: 'cancelled' } } as never);
+
+    await createClient().cancelInstall('claim-1');
+
+    expect(requestMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'https://relay.test/v1/slack/install/cancel',
+        method: 'post',
+        data: { claim_id: 'claim-1' },
+      })
+    );
+  });
+
   it('unbind posts the tenant key to the uninstall endpoint', async () => {
     requestMock.mockResolvedValue({ status: 200, data: {} } as never);
 
@@ -396,6 +410,35 @@ describe('RelayClient', () => {
         expect.objectContaining({
           url: 'https://relay.test/v1/slack/tenants/team%2FA/channels?status=available',
           method: 'get',
+        })
+      );
+    });
+
+    it('requests autojoin and keeps can_autojoin and requires_join only when true', async () => {
+      requestMock.mockResolvedValue({
+        status: 200,
+        data: {
+          channels: [
+            { scope_id: 'C1', display_name: 'a', requires_join: true },
+            { scope_id: 'C2', display_name: 'b', requires_join: false },
+          ],
+          can_autojoin: true,
+        },
+      } as never);
+
+      await expect(
+        createClient().listAvailableChannels('team-A', { autojoin: true })
+      ).resolves.toEqual({
+        channels: [
+          { scope_id: 'C1', display_name: 'a', requires_join: true },
+          { scope_id: 'C2', display_name: 'b' },
+        ],
+        truncated: false,
+        can_autojoin: true,
+      });
+      expect(requestMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: 'https://relay.test/v1/slack/tenants/team-A/channels?status=available&autojoin=true',
         })
       );
     });
@@ -604,6 +647,18 @@ describe('RelayClient', () => {
           method: 'put',
         })
       );
+    });
+
+    it.each([
+      [undefined, {}],
+      [{ autojoin: false }, {}],
+      [{ autojoin: true }, { autojoin: true }],
+    ])('sends the body for options %p', async (options, body) => {
+      requestMock.mockResolvedValue({ status: 200, data: { status: 'bound' } } as never);
+
+      await createClient().bind('team-A', 'C123', options);
+
+      expect(requestMock).toHaveBeenCalledWith(expect.objectContaining({ data: body }));
     });
 
     it('encodes special characters in tenantKey and channelId', async () => {

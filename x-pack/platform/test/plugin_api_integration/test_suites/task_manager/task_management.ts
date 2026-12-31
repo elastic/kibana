@@ -346,12 +346,9 @@ export default function ({ getService }: FtrProviderContext) {
     });
 
     it('should schedule a task with rrule with fixed time and dtstart', async () => {
-      const now = new Date();
-      const todayDay = now.getUTCDate();
-      const todayMonth = now.getUTCMonth();
-      const todayYear = now.getUTCFullYear();
       // set a start date for 2 days from now
-      const startDate = moment(now).add(2, 'days').toDate();
+      const startDate = moment().add(2, 'days').toDate();
+      const startOfStartDay = moment.utc(startDate).startOf('day').valueOf();
       const dailyTask = await scheduleTask(supertest, {
         id: 'sample-recurring-task-id',
         taskType: 'sampleRecurringTask',
@@ -373,18 +370,7 @@ export default function ({ getService }: FtrProviderContext) {
         expect(task.status).to.be('idle');
         const runAt = new Date(task.runAt);
 
-        const runAtDay = runAt.getUTCDate();
-        const runAtMonth = runAt.getUTCMonth();
-        const runAtYear = runAt.getUTCFullYear();
-        if (todayMonth === runAtMonth) {
-          expect(runAtDay >= todayDay + 2).to.be(true);
-        } else if (todayMonth < runAtMonth || todayYear < runAtYear) {
-          log.info(`todayMonth: ${todayMonth}, runAtMonth: ${runAtMonth}`);
-        } else {
-          throw new Error(
-            `Unexpected result: todayMonth:[${todayMonth}] > runAtMonth:[${runAtMonth}]`
-          );
-        }
+        expect(runAt.getTime()).not.to.be.below(startOfStartDay);
         expect(runAt.getUTCHours()).to.be(15);
         expect(runAt.getUTCMinutes()).to.be(27);
       });
@@ -394,11 +380,9 @@ export default function ({ getService }: FtrProviderContext) {
     });
 
     it('should schedule a task with rrule with hourly frequency', async () => {
-      const now = new Date();
-      const todayDay = now.getUTCDate();
-      const todayMonth = now.getUTCMonth();
       // set a start date for 2 days from now
-      const startDate = moment(now).add(2, 'days').toDate();
+      const startDate = moment().add(2, 'days').toDate();
+      const startOfStartDay = moment.utc(startDate).startOf('day').valueOf();
       const hourlyTask = await scheduleTask(supertest, {
         id: 'sample-recurring-task-id',
         taskType: 'sampleRecurringTask',
@@ -419,17 +403,7 @@ export default function ({ getService }: FtrProviderContext) {
         expect(task.status).to.be('idle');
         const runAt = new Date(task.runAt);
 
-        const runAtDay = runAt.getUTCDate();
-        const runAtMonth = runAt.getUTCMonth();
-        if (todayMonth === runAtMonth) {
-          expect(runAtDay >= todayDay + 2).to.be(true);
-        } else if (todayMonth < runAtMonth) {
-          log.info(`todayMonth: ${todayMonth}, runAtMonth: ${runAtMonth}`);
-        } else {
-          throw new Error(
-            `Unexpected result: todayMonth:[${todayMonth}] > runAtMonth:[${runAtMonth}]`
-          );
-        }
+        expect(runAt.getTime()).not.to.be.below(startOfStartDay);
         expect(runAt.getUTCMinutes()).to.be(27);
       });
 

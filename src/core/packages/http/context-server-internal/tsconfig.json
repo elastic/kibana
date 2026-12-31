@@ -13,8 +13,7 @@
   "kbn_references": [
     "@kbn/utility-types",
     "@kbn/core-base-common",
-    "@kbn/core-base-common-internal",
-    "@kbn/core-base-server-internal",
+    "@kbn/core-base-server",
     "@kbn/core-http-server"
   ],
   "exclude": [

@@ -7,11 +7,6 @@
 
 import { savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
 import { CustomFieldTypes } from '../../../common/types/domain';
-import {
-  AUTO_EXTRACT_OBSERVABLE_DESCRIPTION,
-  OBSERVABLE_TYPE_IPV4,
-  OBSERVABLE_TYPE_HOSTNAME,
-} from '../../../common/constants/observables';
 import type { CaseAggregationResult, FileAttachmentAggregationResults } from '../types';
 import type { AttachmentsByTypeRaw } from './attachments_by_type';
 import {
@@ -30,8 +25,6 @@ import {
   getReferencesAggregationQuery,
   getSolutionValues,
   getUniqueAlertCommentsCountQuery,
-  getObservablesTotalsByType,
-  getTotalWithMaxObservables,
 } from './utils';
 import { TelemetrySavedObjectsClient } from '../telemetry_saved_objects_client';
 
@@ -59,41 +52,18 @@ describe('utils', () => {
       totalAssignees: { value: 5 },
     };
 
-    const observables = {
+    const observableMetrics = {
       observables: {
-        doc_count: 1,
-        byDescription: {
-          buckets: [
-            {
-              key: AUTO_EXTRACT_OBSERVABLE_DESCRIPTION,
-              doc_count: 1,
-              byType: {
-                buckets: [
-                  {
-                    key: OBSERVABLE_TYPE_IPV4.key,
-                    doc_count: 1,
-                  },
-                ],
-              },
-            },
-          ],
-        },
+        auto: { default: 1, custom: 0 },
+        manual: { default: 0, custom: 0 },
+        total: 1,
       },
-      totalWithMaxObservables: {
-        doc_count: 3,
-        buckets: [
-          {
-            key: 3,
-            doc_count: 3,
-          },
-        ],
-      },
+      totalWithMaxObservables: 0,
     };
 
     const caseSolutionValues = {
       counts,
       ...assignees,
-      ...observables,
     };
 
     const caseAggsResult: CaseAggregationResult = {
@@ -104,7 +74,6 @@ describe('utils', () => {
       securitySolution: { ...caseSolutionValues },
       observability: { ...caseSolutionValues },
       cases: { ...caseSolutionValues },
-      ...observables,
       syncAlerts: {
         buckets: [
           {
@@ -236,6 +205,7 @@ describe('utils', () => {
     it('constructs the solution values correctly for a solution owner', () => {
       const res = getSolutionValues({
         caseAggregations: caseAggsResult,
+        observableMetrics,
         attachmentsByType,
         filesAggregations: filesRes,
         owner: 'securitySolution',
@@ -266,6 +236,7 @@ describe('utils', () => {
     it('uses the per-owner case total for the average (owner with a single case)', () => {
       const res = getSolutionValues({
         caseAggregations: caseAggsResult,
+        observableMetrics,
         attachmentsByType,
         filesAggregations: filesRes,
         owner: 'cases',
@@ -285,6 +256,7 @@ describe('utils', () => {
     it('returns an empty attachmentsByType map when the scope has no data', () => {
       const res = getSolutionValues({
         caseAggregations: caseAggsResult,
+        observableMetrics,
         attachmentsByType: undefined,
         filesAggregations: filesRes,
         owner: 'securitySolution',
@@ -822,79 +794,6 @@ describe('utils', () => {
         totals: 0,
         required: 0,
       });
-    });
-  });
-
-  describe('getObservablesTotalsByType', () => {
-    it('returns the correct observables totals by type', () => {
-      expect(
-        getObservablesTotalsByType({
-          doc_count: 6,
-          byDescription: {
-            buckets: [
-              {
-                key: AUTO_EXTRACT_OBSERVABLE_DESCRIPTION,
-                doc_count: 2,
-                byType: {
-                  buckets: [
-                    {
-                      key: OBSERVABLE_TYPE_IPV4.key,
-                      doc_count: 2,
-                    },
-                  ],
-                },
-              },
-              {
-                key: 'Bad host',
-                doc_count: 3,
-                byType: {
-                  buckets: [
-                    {
-                      key: OBSERVABLE_TYPE_HOSTNAME.key,
-                      doc_count: 3,
-                    },
-                  ],
-                },
-              },
-              {
-                key: 'User added',
-                doc_count: 1,
-                byType: {
-                  buckets: [
-                    {
-                      key: 'key1',
-                      doc_count: 1,
-                    },
-                  ],
-                },
-              },
-            ],
-          },
-        })
-      ).toEqual({
-        manual: { default: 3, custom: 1 },
-        auto: { default: 2, custom: 0 },
-        total: 6,
-      });
-    });
-  });
-
-  describe('getTotalWithMaxObservables', () => {
-    it('returns the correct total when response is undefined', () => {
-      expect(getTotalWithMaxObservables(undefined)).toEqual(0);
-    });
-
-    it('returns the correct total when no case has observables', () => {
-      expect(getTotalWithMaxObservables([])).toEqual(0);
-    });
-
-    it('returns the correct total when there are cases with max observables', () => {
-      expect(
-        getTotalWithMaxObservables([
-          { key: 50, doc_count: 20 },
-          { key: 49, doc_count: 15 },
-        ])
-      ).toEqual(20);
     });
   });
 });

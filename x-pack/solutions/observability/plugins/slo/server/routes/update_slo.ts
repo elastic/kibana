@@ -7,7 +7,6 @@
 
 import path from 'path';
 import { updateSLOParamsSchema, updateSLOResponseSchema } from '@kbn/slo-schema';
-import { UpdateSLO } from '../services';
 import { createSloServerRoute } from './utils/create_slo_server_route';
 
 export const updateSLORoute = createSloServerRoute({
@@ -19,7 +18,6 @@ export const updateSLORoute = createSloServerRoute({
       'You must have the `write` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges.',
     operationId: 'updateSloOp',
     oasOperationObject: () => path.join(__dirname, 'examples/update_slo.yaml'),
-    requiresResources: true,
   },
   security: {
     authz: {
@@ -30,30 +28,8 @@ export const updateSLORoute = createSloServerRoute({
   responses: {
     200: { description: 'Successful request', body: () => updateSLOResponseSchema },
   },
-  handler: async ({ params, logger, request, getScopedClients }) => {
-    const {
-      scopedClusterClient,
-      spaceId,
-      repository,
-      transformManager,
-      summaryTransformManager,
-      telemetry,
-      username,
-      basePath,
-    } = await getScopedClients({ request, logger });
-
-    const updateSLO = new UpdateSLO(
-      repository,
-      transformManager,
-      summaryTransformManager,
-      scopedClusterClient,
-      logger,
-      spaceId,
-      basePath,
-      username!,
-      telemetry
-    );
-
-    return await updateSLO.execute(params.path.id, params.body);
+  handler: async ({ params, request, getSloClient }) => {
+    const sloClient = await getSloClient(request);
+    return await sloClient.update(params.path.id, params.body);
   },
 });

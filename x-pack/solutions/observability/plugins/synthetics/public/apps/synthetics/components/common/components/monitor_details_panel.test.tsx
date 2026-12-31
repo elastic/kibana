@@ -109,6 +109,18 @@ describe('MonitorDetailsPanel', () => {
     expect(screen.getByText(/Frequency/i)).toBeInTheDocument();
   });
 
+  it.each([true, false])('shows the next planned run only when enabled is %s', (enabled) => {
+    const cronMonitor = {
+      ...localMonitor,
+      enabled,
+      schedule: { number: '1440', unit: 'm', cron: '0 9 * * *', timezone: 'UTC' },
+    } as EncryptedSyntheticsSavedMonitor;
+    render(<MonitorDetailsPanel monitor={cronMonitor} loading={false} configId="config-1" />);
+
+    expect(screen.getByText(/Frequency/i)).toBeInTheDocument();
+    expect(screen.queryAllByText('Next planned run')).toHaveLength(enabled ? 1 : 0);
+  });
+
   it('hides SO-only sections for a remote monitor (no saved object on this cluster)', () => {
     render(<MonitorDetailsPanel monitor={remoteMonitor} loading={false} configId="config-1" />);
 

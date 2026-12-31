@@ -66,6 +66,7 @@ export const AgentResponse: React.FC<AgentResponseProps> = ({
             conversationAttachments={conversationAttachments}
             attachmentRefs={attachmentRefs}
             conversationId={conversationId}
+            codeBlockBackground="plain"
           />
         </EuiFlexItem>
       )}

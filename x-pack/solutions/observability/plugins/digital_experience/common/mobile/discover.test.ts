@@ -155,6 +155,17 @@ describe('mobileSessionDiscoverEsql', () => {
     expect(query).not.toMatch(/\?\w/);
     expect(query.trim()).toMatch(/\| SORT @timestamp ASC$/);
   });
+
+  it('scopes the session query to a remote cluster when given', () => {
+    const query = mobileSessionDiscoverEsql({
+      serviceName: 'ride-ios',
+      sessionId: 'Df831c22',
+      cluster: 'eu-west',
+    });
+
+    expect(query).toContain('eu-west:traces-*.otel-*');
+    expect(query).toContain('eu-west:logs-*.otel-*');
+  });
 });
 
 describe('mobileTabDiscoverEsql', () => {

@@ -103,7 +103,11 @@ describe('stored workflow ACLs', () => {
       { workflowId: 'workflow', spaceId: 'default' },
     ]);
     expect(workflow?.access_control).toEqual(acl);
-    expect(states.get('default:workflow')).toEqual({ enabled: true, access_control: acl });
+    expect(states.get('default:workflow')).toEqual({
+      enabled: true,
+      spaceId: 'default',
+      access_control: acl,
+    });
   });
 });
 
@@ -117,6 +121,28 @@ describe('WorkflowRepository.areWorkflowsEnabled', () => {
       esClient: esClient as any,
       logger: loggingSystemMock.create().get(),
     });
+  });
+
+  it('keeps the Owner mode but drops malformed identity metadata without losing other results', async () => {
+    const definition = { settings: { run_as: 'owner' } };
+    const source = { enabled: true, spaceId: 'default' };
+    esClient.search.mockResolvedValue({
+      _shards: { total: 1, successful: 1, failed: 0 },
+      hits: {
+        hits: [
+          { _id: 'broken', _source: { ...source, definition, run_as_owner: { realm: 'native' } } },
+          { _id: 'legacy', _source: source },
+        ],
+      },
+    });
+
+    const states = await repository.getWorkflowExecutionStates([
+      { workflowId: 'broken', spaceId: 'default' },
+      { workflowId: 'legacy', spaceId: 'default' },
+    ]);
+    expect(states.get('default:broken')?.definition).toEqual(definition);
+    expect(states.get('default:broken')?.run_as_owner).toBeUndefined();
+    expect(states.get('default:legacy')).toEqual(source);
   });
 
   it('loads ACLs and enabled state together for global workflows', async () => {
@@ -145,7 +171,12 @@ describe('WorkflowRepository.areWorkflowsEnabled', () => {
       ],
       { includeGlobal: true }
     );
-    const state = { enabled: true, owner_id: 'owner', access_control: accessControl };
+    const state = {
+      enabled: true,
+      spaceId: '*',
+      owner_id: 'owner',
+      access_control: accessControl,
+    };
     expect([...result]).toEqual([
       ['space-a:private', state],
       ['space-b:private', state],
@@ -154,22 +185,48 @@ describe('WorkflowRepository.areWorkflowsEnabled', () => {
     expect(esClient.search).toHaveBeenCalledTimes(1);
     expect(esClient.search).toHaveBeenCalledWith(
       expect.objectContaining({
-        _source: ['enabled', 'spaceId', 'owner_id', 'access_control', 'workflowUid'],
+        _source: [
+          'enabled',
+          'spaceId',
+          'owner_id',
+          'access_control',
+          'workflowUid',
+          'definition',
+          'managed',
+          'run_as_owner',
+          'run_as_activation_id',
+        ],
         allow_partial_search_results: false,
       })
     );
   });
 
   it('returns workflowUid from the stored document and leaves it unset when the document has none', async () => {
+    const saved = {
+      enabled: true,
+      spaceId: 'default',
+      workflowUid: 'uid-current',
+      definition: { settings: { run_as: 'owner' } },
+      managed: false,
+      run_as_owner: {
+        profile_uid: 'alice',
+        username: 'Alice',
+        realm: 'native',
+      },
+      run_as_activation_id: 'active',
+    };
     esClient.search.mockResolvedValue({
       _shards: { total: 1, successful: 1, failed: 0 },
       hits: {
         hits: [
           {
             _id: 'wf-with-uid',
-            _source: { enabled: true, spaceId: 'default', workflowUid: 'uid-current' },
+            _source: saved,
           },
-          { _id: 'wf-without-uid', _source: { enabled: true, spaceId: 'default' } },
+          {
+            _id: 'wf-without-uid',
+            _source: { enabled: true, spaceId: 'default' },
+          },
         ],
       },
     });
@@ -179,7 +236,7 @@ describe('WorkflowRepository.areWorkflowsEnabled', () => {
       { workflowId: 'wf-without-uid', spaceId: 'default' },
     ]);
 
-    expect(result.get('default:wf-with-uid')?.workflowUid).toBe('uid-current');
+    expect(result.get('default:wf-with-uid')).toEqual(saved);
     expect(result.get('default:wf-without-uid')).not.toHaveProperty('workflowUid');
   });
 
@@ -209,7 +266,7 @@ describe('WorkflowRepository.areWorkflowsEnabled', () => {
     expect(esClient.search).toHaveBeenCalledWith(
       expect.objectContaining({
         index: WORKFLOW_INDEX_NAME,
-        _source: ['enabled', 'spaceId', 'owner_id', 'access_control', 'workflowUid'],
+        _source: ['enabled', 'spaceId'],
         size: 2,
         query: expect.objectContaining({
           bool: expect.objectContaining({
@@ -427,6 +484,27 @@ describe('WorkflowRepository.getWorkflow', () => {
     expect(wf).not.toBeNull();
     expect(wf!.createdAt.toISOString()).toBe('2024-01-02T03:04:05.000Z');
     expect(wf!.lastUpdatedAt.toISOString()).toBe('2024-06-07T08:09:10.000Z');
+  });
+
+  it('loads the immutable creator and activation from storage', async () => {
+    const identity = {
+      run_as_owner: { profile_uid: 'u_alice', username: 'alice', realm: 'native' },
+      run_as_activation_id: 'activation',
+    };
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.search.mockResolvedValueOnce({
+      _shards: { total: 1, successful: 1, failed: 0 },
+      timed_out: false,
+      took: 1,
+      hits: {
+        hits: [{ _index: 'workflows', _id: 'wf-1', _source: { ...baseSource, ...identity } }],
+      },
+    });
+    const repository = new WorkflowRepository({
+      esClient,
+      logger: loggingSystemMock.create().get(),
+    });
+    await expect(repository.getWorkflow('wf-1', 'default')).resolves.toMatchObject(identity);
   });
 
   it('maps managed workflow metadata when present', async () => {

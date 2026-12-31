@@ -13,7 +13,9 @@ import {
   CandidatesRequestBody,
   GetWatchResponse,
   HuntBehaviorRequestBody,
+  HuntBehaviorResponse,
   HuntCoordinatorResult,
+  HuntScope,
   ListWatchesResponse,
   UpdateWorkerRequestBody,
   Worker,
@@ -138,6 +140,67 @@ describe('HuntBehaviorRequestBody excluded_iocs', () => {
   });
 });
 
+describe('actionable_indices_note durability', () => {
+  // Assert the value: non-strict Zod strips an undeclared key and still returns success.
+  const longNote = 'n'.repeat(10_000);
+
+  it('accepts a HuntScope note longer than 2048 characters', () => {
+    expect(longNote.length).toBeGreaterThan(2048);
+    expect(
+      HuntScope.parse({
+        status: 'ok',
+        resolution: 'universe',
+        index_patterns: ['logs-*'],
+        missing: [],
+        report_matches: [],
+        actionable_indices_note: longNote,
+        actionable_indices: [],
+        window: { from: '2026-01-01T00:00:00.000Z', to: '2026-01-31T00:00:00.000Z' },
+        row_limit: 25,
+      }).actionable_indices_note
+    ).toBe(longNote);
+  });
+
+  it('accepts a HuntCoordinatorResult note longer than 2048 characters', () => {
+    expect(
+      HuntCoordinatorResult.parse({
+        status: 'tier1_only',
+        run_id: 'run-1',
+        index_patterns: ['logs-*'],
+        tier2_targets: [],
+        tier2_target_sources: [],
+        report_intent_targets: [],
+        actionable_indices_note: longNote,
+        actionable_indices: [],
+        tier1: {
+          tier: 1,
+          status: 'no_environment_hits',
+          has_confirmed_hit: false,
+          searched_iocs: 0,
+          searched_techniques: 0,
+          resolved_iocs: [],
+          resolved_techniques: [],
+          time_range: { from: 'now-24h', to: 'now' },
+          counts: {
+            total_hits: 0,
+            returned_hits: 0,
+            affected_hosts: 0,
+            affected_users: 0,
+          },
+          hits: [],
+          affected_assets: { hosts: [], users: [], services: [] },
+          per_index: [],
+        },
+        message: 'ok',
+        next_step: 'stop',
+        has_confirmed_hit: false,
+        completeness: 'complete',
+        completed_successfully: true,
+      }).actionable_indices_note
+    ).toBe(longNote);
+  });
+});
+
 describe('HuntCoordinatorResult excluded_report_iocs', () => {
   const baseResult = {
     status: 'tier1_only' as const,
@@ -221,5 +284,93 @@ describe('HuntCoordinatorResult excluded_report_iocs', () => {
         ],
       }).success
     ).toBe(true);
+  });
+
+  // Both route results carry a behavior's unlinked_match with the bounds the finding stores, so
+  // the hunt drops one outside them before the stored result is validated whole.
+  describe("a behavior's unlinked_match", () => {
+    const unlinkedMatch = {
+      hosts: ['build-host'],
+      users: ['svc-deploy'],
+      hits: [{ id: 'doc-1', index: 'logs-endpoint.events.process-default', fields: {} }],
+    };
+    const tier2With = (match: unknown) => ({
+      status: 'behaviors_proposed' as const,
+      behaviors: [
+        {
+          technique_id: 'T1053.005',
+          evidence_quote: 'a scheduled task',
+          llm_confidence: 0.8,
+          confidence: 0.8,
+          technique_name: 'Scheduled Task',
+          reference: 'https://attack.mitre.org/techniques/T1053/005/',
+          tactic_ids: ['TA0003'],
+          validated_esql: 'FROM logs-* | WHERE true',
+          title: 'Hunt: Scheduled Task (T1053.005)',
+          severity: 'medium' as const,
+          risk_score: 47,
+          execution: {
+            executed: true,
+            row_count: 1,
+            hit: false,
+            inconclusive_reason: 'unlinked_to_report' as const,
+          },
+          unlinked_match: match,
+        },
+      ],
+      indexed_behaviors: [],
+      next_step: 'none',
+      has_hit: false,
+    });
+    const routeResults = [
+      [
+        'hunt coordinator',
+        (match: unknown) => {
+          const parsed = HuntCoordinatorResult.safeParse({
+            ...baseResult,
+            tier2: { ...tier2With(match), tier: 2 },
+          });
+          return { success: parsed.success, behavior: parsed.data?.tier2?.behaviors[0] };
+        },
+      ],
+      [
+        'Behavior Hunt',
+        (match: unknown) => {
+          const parsed = HuntBehaviorResponse.safeParse(tier2With(match));
+          return { success: parsed.success, behavior: parsed.data?.behaviors[0] };
+        },
+      ],
+    ] as const;
+
+    it.each(routeResults)(
+      'on the %s result, keeps it and bounds hosts and rows',
+      (_route, parse) => {
+        expect({
+          kept: parse(unlinkedMatch).behavior?.unlinked_match,
+          hostNameOver512: parse({ hosts: ['h'.repeat(513)] }).success,
+          moreThan10Rows: parse({
+            hits: Array.from({ length: 11 }, (_, i) => ({ id: `doc-${i}`, index: 'logs-x' })),
+          }).success,
+        }).toEqual({ kept: unlinkedMatch, hostNameOver512: false, moreThan10Rows: false });
+      }
+    );
+  });
+
+  describe('unconfirmed_sse', () => {
+    const entries = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        attachment_id: `sse-${i}`,
+        data: { unconfirmed_technique_id: `T10${i}` },
+      }));
+
+    const parseWith = (count: number) =>
+      HuntCoordinatorResult.safeParse({ ...baseResult, unconfirmed_sse: entries(count) });
+
+    it('keeps 20 entries and rejects a 21st', () => {
+      expect({
+        kept: parseWith(20).data?.unconfirmed_sse,
+        twentyFirstAccepted: parseWith(21).success,
+      }).toEqual({ kept: entries(20), twentyFirstAccepted: false });
+    });
   });
 });

@@ -70,11 +70,7 @@ export const formSerializer = (formData: HttpConnectorForm): ConnectorFormSchema
   const headers = formData?.__internal__?.headers ?? [];
   const configHeaders = buildHeaderRecords(headers, 'config');
   const secretHeaders = buildHeaderRecords(headers, 'secret');
-  // When the proxy section is not rendered (intermediate release: old connector without proxy
-  // fields in the schema), hasProxy is undefined. In that case we skip proxy fields entirely
-  // to avoid sending unknown fields to an older server schema that uses .strict().
-  const hasProxy = formData?.__internal__?.hasProxy;
-  const supportsProxy = hasProxy !== undefined;
+  const hasProxy = formData?.__internal__?.hasProxy ?? false;
 
   const tokenType =
     typeof formData.config?.tokenType === 'string'
@@ -95,22 +91,20 @@ export const formSerializer = (formData: HttpConnectorForm): ConnectorFormSchema
       ...formData.config,
       headers: isEmpty(configHeaders) ? null : configHeaders,
       tokenType,
-      ...(supportsProxy &&
-        !hasProxy && {
-          proxyUrl: null,
-          proxyVerificationMode: undefined,
-          hasProxyAuth: false,
-        }),
+      ...(!hasProxy && {
+        proxyUrl: null,
+        proxyVerificationMode: undefined,
+        hasProxyAuth: false,
+      }),
     },
     secrets: {
       ...formData.secrets,
       secretHeaders: isEmpty(secretHeaders) ? undefined : secretHeaders,
       secretQueryParams: isEmpty(secretQueryParams) ? undefined : secretQueryParams,
-      ...(supportsProxy &&
-        (!hasProxy || !formData.config?.hasProxyAuth) && {
-          proxyUsername: null,
-          proxyPassword: null,
-        }),
+      ...((!hasProxy || !formData.config?.hasProxyAuth) && {
+        proxyUsername: null,
+        proxyPassword: null,
+      }),
     },
   };
 };

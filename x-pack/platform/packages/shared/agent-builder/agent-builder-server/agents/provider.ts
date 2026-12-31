@@ -8,6 +8,7 @@
 import type { Observable } from 'rxjs';
 import type { Logger } from '@kbn/logging';
 import type {
+  AssistantResponse,
   ChatTriggerMode,
   Conversation,
   ConversationRound,
@@ -185,7 +186,8 @@ export interface SubAgentExecution {
   executionId: string;
   status: ExecutionStatus;
   error?: SerializedExecutionError;
-  events: ChatEvent[];
+  /** The response of the completed round. Absent until the execution completes. */
+  response?: AssistantResponse;
 }
 
 /**
@@ -415,6 +417,10 @@ export interface AgentHandlerContext {
    * Id of the parent execution that spawned this one, when applicable.
    */
   parentExecutionId?: string;
+  /**
+   * The conversation this one is a thread of, when it is a thread and its parent could be read.
+   */
+  parentConversation?: Conversation;
   /**
    * How this run relates to its conversation, see {@link ExecutionConversationAccess}.
    */

@@ -1,0 +1,109 @@
+# The index collector: the hosted-otel-collector role that moves the metrics collectors
+# publish to Kafka into the project's Elasticsearch. Unit collectors and the ingest collector
+# both write their user-facing metrics (streams.step.*, streams.destination.*,
+# streams.source.*) to motel.events.metrics.<project>; without this hop they never become
+# documents and the map has no stats.
+#
+# This is the one collector not deployed from its real Helm chart. The chart authenticates to
+# Elasticsearch with a JWT minted for ECP's identity provider, which local Elasticsearch cannot
+# verify. What is kept identical is what shapes the data: the same image, the same Kafka topic
+# and encoding, and the same exporter (OTLP to Elasticsearch's native /_otlp endpoint, which
+# preserves delta temporality and exponential histograms). Only the credential differs.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: __NAMESPACE__
+---
+# The controller grants Kafka ACLs by certificate common name.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: motel-index-collector-kafka-client-cert
+  namespace: __NAMESPACE__
+spec:
+  secretName: motel-index-collector-kafka-client-cert
+  commonName: motel-index-collector
+  usages: [client auth]
+  issuerRef:
+    kind: ClusterIssuer
+    name: ecp-issuer
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: motel-index-collector-config
+  namespace: __NAMESPACE__
+data:
+  collector-config.yaml: |
+    extensions:
+      compressedotlpencoding:
+        encoding_enabled: true
+        protocol: otlp_proto
+        compression: zstd
+    receivers:
+      kafka:
+        brokers: [warpstream.warpstream:9092]
+        group_id: motel-index-collector
+        initial_offset: earliest
+        session_timeout: 45s
+        heartbeat_interval: 5s
+        metrics:
+          topics:
+            - motel.events.metrics.__TARGET_ID__
+          encoding: compressedotlpencoding
+        tls:
+          ca_file: /secrets/kafka-client-cert/ca.crt
+          cert_file: /secrets/kafka-client-cert/tls.crt
+          key_file: /secrets/kafka-client-cert/tls.key
+          server_name_override: warpstream.warpstream.svc.cluster.local
+    exporters:
+      otlphttp:
+        endpoint: __ES_URL__/_otlp
+        headers:
+          Authorization: __ES_AUTHORIZATION__
+        sending_queue:
+          enabled: false
+    service:
+      extensions: [compressedotlpencoding]
+      pipelines:
+        metrics:
+          receivers: [kafka]
+          exporters: [otlphttp]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: motel-index-collector
+  namespace: __NAMESPACE__
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: motel-index-collector
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: motel-index-collector
+      annotations:
+        checksum/config: "__CONFIG_CHECKSUM__"
+    spec:
+      imagePullSecrets:
+        - name: elastic-docker-registry
+      containers:
+        - name: otel-collector
+          image: __IMAGE__
+          args: ["--config=/etc/config/collector-config.yaml"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/config
+              readOnly: true
+            - name: kafka-client-cert
+              mountPath: /secrets/kafka-client-cert
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: motel-index-collector-config
+        - name: kafka-client-cert
+          secret:
+            secretName: motel-index-collector-kafka-client-cert

@@ -60,6 +60,19 @@ export const scoutOverrides: OxlintOverride[] = [
     },
   },
   {
+    // Security API tests call the Security endpoints through the `apiServices.security` fixture
+    files: [
+      'x-pack/platform/plugins/shared/security/test/scout/api/**/*.ts',
+      'x-pack/platform/plugins/shared/security/test/scout_token_http/api/**/*.ts',
+    ],
+    rules: {
+      '@kbn/eslint/scout_require_api_client_in_api_test': [
+        'error',
+        { alternativeFixtures: ['esClient', 'apiServices'] },
+      ],
+    },
+  },
+  {
     // Security Solution API tests may call endpoints through the generated Scout API clients
     // exposed by `@kbn/security-solution-test-api-clients/scout`
     files: ['x-pack/solutions/security/plugins/**/test/{scout,scout_*}/**/api/**/*.ts'],
@@ -78,6 +91,34 @@ export const scoutOverrides: OxlintOverride[] = [
             'listsApi',
             'osqueryApi',
             'timelinesApi',
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Security OpenID Connect API tests call the endpoints through the `oidc` fixture
+    files: ['x-pack/platform/plugins/shared/security/test/scout_oidc*/api/**/*.ts'],
+    rules: {
+      '@kbn/eslint/scout_require_api_client_in_api_test': [
+        'error',
+        { alternativeFixtures: ['esClient', 'oidc'] },
+      ],
+    },
+  },
+  {
+    // Security login selector API tests present a client certificate, which `apiClient` cannot do, so they
+    // call the endpoints through the certificate fixtures
+    files: ['x-pack/platform/plugins/shared/security/test/scout_login_selector/api/**/*.ts'],
+    rules: {
+      '@kbn/eslint/scout_require_api_client_in_api_test': [
+        'error',
+        {
+          alternativeFixtures: [
+            'esClient',
+            'sessionClient',
+            'http1Client',
+            'connectWithClientCertificate',
           ],
         },
       ],

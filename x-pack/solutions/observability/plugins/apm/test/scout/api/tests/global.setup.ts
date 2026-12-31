@@ -7,14 +7,12 @@
 
 import { mergeTests, globalSetupHook as obltGlobalSetupHook, tags } from '@kbn/scout-oblt';
 import { synthtraceFixture } from '@kbn/scout-synthtrace';
-import { ingestApmMetricsFixtures } from '../../shared';
+import { ingestApmMetricsFixtures, serviceMapGrouping } from '../../shared';
 import {
   SERVICE_MAP_GROUPING_END_DATE,
   SERVICE_MAP_GROUPING_START_DATE,
-  SERVICE_MAP_STATS_END_DATE,
-  SERVICE_MAP_STATS_START_DATE,
-} from '../fixtures/constants';
-import { serviceMapGrouping } from '../fixtures/synthtrace/service_map_grouping';
+} from '../../shared/constants';
+import { SERVICE_MAP_STATS_END_DATE, SERVICE_MAP_STATS_START_DATE } from '../fixtures/constants';
 import { serviceMapStats } from '../fixtures/synthtrace/service_map_stats';
 
 const globalSetupHook = mergeTests(obltGlobalSetupHook, synthtraceFixture);

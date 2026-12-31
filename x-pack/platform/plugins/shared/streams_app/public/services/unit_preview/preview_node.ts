@@ -6,7 +6,7 @@
  */
 
 import type { UnitPreviewNode } from '@kbn/streams-plugin/common';
-import type { SampleDiagnostic } from '../unit_preview_client/sample_failure';
+import type { PreviewDiagnostic } from '../unit_preview_client/preview_failure';
 import { toPublishedUnit } from '../unit_connections';
 import { isSameCondition, readPipelineLocation, readProcessorIndex } from '../unit_diagnostics';
 import {
@@ -155,13 +155,13 @@ export const getPreviewNodeProcessorIds = (target: PreviewRequestTarget): string
 
 export interface LocatedDiagnostics {
   /** About the node that is open: one of its processors, or its pipeline or route. */
-  inNode: SampleDiagnostic[];
+  inNode: PreviewDiagnostic[];
   /** About the rest of the draft, or about nothing that can be told. */
-  elsewhere: SampleDiagnostic[];
+  elsewhere: PreviewDiagnostic[];
 }
 
 const isInNode = (
-  { path, message }: SampleDiagnostic,
+  { path, message }: PreviewDiagnostic,
   { unit, node }: PreviewRequestTarget,
   processorIds: ReadonlySet<string>
 ): boolean => {
@@ -199,7 +199,7 @@ const isInNode = (
  * the target's unit, with the same location rules as the diagnostics of a rejected save.
  */
 export const locateDiagnostics = (
-  diagnostics: readonly SampleDiagnostic[],
+  diagnostics: readonly PreviewDiagnostic[],
   target: PreviewRequestTarget
 ): LocatedDiagnostics => {
   const processorIds = new Set(getPreviewNodeProcessorIds(target));

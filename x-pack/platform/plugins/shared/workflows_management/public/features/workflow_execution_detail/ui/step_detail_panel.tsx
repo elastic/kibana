@@ -17,7 +17,7 @@ import {
   EuiToolTip,
   useEuiTheme,
 } from '@elastic/eui';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
 import type { WorkflowExecutionDto } from '@kbn/workflows';
 import { ExecutionStatus } from '@kbn/workflows';
@@ -39,6 +39,7 @@ import {
   approvalLabelsForStepExecution,
   resumeMessageForStepExecution,
   resumeSchemaForStepExecution,
+  resumeUiForStepExecution,
 } from '../model/use_waiting_step_resume';
 
 const closeLabel = i18n.translate('workflows.executionFlyout.close', { defaultMessage: 'Close' });
@@ -122,13 +123,18 @@ const StepResumeAction = ({
   const { euiTheme } = useEuiTheme();
   const { isPseudoStep, selectedLightStep, activeStepExecution, resolvedExecutionId } = detail;
 
+  const selectedStepForResume = activeStepExecution ?? selectedLightStep;
+  // Parsing the hints is not free, and a new object every render would redraw the form.
+  const resumeUi = useMemo(
+    () => resumeUiForStepExecution(selectedStepForResume ?? undefined),
+    [selectedStepForResume]
+  );
+
   const isWaitingForInput =
     selectedLightStep?.status === ExecutionStatus.WAITING_FOR_INPUT ||
     activeStepExecution?.status === ExecutionStatus.WAITING_FOR_INPUT;
   // An injected child step is not the parent run's wait. Resume that child run.
   if (isPseudoStep || !isWaitingForInput || resolvedExecutionId === executionId) return null;
-
-  const selectedStepForResume = activeStepExecution ?? selectedLightStep;
 
   return (
     <div
@@ -143,6 +149,7 @@ const StepResumeAction = ({
         stepStartedAt={selectedLightStep?.startedAt ?? activeStepExecution?.startedAt}
         resumeMessage={resumeMessageForStepExecution(selectedStepForResume ?? undefined)}
         resumeSchema={resumeSchemaForStepExecution(selectedStepForResume ?? undefined)}
+        resumeUi={resumeUi}
         approvalLabels={approvalLabelsForStepExecution(selectedStepForResume ?? {})}
         waitingStepExecutionId={selectedStepExecutionId}
       />

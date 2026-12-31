@@ -15,7 +15,7 @@ import {
   GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR,
   GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR_DEFAULT_ONLY,
 } from '@kbn/management-settings-ids';
-import { SearchInferenceEndpointsPlugin } from './plugin';
+import { InferenceManagementPlugin } from './plugin';
 import {
   ELASTIC_INFERENCE_SERVICE_APP_ID,
   INFERENCE_ENDPOINTS_APP_ID,
@@ -24,20 +24,20 @@ import {
   PLUGIN_ID,
   PLUGIN_NAME,
 } from '../common/constants';
-import type { SearchInferenceEndpointsConfig } from './config';
+import type { InferenceManagementConfig } from './config';
 
-describe('SearchInferenceEndpointsPlugin', () => {
-  let plugin: SearchInferenceEndpointsPlugin;
+describe('InferenceManagementPlugin', () => {
+  let plugin: InferenceManagementPlugin;
   let coreSetup: ReturnType<typeof coreMock.createSetup>;
   let features: ReturnType<typeof featuresPluginMock.createSetup>;
   let inferenceSetup: ReturnType<typeof inferenceMock.createSetupContract>;
 
   beforeEach(() => {
-    const context = coreMock.createPluginInitializerContext<SearchInferenceEndpointsConfig>({
+    const context = coreMock.createPluginInitializerContext<InferenceManagementConfig>({
       enabled: true,
       ui: { enabled: true },
     });
-    plugin = new SearchInferenceEndpointsPlugin(context);
+    plugin = new InferenceManagementPlugin(context);
     coreSetup = coreMock.createSetup();
     features = featuresPluginMock.createSetup();
     inferenceSetup = inferenceMock.createSetupContract();
@@ -271,7 +271,7 @@ describe('SearchInferenceEndpointsPlugin', () => {
 
   describe('start()', () => {
     let coreStart: ReturnType<typeof coreMock.createStart>;
-    let startContract: ReturnType<SearchInferenceEndpointsPlugin['start']>;
+    let startContract: ReturnType<InferenceManagementPlugin['start']>;
 
     beforeEach(() => {
       coreStart = coreMock.createStart();

@@ -12,13 +12,14 @@ import type { ParsedPanel } from '../../../../../../../../common/siem_migrations
 import { MigrationTranslationResult } from '../../../../../../../../common/siem_migrations/constants';
 import type { EnrichedMigrationResources } from '../../../../../common/task/util/enrich_lookup_resources';
 import type { EsqlColumn, ValidationErrors } from './types';
+import type { MigrationDashboardPanel } from './nodes/translation_result/panel_builders';
 
 export const translateDashboardPanelState = Annotation.Root({
   parsed_panel: Annotation<ParsedPanel>(),
   description: Annotation<string>(),
   dashboard_description: Annotation<string>(),
   resources: Annotation<EnrichedMigrationResources>(), // The visualization panel object
-  elastic_panel: Annotation<object | undefined>(),
+  elastic_panel: Annotation<MigrationDashboardPanel | undefined>(),
   index_pattern: Annotation<string | undefined>(),
   /** includes mapping and field stats for a given index */
   resolved_resource: Annotation<ResolvedResourceWithSampling | undefined>(),

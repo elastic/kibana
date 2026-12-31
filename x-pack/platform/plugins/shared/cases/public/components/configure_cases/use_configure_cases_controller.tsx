@@ -319,9 +319,13 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
 
       if (selectedObservableType) {
         const valuePattern = observableTypeSettings.find((item) => item.key === key)?.valuePattern;
+        const paths = toObservableTypeRows({ observableTypes, observableTypeSettings }).find(
+          (row) => row.key === key
+        )?.paths;
         setObservableTypeToEdit({
           ...selectedObservableType,
           ...(valuePattern !== undefined && { valuePattern }),
+          ...(paths !== undefined && { paths }),
         });
       }
       setFlyOutVisibility({ type: 'observableTypes', visible: true });

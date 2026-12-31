@@ -18,6 +18,8 @@ import { z } from '@kbn/zod/v4';
 
 // Mock dependencies
 jest.mock('@kbn/agent-builder-genai-utils/langchain', () => ({
+  serializeToolResults: jest.requireActual('@kbn/agent-builder-genai-utils/langchain/tools')
+    .serializeToolResults,
   createToolIdMappings: jest.fn((tools) => {
     const map = new Map();
     tools.forEach((tool: any) => {
@@ -624,7 +626,7 @@ describe('ToolManager', () => {
         toolCallId: 'call-1',
       });
 
-      expect(content).toEqual(JSON.stringify({ results: hugeResults }));
+      expect(content).toEqual(JSON.stringify(hugeResults[0].data));
     });
 
     it('resolves maxResultTokens independently of summarizeToolReturn', async () => {
@@ -764,7 +766,7 @@ describe('ToolManager', () => {
         dynamicToolId: 'inner.tool',
       });
 
-      expect(content).toEqual(JSON.stringify({ results: hugeResults }));
+      expect(content).toEqual(JSON.stringify(hugeResults[0].data));
     });
 
     it('names the inner tool in the recovery path of a truncated tagged return', () => {
@@ -832,7 +834,7 @@ describe('ToolManager', () => {
         dynamicToolId: 'native.tool',
       });
 
-      expect(content).toEqual(JSON.stringify({ results: hugeResults }));
+      expect(content).toEqual(JSON.stringify(hugeResults[0].data));
     });
   });
 

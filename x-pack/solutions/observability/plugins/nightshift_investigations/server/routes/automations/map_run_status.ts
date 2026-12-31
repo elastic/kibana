@@ -29,4 +29,7 @@ export const SKIP_REASONS = [
   'daily_limit',
   'investigation_limit',
   'no_open_investigation',
+  'message_filter',
+  'alert_not_found',
+  'alert_unreadable',
 ] as const;
