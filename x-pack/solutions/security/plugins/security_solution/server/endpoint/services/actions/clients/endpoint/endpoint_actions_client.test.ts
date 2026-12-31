@@ -19,7 +19,7 @@ import {
 import { DEFAULT_EXECUTE_ACTION_TIMEOUT } from '../../../../../../common/endpoint/service/response_actions/constants';
 import type { EndpointCapabilities } from '../../../../../../common/endpoint/service/response_actions/constants';
 import { applyEsClientSearchMock } from '../../../../mocks/utils.mock';
-import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { BaseDataGenerator } from '../../../../../../common/endpoint/data_generators/base_data_generator';
 import { Readable } from 'stream';
 import { EndpointActionGenerator } from '../../../../../../common/endpoint/data_generators/endpoint_action_generator';

@@ -6,7 +6,7 @@
  */
 
 import { loggerMock } from '@kbn/logging-mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 
 import { appContextService } from '../../../app_context';
 import { createAppContextStartContractMock } from '../../../../mocks';

@@ -6,7 +6,7 @@
  */
 
 import { actionsMock } from '@kbn/actions-plugin/server/mocks';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 // Use a TS import type via a type alias to avoid parser issues with `import type` in some jest transforms
 type PostAttackDiscoveryGenerateRequestBody =
   import('@kbn/elastic-assistant-common').PostAttackDiscoveryGenerateRequestBody;

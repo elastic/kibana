@@ -29,6 +29,8 @@ dependsOn:
   - '@kbn/config-mocks'
   - '@kbn/core-spaces-common'
   - '@kbn/std'
+  - '@kbn/core-security-common'
+  - '@kbn/lazy-object'
 tags:
   - shared-server
   - package

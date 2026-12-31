@@ -12,7 +12,7 @@ import downloadTasksResponse from './__mocks__/mock_download_tasks.json';
 import type { MlFeatures } from '../../../common/constants/app';
 import { mlLog } from '../../lib/log';
 import { errors } from '@elastic/elasticsearch';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import type { ExistingModelBase } from '@kbn/ml-common-types/trained_models';
 import type { InferenceInferenceEndpointInfo } from '@elastic/elasticsearch/lib/api/types';
 

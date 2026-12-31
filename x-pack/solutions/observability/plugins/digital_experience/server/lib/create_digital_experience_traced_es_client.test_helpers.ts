@@ -6,7 +6,7 @@
  */
 
 import { uniq } from 'lodash';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { createDigitalExperienceTracedEsClient } from './create_digital_experience_traced_es_client';
 

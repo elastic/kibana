@@ -24,7 +24,7 @@
     "@kbn/core-saved-objects-migration-server",
     "@kbn/core-saved-objects-api-server-internal",
     "@kbn/core-elasticsearch-server-internal",
-    "@kbn/core-elasticsearch-client-server-internal",
+    "@kbn/core-elasticsearch-client-server",
     "@kbn/core-logging-server-internal",
     "@kbn/test",
     "@kbn/logging",

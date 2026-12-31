@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { requestContextMock } from '../../../__mocks__/request_context';
 import { serverMock } from '../../../__mocks__/server';
 import { createKnowledgeBaseEntryRoute } from './create_route';

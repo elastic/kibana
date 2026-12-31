@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { ALERT_ATTACK_IDS } from '@kbn/attack-discovery-schedules-common';
 import { updateAlertsWithAttackIds } from './update_alerts_with_attack_ids';
 

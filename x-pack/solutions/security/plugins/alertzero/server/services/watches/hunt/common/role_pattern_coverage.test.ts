@@ -6,7 +6,7 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import type { WorkerRoleDescriptor } from './role_pattern_coverage';
 import { patternCovers, readWorkerRole, uncoveredPatterns } from './role_pattern_coverage';
 

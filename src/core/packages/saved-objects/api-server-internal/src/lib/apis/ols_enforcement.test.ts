@@ -20,7 +20,7 @@ import { esql } from '@elastic/esql';
 import { buildAclReadFilter, type Acl } from '@kbn/ols';
 import { FIXTURE_POLICY } from '@kbn/ols/src/__fixtures__';
 import { loggerMock } from '@kbn/logging-mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import {
   LEGACY_URL_ALIAS_TYPE,
   encodeHitVersion,

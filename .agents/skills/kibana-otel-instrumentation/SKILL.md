@@ -216,7 +216,7 @@ For each metric, lock in the implementation contract. Render as a per-metric blo
 | Attributes | Orthogonal dimensions only — never mutually-exclusive lifecycle states. | "Attributes" |
 | Batching | If multiple observable metrics share one fetcher, register them with `addBatchObservableCallback`. | "Instrument your code with metrics" (2.b.+) |
 
-Mirror an existing canonical example rather than inventing shape when in doubt: [`src/core/packages/elasticsearch/client-server-internal/src/configure_client.ts`](../../../src/core/packages/elasticsearch/client-server-internal/src/configure_client.ts) uses meter `kibana.elasticsearch.cps` and metric `kibana.elasticsearch.cps.request.count` — the fully-qualified name is in the `create*` call, not the meter.
+Mirror an existing canonical example rather than inventing shape when in doubt: [`src/core/packages/elasticsearch/client-server/src/configure_client.ts`](../../../src/core/packages/elasticsearch/client-server/src/configure_client.ts) uses meter `kibana.elasticsearch.cps` and metric `kibana.elasticsearch.cps.request.count` — the fully-qualified name is in the `create*` call, not the meter.
 
 Get explicit user approval on the design table before writing code.
 

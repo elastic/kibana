@@ -7,7 +7,7 @@
 
 import { errors } from '@elastic/elasticsearch';
 import { httpServerMock } from '@kbn/core/server/mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import {
   CONTEXT_ENGINE_ENABLED_SETTING_ID,

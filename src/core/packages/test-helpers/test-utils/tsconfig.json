@@ -13,7 +13,7 @@
   "kbn_references": [
     "@kbn/core-deprecations-server-internal",
     "@kbn/core-execution-context-server",
-    "@kbn/core-elasticsearch-server-mocks",
+    "@kbn/core-elasticsearch-server-internal",
     "@kbn/core-http-context-server-internal",
     "@kbn/core-http-context-server-mocks",
     "@kbn/core-http-server-mocks",

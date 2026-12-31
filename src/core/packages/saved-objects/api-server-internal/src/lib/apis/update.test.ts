@@ -22,7 +22,7 @@ import { SavedObjectsRepository } from '../repository';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { SavedObjectsSerializer } from '@kbn/core-saved-objects-base-server/internal';
 import { encodeHitVersion } from '@kbn/core-saved-objects-base-server/internal';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { kibanaMigratorMock } from '../../mocks';
 import { savedObjectsExtensionsMock } from '../../mocks/saved_objects_extensions.mock';
 import type {

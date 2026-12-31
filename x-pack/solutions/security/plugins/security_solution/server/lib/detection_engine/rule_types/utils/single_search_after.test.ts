@@ -10,7 +10,7 @@ import { sampleDocSearchResultsNoSortId } from '../__mocks__/es_results';
 import { singleSearchAfter } from './single_search_after';
 import type { RuleExecutorServicesMock } from '@kbn/alerting-plugin/server/mocks';
 import { alertsMock } from '@kbn/alerting-plugin/server/mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { ruleExecutionLogMock } from '../../rule_monitoring/mocks';
 
 describe('singleSearchAfter', () => {

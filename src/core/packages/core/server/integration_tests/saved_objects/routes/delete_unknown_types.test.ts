@@ -9,7 +9,7 @@
 
 import supertest from 'supertest';
 import { ReservedPrivilegesSet, type IRouter } from '@kbn/core-http-server';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { typeRegistryMock } from '@kbn/core-saved-objects-base-server/mocks';
 import type { SetupServerReturn } from '@kbn/core-test-helpers-test-utils';
 import { setupServer } from '@kbn/core-test-helpers-test-utils';

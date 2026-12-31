@@ -14,8 +14,8 @@ jest.mock('../asset_criticality/asset_criticality_migration_client', () => ({
 }));
 
 import { loggerMock } from '@kbn/logging-mocks';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
-import { auditLoggerMock } from '@kbn/core-security-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
+import { auditLoggerMock } from '@kbn/core-security-server-internal/mocks';
 
 import { createMigrationTask } from './asset_criticality_copy_timestamp_to_event_ingested';
 import { buildEaExecutionContext, EA_EXECUTION_CONTEXT_NAMES } from '../execution_context';

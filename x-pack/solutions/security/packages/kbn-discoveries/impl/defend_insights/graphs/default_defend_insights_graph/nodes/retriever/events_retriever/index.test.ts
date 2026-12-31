@@ -6,7 +6,7 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import type { DefendInsightType } from '@kbn/elastic-assistant-common';
 
 import { mockAnonymizationFields } from '../../../mock/mock_anonymization_fields';

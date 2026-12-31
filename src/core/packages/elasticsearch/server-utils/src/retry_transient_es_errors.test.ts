@@ -8,7 +8,7 @@
  */
 
 import { errors as esErrors } from '@elastic/elasticsearch';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { retryTransientEsErrors } from './retry_transient_es_errors';
 

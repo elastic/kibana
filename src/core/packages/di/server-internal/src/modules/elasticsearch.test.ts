@@ -21,7 +21,7 @@ import type { AsScopedOptions } from '@kbn/core-elasticsearch-server';
 import {
   elasticsearchServiceMock,
   type MockedElasticSearchServiceStart,
-} from '@kbn/core-elasticsearch-server-mocks';
+} from '@kbn/core-elasticsearch-server-internal/mocks';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loadElasticsearch } from './elasticsearch';

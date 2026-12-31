@@ -41,7 +41,7 @@ import type { InternalCoreSetup, InternalCoreStart } from '@kbn/core-lifecycle-b
 import { PluginsService } from '@kbn/core-plugins-browser-internal';
 import { PricingService } from '@kbn/core-pricing-browser/internal';
 import { CustomBrandingService } from '@kbn/core-custom-branding-browser/internal';
-import { SecurityService } from '@kbn/core-security-browser-internal';
+import { SecurityService } from '@kbn/core-security-browser/internal';
 import { UserProfileService } from '@kbn/core-user-profile-browser/internal';
 import { UserStorageService } from '@kbn/core-user-storage-browser-internal';
 import { version as REACT_VERSION } from 'react';

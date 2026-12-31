@@ -10,7 +10,7 @@ import type { TasksGetResponse } from '@elastic/elasticsearch/lib/api/types';
 import {
   elasticsearchClientMock,
   type ElasticsearchClientMock,
-} from '@kbn/core-elasticsearch-client-server-mocks';
+} from '@kbn/core-elasticsearch-client-server/mocks';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import type { SavedObjectsClientContract } from '@kbn/core/server';
 import { loggerMock, type MockedLogger } from '@kbn/logging-mocks';

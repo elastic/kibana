@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { filterUnchangedByVersion } from './filter_unchanged_by_version';
 

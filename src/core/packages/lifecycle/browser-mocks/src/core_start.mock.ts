@@ -22,7 +22,7 @@ import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser/mocks';
-import { securityServiceMock } from '@kbn/core-security-browser-mocks';
+import { securityServiceMock } from '@kbn/core-security-browser/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
 import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-browser/mocks';

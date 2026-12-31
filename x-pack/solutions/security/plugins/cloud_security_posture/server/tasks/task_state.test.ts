@@ -8,7 +8,7 @@
 import { cloneDeep } from 'lodash';
 import { stateSchemaByVersion } from './task_state';
 import { getVulnStatsTrendDocIndexingPromises } from './findings_stats_task';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 
 const esClient = elasticsearchClientMock.createClusterClient().asScoped().asInternalUser;
 

@@ -6,7 +6,7 @@
  */
 
 import { loggerMock, type MockedLogger } from '@kbn/logging-mocks';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import type { WorkflowIntegrityResult } from '../types';
 
 import { validatePreExecution } from '.';

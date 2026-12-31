@@ -7,7 +7,7 @@
 
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { securityServiceMock } from '@kbn/core/server/mocks';
-import type { SecurityStartMock } from '@kbn/core-security-server-mocks';
+import type { SecurityStartMock } from '@kbn/core-security-server-internal/mocks';
 import type { MockedLogger } from '@kbn/logging-mocks';
 import { licenseMock } from '@kbn/licensing-plugin/common/licensing.mock';
 import { PackagePolicyNotFoundError } from '@kbn/fleet-plugin/server/errors';

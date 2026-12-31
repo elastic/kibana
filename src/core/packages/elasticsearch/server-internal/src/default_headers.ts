@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { RESERVED_HEADERS } from '@kbn/core-elasticsearch-client-server-internal';
+import { RESERVED_HEADERS } from '@kbn/core-elasticsearch-client-server/internal';
 
 export const getReservedHeaders = (headerNames: string[]): string[] => {
   const reservedHeaders = [];

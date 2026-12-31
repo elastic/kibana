@@ -6,7 +6,7 @@
  */
 
 import { createMockEndpointAppContextService } from '../../endpoint/mocks';
-import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import type { FetchIntegrationPolicyNamespaceResponse } from '../../endpoint/services/fleet';
 import { createPolicyDataStreamsIfNeeded } from './create_policy_datastreams';
 

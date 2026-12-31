@@ -47,7 +47,7 @@ import {
 import {
   elasticsearchClientMock,
   type ElasticsearchClientMock,
-} from '@kbn/core-elasticsearch-client-server-mocks';
+} from '@kbn/core-elasticsearch-client-server/mocks';
 import { DocumentMigrator } from '@kbn/core-saved-objects-migration-server/internal';
 import {
   type AuthorizeAndRedactInternalBulkResolveParams,

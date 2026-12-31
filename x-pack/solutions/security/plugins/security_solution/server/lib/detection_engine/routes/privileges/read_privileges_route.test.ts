@@ -10,7 +10,7 @@ import { serverMock } from '../__mocks__/server';
 import type { SecuritySolutionRequestHandlerContextMock } from '../__mocks__/request_context';
 import { requestContextMock } from '../__mocks__/request_context';
 import { getPrivilegeRequest, getMockPrivilegesResult } from '../__mocks__/request_responses';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 
 describe('read_privileges route', () => {
   let server: ReturnType<typeof serverMock.create>;

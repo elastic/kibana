@@ -34,7 +34,6 @@ dependsOn:
   - '@kbn/core-ui-settings-server-mocks'
   - '@kbn/config'
   - '@kbn/core-base-common'
-  - '@kbn/core-elasticsearch-server-mocks'
   - '@kbn/utility-types'
   - '@kbn/core-custom-branding-server'
   - '@kbn/core-custom-branding-common'

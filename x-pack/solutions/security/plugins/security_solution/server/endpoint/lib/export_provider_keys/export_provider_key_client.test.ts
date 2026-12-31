@@ -12,7 +12,7 @@ import type {
   SavedObjectsFindResponse,
 } from '@kbn/core/server';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
-import { auditLoggerMock } from '@kbn/core-security-server-mocks';
+import { auditLoggerMock } from '@kbn/core-security-server-internal/mocks';
 import type { MockedLogger } from '@kbn/logging-mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { SavedObjectErrorResult } from '@kbn/core-saved-objects-server';

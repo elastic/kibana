@@ -24,7 +24,7 @@ dependsOn:
   - '@kbn/core-elasticsearch-server-utils'
   - '@kbn/tooling-log'
   - '@kbn/core-elasticsearch-server'
-  - '@kbn/core-elasticsearch-client-server-mocks'
+  - '@kbn/core-elasticsearch-client-server'
   - '@kbn/utils'
 tags:
   - shared-server

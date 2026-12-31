@@ -7,7 +7,7 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { UserProfileServiceStart } from '@kbn/core-user-profile-server';
-import type { DeeplyMockedApi } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { DeeplyMockedApi } from '@kbn/core-elasticsearch-client-server/mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import { createAlertActionEventPublisher } from '../events/alert_action_event_publisher/alert_action_event_publisher.mock';

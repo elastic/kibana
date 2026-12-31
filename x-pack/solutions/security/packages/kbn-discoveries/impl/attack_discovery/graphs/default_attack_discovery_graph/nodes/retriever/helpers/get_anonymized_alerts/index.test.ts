@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { getOpenAndAcknowledgedAlertsQuery } from '@kbn/elastic-assistant-common';
 
 const MIN_SIZE = 10;

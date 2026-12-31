@@ -8,7 +8,7 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { EsqlQueryResponse } from '@elastic/elasticsearch/lib/api/types';
 import { errors } from '@elastic/elasticsearch';
-import type { DeeplyMockedApi } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { DeeplyMockedApi } from '@kbn/core-elasticsearch-client-server/mocks';
 import type { QueryService } from './query_service';
 import { JSON_STREAM_BATCH_SIZE } from './formats';
 import { RuleExecutionCancellationError } from '../../execution_context';

@@ -7,11 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { getErrorMessage } from '@kbn/core-elasticsearch-client-server-internal';
+import type { getErrorMessage } from '@kbn/core-elasticsearch-client-server/internal';
 
 export const mockGetEsErrorMessage = jest.fn() as jest.MockedFunction<typeof getErrorMessage>;
 
-jest.mock('@kbn/core-elasticsearch-client-server-internal', () => {
+jest.mock('@kbn/core-elasticsearch-client-server/internal', () => {
   return { getErrorMessage: mockGetEsErrorMessage };
 });
 

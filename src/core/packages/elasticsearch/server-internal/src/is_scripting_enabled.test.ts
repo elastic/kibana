@@ -9,7 +9,7 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import { errors as esErrors } from '@elastic/elasticsearch';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { isInlineScriptingEnabled } from './is_scripting_enabled';
 
 describe('isInlineScriptingEnabled', () => {

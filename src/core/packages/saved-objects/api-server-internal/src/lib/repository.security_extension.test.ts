@@ -18,7 +18,7 @@ import {
 import { SavedObjectsRepository } from './repository';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { estypes } from '@elastic/elasticsearch';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import type { SavedObjectsBulkUpdateObject } from '@kbn/core-saved-objects-api-server';
 import type { SavedObjectsSerializer } from '@kbn/core-saved-objects-base-server/internal';
 import type {

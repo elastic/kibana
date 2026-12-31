@@ -17,7 +17,7 @@ import { installPrebuiltRulesAndTimelinesRoute } from './install_prebuilt_rules_
 import { listMock } from '@kbn/lists-plugin/server/mocks';
 import type { ExceptionListClient } from '@kbn/lists-plugin/server';
 import { installPrepackagedTimelines } from '../../../../timeline/routes/prepackaged_timelines/install_prepackaged_timelines';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { getQueryRuleParams } from '../../../rule_schema/mocks';
 
 // eslint-disable-next-line no-restricted-imports

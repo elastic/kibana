@@ -44,7 +44,7 @@ import type {
 } from '../../../../../../common/api/endpoint';
 import { SUB_ACTION } from '@kbn/connector-schemas/sentinelone';
 import { ACTIONS_SEARCH_PAGE_SIZE } from '../../constants';
-import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { Readable } from 'stream';
 import { RESPONSE_ACTIONS_ZIP_PASSCODE } from '../../../../../../common/endpoint/service/response_actions/constants';
 import type { DeeplyMockedKeys } from '@kbn/utility-types-jest';

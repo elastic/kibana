@@ -7,7 +7,7 @@
 
 import { errors } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import {
   createEsqlValidRuntimeVerifier,
   ESQL_VALID_RUNTIME_VERIFIER_ID,

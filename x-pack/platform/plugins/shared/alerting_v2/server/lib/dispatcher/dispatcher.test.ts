@@ -7,7 +7,7 @@
 
 import type { BulkResponse } from '@elastic/elasticsearch/lib/api/types';
 import { ALERT_ACTIONS_DATA_STREAM } from '@kbn/alerting-v2-constants';
-import type { DeeplyMockedApi } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { DeeplyMockedApi } from '@kbn/core-elasticsearch-client-server/mocks';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { WorkflowDetailDto } from '@kbn/workflows';
 import type {

@@ -7,8 +7,8 @@
 
 import { updateRiskScoreMappings } from './update_risk_score_mappings';
 import { coreMock, loggingSystemMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
-import { auditLoggerMock } from '@kbn/core-security-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
+import { auditLoggerMock } from '@kbn/core-security-server-internal/mocks';
 
 const mockCreateOrUpdateComponentTemplate = jest.fn();
 const mockCreateOrUpdateIndex = jest.fn();

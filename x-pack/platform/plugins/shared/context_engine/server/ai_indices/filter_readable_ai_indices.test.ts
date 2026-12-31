@@ -8,7 +8,7 @@
 import { errors } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import type { AiIndexItem } from '../../common/http_api/ai_indices';
 import { filterReadableAiIndices, probeAiIndices } from './filter_readable_ai_indices';
 

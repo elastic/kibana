@@ -6,7 +6,7 @@
  */
 
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { BasicPrettyPrinter } from '@elastic/esql';
 import { IndicatorSearcher } from './indicator_searcher';
 import type { RevisionReader } from './revision_reader';

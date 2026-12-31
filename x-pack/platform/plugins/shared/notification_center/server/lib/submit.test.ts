@@ -8,7 +8,7 @@
 import { of } from 'rxjs';
 import type { IndexRequest } from '@elastic/elasticsearch/lib/api/types';
 import { coreMock } from '@kbn/core/server/mocks';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { NOTIFICATION_TYPES, SEVERITY } from '../../common';
 import type { NotificationDocument } from '../../common/types';
 import { buildIdAndTimestamp, NotificationSubmitService } from './submit';

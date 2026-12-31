@@ -22,7 +22,7 @@
     "@kbn/logging-mocks",
     "@kbn/logging",
     "@kbn/core-logging-server-mocks",
-    "@kbn/core-elasticsearch-client-server-mocks",
+    "@kbn/core-elasticsearch-client-server",
     "@kbn/alerting-plugin",
     "@kbn/i18n-react",
     "@kbn/es-ui-shared-plugin",

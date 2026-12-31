@@ -10,7 +10,7 @@
  * or more contributor license agreements. Licensed under the Elastic License
  * 2.0.
  */
-import { securityServiceMock } from '@kbn/core-security-server-mocks';
+import { securityServiceMock } from '@kbn/core-security-server-internal/mocks';
 import type { UserProfile } from '@kbn/core-user-profile-common';
 import { createUserService } from './user_service.mock';
 import { toSuggestUsersResponse } from './user_service';

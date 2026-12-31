@@ -6,7 +6,7 @@
  */
 
 import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { buildEntryPagesRequest, getEntryPages } from './get_entry_pages';
 
 const HOUR = 60 * 60 * 1000;

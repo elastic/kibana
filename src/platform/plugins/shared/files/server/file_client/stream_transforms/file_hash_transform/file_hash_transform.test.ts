@@ -17,7 +17,7 @@ import {
   setFileKindsRegistry,
 } from '../../../../common/file_kinds_registry';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 import { SavedObjectsFileMetadataClient } from '../..';
 import { BlobStorageService } from '../../../blob_storage_service';

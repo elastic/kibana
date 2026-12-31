@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { PRODUCT_RESPONSE_HEADER } from '@kbn/core-elasticsearch-client-server-internal';
+import { PRODUCT_RESPONSE_HEADER } from '@kbn/core-elasticsearch-client-server/internal';
 
 /**
  * Response headers check to determine if the response is from Elasticsearch

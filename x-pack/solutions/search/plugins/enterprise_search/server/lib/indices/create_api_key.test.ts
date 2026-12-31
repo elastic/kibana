@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { securityServiceMock } from '@kbn/core-security-server-mocks';
+import { securityServiceMock } from '@kbn/core-security-server-internal/mocks';
 
 import { createApiKey } from './create_api_key';
 

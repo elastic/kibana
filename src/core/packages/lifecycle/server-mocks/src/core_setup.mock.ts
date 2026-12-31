@@ -10,7 +10,7 @@
 import type { RequestHandlerContext } from '@kbn/core-http-request-handler-context-server';
 import type { CoreSetup, StartServicesAccessor } from '@kbn/core-lifecycle-server';
 import type { MockedKeys } from '@kbn/utility-types-jest';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { httpServiceMock } from '@kbn/core-http-server-mocks';
 import { httpResourcesMock } from '@kbn/core-http-resources-server-mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
@@ -28,7 +28,7 @@ import { executionContextServiceMock } from '@kbn/core-execution-context-server/
 import { coreUsageDataServiceMock } from '@kbn/core-usage-data-server-internal/mocks';
 import { customBrandingServiceMock } from '@kbn/core-custom-branding-server/mocks';
 import { userSettingsServiceMock } from '@kbn/core-user-settings-server/mocks';
-import { securityServiceMock } from '@kbn/core-security-server-mocks';
+import { securityServiceMock } from '@kbn/core-security-server-internal/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';
 import { createCoreStartMock } from './core_start.mock';
 import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-server-internal/mocks';

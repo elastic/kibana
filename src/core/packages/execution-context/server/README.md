@@ -2,7 +2,7 @@
 
 Execution context connects an Elasticsearch request to the Kibana page or background task that issued it. In a route handler, Core already propagates the [browser context](/src/core/packages/execution-context/browser/README.md). You don't need to forward headers yourself.
 
-[Core HTTP](/src/core/packages/http/server-internal/src/http_server.ts) reads `x-kbn-context` and stores the decoded context and request ID in [AsyncLocalStorage](src/execution_context_service.ts). The [Elasticsearch transport](/src/core/packages/elasticsearch/client-server-internal/src/create_transport.ts) uses the resulting `x-opaque-id` unless the caller supplies an `opaqueId`.
+[Core HTTP](/src/core/packages/http/server-internal/src/http_server.ts) reads `x-kbn-context` and stores the decoded context and request ID in [AsyncLocalStorage](src/execution_context_service.ts). The [Elasticsearch transport](/src/core/packages/elasticsearch/client-server/src/create_transport.ts) uses the resulting `x-opaque-id` unless the caller supplies an `opaqueId`.
 
 In Elasticsearch slow logs, look for the request ID followed by `;kibana:` and a [compact `type:name:id` entry](src/execution_context_container.ts) for the parent and each child, separated by semicolons. Without a context, Core sends just the request ID. See [Trace an Elasticsearch query in Kibana](https://www.elastic.co/docs/troubleshoot/kibana/trace-elasticsearch-query-to-the-origin-in-kibana).
 

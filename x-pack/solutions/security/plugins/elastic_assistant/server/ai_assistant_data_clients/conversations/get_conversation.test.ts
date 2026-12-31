@@ -6,7 +6,7 @@
  */
 
 import type { Logger } from '@kbn/core/server';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { getConversation } from './get_conversation';
 import type { estypes } from '@elastic/elasticsearch';
 import type { EsConversationSchema } from './types';

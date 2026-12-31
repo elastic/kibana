@@ -36,7 +36,6 @@ dependsOn:
   - '@kbn/core-http-server-mocks'
   - '@kbn/core-metrics-server-internal'
   - '@kbn/core-saved-objects-server-internal'
-  - '@kbn/core-elasticsearch-server-mocks'
   - '@kbn/core-saved-objects-api-server-internal'
   - '@kbn/utility-types'
   - '@kbn/lazy-object'

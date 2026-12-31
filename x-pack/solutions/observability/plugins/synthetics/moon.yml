@@ -59,7 +59,7 @@ dependsOn:
   - '@kbn/es-types'
   - '@kbn/core-http-server-mocks'
   - '@kbn/utility-types'
-  - '@kbn/core-elasticsearch-client-server-mocks'
+  - '@kbn/core-elasticsearch-client-server'
   - '@kbn/core-saved-objects-api-server'
   - '@kbn/core-saved-objects-common'
   - '@kbn/features-plugin'

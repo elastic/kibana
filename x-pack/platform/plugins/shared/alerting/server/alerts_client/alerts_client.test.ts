@@ -6,7 +6,7 @@
  */
 
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { errors as EsErrors } from '@elastic/elasticsearch';
 import type { UpdateByQueryRequest } from '@elastic/elasticsearch/lib/api/types';
 import type { MaintenanceWindow } from '@kbn/maintenance-windows-plugin/common';

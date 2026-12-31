@@ -8,7 +8,7 @@
 import { createMockEndpointAppContextService } from '../../../mocks';
 import { applyActionsEsSearchMock, createActionRequestsEsSearchResultsMock } from '../mocks';
 import { fetchActionRequestById } from './fetch_action_request_by_id';
-import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { applyEsClientSearchMock } from '../../../mocks/utils.mock';
 import { ENDPOINT_ACTIONS_INDEX } from '../../../../../common/endpoint/constants';
 import { EndpointActionGenerator } from '../../../../../common/endpoint/data_generators/endpoint_action_generator';

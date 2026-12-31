@@ -29,7 +29,7 @@ import {
   AgentManager,
   getRequestHandlerFactory,
   type OnRequestHandlerFactory,
-} from '@kbn/core-elasticsearch-client-server-internal';
+} from '@kbn/core-elasticsearch-client-server/internal';
 
 import type { InternalSecurityServiceSetup } from '@kbn/core-security-server-internal';
 import type { ILoggingSystem } from '@kbn/core-logging-server-internal';

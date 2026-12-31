@@ -6,8 +6,8 @@
  */
 
 import { eventLoggerMock, eventLogServiceMock } from '@kbn/event-log-plugin/server/mocks';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
-import type { DeeplyMockedApi } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
+import type { DeeplyMockedApi } from '@kbn/core-elasticsearch-client-server/mocks';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { createLoggerService } from '../logger_service/logger_service.mock';
 import { EventLogService } from './event_log_service';

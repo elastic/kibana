@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { PRODUCT_ORIGIN_HEADER } from '@kbn/core-elasticsearch-client-server-internal';
+import { PRODUCT_ORIGIN_HEADER } from '@kbn/core-elasticsearch-client-server/internal';
 import { getReservedHeaders } from './default_headers';
 
 describe('getReservedHeaders', () => {

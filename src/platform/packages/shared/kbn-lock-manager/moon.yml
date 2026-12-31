@@ -19,7 +19,7 @@ project:
 dependsOn:
   - '@kbn/logging'
   - '@kbn/core'
-  - '@kbn/core-elasticsearch-client-server-mocks'
+  - '@kbn/core-elasticsearch-client-server'
   - '@kbn/core-logging-server-mocks'
 tags:
   - shared-server

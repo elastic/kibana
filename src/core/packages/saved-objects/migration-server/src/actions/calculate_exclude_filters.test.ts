@@ -9,7 +9,7 @@
 
 import * as Either from 'fp-ts/Either';
 import { errors as esErrors } from '@elastic/elasticsearch';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { calculateExcludeFilters } from './calculate_exclude_filters';
 
 describe('calculateExcludeFilters', () => {

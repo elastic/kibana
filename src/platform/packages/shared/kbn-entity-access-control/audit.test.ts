@@ -8,7 +8,7 @@
  */
 
 import { httpServerMock } from '@kbn/core-http-server-mocks';
-import { securityServiceMock } from '@kbn/core-security-server-mocks';
+import { securityServiceMock } from '@kbn/core-security-server-internal/mocks';
 import { logEntityAccessControl } from './audit';
 
 describe('entity access control audit', () => {

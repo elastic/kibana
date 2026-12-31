@@ -25,7 +25,7 @@ dependsOn:
   - '@kbn/elastic-assistant-common'
   - '@kbn/rule-data-utils'
   - '@kbn/zod'
-  - '@kbn/core-elasticsearch-client-server-mocks'
+  - '@kbn/core-elasticsearch-client-server'
   - '@kbn/logging-mocks'
 tags:
   - shared-common

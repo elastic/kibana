@@ -8,7 +8,10 @@
 import { deepFreeze } from '@kbn/std';
 import type { SecurityPluginStart, CheckPrivilegesDynamically } from '@kbn/security-plugin/server';
 
-import { securityServiceMock, type SecurityStartMock } from '@kbn/core-security-server-mocks';
+import {
+  securityServiceMock,
+  type SecurityStartMock,
+} from '@kbn/core-security-server-internal/mocks';
 
 import { appContextService } from '../app_context';
 import type { FleetAuthz } from '../../../common';

@@ -24,7 +24,7 @@ import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { EndpointActionGenerator } from '../../../common/endpoint/data_generators/endpoint_action_generator';
 import { applyEsClientSearchMock } from '../mocks/utils.mock';
 import { ENDPOINT_ACTIONS_INDEX } from '../../../common/endpoint/constants';
-import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import type { AgentClient } from '@kbn/fleet-plugin/server';
 import { FleetAgentGenerator } from '../../../common/endpoint/data_generators/fleet_agent_generator';
 import { FleetPackagePolicyGenerator } from '../../../common/endpoint/data_generators/fleet_package_policy_generator';

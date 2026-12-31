@@ -1286,9 +1286,9 @@ importers:
       '@kbn/core-doc-links-server':
         specifier: workspace:*
         version: link:src/core/packages/doc-links/server
-      '@kbn/core-elasticsearch-client-server-internal':
+      '@kbn/core-elasticsearch-client-server':
         specifier: workspace:*
-        version: link:src/core/packages/elasticsearch/client-server-internal
+        version: link:src/core/packages/elasticsearch/client-server
       '@kbn/core-elasticsearch-server':
         specifier: workspace:*
         version: link:src/core/packages/elasticsearch/server
@@ -1559,12 +1559,6 @@ importers:
       '@kbn/core-security-browser':
         specifier: workspace:*
         version: link:src/core/packages/security/browser
-      '@kbn/core-security-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/security/browser-internal
-      '@kbn/core-security-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/security/browser-mocks
       '@kbn/core-security-common':
         specifier: workspace:*
         version: link:src/core/packages/security/common
@@ -1574,9 +1568,6 @@ importers:
       '@kbn/core-security-server-internal':
         specifier: workspace:*
         version: link:src/core/packages/security/server-internal
-      '@kbn/core-security-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/security/server-mocks
       '@kbn/core-spaces-common':
         specifier: workspace:*
         version: link:src/core/packages/spaces/common
@@ -5343,12 +5334,6 @@ importers:
       '@kbn/core-di-mocks':
         specifier: workspace:*
         version: link:src/core/packages/di/mocks
-      '@kbn/core-elasticsearch-client-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/elasticsearch/client-server-mocks
-      '@kbn/core-elasticsearch-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/elasticsearch/server-mocks
       '@kbn/core-http-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/http/browser-mocks
@@ -7215,15 +7200,13 @@ importers:
 
 
 
-  src/core/packages/elasticsearch/client-server-internal: {}
+  src/core/packages/elasticsearch/client-server: {}
 
-  src/core/packages/elasticsearch/client-server-mocks: {}
 
   src/core/packages/elasticsearch/server: {}
 
   src/core/packages/elasticsearch/server-internal: {}
 
-  src/core/packages/elasticsearch/server-mocks: {}
 
   src/core/packages/elasticsearch/server-utils: {}
 
@@ -7433,9 +7416,7 @@ importers:
 
   src/core/packages/security/browser: {}
 
-  src/core/packages/security/browser-internal: {}
 
-  src/core/packages/security/browser-mocks: {}
 
   src/core/packages/security/common: {}
 
@@ -7443,7 +7424,6 @@ importers:
 
   src/core/packages/security/server-internal: {}
 
-  src/core/packages/security/server-mocks: {}
 
   src/core/packages/spaces/common: {}
 

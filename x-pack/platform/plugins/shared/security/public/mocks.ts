@@ -7,7 +7,7 @@
 
 import { of } from 'rxjs';
 
-import { securityServiceMock } from '@kbn/core-security-server-mocks';
+import { securityServiceMock } from '@kbn/core-security-server-internal/mocks';
 import { lazyObject } from '@kbn/lazy-object';
 
 import { authenticationMock, authorizationMock } from './authentication/index.mock';

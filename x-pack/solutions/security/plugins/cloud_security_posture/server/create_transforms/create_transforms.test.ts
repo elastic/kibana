@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { createTransformIfNotExists, startTransformIfNotStarted } from './create_transforms';
 import { latestFindingsTransform } from './latest_findings_transform';

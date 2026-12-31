@@ -8,9 +8,9 @@
  */
 
 import { ByteSizeValue } from '@kbn/config-schema';
-import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import {
   SavedObjectTypeRegistry,
   type SavedObjectsMigrationConfigType,

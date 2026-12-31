@@ -8,7 +8,7 @@
     ]
   },
   "include": [
-    "**/*.ts",
+    "**/*.ts"
   ],
   "exclude": [
     "target/**/*"
@@ -26,5 +26,7 @@
     "@kbn/config-mocks",
     "@kbn/core-spaces-common",
     "@kbn/std",
+    "@kbn/core-security-common",
+    "@kbn/lazy-object"
   ]
 }

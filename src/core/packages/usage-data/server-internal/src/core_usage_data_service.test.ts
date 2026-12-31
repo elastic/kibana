@@ -28,7 +28,7 @@ import { metricsServiceMock } from '@kbn/core-metrics-server-internal/mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 
 import { CoreUsageDataService } from './core_usage_data_service';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { typeRegistryMock } from '@kbn/core-saved-objects-base-server/mocks';
 import { CORE_USAGE_STATS_TYPE } from '@kbn/core-usage-data-base-server-internal';
 import { CoreUsageStatsClient } from './core_usage_stats_client';

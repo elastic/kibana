@@ -8,7 +8,7 @@
  */
 
 import * as esKuery from '@kbn/es-query';
-import { getErrorMessage as getEsErrorMessage } from '@kbn/core-elasticsearch-client-server-internal';
+import { getErrorMessage as getEsErrorMessage } from '@kbn/core-elasticsearch-client-server/internal';
 import type { ISavedObjectTypeRegistry } from '@kbn/core-saved-objects-server';
 import { ALL_NAMESPACES_STRING } from '@kbn/core-saved-objects-utils-server';
 import {

@@ -9,7 +9,7 @@ import * as Rx from 'rxjs';
 import { firstValueFrom } from 'rxjs';
 import { loggerMock } from '@kbn/logging-mocks';
 import { Agent } from 'undici';
-import { securityServiceMock } from '@kbn/core-security-server-mocks';
+import { securityServiceMock } from '@kbn/core-security-server-internal/mocks';
 import { RenderRequestRejectedError } from '@kbn/reporting-common';
 import type { PdfScreenshotOptions, PngScreenshotOptions } from '@kbn/screenshotting-plugin/server';
 import { createGetScreenshots, diagnose } from './get_screenshots';

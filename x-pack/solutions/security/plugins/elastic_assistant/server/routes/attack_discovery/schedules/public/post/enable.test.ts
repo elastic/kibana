@@ -11,7 +11,7 @@ jest.mock('../../../../helpers', () => ({
   performChecks: jest.fn(),
 }));
 
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 
 import { enableAttackDiscoverySchedulesRoute } from './enable';
 import { serverMock } from '../../../../../__mocks__/server';

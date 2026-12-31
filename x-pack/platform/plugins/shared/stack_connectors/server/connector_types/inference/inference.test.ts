@@ -14,7 +14,7 @@ import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { actionsMock } from '@kbn/actions-plugin/server/mocks';
 import { Readable, Transform } from 'stream';
 import {} from '@kbn/actions-plugin/server/types';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import type { InferenceInferenceResponse } from '@elastic/elasticsearch/lib/api/types';
 import { TaskErrorSource, getErrorSource } from '@kbn/task-manager-plugin/server/task_running';
 const OPENAI_CONNECTOR_ID = '123';

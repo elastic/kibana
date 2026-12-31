@@ -19,7 +19,7 @@ project:
 dependsOn:
   - '@kbn/config-schema'
   - '@kbn/es-query'
-  - '@kbn/core-elasticsearch-client-server-internal'
+  - '@kbn/core-elasticsearch-client-server'
   - '@kbn/core-elasticsearch-server-internal'
   - '@kbn/core-usage-data-base-server-internal'
   - '@kbn/core-saved-objects-common'
@@ -28,7 +28,6 @@ dependsOn:
   - '@kbn/core-saved-objects-server'
   - '@kbn/core-saved-objects-utils-server'
   - '@kbn/logging-mocks'
-  - '@kbn/core-elasticsearch-client-server-mocks'
   - '@kbn/es-errors'
   - '@kbn/safer-lodash-set'
   - '@kbn/utility-types-jest'

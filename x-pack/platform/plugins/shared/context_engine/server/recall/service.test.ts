@@ -7,7 +7,7 @@
 
 import { errors } from '@elastic/elasticsearch';
 import { parse } from 'yaml';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import {
   DEFAULT_RECALL_TOKEN_BUDGET,
   MAX_RECALL_TOKEN_BUDGET,

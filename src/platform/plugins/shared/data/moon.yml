@@ -62,7 +62,7 @@ dependsOn:
   - '@kbn/logging'
   - '@kbn/core-execution-context-server'
   - '@kbn/data-service-server'
-  - '@kbn/core-elasticsearch-client-server-mocks'
+  - '@kbn/core-elasticsearch-client-server'
   - '@kbn/field-formats-common'
   - '@kbn/core-application-browser-internal'
   - '@kbn/cps'

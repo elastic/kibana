@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 
 import { bulkEnableAttackDiscoverySchedulesRoute } from './bulk_enable';
 import { serverMock } from '../../../../../__mocks__/server';

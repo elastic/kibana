@@ -73,7 +73,7 @@
     "@kbn/rule-data-utils",
     "@kbn/react-kibana-context-render",
     "@kbn/search-types",
-    "@kbn/core-elasticsearch-server-mocks",
+    "@kbn/core-elasticsearch-server-internal",
     "@kbn/test-jest-helpers",
     "@kbn/json-schemas",
     "@kbn/ml-field-stats-flyout",

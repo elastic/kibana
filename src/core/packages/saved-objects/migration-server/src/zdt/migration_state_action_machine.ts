@@ -12,7 +12,7 @@ import type { Logger } from '@kbn/logging';
 import {
   getErrorMessage,
   getRequestDebugMeta,
-} from '@kbn/core-elasticsearch-client-server-internal';
+} from '@kbn/core-elasticsearch-client-server/internal';
 import type { SavedObjectsRawDoc } from '@kbn/core-saved-objects-server';
 import { logStateTransition, logActionResponse } from '../common/utils';
 import { type Next, stateActionMachine } from '../state_action_machine';

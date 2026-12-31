@@ -30,7 +30,7 @@ import {
   WorkflowInsightTargetType,
   WorkflowInsightActionType,
 } from '../../../../common/endpoint/types/workflow_insights';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { kibanaPackageJson } from '@kbn/repo-info';
 import { loggerMock } from '@kbn/logging-mocks';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';

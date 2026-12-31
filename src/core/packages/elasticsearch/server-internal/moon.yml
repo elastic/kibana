@@ -31,17 +31,16 @@ dependsOn:
   - '@kbn/core-execution-context-server'
   - '@kbn/core-elasticsearch-server'
   - '@kbn/core-elasticsearch-server-utils'
-  - '@kbn/core-elasticsearch-client-server-internal'
+  - '@kbn/core-elasticsearch-client-server'
   - '@kbn/core-test-helpers-deprecations-getters'
   - '@kbn/config'
-  - '@kbn/core-elasticsearch-client-server-mocks'
   - '@kbn/core-logging-server-mocks'
   - '@kbn/repo-info'
   - '@kbn/config-mocks'
   - '@kbn/core-http-server-mocks'
   - '@kbn/core-security-server-internal'
-  - '@kbn/core-security-server-mocks'
   - '@kbn/core-logging-server-internal'
+  - '@kbn/lazy-object'
 tags:
   - shared-server
   - package

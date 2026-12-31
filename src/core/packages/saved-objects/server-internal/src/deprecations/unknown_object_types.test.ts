@@ -12,7 +12,7 @@ import './unknown_object_types.test.mocks';
 import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { deleteUnknownTypeObjects, getUnknownTypesDeprecations } from './unknown_object_types';
 import { typeRegistryMock } from '@kbn/core-saved-objects-base-server/mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { type SavedObjectsType, ALL_SAVED_OBJECT_INDICES } from '@kbn/core-saved-objects-server';
 
 const createAggregateTypesSearchResponse = (

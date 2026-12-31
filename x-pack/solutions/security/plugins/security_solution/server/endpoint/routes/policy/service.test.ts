@@ -8,9 +8,9 @@
 import { GetPolicyResponseSchema } from '../../../../common/api/endpoint';
 import type { GetPolicyResponseByAgentIdOptions } from './service';
 import { getESQueryPolicyResponseByAgentID, getPolicyResponseByAgentId } from './service';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { httpServerMock } from '@kbn/core/server/mocks';
-import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { createMockEndpointAppContextService } from '../../mocks';
 import { FleetAgentGenerator } from '../../../../common/endpoint/data_generators/fleet_agent_generator';
 import type { EndpointInternalFleetServicesInterfaceMocked } from '../../services/fleet/endpoint_fleet_services_factory.mocks';

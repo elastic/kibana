@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { AgentManager } from '@kbn/core-elasticsearch-client-server-internal';
+import type { AgentManager } from '@kbn/core-elasticsearch-client-server/internal';
 
 export const MockClusterClient = jest.fn();
 export const MockAgentManager: jest.MockedClass<typeof AgentManager> = jest.fn().mockReturnValue({
@@ -15,7 +15,7 @@ export const MockAgentManager: jest.MockedClass<typeof AgentManager> = jest.fn()
   getAgentFactory: jest.fn(),
 });
 
-jest.mock('@kbn/core-elasticsearch-client-server-internal', () => ({
+jest.mock('@kbn/core-elasticsearch-client-server/internal', () => ({
   ClusterClient: MockClusterClient,
   AgentManager: MockAgentManager,
   getRequestHandlerFactory: jest.fn().mockReturnValue(jest.fn()),

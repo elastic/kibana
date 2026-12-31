@@ -15,7 +15,7 @@ import type {
   ServiceAccountBoundWorkloadRef,
   ServiceAccountWorkloadBinding,
 } from '@kbn/core-security-server';
-import { securityServiceMock } from '@kbn/core-security-server-mocks';
+import { securityServiceMock } from '@kbn/core-security-server-internal/mocks';
 import type { MockedLogger } from '@kbn/logging-mocks';
 
 import type { WorkloadBindingCoordinates } from './binding_saved_object';

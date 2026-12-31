@@ -12,7 +12,7 @@ import { getOAuthJwtAccessToken } from '../../../../lib/get_oauth_jwt_access_tok
 import { getOAuthClientCredentialsAccessToken } from '../../../../lib/get_oauth_client_credentials_access_token';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { actionsAuthorizationMock } from '../../../../authorization/actions_authorization.mock';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { actionExecutorMock } from '../../../../lib/action_executor.mock';
 import type { KibanaRequest } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core-http-server-mocks';

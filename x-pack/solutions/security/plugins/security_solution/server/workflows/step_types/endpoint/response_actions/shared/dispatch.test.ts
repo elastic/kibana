@@ -6,7 +6,7 @@
  */
 
 import { httpServerMock } from '@kbn/core/server/mocks';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
 import { dispatchResponseAction } from './dispatch';
 import { ENDPOINT_ROUTE_ERROR_CODES } from '../../../../../endpoint/errors';

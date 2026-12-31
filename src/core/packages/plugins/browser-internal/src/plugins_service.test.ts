@@ -37,7 +37,7 @@ import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import type { Plugin, PluginInitializerContext } from '@kbn/core-plugins-browser';
 import type { CoreSetup, CoreStart } from '@kbn/core-lifecycle-browser';
 import { deprecationsServiceMock } from '@kbn/core-deprecations-browser/mocks';
-import { securityServiceMock } from '@kbn/core-security-browser-mocks';
+import { securityServiceMock } from '@kbn/core-security-browser/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 
 type MockedPluginInitializer = jest.Mock<Plugin<unknown, unknown>>;

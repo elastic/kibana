@@ -6,7 +6,7 @@
  */
 
 import { APMEventClient } from '@kbn/apm-data-access-plugin/server';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
 import { UI_SETTINGS } from '@kbn/data-service';

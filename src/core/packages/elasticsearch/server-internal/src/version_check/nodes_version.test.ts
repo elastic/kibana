@@ -8,7 +8,7 @@
  */
 
 import { firstValueFrom, lastValueFrom, toArray } from 'rxjs';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import {
   checkEsNodesVersion,
   fetchNodesInfo,

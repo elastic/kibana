@@ -11,7 +11,7 @@ import { createLoggerService } from '../logger_service/logger_service.mock';
 import { createEsqlResponseFormatService } from '../esql_response_format_service/esql_response_format_service.mock';
 import { QueryService } from './query_service';
 import type { EsqlResponseFormatName } from './formats';
-import type { DeeplyMockedApi } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { DeeplyMockedApi } from '@kbn/core-elasticsearch-client-server/mocks';
 
 export function createQueryService(responseFormat: EsqlResponseFormatName = 'json'): {
   queryService: QueryService;

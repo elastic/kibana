@@ -8,7 +8,7 @@
 import { errors } from '@elastic/elasticsearch';
 import type { AgentsStart, AgentRegistry } from '@kbn/agent-builder-server';
 import { elasticsearchServiceMock, httpServerMock } from '@kbn/core/server/mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import type { AiIndexTrace } from '../../common/http_api/ai_indices';
 import { InvalidAiIndexTraceError } from './errors';
 import { validateTraces } from './validate_traces';

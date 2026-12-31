@@ -6,7 +6,7 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { createConnectorCatalogStorage } from './connector_catalog_storage';
 import { CONNECTOR_TYPE_CATALOG_INDEX } from './constants';

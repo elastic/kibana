@@ -8,7 +8,7 @@
 import { errors } from '@elastic/elasticsearch';
 import type { EsqlQueryRequest, FieldValue } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import {
   MAX_AI_INDICES,
   MAX_AI_INDEX_QUERY_LENGTH,

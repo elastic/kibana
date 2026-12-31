@@ -18,7 +18,7 @@ import {
   AgentManager,
   ClusterClient,
   getRequestHandlerFactory,
-} from '@kbn/core-elasticsearch-client-server-internal';
+} from '@kbn/core-elasticsearch-client-server/internal';
 import { configSchema } from '@kbn/core-elasticsearch-server-internal';
 import { ElasticsearchService } from '@kbn/interactive-setup-plugin/server/elasticsearch_service';
 import { KibanaConfigWriter } from '@kbn/interactive-setup-plugin/server/kibana_config_writer';

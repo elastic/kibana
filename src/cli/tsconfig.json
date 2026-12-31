@@ -19,7 +19,7 @@
     "@kbn/setup-node-env",
     "@kbn/interactive-setup-plugin",
     "@kbn/health-gateway-server",
-    "@kbn/core-elasticsearch-client-server-internal",
+    "@kbn/core-elasticsearch-client-server",
     "@kbn/core-elasticsearch-server-internal",
     "@kbn/utils",
     "@kbn/repo-info",

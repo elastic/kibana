@@ -7,7 +7,7 @@
 
 import { cleanupLegacyRiskEngine } from './cleanup_previous_risk_engine';
 import { coreMock, loggingSystemMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { getLatestTransformId } from '../../utils/transforms';
 
 const mockStopTransform = jest.fn();

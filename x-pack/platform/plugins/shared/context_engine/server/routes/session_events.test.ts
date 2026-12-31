@@ -9,7 +9,7 @@ import { errors } from '@elastic/elasticsearch';
 import type { Type } from '@kbn/config-schema';
 import type { IRouter, RequestHandler } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core/server/mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { registerSessionEventsRoutes } from './session_events';
 import { MAX_MEMORY_ID_LENGTH } from '@kbn/context-engine-common';
 import {

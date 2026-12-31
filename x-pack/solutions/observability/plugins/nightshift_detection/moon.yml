@@ -29,7 +29,7 @@ dependsOn:
   - '@kbn/core-di'
   - '@kbn/core-data-streams-server'
   - '@kbn/core-di-server'
-  - '@kbn/core-elasticsearch-server-mocks'
+  - '@kbn/core-elasticsearch-server-internal'
   - '@kbn/core-http-server'
   - '@kbn/core-plugins-server'
   - '@kbn/core-spaces-common'

@@ -8,7 +8,7 @@
  */
 
 import { MockElasticsearchClient } from './core_service.test.mocks';
-import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { errors } from '@elastic/elasticsearch';
 import type { InternalElasticsearchServiceStart } from '@kbn/core-elasticsearch-server-internal';
 import { createRoot, request } from '@kbn/core-test-helpers-kbn-server';
