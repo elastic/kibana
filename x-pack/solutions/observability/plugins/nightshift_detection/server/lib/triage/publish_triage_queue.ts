@@ -40,8 +40,8 @@ const PAGE_SIZE = 200;
  * What a decision writes is `persistTriageDecision`'s job; this function never writes an event or
  * a detection signal itself.
  *
- * The decision must be saved on the entry before `persistTriageDecision` runs, so a lost lease
- * resumes the saved decision and never calls the agent again. If triage moves into a workflow,
+ * The decision must be saved on the entry before `persistTriageDecision` runs, so a run that
+ * stops after the decision resumes the saved decision and never calls the agent again. If triage moves into a workflow,
  * this ledger and its recovery are the part a workflow's own step persistence may replace;
  * `decideSignalTriage`, `applyTriageOutcome`, `validateAnswer` and `persistTriageDecision` stay.
  */

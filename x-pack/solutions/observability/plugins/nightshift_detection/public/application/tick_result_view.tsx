@@ -33,9 +33,6 @@ const STOP_LABEL = {
   cancelled: i18n.translate('xpack.nightshiftDetection.inspector.tickTriageCancelled', {
     defaultMessage: 'Triage was cancelled',
   }),
-  lock_lost: i18n.translate('xpack.nightshiftDetection.inspector.tickTriageLockLost', {
-    defaultMessage: 'Triage stopped when the tick lost its lock',
-  }),
 };
 
 const STRATEGY_COLUMNS: Array<EuiBasicTableColumn<StrategyRunResult>> = [

@@ -7,10 +7,6 @@
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { getLock, isLockAcquisitionError, withLock } from '@kbn/lock-manager';
-import { getErrorMessage } from '../errors/get_error_message';
-
-const LOCK_TTL_MS = 30_000;
-const LEASE_CHECK_INTERVAL_MS = LOCK_TTL_MS / 4;
 
 /** Either the callback ran and returned `result`, or another holder had the space's lock. */
 export type SpaceLockOutcome<T> = { ran: true; result: T } | { ran: false };
@@ -34,7 +30,7 @@ export class SpaceLock {
     callback,
   }: {
     spaceId: string;
-    callback: (lease?: AbortSignal) => Promise<T>;
+    callback: () => Promise<T>;
   }): Promise<SpaceLockOutcome<T>> {
     const lockId = `nightshift-detection:${this.purpose}:${spaceId}`;
     let started = false;
@@ -42,21 +38,10 @@ export class SpaceLock {
     const attempt = async (): Promise<SpaceLockOutcome<T> | undefined> => {
       try {
         const result = await withLock(
-          {
-            esClient: this.esClient,
-            logger: this.logger,
-            lockId,
-            metadata: { spaceId },
-            ttl: LOCK_TTL_MS,
-          },
-          async () => {
+          { esClient: this.esClient, logger: this.logger, lockId, metadata: { spaceId } },
+          () => {
             started = true;
-            const watch = this.watchLease(lockId);
-            try {
-              return await callback(watch.lease);
-            } finally {
-              watch.stop();
-            }
+            return callback();
           }
         );
 
@@ -94,55 +79,5 @@ export class SpaceLock {
     throw new Error(
       `Could not take the ${this.purpose} lock of space [${spaceId}], and no other holder has it`
     );
-  }
-
-  /**
-   * `withLock` renews the lock but does not say when it stops being ours, so the holder checks the
-   * lock document itself. The lease aborts when the document is gone, belongs to another token, or
-   * could not be confirmed for a whole TTL. One read at a time, so a slow cluster is not flooded.
-   */
-  private watchLease(lockId: string): { lease: AbortSignal; stop: () => void } {
-    const lease = new AbortController();
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let token: string | undefined;
-    let confirmedAt = Date.now();
-
-    const lose = (reason: string) => {
-      stopped = true;
-      lease.abort(reason);
-    };
-
-    const check = async () => {
-      try {
-        const lock = await getLock({ esClient: this.esClient, logger: this.logger, lockId });
-        if (stopped) {
-          return;
-        }
-        token ??= lock?.token;
-        if (!lock || lock.token !== token) {
-          return lose('the run lock was lost');
-        }
-        confirmedAt = Date.now();
-      } catch (error) {
-        this.logger.warn(`Could not confirm lock "${lockId}": ${getErrorMessage(error)}`);
-      }
-      if (stopped) {
-        return;
-      }
-      if (Date.now() - confirmedAt >= LOCK_TTL_MS) {
-        return lose('the run lock could not be confirmed');
-      }
-      timer = setTimeout(check, LEASE_CHECK_INTERVAL_MS);
-    };
-
-    void check();
-    return {
-      lease: lease.signal,
-      stop: () => {
-        stopped = true;
-        clearTimeout(timer);
-      },
-    };
   }
 }
