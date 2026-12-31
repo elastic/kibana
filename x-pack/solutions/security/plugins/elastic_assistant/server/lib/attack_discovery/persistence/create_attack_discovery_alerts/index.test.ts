@@ -103,10 +103,18 @@ describe('createAttackDiscoveryAlerts', () => {
         publicBaseUrl,
         serverBasePath,
         spaceId,
-      }).catch(() => undefined);
+      });
 
-      const { body } = bulkMock.mock.calls[0][0];
-      return body.find((operation: Record<string, unknown>) => operation[ALERT_URL])?.[ALERT_URL];
+      expect(bulkMock).toHaveBeenCalledTimes(1);
+
+      // the bulk body alternates `create` action lines and the alert documents
+      const { body } = bulkMock.mock.calls[0][0] as { body: Array<Record<string, unknown>> };
+      const alertUrls = body
+        .filter((operation) => !('create' in operation))
+        .map((alertDocument) => alertDocument[ALERT_URL]);
+
+      expect(alertUrls.length).toBeGreaterThan(0);
+      return alertUrls[0];
     };
 
     it('keeps the server base path when `publicBaseUrl` is not set', async () => {

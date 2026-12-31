@@ -10,6 +10,15 @@ import { loggerMock } from '@kbn/logging-mocks';
 import type { WorkflowsExtensionsServerPluginSetup } from '@kbn/workflows-extensions/server';
 import type { IRuleDataClient } from '@kbn/rule-registry-plugin/server';
 import { registerWorkflowSteps } from './register_workflow_steps';
+import { getPersistDiscoveriesStepDefinition } from './steps/persist_discoveries_step';
+
+jest.mock('./steps/persist_discoveries_step', () => {
+  const actual = jest.requireActual('./steps/persist_discoveries_step');
+  return { ...actual, getPersistDiscoveriesStepDefinition: jest.fn() };
+});
+
+const { getPersistDiscoveriesStepDefinition: actualGetPersistDiscoveriesStepDefinition } =
+  jest.requireActual('./steps/persist_discoveries_step');
 
 describe('registerWorkflowSteps', () => {
   const mockLogger = loggerMock.create();
@@ -48,6 +57,9 @@ describe('registerWorkflowSteps', () => {
     jest.resetAllMocks();
     mockGetEventLogIndex.mockResolvedValue('.kibana-event-log-*');
     mockGetBooleanValue.mockReturnValue(of(true));
+    (getPersistDiscoveriesStepDefinition as jest.Mock).mockImplementation(
+      actualGetPersistDiscoveriesStepDefinition
+    );
     mockGetStartServices.mockResolvedValue({
       coreStart: { featureFlags: { getBooleanValue$: mockGetBooleanValue } },
       pluginsStart: {},
@@ -81,6 +93,21 @@ describe('registerWorkflowSteps', () => {
 
     expect(await resolveRegisteredStepIds()).toContain(
       'security.attack-discovery.persistDiscoveries'
+    );
+  });
+
+  it('passes `publicBaseUrl` and `serverBasePath` to the persist discoveries step', () => {
+    registerWorkflowSteps(mockWorkflowsExtensions, {
+      ...defaultArgs,
+      publicBaseUrl: 'https://example.com/kbn',
+      serverBasePath: '/kbn',
+    });
+
+    expect(getPersistDiscoveriesStepDefinition).toHaveBeenCalledWith(
+      expect.objectContaining({
+        publicBaseUrl: 'https://example.com/kbn',
+        serverBasePath: '/kbn',
+      })
     );
   });
 
