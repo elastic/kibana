@@ -125,8 +125,10 @@ export const createAgentAxiosInstance = ({
       signal: config.signal as AbortSignal | undefined,
     });
     if (res.truncated) {
+      // Without "maxContentLength" in the message: workflows would tell users to raise
+      // `max-step-size`, which doesn't change the agent's limit.
       throw new AxiosError(
-        `maxContentLength exceeded: the agent truncated the response`,
+        'The request was sent, but the response is too large to return through Elastic Agent. Request less data, for example with filters or paging.',
         AxiosError.ERR_BAD_RESPONSE,
         config
       );
