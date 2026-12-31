@@ -43,9 +43,9 @@ export interface PluginsServiceSetup {
    *         }
    *       });
    * }
+   * ```
    *
    * @experimental
-   * ```
    */
   onSetup: PluginContractResolver;
   /**
