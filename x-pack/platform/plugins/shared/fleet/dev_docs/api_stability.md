@@ -11,23 +11,24 @@ The Fleet API is generally available since 8.8, but new public endpoints are add
 
 ## 1. Add the route as experimental
 
-Set `availability` on the route version options:
+Set `availability` in the route options passed to `.post()` (or `.get()`, `.put()`, `.delete()`), not in the options of `.addVersion()`:
 
 ```ts
 router.versioned
   .post({
     path: AGENT_API_ROUTES.RESTART_PATTERN,
     // ...
+    options: {
+      tags: ['oas-tag:Elastic Agent actions'],
+      availability: {
+        since: '9.6.0',
+        stability: 'experimental',
+      },
+    },
   })
   .addVersion(
     {
       version: API_VERSIONS.public.v1,
-      options: {
-        availability: {
-          since: '9.6.0',
-          stability: 'experimental',
-        },
-      },
       // ...
     },
     handler
