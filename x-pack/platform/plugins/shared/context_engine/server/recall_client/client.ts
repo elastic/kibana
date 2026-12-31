@@ -10,6 +10,8 @@ import { isResponseError } from '@kbn/es-errors';
 import {
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
   CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
+  CONTEXT_ENGINE_RECALL_RERANKER_ENABLED_SETTING_ID,
+  CONTEXT_ENGINE_RECALL_RERANKER_INFERENCE_ID_SETTING_ID,
 } from '@kbn/management-settings-ids';
 import type {
   RecallFormat,
@@ -23,7 +25,7 @@ import { apiPrivileges } from '../../common/features';
 import type { AiIndexDataReadServiceApi } from '../ai_indices/data_read_service';
 import { memoryRecallAuditEvent } from '../audit/audit_events';
 import { extractRecallSessionStores, hasRecallSessionStores } from '../recall/include';
-import type { RecallService, RecallServiceResult } from '../recall/service';
+import type { RecallRerankSettings, RecallService, RecallServiceResult } from '../recall/service';
 import {
   ContextEngineDisabledError,
   MANAGE_MEMORY_REQUIRED_MESSAGE,
@@ -120,6 +122,18 @@ export const createRecallClient = (
     }
   };
 
+  const getRerankSettings = async (): Promise<RecallRerankSettings> => {
+    const uiSettingsClient = core.uiSettings.asScopedToClient(
+      core.savedObjects.getScopedClient(request)
+    );
+    const [enabled, configuredInferenceId] = await Promise.all([
+      uiSettingsClient.get<boolean>(CONTEXT_ENGINE_RECALL_RERANKER_ENABLED_SETTING_ID),
+      uiSettingsClient.get<string>(CONTEXT_ENGINE_RECALL_RERANKER_INFERENCE_ID_SETTING_ID),
+    ]);
+    const inferenceId = configuredInferenceId.trim();
+    return { enabled, ...(inferenceId !== '' ? { inferenceId } : {}) };
+  };
+
   /** Returns the user to recall for: `requestedUserId`, else the caller. */
   const resolveTargetUser = async (requestedUserId: string | undefined): Promise<string> => {
     const { privileges } = await checkPrivileges({ kibana: [readAction, manageMemoryAction] });
@@ -164,14 +178,15 @@ export const createRecallClient = (
     const memoryStores = extractRecallSessionStores(include);
     await assertEnabled({ memory: memoryStores.length > 0 });
 
-    const runRecall = (userId: string): Promise<RecallServiceResult> => {
+    const runRecall = async (userId: string): Promise<RecallServiceResult> => {
       const aiIndexDataReadService = getAiIndexDataReadService({
         esClient: core.elasticsearch.client.asScoped(request).asCurrentUser,
         request,
       });
       const spaceId = resolveSpaceId(request);
+      const rerank = await getRerankSettings();
       return recallService.recall(
-        { aiIndexDataReadService, spaceId },
+        { aiIndexDataReadService, spaceId, rerank },
         {
           query,
           user_id: userId,

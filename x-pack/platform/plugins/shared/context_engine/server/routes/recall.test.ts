@@ -35,6 +35,7 @@ import {
 import { apiPrivileges } from '../../common/features';
 import { AiIndexThrottledError } from '../ai_indices/errors';
 import { formatRecallResultsAsYaml } from '../recall/format';
+import { RecallRerankEndpointNotFoundError } from '../recall/reranker';
 import type { RecallClient } from '../recall_client/client';
 import {
   ContextEngineDisabledError,
@@ -139,9 +140,10 @@ describe('recall routes', () => {
       expect(route.versionConfig.version).toBe(AI_INDEX_API_VERSION);
     });
 
-    it('declares JSON, 403, 404 and 429 responses and links its OAS examples', () => {
+    it('declares JSON, 400, 403, 404 and 429 responses and links its OAS examples', () => {
       expect(Object.keys(route.versionConfig.validate.response)).toEqual([
         '200',
+        '400',
         '403',
         '404',
         '429',
@@ -427,6 +429,16 @@ describe('recall routes', () => {
         expect(logger.error).not.toHaveBeenCalled();
       }
     );
+
+    it('returns 400 with the reason when the reranker inference ID does not exist', async () => {
+      const error = new RecallRerankEndpointNotFoundError('my-reranker');
+      client.recall.mockRejectedValueOnce(error);
+
+      await callRoute(aiIndexBody);
+
+      expect(response.badRequest).toHaveBeenCalledWith({ body: { message: error.message } });
+      expect(logger.error).not.toHaveBeenCalled();
+    });
 
     it('returns 429 for an Elasticsearch 429 without logging an error', async () => {
       client.recall.mockRejectedValueOnce(esResponseError(429));

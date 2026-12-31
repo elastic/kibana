@@ -36,9 +36,15 @@ import {
 import type { RecallReranker } from './reranker';
 import { packResultsToTokenBudget } from './token_budget';
 
+export interface RecallRerankSettings {
+  readonly enabled: boolean;
+  readonly inferenceId?: string;
+}
+
 export interface RecallContext {
   readonly aiIndexDataReadService: Pick<AiIndexDataReadServiceApi, 'search'>;
   readonly spaceId: string;
+  readonly rerank: RecallRerankSettings;
 }
 
 export interface CreateRecallServiceParams {
@@ -169,6 +175,17 @@ const toSessionEventRecallResult = ({
   content,
 });
 
+const RRF_RANK_CONSTANT = 60;
+
+/** Merges ranked lists by reciprocal rank fusion; equal ranks keep the order of `lists`. */
+const mergeByReciprocalRank = (lists: ReadonlyArray<readonly RecallResult[]>): RecallResult[] =>
+  lists
+    .flatMap((list) =>
+      list.map((result, index) => ({ result, score: 1 / (RRF_RANK_CONSTANT + index + 1) }))
+    )
+    .sort((a, b) => b.score - a.score)
+    .map(({ result }) => result);
+
 const aiIndexBucket = (_result: AiIndexRecallResult) => 'aiIndex' as const;
 
 const countRecallStores = (results: readonly RecallResult[]): RecallStoreCounts => {
@@ -264,12 +281,20 @@ export const createRecallService = ({
           })
         : [],
     ]);
-    const candidates: RecallResult[] = [
-      ...aiIndexResults.map(toAiIndexRecallResult),
-      ...sessionMemoryResults.map(toSessionMemoryRecallResult),
-      ...sessionEventResults.map(toSessionEventRecallResult),
+    const candidateLists: RecallResult[][] = [
+      aiIndexResults.map(toAiIndexRecallResult),
+      sessionMemoryResults.map(toSessionMemoryRecallResult),
+      sessionEventResults.map(toSessionEventRecallResult),
     ];
-    const reranked = await reranker.rerank({ query, candidates });
+    const candidates = candidateLists.flat();
+    const { enabled: rerankEnabled, inferenceId } = context.rerank;
+    const reranked = rerankEnabled
+      ? await reranker.rerank({
+          query,
+          candidates,
+          ...(inferenceId !== undefined ? { inferenceId } : {}),
+        })
+      : mergeByReciprocalRank(candidateLists);
     const { results, estimatedTokens: tokensReturned } = packResultsToTokenBudget(
       reranked,
       tokenBudget,

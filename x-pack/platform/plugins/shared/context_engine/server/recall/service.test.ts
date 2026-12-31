@@ -24,7 +24,12 @@ import type { SessionMemory, SessionMemoryService } from '../session_memory/type
 import { estimateTextTokens } from '../utils/estimate_tokens';
 import { formatRecallResultsAsYaml } from './format';
 import type { RecallReranker } from './reranker';
-import { createRecallService, type RecallContext, type RecallServiceResult } from './service';
+import {
+  createRecallService,
+  type RecallContext,
+  type RecallRerankSettings,
+  type RecallServiceResult,
+} from './service';
 
 const USER_ID = 'user-1';
 const QUERY = 'deployment checklist';
@@ -60,6 +65,7 @@ describe('createRecallService', () => {
   let searchSessionMemories: jest.MockedFunction<SessionMemoryService['search']>;
   let searchSessionEvents: jest.MockedFunction<SessionEventsService['search']>;
   let rerank: jest.MockedFunction<RecallReranker['rerank']>;
+  let rerankSettings: RecallRerankSettings;
   let getNow: jest.Mock<number, []>;
 
   const createService = () =>
@@ -87,7 +93,7 @@ describe('createRecallService', () => {
     spaceId = SPACE_ID
   ): Promise<RecallServiceResult<RecallResponse>> {
     return createService().recall(
-      { aiIndexDataReadService: { search }, spaceId },
+      { aiIndexDataReadService: { search }, spaceId, rerank: rerankSettings },
       { query: QUERY, user_id: USER_ID, include: ['ai_index:*'], ...overrides }
     );
   }
@@ -101,6 +107,7 @@ describe('createRecallService', () => {
     searchSessionEvents.mockResolvedValue([]);
     rerank = jest.fn();
     rerank.mockImplementation(async ({ candidates }) => [...candidates]);
+    rerankSettings = { enabled: true };
     getNow = jest.fn<number, []>().mockReturnValue(1_000);
   });
 
@@ -429,7 +436,7 @@ describe('createRecallService', () => {
         sessionEventsService: { search: searchSessionEvents },
         reranker: { rerank },
       }).recall(
-        { aiIndexDataReadService: { search }, spaceId: SPACE_ID },
+        { aiIndexDataReadService: { search }, spaceId: SPACE_ID, rerank: rerankSettings },
         { query: QUERY, user_id: USER_ID, include: ['ai_index:*'] }
       );
 
@@ -497,6 +504,32 @@ describe('createRecallService', () => {
         ['ki-1', 'ai_index:ops'],
         ['memory-1', 'session_memory'],
       ]);
+    });
+
+    it('reranks with the configured inference ID', async () => {
+      crossStoreCandidates();
+      rerankSettings = { enabled: true, inferenceId: 'my-reranker' };
+
+      await recall({ include: allStores });
+
+      expect(rerank).toHaveBeenCalledWith(expect.objectContaining({ inferenceId: 'my-reranker' }));
+    });
+
+    it('merges the stores by reciprocal rank when reranking is disabled', async () => {
+      search.mockResolvedValue([
+        { id: 'ki-1', aiIndexId: 'ops', content: 'Deployments need a ticket' },
+        { id: 'ki-2', aiIndexId: 'ops', content: 'Rollbacks need approval' },
+      ]);
+      searchSessionMemories.mockResolvedValue([memory()]);
+      searchSessionEvents.mockResolvedValue([sessionEvent()]);
+      rerankSettings = { enabled: false };
+
+      const {
+        response: { results },
+      } = await recall({ include: allStores });
+
+      expect(rerank).not.toHaveBeenCalled();
+      expect(results.map(({ id }) => id)).toEqual(['ki-1', 'memory-1', 'event-1', 'ki-2']);
     });
 
     it.each([
@@ -607,6 +640,7 @@ describe('createRecallService', () => {
     const context = (): RecallContext => ({
       aiIndexDataReadService: { search },
       spaceId: SPACE_ID,
+      rerank: rerankSettings,
     });
 
     it('defaults to json and accepts explicit json format', async () => {

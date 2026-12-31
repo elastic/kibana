@@ -83,6 +83,17 @@ responses:
               context: |
                 results: []
               took_ms: 12
+  400:
+    content:
+      application/json:
+        examples:
+          rerankEndpointNotFoundExample:
+            summary: "Unknown reranker inference ID"
+            description: "The `contextEngine:recallRerankerInferenceId` setting names an inference endpoint that does not exist"
+            value:
+              statusCode: 400
+              error: Bad Request
+              message: "The rerank inference endpoint [my-reranker] set in [contextEngine:recallRerankerInferenceId] does not exist."
   403:
     content:
       application/json:
