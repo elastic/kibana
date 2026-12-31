@@ -22,7 +22,6 @@ import {
 } from './client';
 import {
   AddGroupMemberInputSchema,
-  DEFAULT_PAGE_SIZE,
   ListGroupMembersInputSchema,
   ListGroupsInputSchema,
   RemoveGroupMemberInputSchema,
@@ -56,7 +55,7 @@ export const groupActions = {
           customer: customer ?? (userKey || domain ? undefined : 'my_customer'),
           domain,
           query: nonBlank(input.query),
-          maxResults: input.maxResults ?? DEFAULT_PAGE_SIZE,
+          maxResults: input.maxResults,
           pageToken: nonBlank(input.pageToken),
         }),
       });
@@ -82,7 +81,7 @@ export const groupActions = {
           // The Directory API takes the roles as one comma-separated value.
           roles: input.roles?.length ? input.roles.join(',') : undefined,
           includeDerivedMembership: input.includeDerivedMembership,
-          maxResults: input.maxResults ?? DEFAULT_PAGE_SIZE,
+          maxResults: input.maxResults,
           pageToken: nonBlank(input.pageToken),
         }),
       });
@@ -116,7 +115,7 @@ export const groupActions = {
       'Add a user or group to a group with role MEMBER (default), MANAGER or OWNER, for example to place an account in an investigation group. Returns status added with the new member, or alreadyMember when the email is already a member: its existing role stays and requestedRole is not applied (id, role and type are then null; listGroupMembers shows the current role).',
     input: AddGroupMemberInputSchema,
     handler: async (ctx, input: AddGroupMemberInput) => {
-      const role = input.role ?? 'MEMBER';
+      const { role } = input;
       try {
         const { data } = await googleRequest<GoogleRecord>(ctx, {
           method: 'POST',

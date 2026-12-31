@@ -194,7 +194,7 @@ export const GetAlertEventsInputSchema = lazySchema(() =>
       .int()
       .min(1)
       .max(1000)
-      .optional()
+      .default(50)
       .describe('Maximum number of events to return (1–1000). Defaults to 50.'),
   })
 );
@@ -401,7 +401,7 @@ export const SearchLogsInputSchema = lazySchema(() =>
       .int()
       .min(1)
       .max(5000)
-      .optional()
+      .default(50)
       .describe(
         'Maximum number of log events to return (1–5000). Defaults to 50. Large results can exceed the Kibana connector response size limit, so keep it low unless you need more.'
       ),

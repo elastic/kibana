@@ -343,7 +343,7 @@ export const Workday: ConnectorSpec = {
         const response = await ctx.client.get(url, {
           params: {
             limit: input.limit,
-            worker: input.workerId ?? 'me',
+            worker: input.workerId,
             ...(input.offset !== undefined && { offset: input.offset }),
             ...(input.effective && { effective: input.effective }),
           },

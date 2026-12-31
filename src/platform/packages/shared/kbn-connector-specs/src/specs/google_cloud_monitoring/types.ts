@@ -429,7 +429,7 @@ export const ListTimeSeriesInputSchema = lazySchema(() =>
       ),
     view: z
       .enum(['FULL', 'HEADERS'])
-      .optional()
+      .default('FULL')
       .describe(
         'Amount of data to return per time series: "FULL" includes points, "HEADERS" returns only metadata (faster for a quick inventory of matching series). Defaults to "FULL".'
       ),

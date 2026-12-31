@@ -282,7 +282,7 @@ export const SlackCreateConversationInputSchema = lazySchema(() =>
       ),
     isPrivate: z
       .boolean()
-      .optional()
+      .default(false)
       .describe('Whether to create a private channel. Defaults to false (public).'),
   })
 );

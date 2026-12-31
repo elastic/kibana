@@ -129,7 +129,7 @@ export const caseActions: ConnectorSpec['actions'] = {
           q: input.q,
           sort: input.sort,
           offset: input.offset,
-          limit: input.limit ?? 100,
+          limit: input.limit,
         },
         scope: SCOPES.casesRead,
       });

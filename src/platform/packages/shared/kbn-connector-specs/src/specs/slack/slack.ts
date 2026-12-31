@@ -927,7 +927,7 @@ export const Slack: ConnectorSpec = {
 
         const payload: Record<string, unknown> = {
           name: typedInput.name,
-          is_private: typedInput.isPrivate ?? false,
+          is_private: typedInput.isPrivate,
         };
 
         try {

@@ -51,7 +51,7 @@ export const ListBucketsInputSchema = lazySchema(() =>
       .int()
       .min(1)
       .max(1000)
-      .optional()
+      .default(DEFAULT_PAGE_SIZE)
       .describe(`Maximum number of buckets to return (default: ${DEFAULT_PAGE_SIZE}, max 1000)`),
     pageToken: z
       .string()
@@ -93,7 +93,7 @@ export const ListObjectsInputSchema = lazySchema(() =>
       .int()
       .min(1)
       .max(1000)
-      .optional()
+      .default(DEFAULT_PAGE_SIZE)
       .describe(`Maximum number of objects to return (default: ${DEFAULT_PAGE_SIZE}, max 1000)`),
     pageToken: z
       .string()

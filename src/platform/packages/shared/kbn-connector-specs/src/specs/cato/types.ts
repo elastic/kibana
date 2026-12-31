@@ -458,10 +458,9 @@ export const ListSitesInputSchema = lazySchema(() =>
       search: z
         .string()
         .trim()
-        .min(1)
         .max(256)
-        .optional()
-        .describe('Optional text matched against the site name.'),
+        .default('')
+        .describe('Text matched against the site name. Empty (default) lists every site.'),
       from: offset('site'),
       limit: z
         .number()

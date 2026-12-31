@@ -273,7 +273,7 @@ export const CreateMonitorInputSchema = lazySchema(() =>
     monitorType: MonitorTypeSchema,
     enabled: z
       .boolean()
-      .optional()
+      .default(true)
       .describe('Whether the monitor is active on creation. Defaults to true.'),
     schedule: ScheduleSchema,
     inputs: MonitorInputsSchema,

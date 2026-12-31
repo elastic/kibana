@@ -233,7 +233,7 @@ export const ListScimUsersInputSchema = lazySchema(() =>
       .int()
       .min(1)
       .max(OFFSET_MAX)
-      .optional()
+      .default(1)
       .describe('1-based index of the first user, default 1; add count to read the next page.'),
     count: limitField(PAGE_SIZE_MAX).describe(
       `The number of users to return, 1 to ${PAGE_SIZE_MAX}. Netskope applies it only together with startIndex, which the connector always sends.`

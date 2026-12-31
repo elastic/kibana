@@ -232,7 +232,7 @@ export const ChangeAlertStateInputSchema = lazySchema(() =>
     comment: z
       .string()
       .max(2000)
-      .optional()
+      .default('')
       .describe('Optional free-text reason for the state change, recorded in the alert history.'),
   })
 );

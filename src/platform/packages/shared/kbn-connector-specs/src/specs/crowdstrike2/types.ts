@@ -21,6 +21,7 @@ import {
   NGSIEM_TIME_PATTERN,
   SCAN_CPU_PRIORITY_MAX,
   SCAN_CPU_PRIORITY_MIN,
+  SCAN_DEFAULT_CPU_PRIORITY,
   SCAN_ID_PATTERN,
   SCAN_PATH_PATTERN,
   SHA256_PATTERN,
@@ -45,6 +46,10 @@ const offsetField = (description = 'Position of the first result (default 0)') =
 
 const limitField = (max: number, description: string) =>
   z.number().int().min(1).max(max).optional().describe(description);
+
+/** A page size the connector always sends. */
+const defaultedLimitField = (max: number, byDefault: number, description: string) =>
+  z.number().int().min(1).max(max).default(byDefault).describe(description);
 
 const sortField = (example: string) =>
   z.string().max(100).optional().describe(`Sort as field.direction, for example ${example}`);
@@ -284,7 +289,7 @@ export const GetAlertDetailsInputSchema = lazySchema(() =>
     composite_ids: compositeIds(),
     include_hidden: z
       .boolean()
-      .optional()
+      .default(false)
       .describe('Include alerts hidden from the Falcon console (default false)'),
   })
 );
@@ -557,13 +562,13 @@ export const GetRTRCommandStatusInputSchema = lazySchema(() =>
       .number()
       .int()
       .min(0)
-      .optional()
+      .default(0)
       .describe(
         'Output chunk to read (default 0); increase it to read later chunks of long output'
       ),
     tier: z
       .enum(['read_only', 'active_responder', 'admin'])
-      .optional()
+      .default('read_only')
       .describe('Tier the command ran in: read_only (default), active_responder or admin'),
   })
 );
@@ -748,7 +753,7 @@ const reputationLimit = () =>
     .int()
     .min(1)
     .max(1000)
-    .optional()
+    .default(10)
     .describe('Matching indicators to return (1-1000, default 10)');
 
 export const GetFileReputationInputSchema = lazySchema(() =>
@@ -907,7 +912,7 @@ export const SearchCasesInputSchema = lazySchema(() =>
       .optional()
       .describe('Sort as <field>|asc or <field>|desc, for example created_timestamp|desc'),
     offset: offsetField('Position of the first result (default 0); pass next_offset to continue'),
-    limit: limitField(500, 'Page size (1-500, default 100)'),
+    limit: defaultedLimitField(500, 100, 'Page size (1-500, default 100)'),
   })
 );
 export type SearchCasesInput = z.infer<typeof SearchCasesInputSchema>;
@@ -1031,7 +1036,7 @@ export const ListIOARulesInputSchema = lazySchema(() =>
       .optional()
       .describe('Sort field'),
     offset: offsetField('Position of the first group (default 0); pass next_offset to continue'),
-    limit: limitField(500, 'Groups per page (1-500, default 50)'),
+    limit: defaultedLimitField(500, 50, 'Groups per page (1-500, default 50)'),
   })
 );
 export type ListIOARulesInput = z.infer<typeof ListIOARulesInputSchema>;
@@ -1045,7 +1050,7 @@ export const CreateIOARuleInputSchema = lazySchema(() =>
       .max(64)
       .describe('Rule type id (from the Falcon console rule type)'),
     name: z.string().min(1).max(255).describe('Rule name'),
-    description: z.string().max(2000).optional().describe('Rule description'),
+    description: z.string().max(2000).default('').describe('Rule description'),
     pattern_severity: patternSeverity(),
     disposition_id: z
       .number()
@@ -1053,7 +1058,7 @@ export const CreateIOARuleInputSchema = lazySchema(() =>
       .min(0)
       .describe('Action Falcon takes on a match (disposition id of the rule type)'),
     field_values: fieldValues(),
-    comment: ioaComment(),
+    comment: z.string().max(500).default('').describe('Audit comment'),
   })
 );
 export type CreateIOARuleInput = z.infer<typeof CreateIOARuleInputSchema>;
@@ -1128,7 +1133,7 @@ export const SearchIOAExclusionsInputSchema = lazySchema(() =>
       .optional()
       .describe('Sort order'),
     offset: offsetField('Position of the first result (default 0); pass next_offset to continue'),
-    limit: limitField(500, 'Page size (1-500, default 100)'),
+    limit: defaultedLimitField(500, 100, 'Page size (1-500, default 100)'),
     hydrate: z
       .boolean()
       .optional()
@@ -1173,14 +1178,14 @@ export const CreateScanInputSchema = lazySchema(() =>
       scan_exclusions: pathList('Path patterns to skip, at most 50'),
       quarantine: z
         .boolean()
-        .optional()
+        .default(false)
         .describe('Quarantine malicious files found (default false)'),
       cpu_priority: z
         .number()
         .int()
         .min(SCAN_CPU_PRIORITY_MIN)
         .max(SCAN_CPU_PRIORITY_MAX)
-        .optional()
+        .default(SCAN_DEFAULT_CPU_PRIORITY)
         .describe('CPU priority of the scan on the host, 1 (lowest, the default) to 5 (highest)'),
       max_duration: scanLevel('Maximum scan duration'),
       pause_duration: scanLevel('Pause duration, at most max_duration'),

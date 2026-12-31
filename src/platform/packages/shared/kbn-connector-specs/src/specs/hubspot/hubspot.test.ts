@@ -347,7 +347,10 @@ describe('HubSpotConnector', () => {
       const mockResponse = { data: { results: [{ id: '1', email: 'owner@example.com' }] } };
       mockClient.get.mockResolvedValue(mockResponse);
 
-      const result = await HubSpotConnector.actions.listOwners.handler(mockContext, {});
+      const result = await HubSpotConnector.actions.listOwners.handler(
+        mockContext,
+        HubSpotConnector.actions.listOwners.input.parse({})
+      );
 
       expect(mockClient.get).toHaveBeenCalledWith('https://api.hubapi.com/crm/v3/owners', {
         params: { limit: 20 },
@@ -358,7 +361,10 @@ describe('HubSpotConnector', () => {
     it('should forward the after cursor for pagination', async () => {
       mockClient.get.mockResolvedValue({ data: { results: [] } });
 
-      await HubSpotConnector.actions.listOwners.handler(mockContext, { after: 'cursor-abc' });
+      await HubSpotConnector.actions.listOwners.handler(
+        mockContext,
+        HubSpotConnector.actions.listOwners.input.parse({ after: 'cursor-abc' })
+      );
 
       expect(mockClient.get).toHaveBeenCalledWith('https://api.hubapi.com/crm/v3/owners', {
         params: { limit: 20, after: 'cursor-abc' },
@@ -496,7 +502,10 @@ describe('HubSpotConnector', () => {
       };
       mockClient.get.mockResolvedValue(mockResponse);
 
-      const result = await HubSpotConnector.actions.listPipelines.handler(mockContext, {});
+      const result = await HubSpotConnector.actions.listPipelines.handler(
+        mockContext,
+        HubSpotConnector.actions.listPipelines.input.parse({})
+      );
 
       expect(mockClient.get).toHaveBeenCalledWith('https://api.hubapi.com/crm/v3/pipelines/deals');
       expect(result).toEqual(mockResponse.data);

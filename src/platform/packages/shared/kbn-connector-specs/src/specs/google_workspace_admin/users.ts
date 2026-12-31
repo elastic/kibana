@@ -21,7 +21,6 @@ import {
 } from './client';
 import { toUserSummary } from './format';
 import {
-  DEFAULT_PAGE_SIZE,
   GetUserInputSchema,
   ListUsersInputSchema,
   UpdateUserInputSchema,
@@ -76,7 +75,7 @@ export const userActions = {
           query: nonBlank(input.query),
           orderBy: input.orderBy,
           projection: 'basic',
-          maxResults: input.maxResults ?? DEFAULT_PAGE_SIZE,
+          maxResults: input.maxResults,
           pageToken: nonBlank(input.pageToken),
         }),
       });

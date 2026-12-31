@@ -62,12 +62,7 @@ export const rtrActions: ConnectorSpec['actions'] = {
       'Read a running Real Time Response command by cloud_request_id and the tier it ran in. Returns complete, stdout and stderr.',
     input: GetRTRCommandStatusInputSchema,
     handler: async (ctx, input: GetRTRCommandStatusInput) =>
-      getCommandStatus(
-        ctx,
-        input.tier ?? 'read_only',
-        input.cloud_request_id,
-        input.sequence_id ?? 0
-      ),
+      getCommandStatus(ctx, input.tier, input.cloud_request_id, input.sequence_id),
   },
   rtrRetrieveFile: {
     // Not offered to agents: the result is the whole archive as base64 (up to about 1.4 MB).

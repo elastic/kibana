@@ -461,7 +461,7 @@ export const GoogleCloudMonitoring: ConnectorSpec = {
           filter: input.filter,
           'interval.startTime': input.startTime,
           'interval.endTime': input.endTime,
-          view: input.view ?? 'FULL',
+          view: input.view,
         };
         if (input.alignmentPeriod) params['aggregation.alignmentPeriod'] = input.alignmentPeriod;
         if (input.perSeriesAligner) params['aggregation.perSeriesAligner'] = input.perSeriesAligner;

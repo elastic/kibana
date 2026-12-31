@@ -564,7 +564,7 @@ export interface ListResult<T> {
 export const mdeList = async <T>(
   ctx: ActionContext,
   path: string,
-  input: ListInput,
+  input: Partial<ListInput>,
   options: { permission: string; params?: Record<string, string | undefined> }
 ): Promise<ListResult<T>> => {
   const top = input.top ?? DEFAULT_TOP;

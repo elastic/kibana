@@ -227,7 +227,7 @@ export const HubSpotConnector: ConnectorSpec = {
       input: ListOwnersInputSchema,
       handler: async (ctx, input: ListOwnersInput) => {
         const params: Record<string, unknown> = {
-          limit: input.limit ?? 20,
+          limit: input.limit,
         };
         if (input.after) {
           params.after = input.after;
@@ -311,8 +311,9 @@ export const HubSpotConnector: ConnectorSpec = {
         'searchDeals.',
       input: ListPipelinesInputSchema,
       handler: async (ctx, input: ListPipelinesInput) => {
-        const objectType = input.objectType ?? 'deals';
-        const response = await ctx.client.get(`${HUBSPOT_API_BASE}/crm/v3/pipelines/${objectType}`);
+        const response = await ctx.client.get(
+          `${HUBSPOT_API_BASE}/crm/v3/pipelines/${input.objectType}`
+        );
         return response.data;
       },
     },

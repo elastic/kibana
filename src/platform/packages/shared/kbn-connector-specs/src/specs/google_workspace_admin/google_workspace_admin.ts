@@ -35,8 +35,6 @@ import { groupActions } from './groups';
 import { securityActions } from './security';
 import {
   ActionMobileDeviceInputSchema,
-  DEFAULT_ACTIVITY_PAGE_SIZE,
-  DEFAULT_PAGE_SIZE,
   ListActivitiesInputSchema,
   ListMobileDevicesInputSchema,
   ListRoleAssignmentsInputSchema,
@@ -171,7 +169,7 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
             eventName: nonBlank(input.eventName),
             filters: nonBlank(input.filters),
             actorIpAddress: nonBlank(input.actorIpAddress),
-            maxResults: input.maxResults ?? DEFAULT_ACTIVITY_PAGE_SIZE,
+            maxResults: input.maxResults,
             pageToken: nonBlank(input.pageToken),
           }),
         });
@@ -202,7 +200,7 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
             userKey,
             roleId: nonBlank(input.roleId),
             includeIndirectRoleAssignments: input.includeIndirectRoleAssignments,
-            maxResults: input.maxResults ?? DEFAULT_PAGE_SIZE,
+            maxResults: input.maxResults,
             pageToken: nonBlank(input.pageToken),
           }),
         });
@@ -226,7 +224,7 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
           method: 'GET',
           path: directoryPath('customer', customer, 'roles'),
           params: compactParams({
-            maxResults: input.maxResults ?? DEFAULT_PAGE_SIZE,
+            maxResults: input.maxResults,
             pageToken: nonBlank(input.pageToken),
           }),
         });
@@ -254,7 +252,7 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
             orderBy: input.orderBy,
             sortOrder: input.sortOrder,
             projection: 'BASIC',
-            maxResults: input.maxResults ?? DEFAULT_PAGE_SIZE,
+            maxResults: input.maxResults,
             pageToken: nonBlank(input.pageToken),
           }),
         });

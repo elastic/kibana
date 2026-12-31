@@ -27,7 +27,7 @@ export const scimActions: ConnectorSpec['actions'] = {
         .get(apiUrl(ctx, '/api/v2/scim/Users'), {
           params: defined({
             filter: input.filter,
-            startIndex: input.startIndex ?? 1,
+            startIndex: input.startIndex,
             count: input.count,
           }),
         })

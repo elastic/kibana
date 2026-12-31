@@ -317,15 +317,18 @@ describe('GoogleCloudMonitoring', () => {
     it('should send dotted interval/aggregation query keys and a repeated groupByFields param', async () => {
       mockClient.get.mockResolvedValue({ data: { timeSeries: [] } });
 
-      await GoogleCloudMonitoring.actions.listTimeSeries.handler(mockContext, {
-        filter: 'metric.type="compute.googleapis.com/instance/cpu/usage_time"',
-        startTime: '2024-01-15T00:00:00Z',
-        endTime: '2024-01-15T01:00:00Z',
-        alignmentPeriod: '60s',
-        perSeriesAligner: 'ALIGN_MEAN',
-        crossSeriesReducer: 'REDUCE_SUM',
-        groupByFields: ['resource.label.zone'],
-      });
+      await GoogleCloudMonitoring.actions.listTimeSeries.handler(
+        mockContext,
+        GoogleCloudMonitoring.actions.listTimeSeries.input.parse({
+          filter: 'metric.type="compute.googleapis.com/instance/cpu/usage_time"',
+          startTime: '2024-01-15T00:00:00Z',
+          endTime: '2024-01-15T01:00:00Z',
+          alignmentPeriod: '60s',
+          perSeriesAligner: 'ALIGN_MEAN',
+          crossSeriesReducer: 'REDUCE_SUM',
+          groupByFields: ['resource.label.zone'],
+        })
+      );
 
       expect(mockClient.get).toHaveBeenCalledWith(
         'https://monitoring.googleapis.com/v3/projects/my-gcp-project/timeSeries',

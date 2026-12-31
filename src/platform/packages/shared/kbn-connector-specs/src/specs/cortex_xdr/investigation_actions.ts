@@ -228,7 +228,7 @@ export const investigationActions: ConnectorSpec['actions'] = {
         script_uid: input.scriptUid,
         filters: endpointIdFilter(input.endpointIds),
         // The tenant refuses a run without parameters_values (HTTP 500), so it is always sent.
-        parameters_values: input.parameters ?? {},
+        parameters_values: input.parameters,
         timeout: input.timeout,
         ...(input.caseId ? { incident_id: input.caseId } : {}),
       });

@@ -165,7 +165,10 @@ export const AwsLambdaConnector: ConnectorSpec = {
             .max(FUNCTION_NAME_MAX_LENGTH)
             .regex(FUNCTION_NAME)
             .describe('Lambda function name or ARN'),
-          payload: z.unknown().optional().describe('JSON payload to send to the function'),
+          payload: z
+            .unknown()
+            .default({})
+            .describe('JSON payload to send to the function. Defaults to {}.'),
           invocationType: z
             .enum(['RequestResponse', 'Event', 'DryRun'])
             .default('RequestResponse')
@@ -195,7 +198,7 @@ export const AwsLambdaConnector: ConnectorSpec = {
           queryParams.Qualifier = typedInput.qualifier;
         }
 
-        const body = typedInput.payload !== undefined ? JSON.stringify(typedInput.payload) : '{}';
+        const body = JSON.stringify(typedInput.payload);
         const invocationType = typedInput.invocationType || 'RequestResponse';
 
         const response = await callLambdaApi(ctx, 'POST', path, queryParams, body, {

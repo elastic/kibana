@@ -199,6 +199,9 @@ export const MAX_HOSTNAME_VALUES = 10;
 const oneOrMany = <T extends z.ZodType>(schema: T, max: number = MAX_FILTER_VALUES) =>
   z.union([schema, z.array(schema).min(1).max(max)]);
 
+const topSchema = () => z.number().int().min(1).max(MAX_TOP);
+const TOP_DESCRIPTION = `Number of records to return (1–${MAX_TOP}). Defaults to ${DEFAULT_TOP}. Keep it small when the result is read by an agent.`;
+
 const listFields = () => ({
   filter: z
     .string()
@@ -207,15 +210,7 @@ const listFields = () => ({
     .describe(
       "OData v4 $filter expression on the properties this API supports. String values in single quotes, dates in ISO 8601, e.g. \"healthStatus eq 'Active' and riskScore eq 'High'\"."
     ),
-  top: z
-    .number()
-    .int()
-    .min(1)
-    .max(MAX_TOP)
-    .optional()
-    .describe(
-      `Number of records to return (1–${MAX_TOP}). Defaults to ${DEFAULT_TOP}. Keep it small when the result is read by an agent.`
-    ),
+  top: topSchema().optional().describe(TOP_DESCRIPTION),
   skip: z
     .number()
     .int()
@@ -227,7 +222,13 @@ const listFields = () => ({
     ),
 });
 
-export const ListInputSchema = lazySchema(() => z.object(listFields()));
+export const ListInputSchema = lazySchema(() =>
+  z.object({
+    ...listFields(),
+    // Not in listFields: other actions refuse top next to some inputs, so it has to stay unset there.
+    top: topSchema().default(DEFAULT_TOP).describe(TOP_DESCRIPTION),
+  })
+);
 export type ListInput = z.infer<typeof ListInputSchema>;
 
 // ---------------------------------------------------------------------------
@@ -302,7 +303,7 @@ export const IsolateMachineInputSchema = lazySchema(() =>
     comment: CommentSchema,
     isolationType: z
       .enum(['Full', 'Selective', 'UnManagedDevice'])
-      .optional()
+      .default('Full')
       .describe(
         'Isolation type. "Full" (default) blocks all network traffic except the Defender service; "Selective" also keeps Outlook, Teams, and Skype for Business working; "UnManagedDevice" contains an unmanaged device.'
       ),

@@ -26,7 +26,6 @@ import {
 
 const BIGQUERY_API_BASE = 'https://bigquery.googleapis.com/bigquery/v2';
 const DEFAULT_LOCATION = 'US';
-const DEFAULT_MAX_RESULTS = 1000;
 const BIGQUERY_USER_AGENT = 'Kibana-BigQuery-Connector/1.0';
 
 interface BigQueryJobReference {
@@ -167,7 +166,7 @@ const submitQuery = async (
     query: input.query,
     useLegacySql: false,
     location,
-    maxResults: input.maxResults ?? DEFAULT_MAX_RESULTS,
+    maxResults: input.maxResults,
   };
   if (input.timeoutMs !== undefined) body.timeoutMs = input.timeoutMs;
   if (input.useQueryCache !== undefined) body.useQueryCache = input.useQueryCache;

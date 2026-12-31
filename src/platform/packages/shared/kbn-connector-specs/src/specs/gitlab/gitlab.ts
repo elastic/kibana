@@ -370,7 +370,7 @@ export const Gitlab: ConnectorSpec = {
       input: GetFileInputSchema,
       handler: async (ctx, input: GetFileInput) => {
         const apiUrl = ctx.config?.apiUrl as string;
-        const params: Record<string, unknown> = { ref: input.ref ?? 'HEAD' };
+        const params: Record<string, unknown> = { ref: input.ref };
         const response = await ctx.client.get(
           `${apiUrl}/projects/${encodeProject(
             input.projectId

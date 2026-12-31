@@ -113,7 +113,7 @@ export const GoogleCloudStorageConnector: ConnectorSpec = {
       handler: async (ctx, input: ListBucketsInput) => {
         const params: Record<string, string | number> = {
           project: input.project,
-          maxResults: Math.min(input.maxResults ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
+          maxResults: Math.min(input.maxResults, MAX_PAGE_SIZE),
         };
         if (input.pageToken) params.pageToken = input.pageToken;
         if (input.prefix) params.prefix = input.prefix;
@@ -136,7 +136,7 @@ export const GoogleCloudStorageConnector: ConnectorSpec = {
       input: ListObjectsInputSchema,
       handler: async (ctx, input: ListObjectsInput) => {
         const params: Record<string, string | number> = {
-          maxResults: Math.min(input.maxResults ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
+          maxResults: Math.min(input.maxResults, MAX_PAGE_SIZE),
         };
         if (input.prefix) params.prefix = input.prefix;
         if (input.delimiter) params.delimiter = input.delimiter;

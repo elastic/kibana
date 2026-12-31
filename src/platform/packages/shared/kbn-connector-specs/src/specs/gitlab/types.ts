@@ -243,7 +243,7 @@ export const GetFileInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(200)
-      .optional()
+      .default('HEAD')
       .describe(
         'Branch name, tag, or commit SHA to read from (defaults to the default branch). Example: "main".'
       ),

@@ -90,7 +90,7 @@ export const SearchInputSchema = lazySchema(() =>
       .string()
       .min(1)
       .max(100)
-      .optional()
+      .default('cards,boards')
       .describe(
         'Comma-separated list of result types to search: any of "cards", "boards", "members", "organizations". ' +
           'Defaults to "cards,boards".'
@@ -108,14 +108,14 @@ export const SearchInputSchema = lazySchema(() =>
       .int()
       .min(1)
       .max(1000)
-      .optional()
+      .default(10)
       .describe('Maximum number of matching cards to return (1-1000). Defaults to 10.'),
     boardsLimit: z
       .number()
       .int()
       .min(1)
       .max(1000)
-      .optional()
+      .default(10)
       .describe('Maximum number of matching boards to return (1-1000). Defaults to 10.'),
   })
 );

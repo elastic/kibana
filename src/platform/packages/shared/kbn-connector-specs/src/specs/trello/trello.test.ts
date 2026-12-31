@@ -128,7 +128,10 @@ describe('Trello', () => {
   describe('search action', () => {
     it('applies default modelTypes and limits', async () => {
       mockClient.get.mockResolvedValue({ data: { cards: [], boards: [] } });
-      await Trello.actions.search.handler(mockContext, { query: 'login bug' });
+      await Trello.actions.search.handler(
+        mockContext,
+        Trello.actions.search.input.parse({ query: 'login bug' })
+      );
       expect(mockClient.get).toHaveBeenCalledWith(`${BASE_URL}/search`, {
         params: {
           query: 'login bug',

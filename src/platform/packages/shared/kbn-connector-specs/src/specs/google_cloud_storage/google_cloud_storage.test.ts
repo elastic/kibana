@@ -144,9 +144,12 @@ describe('GoogleCloudStorageConnector', () => {
       };
       mockClient.get.mockResolvedValue({ data: mockResponseData });
 
-      const result = await GoogleCloudStorageConnector.actions.listBuckets.handler(mockContext, {
-        project: 'my-project',
-      });
+      const result = await GoogleCloudStorageConnector.actions.listBuckets.handler(
+        mockContext,
+        GoogleCloudStorageConnector.actions.listBuckets.input.parse({
+          project: 'my-project',
+        })
+      );
 
       expect(mockClient.get).toHaveBeenCalledWith('https://storage.googleapis.com/storage/v1/b', {
         params: { project: 'my-project', maxResults: 100 },
@@ -241,9 +244,12 @@ describe('GoogleCloudStorageConnector', () => {
       };
       mockClient.get.mockResolvedValue({ data: mockResponseData });
 
-      const result = await GoogleCloudStorageConnector.actions.listObjects.handler(mockContext, {
-        bucket: 'my-bucket',
-      });
+      const result = await GoogleCloudStorageConnector.actions.listObjects.handler(
+        mockContext,
+        GoogleCloudStorageConnector.actions.listObjects.input.parse({
+          bucket: 'my-bucket',
+        })
+      );
 
       expect(mockClient.get).toHaveBeenCalledWith(
         'https://storage.googleapis.com/storage/v1/b/my-bucket/o',

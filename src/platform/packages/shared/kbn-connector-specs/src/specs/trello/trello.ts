@@ -234,9 +234,9 @@ export const Trello: ConnectorSpec = {
       handler: async (ctx, input: SearchInput) => {
         const params: Record<string, string | number> = {
           query: input.query,
-          modelTypes: input.modelTypes || 'cards,boards',
-          cards_limit: input.cardsLimit ?? 10,
-          boards_limit: input.boardsLimit ?? 10,
+          modelTypes: input.modelTypes,
+          cards_limit: input.cardsLimit,
+          boards_limit: input.boardsLimit,
         };
         if (input.idBoards) params.idBoards = input.idBoards;
         const response = await ctx.client.get(`${BASE_URL}/search`, { params });

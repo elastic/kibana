@@ -118,7 +118,7 @@ export const alertAndIocActions: ConnectorSpec['actions'] = {
       const response = await falconRequest(ctx, {
         method: 'POST',
         path: '/alerts/entities/alerts/v2',
-        params: { include_hidden: input.include_hidden ?? false },
+        params: { include_hidden: input.include_hidden },
         data: { composite_ids: input.composite_ids },
         retryServerErrors: true,
         allowNotFound: true,

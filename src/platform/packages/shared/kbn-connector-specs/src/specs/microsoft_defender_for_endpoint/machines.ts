@@ -365,7 +365,7 @@ export const machineActions: ConnectorSpec['actions'] = {
         ctx,
         input.machineId,
         'isolate',
-        { Comment: input.comment, IsolationType: input.isolationType ?? 'Full' },
+        { Comment: input.comment, IsolationType: input.isolationType },
         'Machine.Isolate'
       ),
   },

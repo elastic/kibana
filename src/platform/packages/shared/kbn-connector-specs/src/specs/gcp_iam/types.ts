@@ -263,7 +263,7 @@ export const SetIamPolicyInputSchema = lazySchema(() =>
       .int()
       .min(1)
       .max(3)
-      .optional()
+      .default(3)
       .describe('Policy version. Use 3 whenever any binding carries a condition. Defaults to 3.'),
   })
 );

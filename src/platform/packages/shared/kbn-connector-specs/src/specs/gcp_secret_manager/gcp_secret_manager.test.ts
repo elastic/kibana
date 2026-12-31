@@ -896,17 +896,20 @@ describe('GcpSecretManager', () => {
     it('wraps the bindings and echoes the etag back', async () => {
       mockClient.post.mockResolvedValue({ data: { version: 3, etag: '"new"', bindings: [] } });
 
-      await getAction('setSecretIamPolicy').handler(mockContext, {
-        projectId: PROJECT,
-        secretId: SECRET,
-        bindings: [
-          {
-            role: 'roles/secretmanager.secretAccessor',
-            members: ['serviceAccount:a@b.iam.gserviceaccount.com'],
-          },
-        ],
-        etag: '"old"',
-      });
+      await getAction('setSecretIamPolicy').handler(
+        mockContext,
+        getAction('setSecretIamPolicy').input.parse({
+          projectId: PROJECT,
+          secretId: SECRET,
+          bindings: [
+            {
+              role: 'roles/secretmanager.secretAccessor',
+              members: ['serviceAccount:a@b.iam.gserviceaccount.com'],
+            },
+          ],
+          etag: '"old"',
+        })
+      );
 
       expect(mockClient.post).toHaveBeenCalledWith(`${SECRET_BASE}:setIamPolicy`, {
         policy: {

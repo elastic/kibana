@@ -90,7 +90,7 @@ export const QueryInputSchema = lazySchema(() =>
       .refine((value) => Object.keys(value).length <= MAX_QUERY_PARAMETERS, {
         message: `At most ${MAX_QUERY_PARAMETERS} parameters are allowed`,
       })
-      .optional()
+      .default({})
       .describe(
         'Named parameters for the query, without the @ prefix. Values must be a string, number, boolean, or null. For IN, use one parameter per value: "IN (@id0, @id1)". Example: { "vendor": "Cisco", "id0": 1, "id1": 2 }'
       ),

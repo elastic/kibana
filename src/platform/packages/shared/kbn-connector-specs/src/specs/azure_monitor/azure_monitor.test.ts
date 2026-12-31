@@ -142,10 +142,13 @@ describe('AzureMonitor', () => {
     it('changes alert state with a default empty comment', async () => {
       mockClient.post.mockResolvedValue({ data: { alertState: 'Acknowledged' } });
 
-      await AzureMonitor.actions.changeAlertState.handler(mockContext, {
-        alertId: 'a1',
-        newState: 'Acknowledged',
-      });
+      await AzureMonitor.actions.changeAlertState.handler(
+        mockContext,
+        AzureMonitor.actions.changeAlertState.input.parse({
+          alertId: 'a1',
+          newState: 'Acknowledged',
+        })
+      );
 
       expect(mockClient.post).toHaveBeenCalledWith(
         `${ARM_BASE}/subscriptions/${SUB_ID}/providers/Microsoft.AlertsManagement/alerts/a1/changestate`,

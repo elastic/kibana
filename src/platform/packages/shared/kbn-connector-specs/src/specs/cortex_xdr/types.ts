@@ -200,7 +200,7 @@ export const RunScriptInputSchema = lazySchema(() =>
         ])
       )
       .refine((value) => Object.keys(value).length <= 50, { message: 'At most 50 parameters' })
-      .optional()
+      .default({})
       .describe('Script parameter values by name, as the script defines them (up to 50)'),
     timeout: z
       .number()

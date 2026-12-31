@@ -315,7 +315,7 @@ export const AzureMonitor: ConnectorSpec = {
             )}/providers/Microsoft.AlertsManagement/alerts/${encodeURIComponent(
               input.alertId
             )}/changestate`,
-            { comments: input.comment ?? '' },
+            { comments: input.comment },
             {
               params: {
                 'api-version': ALERTS_API_VERSION,

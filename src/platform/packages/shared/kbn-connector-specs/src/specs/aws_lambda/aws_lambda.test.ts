@@ -113,10 +113,13 @@ describe('AwsLambdaConnector', () => {
         headers: {},
       });
 
-      await AwsLambdaConnector.actions.invoke.handler(mockContext, {
-        functionName: 'my-function',
-        qualifier: 'v3',
-      });
+      await AwsLambdaConnector.actions.invoke.handler(
+        mockContext,
+        AwsLambdaConnector.actions.invoke.input.parse({
+          functionName: 'my-function',
+          qualifier: 'v3',
+        })
+      );
 
       expect(mockClient.post).toHaveBeenCalledWith(
         expect.stringContaining('Qualifier=v3'),
@@ -184,9 +187,12 @@ describe('AwsLambdaConnector', () => {
         headers: {},
       });
 
-      await AwsLambdaConnector.actions.invoke.handler(mockContext, {
-        functionName: 'no-payload-function',
-      });
+      await AwsLambdaConnector.actions.invoke.handler(
+        mockContext,
+        AwsLambdaConnector.actions.invoke.input.parse({
+          functionName: 'no-payload-function',
+        })
+      );
 
       expect(mockClient.post).toHaveBeenCalledWith(expect.any(String), '{}', expect.any(Object));
     });

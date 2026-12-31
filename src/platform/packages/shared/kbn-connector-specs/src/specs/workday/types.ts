@@ -11,6 +11,8 @@ import { z, lazySchema } from '@kbn/zod/v4';
 
 // Workday's REST specs take a 32-character WID or a Type=Value reference ID in resource paths.
 const WORKER_ID_PATTERN = /^(?:[0-9a-f]{32}|(?:Employee_ID|Contingent_Worker_ID)=\S+)$/;
+/** `me` is the authenticated user. */
+const WORKER_ID_OR_ME_PATTERN = /^(?:me|[0-9a-f]{32}|(?:Employee_ID|Contingent_Worker_ID)=\S+)$/;
 const JOB_POSTING_ID_PATTERN = /^(?:[0-9a-f]{32}|Job_Posting_Anchor_ID=\S+)$/;
 
 const workerIdSchema = () =>
@@ -149,11 +151,16 @@ export type GetJobPostingInput = z.infer<typeof GetJobPostingInputSchema>;
 
 export const GetTimeOffBalanceInputSchema = lazySchema(() =>
   z.object({
-    workerId: workerIdSchema()
-      .optional()
+    workerId: z
+      .string()
+      .max(256)
+      .regex(WORKER_ID_OR_ME_PATTERN, {
+        message: 'Must be me, a 32-character WID, Employee_ID=<id> or Contingent_Worker_ID=<id>',
+      })
+      .default('me')
       .describe(
         'WID of the worker whose balances to retrieve. ' +
-          "Omit to retrieve the current authenticated user's own balances. " +
+          "Defaults to me, the current authenticated user's own balances. " +
           "Managers may pass a direct report's WID if their Workday security policy permits it."
       ),
     effective: z.iso

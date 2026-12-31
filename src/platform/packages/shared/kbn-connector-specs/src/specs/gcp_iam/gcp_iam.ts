@@ -623,7 +623,7 @@ Gotchas:
             input.resourceId,
             input.bindings,
             input.etag,
-            input.version ?? 3
+            input.version
           );
         } catch (error) {
           throwWithApiError(error);

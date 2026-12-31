@@ -295,7 +295,7 @@ export const Datadog: ConnectorSpec = {
               to: input.to,
             },
             page: {
-              limit: input.limit ?? 50,
+              limit: input.limit,
             },
           });
           return response.data;
@@ -587,7 +587,7 @@ export const Datadog: ConnectorSpec = {
               ...(input.storageTier ? { storage_tier: input.storageTier } : {}),
             },
             page: {
-              limit: input.limit ?? 50,
+              limit: input.limit,
             },
             ...(input.sort ? { sort: input.sort } : {}),
           });

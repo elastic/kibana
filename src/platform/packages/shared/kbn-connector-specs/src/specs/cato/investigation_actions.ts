@@ -218,7 +218,7 @@ export const investigationActions: ConnectorSpec['actions'] = {
       const { search, from, limit } = input;
       const data = await catoRequest<SitesData>(ctx, 'listSites', SITE_LOOKUP, {
         accountId: getAccountId(ctx),
-        search: search ?? '',
+        search,
         from,
         limit,
       });

@@ -293,7 +293,7 @@ describe('OpenSearch (AWS OpenSearch Service) connector', () => {
 
       const result = await OpensearchAwsOpensearchService.actions.createMonitor.handler(
         mockContext,
-        {
+        OpensearchAwsOpensearchService.actions.createMonitor.input.parse({
           name: 'high-cpu',
           monitorType: 'query_level_monitor',
           schedule: { period: { interval: 5, unit: 'MINUTES' } },
@@ -307,7 +307,7 @@ describe('OpenSearch (AWS OpenSearch Service) connector', () => {
             },
           ],
           rbacRoles: ['ops-team'],
-        }
+        })
       );
 
       expect(mockRequest).toHaveBeenCalledWith(

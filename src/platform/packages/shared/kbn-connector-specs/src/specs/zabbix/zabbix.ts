@@ -308,7 +308,7 @@ export const Zabbix: ConnectorSpec = {
         'Suppress (mute) one or more Zabbix problems so they stop triggering notifications for a time window, e.g. during known, unplanned work. Pair with unsuppressProblem to resume alerting early, or let suppressUntil expire naturally.',
       input: SuppressProblemInputSchema,
       handler: async (ctx, input: SuppressProblemInput) =>
-        acknowledgeEvent(ctx, input.eventIds, 32, { suppress_until: input.suppressUntil ?? 0 }),
+        acknowledgeEvent(ctx, input.eventIds, 32, { suppress_until: input.suppressUntil }),
     },
 
     unsuppressProblem: {

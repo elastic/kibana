@@ -765,13 +765,13 @@ export const SharepointOnline: ConnectorSpec = {
           entityTypes: z
             .array(z.enum(SHAREPOINT_ENTITY_TYPES))
             .max(SHAREPOINT_ENTITY_TYPES.length)
-            .optional()
+            .default(['site'])
             .describe(
               'Entity types to include in the search. Valid groupings (cannot be mixed arbitrarily): (driveItem, listItem), (site, list), or (drive) alone. Defaults to ["site"] if omitted.'
             ),
           region: z
             .enum(['NAM', 'EUR', 'APC', 'LAM', 'MEA'])
-            .optional()
+            .default('NAM')
             .describe(
               'Search region. Only used with app-only (client credentials) auth — ignored for delegated auth. NAM=North America, EUR=Europe, APC=Asia Pacific, LAM=Latin America, MEA=Middle East/Africa. Defaults to NAM when using app-only auth.'
             ),
@@ -813,11 +813,11 @@ export const SharepointOnline: ConnectorSpec = {
         const searchRequest = {
           requests: [
             {
-              entityTypes: typedInput.entityTypes ?? ['site'],
+              entityTypes: typedInput.entityTypes,
               query: {
                 queryString: typedInput.query,
               },
-              ...(isAppOnlyAuth(ctx) && { region: typedInput.region ?? 'NAM' }),
+              ...(isAppOnlyAuth(ctx) && { region: typedInput.region }),
               ...(typedInput.from !== undefined && { from: typedInput.from }),
               ...(typedInput.size !== undefined && { size: typedInput.size }),
             },

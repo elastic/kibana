@@ -8,12 +8,7 @@
  */
 
 import type { ConnectorSpec } from '../../connector_spec';
-import {
-  FALCON_DEFAULT_SCAN_PAUSE_DURATION,
-  SCAN_DEFAULT_CPU_PRIORITY,
-  SCAN_ID_PATTERN,
-  SCOPES,
-} from './constants';
+import { FALCON_DEFAULT_SCAN_PAUSE_DURATION, SCAN_ID_PATTERN, SCOPES } from './constants';
 import {
   errorsOf,
   falconRequest,
@@ -52,11 +47,7 @@ export const buildScanBody = (input: CreateScanInput): Record<string, unknown> =
   ) {
     body.pause_duration = input.max_duration;
   }
-  return {
-    ...body,
-    cpu_priority: input.cpu_priority ?? SCAN_DEFAULT_CPU_PRIORITY,
-    quarantine: input.quarantine ?? false,
-  };
+  return body;
 };
 
 export const scanActions: ConnectorSpec['actions'] = {

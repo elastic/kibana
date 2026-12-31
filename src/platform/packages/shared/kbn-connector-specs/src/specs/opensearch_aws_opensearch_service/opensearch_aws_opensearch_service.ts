@@ -290,7 +290,7 @@ export const OpensearchAwsOpensearchService: ConnectorSpec = {
           type: 'monitor',
           name: input.name,
           monitor_type: input.monitorType,
-          enabled: input.enabled ?? true,
+          enabled: input.enabled,
           schedule: input.schedule,
           inputs: input.inputs,
           triggers: input.triggers,

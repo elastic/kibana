@@ -494,7 +494,10 @@ describe('Workday', () => {
     it('should default to the current user when workerId is omitted', async () => {
       mockClient.get.mockResolvedValue({ data: { data: [], total: 0 } });
 
-      await Workday.actions.getTimeOffBalance.handler(mockContext, { limit: 20 });
+      await Workday.actions.getTimeOffBalance.handler(
+        mockContext,
+        Workday.actions.getTimeOffBalance.input.parse({ limit: 20 })
+      );
 
       expect(mockClient.get).toHaveBeenCalledWith(
         'https://mycompany.workday.com/api/absenceManagement/v5/mycompany/balances',

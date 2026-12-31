@@ -651,7 +651,7 @@ Gotchas:
             `${secretPath(input.projectId, input.secretId)}:setIamPolicy`,
             {
               policy: {
-                version: input.version ?? 3,
+                version: input.version,
                 bindings: input.bindings,
                 etag: input.etag,
               },

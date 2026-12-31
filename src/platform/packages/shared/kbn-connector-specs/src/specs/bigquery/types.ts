@@ -47,7 +47,7 @@ const CommonQueryInputSchema = lazySchema(() =>
       .int()
       .min(1)
       .max(MAX_RESULTS_LIMIT)
-      .optional()
+      .default(DEFAULT_MAX_RESULTS)
       .describe(
         `Maximum number of rows to return in the first response (1-${MAX_RESULTS_LIMIT}). Defaults to ${DEFAULT_MAX_RESULTS}. Use getQueryResults with the returned pageToken for additional pages.`
       ),

@@ -121,7 +121,7 @@ export const ListOwnersInputSchema = lazySchema(() =>
       .int()
       .min(1)
       .max(MAX_OWNERS_LIMIT)
-      .optional()
+      .default(20)
       .describe(
         `Max owners to return (1-${MAX_OWNERS_LIMIT}, default: 20). Use for resolving names/emails to hubspot_owner_id.`
       ),
@@ -195,7 +195,7 @@ export const ListPipelinesInputSchema = lazySchema(() =>
   z.object({
     objectType: z
       .enum(['deals', 'tickets'])
-      .optional()
+      .default('deals')
       .describe(
         'Which pipeline family to return. Defaults to "deals"; use "tickets" for support ticket pipelines. Response includes stage IDs and labels needed for searchDeals filters.'
       ),

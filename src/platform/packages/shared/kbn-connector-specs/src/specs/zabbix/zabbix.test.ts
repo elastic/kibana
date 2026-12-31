@@ -245,7 +245,10 @@ describe('Zabbix', () => {
     it('suppressProblem should default suppress_until to 0 (indefinite)', async () => {
       mockRpcResult({ eventids: ['20427'] });
 
-      await Zabbix.actions.suppressProblem.handler(mockContext, { eventIds: ['20427'] });
+      await Zabbix.actions.suppressProblem.handler(
+        mockContext,
+        Zabbix.actions.suppressProblem.input.parse({ eventIds: ['20427'] })
+      );
 
       expect(mockClient.post).toHaveBeenCalledWith(
         RPC_URL,

@@ -30,7 +30,7 @@ import {
 const HASH_TYPES: Record<number, string> = { 32: 'hash_md5', 40: 'hash_sha1', 64: 'hash_sha256' };
 
 /** Falcon Intelligence indicator lookup; a 404 means no record (verdict not_found). */
-const intelLookup = async (ctx: ActionContext, indicator: string, type: string, limit = 10) => {
+const intelLookup = async (ctx: ActionContext, indicator: string, type: string, limit: number) => {
   const response = await falconRequest(ctx, {
     method: 'GET',
     path: '/intel/combined/indicators/v1',

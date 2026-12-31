@@ -650,12 +650,15 @@ describe('GcpIam', () => {
     it('sends the supplied bindings with the etag and defaults to version 3', async () => {
       mockClient.post.mockResolvedValue({ data: { version: 3, etag: 'new', bindings: [] } });
 
-      await getAction('setIamPolicy').handler(mockContext, {
-        resourceType: 'projects',
-        resourceId: 'my-project-123',
-        bindings: [{ role: 'roles/viewer', members: ['user:a@b.com'] }],
-        etag: 'BwZYS1z3gVE=',
-      });
+      await getAction('setIamPolicy').handler(
+        mockContext,
+        getAction('setIamPolicy').input.parse({
+          resourceType: 'projects',
+          resourceId: 'my-project-123',
+          bindings: [{ role: 'roles/viewer', members: ['user:a@b.com'] }],
+          etag: 'BwZYS1z3gVE=',
+        })
+      );
 
       expect(mockClient.post).toHaveBeenCalledWith(
         `${CRM}/v1/projects/my-project-123:setIamPolicy`,
@@ -674,17 +677,20 @@ describe('GcpIam', () => {
     it('setIamPolicy targets the service account, so no project access is touched', async () => {
       mockClient.post.mockResolvedValue({ data: { etag: 'ACAB2', bindings: [] } });
 
-      await getAction('setIamPolicy').handler(mockContext, {
-        resourceType: 'serviceAccounts',
-        resourceId: SA_EMAIL,
-        bindings: [
-          {
-            role: 'roles/iam.serviceAccountTokenCreator',
-            members: ['user:responder@example.com'],
-          },
-        ],
-        etag: 'ACAB',
-      });
+      await getAction('setIamPolicy').handler(
+        mockContext,
+        getAction('setIamPolicy').input.parse({
+          resourceType: 'serviceAccounts',
+          resourceId: SA_EMAIL,
+          bindings: [
+            {
+              role: 'roles/iam.serviceAccountTokenCreator',
+              members: ['user:responder@example.com'],
+            },
+          ],
+          etag: 'ACAB',
+        })
+      );
 
       expect(mockClient.post).toHaveBeenCalledWith(
         `${IAM}/projects/-/serviceAccounts/${encodeURIComponent(SA_EMAIL)}:setIamPolicy`,

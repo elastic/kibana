@@ -147,7 +147,9 @@ const integerInput = (min: number, max: number) =>
 const booleanInput = () => z.preprocess(fromBooleanText, z.boolean());
 
 const pageSize = (max: number, byDefault: number = Math.min(DEFAULT_PAGE_SIZE, max)) =>
-  integerInput(1, max).optional().describe(`Results per page, 1 to ${max} (default ${byDefault})`);
+  integerInput(1, max)
+    .default(byDefault)
+    .describe(`Results per page, 1 to ${max} (default ${byDefault})`);
 
 const pageTokenSchema = () =>
   z.string().max(2048).optional().describe('nextPageToken from the previous page');
@@ -365,7 +367,7 @@ export const AddGroupMemberInputSchema = lazySchema(() =>
     email: z.email().max(320).describe('Email of the user or group to add'),
     role: z
       .enum(['MEMBER', 'MANAGER', 'OWNER'])
-      .optional()
+      .default('MEMBER')
       .describe('Role in the group: MEMBER (default), MANAGER or OWNER'),
   })
 );

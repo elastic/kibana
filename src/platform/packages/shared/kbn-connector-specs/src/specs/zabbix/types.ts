@@ -174,7 +174,7 @@ export const SuppressProblemInputSchema = lazySchema(() =>
       .number()
       .int()
       .min(0)
-      .optional()
+      .default(0)
       .describe(
         'Unix timestamp (seconds) until which the problem is suppressed. Omit or pass 0 to suppress indefinitely (until manually unsuppressed).'
       ),

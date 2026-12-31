@@ -1159,9 +1159,12 @@ describe('SharepointOnline', () => {
       };
       mockClient.post.mockResolvedValue(mockResponse);
 
-      const result = (await SharepointOnline.actions.search.handler(appOnlySearchContext, {
-        query: 'test document',
-      })) as SharePointSearchResponse;
+      const result = (await SharepointOnline.actions.search.handler(
+        appOnlySearchContext,
+        SharepointOnline.actions.search.input.parse({
+          query: 'test document',
+        })
+      )) as SharePointSearchResponse;
 
       expect(mockClient.post).toHaveBeenCalledWith(
         'https://graph.microsoft.com/v1.0/search/query',
@@ -1173,6 +1176,8 @@ describe('SharepointOnline', () => {
                 queryString: 'test document',
               },
               region: 'NAM',
+              from: 0,
+              size: 25,
             },
           ],
         }
@@ -1192,9 +1197,12 @@ describe('SharepointOnline', () => {
       };
       mockClient.post.mockResolvedValue(mockResponse);
 
-      await SharepointOnline.actions.search.handler(certSearchContext, {
-        query: 'test document',
-      });
+      await SharepointOnline.actions.search.handler(
+        certSearchContext,
+        SharepointOnline.actions.search.input.parse({
+          query: 'test document',
+        })
+      );
 
       expect(mockClient.post).toHaveBeenCalledWith(
         'https://graph.microsoft.com/v1.0/search/query',
@@ -1206,6 +1214,8 @@ describe('SharepointOnline', () => {
                 queryString: 'test document',
               },
               region: 'NAM',
+              from: 0,
+              size: 25,
             },
           ],
         }
@@ -1242,9 +1252,12 @@ describe('SharepointOnline', () => {
       };
       mockClient.post.mockResolvedValue(mockResponse);
 
-      const result = (await SharepointOnline.actions.search.handler(delegatedSearchContext, {
-        query: 'test document',
-      })) as SharePointSearchResponse;
+      const result = (await SharepointOnline.actions.search.handler(
+        delegatedSearchContext,
+        SharepointOnline.actions.search.input.parse({
+          query: 'test document',
+        })
+      )) as SharePointSearchResponse;
 
       expect(mockClient.post).toHaveBeenCalledWith(
         'https://graph.microsoft.com/v1.0/search/query',
@@ -1255,6 +1268,8 @@ describe('SharepointOnline', () => {
               query: {
                 queryString: 'test document',
               },
+              from: 0,
+              size: 25,
             },
           ],
         }
@@ -1287,10 +1302,13 @@ describe('SharepointOnline', () => {
       };
       mockClient.post.mockResolvedValue(mockResponse);
 
-      const result = (await SharepointOnline.actions.search.handler(appOnlySearchContext, {
-        query: 'project site',
-        entityTypes: ['site', 'list'],
-      })) as SharePointSearchResponse;
+      const result = (await SharepointOnline.actions.search.handler(
+        appOnlySearchContext,
+        SharepointOnline.actions.search.input.parse({
+          query: 'project site',
+          entityTypes: ['site', 'list'],
+        })
+      )) as SharePointSearchResponse;
 
       expect(mockClient.post).toHaveBeenCalledWith(
         'https://graph.microsoft.com/v1.0/search/query',
@@ -1302,6 +1320,8 @@ describe('SharepointOnline', () => {
                 queryString: 'project site',
               },
               region: 'NAM',
+              from: 0,
+              size: 25,
             },
           ],
         }
@@ -1327,11 +1347,14 @@ describe('SharepointOnline', () => {
       };
       mockClient.post.mockResolvedValue(mockResponse);
 
-      const result = (await SharepointOnline.actions.search.handler(appOnlySearchContext, {
-        query: 'documents',
-        from: 10,
-        size: 25,
-      })) as SharePointSearchResponse;
+      const result = (await SharepointOnline.actions.search.handler(
+        appOnlySearchContext,
+        SharepointOnline.actions.search.input.parse({
+          query: 'documents',
+          from: 10,
+          size: 25,
+        })
+      )) as SharePointSearchResponse;
 
       expect(mockClient.post).toHaveBeenCalledWith(
         'https://graph.microsoft.com/v1.0/search/query',
