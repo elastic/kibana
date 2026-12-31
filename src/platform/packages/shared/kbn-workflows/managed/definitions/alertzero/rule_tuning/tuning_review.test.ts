@@ -127,13 +127,16 @@ describe('tuning_review exception comment', () => {
     reasoning: string,
     fpPattern: string,
     spaceId = 'tuning-test',
-    name = 'Exclude scheduled backups'
+    name = 'Exclude scheduled backups',
+    summary = reasoning
   ) =>
     engine.parseAndRenderSync(stepByName('build_exception_comment')?.with?.text as string, {
       consts: definition.consts,
       workflow: { spaceId },
       steps: {
-        diagnose_rule: { output: { structured_output: { reasoning, fp_pattern: fpPattern } } },
+        diagnose_rule: {
+          output: { structured_output: { reasoning, fp_pattern: fpPattern, summary } },
+        },
         build_exception_name: { output: { name } },
         find_or_create_investigation: { output: { investigationConversationId: investigationId } },
       },
@@ -171,6 +174,18 @@ describe('tuning_review exception comment', () => {
     expect(text).not.toContain('~~~');
     expect(text).toContain('\nLong evidence');
     expect(text).toContain(`Investigation: ${investigation.replace('tuning-test', spaceId)}`);
+  });
+
+  it('uses the short summary and removes markdown line breaks before truncating', () => {
+    const reasoning = 'A long multi-paragraph explanation.\n\n- First detail.\n- Second detail.';
+    const summary = 'The rule catches expected scheduled backups.';
+    const pattern = 'Known backup activity.\n\n- Same service account.\n- Same destination.';
+    const text = draft(reasoning, pattern, 'tuning-test', 'Exclude scheduled backups', summary);
+
+    expect(text).toContain(`Reason: ${summary}`);
+    expect(text).not.toContain(reasoning);
+    expect(text).toContain('Known backup activity.- Same service account.- Same destination.');
+    expect(text).not.toContain('Known backup activity.\n');
   });
 });
 

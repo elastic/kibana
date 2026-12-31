@@ -1463,8 +1463,8 @@ steps:
         {%- capture details -%}
         Proposed by Rule Tuning worker.
         Exception: {{ steps.build_exception_name.output.name | replace: '~~~', '~ ~ ~' | truncate: 100, '…' }}
-        Reason: {{ diagnosis.reasoning | strip | default: diagnosis.summary | default: 'See the investigation for the reason for this change.' | replace: '~~~', '~ ~ ~' | truncate: consts.max_exception_comment_excerpt_length, '…' }}
-        {{ diagnosis.fp_pattern | strip | default: "See the investigation for the reviewed alerts." | replace: '~~~', '~ ~ ~' | truncate: consts.max_exception_comment_excerpt_length, '…' }}
+        Reason: {{ diagnosis.summary | strip | default: 'See the investigation for the reason for this change.' | replace: '~~~', '~ ~ ~' | strip_newlines | truncate: consts.max_exception_comment_excerpt_length, '…' }}
+        {{ diagnosis.fp_pattern | strip | default: "See the investigation for the reviewed alerts." | replace: '~~~', '~ ~ ~' | strip_newlines | truncate: consts.max_exception_comment_excerpt_length, '…' }}
         {%- endcapture -%}
         {{ details | truncate: details_limit, '…' }}
         {{ investigation }}
