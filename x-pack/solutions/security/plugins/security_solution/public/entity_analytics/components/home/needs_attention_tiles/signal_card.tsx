@@ -27,14 +27,13 @@ import type { SignalCardData } from './data';
 import {
   COMPARISON_FAILURE_TOOLTIP,
   COMPARISON_UNAVAILABLE,
-  formatDelta,
   formatTileNumber,
   getDeltaDescription,
   getNotEnoughHistoryTooltip,
-  getTrendReversedBadgeColors,
   getVsPreviousPeriod,
   notEnoughHistory,
 } from '../../needs_attention/signal_delta';
+import { TrendBadge } from '../../trend_badge';
 import {
   CHANGE_SKELETON_LABEL,
   COUNT_SKELETON_LABEL,
@@ -167,8 +166,6 @@ const DeltaNote: React.FC<{
 /** Secondary metric: trend badge with the label after it. */
 const MetricTrendBadge: React.FC<{ delta: number; label: string }> = ({ delta, label }) => {
   const { euiTheme } = useEuiTheme();
-  const { fontSize } = useEuiFontSize('xs');
-  const { backgroundColor, textColor, icon } = getTrendReversedBadgeColors(delta, euiTheme);
 
   return (
     <span
@@ -183,35 +180,7 @@ const MetricTrendBadge: React.FC<{ delta: number; label: string }> = ({ delta, l
       `}
       data-test-subj="eaFaceliftSignalCardDelta"
     >
-      <span
-        css={css`
-          display: inline-flex;
-          align-items: center;
-          flex-shrink: 0;
-          overflow: hidden;
-          block-size: ${BADGE_HEIGHT}px;
-          padding-inline: ${euiTheme.size.s};
-          border: ${euiTheme.border.width.thin} solid transparent;
-          border-radius: ${euiTheme.size.l};
-          box-sizing: border-box;
-          font-size: ${fontSize};
-          line-height: 1;
-          font-weight: ${euiTheme.font.weight.medium};
-          background-color: ${backgroundColor};
-          color: ${textColor};
-        `}
-        data-test-subj="eaFaceliftSignalCardDeltaBadge"
-      >
-        <span>{formatDelta(delta)}</span>
-        <span
-          aria-hidden
-          css={css`
-            margin-inline-start: ${euiTheme.size.xs};
-          `}
-        >
-          {icon}
-        </span>
-      </span>
+      <TrendBadge delta={delta} data-test-subj="eaFaceliftSignalCardDeltaBadge" />
       <DeltaLabel text={label} />
     </span>
   );

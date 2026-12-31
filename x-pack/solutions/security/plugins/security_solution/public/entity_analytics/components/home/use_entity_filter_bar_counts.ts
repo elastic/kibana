@@ -13,18 +13,22 @@ import type {
   AggregationsStringTermsAggregate,
   QueryDslQueryContainer,
 } from '@elastic/elasticsearch/lib/api/types';
-import { SEVERITY_UI_SORT_ORDER } from '../../common/utils';
 import {
   CriticalityLevelsForBulkUpload,
   ValidCriticalityLevels,
 } from '../../../../common/entity_analytics/asset_criticality/constants';
-import { RiskSeverity } from '../../../../common/search_strategy';
 import { getEntityAnalyticsEntityTypes } from '../../../../common/entity_analytics/utils';
 import { useKibana } from '../../../common/lib/kibana';
 import { useErrorToast } from '../../../common/hooks/use_error_toast';
 import { useResolvedLatestEntitiesIndexName } from '../../../common/hooks/use_resolved_latest_entities_index_name';
 import { getEntitiesAlias, ENTITY_LATEST } from './constants';
-import { CRITICALITY_FIELD, RESOLUTION_RISK_LEVEL_FIELD } from './entities_grid/common';
+import {
+  addCounts,
+  buildRiskLevelAggs,
+  getResolvedRowsFilter,
+  toBucketMap,
+} from './queries/entity_filter_counts';
+import { CRITICALITY_FIELD } from './entities_grid/common';
 import type { RowsMode } from './entities_grid/common';
 import { createEsqlRunner } from './entities_grid/queries/esql';
 import { fetchResolvedEntityValueChanges } from './entities_grid/queries/resolved_entities';
@@ -46,52 +50,7 @@ const EMPTY_FILTER_COUNTS: EntityFilterBarCounts = {
   data_sources: {},
 };
 
-export const toBucketMap = (
-  raw: Partial<AggregationsStringTermsAggregate> | undefined
-): Record<string, number> => {
-  const buckets = Array.isArray(raw?.buckets) ? raw.buckets : [];
-  return Object.fromEntries(buckets.map(({ key, doc_count }) => [key, doc_count]));
-};
-
 const ENTITY_TYPE_COUNT = getEntityAnalyticsEntityTypes().length;
-
-const RISK_LEVEL_TERMS = {
-  field: 'entity.risk.calculated_level',
-  size: SEVERITY_UI_SORT_ORDER.length,
-  missing: RiskSeverity.Unknown,
-};
-
-/** A resolved entity's risk level is its group's, else its own: both are stored on its doc. */
-const buildRiskLevelAggs = (rowsMode: RowsMode) =>
-  rowsMode === 'resolved'
-    ? {
-        risk_levels: {
-          filter: { bool: { must_not: { exists: { field: RESOLUTION_RISK_LEVEL_FIELD } } } },
-          aggs: { levels: { terms: RISK_LEVEL_TERMS } },
-        },
-        group_risk_levels: {
-          filter: { exists: { field: RESOLUTION_RISK_LEVEL_FIELD } },
-          aggs: {
-            levels: {
-              terms: { field: RESOLUTION_RISK_LEVEL_FIELD, size: SEVERITY_UI_SORT_ORDER.length },
-            },
-          },
-        },
-      }
-    : { risk_levels: { terms: RISK_LEVEL_TERMS } };
-
-const getResolvedRowsFilter = (rowsMode: RowsMode) =>
-  rowsMode === 'resolved'
-    ? [
-        {
-          bool: {
-            must_not: {
-              exists: { field: 'entity.relationships.resolution.resolved_to' },
-            },
-          },
-        },
-      ]
-    : [];
 
 export const buildEntityFilterCountsRequest = ({
   spaceId,
@@ -132,9 +91,6 @@ export const buildEntityFilterCountsRequest = ({
 type FilterCountsAggregate = Partial<AggregationsStringTermsAggregate> & {
   levels?: AggregationsStringTermsAggregate;
 };
-
-const addCounts = (a: Record<string, number>, b: Record<string, number>): Record<string, number> =>
-  Object.entries(b).reduce((sum, [key, count]) => ({ ...sum, [key]: (sum[key] ?? 0) + count }), a);
 
 export const parseEntityFilterCountsResponse = (
   aggs: Record<string, FilterCountsAggregate> | undefined
