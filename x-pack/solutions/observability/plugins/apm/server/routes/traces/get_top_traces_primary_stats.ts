@@ -40,6 +40,15 @@ import {
 } from './trace_selection';
 import type { TraceSelection } from './trace_selection';
 
+/** The keys of the ranges counted over a duration histogram: Elasticsearch orders them by bound. */
+const SELECTED_RANGE_KEY = 'selected';
+const ALL_RANGE_KEY = 'all';
+
+type InSelection = { buckets: Array<{ key: string | number; doc_count: number }> } | undefined;
+
+const countInRange = (inSelection: InSelection, key: string): number | undefined =>
+  inSelection?.buckets.find((range) => range.key === key)?.doc_count;
+
 export type BucketKey = Record<typeof TRANSACTION_NAME | typeof SERVICE_NAME, string>;
 
 const COMPOSITE_PAGE_SIZE = 10000;
@@ -192,9 +201,18 @@ export async function getTopTracesPrimaryStats({
                   },
                   ...(durationRange && estimatePoints
                     ? {
-                        // Leaves over the histogram: the transactions inside the selection,
-                        // and the share of the group at or under each point of it.
-                        in_selection: { range: { field: durationField, ranges: [durationRange] } },
+                        // Leaves over the histogram: the transactions inside the selection and
+                        // all of the group's, and the share of the group at or under each
+                        // point of it.
+                        in_selection: {
+                          range: {
+                            field: durationField,
+                            ranges: [
+                              { key: SELECTED_RANGE_KEY, ...durationRange },
+                              { key: ALL_RANGE_KEY, from: 0 },
+                            ],
+                          },
+                        },
                         duration_ranks: {
                           percentile_ranks: {
                             field: durationField,
@@ -229,7 +247,9 @@ export async function getTopTracesPrimaryStats({
       mayHaveMorePages = (groupsPage?.buckets.length ?? 0) >= COMPOSITE_PAGE_SIZE;
       after = groupsPage?.after_key as Record<string, string | number> | undefined;
       const selectedSoFar = estimatePoints
-        ? buckets.filter((bucket) => (bucket.in_selection?.buckets[0]?.doc_count ?? 0) > 0)
+        ? buckets.filter(
+            (bucket) => (countInRange(bucket.in_selection, SELECTED_RANGE_KEY) ?? 0) > 0
+          )
         : buckets;
       if (!estimatePoints || !after || selectedSoFar.length >= COMPOSITE_PAGE_SIZE) break;
     }
@@ -238,13 +258,14 @@ export async function getTopTracesPrimaryStats({
       const total = bucket.doc_count ?? 0;
       const exact = { bucket, count: total, avg: bucket.avg.value, sum: bucket.sum.value };
       if (!estimatePoints) return { ...exact, isEstimated: false };
-      const count = bucket.in_selection?.buckets[0]?.doc_count ?? 0;
+      const count = countInRange(bucket.in_selection, SELECTED_RANGE_KEY) ?? 0;
       // Every transaction of the group is inside the selection: its sum is that of the group.
       if (count >= total) return { ...exact, isEstimated: false };
       const avg =
         estimateSelectedMeanDuration(
           estimatePoints,
-          (bucket.duration_ranks?.values ?? []).map(({ value }) => value)
+          (bucket.duration_ranks?.values ?? []).map(({ value }) => value),
+          { selected: count, total: countInRange(bucket.in_selection, ALL_RANGE_KEY) ?? total }
         ) ?? null;
       return { bucket, count, avg, sum: avg === null ? null : avg * count, isEstimated: true };
     });

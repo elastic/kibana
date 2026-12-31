@@ -12,10 +12,9 @@
   ],
   "kbn_references": [
     "@kbn/ebt-tools",
-    "@kbn/core-base-server-internal",
+    "@kbn/core-base-server",
     "@kbn/core-analytics-server",
     "@kbn/config-mocks",
-    "@kbn/core-base-server-mocks",
     "@kbn/lazy-object"
   ],
   "exclude": [

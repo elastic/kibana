@@ -3233,7 +3233,10 @@ describe('bulkEdit()', () => {
           ],
         });
 
-        expect(rulesClientParams.cloneAPIKey).toHaveBeenCalledWith('Alerting: myType/my rule name');
+        expect(rulesClientParams.cloneAPIKey).toHaveBeenCalledWith(
+          'Alerting: myType/my rule name',
+          false
+        );
         expect(rulesClientParams.getAuthenticationAPIKey).not.toHaveBeenCalled();
         expect(unsecuredSavedObjectsClient.bulkCreate).toHaveBeenCalledWith(
           [

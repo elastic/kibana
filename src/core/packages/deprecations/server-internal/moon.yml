@@ -23,7 +23,7 @@ dependsOn:
   - '@kbn/i18n'
   - '@kbn/logging'
   - '@kbn/config'
-  - '@kbn/core-base-server-internal'
+  - '@kbn/core-base-server'
   - '@kbn/core-http-server-internal'
   - '@kbn/core-elasticsearch-server'
   - '@kbn/core-elasticsearch-server-internal'
@@ -32,7 +32,6 @@ dependsOn:
   - '@kbn/core-deprecations-common'
   - '@kbn/core-deprecations-server'
   - '@kbn/logging-mocks'
-  - '@kbn/core-base-server-mocks'
   - '@kbn/core-http-server-mocks'
   - '@kbn/config-mocks'
   - '@kbn/core-saved-objects-api-server-mocks'
@@ -46,7 +45,6 @@ dependsOn:
   - '@kbn/core-http-router-server-internal'
   - '@kbn/core-logging-server-internal'
   - '@kbn/core-doc-links-server'
-  - '@kbn/core-doc-links-server-mocks'
 tags:
   - shared-server
   - package

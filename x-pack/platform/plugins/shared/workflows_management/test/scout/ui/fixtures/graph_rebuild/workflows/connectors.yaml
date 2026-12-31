@@ -59,6 +59,11 @@ steps:
       limit: 50
       offset: 0
       detailsLevel: standard
+  - name: list_tags
+    type: palo_alto_scm.listTags
+    connector-id: __PALO_ALTO_SCM_CONNECTOR_ID__
+    with:
+      folder: Shared
   - name: list_mailbox_rules
     type: microsoft_exchange_online.listMailboxRules
     connector-id: __MICROSOFT_EXCHANGE_ONLINE_CONNECTOR_ID__
@@ -75,6 +80,17 @@ steps:
     with:
       keywordSearch: log4j
       resultsPerPage: 3
+  - name: list_threat_events
+    type: upwind.listThreatEvents
+    connector-id: __UPWIND_CONNECTOR_ID__
+    with:
+      perPage: 50
+  - name: list_very_attacked_people
+    type: proofpoint_tap.listVeryAttackedPeople
+    connector-id: __PROOFPOINT_TAP_CONNECTOR_ID__
+    with:
+      window: 30
+      size: 100
   - name: record_indicator
     type: opencti.createIndicator
     connector-id: __OPENCTI_CONNECTOR_ID__

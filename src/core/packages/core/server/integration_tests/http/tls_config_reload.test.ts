@@ -21,7 +21,7 @@ import {
   permissionsPolicyConfig,
 } from '@kbn/core-http-server-internal';
 import { isServerTLS, flattenCertificateChain, fetchPeerCertificate } from './tls_utils';
-import { mockCoreContext } from '@kbn/core-base-server-mocks';
+import { mockCoreContext } from '@kbn/core-base-server/mocks';
 import type { Logger } from '@kbn/logging';
 import { createTestEnv, getEnvOptions } from '@kbn/config-mocks';
 

@@ -528,6 +528,35 @@ describe('writeEntityIds — validateTargetIds', () => {
     ]);
   });
 
+  it('keeps only the casing that exists when both casings are proposed', async () => {
+    const crudClient = makeCrudClient();
+    const esClient = makeSearchEsClient(['host:ws01.corp.local']);
+    const records: EntityRelationshipRecord[] = [
+      {
+        entityId: 'user:admin@active_directory',
+        entityType: 'user',
+        relationships: {
+          administers: ['host:ws01.CORP.LOCAL', 'host:ws01.corp.local'],
+        },
+      },
+    ];
+
+    const result = await writeEntityIds(
+      crudClient,
+      loggerMock.create(),
+      records,
+      esClient,
+      'default',
+      true
+    );
+
+    expect(result.validTargetIds).toEqual(new Set(['host:ws01.corp.local']));
+    const call = (crudClient.bulkUpdateEntity as jest.Mock).mock.calls[0][0];
+    expect(call.objects[0].doc.entity.relationships.administers.ids).toEqual([
+      'host:ws01.corp.local',
+    ]);
+  });
+
   it('skips the actor entirely when all its targets are pruned', async () => {
     const crudClient = makeCrudClient();
     const esClient = makeSearchEsClient([]); // nothing exists

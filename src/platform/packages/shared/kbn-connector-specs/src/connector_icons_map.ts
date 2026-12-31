@@ -687,6 +687,12 @@ export const ConnectorIconsMap: Map<
     ),
   ],
   [
+    '.palo_alto_scm',
+    lazy(
+      () => import(/* webpackChunkName: "connectorIconPaloAltoScm" */ './specs/palo_alto_scm/icon')
+    ),
+  ],
+  [
     '.microsoft_exchange_online',
     lazy(
       () =>
@@ -711,6 +717,18 @@ export const ConnectorIconsMap: Map<
         import(
           /* webpackChunkName: "connectorIconCheckPointFirewall" */ './specs/check_point_firewall/icon'
         )
+    ),
+  ],
+  [
+    '.upwind',
+    lazy(() => import(/* webpackChunkName: "connectorIconUpwind" */ './specs/upwind/icon')),
+  ],
+  ['.ssf', lazy(() => import(/* webpackChunkName: "connectorIconSsf" */ './specs/ssf/icon'))],
+  [
+    '.proofpoint_tap',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconproofpointtap" */ './specs/proofpoint_tap/icon')
     ),
   ],
   [
