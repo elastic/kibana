@@ -26,7 +26,6 @@ dependsOn:
   - '@kbn/core-application-browser'
   - '@kbn/core-application-browser-mocks'
   - '@kbn/core-doc-links-browser'
-  - '@kbn/core-doc-links-browser-mocks'
   - '@kbn/core-http-browser'
   - '@kbn/core-lifecycle-browser'
   - '@kbn/core-overlays-browser'

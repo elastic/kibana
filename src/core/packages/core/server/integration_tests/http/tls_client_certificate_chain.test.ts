@@ -35,7 +35,7 @@ import {
   externalUrlConfig,
   permissionsPolicyConfig,
 } from '@kbn/core-http-server-internal';
-import { mockCoreContext } from '@kbn/core-base-server-mocks';
+import { mockCoreContext } from '@kbn/core-base-server/mocks';
 import { createTestEnv, getEnvOptions } from '@kbn/config-mocks';
 
 const options = getEnvOptions();

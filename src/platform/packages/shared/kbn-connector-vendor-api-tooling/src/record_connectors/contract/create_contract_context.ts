@@ -10,7 +10,6 @@
 import { webcrypto } from 'crypto';
 import { Readable } from 'stream';
 import axios from 'axios';
-import type { Logger } from '@kbn/logging';
 import type {
   ActionContext,
   AuthContext,
@@ -18,12 +17,13 @@ import type {
   NormalizedAuthType,
 } from '@kbn/connector-specs';
 import { getSchemaForAuthType } from '@kbn/connector-specs';
+import { silentLogger } from '../../shared/common/silent_logger';
 import type { Emulator, EmulatorOptions } from '../../emulator/fetch/emulator_types';
 import type { NamedOperationRef } from '../../emulator/contract/types';
 import type { OperationRef } from '../../emulator/engine/stored_responses';
 import { createEmulatorFetch } from '../../emulator/fetch/create_emulator_fetch';
 import { issueAccessToken } from '../../emulator/contract/access_tokens';
-import { findAuthTypeSpec } from '../../shared/common/auth_type_specs';
+import { authTypeIdOf, findAuthTypeSpec } from '../../shared/common/auth_type_specs';
 import { sampleAuthSecrets } from './sample_auth_secrets';
 import type { FieldUse } from './field_use';
 import { markReturned, recordSentFields, trackFieldUse } from './field_use';
@@ -114,19 +114,6 @@ const graphQLRequestOf = (method: string | undefined, body: unknown, url: URL): 
     operationName: url.searchParams.get('operationName') ?? undefined,
     variables: variables === null ? undefined : parseJsonBody(variables),
   };
-};
-
-// Not a jest emulator, so the vendor API recorder can run outside jest.
-const silentLogger: Logger = {
-  trace: () => {},
-  debug: () => {},
-  info: () => {},
-  warn: () => {},
-  error: () => {},
-  fatal: () => {},
-  log: () => {},
-  isLevelEnabled: () => false,
-  get: () => silentLogger,
 };
 
 const AUTH_CONTEXT: AuthContext = {
@@ -266,9 +253,7 @@ export const createContractContext = async ({
   const definition =
     authType === undefined
       ? definitions[0]
-      : definitions.find(
-          (candidate) => (typeof candidate === 'string' ? candidate : candidate.type) === authType
-        );
+      : definitions.find((candidate) => authTypeIdOf(candidate) === authType);
   if (definition === undefined) {
     throw new Error(`${connector.metadata.id} has no auth type ${authType}`);
   }

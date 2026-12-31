@@ -9,14 +9,18 @@ import { inject, injectable, optional } from 'inversify';
 import { v4 as uuidv4 } from 'uuid';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type {
+  CoreStart as CoreStartServices,
   IKibanaResponse,
   KibanaRequest,
   Logger,
   PluginInitializerContext,
 } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
+import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { Logger as CoreLogger, PluginStart } from '@kbn/core-di';
-import { PluginInitializer, Request } from '@kbn/core-di-server';
+import { CoreStart, PluginInitializer, Request } from '@kbn/core-di-server';
+import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
+import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import type { TriagerReplayResponse } from '../../../common/triager_replay';
 import { TRIAGER_REPLAY_PATH } from '../../../common/triager_replay';
@@ -82,7 +86,15 @@ export class TriagerReplayRoute extends BaseEngineRoute {
     @inject(PluginStart<AgentBuilderPluginStart>('agentBuilder'))
     @optional()
     private readonly agentBuilder: AgentBuilderPluginStart | undefined,
-    @inject(CoreLogger) private readonly logger: Logger
+    @inject(CoreLogger) private readonly logger: Logger,
+    @inject(PluginStart<InferenceServerStart>('inference'))
+    private readonly inference: InferenceServerStart,
+    @inject(CoreStart('savedObjects'))
+    private readonly savedObjects: CoreStartServices['savedObjects'],
+    @inject(CoreStart('uiSettings')) private readonly uiSettings: CoreStartServices['uiSettings'],
+    @inject(PluginStart<InferenceManagementPluginStart>('searchInferenceEndpoints'))
+    @optional()
+    private readonly searchInferenceEndpoints?: InferenceManagementPluginStart
   ) {
     super(ctx, request);
   }
@@ -158,6 +170,15 @@ export class TriagerReplayRoute extends BaseEngineRoute {
                   expectedServiceAccountId: accountId,
                   abortSignal,
                   logger: this.logger,
+                  resolveConnectorId: () =>
+                    resolveNightshiftModelForRequest({
+                      request: accountRequest,
+                      inference: this.inference,
+                      searchInferenceEndpoints: this.searchInferenceEndpoints,
+                      savedObjects: this.savedObjects,
+                      uiSettings: this.uiSettings,
+                      step: 'detectionTriager',
+                    }),
                   getBatchData: (batchCases) => {
                     const selected = batchCases.map(({ candidate, judgeCase }) => {
                       const ref = refs.get(candidate.caseId);
