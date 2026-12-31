@@ -155,13 +155,14 @@ apiTest.describe(
       const uniquePrefix = `findtest-${Date.now()}`;
       let createdByUser: string | undefined;
 
-      for (const [suffix, enabled] of [
-        ['alpha', true],
-        ['beta', false],
+      // A pack with no target policies is stored disabled, so the enabled pack is global.
+      for (const [suffix, enabled, shards] of [
+        ['alpha', true, { '*': 100 }],
+        ['beta', false, {}],
       ] as const) {
         const createResponse = await apiClient.post(testData.API_PATHS.OSQUERY_PACKS, {
           headers: { ...testData.COMMON_HEADERS, ...editorCredentials.apiKeyHeader },
-          body: testData.getMinimalPack({ name: `${uniquePrefix}-${suffix}`, enabled }),
+          body: testData.getMinimalPack({ name: `${uniquePrefix}-${suffix}`, enabled, shards }),
           responseType: 'json',
         });
         expect(createResponse).toHaveStatusCode(200);
