@@ -256,6 +256,45 @@ describe('concurrency queue recovery wiring', () => {
     expect(setCustomTaskRunEventFields).not.toHaveBeenCalled();
   });
 
+  it('reschedules transient Owner checks without spending a task attempt or losing task state', async () => {
+    setupPlugin();
+    const context = createRunContext({ workflowRunId: 'exec-owner' });
+    const definition = taskDefinitions[WORKFLOW_RUN_TASK_TYPE];
+    if (!definition) throw new Error('Missing workflow:run definition');
+    const now = Date.now();
+    for (const [retries, delay] of [30_000, 60_000, 120_000].entries()) {
+      mockRunWorkflow.mockResolvedValueOnce({ retryOwnerVerification: true });
+      const result = await definition
+        .createTaskRunner({
+          ...context,
+          taskInstance: {
+            ...context.taskInstance,
+            state: { kept: true, workflowIdentityRetries: retries },
+          },
+        })
+        .run();
+      expect(result).toEqual({
+        runAt: expect.any(Date),
+        state: { kept: true, workflowIdentityRetries: retries + 1 },
+      });
+      expect(result?.runAt?.getTime()).toBeGreaterThanOrEqual(now + delay);
+      expect(result?.runAt?.getTime()).toBeLessThanOrEqual(Date.now() + delay);
+      expect(mockRunWorkflow).toHaveBeenLastCalledWith(
+        expect.objectContaining({ canDeferOwnerVerification: true })
+      );
+    }
+    await definition
+      .createTaskRunner({
+        ...context,
+        taskInstance: { ...context.taskInstance, state: { workflowIdentityRetries: 3 } },
+      })
+      .run();
+    expect(mockRunWorkflow).toHaveBeenLastCalledWith(
+      expect.objectContaining({ canDeferOwnerVerification: false })
+    );
+    expect(mockResolveExhaustedWorkflowRunTask).not.toHaveBeenCalled();
+  });
+
   it('stamps queued_deleted when runWorkflow requests task deletion', async () => {
     setupPlugin();
     const workflowRunId = 'exec-queued-delete';

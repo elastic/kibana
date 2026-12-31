@@ -30,7 +30,7 @@
     "@kbn/kibana-react-plugin",
     "@kbn/management-plugin",
     "@kbn/es-ui-shared-plugin",
-    "@kbn/core-doc-links-server-mocks",
+    "@kbn/core-doc-links-server",
     "@kbn/doc-links",
     "@kbn/core-ui-settings-common",
     "@kbn/unified-search-plugin",

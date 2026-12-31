@@ -6,7 +6,12 @@
  */
 
 import { schema } from '@kbn/config-schema';
-import { MAX_WORKFLOW_YAML_LENGTH, WORKFLOWS_LIBRARY_ENABLED_SETTING_ID } from '@kbn/workflows';
+import {
+  MAX_WORKFLOW_YAML_LENGTH,
+  workflowAccessControlSchema,
+  WORKFLOWS_LIBRARY_ENABLED_SETTING_ID,
+} from '@kbn/workflows';
+import { lazySchema, z } from '@kbn/zod/v4';
 
 import { mapLibraryError } from './error_mapper';
 import {
@@ -23,12 +28,15 @@ const paramsSchema = schema.object({
   slug: schema.string({ maxLength: 256 }),
 });
 
-const bodySchema = schema.object({
-  /** Workflow YAML saved from the editor after "Remix with AI" seeded it with the rendered template. */
-  yaml: schema.string({ maxLength: MAX_WORKFLOW_YAML_LENGTH }),
-  /** Version of the template the remix started from. */
-  version: schema.maybe(schema.string({ maxLength: 256 })),
-});
+const bodySchema = lazySchema(() =>
+  z.strictObject({
+    /** Workflow YAML saved from the editor after "Remix with AI" seeded it with the rendered template. */
+    yaml: z.string().max(MAX_WORKFLOW_YAML_LENGTH),
+    access_control: workflowAccessControlSchema.optional(),
+    /** Version of the template the remix started from. */
+    version: z.string().max(256).optional(),
+  })
+);
 
 export function registerRemixTemplateRoute(
   { router, api, audit, logger }: RouteDependencies,
@@ -75,7 +83,7 @@ export function registerRemixTemplateRoute(
           let createdWorkflow;
           try {
             createdWorkflow = await api.createWorkflow(
-              { yaml: request.body.yaml },
+              { yaml: request.body.yaml, access_control: request.body.access_control },
               spaceId,
               request,
               {

@@ -62,7 +62,8 @@ export const listConnectors = async (): Promise<FoundConnector[]> => {
   return found;
 };
 
-const toConnectorId = (id: string): string => (id.startsWith('.') ? id : `.${id}`);
+/** A `metadata.id` given with or without its leading dot, with it. */
+export const toConnectorId = (id: string): string => (id.startsWith('.') ? id : `.${id}`);
 
 const findRegistered = async (wanted: string): Promise<FoundConnector | undefined> =>
   (await listConnectors()).find(({ connector }) => connector.metadata.id === wanted);

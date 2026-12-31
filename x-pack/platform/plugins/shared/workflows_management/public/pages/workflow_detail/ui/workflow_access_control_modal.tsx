@@ -36,7 +36,9 @@ import type {
   WorkflowDetailDto,
 } from '@kbn/workflows';
 import { setWorkflow } from '../../../entities/workflows/store/workflow_detail/slice';
+import { isPersistedOwnerMode } from '../../../entities/workflows/store/workflow_detail/utils/run_as_access';
 import { useKibana } from '../../../hooks/use_kibana';
+import { OwnerAccessCallout } from '../../../shared/ui/owner_access_callout';
 
 const roles = [
   {
@@ -56,9 +58,11 @@ const roles = [
 export const WorkflowAccessControlModal = ({
   workflow,
   onClose,
+  onEditGranted,
 }: {
   workflow: WorkflowDetailDto;
   onClose: () => void;
+  onEditGranted?: () => void;
 }): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
   const { http, userProfile } = useKibana().services;
@@ -74,7 +78,9 @@ export const WorkflowAccessControlModal = ({
     queryKey: ['workflowAccessCurrentProfile'],
     queryFn: () => userProfile.getCurrent<UserProfileWithAvatar['data']>({ dataPath: 'avatar' }),
   });
+  const ownerMode = isPersistedOwnerMode(workflow);
   const ownerId =
+    (ownerMode ? workflow.run_as_owner?.profile_uid : undefined) ??
     workflow.owner_id ??
     (value.access_mode === 'private' && workflow.permissions?.manage
       ? currentProfile?.uid
@@ -124,6 +130,8 @@ export const WorkflowAccessControlModal = ({
       );
       dispatch(setWorkflow({ ...workflow, ...savedAccess }));
       onClose();
+      // The ACL response doesn't include the newly available Run as permissions.
+      if (!workflow.permissions?.edit && savedAccess.permissions?.edit) onEditGranted?.();
     } catch (error) {
       setHasError(true);
       setIsInvalidAccess(isHttpFetchError(error) && error.response?.status === 400);
@@ -177,6 +185,12 @@ export const WorkflowAccessControlModal = ({
                   : undefined
               }
             />
+            <EuiSpacer size="m" />
+          </>
+        )}
+        {ownerMode && workflow.permissions?.manage && (
+          <>
+            <OwnerAccessCallout workflow={workflow} value={value} />
             <EuiSpacer size="m" />
           </>
         )}

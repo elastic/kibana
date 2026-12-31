@@ -615,6 +615,19 @@ describe('external resume form', () => {
       expect(resumeWorkflowExecution).not.toHaveBeenCalled();
     });
 
+    it('rejects a value over the size limits and resumes nothing', async () => {
+      const result = await submitExternalResumeForm(workflowsService, {
+        ...formRequest,
+        values: { severity: 'x'.repeat(10_001) },
+      });
+
+      expect(result).toEqual({
+        status: 'invalid',
+        issues: [{ path: ['severity'], message: expect.stringContaining('too long') }],
+      });
+      expect(resumeWorkflowExecution).not.toHaveBeenCalled();
+    });
+
     it('resumes with the valid values and drops undeclared fields', async () => {
       const result = await submitExternalResumeForm(workflowsService, {
         ...formRequest,

@@ -20,6 +20,27 @@
     state: present
     disable_gpg_check: yes
 
+- name: create stale directories
+  become: yes
+  file:
+    path: /usr/share/kibana/node_modules/stale/nested
+    state: directory
+
+- name: reinstall
+  become: yes
+  command: yum reinstall -y --nogpgcheck {{ kibana_rpm.files[0].path }}
+
+- name: stat stale directory
+  become: yes
+  register: stale_directory
+  stat:
+    path: /usr/share/kibana/node_modules/stale
+
+- name: stale directory removed
+  assert:
+    that:
+      - not stale_directory.stat.exists
+
 - name: copy configuration
   become: yes
   template:
