@@ -289,58 +289,59 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
               />
             )}
           </p>
-
-          {hasConvertedQueryAnnotations ? (
-            <>
-              <EuiSpacer size="s" />
-              <KbnWarningCallout
-                size="s"
-                data-test-subj="lnsConvertToEsqlAnnotationLimitWarning"
-                title={i18n.translate('xpack.lens.config.queryAnnotationLimitWarningTitle', {
-                  defaultMessage:
-                    'Converted annotation queries return at most the {limit} most recent events. Charts with more matching events can show fewer annotations than before.',
-                  values: { limit: CONVERTED_ANNOTATION_QUERY_LIMIT },
-                })}
-              />
-            </>
-          ) : null}
-
-          {layers.length > 1 || hasConvertedQueryAnnotations ? <EuiSpacer size="l" /> : null}
-
-          {layers.length > 1 ? (
-            <EuiBasicTable
-              tableCaption={i18n.translate('xpack.lens.config.layersTableCaption', {
-                defaultMessage: 'Layer conversion summary',
-              })}
-              responsiveBreakpoint={false}
-              items={layers}
-              itemId="id"
-              columns={columns}
-              itemIdToExpandedRowMap={itemIdToExpandedRowMap}
-            />
-          ) : singleLayer && hasQueryChoice(singleLayer) ? (
-            <QueryChoice
-              layer={singleLayer}
-              selectedChoice={queryChoiceByLayerId[singleLayer.id] ?? DEFAULT_QUERY_CHOICE}
-              onChange={(choice) =>
-                setQueryChoiceByLayerId((current) => ({ ...current, [singleLayer.id]: choice }))
-              }
-            />
-          ) : singleLayer?.isConvertibleToEsql ? (
-            <EuiFlexGroup direction="column" gutterSize="s">
-              <EuiFlexItem grow={false}>
-                <QueryHeading>
-                  {i18n.translate('xpack.lens.config.queryPreviewDescription', {
-                    defaultMessage: 'Query preview',
-                  })}
-                </QueryHeading>
-              </EuiFlexItem>
-              <EuiFlexItem>
-                <QueryBlock query={singleLayer.query} />
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          ) : null}
         </EuiText>
+        <EuiSpacer size="l" />
+
+        {hasConvertedQueryAnnotations ? (
+          <>
+            <EuiSpacer size="s" />
+            <KbnWarningCallout
+              size="s"
+              data-test-subj="lnsConvertToEsqlAnnotationLimitWarning"
+              title={i18n.translate('xpack.lens.config.queryAnnotationLimitWarningTitle', {
+                defaultMessage:
+                  'Converted annotation queries return at most the {limit} most recent events. Charts with more matching events can show fewer annotations than before.',
+                values: { limit: CONVERTED_ANNOTATION_QUERY_LIMIT },
+              })}
+            />
+          </>
+        ) : null}
+
+        {layers.length > 1 || hasConvertedQueryAnnotations ? <EuiSpacer size="l" /> : null}
+
+        {layers.length > 1 ? (
+          <EuiBasicTable
+            tableCaption={i18n.translate('xpack.lens.config.layersTableCaption', {
+              defaultMessage: 'Layer conversion summary',
+            })}
+            responsiveBreakpoint={false}
+            items={layers}
+            itemId="id"
+            columns={columns}
+            itemIdToExpandedRowMap={itemIdToExpandedRowMap}
+          />
+        ) : singleLayer && hasQueryChoice(singleLayer) ? (
+          <QueryChoice
+            layer={singleLayer}
+            selectedChoice={queryChoiceByLayerId[singleLayer.id] ?? DEFAULT_QUERY_CHOICE}
+            onChange={(choice) =>
+              setQueryChoiceByLayerId((current) => ({ ...current, [singleLayer.id]: choice }))
+            }
+          />
+        ) : singleLayer?.isConvertibleToEsql ? (
+          <EuiFlexGroup direction="column" gutterSize="s">
+            <EuiFlexItem grow={false}>
+              <QueryHeading>
+                {i18n.translate('xpack.lens.config.queryPreviewDescription', {
+                  defaultMessage: 'Query preview',
+                })}
+              </QueryHeading>
+            </EuiFlexItem>
+            <EuiFlexItem>
+              <QueryBlock query={singleLayer.query} />
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        ) : null}
       </EuiModalBody>
       <EuiModalFooter css={{ [maxBreakpointM]: { flexWrap: 'wrap' } }}>
         <EuiFlexGroup

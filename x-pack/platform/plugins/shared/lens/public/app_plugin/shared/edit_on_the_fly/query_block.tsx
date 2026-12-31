@@ -18,7 +18,6 @@ export const QueryHeading: React.FunctionComponent<{ id?: string; children: Reac
   children,
 }) => (
   <EuiTitle size="xxs">
-    {/* A span, not an h*: the modal body is an EuiText, which restyles h1-h6. */}
     <span id={id}>{children}</span>
   </EuiTitle>
 );
@@ -36,9 +35,6 @@ const queryBlockStyles = {
       // Avoids the elastic bounce that opens a gap above the query.
       overscrollBehavior: 'none',
       borderRadius: euiTheme.border.radius.medium,
-      // The modal body is an EuiText, which adds a bottom margin to `<pre>`; EuiCodeBlock has no
-      // prop to remove it.
-      '& pre': { marginBlockEnd: 0 },
     }),
   // Offset from the right so the button clears the scrollbar of the query area.
   copyButton: ({ euiTheme }: UseEuiTheme) =>
