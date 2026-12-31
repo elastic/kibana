@@ -13,7 +13,7 @@
     "**/*.tsx"
   ],
   "kbn_references": [
-    "@kbn/core-base-browser-internal",
+    "@kbn/core-base-browser",
     "@kbn/core-ui-settings-browser",
     "@kbn/core-ui-settings-browser-mocks",
     "@kbn/utility-types",

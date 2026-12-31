@@ -1169,30 +1169,24 @@ importers:
       '@kbn/core-apps-server-internal':
         specifier: workspace:*
         version: link:src/core/packages/apps/server-internal
-      '@kbn/core-base-browser-internal':
+      '@kbn/core-base-browser':
         specifier: workspace:*
-        version: link:src/core/packages/base/browser-internal
+        version: link:src/core/packages/base/browser
       '@kbn/core-base-common':
         specifier: workspace:*
         version: link:src/core/packages/base/common
-      '@kbn/core-base-common-internal':
+      '@kbn/core-base-server':
         specifier: workspace:*
-        version: link:src/core/packages/base/common-internal
-      '@kbn/core-base-server-internal':
+        version: link:src/core/packages/base/server
+      '@kbn/core-capabilities-browser':
         specifier: workspace:*
-        version: link:src/core/packages/base/server-internal
-      '@kbn/core-capabilities-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/capabilities/browser-internal
+        version: link:src/core/packages/capabilities/browser
       '@kbn/core-capabilities-common':
         specifier: workspace:*
         version: link:src/core/packages/capabilities/common
       '@kbn/core-capabilities-server':
         specifier: workspace:*
         version: link:src/core/packages/capabilities/server
-      '@kbn/core-capabilities-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/capabilities/server-internal
       '@kbn/core-chrome-app-menu':
         specifier: workspace:*
         version: link:src/core/packages/chrome/app-menu/core-chrome-app-menu
@@ -1304,15 +1298,9 @@ importers:
       '@kbn/core-doc-links-browser':
         specifier: workspace:*
         version: link:src/core/packages/doc-links/browser
-      '@kbn/core-doc-links-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/doc-links/browser-internal
       '@kbn/core-doc-links-server':
         specifier: workspace:*
         version: link:src/core/packages/doc-links/server
-      '@kbn/core-doc-links-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/doc-links/server-internal
       '@kbn/core-elasticsearch-client-server-internal':
         specifier: workspace:*
         version: link:src/core/packages/elasticsearch/client-server-internal
@@ -1550,18 +1538,12 @@ importers:
       '@kbn/core-pricing-browser':
         specifier: workspace:*
         version: link:src/core/packages/pricing/browser
-      '@kbn/core-pricing-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/pricing/browser-internal
       '@kbn/core-pricing-common':
         specifier: workspace:*
         version: link:src/core/packages/pricing/common
       '@kbn/core-pricing-server':
         specifier: workspace:*
         version: link:src/core/packages/pricing/server
-      '@kbn/core-pricing-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/pricing/server-internal
       '@kbn/core-provider-plugin':
         specifier: workspace:*
         version: link:src/platform/test_plugins/plugin_functional/core_provider_plugin
@@ -1664,12 +1646,6 @@ importers:
       '@kbn/core-theme-browser':
         specifier: workspace:*
         version: link:src/core/packages/theme/browser
-      '@kbn/core-theme-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/theme/browser-internal
-      '@kbn/core-theme-browser-internal-types':
-        specifier: workspace:*
-        version: link:src/core/packages/theme/browser-internal-types
       '@kbn/core-threads-server-internal':
         specifier: workspace:*
         version: link:src/core/packages/threads/server-internal
@@ -1700,9 +1676,6 @@ importers:
       '@kbn/core-user-activity-server':
         specifier: workspace:*
         version: link:src/core/packages/user-activity/server
-      '@kbn/core-user-activity-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/user-activity/server-internal
       '@kbn/core-user-profile-browser':
         specifier: workspace:*
         version: link:src/core/packages/user-profile/browser
@@ -5436,18 +5409,6 @@ importers:
       '@kbn/core-apps-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/apps/browser-mocks
-      '@kbn/core-base-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/base/browser-mocks
-      '@kbn/core-base-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/base/server-mocks
-      '@kbn/core-capabilities-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/capabilities/browser-mocks
-      '@kbn/core-capabilities-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/capabilities/server-mocks
       '@kbn/core-chrome-browser-context-mocks':
         specifier: workspace:*
         version: link:src/core/packages/chrome/browser-context-mocks
@@ -5469,12 +5430,6 @@ importers:
       '@kbn/core-di-mocks':
         specifier: workspace:*
         version: link:src/core/packages/di/mocks
-      '@kbn/core-doc-links-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/doc-links/browser-mocks
-      '@kbn/core-doc-links-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/doc-links/server-mocks
       '@kbn/core-elasticsearch-client-server-mocks':
         specifier: workspace:*
         version: link:src/core/packages/elasticsearch/client-server-mocks
@@ -5544,12 +5499,6 @@ importers:
       '@kbn/core-plugins-server-mocks':
         specifier: workspace:*
         version: link:src/core/packages/plugins/server-mocks
-      '@kbn/core-pricing-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/pricing/browser-mocks
-      '@kbn/core-pricing-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/pricing/server-mocks
       '@kbn/core-rendering-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/rendering/browser-mocks
@@ -5583,9 +5532,6 @@ importers:
       '@kbn/core-test-helpers-model-versions':
         specifier: workspace:*
         version: link:src/core/test-helpers/model-versions
-      '@kbn/core-theme-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/theme/browser-mocks
       '@kbn/core-ui-settings-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/ui-settings/browser-mocks
@@ -5595,9 +5541,6 @@ importers:
       '@kbn/core-usage-data-server-mocks':
         specifier: workspace:*
         version: link:src/core/packages/usage-data/server-mocks
-      '@kbn/core-user-activity-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/user-activity/server-mocks
       '@kbn/core-user-storage-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/user-storage/browser-mocks
@@ -7300,29 +7243,23 @@ importers:
 
   src/core/packages/apps/server-internal: {}
 
-  src/core/packages/base/browser-internal: {}
+  src/core/packages/base/browser: {}
 
-  src/core/packages/base/browser-mocks: {}
 
   src/core/packages/base/common: {}
 
-  src/core/packages/base/common-internal: {}
 
-  src/core/packages/base/server-internal: {}
+  src/core/packages/base/server: {}
 
-  src/core/packages/base/server-mocks: {}
 
-  src/core/packages/capabilities/browser-internal: {}
+  src/core/packages/capabilities/browser: {}
 
-  src/core/packages/capabilities/browser-mocks: {}
 
   src/core/packages/capabilities/common: {}
 
   src/core/packages/capabilities/server: {}
 
-  src/core/packages/capabilities/server-internal: {}
 
-  src/core/packages/capabilities/server-mocks: {}
 
   src/core/packages/chrome/app-header: {}
 
@@ -7420,15 +7357,11 @@ importers:
 
   src/core/packages/doc-links/browser: {}
 
-  src/core/packages/doc-links/browser-internal: {}
 
-  src/core/packages/doc-links/browser-mocks: {}
 
   src/core/packages/doc-links/server: {}
 
-  src/core/packages/doc-links/server-internal: {}
 
-  src/core/packages/doc-links/server-mocks: {}
 
   src/core/packages/elasticsearch/client-server-internal: {}
 
@@ -7613,17 +7546,13 @@ importers:
 
   src/core/packages/pricing/browser: {}
 
-  src/core/packages/pricing/browser-internal: {}
 
-  src/core/packages/pricing/browser-mocks: {}
 
   src/core/packages/pricing/common: {}
 
   src/core/packages/pricing/server: {}
 
-  src/core/packages/pricing/server-internal: {}
 
-  src/core/packages/pricing/server-mocks: {}
 
   src/core/packages/pubsub/server: {}
 
@@ -7707,11 +7636,6 @@ importers:
 
   src/core/packages/theme/browser: {}
 
-  src/core/packages/theme/browser-internal: {}
-
-  src/core/packages/theme/browser-internal-types: {}
-
-  src/core/packages/theme/browser-mocks: {}
 
   src/core/packages/threads/server-internal: {}
 
@@ -7739,9 +7663,7 @@ importers:
 
   src/core/packages/user-activity/server: {}
 
-  src/core/packages/user-activity/server-internal: {}
 
-  src/core/packages/user-activity/server-mocks: {}
 
   src/core/packages/user-profile/browser: {}
 

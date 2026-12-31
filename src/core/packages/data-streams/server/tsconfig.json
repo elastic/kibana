@@ -14,7 +14,7 @@
     "@kbn/data-streams",
     "@kbn/es-mappings",
     "@kbn/logging",
-    "@kbn/core-base-server-internal",
+    "@kbn/core-base-server",
     "@kbn/core-elasticsearch-server-internal",
     "@kbn/core-elasticsearch-server",
     "@kbn/config-schema",

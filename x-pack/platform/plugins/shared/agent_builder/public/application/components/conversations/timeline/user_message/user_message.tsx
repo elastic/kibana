@@ -57,6 +57,8 @@ interface UserMessageProps {
   attachmentRefs?: AttachmentVersionRef[];
   conversationAttachments?: VersionedAttachment[];
   fallbackAttachments?: Attachment[];
+  /** A steer the agent has not read yet: what happens to it, shown in place of the time. */
+  steerStatus?: string;
 }
 /** A person's bubble is as wide as its text, up to this share of the conversation column. */
 const BUBBLE_MAX_WIDTH = '80%';
@@ -72,6 +74,7 @@ export const UserMessage = ({
   attachmentRefs: eventAttachmentRefs,
   conversationAttachments,
   fallbackAttachments,
+  steerStatus,
 }: UserMessageProps) => {
   const { euiTheme } = useEuiTheme();
   const { isActive, handlers } = useHoverOrFocus();
@@ -122,7 +125,7 @@ export const UserMessage = ({
 
   const side = isCurrentUser ? 'end' : 'start';
   const rowDirection = isCurrentUser ? 'row-reverse' : 'row';
-  const avatarColumnWidth = euiTheme.size.l;
+  const avatarColumnWidth = isMultiUser ? euiTheme.size.l : '0px';
   const textInset = `calc(${avatarColumnWidth} + ${euiTheme.size.m})`;
 
   const layoutStyles = css`
@@ -155,6 +158,9 @@ export const UserMessage = ({
     padding-inline-${side}: calc(
       ${textInset} + ${euiTheme.border.width.thin} - ${euiTheme.size.xs}
     );
+  `;
+
+  const hoverStyles = css`
     opacity: ${isActive ? 1 : 0};
     transition: opacity 0.2s ease;
     @media (hover: none) {
@@ -214,10 +220,22 @@ export const UserMessage = ({
       )}
       {/* The footer row keeps its height while hidden, so nothing shifts on hover. */}
       <div css={footerStyles} data-test-subj="agentBuilderUserMessageFooter">
-        {hasText && (
-          <ResponseActions content={toReadableText(input)} isVisible copyTarget="prompt" />
+        {/* A steer's status sits at the bubble's edge, so the hidden copy action leaves no gap. */}
+        {steerStatus && (
+          <EuiText size="xs" color="subdued" data-test-subj="agentBuilderUserMessageSteerStatus">
+            {steerStatus}
+          </EuiText>
         )}
-        <MessageTime startedAt={startedAt} />
+        {hasText && (
+          <span css={hoverStyles}>
+            <ResponseActions content={toReadableText(input)} isVisible copyTarget="prompt" />
+          </span>
+        )}
+        {!steerStatus && (
+          <span css={hoverStyles}>
+            <MessageTime startedAt={startedAt} />
+          </span>
+        )}
       </div>
     </div>
   );
