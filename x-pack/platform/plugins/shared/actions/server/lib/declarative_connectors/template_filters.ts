@@ -17,8 +17,6 @@
  * expressions and no user-defined filters.
  */
 
-export const TEMPLATE_FILTERS_FEATURE = 'template_filters';
-
 /**
  * Thrown for an invalid template (`phase: 'syntax'`, found at parse time) or for a filter that
  * cannot be applied to the value it receives (`phase: 'runtime'`).
@@ -317,41 +315,3 @@ export const applyTemplateFilters = (
     (current, { name, args }) => TEMPLATE_FILTERS[name].apply(current, args),
     value
   );
-
-const stringUsesFilters = (value: string): boolean => {
-  try {
-    return tokenizeTemplate(value).some(
-      (token) =>
-        (token.kind === 'text' && token.isEscape) ||
-        (token.kind === 'ref' && token.filters.length > 0)
-    );
-  } catch {
-    return false;
-  }
-};
-
-const valueUsesFilters = (value: unknown): boolean => {
-  if (typeof value === 'string') {
-    return stringUsesFilters(value);
-  }
-  if (Array.isArray(value)) {
-    return value.some(valueUsesFilters);
-  }
-  if (value !== null && typeof value === 'object') {
-    return Object.values(value).some(valueUsesFilters);
-  }
-  return false;
-};
-
-interface SpecWithRequests {
-  actions: Record<string, { request: unknown }>;
-  test: { request: unknown };
-}
-
-/**
- * Whether a parsed spec uses template filters or the literal-brace escape. Feature key
- * `TEMPLATE_FILTERS_FEATURE`; the version gate requires schema version 2 for it.
- */
-export const usesTemplateFilters = (spec: SpecWithRequests): boolean =>
-  valueUsesFilters(Object.values(spec.actions).map((action) => action.request)) ||
-  valueUsesFilters(spec.test.request);

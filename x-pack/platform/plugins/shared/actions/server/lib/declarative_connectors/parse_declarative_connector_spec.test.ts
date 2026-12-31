@@ -11,7 +11,7 @@ import { SUPPORTED_SCHEMA_VERSION } from './schema_version';
 import type { DeclarativeRequest } from './types';
 import { DeclarativeConnectorSpecError } from './types';
 
-const minimalSpec = (requestYaml: string): string => `schemaVersion: 2
+const minimalSpec = (requestYaml: string): string => `schemaVersion: 1
 id: .test
 version: 1.0
 metadata:

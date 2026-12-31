@@ -9,14 +9,10 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { UNSAFE_PATH_SEGMENTS } from './render_template';
 import type {
   DeclarativeAction,
-  DeclarativeConnectorSpec,
   DeclarativeRequest,
   DeclarativeRequestVariant,
   DeclarativeRequestWhen,
 } from './types';
-
-/** Feature key a spec declares when it uses request variants (needs schema version 2). */
-export const REQUEST_VARIANTS_FEATURE_KEY = 'request_variants';
 
 export const MAX_REQUEST_VARIANTS = 16;
 const MAX_CONDITION_PATHS = 16;
@@ -170,7 +166,3 @@ export const defaultScopeForRequests = (
   if (methods.some((method) => method !== 'GET')) return 'write';
   return 'read';
 };
-
-/** Whether any action of the spec uses request variants, which needs schema version 2. */
-export const usesRequestVariants = (spec: Pick<DeclarativeConnectorSpec, 'actions'>): boolean =>
-  Object.values(spec.actions).some((action) => Array.isArray(action.request));

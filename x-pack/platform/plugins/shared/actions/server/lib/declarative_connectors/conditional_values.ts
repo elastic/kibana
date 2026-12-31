@@ -5,13 +5,6 @@
  * 2.0.
  */
 
-import type { DeclarativeConnectorSpec } from './types';
-
-/** Feature key the version gate uses for specs that contain conditional values. */
-export const CONDITIONAL_VALUES_FEATURE = 'conditional_values';
-/** Lowest schema version that may contain conditional values. */
-export const CONDITIONAL_VALUES_MIN_SCHEMA_VERSION = 2;
-
 const IF_SET_KEY = '$ifSet';
 const WHEN_KEY = '$when';
 const SWITCH_KEY = '$switch';
@@ -156,22 +149,3 @@ export const assertConditionalValuesAreValid = (
     assertConditionalValuesAreValid(actionName, nested, fail);
   }
 };
-
-const containsConditionalNode = (value: unknown): boolean => {
-  if (Array.isArray(value)) {
-    return value.some(containsConditionalNode);
-  }
-  if (!isPlainObject(value)) {
-    return false;
-  }
-  return isConditionalNode(value) || Object.values(value).some(containsConditionalNode);
-};
-
-/** Reports whether any request in the spec uses `$ifSet`, `$when` or `$switch`. */
-export const usesConditionalValues = (spec: DeclarativeConnectorSpec): boolean =>
-  [
-    ...Object.values(spec.actions).flatMap(({ request }) =>
-      Array.isArray(request) ? request : [request]
-    ),
-    spec.test.request,
-  ].some(({ query, headers, body }) => [query, headers, body].some(containsConditionalNode));

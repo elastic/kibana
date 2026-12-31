@@ -1,5 +1,5 @@
 # Illustrative spec for request variants: one request is sent per call, chosen by which inputs are set.
-schemaVersion: 2
+schemaVersion: 1
 id: .request-variants
 version: 1.0
 metadata:

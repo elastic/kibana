@@ -11,23 +11,10 @@ import type { AuthTypeDef } from '@kbn/connector-specs';
 import { getAuthModeForAuthTypeId } from '@kbn/connector-specs';
 import { authTypeSpecs } from '@kbn/connector-specs/server';
 import { z, ZodError, lazySchema } from '@kbn/zod/v4';
-import {
-  assertConditionalValuesAreValid,
-  CONDITIONAL_VALUES_FEATURE,
-  usesConditionalValues,
-} from './conditional_values';
+import { assertConditionalValuesAreValid } from './conditional_values';
 import { isExactSpecVersion } from '../resolve_connector_spec_version';
-import {
-  assertSupportedSchemaVersion,
-  getSchemaVersionFeatureError,
-  type DeclarativeFormatFeature,
-} from './schema_version';
-import {
-  tokenizeTemplate,
-  TemplateFilterError,
-  TEMPLATE_FILTERS_FEATURE,
-  usesTemplateFilters,
-} from './template_filters';
+import { assertSupportedSchemaVersion } from './schema_version';
+import { tokenizeTemplate, TemplateFilterError } from './template_filters';
 import type {
   DeclarativeConnectorSpec,
   DeclarativeJsonSchema,
@@ -37,8 +24,6 @@ import type {
 import {
   findUnknownConditionPaths,
   getActionRequests,
-  REQUEST_VARIANTS_FEATURE_KEY,
-  usesRequestVariants,
   requestWhenSchema,
   validateRequestVariantList,
 } from './request_variants';
@@ -535,27 +520,12 @@ export const parseDeclarativeConnectorSpec = (raw: string): DeclarativeConnector
       }
     }
     assertTemplateRoots('test', connector.test.request);
-    const spec: DeclarativeConnectorSpec = {
+    return {
       ...connector,
       auth: {
         types: authTypes,
       },
     };
-    const usedFeatures: DeclarativeFormatFeature[] = [];
-    if (usesConditionalValues(spec)) {
-      usedFeatures.push(CONDITIONAL_VALUES_FEATURE);
-    }
-    if (usesRequestVariants(spec)) {
-      usedFeatures.push(REQUEST_VARIANTS_FEATURE_KEY);
-    }
-    if (usesTemplateFilters(spec)) {
-      usedFeatures.push(TEMPLATE_FILTERS_FEATURE);
-    }
-    const featureError = getSchemaVersionFeatureError(spec, usedFeatures);
-    if (featureError) {
-      throw featureError;
-    }
-    return spec;
   } catch (error) {
     if (error instanceof DeclarativeConnectorSpecError) {
       throw error;
