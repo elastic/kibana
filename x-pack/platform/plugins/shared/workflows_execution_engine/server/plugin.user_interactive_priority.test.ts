@@ -308,6 +308,34 @@ describe('user-interactive task priority', () => {
       );
     });
 
+    it('wakes an Initiator task interactively without re-keying it as the approver', async () => {
+      mockGetWorkflowExecutionById.mockResolvedValue({
+        ...waitingExecution,
+        workflowDefinition: { settings: { run_as: 'initiator' } },
+        effectiveIdentity: { type: 'user', mode: 'initiator', username: 'alice', realm: 'native' },
+      });
+
+      await pluginStart.resumeWorkflowExecution(
+        'exec-hitl',
+        'default',
+        { approved: true },
+        request
+      );
+
+      expect(taskManager.runSoon).toHaveBeenCalledWith(getWorkflowWakeTaskId('exec-hitl'), {
+        priority: TaskPriority.UserInteractive,
+      });
+      expect(taskManager.ensureScheduled).not.toHaveBeenCalled();
+      expect(taskManager.schedule).not.toHaveBeenCalled();
+      expect(mockUpdateWorkflowExecution).toHaveBeenCalledWith({
+        id: 'exec-hitl',
+        context: expect.objectContaining({
+          resumedBy: 'test-user',
+          pendingInteractiveResume: true,
+        }),
+      });
+    });
+
     it('does not schedule a UserInteractive resume when HITL has no request', async () => {
       mockGetWorkflowExecutionById.mockResolvedValue(waitingExecution);
 

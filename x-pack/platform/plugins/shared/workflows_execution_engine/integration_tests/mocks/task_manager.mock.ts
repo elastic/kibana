@@ -18,7 +18,7 @@ import { createPartialMock } from './create_partial_mock';
 
 export class TaskManagerMock implements Partial<TaskManagerStartContract> {
   public static create(): jest.Mocked<TaskManagerStartContract> {
-    return createPartialMock<TaskManagerStartContract>({
+    return createPartialMock<jest.Mocked<TaskManagerStartContract>>({
       schedule: jest.fn().mockImplementation(this.schedule),
       removeIfExists: jest.fn().mockResolvedValue(undefined),
       get: jest

@@ -24,7 +24,7 @@ describe('resolveResumeRequest', () => {
     ).toBe(approverRequest);
   });
 
-  it.each(['owner', 'initiator'] as const)('refuses a run that runs as its %s', (mode) => {
+  it.each(['owner', 'initiator'] as const)('refuses %s without a matching definition', (mode) => {
     expect(() =>
       resolveResumeRequest(
         {

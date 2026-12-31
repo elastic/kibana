@@ -42,6 +42,7 @@ export interface ResumeWaitingWorkflowExecutionDeps {
   workflowTaskManager: Pick<WorkflowTaskManager, 'isResumeInProgress'>;
   internalResumeWorkflowExecution: InternalResumeWorkflowExecution;
   assertLicensed: () => Promise<void>;
+  assertOwnerCanResume: (execution: EsWorkflowExecution) => Promise<void>;
   resolveResumedBy: (request: KibanaRequest | undefined) => Promise<string>;
   logger: Logger;
 }
@@ -114,6 +115,12 @@ const prepareResume = async (
   }
 
   const handOffRequest = resolveResumeRequest(execution, request);
+  if (
+    execution.effectiveIdentity?.type === 'user' &&
+    execution.effectiveIdentity.mode === 'owner'
+  ) {
+    await deps.assertOwnerCanResume(execution);
+  }
   const resolvedResumedBy = resumedBy ?? (await deps.resolveResumedBy(request));
   const resumedAt = new Date().toISOString();
 

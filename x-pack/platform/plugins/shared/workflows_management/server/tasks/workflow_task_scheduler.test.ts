@@ -227,6 +227,63 @@ describe('WorkflowTaskScheduler', () => {
     const withStatus = (message: string, statusCode: number) =>
       Object.assign(new Error(message), { statusCode });
 
+    const scheduledWorkflow = (runAs: string, activationId?: string) =>
+      makeWorkflow({
+        workflowUid: 'uid',
+        run_as_activation_id: activationId,
+        yaml: `settings:\n  run_as: ${runAs}`,
+        definition: {
+          name: 'Scheduled',
+          version: '1',
+          enabled: true,
+          triggers: [{ type: 'scheduled', with: { every: '30s' } }],
+          steps: [],
+          settings: { run_as: runAs },
+        },
+      });
+
+    it('replaces the writer key on entry, keeps editor saves keyless and restores keyed scheduling on exit', async () => {
+      const tm = makeMockTaskManager();
+      const scheduler = new WorkflowTaskScheduler(mockLogger, tm);
+      const editor = { spaceId: 'default' } as KibanaRequest;
+      const owner = scheduledWorkflow('owner', 'activation');
+      const keyed = scheduledWorkflow('kibana/runner');
+
+      await scheduler.updateWorkflowTasks(keyed, 'default', mockRequest);
+      await scheduler.updateWorkflowTasks(owner, 'default', mockRequest);
+      await scheduler.updateWorkflowTasks(owner, 'default', editor);
+      await scheduler.updateWorkflowTasks(keyed, 'default', editor);
+
+      expect(tm.removeIfExists).toHaveBeenCalledTimes(4);
+      expect(tm.schedule.mock.calls.map(([, options]) => options)).toEqual([
+        { request: mockRequest },
+        undefined,
+        undefined,
+        { request: editor },
+      ]);
+      expect(tm.schedule.mock.calls[2][0].params).toEqual({
+        workflowId: owner.id,
+        spaceId: 'default',
+        triggerType: 'scheduled',
+        workflowUid: 'uid',
+        activationId: 'activation',
+        definitionHash: computeDefinitionBinding(owner),
+      });
+      expect(tm.schedule.mock.calls[3][0].params).not.toHaveProperty('activationId');
+    });
+
+    it('never falls back to the writer when the owner activation is missing', async () => {
+      const tm = makeMockTaskManager();
+      await expect(
+        new WorkflowTaskScheduler(mockLogger, tm).updateWorkflowTasks(
+          scheduledWorkflow('owner'),
+          'default',
+          mockRequest
+        )
+      ).rejects.toThrow('owner activation');
+      expect(tm.schedule).not.toHaveBeenCalled();
+    });
+
     it('creates the task with the hash of the saved yaml, from the request', async () => {
       const mockTm = makeMockTaskManager();
       const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
@@ -339,6 +396,28 @@ describe('WorkflowTaskScheduler', () => {
     describe('a conflict on create', () => {
       const notFound = () => SavedObjectsErrorHelpers.createGenericNotFoundError('task', taskId);
       const conflict = () => SavedObjectsErrorHelpers.createConflictError('task', taskId);
+
+      it('rejects a conflicting task for identical YAML under another activation', async () => {
+        const tm = makeMockTaskManager();
+        const workflow = scheduledWorkflow('owner', 'new');
+        tm.get.mockRejectedValueOnce(notFound()).mockResolvedValueOnce(
+          makeTaskInstance(taskId, {
+            params: {
+              definitionHash: computeDefinitionBinding(workflow),
+              workflowUid: 'uid',
+              activationId: 'old',
+            },
+          })
+        );
+        tm.schedule.mockRejectedValueOnce(conflict());
+        await expect(
+          new WorkflowTaskScheduler(mockLogger, tm).updateWorkflowTasks(
+            workflow,
+            'default',
+            mockRequest
+          )
+        ).rejects.toBeInstanceOf(ConcurrentScheduleUpdateError);
+      });
 
       it('keeps the task another save created for the same yaml', async () => {
         const mockTm = makeMockTaskManager();

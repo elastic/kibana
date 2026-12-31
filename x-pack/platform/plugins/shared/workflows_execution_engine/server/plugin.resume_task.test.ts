@@ -534,6 +534,43 @@ describe('workflow:resume task runner event fields', () => {
     expect(mockResumeWorkflow).not.toHaveBeenCalled();
   });
 
+  it('defers transient Owner checks with the runner state and stops after three retries', async () => {
+    setupPlugin();
+    const workflowRunId = 'exec-owner-resume';
+    const setCustomTaskRunEventFields = jest.fn();
+    const run = (workflowIdentityRetries: number) =>
+      taskDefinitions[WORKFLOW_RESUME_TASK_TYPE]
+        .createTaskRunner(
+          taskManagerMock.createRunContext({
+            taskInstance: {
+              ...taskManagerMock.createTask(),
+              id: getWorkflowImmediateResumeTaskId(workflowRunId),
+              params: { workflowRunId, spaceId: 'default' },
+              state: { kept: true, workflowIdentityRetries },
+              attempts: 1,
+            },
+            fakeRequest: {} as KibanaRequest,
+            setCustomTaskRunEventFields,
+          })
+        )
+        .run();
+    mockResumeWorkflow.mockResolvedValueOnce({ retryOwnerVerification: true });
+    const now = Date.now();
+    const result = await run(2);
+    expect(result?.runAt?.getTime()).toBeGreaterThanOrEqual(now + 120_000);
+    expect(result?.runAt?.getTime()).toBeLessThanOrEqual(Date.now() + 120_000);
+    expect(result?.state).toEqual({ kept: true, workflowIdentityRetries: 3 });
+    expect(mockResumeWorkflow).toHaveBeenLastCalledWith(
+      expect.objectContaining({ canDeferOwnerVerification: true })
+    );
+    expect(setCustomTaskRunEventFields).not.toHaveBeenCalled();
+    await run(3);
+    expect(mockResumeWorkflow).toHaveBeenLastCalledWith(
+      expect.objectContaining({ canDeferOwnerVerification: false })
+    );
+    expect(mockResolveExhaustedWorkflowRunTask).not.toHaveBeenCalled();
+  });
+
   it('does not stamp semantic outcome when an early wake-up defers to the wait deadline', async () => {
     setupPlugin();
 

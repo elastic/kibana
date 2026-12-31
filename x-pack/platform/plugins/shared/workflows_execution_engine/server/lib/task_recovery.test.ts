@@ -1032,6 +1032,30 @@ describe('failExecutionMissingIdentity', () => {
     expect(stepExecutionRepository.bulkUpsert).toHaveBeenCalled();
   });
 
+  it('fails an Initiator continuation when its retained task has no credential', async () => {
+    mockVersionedExecutionLookup({
+      id: 'exec-1',
+      spaceId: 'default',
+      workflowId: 'w',
+      status: ExecutionStatus.WAITING,
+      workflowDefinition: { settings: { run_as: 'initiator' } },
+      effectiveIdentity: { type: 'user', mode: 'initiator', username: 'alice', realm: 'native' },
+    } as EsWorkflowExecution);
+
+    await failExecutionMissingIdentity({
+      workflowExecutionRepository: repository,
+      stepExecutionRepository,
+      workflowRunId: 'exec-1',
+      spaceId: 'default',
+      logger,
+    });
+
+    expectFailedWorkflowUpdate(workflowExecutionsDataClient, 'exec-1', {
+      type: 'InitiatorExecutionError',
+      message: 'The workflow initiator credential is missing or invalid.',
+    });
+  });
+
   it('reports the unsupported mode when a keyless execution is claimed after rollback', async () => {
     mockVersionedExecutionLookup({
       id: 'exec-1',
