@@ -291,7 +291,8 @@ function DefaultEditorSideBarComponent({
         content={i18n.translate('visDefaultEditor.sidebar.collapseButtonAriaLabel', {
           defaultMessage: 'Toggle sidebar',
         })}
-        disableScreenReaderOutput anchorProps={{ css: defaultEditorSideBarStyles.collapsibleSideBarButton }}
+        disableScreenReaderOutput
+        anchorProps={{ css: defaultEditorSideBarStyles.collapsibleSideBarButton }}
       >
         <EuiButtonIcon
           aria-expanded={!isCollapsed}
