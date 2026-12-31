@@ -17,6 +17,9 @@ import { createKillProcessStepDefinition } from './kill_process/kill_process_ste
 import { createReleaseHostStepDefinition } from './release_host/release_host_step';
 import { createIsolateHostStepDefinition } from './isolate_host/isolate_host_step';
 
+import { GetRunningProcessesStepId } from '../../../../../common/workflows/step_types/endpoint/response_actions/get_running_processes/get_running_processes_step_common';
+import { createGetRunningProcessesStepDefinition } from './get_running_processes/get_running_processes_step';
+
 const RESPONSE_ACTION_STEPS = [
   {
     id: IsolateHostStepId,
@@ -32,6 +35,11 @@ const RESPONSE_ACTION_STEPS = [
     id: KillProcessStepId,
     productFeature: ProductFeatureSecurityKey.endpointResponseActions,
     create: createKillProcessStepDefinition,
+  },
+  {
+    id: GetRunningProcessesStepId,
+    productFeature: ProductFeatureSecurityKey.endpointResponseActions,
+    create: createGetRunningProcessesStepDefinition,
   },
 ] as const;
 

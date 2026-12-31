@@ -27,7 +27,7 @@ describe('response action step poll settings', () => {
   it('should have the contract ceilings', () => {
     expect(RESPONSE_ACTION_STEP_POLL_CEILINGS).toEqual({
       confirm: { maxAttempts: 300, maxWaitMs: 30000 },
-      retrieve: { maxAttempts: 5800, maxWaitMs: 30000 },
+      retrieve: { maxAttempts: 6000, maxWaitMs: 30000 },
     });
   });
 
@@ -44,7 +44,11 @@ describe('response action step poll settings', () => {
       let attemptsNeeded = 0;
       while (elapsedMs < deadlineMs) {
         const computedMs = Math.min(policy.initialMs * multiplier ** attemptsNeeded, policy.maxMs);
-        elapsedMs += Math.min(computedMs / 2, maxWaitMs);
+        const remainingMs = deadlineMs - elapsedMs;
+        elapsedMs +=
+          remainingMs < policy.maxMs
+            ? Math.min(remainingMs, policy.initialMs)
+            : Math.min(computedMs / 2, maxWaitMs);
         attemptsNeeded++;
       }
 

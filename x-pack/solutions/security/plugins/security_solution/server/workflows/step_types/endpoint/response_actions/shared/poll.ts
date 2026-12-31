@@ -20,7 +20,11 @@ import type {
   ResponseActionStepCommonInput,
   ResponseActionStepOutput,
 } from '../../../../../../common/workflows/step_types/endpoint/response_actions/schemas';
-import { RESPONSE_ACTION_STEP_POLL_POLICY } from '../poll_settings';
+import {
+  RESPONSE_ACTION_STEP_POLL_POLICY,
+  RESPONSE_ACTION_STEP_RESULT_FIELDS_BUDGET_BYTES,
+} from '../poll_settings';
+import type { ResponseActionStepEndpointStatus } from '../../../../../../common/workflows/step_types/endpoint/response_actions/constants';
 import { RESPONSE_ACTION_API_HEADERS } from './dispatch';
 import type { ResponseActionStepState, responseActionStepStateSchema } from './dispatch';
 import { buildFallbackResults, buildTerminalOutput } from './outputs';
@@ -72,8 +76,19 @@ interface PollContinuation {
   nextPollDelayMs?: number;
 }
 
+export interface ResultFieldsBudget {
+  remainingBytes: number;
+}
+
+export interface ToResultFieldsContext {
+  status: ResponseActionStepEndpointStatus;
+  budget: ResultFieldsBudget;
+}
+
 /** Extra per-host fields read from the agent output on the terminal poll. */
-export type ToResultFields = (outputContent: unknown) => Readonly<Record<string, string | number>>;
+export type ToResultFields<
+  T extends Readonly<Record<string, unknown>> = Readonly<Record<string, unknown>>,
+> = (outputContent: unknown, context: ToResultFieldsContext) => T;
 
 export const pollResponseAction = async (
   {
@@ -137,6 +152,7 @@ export const pollResponseAction = async (
         nextPollDelayMs: nextPollDelayMs(state.deadline_at),
       };
     }
+    const budget = { remainingBytes: RESPONSE_ACTION_STEP_RESULT_FIELDS_BUDGET_BYTES };
     return {
       output: buildTerminalOutput({
         status,
@@ -146,7 +162,7 @@ export const pollResponseAction = async (
           ? results.map((result) => {
               const content = data.outputs?.[result.endpoint_id]?.content;
               return result.status !== 'dropped' && content !== undefined
-                ? { ...toResultFields(content), ...result }
+                ? { ...toResultFields(content, { status: result.status, budget }), ...result }
                 : result;
             })
           : results,
@@ -173,6 +189,20 @@ export const pollResponseAction = async (
         results,
       }),
     });
+    // Coupled to workflows_execution_engine/server/lib/call_kibana_api.ts; the class is not exported.
+    if (
+      error instanceof Error &&
+      error.name === 'CallKibanaApiResponseTooLargeError' &&
+      'limitBytes' in error
+    ) {
+      logger.warn(
+        `${stepId}: action ${state?.action_id ?? 'unknown'} results exceed the response limit`
+      );
+      return terminal(
+        results.some(({ status }) => status === 'success') ? 'partial' : 'failed',
+        'RESULT_TOO_LARGE'
+      );
+    }
     if (error instanceof KibanaApiCallError) {
       // A host that already confirmed stays confirmed: report `partial`, as the status rules do.
       const unreadableStatus = results.some(({ status }) => status === 'success')

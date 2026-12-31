@@ -28,5 +28,7 @@ export const RESPONSE_ACTION_STEP_POLL_CEILINGS: Readonly<
   Record<ResponseActionStepKind, Readonly<PollCeilings>>
 > = {
   confirm: { maxAttempts: 300, maxWaitMs: 30_000 },
-  retrieve: { maxAttempts: 5_800, maxWaitMs: 30_000 },
+  retrieve: { maxAttempts: 6_000, maxWaitMs: 30_000 },
 };
+
+export const RESPONSE_ACTION_STEP_RESULT_FIELDS_BUDGET_BYTES = 8 * 1024 * 1024;
