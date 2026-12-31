@@ -186,7 +186,6 @@ const REDUX_TOOLKIT_V1_DIRS = [
   'x-pack/platform/plugins/shared/workflows_management',
   'x-pack/platform/plugins/private/canvas',
   'x-pack/platform/plugins/private/cross_cluster_replication',
-  'x-pack/platform/plugins/private/monitoring',
   'x-pack/platform/plugins/private/remote_clusters',
   'x-pack/platform/plugins/private/rollup',
   'x-pack/platform/plugins/shared/agent_builder',
