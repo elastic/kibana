@@ -98,6 +98,7 @@ const eventLogClient = eventLogClientMock.create();
 const getEventLogClient = jest.fn();
 const preSaveHook = jest.fn();
 const postSaveHook = jest.fn();
+const preDeleteHook = jest.fn();
 const postDeleteHook = jest.fn();
 const encryptedSavedObjectsClient = encryptedSavedObjectsMock.createClient();
 const getAxiosInstanceWithAuth = jest.fn();
@@ -1892,6 +1893,7 @@ describe('delete()', () => {
     actionTypeRegistry.register(
       getConnectorType({
         id: 'my-action-delete',
+        preDeleteHook: async (options: unknown) => preDeleteHook(options),
         postDeleteHook: async (options: unknown) => postDeleteHook(options),
       })
     );
@@ -1912,6 +1914,16 @@ describe('delete()', () => {
       page: 1,
       per_page: 10,
     } as never);
+  });
+
+  test('keeps the connector when the pre delete hook throws', async () => {
+    preDeleteHook.mockRejectedValue(new Error('not allowed'));
+
+    await expect(actionsClient.delete({ id: '1' })).rejects.toThrow('not allowed');
+
+    expect(unsecuredSavedObjectsClient.delete).not.toHaveBeenCalled();
+    expect(connectorTokenClient.deleteConnectorTokens).not.toHaveBeenCalled();
+    expect(postDeleteHook).not.toHaveBeenCalled();
   });
 
   describe('authorization', () => {

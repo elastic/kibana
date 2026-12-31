@@ -209,6 +209,28 @@ async function createConnector({
     scopedClusterClient: context.scopedClusterClient,
   };
 
+  // Every failure after the pre-save hook must reach the post-save hook, which undoes its changes.
+  const runPostSaveHook = async (wasSuccessful: boolean) => {
+    try {
+      await actionType.postSaveHook?.({
+        connectorId: id,
+        config,
+        secrets,
+        logger: context.logger,
+        request: context.request,
+        services: hookServices,
+        isUpdate: false,
+        wasSuccessful,
+        isOutboundActionsEnabled,
+      });
+    } catch (err) {
+      context.logger.error(
+        `postSaveHook create error for connectorId: "${id}"; type: ${actionTypeId}: ${err.message}`,
+        { tags: ['post-save-hook', id] }
+      );
+    }
+  };
+
   if (actionType.preSaveHook) {
     try {
       await actionType.preSaveHook({
@@ -219,6 +241,7 @@ async function createConnector({
         request: context.request,
         services: hookServices,
         isUpdate: false,
+        isOutboundActionsEnabled,
       });
     } catch (error) {
       context.auditLogger?.log(
@@ -259,6 +282,9 @@ async function createConnector({
     ? await mintInboundEventIdentityAttributes(context, {
         connectorId: id,
         actionTypeId,
+      }).catch(async (error) => {
+        await runPostSaveHook(false);
+        throw error;
       })
     : undefined;
 
@@ -298,32 +324,13 @@ async function createConnector({
       });
     } catch (error) {
       await context.unsecuredSavedObjectsClient.delete('action', id);
+      await runPostSaveHook(false);
       throw error;
     }
   }
 
   const wasSuccessful = !(result instanceof Error);
-  const label = `connectorId: "${id}"; type: ${actionTypeId}`;
-  const tags = ['post-save-hook', id];
-
-  if (actionType.postSaveHook) {
-    try {
-      await actionType.postSaveHook({
-        connectorId: id,
-        config,
-        secrets,
-        logger: context.logger,
-        request: context.request,
-        services: hookServices,
-        isUpdate: false,
-        wasSuccessful,
-      });
-    } catch (err) {
-      context.logger.error(`postSaveHook create error for ${label}: ${err.message}`, {
-        tags,
-      });
-    }
-  }
+  await runPostSaveHook(wasSuccessful);
 
   // Invoke cross-plugin lifecycle listeners (fire-and-forget to avoid blocking the API response)
   void invokePostCreateListeners(

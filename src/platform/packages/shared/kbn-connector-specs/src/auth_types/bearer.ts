@@ -32,6 +32,7 @@ type AuthSchemaType = z.infer<typeof authSchema>;
 export const BearerAuth: AuthTypeSpec<AuthSchemaType> = {
   id: 'bearer',
   schema: authSchema,
+  runsOnAgent: true,
   configure: async (
     _: AuthContext,
     axiosInstance: AxiosInstance,

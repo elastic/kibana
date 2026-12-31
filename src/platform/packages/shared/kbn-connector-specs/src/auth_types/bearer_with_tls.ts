@@ -40,4 +40,5 @@ export type BearerWithTlsAuthSchema = z.infer<typeof authSchema>;
 export const BearerWithTlsAuth: AuthTypeDefinition = {
   id: BEARER_WITH_TLS_AUTH_ID,
   schema: authSchema,
+  runsOnAgent: true,
 };

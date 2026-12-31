@@ -243,6 +243,19 @@ describe('actions', () => {
       });
     });
 
+    it('should not fail when no action result was ever stored', async () => {
+      esClientMock.search.mockResponse(generateFleetActionsResultsESResponse([]));
+
+      expect(await fleetActionsClient.getResultsByIds(['action-id-1'])).toEqual({
+        items: [],
+        total: 0,
+      });
+      expect(esClientMock.search).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ignore_unavailable: true }),
+        expect.anything()
+      );
+    });
+
     it('should reject when given package name does not match result', async () => {
       const results = [
         { action_id: 'action-id-21', agent_id: 'agent-1', action_input_type: 'foo' },

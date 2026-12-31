@@ -113,7 +113,8 @@ function getIconFromSpec(spec: ConnectorSpecResponse): IconType {
 export function transformSpecToActionTypeModel(
   spec: ConnectorSpecResponse,
   docLinks: DocLinksStart,
-  uiSettings?: IUiSettingsClient
+  uiSettings?: IUiSettingsClient,
+  http?: HttpSetup
 ): ActionTypeModel {
   const registeredSpec = getConnectorSpec(spec.metadata.id);
 
@@ -130,9 +131,10 @@ export function transformSpecToActionTypeModel(
     getHideInUi: (_actionTypes: ActionType[]) =>
       shouldHideWorkflowsOnlyConnector(spec.metadata.supportedFeatureIds, uiSettings),
     actionConnectorFields: lazy(async () => {
-      const [{ generateFormFields }, { EuiSpacer }] = await Promise.all([
+      const [{ generateFormFields }, { EuiSpacer }, { AgentPolicyField }] = await Promise.all([
         import(/* webpackPrefetch: true */ '@kbn/response-ops-form-generator'),
         import('@elastic/eui'),
+        import('../components/agent_policy_field'),
       ]);
       const parsedZodSchema = fromConnectorSpecSchema(spec.schema);
       if (!parsedZodSchema) {
@@ -140,6 +142,20 @@ export function transformSpecToActionTypeModel(
       }
       const connectorZodSchema: ConnectorZodSchema = parsedZodSchema;
       const specActions = spec.actions ?? [];
+      // The agent may only call the connector's URL, so connectors need a URL setting to run on one.
+      const configProperties = (
+        spec.schema as {
+          properties?: {
+            config?: { properties?: Record<string, { validate?: { allowedHosts?: boolean } }> };
+          };
+        }
+      ).properties?.config?.properties;
+      const canRunOnAgent =
+        http !== undefined &&
+        specActions.length > 0 &&
+        Object.values(configProperties ?? {}).some(
+          (property) => property.validate?.allowedHosts === true
+        );
 
       // Bridges UseField's FieldHook API to ConnectorActionSelector's value/onChange props.
       const ConnectorActionSelectorField = ({
@@ -168,6 +184,7 @@ export function transformSpecToActionTypeModel(
         isEdit,
         authMode,
         hiddenSections,
+        registerPreSubmitValidator,
       }: ActionConnectorFieldsProps) {
         const narrowedSchema = useMemo(
           () => narrowSecretsSchemaForAuthMode(connectorZodSchema, authMode),
@@ -175,11 +192,23 @@ export function transformSpecToActionTypeModel(
 
           [authMode]
         );
-        const configFields = generateFormFields({
+        const generatedFields = generateFormFields({
           schema: narrowedSchema,
           formConfig: { disabled: readOnly, isEdit },
           metaFunctions: { getMeta, setMeta },
         });
+        const configFields = (
+          <>
+            {generatedFields}
+            {canRunOnAgent && (
+              <AgentPolicyField
+                http={http!}
+                readOnly={readOnly}
+                registerPreSubmitValidator={registerPreSubmitValidator}
+              />
+            )}
+          </>
+        );
 
         if (specActions.length <= 1) {
           return configFields;
@@ -243,6 +272,9 @@ function createConnectorFormSerializer() {
 
     if (updatedConfig.selectedActions == null) {
       delete updatedConfig.selectedActions;
+    }
+    if (!updatedConfig.agentPolicyId) {
+      delete updatedConfig.agentPolicyId;
     }
 
     return { ...formData, config: updatedConfig };
