@@ -115,6 +115,28 @@ const expectApiKeysInvalidatedByInvalidationTask = async (
 };
 
 /**
+ * Runs the invalidation task until no pending invalidation of the keys of the task is left. A key
+ * that is queued more than once can be invalidated by a run that read only some of its pending
+ * invalidations, so waiting for the run that invalidated the key is not enough.
+ */
+const expectPendingInvalidationsRemovedByInvalidationTask = async (
+  apiClient: ApiClientFixture,
+  esClient: Client,
+  cookieHeader: CookieHeader,
+  task: TaskWithApiKeys
+): Promise<void> => {
+  await expect
+    .poll(
+      async () => {
+        await runInvalidationTask(apiClient, cookieHeader);
+        return countPendingInvalidations(esClient, task);
+      },
+      { timeout: INVALIDATION_TIMEOUT_MS, intervals: [RUN_INVALIDATION_TASK_INTERVAL_MS] }
+    )
+    .toStrictEqual({ esApiKey: 0, uiamApiKey: 0 });
+};
+
+/**
  * Waits until the invalidation task reads a pending invalidation that was just queued. A run that
  * starts before its removal delay has passed would handle the older ones without it.
  */
@@ -377,17 +399,24 @@ apiTest.describe(
         expect(response).toHaveStatusCode(200);
         const { statuses } = response.body as { statuses: Array<{ success: boolean }> };
         expect(statuses.map(({ success }) => success)).toStrictEqual(taskIds.map(() => true));
-        taskIdsToCleanup.splice(0);
+        const queuedAt = new Date().toISOString();
+        for (const taskId of taskIds) {
+          taskIdsToCleanup.splice(taskIdsToCleanup.indexOf(taskId), 1);
+        }
 
         expect(await countPendingInvalidations(esClient, task)).toStrictEqual({
           esApiKey: 1,
           uiamApiKey: 1,
         });
 
+        await waitForRemovalDelay(queuedAt);
         await expectApiKeysInvalidatedByInvalidationTask(apiClient, esClient, cookieHeader, task);
-        await expect
-          .poll(() => countPendingInvalidations(esClient, task))
-          .toStrictEqual({ esApiKey: 0, uiamApiKey: 0 });
+        await expectPendingInvalidationsRemovedByInvalidationTask(
+          apiClient,
+          esClient,
+          cookieHeader,
+          task
+        );
       }
     );
 
@@ -407,17 +436,24 @@ apiTest.describe(
         for (const { id } of tasks) {
           await removeTask(apiClient, cookieHeader, id);
         }
+        const queuedAt = new Date().toISOString();
         expect(await countPendingInvalidations(esClient, task)).toStrictEqual({
           esApiKey: SHARED_API_KEY_TASK_COUNT,
           uiamApiKey: SHARED_API_KEY_TASK_COUNT,
         });
 
+        // A run that starts before the removal delay of the last one has passed would read only
+        // some of the pending invalidations of the key, and leave the others to a later run.
+        await waitForRemovalDelay(queuedAt);
         // UIAM revokes the key for the first pending invalidation only, and rejects a second
         // request for it. The others must still be taken off the queue.
         await expectApiKeysInvalidatedByInvalidationTask(apiClient, esClient, cookieHeader, task);
-        await expect
-          .poll(() => countPendingInvalidations(esClient, task))
-          .toStrictEqual({ esApiKey: 0, uiamApiKey: 0 });
+        await expectPendingInvalidationsRemovedByInvalidationTask(
+          apiClient,
+          esClient,
+          cookieHeader,
+          task
+        );
       }
     );
   }
