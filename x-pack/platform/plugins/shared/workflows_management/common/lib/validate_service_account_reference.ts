@@ -6,7 +6,7 @@
  */
 
 import type { Document, LineCounter } from 'yaml';
-import { isScalar } from 'yaml';
+import { isAlias, isMap, isScalar } from 'yaml';
 import { i18n } from '@kbn/i18n';
 import type { RunAsMode } from '@kbn/workflows';
 import { findRunAsMode } from '@kbn/workflows';
@@ -58,15 +58,17 @@ const collectServiceAccountIssues = async (
   id: string,
   {
     checkRunAsModeAvailability = true,
+    availableRunAsModes,
     lookup,
   }: {
     checkRunAsModeAvailability?: boolean;
+    availableRunAsModes?: readonly RunAsMode[];
     lookup?: ServiceAccountLookup;
   }
 ): Promise<ServiceAccountValidationIssue[]> => {
   const mode = findRunAsMode(id);
   if (mode) {
-    if (!checkRunAsModeAvailability) {
+    if (!checkRunAsModeAvailability || availableRunAsModes?.includes(mode)) {
       return [];
     }
     return [
@@ -134,23 +136,52 @@ const collectServiceAccountIssues = async (
   ];
 };
 
+const resolveAlias = (document: Document, node: unknown): unknown => {
+  const seen = new Set<unknown>();
+  let current = node;
+  while (isAlias(current) && !seen.has(current)) {
+    seen.add(current);
+    current = current.resolve(document);
+  }
+  return current;
+};
+
+const getRunAsNodeValue = (
+  document: Document | undefined
+): { value: string; range?: readonly [number, number, number] } | undefined => {
+  if (!document) return undefined;
+  const root = resolveAlias(document, document.contents);
+  if (!isMap(root)) return undefined;
+  const settings = resolveAlias(document, root.get('settings', true));
+  if (!isMap(settings)) return undefined;
+  const raw = settings.get('run_as', true);
+  const resolved = resolveAlias(document, raw);
+  if (!isScalar(resolved) || typeof resolved.value !== 'string' || !resolved.value) {
+    return undefined;
+  }
+  const range = isAlias(raw) || isScalar(raw) ? (raw.range ?? undefined) : undefined;
+  return { value: resolved.value, range };
+};
+
 /** Checks `settings.run_as` for server-side / shared YAML validation diagnostics. */
 export const collectServiceAccountDiagnostics = async (
   document: Document | undefined,
   options: {
     checkRunAsModeAvailability?: boolean;
+    availableRunAsModes?: readonly RunAsMode[];
     lookupServiceAccount?: ServiceAccountLookup;
   }
 ): Promise<WorkflowDiagnostic[]> => {
   if (!options.checkRunAsModeAvailability && !options.lookupServiceAccount) {
     return [];
   }
-  const node = document?.getIn(['settings', 'run_as'], true);
-  if (!isScalar(node) || typeof node.value !== 'string' || !node.value) {
+  const runAs = getRunAsNodeValue(document);
+  if (!runAs) {
     return [];
   }
-  const issues = await collectServiceAccountIssues(node.value, {
+  const issues = await collectServiceAccountIssues(runAs.value, {
     checkRunAsModeAvailability: options.checkRunAsModeAvailability,
+    availableRunAsModes: options.availableRunAsModes,
     lookup: options.lookupServiceAccount,
   });
   return issues.map(({ ruleId, severity, message }) => ({
@@ -166,15 +197,15 @@ export const collectServiceAccountDiagnostics = async (
 export const validateServiceAccountReference = async (
   document: Document,
   lineCounter: LineCounter,
-  lookup: ServiceAccountLookup
+  lookup?: ServiceAccountLookup,
+  availableRunAsModes?: readonly RunAsMode[]
 ): Promise<YamlValidationResult[]> => {
-  const node = document.getIn(['settings', 'run_as'], true);
-  if (!isScalar(node) || typeof node.value !== 'string' || !node.range) return [];
-  const id = node.value;
-  if (!id) return [];
+  const runAs = getRunAsNodeValue(document);
+  if (!runAs?.range) return [];
+  const { value: id, range } = runAs;
 
-  const start = lineCounter.linePos(node.range[0]);
-  const end = lineCounter.linePos(node.range[1]);
+  const start = lineCounter.linePos(range[0]);
+  const end = lineCounter.linePos(range[1]);
   const location = {
     id: `service-account-validation-${id}`,
     owner: 'service-account-validation' as const,
@@ -187,6 +218,7 @@ export const validateServiceAccountReference = async (
 
   const issues = await collectServiceAccountIssues(id, {
     checkRunAsModeAvailability: true,
+    availableRunAsModes,
     lookup,
   });
   return issues.map((issue) => ({

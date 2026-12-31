@@ -120,6 +120,70 @@ describe('QueryService', () => {
       await expect(queryService.executeQuery({ query: mockQuery })).rejects.toThrow('Query failed');
       expect(mockLogger.error).toHaveBeenCalled();
     });
+
+    describe('date columns', () => {
+      const dateResponse: EsqlQueryResponse = {
+        columns: [
+          { name: 'bucket', type: 'date' },
+          { name: 'precise', type: 'date_nanos' },
+          { name: 'label', type: 'keyword' },
+        ],
+        values: [
+          [
+            '2026-08-24T14:01:32.000Z',
+            '2026-08-24T14:01:32.123456789Z',
+            '2026-08-24T14:01:32.000Z',
+          ],
+        ],
+      };
+
+      it('returns date columns as ISO-8601 strings by default', async () => {
+        mockEsClient.esql.query.mockResolvedValue(dateResponse);
+
+        const result = await queryService.executeQuery({ query: mockQuery });
+
+        expect(result).toEqual([
+          {
+            bucket: '2026-08-24T14:01:32.000Z',
+            precise: '2026-08-24T14:01:32.123456789Z',
+            label: '2026-08-24T14:01:32.000Z',
+          },
+        ]);
+      });
+
+      it('returns date and date_nanos columns as epoch millis when normalizeDates is set', async () => {
+        mockEsClient.esql.query.mockResolvedValue(dateResponse);
+
+        const result = await queryService.executeQuery({
+          query: mockQuery,
+          normalizeDates: true,
+        });
+
+        expect(result).toEqual([
+          {
+            bucket: 1787580092000,
+            precise: 1787580092123,
+            label: '2026-08-24T14:01:32.000Z',
+          },
+        ]);
+      });
+
+      it('returns the same rows as the streaming path when normalizeDates is set', async () => {
+        mockEsClient.esql.query.mockResolvedValue(dateResponse);
+
+        const streamedRows: Array<Record<string, unknown>> = [];
+        for await (const batch of queryService.executeQueryStream({ query: mockQuery })) {
+          streamedRows.push(...batch);
+        }
+
+        const result = await queryService.executeQuery({
+          query: mockQuery,
+          normalizeDates: true,
+        });
+
+        expect(result).toEqual(streamedRows);
+      });
+    });
   });
 
   describe('executeQueryStream (arrow)', () => {

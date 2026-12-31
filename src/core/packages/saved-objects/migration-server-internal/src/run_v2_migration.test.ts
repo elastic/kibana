@@ -16,7 +16,7 @@ import {
   SavedObjectsSerializer,
 } from '@kbn/core-saved-objects-base-server-internal';
 import { ByteSizeValue } from '@kbn/config-schema';
-import { docLinksServiceMock } from '@kbn/core-doc-links-server-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import type { RunV2MigrationOpts } from './run_v2_migration';
 import { runV2Migration } from './run_v2_migration';
 import { DocumentMigrator } from './document_migrator';
@@ -338,6 +338,8 @@ const mockOptions = (kibanaVersion = '8.2.3'): RunV2MigrationOpts => {
         runOnRoles: ['migrator'],
       },
       useCumulativeLogger: false,
+      cleanupOutdatedIndices: false,
+      cleanupOutdatedIndicesMinAgeDays: 30,
     },
     elasticsearchClient: mockedClient,
     docLinks: docLinksServiceMock.createSetupContract(),

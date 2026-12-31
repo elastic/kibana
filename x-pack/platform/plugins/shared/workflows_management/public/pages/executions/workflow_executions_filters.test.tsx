@@ -154,6 +154,37 @@ describe('WorkflowExecutionsFilters', () => {
     expect(defaultControls?.map(({ field_name: fieldName }) => fieldName)).toContain(
       EXECUTED_BY_FILTER_FIELD
     );
+    expect(defaultControls?.map(({ field_name: fieldName }) => fieldName)).toContain(
+      'effectiveIdentity.profileUid'
+    );
+    expect(defaultControls?.map(({ field_name: fieldName }) => fieldName)).not.toContain(
+      'effectiveIdentity.mode'
+    );
+  });
+
+  it('offers Owner, Initiator, and Service account in the Run as mode selector', async () => {
+    const onRunAsModeChange = jest.fn();
+    getReadableWorkflowIds.mockResolvedValue({});
+
+    renderFilters({ onRunAsModeChange });
+
+    await waitFor(() => expect(screen.getByTestId('filterControls')).toBeInTheDocument());
+    const select = screen.getByTestId('workflowExecutionsRunAsModeFilter') as HTMLSelectElement;
+    expect(Array.from(select.options).map((option) => option.value)).toEqual([
+      '',
+      'owner',
+      'initiator',
+      'service_account',
+    ]);
+
+    fireEvent.change(select, { target: { value: 'service_account' } });
+    expect(onRunAsModeChange).toHaveBeenLastCalledWith('service_account');
+
+    fireEvent.change(select, { target: { value: 'owner' } });
+    expect(onRunAsModeChange).toHaveBeenLastCalledWith('owner');
+
+    fireEvent.change(select, { target: { value: '' } });
+    expect(onRunAsModeChange).toHaveBeenLastCalledWith(undefined);
   });
 
   it('migrates a saved executedBy control onto the display-name field', async () => {
@@ -188,6 +219,7 @@ describe('WorkflowExecutionsFilters', () => {
         { field_name: 'status' },
         { field_name: LEGACY_EXECUTED_BY_FILTER_FIELD, selected_options: ['u_jane'] },
         { field_name: EXECUTED_BY_FILTER_FIELD, selected_options: ['Jane Doe'] },
+        { field_name: 'effectiveIdentity.profileUid', selected_options: ['u_jane'] },
       ],
     });
 
@@ -205,12 +237,14 @@ describe('WorkflowExecutionsFilters', () => {
     const fields = dataViewSpec?.fields ?? {};
     expect(Object.keys(fields)).not.toContain(EXECUTED_BY_FILTER_FIELD);
     expect(Object.keys(fields)).not.toContain(LEGACY_EXECUTED_BY_FILTER_FIELD);
+    expect(Object.keys(fields)).not.toContain('effectiveIdentity.profileUid');
     expect(transformControls).toEqual(expect.any(Function));
     expect(
       transformControls?.([
         { field_name: 'status' },
         { field_name: LEGACY_EXECUTED_BY_FILTER_FIELD, selected_options: ['u_jane'] },
         { field_name: EXECUTED_BY_FILTER_FIELD, selected_options: ['Jane Doe'] },
+        { field_name: 'effectiveIdentity.profileUid', selected_options: ['u_jane'] },
       ])
     ).toEqual([{ field_name: 'status' }]);
   });

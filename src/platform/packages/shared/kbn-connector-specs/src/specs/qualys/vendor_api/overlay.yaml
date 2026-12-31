@@ -1,0 +1,82 @@
+overlay: 1.0.0
+info:
+  title: Qualys VM and PA API corrections
+  version: 1.0.0
+actions:
+  - target: $['x-ms-paths']['/api/2.0/fo/asset/group/?action=list'].get.responses['200'].content['application/xml'].schema
+    description: >-
+      The page of List Asset Groups has no example of the answer, only the DTD
+      (asset_group_list_output.dtd), which Qualys does not serve. This is its structure as the
+      connector reads it and as Qualys answered it on a live subscription (elastic/kibana#311519).
+    update:
+      type: object
+      xml: { name: ASSET_GROUP_LIST_OUTPUT }
+      properties:
+        RESPONSE:
+          type: object
+          properties:
+            DATETIME: { type: string }
+            ASSET_GROUP_LIST:
+              type: object
+              properties:
+                ASSET_GROUP:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      ID: { type: string }
+                      TITLE: { type: string }
+                      NETWORK_ID: { type: string }
+                      IP_SET:
+                        type: object
+                        properties:
+                          IP: { type: array, items: { type: string } }
+                          IP_RANGE: { type: array, items: { type: string } }
+            WARNING:
+              type: object
+              properties:
+                CODE: { type: string }
+                TEXT: { type: string }
+                URL: { type: string }
+
+  - target: $['paths']['/msp/ticket_edit.php'].post.responses['200'].content['application/xml'].schema
+    description: >-
+      The page of Edit Tickets has no example of the answer. This is its structure as the
+      connector reads it, which Qualys answered on a live subscription (elastic/kibana#311519):
+      the numbers of the tickets changed, and the tickets skipped with the reason.
+    update:
+      type: object
+      xml: { name: TICKET_EDIT_OUTPUT }
+      properties:
+        CHANGES:
+          type: object
+          properties:
+            TICKET_NUMBER_LIST:
+              type: object
+              properties:
+                TICKET_NUMBER: { type: array, items: { type: string } }
+        SKIPPED:
+          type: object
+          properties:
+            TICKET_LIST:
+              type: object
+              properties:
+                TICKET:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      NUMBER: { type: string }
+                      REASON: { type: string }
+
+  - target: $['x-ms-paths']['/api/2.0/fo/asset/ip/?action=add'].post.requestBody.content['application/x-www-form-urlencoded'].schema.required
+    description: >-
+      The page marks enable_vm, enable_pc and enable_sca as Required, but a request needs the
+      ones of the modules it adds the IPs to, and Qualys accepted `enable_vm` alone on a live
+      subscription (elastic/kibana#311519). Only `ips` is always required.
+    remove: true
+
+  - target: $['x-ms-paths']['/api/2.0/fo/asset/ip/?action=add'].post.requestBody.content['application/x-www-form-urlencoded'].schema
+    description: Only `ips` is always required (see the correction above).
+    update:
+      required: [ips]

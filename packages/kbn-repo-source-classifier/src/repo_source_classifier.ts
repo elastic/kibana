@@ -272,6 +272,24 @@ export class RepoSourceClassifier {
     const attrs = inferGroupAttrsFromPath(path.getRepoRel());
     const manifest = this.getManifest(path);
 
+    // Core entry points can have different visibility even when they share a package.
+    if (path.getRepoRel().startsWith('src/core/packages/')) {
+      const pkg = path.getPkgInfo();
+      const entry = pkg?.rel;
+      if (
+        entry === 'internal.ts' ||
+        entry === 'internal.mocks.ts' ||
+        (pkg &&
+          entry?.startsWith('src/') &&
+          this.resolver.resolve('./internal', pkg.pkgDir)?.type === 'file')
+      ) {
+        return 'private';
+      }
+      if (entry === 'mocks.ts') {
+        return 'shared';
+      }
+    }
+
     if (attrs.group !== 'common') {
       // this package has been moved to a 'group-specific' folder, the visibility is determined by its location
       return attrs.visibility;

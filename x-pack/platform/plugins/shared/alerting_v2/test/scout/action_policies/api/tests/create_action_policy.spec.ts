@@ -195,7 +195,7 @@ apiTest.describe('Create action policy API', { tag: testData.API_ENGINE_TAG }, (
     const response = await apiClient.post(testData.ACTION_POLICY_API_PATH, {
       headers: { ...testData.COMMON_HEADERS, ...writerHeaders },
       body: buildCreateActionPolicyData({
-        name: 'per-episode-policy',
+        name: 'per-alert-policy',
         grouping: { mode: 'per_alert' },
         throttle: { strategy: 'on_status_change' },
       }),

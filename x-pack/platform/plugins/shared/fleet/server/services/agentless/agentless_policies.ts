@@ -59,6 +59,7 @@ import {
   packagePolicyBreakingChangesToError,
 } from '../epm/packages';
 import { runWithCache } from '../epm/packages/cache';
+import { preserveInputConfig } from '../package_policies/preserve_input_config';
 import { appContextService, cloudConnectorService } from '..';
 import { FleetError, FleetNotFoundError, PackagePolicyRequestError } from '../../errors';
 import { MAX_CONCURRENT_AGENT_POLICIES_OPERATIONS_10 } from '../../constants';
@@ -587,6 +588,10 @@ export class AgentlessPoliciesServiceImpl implements AgentlessPoliciesService {
       let newPackagePolicy = simplifiedPackagePolicytoNewPackagePolicy(newPolicy, pkgInfo, {
         policyTemplate,
       });
+      newPackagePolicy.inputs = preserveInputConfig(
+        newPackagePolicy.inputs,
+        existingPackagePolicy.inputs
+      );
 
       // Handle cloud-connector add / reuse / swap. Detaching or swapping only updates the reference;
       // Previous connector is left in place, as connectors are shareable and managed via their own API.

@@ -18,6 +18,12 @@ import {
   MATCH_TECHNIQUE_ID,
   matchRunResult,
 } from '../../services/watches/hunt/common/match_run_shapes.fixture';
+import {
+  MATCH_REASON_SENTINEL,
+  READ_AS_ROUTINE,
+  suspectedAt,
+  withValidatedMatches,
+} from '../../services/watches/hunt/common/match_validation.fixture';
 
 const validPayload = {
   attachmentLabel: 'Significant Security Event',
@@ -480,6 +486,96 @@ describe('createSignificantSecurityEventAttachmentType', () => {
         ],
         extraction: false,
       });
+    });
+
+    const headLines = (text: string): string[] =>
+      text.split('\n').filter((line) => /^(Finding|Severity|Hunt result|Confirmed by):/.test(line));
+    const validatedFinding = (validation: Parameters<typeof withValidatedMatches>[1]) => {
+      const [{ data }] = buildUnconfirmedSseData(
+        withValidatedMatches(matchRunResult('matches only'), validation),
+        'tr-1',
+        spec
+      );
+      return data;
+    };
+    const textOfValidated = (validation: Parameters<typeof withValidatedMatches>[1]) =>
+      formatToText(attachmentType, formatContext, validatedFinding(validation));
+
+    it('heads a Suspected hit as one, at the severity the model gave, and never with its reason', async () => {
+      const value = await textOfValidated(suspectedAt('high'));
+      const [behaviorLine] = matchLines(value).filter((line) => !line.startsWith('  technique:'));
+
+      expect({
+        lines: headLines(value),
+        behaviorLine,
+        reason: value.includes(MATCH_REASON_SENTINEL),
+        extraction: /0\.93|critical|risk_score/.test(value),
+      }).toEqual({
+        lines: [
+          'Finding: suspected hit, high severity. A model read at least one row a Behavior Hunt query matched as attack activity, but nothing ties the rows to this report, so nothing here is confirmed yet.',
+          'Severity: high',
+          'Hunt result: suspected hit, not confirmed (2026-07-30T13:00:00.000Z to 2026-07-30T15:00:00.000Z)',
+          'Confirmed by: nothing yet (suspected hit)',
+        ],
+        behaviorLine:
+          '  T1543.002 (TA0003): Hunt: Systemd Service (T1543.002), suspected hit at high severity: executed and matched 3 row(s) in required indices, none tied to this report (unlinked_to_report). A model read at least one row as attack activity. This is not confirmed.',
+        reason: false,
+        extraction: false,
+      });
+    });
+
+    it('heads a match a model read as routine as one that needs review, never with its reason', async () => {
+      const value = await textOfValidated(READ_AS_ROUTINE);
+
+      expect({ lines: headLines(value), reason: value.includes(MATCH_REASON_SENTINEL) }).toEqual({
+        lines: headLines(await textOfNeedsReview('matches only')),
+        reason: false,
+      });
+    });
+
+    it.each(
+      MATCH_RUN_SHAPES.flatMap(({ name, result }) =>
+        [suspectedAt('high'), READ_AS_ROUTINE].flatMap((validation) =>
+          buildUnconfirmedSseData(withValidatedMatches(result, validation), 'tr-1', spec).map(
+            ({ data }) => [`the ${validation.outcome} finding of ${name}`, data] as const
+          )
+        )
+      )
+    )('never reads as cleared and never quotes the model, on %s', async (_name, data) => {
+      const value = await formatToText(attachmentType, formatContext, data);
+
+      expect(value).not.toMatch(/benign|not a hit|no confirmed hit|\(clean\)/i);
+      expect(value).not.toContain(MATCH_REASON_SENTINEL);
+    });
+
+    it('reads a stored Suspected hit whose validation is invalid as one that needs review, keeping its rows', async () => {
+      const data = validatedFinding({ ...suspectedAt('high'), reason: 'r'.repeat(601) });
+      const [behavior] = data.hunt_result?.tier2?.behaviors ?? [];
+      const stored = {
+        ...data,
+        hunt_result: data.hunt_result && {
+          ...data.hunt_result,
+          tier2: {
+            status: 'behaviors_proposed' as const,
+            behaviors: [
+              {
+                ...behavior,
+                unlinked_match: {
+                  ...behavior.unlinked_match,
+                  validation: { ...suspectedAt('high'), reason: 'r'.repeat(601) },
+                },
+              },
+            ],
+          },
+        },
+      };
+      const value = await formatToText(attachmentType, formatContext, stored);
+
+      expect(headLines(value)[0]).toBe(
+        'Finding: needs review. A Behavior Hunt query matched rows that nothing ties to this report, so nothing here is confirmed yet.'
+      );
+      expect(value).toContain('match-evt-1');
+      expect(value).not.toContain('r'.repeat(601));
     });
 
     it("says IOC Hunt's figures are the whole report's and none is tied to the match", async () => {

@@ -58,14 +58,26 @@ export const ServiceMapEdge = memo(
     });
 
     return (
-      <BaseEdge
-        id={id}
-        path={edgePath}
-        style={isFaint ? { ...style, opacity: FAINT_EDGE_OPACITY } : style}
-        markerEnd={markerEnd}
-        markerStart={markerStart}
-        data-test-subj={`serviceMapEdge-${id}`}
-      />
+      <>
+        <BaseEdge
+          id={id}
+          path={edgePath}
+          interactionWidth={0}
+          style={isFaint ? { ...style, opacity: FAINT_EDGE_OPACITY } : style}
+          markerEnd={markerEnd}
+          markerStart={markerStart}
+          data-test-subj={`serviceMapEdge-${id}`}
+        />
+        {/* BaseEdge's hit stroke cannot take a test subject. Same 20px width as its default. */}
+        <path
+          d={edgePath}
+          fill="none"
+          strokeOpacity={0}
+          strokeWidth={20}
+          className="react-flow__edge-interaction"
+          data-test-subj={`serviceMapEdgeInteraction-${id}-hit`}
+        />
+      </>
     );
   }
 );
