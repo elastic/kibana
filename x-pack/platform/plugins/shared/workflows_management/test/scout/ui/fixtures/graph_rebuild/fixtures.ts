@@ -205,7 +205,7 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         connectorTypeId: '.cape_sandbox',
         config: { url: 'https://capesandbox.com' },
         // Creating a connector does not call out, so the CAPE server is never reached.
-        secrets: { authType: 'api_key_header', Authorization: 'Token scout' },
+        secrets: { authType: 'api_key_header_with_tls', apiKey: 'Token scout' },
       },
     ],
     knownGaps: [],
