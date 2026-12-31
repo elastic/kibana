@@ -399,27 +399,36 @@ Fired when a tool call fails.
 | `error_message` | keyword | yes | Error message (truncated to 500 chars). |
 | `duration_ms` | integer | yes | Tool execution time in milliseconds. |
 
-### `agent_builder_conversation_size`
+### `agent_builder_conversation_snapshot`
 
 Fired once per **execution** of a stored conversation, after its terminal write has landed: when
-the round completes, pauses, resumes, fails or is aborted. It carries sizes only, never content.
+the round completes, pauses, resumes, fails or is aborted. It describes the conversation as it is
+then stored, with counts and sizes only, never content. Unlike `agent_builder_execution_complete`,
+it is also sent for failed and aborted executions.
 
-Sizes are estimates. They are computed without serializing the conversation, and leave out the
-characters JSON escaping adds, so the stored document is larger, `conversation_rounds` most of all
-because it holds tool results as JSON strings. Kibana also logs a warning when `total_bytes`
-exceeds `CONVERSATION_SIZE_WARNING_BYTES`.
+A size is the UTF-8 length of that part of the conversation serialized as JSON. The stored document
+is somewhat larger, because `conversation_rounds` holds tool results as JSON strings, which escapes
+them a second time. Kibana also logs a warning when `total_bytes` exceeds
+`CONVERSATION_SIZE_WARNING_BYTES`.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `agent_id` | keyword | yes | Normalized agent ID. |
 | `conversation_id` | keyword | yes | Conversation ID. |
+| `conversation_kind` | keyword | yes | `thread` when the conversation is a thread, `parent` otherwise. See [Conversation kind](#conversation-kind). |
+| `parent_conversation_id` | keyword | no | The conversation the thread was started from. Set only when `conversation_kind` is `thread`. |
 | `execution_id` | keyword | yes | Agent execution ID. Joins to `agent_builder_tool_call_success` for the size of each tool result. |
+| `outcome` | keyword | yes | How the execution ended: `responded`, `prompt_requested` (paused for human input), `failed` or `aborted`. |
 | `round_count` | integer | yes | Number of rounds in the conversation. |
 | `attachment_version_count` | integer | yes | Number of stored attachment versions, across all attachments. |
-| `rounds_bytes` | long | yes | Estimated size of the rounds. |
-| `events_bytes` | long | yes | Estimated size of the timeline events. |
-| `attachments_bytes` | long | yes | Estimated size of the attachments, all versions included. |
-| `state_bytes` | long | yes | Estimated size of the conversation state. |
+| `tool_call_count` | integer | yes | Number of tool calls in the rounds. |
+| `truncated_tool_result_count` | integer | yes | Number of tool calls whose stored results were cut by the storage limit (`MAX_TOOL_RESULT_BYTES`). |
+| `tool_results_bytes` | long | yes | Size of the tool results in the rounds. Part of `rounds_bytes`. |
+| `max_tool_result_bytes` | long | yes | Size of the results of the largest tool call. |
+| `rounds_bytes` | long | yes | Size of the rounds. |
+| `events_bytes` | long | yes | Size of the timeline events. |
+| `attachments_bytes` | long | yes | Size of the attachments, all versions included. |
+| `state_bytes` | long | yes | Size of the conversation state. |
 | `total_bytes` | long | yes | Sum of the four sizes above. |
 
 ### `agent_builder_conversation_fields_changed`

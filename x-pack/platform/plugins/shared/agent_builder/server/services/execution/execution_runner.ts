@@ -36,7 +36,6 @@ import type { ConversationOperation } from '@kbn/agent-builder-server/execution'
 import type {
   AssistantResponse,
   ChatEvent,
-  Conversation,
   ConverseInput,
   ConversationRoundAuthor,
 } from '@kbn/agent-builder-common';
@@ -85,7 +84,8 @@ import {
   mergeAdjacentChunkEvents,
   type ConversationWithOperation,
 } from './utils';
-import { reportConversationSize } from './utils/report_conversation_size';
+import type { OnExecutionPersisted } from './utils/conversations';
+import { reportConversationSnapshot } from './utils/report_conversation_snapshot';
 import { reportRoundTelemetry } from './utils/report_round_telemetry';
 import { buildExecutionTelemetryMetadata } from './utils/build_execution_telemetry_metadata';
 import type { AnalyticsService, TrackingService } from '../../telemetry';
@@ -281,17 +281,18 @@ const handleConversationExecution = async ({
   const roundOrigin = origin ? { type: origin.type } : undefined;
   const telemetryOrigin = resolveTelemetryOrigin({ conversation, requestOrigin: origin?.type });
 
-  let sizeReported = false;
-  const onPersisted = (persisted: Conversation) => {
+  let snapshotReported = false;
+  const onPersisted: OnExecutionPersisted = (persisted, outcome) => {
     // A cancelled run can be saved twice: a save cut by the abort deadline still finishes.
-    if (sizeReported) {
+    if (snapshotReported) {
       return;
     }
-    sizeReported = true;
-    reportConversationSize({
+    snapshotReported = true;
+    reportConversationSnapshot({
       conversation: persisted,
       agentId,
       executionId: execution.executionId,
+      outcome,
       analyticsService,
       logger,
     });
@@ -778,7 +779,7 @@ const buildPersistenceEvents = ({
   nextInput: ConverseInput;
   author?: ConversationRoundAuthor;
   releaseExecutionId: string;
-  onPersisted: (conversation: Conversation) => void;
+  onPersisted: OnExecutionPersisted;
 }): Observable<ChatEvent> => {
   const roundCompletedEvents$ = agentEvents$.pipe(filter(isRoundCompleteEvent));
 

@@ -614,7 +614,10 @@ describe('conversations utils', () => {
       );
     };
 
-    it('hands the stored conversation to onPersisted', async () => {
+    it.each([
+      { status: ConversationRoundStatus.completed, outcome: 'responded' },
+      { status: ConversationRoundStatus.awaitingPrompt, outcome: 'prompt_requested' },
+    ])('hands the stored conversation to onPersisted as $outcome', async ({ status, outcome }) => {
       const conversationClient = createConversationClientMock();
       const conversation = withOperation(createEmptyConversation({ id: 'conv-1' }), 'UPDATE');
       const stored = createEmptyConversation({ id: 'conv-1', title: 'as stored' });
@@ -627,10 +630,7 @@ describe('conversations utils', () => {
           conversationClient,
           roundCompletedEvents$: of({
             type: ChatEventType.roundComplete,
-            data: {
-              round: createRound({ id: 'round-1', status: ConversationRoundStatus.completed }),
-              resumed: false,
-            },
+            data: { round: createRound({ id: 'round-1', status }), resumed: false },
           } as RoundCompleteEvent),
           releaseExecutionId: 'exec-1',
           onPersisted,
@@ -638,7 +638,7 @@ describe('conversations utils', () => {
       );
 
       expect(onPersisted).toHaveBeenCalledTimes(1);
-      expect(onPersisted).toHaveBeenCalledWith(stored);
+      expect(onPersisted).toHaveBeenCalledWith(stored, outcome);
     });
 
     it('passes releaseExecutionId to the round rewrite', async () => {
@@ -1061,7 +1061,7 @@ describe('conversations utils', () => {
       );
 
       expect(onPersisted).toHaveBeenCalledTimes(1);
-      expect(onPersisted).toHaveBeenCalledWith(stored);
+      expect(onPersisted).toHaveBeenCalledWith(stored, 'responded');
     });
 
     it('passes releaseExecutionId to the resume append', async () => {
@@ -1439,22 +1439,28 @@ describe('conversations utils', () => {
       expect(written.map((e) => e.type)).toEqual([TimelineEventType.executionFailed]);
     });
 
-    it('hands the stored conversation to onPersisted when the interruption is written', async () => {
-      const conversationClient = createConversationClientMock();
-      echoWrite(conversationClient);
-      const onPersisted = jest.fn();
+    it.each([
+      { outcome: 'failed', error: new Error('boom') },
+      { outcome: 'aborted', error: createRequestAbortedError('stop') },
+    ])(
+      'hands the stored conversation to onPersisted as $outcome when the interruption is written',
+      async ({ outcome, error }) => {
+        const conversationClient = createConversationClientMock();
+        echoWrite(conversationClient);
+        const onPersisted = jest.fn();
 
-      await persistExecutionInterruption({
-        ...baseParams(conversationClient),
-        error: new Error('boom'),
-        interrupted: interruptedData(),
-        onPersisted,
-      });
+        await persistExecutionInterruption({
+          ...baseParams(conversationClient),
+          error,
+          interrupted: interruptedData(),
+          onPersisted,
+        });
 
-      const stored = await conversationClient.replaceRoundEvents.mock.results[0].value;
-      expect(onPersisted).toHaveBeenCalledTimes(1);
-      expect(onPersisted).toHaveBeenCalledWith(stored);
-    });
+        const stored = await conversationClient.replaceRoundEvents.mock.results[0].value;
+        expect(onPersisted).toHaveBeenCalledTimes(1);
+        expect(onPersisted).toHaveBeenCalledWith(stored, outcome);
+      }
+    );
 
     it('does not call onPersisted when the interruption write is skipped', async () => {
       const conversationClient = createConversationClientMock();

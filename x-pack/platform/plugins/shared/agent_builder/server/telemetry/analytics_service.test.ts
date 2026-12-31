@@ -1326,33 +1326,35 @@ describe('AnalyticsService', () => {
     });
   });
 
-  describe('reportConversationSize', () => {
-    const size = {
-      rounds: 100,
-      events: 200,
-      attachments: 30,
-      state: 4,
-      total: 334,
+  describe('reportConversationSnapshot', () => {
+    const snapshot = {
+      agentId: 'my_custom_agent',
+      conversationId: 'conv-1',
+      executionId: 'exec-1',
+      outcome: 'failed' as const,
+      roundCount: 3,
+      attachmentVersionCount: 7,
+      toolResults: { callCount: 5, truncatedCount: 1, totalBytes: 90, maxBytes: 60 },
+      size: { rounds: 100, events: 200, attachments: 30, state: 4, total: 334 },
     };
 
-    it('reports the ConversationSize event with correct field mapping', () => {
-      service.reportConversationSize({
-        agentId: 'my_custom_agent',
-        conversationId: 'conv-1',
-        executionId: 'exec-1',
-        roundCount: 3,
-        attachmentVersionCount: 7,
-        size,
-      });
+    it('reports the ConversationSnapshot event with correct field mapping', () => {
+      service.reportConversationSnapshot(snapshot);
 
       expect(analytics.reportEvent).toHaveBeenCalledWith(
-        AGENT_BUILDER_EVENT_TYPES.ConversationSize,
+        AGENT_BUILDER_EVENT_TYPES.ConversationSnapshot,
         {
           agent_id: 'custom-da3031a511e7fadf',
           conversation_id: 'conv-1',
+          conversation_kind: 'parent',
           execution_id: 'exec-1',
+          outcome: 'failed',
           round_count: 3,
           attachment_version_count: 7,
+          tool_call_count: 5,
+          truncated_tool_result_count: 1,
+          tool_results_bytes: 90,
+          max_tool_result_bytes: 60,
           rounds_bytes: 100,
           events_bytes: 200,
           attachments_bytes: 30,
@@ -1362,21 +1364,27 @@ describe('AnalyticsService', () => {
       );
     });
 
+    it('reports the parent of a thread', () => {
+      service.reportConversationSnapshot({
+        ...snapshot,
+        parentConversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+      });
+
+      expect(analytics.reportEvent).toHaveBeenCalledWith(
+        AGENT_BUILDER_EVENT_TYPES.ConversationSnapshot,
+        expect.objectContaining({
+          conversation_kind: 'thread',
+          parent_conversation_id: 'parent-1',
+        })
+      );
+    });
+
     it('does not throw when reporting throws', () => {
       analytics.reportEvent.mockImplementation(() => {
         throw new Error('boom');
       });
 
-      expect(() =>
-        service.reportConversationSize({
-          agentId: 'my_custom_agent',
-          conversationId: 'conv-1',
-          executionId: 'exec-1',
-          roundCount: 1,
-          attachmentVersionCount: 0,
-          size,
-        })
-      ).not.toThrow();
+      expect(() => service.reportConversationSnapshot(snapshot)).not.toThrow();
     });
   });
 

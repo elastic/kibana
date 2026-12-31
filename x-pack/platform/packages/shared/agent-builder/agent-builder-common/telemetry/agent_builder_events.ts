@@ -45,7 +45,7 @@ export const AGENT_BUILDER_EVENT_TYPES = {
   FeedbackSubmitted: `${TELEMETRY_PREFIX}_feedback_submitted`,
   FeedbackRetracted: `${TELEMETRY_PREFIX}_feedback_retracted`,
   CompactionTriggered: `${TELEMETRY_PREFIX}_compaction_triggered`,
-  ConversationSize: `${TELEMETRY_PREFIX}_conversation_size`,
+  ConversationSnapshot: `${TELEMETRY_PREFIX}_conversation_snapshot`,
   ConversationFieldsChanged: `${TELEMETRY_PREFIX}_conversation_fields_changed`,
   ThreadCreated: `${TELEMETRY_PREFIX}_thread_created`,
 } as const;
@@ -539,12 +539,22 @@ export interface ReportCompactionTriggeredParams {
   model_id: string;
 }
 
-export interface ReportConversationSizeParams {
+/** How the execution that stored the conversation ended. */
+export type ConversationSnapshotOutcome = 'responded' | 'prompt_requested' | 'failed' | 'aborted';
+
+export interface ReportConversationSnapshotParams {
   agent_id: string;
   conversation_id: string;
+  conversation_kind: TelemetryConversationKind;
+  parent_conversation_id?: string;
   execution_id: string;
+  outcome: ConversationSnapshotOutcome;
   round_count: number;
   attachment_version_count: number;
+  tool_call_count: number;
+  truncated_tool_result_count: number;
+  tool_results_bytes: number;
+  max_tool_result_bytes: number;
   rounds_bytes: number;
   events_bytes: number;
   attachments_bytes: number;
@@ -591,7 +601,7 @@ export interface AgentBuilderTelemetryEventsMap {
   [AGENT_BUILDER_EVENT_TYPES.FeedbackRetracted]: ReportFeedbackRetractedParams;
   [AGENT_BUILDER_EVENT_TYPES.CompactionTriggered]: ReportCompactionTriggeredParams;
   /** Fired once per execution, after its terminal write has landed. */
-  [AGENT_BUILDER_EVENT_TYPES.ConversationSize]: ReportConversationSizeParams;
+  [AGENT_BUILDER_EVENT_TYPES.ConversationSnapshot]: ReportConversationSnapshotParams;
   /** Fired once per write that changed a template field opted in with `report_changes`. */
   [AGENT_BUILDER_EVENT_TYPES.ConversationFieldsChanged]: ReportConversationFieldsChangedParams;
   /** Fired once per thread, after it is stored and recorded on its parent. */
@@ -632,7 +642,7 @@ export type AgentBuilderTelemetryEvent =
   | EventTypeOpts<ReportFeedbackSubmittedParams>
   | EventTypeOpts<ReportFeedbackRetractedParams>
   | EventTypeOpts<ReportCompactionTriggeredParams>
-  | EventTypeOpts<ReportConversationSizeParams>;
+  | EventTypeOpts<ReportConversationSnapshotParams>;
 // Type union of all event type strings for use in union types
 export type AgentBuilderEventTypes =
   | typeof AGENT_BUILDER_EVENT_TYPES.OptInAction
@@ -668,7 +678,7 @@ export type AgentBuilderEventTypes =
   | typeof AGENT_BUILDER_EVENT_TYPES.FeedbackSubmitted
   | typeof AGENT_BUILDER_EVENT_TYPES.FeedbackRetracted
   | typeof AGENT_BUILDER_EVENT_TYPES.CompactionTriggered
-  | typeof AGENT_BUILDER_EVENT_TYPES.ConversationSize;
+  | typeof AGENT_BUILDER_EVENT_TYPES.ConversationSnapshot;
 
 const OPT_IN_EVENT: AgentBuilderTelemetryEvent = {
   eventType: AGENT_BUILDER_EVENT_TYPES.OptInAction,
@@ -2386,8 +2396,8 @@ const COMPACTION_TRIGGERED_EVENT: AgentBuilderTelemetryEvent = {
   },
 };
 
-const CONVERSATION_SIZE_EVENT: AgentBuilderTelemetryEvent = {
-  eventType: AGENT_BUILDER_EVENT_TYPES.ConversationSize,
+const CONVERSATION_SNAPSHOT_EVENT: AgentBuilderTelemetryEvent = {
+  eventType: AGENT_BUILDER_EVENT_TYPES.ConversationSnapshot,
   schema: {
     agent_id: {
       type: 'keyword',
@@ -2404,10 +2414,32 @@ const CONVERSATION_SIZE_EVENT: AgentBuilderTelemetryEvent = {
         optional: false,
       },
     },
+    conversation_kind: {
+      type: 'keyword',
+      _meta: {
+        description: CONVERSATION_KIND_DESCRIPTION,
+        optional: false,
+      },
+    },
+    parent_conversation_id: {
+      type: 'keyword',
+      _meta: {
+        description: PARENT_CONVERSATION_ID_DESCRIPTION,
+        optional: true,
+      },
+    },
     execution_id: {
       type: 'keyword',
       _meta: {
         description: 'Agent execution ID',
+        optional: false,
+      },
+    },
+    outcome: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'How the execution ended: responded (the round is finished), prompt_requested (paused for human input), failed or aborted',
         optional: false,
       },
     },
@@ -2425,38 +2457,66 @@ const CONVERSATION_SIZE_EVENT: AgentBuilderTelemetryEvent = {
         optional: false,
       },
     },
+    tool_call_count: {
+      type: 'integer',
+      _meta: {
+        description: 'Number of tool calls in the rounds of the conversation',
+        optional: false,
+      },
+    },
+    truncated_tool_result_count: {
+      type: 'integer',
+      _meta: {
+        description: 'Number of tool calls whose stored results were cut by the storage limit',
+        optional: false,
+      },
+    },
+    tool_results_bytes: {
+      type: 'long',
+      _meta: {
+        description: 'Serialized size in bytes of the tool results in the rounds',
+        optional: false,
+      },
+    },
+    max_tool_result_bytes: {
+      type: 'long',
+      _meta: {
+        description: 'Serialized size in bytes of the results of the largest tool call',
+        optional: false,
+      },
+    },
     rounds_bytes: {
       type: 'long',
       _meta: {
-        description: 'Estimated size in bytes of the conversation rounds',
+        description: 'Serialized size in bytes of the conversation rounds',
         optional: false,
       },
     },
     events_bytes: {
       type: 'long',
       _meta: {
-        description: 'Estimated size in bytes of the timeline events',
+        description: 'Serialized size in bytes of the timeline events',
         optional: false,
       },
     },
     attachments_bytes: {
       type: 'long',
       _meta: {
-        description: 'Estimated size in bytes of the attachments, all versions included',
+        description: 'Serialized size in bytes of the attachments, all versions included',
         optional: false,
       },
     },
     state_bytes: {
       type: 'long',
       _meta: {
-        description: 'Estimated size in bytes of the conversation state',
+        description: 'Serialized size in bytes of the conversation state',
         optional: false,
       },
     },
     total_bytes: {
       type: 'long',
       _meta: {
-        description: 'Sum of the estimated sizes of the rounds, events, attachments and state',
+        description: 'Sum of the sizes of the rounds, events, attachments and state',
         optional: false,
       },
     },
@@ -2497,7 +2557,7 @@ export const agentBuilderServerEbtEvents: Array<EventTypeOpts<Record<string, unk
   TOOL_CALL_SUCCESS_EVENT,
   TOOL_CALL_ERROR_EVENT,
   COMPACTION_TRIGGERED_EVENT,
-  CONVERSATION_SIZE_EVENT,
+  CONVERSATION_SNAPSHOT_EVENT,
   CONVERSATION_FIELDS_CHANGED_EVENT,
   DOCUMENT_READ_EVENT,
   THREAD_CREATED_EVENT,

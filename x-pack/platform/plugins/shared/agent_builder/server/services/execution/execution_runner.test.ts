@@ -146,7 +146,7 @@ const createTelemetryMocks = () => ({
     reportRoundComplete: jest.fn(),
     reportExecutionComplete: jest.fn(),
     reportRoundError: jest.fn(),
-    reportConversationSize: jest.fn(),
+    reportConversationSnapshot: jest.fn(),
   },
 });
 type TelemetryMocks = ReturnType<typeof createTelemetryMocks>;
@@ -2310,15 +2310,20 @@ describe('handleAgentExecution — interrupted executions', () => {
   });
 
   it.each([
-    { outcome: 'completes', events: [makeRoundStartedEvent(), makeRoundCompleteEvent()] },
     {
-      outcome: 'fails',
+      ending: 'completes',
+      events: [makeRoundStartedEvent(), makeRoundCompleteEvent()],
+      outcome: 'responded',
+    },
+    {
+      ending: 'fails',
       events: [makeRoundStartedEvent(), makeRoundInterruptedEvent()],
       error: new Error('llm exploded'),
+      outcome: 'failed',
     },
   ])(
-    'reports the size of the stored conversation once when the run $outcome',
-    async ({ events, error }) => {
+    'reports a snapshot of the stored conversation once when the run $ending',
+    async ({ events, error, outcome }) => {
       const conversationClient = echoingClient();
       stubResolveServices(conversationClient);
       mockAgentStream(events, 'asyncShared', error);
@@ -2344,19 +2349,20 @@ describe('handleAgentExecution — interrupted executions', () => {
       });
       await collect(events$);
 
-      const { reportConversationSize } = telemetry.analyticsService;
-      expect(reportConversationSize).toHaveBeenCalledTimes(1);
-      expect(reportConversationSize).toHaveBeenCalledWith(
+      const { reportConversationSnapshot } = telemetry.analyticsService;
+      expect(reportConversationSnapshot).toHaveBeenCalledTimes(1);
+      expect(reportConversationSnapshot).toHaveBeenCalledWith(
         expect.objectContaining({
           agentId: 'test-agent',
           conversationId: 'conversation-1',
           executionId: 'execution-1',
+          outcome,
         })
       );
     }
   );
 
-  it('reports the size once when a cancelled run still has a save in progress', async () => {
+  it('reports one snapshot when a cancelled run still has a save in progress', async () => {
     const conversationClient = echoingClient();
     const save = conversationClient.replaceRoundEvents.getMockImplementation()!;
     let finishFirstSave = () => {};
@@ -2403,7 +2409,7 @@ describe('handleAgentExecution — interrupted executions', () => {
     }
 
     expect(conversationClient.replaceRoundEvents).toHaveBeenCalledTimes(2);
-    expect(telemetry.analyticsService.reportConversationSize).toHaveBeenCalledTimes(1);
+    expect(telemetry.analyticsService.reportConversationSnapshot).toHaveBeenCalledTimes(1);
   });
 
   it('storeConversation=false: nothing is written and the error surfaces unchanged in kind', async () => {
