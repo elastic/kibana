@@ -9,7 +9,7 @@
 
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { Logger } from '@kbn/logging';
-import type { CoreContext } from '@kbn/core-base-server-internal';
+import type { CoreContext } from '@kbn/core-base-server/internal';
 import type { InternalHttpServiceSetup } from '@kbn/core-http-server-internal';
 import type { RequestHandlerContext } from '@kbn/core-http-request-handler-context-server';
 import type { InternalSavedObjectsServiceStart } from '@kbn/core-saved-objects-server-internal';

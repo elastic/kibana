@@ -1,0 +1,411 @@
+{
+  "sha1": "862baf83ad9427f7c64640008c09cd90b900e23b",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "81a08473abf03b5-b44f81e8f38bf27",
+      "title": "Login Selector: anonymous should be able to log in from Login Selector",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_anonymous.spec.ts",
+        "line": 28,
+        "column": 5
+      }
+    },
+    {
+      "id": "81a08473abf03b5-3cb9002eb6a07d1",
+      "title": "Login Selector: anonymous should be able to log in from Login Selector even if client provides certificate and PKI is enabled",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_anonymous.spec.ts",
+        "line": 28,
+        "column": 5
+      }
+    },
+    {
+      "id": "632baae64379399-1c9d7fae2d59dd3",
+      "title": "Login Selector: Kerberos should be able to log in from Login Selector",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_kerberos.spec.ts",
+        "line": 28,
+        "column": 55
+      }
+    },
+    {
+      "id": "632baae64379399-a6b57bd0fb4b1ab",
+      "title": "Login Selector: Kerberos should be able to log in from Login Selector even if client provides certificate and PKI is enabled",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_kerberos.spec.ts",
+        "line": 28,
+        "column": 55
+      }
+    },
+    {
+      "id": "a53f5d94cf0ce73-4fd0b10a11a4edc",
+      "title": "Login Selector: OpenID Connect should be able to log in via IdP initiated login",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_oidc.spec.ts",
+        "line": 23,
+        "column": 96
+      }
+    },
+    {
+      "id": "a53f5d94cf0ce73-26f50d99009860b",
+      "title": "Login Selector: OpenID Connect should fail IdP initiated login if state is not matching",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_oidc.spec.ts",
+        "line": 50,
+        "column": 43
+      }
+    },
+    {
+      "id": "a53f5d94cf0ce73-03228f6abef74ae",
+      "title": "Login Selector: OpenID Connect should fail IdP initiated login if issuer is not known",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_oidc.spec.ts",
+        "line": 61,
+        "column": 29
+      }
+    },
+    {
+      "id": "a53f5d94cf0ce73-43ec54858564ae4",
+      "title": "Login Selector: OpenID Connect should be able to log in via SP initiated login",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_oidc.spec.ts",
+        "line": 71,
+        "column": 19
+      }
+    },
+    {
+      "id": "5c4c75b61ac8f6d-2a94530fbe40055",
+      "title": "Login Selector: PKI over HTTP/1.1 should redirect user to a login selector even if client provides certificate",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_pki_http1.spec.ts",
+        "line": 22,
+        "column": 99
+      }
+    },
+    {
+      "id": "5c4c75b61ac8f6d-edb78bb4d5f85be",
+      "title": "Login Selector: PKI over HTTP/1.1 should be able to log in from Login Selector",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_pki_http1.spec.ts",
+        "line": 27,
+        "column": 41
+      }
+    },
+    {
+      "id": "c220532589de5b1-6df3193a8c3aa83",
+      "title": "Login Selector: PKI should redirect user to a login selector even if client provides certificate",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_pki.spec.ts",
+        "line": 20,
+        "column": 85
+      }
+    },
+    {
+      "id": "c220532589de5b1-65b6b36dff9041b",
+      "title": "Login Selector: PKI should be able to log in from Login Selector",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_pki.spec.ts",
+        "line": 25,
+        "column": 41
+      }
+    },
+    {
+      "id": "e574cdd51cb707d-33d404cf5b2ed88",
+      "title": "Login Selector: redirect should redirect user to a login selector",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_redirect.spec.ts",
+        "line": 17,
+        "column": 90
+      }
+    },
+    {
+      "id": "e574cdd51cb707d-22d01daf9d3eac0",
+      "title": "Login Selector: redirect should allow access to login selector with intermediate authentication cookie",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_redirect.spec.ts",
+        "line": 22,
+        "column": 12
+      }
+    },
+    {
+      "id": "e574cdd51cb707d-f9db13884e4b83f",
+      "title": "Login Selector: redirect preserves auth_provider_hint when accessing Kibana with intermediate authentication cookie",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_redirect.spec.ts",
+        "line": 45,
+        "column": 24
+      }
+    },
+    {
+      "id": "c9daf9b5da3580f-bbf251a5c1ee3c0",
+      "title": "Login Selector: SAML IdP initiated login should be able to log in via IdP initiated login for saml1",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_saml_idp_initiated.spec.ts",
+        "line": 30,
+        "column": 32
+      }
+    },
+    {
+      "id": "c9daf9b5da3580f-9c93f2515af6be1",
+      "title": "Login Selector: SAML IdP initiated login should redirect to URL from relay state only for providers that explicitly enabled it: saml1",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_saml_idp_initiated.spec.ts",
+        "line": 34,
+        "column": 29
+      }
+    },
+    {
+      "id": "c9daf9b5da3580f-e3130d57f1c1f2f",
+      "title": "Login Selector: SAML IdP initiated login should not redirect to URL from relay state if URL is not internal: saml1",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_saml_idp_initiated.spec.ts",
+        "line": 40,
+        "column": 8
+      }
+    },
+    {
+      "id": "c9daf9b5da3580f-a6e61755734df3e",
+      "title": "Login Selector: SAML IdP initiated login should be able to log in via IdP initiated login even if session with other provider type exists: saml1",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_saml_idp_initiated.spec.ts",
+        "line": 45,
+        "column": 46
+      }
+    },
+    {
+      "id": "c9daf9b5da3580f-f1415a958f2a289",
+      "title": "Login Selector: SAML IdP initiated login should be able to log in via IdP initiated login for saml2",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_saml_idp_initiated.spec.ts",
+        "line": 30,
+        "column": 32
+      }
+    },
+    {
+      "id": "c9daf9b5da3580f-3772f697b273ae4",
+      "title": "Login Selector: SAML IdP initiated login should redirect to URL from relay state only for providers that explicitly enabled it: saml2",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_saml_idp_initiated.spec.ts",
+        "line": 34,
+        "column": 29
+      }
+    },
+    {
+      "id": "c9daf9b5da3580f-af57960708f4638",
+      "title": "Login Selector: SAML IdP initiated login should not redirect to URL from relay state if URL is not internal: saml2",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_saml_idp_initiated.spec.ts",
+        "line": 40,
+        "column": 8
+      }
+    },
+    {
+      "id": "c9daf9b5da3580f-51998ec492a9d57",
+      "title": "Login Selector: SAML IdP initiated login should be able to log in via IdP initiated login even if session with other provider type exists: saml2",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_saml_idp_initiated.spec.ts",
+        "line": 45,
+        "column": 46
+      }
+    },
+    {
+      "id": "c9daf9b5da3580f-7cbc2f8f4274e7a",
+      "title": "Login Selector: SAML IdP initiated login should be able to log in via IdP initiated login even if session with other SAML provider exists",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_saml_idp_initiated.spec.ts",
+        "line": 57,
+        "column": 57
+      }
+    },
+    {
+      "id": "c9daf9b5da3580f-abef765bbb515f7",
+      "title": "Login Selector: SAML IdP initiated login should redirect to URL from relay state even if session with other SAML provider exists",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_saml_idp_initiated.spec.ts",
+        "line": 71,
+        "column": 27
+      }
+    },
+    {
+      "id": "c9daf9b5da3580f-0ee0cddc7e320e6",
+      "title": "Login Selector: SAML IdP initiated login should fail for IdP initiated login if intermediate session with other SAML provider exists",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_saml_idp_initiated.spec.ts",
+        "line": 92,
+        "column": 33
+      }
+    },
+    {
+      "id": "4bbf2f1da0709ab-42890cad1b7aca7",
+      "title": "Login Selector: SAML multi tab should be able to have many pending SP initiated logins all successfully succeed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_saml_multi_tab.spec.ts",
+        "line": 23,
+        "column": 96
+      }
+    },
+    {
+      "id": "3ea2483f4fede75-6930ae22bc0d390",
+      "title": "Login Selector: SAML SP initiated login should fail if SAML response is not valid",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_saml_sp_initiated.spec.ts",
+        "line": 23,
+        "column": 9
+      }
+    },
+    {
+      "id": "3ea2483f4fede75-4f05f5421ae3e07",
+      "title": "Login Selector: SAML SP initiated login should be able to log in via SP initiated login with saml1",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_saml_sp_initiated.spec.ts",
+        "line": 32,
+        "column": 21
+      }
+    },
+    {
+      "id": "3ea2483f4fede75-0abef8c8e4239ca",
+      "title": "Login Selector: SAML SP initiated login should be able to log in via SP initiated login with saml2",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_saml_sp_initiated.spec.ts",
+        "line": 32,
+        "column": 21
+      }
+    },
+    {
+      "id": "3ea2483f4fede75-e8d1ceda94cb5aa",
+      "title": "Login Selector: SAML SP initiated login should be able to log in via SP initiated login even if intermediate session with other SAML provider exists",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_login_selector/api/tests/login_selector_saml_sp_initiated.spec.ts",
+        "line": 41,
+        "column": 57
+      }
+    }
+  ]
+}

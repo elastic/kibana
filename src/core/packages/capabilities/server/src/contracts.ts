@@ -85,7 +85,7 @@ export interface CapabilitiesSetup {
    *      return {}; // All capabilities will remain unchanged.
    *    }, {
    *      // the switcher only toggles capabilities under the 'somePlugin' path
-   *      capabilityPath: 'somePlugin',
+   *      capabilityPath: 'somePlugin.*',
    *    });
    * }
    * ```
@@ -104,11 +104,13 @@ export interface CapabilitiesStart {
    *
    * @param request The request to resolve capabilities for
    * @param options.capabilityPath The path(s) of the capabilities that needs to be retrieved. Use '*' to retrieve all paths.
-   * Used to avoid unnecessarily running switched on parts of the capabilities that won't be used by the API consumer.
+   * Core runs only the switchers whose paths intersect the requested paths.
    *
    * @example
    * ```ts
-   * const mlCapabilities = (await coreStart.capabilities.resolveCapabilities(request, 'ml')).ml;
+   * const { ml } = await coreStart.capabilities.resolveCapabilities(request, {
+   *   capabilityPath: 'ml.*',
+   * });
    * ```
    */
   resolveCapabilities(

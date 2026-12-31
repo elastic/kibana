@@ -238,6 +238,30 @@ export const OAUTH_CLIENT_CREDENTIALS_PRIVATE_KEY_JWT_PASSPHRASE_LABEL = i18n.tr
   { defaultMessage: 'Private key passphrase' }
 );
 
+export const OAUTH_JWT_BEARER_LABEL = i18n.translate('connectorSpecs.oauthJwtBearer.label', {
+  defaultMessage: 'OAuth JWT Bearer',
+});
+
+export const OAUTH_JWT_BEARER_KEY_ID_LABEL = i18n.translate(
+  'connectorSpecs.oauthJwtBearer.keyId.label',
+  { defaultMessage: 'Key ID' }
+);
+
+export const OAUTH_JWT_BEARER_KEY_ID_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.oauthJwtBearer.keyId.requiredMessage',
+  { defaultMessage: 'Key ID is required.' }
+);
+
+export const OAUTH_JWT_BEARER_SUBJECT_LABEL = i18n.translate(
+  'connectorSpecs.oauthJwtBearer.subject.label',
+  { defaultMessage: 'User identifier' }
+);
+
+export const OAUTH_JWT_BEARER_SUBJECT_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.oauthJwtBearer.subject.requiredMessage',
+  { defaultMessage: 'User identifier is required.' }
+);
+
 export const CRT_AUTH_LABEL = i18n.translate('connectorSpecs.crt.label', {
   defaultMessage: 'SSL CRT and Key authentication',
 });
@@ -320,6 +344,20 @@ export const AZURE_SHARED_KEY_ACCOUNT_KEY_REQUIRED_MESSAGE = i18n.translate(
   'connectorSpecs.azureSharedKeyAuth.accountKey.requiredMessage',
   {
     defaultMessage: 'Enter a storage account key.',
+  }
+);
+
+export const PAGERDUTY_INTEGRATION_KEY_LABEL = i18n.translate(
+  'connectorSpecs.pagerdutyIntegrationKeyAuth.label',
+  {
+    defaultMessage: 'Integration key',
+  }
+);
+
+export const PAGERDUTY_INTEGRATION_KEY_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.pagerdutyIntegrationKeyAuth.requiredMessage',
+  {
+    defaultMessage: 'Enter the integration key.',
   }
 );
 
