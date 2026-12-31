@@ -21,6 +21,7 @@ import {
   WEB_CRAWL_CANCEL_PATH,
   WEB_CRAWL_DEFAULT_MAX_DEPTH,
   WEB_CRAWL_DEFAULT_MAX_DOCUMENTS,
+  WEB_CRAWL_INDICES_PATH,
   WEB_CRAWL_INFERENCE_ENDPOINTS_PATH,
   WEB_CRAWL_MAX_DEPTH_LIMIT,
   WEB_CRAWL_MAX_DOCUMENTS_LIMIT,
@@ -30,6 +31,7 @@ import {
 } from '../../common/constants';
 import type {
   WebCrawl,
+  WebCrawlIndicesResponse,
   WebCrawlInferenceEndpointsResponse,
   WebCrawlListResponse,
 } from '../../common/types';
@@ -45,6 +47,7 @@ import {
   toWebCrawl,
 } from '../web_crawl/crawl_service';
 import { createCrawlStorage } from '../web_crawl/crawl_storage';
+import { listCrawlTargetNames } from '../web_crawl/crawl_index';
 import { listDocumentExtractionEndpoints } from '../web_crawl/document_extraction';
 import {
   pathRulesSchema,
@@ -115,6 +118,23 @@ export const toErrorResponse = (
   });
 };
 
+export const crawlRequestFieldsSchema = {
+  url: schema.string({ minLength: 1, maxLength: 2048 }),
+  ...crawlLimitsSchema,
+  includePaths: pathRulesSchema,
+  excludePaths: pathRulesSchema,
+  indexName: schema.maybe(
+    schema.string({ minLength: 1, maxLength: WEB_CRAWL_MAX_INDEX_NAME_LENGTH })
+  ),
+  inferenceId: schema.string({
+    minLength: 1,
+    maxLength: WEB_CRAWL_MAX_INFERENCE_ID_LENGTH,
+  }),
+  seedUrls: seedUrlsSchema,
+  sitemapUrls: sitemapUrlsSchema,
+  fileExtensions: fileExtensionsSchema,
+};
+
 export const registerWebCrawlRoutes = (
   router: IRouter,
   logger: Logger,
@@ -126,21 +146,7 @@ export const registerWebCrawlRoutes = (
     {
       path: WEB_CRAWLS_PATH,
       validate: {
-        body: schema.object({
-          url: schema.string({ minLength: 1, maxLength: 2048 }),
-          ...crawlLimitsSchema,
-          includePaths: pathRulesSchema,
-          excludePaths: pathRulesSchema,
-          indexName: schema.maybe(
-            schema.string({ minLength: 1, maxLength: WEB_CRAWL_MAX_INDEX_NAME_LENGTH })
-          ),
-          inferenceId: schema.maybe(
-            schema.string({ minLength: 1, maxLength: WEB_CRAWL_MAX_INFERENCE_ID_LENGTH })
-          ),
-          seedUrls: seedUrlsSchema,
-          sitemapUrls: sitemapUrlsSchema,
-          fileExtensions: fileExtensionsSchema,
-        }),
+        body: schema.object(crawlRequestFieldsSchema),
       },
       security,
     },
@@ -166,7 +172,9 @@ export const registerWebCrawlRoutes = (
     async (context, request, response) => {
       try {
         const deps = await getCrawlServiceDeps(context, getStartServices, logger);
-        const body: WebCrawlListResponse = { crawls: (await listCrawls(deps)).map(toWebCrawl) };
+        const body: WebCrawlListResponse = {
+          crawls: (await listCrawls(deps)).map(toWebCrawl),
+        };
         return response.ok({ body });
       } catch (error) {
         return toErrorResponse(response, logger, error, 'Failed to list the web crawls');
@@ -224,6 +232,19 @@ export const registerWebCrawlRoutes = (
         return response.ok({ body });
       } catch (error) {
         return toErrorResponse(response, logger, error, 'Failed to list the inference endpoints');
+      }
+    }
+  );
+
+  router.get(
+    { path: WEB_CRAWL_INDICES_PATH, validate: false, security },
+    async (context, request, response) => {
+      try {
+        const { esClient } = await getCrawlServiceDeps(context, getStartServices, logger);
+        const body: WebCrawlIndicesResponse = { indices: await listCrawlTargetNames(esClient) };
+        return response.ok({ body });
+      } catch (error) {
+        return toErrorResponse(response, logger, error, 'Failed to list the indices');
       }
     }
   );

@@ -8,7 +8,7 @@
 import { useMemo } from 'react';
 import type { Filter, Query, TimeRange } from '@kbn/es-query';
 import { useQuery } from '@kbn/react-query';
-import type { ExecutionStatus, WorkflowExecutionListDto } from '@kbn/workflows';
+import type { ExecutionRunAsMode, ExecutionStatus, WorkflowExecutionListDto } from '@kbn/workflows';
 import { useWorkflowsApi } from '@kbn/workflows-ui';
 import {
   EXECUTION_TABLE_SORT_FIELD_MAP,
@@ -22,6 +22,7 @@ import {
 export interface UseWorkflowExecutionsSearchParams {
   query: Query;
   filters: Filter[];
+  runAsMode?: ExecutionRunAsMode;
   timeRange: TimeRange;
   spaceId: string;
   pageIndex: number;
@@ -86,6 +87,7 @@ const extractFilterValues = (filters: Filter[], fieldKey: string): string[] => {
 export const useWorkflowExecutionsSearch = ({
   query,
   filters,
+  runAsMode,
   timeRange,
   spaceId,
   pageIndex,
@@ -131,6 +133,7 @@ export const useWorkflowExecutionsSearch = ({
       spaceId,
       query,
       filters,
+      runAsMode,
       timeRange,
       pageIndex,
       pageSize,
@@ -141,6 +144,7 @@ export const useWorkflowExecutionsSearch = ({
         kql,
         statuses: statuses.length ? statuses : undefined,
         executedBy: executedBy.length ? executedBy : undefined,
+        runAsMode,
         startedAfter: timeRange.from,
         startedBefore: timeRange.to,
         sortField: sortParams.sortField,

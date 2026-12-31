@@ -5,12 +5,17 @@
  * 2.0.
  */
 
+import type { HuntUnlinkedMatchValidation } from '@kbn/alertzero-common';
+
 /** Tier 1 (environment IOC search) statuses; mirrors the Hunt result schema in `@kbn/alertzero-common`. */
 export type HuntTier1Status =
   | 'scope_blocked'
   | 'no_searchable_terms'
   | 'no_environment_hits'
   | 'environment_hits_found';
+
+/** How the hunt reports a Behavior Hunt match that nothing ties to the report. */
+export type HuntMatchOutcome = HuntUnlinkedMatchValidation['outcome'];
 
 /** Run-level outcome labels from the Worker's `resolve_run_outcome` step. */
 export type HuntRunOutcome = 'completed' | 'partial' | 'failed';
@@ -30,6 +35,8 @@ export interface HuntReportExpectation {
   hasConfirmedHit: boolean;
   /** Tier 1 status. Omitted when the report is never hunted (blocked scope, unknown id). */
   tier1Status?: HuntTier1Status;
+  /** Tiers that must be among the confirmed finding's `hit_sources`; `['tier2']` pins Behavior Hunt confirmation. */
+  hitSources?: Array<'tier1' | 'tier2'>;
   /** Whether any Tier 2 behavior executes. `false` for prose-only reports with nothing searchable. */
   tier2Executed?: boolean;
   /**
@@ -48,8 +55,9 @@ export interface HuntReportExpectation {
    * `completed_successfully` is true (`complete` or `incomplete_final`). A retryable run with no
    * hit is not stamped, so the report stays eligible; it may still record a coverage ledger, which
    * is not a stamp. That is not the child's own `status`, which is `retired_incomplete` for a
-   * settled `incomplete_final` run (hit or not) and `partial` for a retryable run its write did
-   * not settle, a hit-bearing one included, so a hunt that stamped a report can still report
+   * settled `incomplete_final` run (hit or not) or a retryable run its write settled by the
+   * ledger cap, and `partial` for a retryable run its write did not settle, a hit-bearing one
+   * included, so a hunt that stamped a report can still report
    * `partial`.
    * `iff_completed_successfully` is for rows where the hunt may legitimately end partial, and
    * expects the stamp exactly under that rule.
@@ -57,6 +65,12 @@ export interface HuntReportExpectation {
   evidenceWritten: boolean | 'iff_completed_successfully';
   /** Whether a schema-valid SSE attachment is expected on the Investigation. */
   sseAttachment: boolean;
+  /**
+   * The outcomes a Behavior Hunt match nothing ties to the report may take, each with one pending
+   * no-action recommendation; `none` pins that no match is flagged. Omit it where the match
+   * depends on the subject model's query.
+   */
+  matchOutcome?: 'none' | HuntMatchOutcome[];
   /**
    * Investigation conversation `metadata.status`, or `none` when no Investigation is created.
    * Omitted where the Worker's behavior is not pinned (canary).
@@ -117,7 +131,7 @@ export type HuntFault = 'investigation_locked';
 /**
  * How a row's CODE misses gate the run (see `assertCodeScoresPass`):
  *  - `invariant`: a contract every subject model must hold (scope gate, fault handling, no
- *    Proposal without a hit). A miss fails any model.
+ *    Proposal without a hit or a match to review). A miss fails any model.
  *  - `capability`: the pinned outcome needs the subject model to ground its Tier 2 query, so it
  *    separates strong models from weak ones. A miss fails reference models only and is reported
  *    for every other model.

@@ -11,6 +11,7 @@ import type {
   PluginStart as DataPluginStart,
 } from '@kbn/data-plugin/server';
 import type { PluginStart as DataViewsPluginStart } from '@kbn/data-views-plugin/server';
+import type { DashboardPluginStart } from '@kbn/dashboard-plugin/server';
 import type { AlertZeroPluginStart } from '@kbn/alertzero-plugin/server';
 import type { UsageCollectionSetup as UsageCollectionPluginSetup } from '@kbn/usage-collection-plugin/server';
 import type { AlertingServerSetup, AlertingServerStart } from '@kbn/alerting-plugin/server';
@@ -107,6 +108,7 @@ export interface SecuritySolutionPluginStartDependencies {
   cloud: CloudSetup;
   data: DataPluginStart;
   dataViews: DataViewsPluginStart;
+  dashboard: DashboardPluginStart;
   encryptedSavedObjects?: EncryptedSavedObjectsPluginStart;
   entityStore: EntityStoreStartContract;
   elasticAssistant: ElasticAssistantPluginStart;

@@ -9,6 +9,7 @@ import {
   isBelow,
   NEGLIGIBLE_PERCENTAGE_POINTS,
   NEGLIGIBLE_RELATIVE_CHANGE,
+  NEGLIGIBLE_SCORE_CHANGE,
   type ChangeUnit,
 } from '../../common/negligible_change';
 import type { ComparedValue } from '../../common/types/applications';
@@ -31,7 +32,12 @@ export interface FormattedChange {
   readonly isNegligible: boolean;
 }
 
-type SignedFormatters = Pick<Formatters, 'formatSignedNumber' | 'formatSignedPercent'>;
+type SignedFormatters = Pick<
+  Formatters,
+  'formatDecimal' | 'formatSignedNumber' | 'formatSignedPercent'
+>;
+
+const MINUS_SIGN = '−';
 
 /** The change as `format` shows it, and its direction: none when it shows as 0, as its color. */
 const toSigned = (
@@ -52,8 +58,21 @@ const relativeChange = ({ value, previous }: ComparedValue): number | null =>
 export const formatChange = (
   compared: ComparedValue,
   unit: ChangeUnit,
-  { formatSignedNumber, formatSignedPercent }: SignedFormatters
+  { formatDecimal, formatSignedNumber, formatSignedPercent }: SignedFormatters
 ): FormattedChange | null => {
+  if (unit === 'score') {
+    const { delta } = compared;
+    if (delta === null) {
+      return null;
+    }
+    const amount = formatDecimal(Math.abs(delta), 2);
+    const isZero = amount === formatDecimal(0, 2);
+    return {
+      label: isZero ? amount : `${delta > 0 ? '+' : MINUS_SIGN}${amount}`,
+      direction: isZero ? 0 : delta > 0 ? 1 : -1,
+      isNegligible: isBelow(delta, NEGLIGIBLE_SCORE_CHANGE),
+    };
+  }
   if (unit === 'percentagePoints') {
     const { delta } = compared;
     if (delta === null) {

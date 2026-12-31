@@ -6,6 +6,7 @@
  */
 
 import { Sha256 } from '@kbn/crypto-browser';
+import { OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { partitionFilterValues } from './filter_values';
 import { matchedFilterValues } from './page_url';
@@ -17,6 +18,7 @@ import {
   type OverviewFilters,
 } from './overview_filters';
 import { cleanedValue } from './esql_values';
+import { EVENT_NAVIGATION_TIMING } from './otel_data';
 import {
   FIELD_VALUE_LABELS,
   FILTER_SOURCE_FIELDS,
@@ -151,3 +153,20 @@ export const esqlLogConditions = (
 /** The selected filters on the URL text, which narrow the page loads only, as `WHERE` conditions. */
 export const esqlPageLoadConditions = (filters: OverviewFilters): string[] =>
   URL_FILTER_NAMES.flatMap((name) => filterConditions(name, filters));
+
+/**
+ * The condition of the documents that tell a session viewed the page the page filters select, or
+ * `undefined` without a page filter. A page route is on every log of the page, so any log left by
+ * the route's filter (`esqlLogConditions`) is a view of it; the URL text is on the page loads
+ * only, which are then the views. The HTTP request spans carry the URL they request, so a session
+ * with nothing but spans, or with logs of other pages, is not one that viewed the page.
+ */
+export const esqlPageViewCondition = (filters: OverviewFilters): string | undefined => {
+  const urlText = esqlPageLoadConditions(filters);
+  if (urlText.length > 0) {
+    return [`${OTEL_EVENT_NAME} == ${escapeStringValue(EVENT_NAVIGATION_TIMING)}`, ...urlText].join(
+      ' AND '
+    );
+  }
+  return esqlLogConditions(filters).length > 0 ? `${OTEL_EVENT_NAME} IS NOT NULL` : undefined;
+};

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import type { CoreStart } from '@kbn/core/public';
 import type { DataView, DataViewSpec } from '@kbn/data-views-plugin/common';
 import type { ISessionService } from '@kbn/data-plugin/public';
@@ -16,21 +16,17 @@ import type { SavedObjectsTaggingApi } from '@kbn/saved-objects-tagging-oss-plug
 import type { QueryInputServices } from '@kbn/visualization-ui-components';
 import type { EmbeddableComponent as LensEmbeddableComponent } from '@kbn/lens-plugin/public';
 import type { EmbeddableStart } from '@kbn/embeddable-plugin/public';
-import type { TableListTabParentProps } from '@kbn/content-management-tabbed-table-list-view';
 import type { EventAnnotationServiceType } from '@kbn/event-annotation-components';
 import type { EventAnnotationGroupConfig } from '@kbn/event-annotation-common';
 import { GroupEditorFlyout } from './group_editor_flyout';
 import { useNavigateToLens } from './use_navigate_to_lens';
 import { useSearchSession } from './use_search_session';
 import { EventAnnotationListing } from './annotation_listing';
-import { EventAnnotationListingProvider } from './annotation_listing_provider';
+import {
+  EventAnnotationListingProvider,
+  type EventAnnotationListingProviderProps,
+} from './annotation_listing_provider';
 
-/**
- * The bundle of plugin services and start contracts that the listing page
- * needs in order to render. Built once by the plugin's `getTableList` tab
- * callback and handed in as a single prop, so callers don't have to enumerate
- * each individual capability at the JSX boundary.
- */
 export interface EventAnnotationListingPageServices {
   core: CoreStart;
   savedObjectsTagging: SavedObjectsTaggingApi;
@@ -45,7 +41,7 @@ export interface EventAnnotationListingPageServices {
 
 export interface EventAnnotationListingPageProps {
   services: EventAnnotationListingPageServices;
-  parentProps: TableListTabParentProps;
+  onFetchSuccess?: EventAnnotationListingProviderProps['onFetchSuccess'];
 }
 
 /**
@@ -67,21 +63,11 @@ export const EventAnnotationListingPage = ({
     sessionService,
     embeddable,
   },
-  parentProps,
+  onFetchSuccess,
 }: EventAnnotationListingPageProps) => {
   const visualizeCapabilities = core.application.capabilities.visualize_v2;
   const canSave = visualizeCapabilities.save === true;
   const canDelete = visualizeCapabilities.delete === true;
-
-  const { onFetchSuccess, setPageDataTestSubject } = parentProps;
-
-  // The legacy `TableListViewTable` set this to ``${entityName}LandingPage``
-  // (rendered as `'annotation groupLandingPage'`, locale-dependent). Nothing in
-  // tree consumed it, so we replace it with a stable, locale-independent hook
-  // for future FTR/Scout fixtures.
-  useEffect(() => {
-    setPageDataTestSubject(`eventAnnotationLandingPage`);
-  }, [setPageDataTestSubject]);
 
   const onCreateAnnotation = useNavigateToLens({ core, embeddable });
   const { searchSessionId, refreshSearchSession } = useSearchSession(sessionService);

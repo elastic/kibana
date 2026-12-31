@@ -5,16 +5,19 @@
  * 2.0.
  */
 
+import { MAX_OBSERVABLE_VALUE_LENGTH } from '../../../common/constants';
 import { attributes } from './test_utils';
 import {
   buildSort,
+  caseFieldKeysQuery,
   compareSortValues,
   getSortFields,
   getSortValues,
   getTotal,
+  groupValuesByTypeKey,
   isSortValues,
-  startsWithIgnoringCase,
   toObservable,
+  valueContainsQuery,
 } from './utils';
 
 describe('getTotal', () => {
@@ -147,26 +150,74 @@ describe('compareSortValues', () => {
   });
 });
 
-describe('startsWithIgnoringCase', () => {
-  it.each([
-    ['host-a', 'HOST-', true],
-    ['HOST-A', 'host-', true],
-    ['host-a', 'host-ab', false],
-    ['host-a', 'hosx', false],
-    // Each search character matches itself or its other case, as a case-insensitive query folds it.
-    ['ÉCLAIR', 'é', true],
-    ['éclat', 'É', true],
-    // A trailing Σ in the search stays Σ here; lowercasing the whole search would make it a final ς.
-    ['ΟΔΟΣΑ', 'ΟΔΟΣ', true],
-    ['οδοσβ', 'ΟΔΟΣ', true],
-    ['ΟΔΟΣΑ', 'οδος', true],
-    // Lowercasing the value would turn İ into "i̇" and match a search for i.
-    ['İzmir', 'i', false],
-    ['istanbul', 'İ', true],
-    // ß has no one-character uppercase, so it matches only itself.
-    ['SSX', 'ß', false],
-    ['straße', 'STRAß', true],
-  ])('%j starts with %j: %s', (value, prefix, expected) => {
-    expect(startsWithIgnoringCase(value, prefix)).toBe(expected);
+describe('valueContainsQuery', () => {
+  it('matches the escaped search anywhere in the value, ignoring case', () => {
+    expect(valueContainsQuery('cases-observables.value.wildcard', 'C:\\a*b?')).toEqual({
+      wildcard: {
+        'cases-observables.value.wildcard': { value: '*C:\\\\a\\*b\\?*', case_insensitive: true },
+      },
+    });
+  });
+
+  it('builds a pattern for a search as long as the longest value', () => {
+    const search = 'a'.repeat(MAX_OBSERVABLE_VALUE_LENGTH);
+
+    expect(valueContainsQuery('cases-observables.value', search)).toEqual({
+      wildcard: { 'cases-observables.value': { value: `*${search}*`, case_insensitive: true } },
+    });
+  });
+
+  it('matches nothing, without a pattern, for a search longer than any value', () => {
+    expect(
+      valueContainsQuery('cases-observables.value', 'a'.repeat(MAX_OBSERVABLE_VALUE_LENGTH + 1))
+    ).toEqual({ match_none: {} });
+  });
+});
+
+describe('groupValuesByTypeKey', () => {
+  it('groups the values by type key in first-seen order, without repeats', () => {
+    expect(
+      groupValuesByTypeKey([
+        { typeKey: 'ipv4', value: '10.0.0.8' },
+        { typeKey: 'hostname', value: 'host-1' },
+        { typeKey: 'ipv4', value: '10.0.0.9' },
+        { typeKey: 'ipv4', value: '10.0.0.8' },
+      ])
+    ).toEqual(
+      new Map([
+        ['ipv4', ['10.0.0.8', '10.0.0.9']],
+        ['hostname', ['host-1']],
+      ])
+    );
+  });
+});
+
+describe('caseFieldKeysQuery', () => {
+  it("matches the keys inside the case's nested observables field, one clause per type key", () => {
+    expect(
+      caseFieldKeysQuery([
+        { typeKey: 'ipv4', value: '10.0.0.8' },
+        { typeKey: 'ipv4', value: '10.0.0.9' },
+      ])
+    ).toEqual({
+      nested: {
+        path: 'cases.observables',
+        query: {
+          bool: {
+            should: [
+              {
+                bool: {
+                  filter: [
+                    { term: { 'cases.observables.typeKey': 'ipv4' } },
+                    { terms: { 'cases.observables.value': ['10.0.0.8', '10.0.0.9'] } },
+                  ],
+                },
+              },
+            ],
+            minimum_should_match: 1,
+          },
+        },
+      },
+    });
   });
 });

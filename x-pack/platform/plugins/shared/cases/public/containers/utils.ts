@@ -44,7 +44,10 @@ import type {
   User,
   UserActions,
 } from '../../common/types/domain';
-import { NO_ASSIGNEES_FILTERING_KEYWORD } from '../../common/constants';
+import {
+  CASE_OBSERVABLE_VALUE_SEARCH_FIELD,
+  NO_ASSIGNEES_FILTERING_KEYWORD,
+} from '../../common/constants';
 import type { CaseUI, ExtendedFieldFilter, FilterOptions, UpdateByKey } from './types';
 import * as i18n from './translations';
 import type { CustomFieldFactoryFilterOption } from '../components/custom_fields/types';
@@ -280,6 +283,22 @@ export const parseExtendedFieldSearch = (search: string): ParsedExtendedFieldSea
 
   return { extendedFieldFilters, freeText };
 };
+
+/**
+ * Drops the observable values from the search fields of a one-character search. Their `wildcard`
+ * field indexes 3-character pieces: a two-character search still reads only the values holding a
+ * piece that starts with it, but a one-character search checks every value, however few match.
+ * The API still searches them when asked.
+ */
+export const getObservableValueSearchOverrides = ({
+  search,
+  searchFields,
+}: Pick<FilterOptions, 'search' | 'searchFields'>): Partial<FilterOptions> =>
+  [...search.trim()].length === 1 && searchFields.includes(CASE_OBSERVABLE_VALUE_SEARCH_FIELD)
+    ? {
+        searchFields: searchFields.filter((field) => field !== CASE_OBSERVABLE_VALUE_SEARCH_FIELD),
+      }
+    : {};
 
 export const getIncrementalIdSearchOverrides = (search: string) => {
   const incrementalIdRegEx = /^#(\d{1,50})\s*$/;

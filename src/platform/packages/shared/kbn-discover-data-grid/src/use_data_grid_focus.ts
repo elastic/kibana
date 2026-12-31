@@ -40,6 +40,7 @@ interface UseDataGridFocusOptions {
 
 interface UseDataGridFocusResult {
   readonly activeCell: DataGridCellAddress | null;
+  readonly getFocusedCell: () => DataGridCellAddress | null;
   readonly hasEntered: boolean;
   readonly api: DataGridApi;
   readonly focusCell: DataGridApi['focusCell'];
@@ -86,10 +87,17 @@ const elementOwnsFocus = (element: HTMLElement | null | undefined): boolean =>
     element && (document.activeElement === element || element.contains(document.activeElement))
   );
 
-const scrollElementIntoView = (element: HTMLElement): void => {
+/** Scrolls the element into view, by as little as it needs, in every scroll box that cuts it off. */
+export const scrollElementIntoView = (element: HTMLElement): void => {
   if (typeof element.scrollIntoView === 'function') {
     element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
+};
+
+/** Whether text is selected on the page, which the grid's copy and its clicks leave alone. */
+export const hasExplicitTextSelection = (): boolean => {
+  const selection = window.getSelection();
+  return Boolean(selection && !selection.isCollapsed && selection.toString().length > 0);
 };
 
 const areIdListsEqual = (first: readonly string[], second: readonly string[]): boolean =>
@@ -296,6 +304,13 @@ export const useDataGridFocus = ({
     [commitFocusedCell, failPendingFocus, resolveAddress]
   );
 
+  // A cell with focus is always the active cell, as focusing it makes it active.
+  const getFocusedCell = useCallback((): DataGridCellAddress | null => {
+    const { current: address } = activeCellRef;
+    const element = address && getAddressedElement(cellElementsRef.current, address);
+    return element === document.activeElement ? address : null;
+  }, []);
+
   // Makes a directly focused cell active and cancels stale focus work.
   const activateFocusedCell = useCallback(
     (address: DataGridCellAddress) => {
@@ -426,6 +441,7 @@ export const useDataGridFocus = ({
 
   return {
     activeCell,
+    getFocusedCell,
     hasEntered,
     api,
     focusCell,

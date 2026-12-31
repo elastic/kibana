@@ -16,6 +16,7 @@ import { registerGetAggsRoute } from './get_aggs';
 import { registerGetConnectorsRoute } from './get_connectors';
 import { registerGetSchemaRoute } from './get_schema';
 import { registerGetStatsRoute } from './get_stats';
+import { registerGetTriggerQuotaUsageRoute } from './get_trigger_quota_usage';
 import { registerGetWorkflowRoute } from './get_workflow';
 import { registerGetWorkflowsRoute } from './get_workflows';
 import { registerMgetWorkflowsRoute } from './mget_workflows';
@@ -29,6 +30,7 @@ export function registerWorkflowRoutes(deps: RouteDependencies) {
   registerBulkCreateWorkflowsRoute(deps);
   registerBulkDeleteWorkflowsRoute(deps);
   registerMgetWorkflowsRoute(deps);
+  registerGetTriggerQuotaUsageRoute(deps);
   registerGetStatsRoute(deps);
   registerGetAggsRoute(deps);
   registerGetConnectorsRoute(deps);

@@ -13,12 +13,44 @@ import {
   resolveEntityAccess,
 } from '@kbn/entity-access-control';
 import type { AccessControl, EntityAccessDecision } from '@kbn/entity-access-control';
-import { z } from '@kbn/zod/v4';
+import { lazySchema, z } from '@kbn/zod/v4';
 
 export const WORKFLOW_ACCESS_CONTROL_ROLES = ['viewer', 'executor', 'editor'] as const;
 export type WorkflowAccessControlRole = (typeof WORKFLOW_ACCESS_CONTROL_ROLES)[number];
 export type WorkflowAccessControl = AccessControl<WorkflowAccessControlRole>;
-export const workflowAccessControlSchema = createAccessControlSchema(WORKFLOW_ACCESS_CONTROL_ROLES);
+const baseAccessControlSchema = createAccessControlSchema(WORKFLOW_ACCESS_CONTROL_ROLES);
+const baseAccessControlEntrySchema = baseAccessControlSchema.shape.entries.unwrap().element;
+
+const workflowAccessControlEntrySchema = baseAccessControlEntrySchema
+  .extend({
+    type: baseAccessControlEntrySchema.shape.type.describe(
+      'Principal type for the access grant. Only `user` is supported.'
+    ),
+    id: baseAccessControlEntrySchema.shape.id.describe(
+      'Kibana user profile UID of the user granted access.'
+    ),
+    role: baseAccessControlEntrySchema.shape.role.describe(
+      'Role to grant the user: `viewer` (read), `executor` (read and run), or `editor` (read, run, and edit). The user must already have the matching Workflows privileges in the space.'
+    ),
+  })
+  .describe('Per-user access grant for a private workflow.');
+
+export const workflowAccessControlSchema = baseAccessControlSchema
+  .extend({
+    access_mode: baseAccessControlSchema.shape.access_mode.describe(
+      'Visibility mode for the workflow. `public` allows any user in the space to access the workflow according to their Workflows privileges. `private` limits access to the workflow owner, the users listed in `entries`, and superusers, who can view the workflow and change its sharing settings.'
+    ),
+    entries: lazySchema(() =>
+      z
+        .array(workflowAccessControlEntrySchema)
+        .max(ACCESS_CONTROL_MAX_ENTRIES)
+        .default([])
+        .describe(
+          'Per-user role grants applied when `access_mode` is `private`. Defaults to an empty array (owner-only). Ignored when `access_mode` is `public`.'
+        )
+    ),
+  })
+  .describe('Sharing and access control settings for the workflow.');
 export const storedWorkflowAccessControlSchema = workflowAccessControlSchema
   .extend({
     entries: workflowAccessControlSchema.shape.entries

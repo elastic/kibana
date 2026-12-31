@@ -6,8 +6,7 @@
  */
 
 import pMap from 'p-map';
-import { times } from 'lodash';
-import { intersection } from 'lodash';
+import { chunk, groupBy, intersection } from 'lodash';
 import type { SavedObjectsFindResult } from '@kbn/core/server';
 import type { Logger } from '@kbn/core/server';
 import type { MonitorData } from '../../../saved_objects/synthetics_monitor/process_monitors';
@@ -21,11 +20,60 @@ import type {
   OverviewPing,
 } from '../../../../common/runtime_types';
 import type { SyntheticsEsClient } from '../../../lib';
+import { ALLOWED_SCHEDULES_IN_MINUTES } from '../../../../common/constants/monitor_defaults';
 import { getSearchPingsParams } from './get_search_ping_params';
 import type { ConfigStats } from './helpers';
 import { calculateIsValidPing, getConfigStats, getPendingConfigs } from './helpers';
 
 const DEFAULT_MAX_ES_BUCKET_SIZE = 10000;
+const MAX_INTERVAL_MS = Math.max(...ALLOWED_SCHEDULES_IN_MINUTES.map(Number)) * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+interface Range {
+  from: string;
+  to: string;
+}
+
+/**
+ * Splits the monitors into the ranges their pings are searched in. Interval monitors share one range.
+ * A cron monitor can go days between runs, so cron monitors are grouped by the days in their longest
+ * gap instead of widening the search for every monitor, which is at most 8 groups.
+ * When the range does not depend on the period (a time window), every monitor shares one range.
+ */
+export const getRangeGroups = ({
+  numberOfChecks = 1,
+  monitorQueryIds,
+  monitorsData,
+  getRange,
+  isRangeByPeriod,
+}: {
+  numberOfChecks?: number;
+  monitorQueryIds: string[];
+  monitorsData: Record<string, MonitorData>;
+  getRange: (periodMs: number) => Range;
+  isRangeByPeriod: boolean;
+}): Array<{ range: Range; monitorQueryIds: string[] }> => {
+  if (monitorQueryIds.length === 0) {
+    return [];
+  }
+  if (!isRangeByPeriod) {
+    return [{ range: getRange(0), monitorQueryIds }];
+  }
+  const groups = groupBy(monitorQueryIds, (id) => {
+    const { cron, scheduleInMs } = monitorsData[id];
+    if (!cron) {
+      return 'interval';
+    }
+    return `cron-${scheduleInMs > MAX_INTERVAL_MS ? Math.ceil(scheduleInMs / DAY_MS) : 0}`;
+  });
+  return Object.entries(groups).map(([group, ids]) => {
+    const period = Math.max(...ids.map((id) => monitorsData[id].scheduleInMs));
+    // `getRange` covers `numberOfChecks` periods. A cron monitor needs one more for the grace period
+    // after a planned run, and for a run that a clock change skips or delays.
+    const checks = group === 'interval' ? numberOfChecks : numberOfChecks + 1;
+    return { range: getRange((period * checks) / numberOfChecks), monitorQueryIds: ids };
+  });
+};
 
 export interface AlertStatusResponse {
   upConfigs: AlertStatusConfigs;
@@ -38,7 +86,8 @@ export interface AlertStatusResponse {
 export async function queryMonitorStatusAlert({
   esClient,
   monitorLocationIds,
-  range,
+  getRange,
+  isRangeByPeriod,
   monitorQueryIds,
   numberOfChecks,
   includeRetests = true,
@@ -48,7 +97,10 @@ export async function queryMonitorStatusAlert({
 }: {
   esClient: SyntheticsEsClient;
   monitorLocationIds: string[];
-  range: { from: string; to: string };
+  /** The range to search the pings of monitors that run every `periodMs`. */
+  getRange: (periodMs: number) => Range;
+  /** False when `getRange` ignores the period, as it does for a time window. */
+  isRangeByPeriod: boolean;
   monitorQueryIds: string[];
   numberOfChecks: number;
   includeRetests?: boolean;
@@ -56,8 +108,10 @@ export async function queryMonitorStatusAlert({
   monitors: Array<SavedObjectsFindResult<EncryptedSyntheticsMonitorAttributes>>;
   logger: Logger;
 }): Promise<AlertStatusResponse> {
-  const idSize = Math.trunc(DEFAULT_MAX_ES_BUCKET_SIZE / monitorLocationIds.length || 1);
-  const pageCount = Math.ceil(monitorQueryIds.length / idSize);
+  const idSize = Math.max(
+    1,
+    Math.floor(DEFAULT_MAX_ES_BUCKET_SIZE / Math.max(1, monitorLocationIds.length))
+  );
   const upConfigs: AlertStatusConfigs = {};
   const downConfigs: AlertStatusConfigs = {};
 
@@ -71,11 +125,19 @@ export async function queryMonitorStatusAlert({
     }
   }
 
-  await pMap(
-    times(pageCount),
-    async (i) => {
-      const idsToQuery = (monitorQueryIds as string[]).slice(i * idSize, i * idSize + idSize);
+  const pages = getRangeGroups({
+    numberOfChecks,
+    monitorQueryIds,
+    monitorsData,
+    getRange,
+    isRangeByPeriod,
+  }).flatMap(({ range, monitorQueryIds: ids }) =>
+    chunk(ids, idSize).map((idsToQuery) => ({ range, idsToQuery }))
+  );
 
+  await pMap(
+    pages,
+    async ({ range, idsToQuery }) => {
       const params = getSearchPingsParams({
         idSize,
         idsToQuery,
@@ -114,8 +176,11 @@ export async function queryMonitorStatusAlert({
             const configId = latestPing.config_id;
             const monitorQueryId = latestPing.monitor.id;
 
+            const { scheduleInMs, cron, type } = monitorsData[monitorQueryId];
             const isValidPing = calculateIsValidPing({
-              scheduleInMs: monitorsData[monitorQueryId].scheduleInMs,
+              scheduleInMs,
+              cron,
+              type,
               previousRunEndTimeISO: latestPing['@timestamp'],
               previousRunDurationUs: latestPing.monitor.duration?.us,
             });

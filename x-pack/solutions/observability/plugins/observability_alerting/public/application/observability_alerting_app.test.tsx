@@ -35,7 +35,7 @@ import {
   OBSERVABILITY_ALERTING_ACTION_POLICIES_PATH,
   OBSERVABILITY_ALERTING_ALERTS_PATH,
   OBSERVABILITY_ALERTING_EXECUTION_HISTORY_PATH,
-  OBSERVABILITY_ALERTING_IMPORTS_PATH,
+  OBSERVABILITY_ALERTING_EXTERNAL_SOURCES_PATH,
   OBSERVABILITY_ALERTING_RULE_LIBRARY_PATH,
   OBSERVABILITY_ALERTING_RULES_V1_PATH,
   OBSERVABILITY_ALERTING_RULES_V2_PATH,
@@ -113,7 +113,7 @@ const mockAlertingVTwo = {
     createActions,
   }: AlertingV2PageProps) => (
     <Placeholder
-      name={`episodesPage:${hostApp?.alerts?.app ?? 'none'}`}
+      name={`alertsPage:${hostApp?.alerts?.app ?? 'none'}`}
       privilegeCheck={privilegeCheck}
       data-action-ids={createActions?.({} as EpisodeActionsDeps)
         .map(({ id }) => id)
@@ -134,9 +134,9 @@ const mockAlertingVTwo = {
       privilegeCheck={privilegeCheck}
     />
   ),
-  ImportsPage: ({ hostApp, privilegeCheck }: AlertingV2PageProps) => (
+  ExternalSourcesPage: ({ hostApp, privilegeCheck }: AlertingV2PageProps) => (
     <Placeholder
-      name={`importsPage:${hostApp?.rules?.app ?? 'none'}`}
+      name={`externalSourcesPage:${hostApp?.rules?.app ?? 'none'}`}
       privilegeCheck={privilegeCheck}
     />
   ),
@@ -246,7 +246,7 @@ describe('ObservabilityAlertingApp', () => {
     const { getByTestId } = renderAt(OBSERVABILITY_ALERTING_ALERTS_PATH);
 
     await waitFor(() => {
-      expect(getByTestId(`episodesPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toBeInTheDocument();
+      expect(getByTestId(`alertsPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toBeInTheDocument();
     });
   });
 
@@ -254,7 +254,7 @@ describe('ObservabilityAlertingApp', () => {
     const { getByTestId } = renderAt(OBSERVABILITY_ALERTING_ALERTS_PATH);
 
     await waitFor(() => {
-      expect(getByTestId(`episodesPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toHaveAttribute(
+      expect(getByTestId(`alertsPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toHaveAttribute(
         'data-action-ids',
         `${INVESTIGATE_EPISODE_ACTION_ID},${VIEW_V1_ALERT_IN_APP_ACTION_ID}`
       );
@@ -275,7 +275,7 @@ describe('ObservabilityAlertingApp', () => {
     const { getByTestId } = renderAt(OBSERVABILITY_ALERTING_ALERTS_PATH, undefined, cases);
 
     await waitFor(() => {
-      expect(getByTestId(`episodesPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toHaveAttribute(
+      expect(getByTestId(`alertsPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toHaveAttribute(
         'data-action-ids',
         `${INVESTIGATE_EPISODE_ACTION_ID},${VIEW_V1_ALERT_IN_APP_ACTION_ID},${ADD_TO_CASE_EPISODE_ACTION_ID}`
       );
@@ -286,18 +286,18 @@ describe('ObservabilityAlertingApp', () => {
     const { getByTestId } = renderAt(OBSERVABILITY_ALERTING_ALERTS_PATH);
 
     await waitFor(() => {
-      expect(getByTestId(`episodesPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toBeInTheDocument();
+      expect(getByTestId(`alertsPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toBeInTheDocument();
     });
     expect(getByTestId('alertingNavPromo')).toBeInTheDocument();
   });
 
-  it('does not render the alerting nav promo on episode details', async () => {
+  it('does not render the alerting nav promo on alert details', async () => {
     const { getByTestId, queryByTestId } = renderAt(
-      `${OBSERVABILITY_ALERTING_ALERTS_PATH}/episode-1`
+      `${OBSERVABILITY_ALERTING_ALERTS_PATH}/alert-1`
     );
 
     await waitFor(() => {
-      expect(getByTestId(`episodesPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toBeInTheDocument();
+      expect(getByTestId(`alertsPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toBeInTheDocument();
     });
     expect(queryByTestId('alertingNavPromo')).not.toBeInTheDocument();
   });
@@ -453,7 +453,7 @@ describe('ObservabilityAlertingApp', () => {
   it.each([
     {
       path: OBSERVABILITY_ALERTING_ALERTS_PATH,
-      testId: `episodesPage:${OBSERVABILITY_ALERTING_APP_ID}`,
+      testId: `alertsPage:${OBSERVABILITY_ALERTING_APP_ID}`,
       hasPrivilegeCheck: 'true',
     },
     {
@@ -477,8 +477,8 @@ describe('ObservabilityAlertingApp', () => {
       hasPrivilegeCheck: 'false',
     },
     {
-      path: OBSERVABILITY_ALERTING_IMPORTS_PATH,
-      testId: `importsPage:${OBSERVABILITY_ALERTING_APP_ID}`,
+      path: OBSERVABILITY_ALERTING_EXTERNAL_SOURCES_PATH,
+      testId: `externalSourcesPage:${OBSERVABILITY_ALERTING_APP_ID}`,
       hasPrivilegeCheck: 'false',
     },
   ])(
@@ -501,9 +501,9 @@ describe('ObservabilityAlertingApp', () => {
     const prepend = coreStart.http.basePath.prepend;
 
     await waitFor(() => {
-      expect(getByTestId(`episodesPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toBeInTheDocument();
+      expect(getByTestId(`alertsPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toBeInTheDocument();
     });
-    expect(getByTestId(`episodesPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toHaveAttribute(
+    expect(getByTestId(`alertsPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toHaveAttribute(
       'data-manage-rules-href',
       prepend(`${OBSERVABILITY_ALERTING_BASE_PATH}${OBSERVABILITY_ALERTING_RULES_V2_PATH}`)
     );
@@ -517,9 +517,9 @@ describe('ObservabilityAlertingApp', () => {
     const prepend = coreStart.http.basePath.prepend;
 
     await waitFor(() => {
-      expect(getByTestId(`episodesPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toBeInTheDocument();
+      expect(getByTestId(`alertsPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toBeInTheDocument();
     });
-    expect(getByTestId(`episodesPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toHaveAttribute(
+    expect(getByTestId(`alertsPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toHaveAttribute(
       'data-manage-rules-href',
       prepend(`${OBSERVABILITY_ALERTING_BASE_PATH}${OBSERVABILITY_ALERTING_RULES_V2_PATH}`)
     );
@@ -533,9 +533,9 @@ describe('ObservabilityAlertingApp', () => {
     const prepend = coreStart.http.basePath.prepend;
 
     await waitFor(() => {
-      expect(getByTestId(`episodesPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toBeInTheDocument();
+      expect(getByTestId(`alertsPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toBeInTheDocument();
     });
-    expect(getByTestId(`episodesPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toHaveAttribute(
+    expect(getByTestId(`alertsPage:${OBSERVABILITY_ALERTING_APP_ID}`)).toHaveAttribute(
       'data-manage-rules-href',
       prepend(`${OBSERVABILITY_ALERTING_BASE_PATH}${OBSERVABILITY_ALERTING_RULES_V1_PATH}`)
     );

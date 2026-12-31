@@ -387,6 +387,55 @@ describe('listAttributeValues', () => {
     });
   });
 
+  describe('the query filter', () => {
+    const filter = { bool: { filter: [{ term: { 'kubernetes.namespace': 'checkout' } }] } };
+
+    it('sends the filter with every values query', async () => {
+      const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
+      answerByPattern(esClient, { [KUBELET]: { values: ['eu'] }, [STATE]: { values: ['eu'] } });
+
+      await listAttributeValues(dependencies, request({ filter }));
+
+      expect(valuesQueries(esClient)).toHaveLength(2);
+      valuesQueries(esClient).forEach((body) => expect(body.filter).toEqual(filter));
+    });
+
+    it('does not send the filter with the probes, which only check what each source maps', async () => {
+      const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
+      answerByPattern(esClient, {});
+
+      await listAttributeValues(dependencies, request({ filter }));
+
+      const probes = esClient.esql.query.mock.calls
+        .map(([body]) => body)
+        .filter(({ query }) => isProbe(query));
+      expect(probes.length).toBeGreaterThan(0);
+      probes.forEach((body) => expect(body).not.toHaveProperty('filter'));
+    });
+
+    it('sends no filter when there is none', async () => {
+      const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
+      answerByPattern(esClient, {});
+
+      await listAttributeValues(dependencies, request());
+
+      valuesQueries(esClient).forEach((body) => expect(body).not.toHaveProperty('filter'));
+    });
+
+    it('reports a selected value that no document of the filter has as no longer offered', async () => {
+      const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
+      answerByPattern(esClient, { [KUBELET]: { values: ['eu'] } });
+
+      const response = await listAttributeValues(
+        dependencies,
+        request({ filter, selected: ['eu', 'us'] })
+      );
+
+      expect(response.values).toEqual(['eu']);
+      expect(response.invalidSelections).toEqual(['us']);
+    });
+  });
+
   describe('the limit', () => {
     it('reports a selected value that the limit cut, so every selected value is in one of the two lists', async () => {
       const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);

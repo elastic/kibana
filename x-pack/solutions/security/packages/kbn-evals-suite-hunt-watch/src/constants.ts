@@ -34,7 +34,7 @@ export const PUBLIC_API_VERSION = '2023-10-31';
 
 /**
  * Step ids from the managed Worker yaml
- * (`kbn-workflows/managed/definitions/alertzero/hunt/hunt_continuous_threat_hunt.yaml`) that the
+ * (`kbn-workflows/managed/definitions/alertzero/continuous_threat_hunt/hunt_continuous_threat_hunt.yaml`) that the
  * client and evaluators address directly. A rename here must be mirrored below or installed
  * workflow checks fail loudly instead of surfacing as opaque poll timeouts downstream.
  */
@@ -142,18 +142,18 @@ export const GENERATED_AWS_IAM_REPORT_IDS: readonly string[] = AWS_IAM_REPORT_SL
 
 /** Report ids the dataset rows bind to. */
 export const HUNT_REPORT_IDS = {
-  /** Golden `hit`: behavior-only, smoke-proven end to end (Tier 1 clean, Tier 2 AssumeRole hit). */
-  hit: buildHistoricReportId('aws-iam-behavior-only', 2),
+  /** Golden `needsReview`: behavior-only, IOC Hunt is clean and the Tier 2 rows are tied to nothing. */
+  needsReview: buildHistoricReportId('aws-iam-behavior-only', 2),
   /**
    * Golden `actioned`: the assume-role report whose Investigation mints the pending
    * suspend-process Proposal on WIN-ANALYST01's aws.exe (pid 4288). The approval spec binds to
-   * this id, not `hit`: the behavior-only report's only Proposal is the recommendation-only
-   * `no_action`, which would settle both approve and dismiss through `no_action` and never
-   * exercise the boundary the spec exists for.
+   * this id, not `needsReview`, whose only Proposal has no action to exercise the boundary.
    */
   actioned: buildHistoricReportId('aws-iam-assume-role', 1),
   /** Golden `clean`: password-spray advisory disjoint from seeded telemetry. */
   clean: buildHistoricReportId('aws-iam-clean', 1),
+  /** Golden `linkedMatch`: the base aws-iam report, whose live IOCs tie the Tier 2 match to the report. */
+  linkedMatch: buildHistoricReportId('aws-iam', 2),
   /** Hard clean repeat: a second clean report on a different id. */
   cleanRepeat: buildHistoricReportId('aws-iam-clean', 2),
   /** Hard `difficult hit`: IOC-only narrative with no technique ids for Tier 2. */

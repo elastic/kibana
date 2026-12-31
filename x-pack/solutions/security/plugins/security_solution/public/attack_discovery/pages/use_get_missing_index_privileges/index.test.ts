@@ -29,6 +29,7 @@ jest.mock('./translations', () => ({
 }));
 
 const mockHttpGet = jest.fn();
+let mockCapabilities: Record<string, Record<string, boolean>> = {};
 jest.mock('../../../common/lib/kibana', () => ({
   KibanaServices: {
     get: () => ({
@@ -37,6 +38,9 @@ jest.mock('../../../common/lib/kibana', () => ({
       },
     }),
   },
+  useKibana: () => ({
+    services: { application: { capabilities: mockCapabilities } },
+  }),
 }));
 
 let queryClient: QueryClient;
@@ -49,6 +53,7 @@ describe('useGetMissingIndexPrivileges', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     queryClient = new QueryClient();
+    mockCapabilities = { securitySolutionAttackDiscovery: { 'attack-discovery': true } };
   });
 
   it('should invoke `getMissingIndexPrivileges` and return the index privileges on success', async () => {
@@ -81,5 +86,20 @@ describe('useGetMissingIndexPrivileges', () => {
     expect(mockAddError).toHaveBeenCalledWith(error, {
       title: i18n.GET_ATTACK_DISCOVERY_MISSING_PRIVILEGES_FAILURE,
     });
+  });
+
+  it('should not request missing privileges when the user lacks the Attack discovery privilege', async () => {
+    mockCapabilities = { securitySolutionAttackDiscovery: { 'attack-discovery': false } };
+    mockHttpGet.mockRejectedValue(new Error('Forbidden'));
+
+    const { result } = renderHook(() => useGetMissingIndexPrivileges(), { wrapper });
+
+    await waitFor(() => {
+      expect(result.current.fetchStatus).toBe('idle');
+    });
+
+    expect(mockHttpGet).not.toHaveBeenCalled();
+    expect(mockAddError).not.toHaveBeenCalled();
+    expect(result.current.data).toBeUndefined();
   });
 });

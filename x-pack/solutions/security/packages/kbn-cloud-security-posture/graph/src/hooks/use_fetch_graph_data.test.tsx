@@ -128,6 +128,58 @@ describe('useFetchGraphData', () => {
     });
   });
 
+  describe('entityViewMode and includeOriginDetails', () => {
+    const baseReq = {
+      query: {
+        originEventIds: [],
+        start: '2021-09-01T00:00:00.000Z',
+        end: '2021-09-01T23:59:59.999Z',
+      },
+    };
+
+    it.each(['single', 'resolved'] as const)(
+      'sends entityViewMode %s and includeOriginDetails in the request body',
+      async (entityViewMode) => {
+        mockHttpPost.mockResolvedValue({ nodes: [], edges: [] });
+        renderHook(() =>
+          useFetchGraphData({ req: { ...baseReq, entityViewMode, includeOriginDetails: true } })
+        );
+
+        await (mockUseQuery.mock.calls[0][1] as () => Promise<unknown>)();
+
+        const [, { body }] = mockHttpPost.mock.calls[0];
+        expect(JSON.parse(body)).toEqual(
+          expect.objectContaining({ entityViewMode, includeOriginDetails: true })
+        );
+      }
+    );
+
+    it('sends neither when they are not requested', async () => {
+      mockHttpPost.mockResolvedValue({ nodes: [], edges: [] });
+      renderHook(() => useFetchGraphData({ req: baseReq }));
+
+      await (mockUseQuery.mock.calls[0][1] as () => Promise<unknown>)();
+
+      const [, { body }] = mockHttpPost.mock.calls[0];
+      expect(JSON.parse(body)).not.toHaveProperty('entityViewMode');
+      expect(JSON.parse(body)).not.toHaveProperty('includeOriginDetails');
+    });
+
+    it('keeps requests with different modes or details in separate cache entries', () => {
+      renderHook(() => useFetchGraphData({ req: baseReq }));
+      renderHook(() => useFetchGraphData({ req: { ...baseReq, entityViewMode: 'single' } }));
+      renderHook(() => useFetchGraphData({ req: { ...baseReq, entityViewMode: 'resolved' } }));
+      renderHook(() =>
+        useFetchGraphData({
+          req: { ...baseReq, entityViewMode: 'resolved', includeOriginDetails: true },
+        })
+      );
+
+      const keys = mockUseQuery.mock.calls.map(([key]) => JSON.stringify(key));
+      expect(new Set(keys).size).toBe(4);
+    });
+  });
+
   describe('when the request fails', () => {
     const renderAndGetQueryFn = () => {
       renderHook(() =>

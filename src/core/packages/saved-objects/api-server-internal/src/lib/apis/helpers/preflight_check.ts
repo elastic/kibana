@@ -8,6 +8,7 @@
  */
 
 import type { PublicMethodsOf } from '@kbn/utility-types';
+import { ACL_FIELD } from '@kbn/ols';
 import { isNotFoundFromUnsupportedServer } from '@kbn/core-elasticsearch-server-internal';
 import type {
   ISavedObjectTypeRegistry,
@@ -87,7 +88,8 @@ export class PreflightCheckHelper {
       .map(({ value: { type, id, fields } }) => ({
         _id: this.serializer.generateRawId(namespace, type, id),
         _index: this.getIndexForType(type),
-        _source: ['type', 'namespaces', 'accessControl', ...(fields ?? [])],
+        // The ACL is read so that object-level security (OLS) can check the delete.
+        _source: ['type', 'namespaces', 'accessControl', ACL_FIELD, ...(fields ?? [])],
       }));
 
     const bulkGetMultiNamespaceDocsResponse = bulkGetMultiNamespaceDocs.length

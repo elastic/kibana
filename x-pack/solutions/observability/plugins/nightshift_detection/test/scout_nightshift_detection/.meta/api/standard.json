@@ -1,5 +1,5 @@
 {
-  "sha1": "f3d722d753390d6f6f862c2a610b22e04922cb2a",
+  "sha1": "9b57bdd7718d06145c44c81b978a9493f22c75ac",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -245,8 +245,8 @@
       }
     },
     {
-      "id": "0fd0f3f4ab6873f-30a66df09e703e0",
-      "title": "POST /internal/nightshift/detection/_tick in a space without the detection account is refused and leaves a refused run summary",
+      "id": "0fd0f3f4ab6873f-a40ed17cf8a5fc9",
+      "title": "POST /internal/nightshift/detection/_tick in a space other than the default one is refused while multi-space is off",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -256,8 +256,24 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/tick_refused.spec.ts",
-        "line": 31,
-        "column": 8
+        "line": 73,
+        "column": 42
+      }
+    },
+    {
+      "id": "0fd0f3f4ab6873f-e35c5184053370d",
+      "title": "POST /internal/nightshift/detection/_tick in a space other than the default one without the detection account, is refused with multi-space on and leaves a refused run summary",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/tick_refused.spec.ts",
+        "line": 76,
+        "column": 44
       }
     },
     {

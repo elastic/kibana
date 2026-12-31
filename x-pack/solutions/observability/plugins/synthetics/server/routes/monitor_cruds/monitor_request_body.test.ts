@@ -51,6 +51,36 @@ describe('createMonitorRequestBody', () => {
     expect(createMonitorRequestBody.parse(payload)).toEqual(payload);
   });
 
+  it('accepts a cron schedule, alone or with the derived number and unit the form sends', () => {
+    const base = {
+      type: 'http',
+      urls: 'https://example.com',
+      private_locations: ['pl-1'],
+    };
+
+    const apiPayload = { ...base, schedule: { cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' } };
+    expect(createMonitorRequestBody.parse(apiPayload)).toEqual(apiPayload);
+
+    const withoutTimezone = { ...base, schedule: { cron: '*/5 * * * *' } };
+    expect(createMonitorRequestBody.parse(withoutTimezone)).toEqual(withoutTimezone);
+
+    const formPayload = {
+      ...base,
+      schedule: { number: '1440', unit: 'm', cron: '0 9 * * *', timezone: 'UTC' },
+    };
+    expect(createMonitorRequestBody.parse(formPayload)).toEqual(formPayload);
+  });
+
+  it('rejects unknown schedule fields and an unbounded cron expression', () => {
+    const base = { type: 'http', urls: 'https://example.com', private_locations: ['pl-1'] };
+    expect(() =>
+      createMonitorRequestBody.parse({ ...base, schedule: { cron: '* * * * *', every: 5 } })
+    ).toThrow();
+    expect(() =>
+      createMonitorRequestBody.parse({ ...base, schedule: { cron: '*'.repeat(101) } })
+    ).toThrow();
+  });
+
   it.each([
     ['http', httpMonitorFixture],
     ['tcp', tcpMonitorFixture],
@@ -189,6 +219,13 @@ describe('createMonitorRequestBody', () => {
 });
 
 describe('editMonitorRequestBody', () => {
+  it('accepts a cron schedule as the API returns it, with the derived number and unit', () => {
+    const fromGet = {
+      schedule: { number: '1440', unit: 'm', cron: '0 9 * * *', timezone: 'Asia/Kolkata' },
+    };
+    expect(editMonitorRequestBody.parse(fromGet)).toEqual(fromGet);
+  });
+
   it('accepts a partial patch without type or name', () => {
     expect(editMonitorRequestBody.parse({ enabled: false })).toEqual({ enabled: false });
   });

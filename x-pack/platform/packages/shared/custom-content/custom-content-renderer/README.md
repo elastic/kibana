@@ -16,7 +16,9 @@ liquidjs).
 
 A host can pass `onInteraction` to let a click on the content ask for an action (today, adding a
 filter). `interactions.ts` is the reading half: it validates the `data-cc-*` attributes of the clicked
-element against the columns the queries returned, and nothing else reaches the host.
+element against the columns the queries returned, and nothing else reaches the host. A filter also
+carries the queries that returned the column, with its type in each, so the host can tell a field
+from a column the query computes.
 
 The frame is same-origin so the component can listen to it, and has no scripts (see
 `CUSTOM_CONTENT_IFRAME_SANDBOX_WITH_SAME_ORIGIN`), but only for a panel whose template has an element with

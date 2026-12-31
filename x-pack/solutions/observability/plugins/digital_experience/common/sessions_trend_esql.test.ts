@@ -64,6 +64,28 @@ describe('sessionsTrendQuery', () => {
     );
   });
 
+  it('counts only the sessions that viewed the page, not those of the spans or other pages', () => {
+    const byRoute = sessionsTrendQuery({
+      serviceName: 'shop',
+      indices: LOCAL_INDICES,
+      filters: { pageUrl: [{ value: '/cart', exclude: false }] },
+    });
+    const byText = sessionsTrendQuery({
+      serviceName: 'shop',
+      indices: LOCAL_INDICES,
+      filters: { pageContains: [{ value: 'checkout', exclude: false }] },
+    });
+    const unfiltered = sessionsTrendQuery({ serviceName: 'shop', indices: LOCAL_INDICES });
+
+    // The logs left by the route's filter are the page's
+    expect(byRoute).toContain('| WHERE event_name IS NOT NULL\n| EVAL session_id');
+    // The URL text is on the page loads only
+    expect(byText).toMatch(
+      /\| WHERE event_name == "browser.navigation_timing" AND .*\n\| EVAL session_id/
+    );
+    expect(unfiltered).not.toContain('event_name IS NOT NULL');
+  });
+
   it('is valid ES|QL', () => {
     const { errors } = Parser.parse(
       sessionsTrendQuery({

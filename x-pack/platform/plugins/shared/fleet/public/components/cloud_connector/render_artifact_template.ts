@@ -63,6 +63,8 @@ export interface RenderArtifactTemplateParams {
   }) => Promise<Record<string, string> | undefined>;
   /** Package's static quick-create URL; the launch URL keeps its console host and query params. */
   staticUrl?: string;
+  /** Stack name for a new stack. An update keeps the stack's own, so it is not sent. */
+  stackName?: string;
 }
 
 export type ArtifactRenderResult =
@@ -89,6 +91,7 @@ export const renderArtifactTemplate = async ({
   stackParams,
   getExtraStackParams,
   staticUrl,
+  stackName,
 }: RenderArtifactTemplateParams): Promise<ArtifactRenderResult> => {
   const { data, error } = await sendRenderIacTemplate({
     provider,
@@ -123,6 +126,7 @@ export const renderArtifactTemplate = async ({
         ? { ...stackParams, ...extraStackParams }
         : stackParams,
     staticUrl,
+    stackName,
   });
   return launchUrl
     ? { status: 'rendered', launchUrl, templateSha: data.templateSha, blueprint: data.blueprint }

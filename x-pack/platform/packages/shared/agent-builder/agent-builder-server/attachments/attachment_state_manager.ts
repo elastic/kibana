@@ -124,11 +124,11 @@ export interface AttachmentStateManager {
     }
   ): AttachmentSnapshot | undefined;
   /** Get the raw stored attachment record (all versions, metadata). */
-  getAttachmentRecord(id: string): VersionedAttachment | undefined;
+  getAttachmentRecord(id: string, options?: AttachmentReadOptions): VersionedAttachment | undefined;
   /** Get all active (non-deleted) attachments */
-  getActive(): VersionedAttachment[];
+  getActive(options?: AttachmentReadOptions): VersionedAttachment[];
   /** Get all attachments (including deleted) */
-  getAll(): VersionedAttachment[];
+  getAll(options?: AttachmentReadOptions): VersionedAttachment[];
   /** Get diff between two versions of an attachment */
   getDiff(id: string, fromVersion: number, toVersion: number): AttachmentDiff | undefined;
 
@@ -178,16 +178,23 @@ export interface AttachmentStateManager {
   markClean(): void;
 }
 
+export interface AttachmentReadOptions {
+  /** In a thread, also reads the parent conversation's attachments, which must never be saved with the thread's. */
+  includeParentConversation?: boolean;
+}
+
 export interface CreateAttachmentStateManagerOptions {
   /**
    * Function to fetch the type definition from the attachment type registry.
    * Used to validate attachment data before storing it into conversation state.
    */
   getTypeDefinition: (type: string) => AttachmentTypeDefinition | undefined;
+  parentConversationAttachments?: VersionedAttachment[];
 }
 
 interface AttachmentStore {
   attachments: Map<string, VersionedAttachment>;
+  parentConversationAttachments: Map<string, VersionedAttachment>;
   dirty: boolean;
   changes: AttachmentChange[];
 }
@@ -229,7 +236,7 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
   }
 
   get(id: string, options?: { version?: number }) {
-    const attachment = this.store.attachments.get(id);
+    const attachment = this.getAttachmentRecord(id, { includeParentConversation: true });
     if (!attachment) {
       return undefined;
     }
@@ -248,20 +255,39 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
     };
   }
 
-  getAttachmentRecord(id: string): VersionedAttachment | undefined {
-    return this.store.attachments.get(id);
+  getAttachmentRecord(
+    id: string,
+    { includeParentConversation = false }: AttachmentReadOptions = {}
+  ): VersionedAttachment | undefined {
+    const attachment = this.store.attachments.get(id);
+
+    if (attachment || !includeParentConversation) {
+      return attachment;
+    }
+
+    return this.store.parentConversationAttachments.get(id);
   }
 
-  getActive(): VersionedAttachment[] {
-    return Array.from(this.store.attachments.values()).filter(isAttachmentActive);
+  getActive(options?: AttachmentReadOptions): VersionedAttachment[] {
+    return this.getAll(options).filter(isAttachmentActive);
   }
 
-  getAll(): VersionedAttachment[] {
-    return Array.from(this.store.attachments.values());
+  getAll({ includeParentConversation = false }: AttachmentReadOptions = {}): VersionedAttachment[] {
+    const attachments = Array.from(this.store.attachments.values());
+
+    if (!includeParentConversation) {
+      return attachments;
+    }
+
+    const parentConversationAttachments = Array.from(
+      this.store.parentConversationAttachments.values()
+    ).filter(({ id }) => !this.store.attachments.has(id));
+
+    return [...attachments, ...parentConversationAttachments];
   }
 
   getDiff(id: string, fromVersion: number, toVersion: number): AttachmentDiff | undefined {
-    const attachment = this.store.attachments.get(id);
+    const attachment = this.getAttachmentRecord(id, { includeParentConversation: true });
     if (!attachment) {
       return undefined;
     }
@@ -391,6 +417,8 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
     actor?: AttachmentRefActor,
     validateContext?: AttachmentValidateContext
   ): Promise<VersionedAttachment | undefined> {
+    this.assertNotParentConversationAttachment(id);
+
     const attachment = this.store.attachments.get(id);
     if (!attachment) {
       return undefined;
@@ -453,6 +481,8 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
   }
 
   delete(id: string): boolean {
+    this.assertNotParentConversationAttachment(id);
+
     const attachment = this.store.attachments.get(id);
     if (!attachment) {
       return false;
@@ -478,6 +508,8 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
   }
 
   restore(id: string): boolean {
+    this.assertNotParentConversationAttachment(id);
+
     const attachment = this.store.attachments.get(id);
     if (!attachment) {
       return false;
@@ -499,6 +531,8 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
   }
 
   permanentDelete(id: string): boolean {
+    this.assertNotParentConversationAttachment(id);
+
     if (!this.store.attachments.has(id)) {
       return false;
     }
@@ -523,6 +557,8 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
   }
 
   rename(id: string, description: string): boolean {
+    this.assertNotParentConversationAttachment(id);
+
     const attachment = this.store.attachments.get(id);
     if (!attachment) {
       return false;
@@ -534,6 +570,8 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
   }
 
   async updateOrigin(id: string, origin: string): Promise<boolean> {
+    this.assertNotParentConversationAttachment(id);
+
     const attachment = this.store.attachments.get(id);
     const now = new Date().toISOString();
     if (!attachment) {
@@ -584,7 +622,9 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
     const results: ResolvedAttachmentRef[] = [];
 
     for (const ref of refs) {
-      const attachment = this.store.attachments.get(ref.attachment_id);
+      const attachment = this.getAttachmentRecord(ref.attachment_id, {
+        includeParentConversation: true,
+      });
       if (!attachment) {
         continue;
       }
@@ -682,6 +722,12 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
       origin: attachment.origin,
     };
   }
+
+  private assertNotParentConversationAttachment(id: string): void {
+    if (!this.store.attachments.has(id) && this.store.parentConversationAttachments.has(id)) {
+      throw new Error(`Attachment '${id}' belongs to the parent conversation and is read-only`);
+    }
+  }
 }
 
 /**
@@ -699,5 +745,17 @@ export const createAttachmentStateManager = (
     }
     attachments.set(next.id, next);
   }
-  return new AttachmentStateManagerImpl({ attachments, dirty: false, changes: [] }, options);
+
+  const parentConversationAttachments = new Map<string, VersionedAttachment>();
+  for (const attachment of options.parentConversationAttachments ?? []) {
+    parentConversationAttachments.set(attachment.id, {
+      ...structuredClone(attachment),
+      readonly: true,
+    });
+  }
+
+  return new AttachmentStateManagerImpl(
+    { attachments, parentConversationAttachments, dirty: false, changes: [] },
+    options
+  );
 };

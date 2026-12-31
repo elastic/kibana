@@ -46,6 +46,12 @@ describe('mobileSessionEvents', () => {
     expect(mobileSessionEvents('changed_from', 'changed_to')).toContain(LATE_CRASH);
   });
 
+  it('excludes session replay event payloads while keeping replay start records', () => {
+    const events = mobileSessionEvents('changed_from', 'changed_to');
+    expect(events).toContain('(event_name IS NULL OR event_name != "elastic.replay.event")');
+    expect(events).not.toContain('elastic.replay.start');
+  });
+
   it('finds the changed sessions with the same filter', () => {
     const { query } = changedSessionIdsQuery(WINDOW, FULL_HASH_RANGE, mobileSessionEvents);
 
@@ -66,6 +72,9 @@ describe('mobileSessionSummaryQuery', () => {
       'BY service = resource.attributes.service.name, session = TO_LOWER(attributes.session.id)'
     );
     expect(query).toContain('LIMIT 10000');
+    expect(query).toContain('is_replay_start = event == "elastic.replay.start"');
+    expect(query).toContain('event_count = COUNT(@timestamp) WHERE NOT is_replay_start');
+    expect(query).toContain('replay_start_count = COUNT(*) WHERE is_replay_start');
     expect(params).toEqual([
       { rebuild_from: REBUILD.rebuildFrom },
       { changed_to: REBUILD.changedTo },
@@ -90,14 +99,29 @@ describe('mobileSessionSummaryQuery', () => {
 
   it('counts crashes, screen views, taps and HTTP requests', () => {
     expect(query).toContain('is_crash = event IN ("app.crash", "crash")');
-    expect(query).toContain('is_screen_view = COALESCE(scope.name == "UIViewController", false)');
+    expect(query).toContain(
+      'is_screen_view = COALESCE(scope.name == "UIViewController" OR name == "elastic.app.screen.load", false)'
+    );
     expect(query).toContain('crash_count = COUNT(*) WHERE is_crash');
     expect(query).toContain('screen_view_count = COUNT(*) WHERE is_screen_view');
     expect(query).toContain('screen_names = VALUES(attributes.app.screen.name)');
-    expect(query).toContain('tap_count = COUNT(*) WHERE event == "app.widget.click"');
+    expect(query).toContain(
+      'tap_count = COUNT(*) WHERE event IN ("app.widget.click", "app.screen.click")'
+    );
+    expect(query).toContain('foreground_lifecycle_count = COUNT(*) WHERE is_foreground_lifecycle');
+    expect(query).toContain('background_lifecycle_count = COUNT(*) WHERE is_background_lifecycle');
     expect(query).toContain('http_request_count = COUNT_DISTINCT(span_id) WHERE is_http_request');
     expect(query).toContain(
       'http_failed_request_count = COUNT_DISTINCT(span_id) WHERE is_http_request'
+    );
+  });
+
+  it('reads the foreground and background states of each SDK from its lifecycle events', () => {
+    expect(query).toContain(
+      'is_foreground_lifecycle = event == "device.app.lifecycle" AND COALESCE(TO_STRING(attributes.ios.app.state) IN ("active", "inactive", "foreground") OR TO_STRING(attributes.android.app.state) IN ("created", "foreground"), false)'
+    );
+    expect(query).toContain(
+      'is_background_lifecycle = event == "device.app.lifecycle" AND COALESCE(TO_STRING(attributes.ios.app.state) IN ("background", "terminate") OR TO_STRING(attributes.android.app.state) IN ("background"), false)'
     );
   });
 

@@ -1,0 +1,123 @@
+{
+  "smithy": "2.0",
+  "shapes": {
+    "example.metrics#Metrics_20240101": {
+      "type": "service",
+      "version": "2024-01-01",
+      "operations": [
+        {
+          "target": "example.metrics#GetMetricData"
+        },
+        {
+          "target": "example.metrics#GetWidget"
+        }
+      ],
+      "traits": {
+        "aws.api#service": {
+          "sdkId": "Metrics",
+          "endpointPrefix": "metrics"
+        },
+        "aws.auth#sigv4": {
+          "name": "metrics"
+        },
+        "aws.protocols#awsJson1_0": {}
+      }
+    },
+    "example.metrics#GetMetricData": {
+      "type": "operation",
+      "input": {
+        "target": "example.metrics#GetMetricDataInput"
+      },
+      "output": {
+        "target": "example.metrics#GetMetricDataOutput"
+      },
+      "errors": [
+        {
+          "target": "example.metrics#InvalidNextToken"
+        },
+        {
+          "target": "example.metrics#LimitExceeded"
+        }
+      ]
+    },
+    "example.metrics#GetMetricDataInput": {
+      "type": "structure",
+      "members": {
+        "MetricName": {
+          "target": "smithy.api#String",
+          "traits": {
+            "smithy.api#required": {}
+          }
+        },
+        "Period": {
+          "target": "smithy.api#Integer",
+          "traits": {
+            "smithy.api#range": {
+              "min": 1
+            },
+            "smithy.api#jsonName": "period"
+          }
+        },
+        "Threshold": {
+          "target": "smithy.api#Double"
+        },
+        "NextToken": {
+          "target": "smithy.api#String"
+        }
+      }
+    },
+    "example.metrics#GetMetricDataOutput": {
+      "type": "structure",
+      "members": {
+        "Values": {
+          "target": "example.metrics#Values"
+        },
+        "Timestamp": {
+          "target": "smithy.api#Timestamp"
+        }
+      }
+    },
+    "example.metrics#Values": {
+      "type": "list",
+      "member": {
+        "target": "smithy.api#Double"
+      }
+    },
+    "example.metrics#GetWidget": {
+      "type": "operation",
+      "output": {
+        "target": "example.metrics#GetWidgetOutput"
+      }
+    },
+    "example.metrics#GetWidgetOutput": {
+      "type": "structure",
+      "members": {
+        "Image": {
+          "target": "smithy.api#Blob"
+        }
+      }
+    },
+    "example.metrics#InvalidNextToken": {
+      "type": "structure",
+      "members": {
+        "Message": {
+          "target": "smithy.api#String"
+        }
+      },
+      "traits": {
+        "smithy.api#error": "client"
+      }
+    },
+    "example.metrics#LimitExceeded": {
+      "type": "structure",
+      "members": {
+        "Message": {
+          "target": "smithy.api#String"
+        }
+      },
+      "traits": {
+        "smithy.api#error": "client"
+      }
+    }
+  }
+}

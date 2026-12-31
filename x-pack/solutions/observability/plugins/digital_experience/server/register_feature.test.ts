@@ -39,8 +39,12 @@ describe('registerDigitalExperienceFeature', () => {
       ui: ['show', 'save'],
       savedObject: {
         // Its settings are changed through the remote clusters sub-feature privilege.
-        all: ['digital-experience-view'],
-        read: ['digital-experience-view', 'digital-experience-settings'],
+        all: ['digital-experience-view', 'digital-experience-application-settings'],
+        read: [
+          'digital-experience-view',
+          'digital-experience-settings',
+          'digital-experience-application-settings',
+        ],
       },
     });
   });
@@ -115,7 +119,14 @@ describe('registerDigitalExperienceFeature', () => {
       app: ['digital_experience', 'kibana'],
       api: ['read_digital_experience'],
       ui: ['show'],
-      savedObject: { all: [], read: ['digital-experience-view', 'digital-experience-settings'] },
+      savedObject: {
+        all: [],
+        read: [
+          'digital-experience-view',
+          'digital-experience-settings',
+          'digital-experience-application-settings',
+        ],
+      },
     });
   });
 });

@@ -12,10 +12,10 @@ import type { ActionProps } from '@kbn/content-list';
 import { DELETE_LABEL, DUPLICATE_LABEL, EDIT_LABEL } from '../translations';
 
 // Not `edit`, whose preset can only disable the action on a row, not leave it out.
-export const EDIT_ACTION = 'change';
-export const DUPLICATE_ACTION = 'duplicate';
+const EDIT_ACTION = 'change';
+const DUPLICATE_ACTION = 'duplicate';
 // Not `delete`, which would bring Content List's own confirmation modal.
-export const DELETE_ACTION = 'remove';
+const DELETE_ACTION = 'remove';
 
 type SharedActionProps = Pick<ActionProps, 'id' | 'name' | 'description' | 'icon' | 'color'>;
 
@@ -49,16 +49,13 @@ interface ItemActionsConfig<T> {
   onEdit?: (source: T) => void;
   onDuplicate?: (source: T) => void;
   onDelete?: (source: T) => void;
-  /** Where `onEdit` goes: Content List's edit preset, or the action that rows can leave out. */
-  editActionId?: 'edit' | typeof EDIT_ACTION;
-  editRestriction?: Restriction;
   deleteRestriction?: Restriction;
 }
 
 /** Row actions for the callbacks passed in; they're read on each click, so they can change freely. */
 export const useItemActions = <T>(config: ItemActionsConfig<T>) => {
   const latest = useLatest(config);
-  const { canEdit, onEdit, onDuplicate, onDelete, editActionId = 'edit' } = config;
+  const { canEdit, onEdit, onDuplicate, onDelete } = config;
   const hasEdit = Boolean(onEdit);
   const hasDuplicate = Boolean(onDuplicate);
   const hasDelete = Boolean(onDelete);
@@ -77,10 +74,7 @@ export const useItemActions = <T>(config: ItemActionsConfig<T>) => {
     return {
       actions: {
         ...(hasEdit && {
-          [editActionId]: {
-            onItemAction: callWithSource(() => latest.current.onEdit),
-            restriction: (item: ContentListItem) => latest.current.editRestriction?.(item),
-          },
+          [EDIT_ACTION]: { onItemAction: callWithSource(() => latest.current.onEdit) },
         }),
         ...(hasDuplicate && {
           [DUPLICATE_ACTION]: { onItemAction: callWithSource(() => latest.current.onDuplicate) },
@@ -93,5 +87,5 @@ export const useItemActions = <T>(config: ItemActionsConfig<T>) => {
         }),
       },
     };
-  }, [latest, canEdit, hasEdit, hasDuplicate, hasDelete, editActionId]);
+  }, [latest, canEdit, hasEdit, hasDuplicate, hasDelete]);
 };

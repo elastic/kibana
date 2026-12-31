@@ -18,6 +18,8 @@ import { layoutEditExample } from './factories';
 const editScenario = (gold: Parameters<typeof layoutEditExample>[0]): DashboardDatasetExample =>
   layoutEditExample({ behaviour: 'edit_scenario', ...gold });
 
+const severityColor = (index: number) => ({ type: 'from_palette', palette: 'severity', index });
+
 /**
  * Edits of the seeded sectioned logs dashboard beyond moving ES|QL panels:
  * the non-ES|QL panel kinds, controls, data the cluster does not have,
@@ -166,13 +168,36 @@ export const DASHBOARD_EDIT_SCENARIO_EXAMPLES: DashboardDatasetExample[] = [
   }),
   editScenario({
     question:
-      'color the requests column of the top URLs table, and color both columns of the errors by host table',
-    // Asked-for decorations the table rules would flag: a count with no better or worse
-    // direction, two columns, and the column the query groups by.
-    layoutEdit: { changes: [] },
+      'color the requests column of the top URLs table, color both columns of the errors by host table, and add a table showing request counts by URL and HTTP response code to the Traffic section',
+    layoutEdit: {
+      changes: ['traffic'],
+      placements: [{ item: { added: 'data_table' }, in: 'traffic' }],
+    },
     panelEdits: [
       { panel: 'top-urls', decoratedTableColumns: ['Requests'] },
       { panel: 'errors-by-host', decoratedTableColumns: ['host.keyword', 'Requests'] },
+      {
+        // No colors asked: the table rules badge a column of codes when no measure qualifies.
+        panel: { added: 'data_table' },
+        decoratedTableColumns: ['response.keyword'],
+        config: {
+          rows: [
+            {
+              apply_color_to: 'badge',
+              color: {
+                mode: 'categorical',
+                palette: 'severity',
+                mapping: [
+                  { values: ['200'], color: severityColor(0) },
+                  { values: ['404'], color: severityColor(3) },
+                  { values: ['503'], color: severityColor(4) },
+                ],
+                unassigned: severityColor(5),
+              },
+            },
+          ],
+        },
+      },
     ],
   }),
   editScenario({

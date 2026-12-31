@@ -69,6 +69,8 @@ const KPIS: Omit<MobileKpisResponse, 'isPartial'> = {
   crashRate: { value: 0, previous: 0, delta: 0 },
   crashFreeSessions: { value: 1, previous: 1, delta: 0 },
   crashFreeUsers: { value: 1, previous: 1, delta: 0 },
+  experienceScore: { value: 1, previous: 1, delta: 0 },
+  experienceCounts: { good: 7, tolerating: 0, frustrated: 0 },
   errorRate: { value: 0.5, previous: null, delta: null },
   failedHttpRequests: { value: null, previous: null, delta: null },
   requestLatency: { value: null, previous: null, delta: null },

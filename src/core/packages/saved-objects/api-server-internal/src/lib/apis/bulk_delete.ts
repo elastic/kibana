@@ -14,7 +14,11 @@ import type {
   SavedObjectsRawDoc,
   ISavedObjectsSecurityExtension,
 } from '@kbn/core-saved-objects-server';
-import { SavedObjectsErrorHelpers, errorContent } from '@kbn/core-saved-objects-server';
+import {
+  SavedObjectsErrorHelpers,
+  errorContent,
+  getOlsObjectKey,
+} from '@kbn/core-saved-objects-server';
 import { ALL_NAMESPACES_STRING, SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 import {
   isLeft,
@@ -27,11 +31,12 @@ import {
 } from '@kbn/core-saved-objects-api-server';
 import { DEFAULT_REFRESH_SETTING, MAX_CONCURRENT_ALIAS_DELETIONS } from '../constants';
 import {
+  createStaleWriteConflictError,
   getBulkOperationError,
-  getExpectedVersionProperties,
   isMgetDoc,
   rawDocExistsInNamespace,
 } from './utils';
+import type { RepositoryAuditScope } from './helpers';
 import type { ApiExecutionContext } from './types';
 import { deleteLegacyUrlAliases } from './internals/delete_legacy_url_aliases';
 import type {
@@ -47,10 +52,12 @@ import type {
 export interface PerformBulkDeleteParams<T = unknown> {
   objects: SavedObjectsBulkDeleteObject[];
   options: SavedObjectsBulkDeleteOptions;
+  /** The audit scope of the call, which holds the extensions' events. */
+  auditScope: RepositoryAuditScope;
 }
 
 export const performBulkDelete = async <T>(
-  { objects, options }: PerformBulkDeleteParams<T>,
+  { objects, options, auditScope }: PerformBulkDeleteParams<T>,
   {
     registry,
     helpers,
@@ -62,7 +69,7 @@ export const performBulkDelete = async <T>(
     mappings,
   }: ApiExecutionContext
 ): Promise<SavedObjectsBulkDeleteResponse> => {
-  const { common: commonHelper, preflight: preflightHelper } = helpers;
+  const { common: commonHelper, preflight: preflightHelper, ols: olsHelper } = helpers;
   const { securityExtension } = extensions;
 
   const { refresh = DEFAULT_REFRESH_SETTING, force } = options;
@@ -127,6 +134,7 @@ export const performBulkDelete = async <T>(
     const authorizationResult = await securityExtension.authorizeBulkDelete({
       namespace,
       objects: authObjects,
+      auditScope,
     });
 
     const inaccessibleObjects = authorizationResult?.inaccessibleObjects
@@ -141,6 +149,47 @@ export const performBulkDelete = async <T>(
     );
   } else expectedResults = expectedMultiNamespaceResults;
 
+  // The documents that the preflight read, by object. Only multi-namespace objects are read, and
+  // every type with an access policy is multi-namespace.
+  const preflightDocs = new Map<string, SavedObjectsRawDoc>();
+  for (const result of expectedBulkGetResults) {
+    if (isRight(result) && result.value.esRequestIndex !== undefined) {
+      const doc = multiNamespaceDocsResponse?.body.docs[result.value.esRequestIndex];
+      if (isMgetDoc(doc) && doc.found) {
+        preflightDocs.set(
+          getOlsObjectKey(result.value.type, result.value.id),
+          doc as SavedObjectsRawDoc
+        );
+      }
+    }
+  }
+
+  // RBAC decided above, then OLS decides. An object of a type with an access policy is in one space
+  // (multiple-isolated), so the multiple-spaces error above never shows that a hidden one exists.
+  const olsDecisions = await olsHelper.authorize(
+    'delete',
+    namespace,
+    expectedResults.filter(isRight).map(({ value: { type, id } }) => ({
+      type,
+      id,
+      source: preflightDocs.get(getOlsObjectKey(type, id))?._source,
+    })),
+    auditScope
+  );
+  if (olsDecisions.size > 0) {
+    // The bulk results are read by request index, so the objects that remain are numbered again.
+    let esRequestIndex = 0;
+    expectedResults = expectedResults.map((result) => {
+      if (isLeft(result)) {
+        return result;
+      }
+      const olsError = olsHelper.getError(olsDecisions, result.value);
+      return olsError
+        ? left({ id: result.value.id, type: result.value.type, error: errorContent(olsError) })
+        : right({ ...result.value, esRequestIndex: esRequestIndex++ });
+    });
+  }
+
   // Filter valid objects
   const validObjects = expectedResults.filter(isRight);
   if (validObjects.length === 0) {
@@ -151,21 +200,33 @@ export const performBulkDelete = async <T>(
     return { statuses: [...savedObjects] };
   }
 
-  // Create the bulkDeleteParams
+  // Create the bulkDeleteParams. With OLS, each delete is bound to the document it checked, so that
+  // a concurrent access change fails that object with a conflict.
   const bulkDeleteParams: BulkDeleteParams[] = [];
+  const boundRequestIndexes = new Set<number>();
   validObjects.map((expectedResult) => {
+    const { type, id, esRequestIndex } = expectedResult.value;
+    const { versionProperties, isBound } = olsHelper.getWriteVersion({
+      type,
+      id,
+      document: preflightDocs.get(getOlsObjectKey(type, id)),
+      version: undefined,
+      keepsAcl: false,
+    });
+    if (isBound) {
+      boundRequestIndexes.add(esRequestIndex);
+    }
     bulkDeleteParams.push({
       delete: {
-        _id: serializer.generateRawId(
-          namespace,
-          expectedResult.value.type,
-          expectedResult.value.id
-        ),
-        _index: commonHelper.getIndexForType(expectedResult.value.type),
-        ...getExpectedVersionProperties(undefined),
+        _id: serializer.generateRawId(namespace, type, id),
+        _index: commonHelper.getIndexForType(type),
+        ...versionProperties,
       },
     });
   });
+
+  // Every decision is made, so the held audit events are written before the deletes run.
+  auditScope.commit();
 
   const bulkDeleteResponse = bulkDeleteParams.length
     ? await client.bulk({
@@ -195,7 +256,10 @@ export const performBulkDelete = async <T>(
       bulkDeleteResponse.items[esBulkDeleteRequestIndex]
     )[0] as NewBulkItemResponse;
 
-    const error = getBulkOperationError(type, id, rawResponse);
+    const error =
+      rawResponse.status === 409 && boundRequestIndexes.has(esBulkDeleteRequestIndex)
+        ? errorContent(createStaleWriteConflictError(type, id))
+        : getBulkOperationError(type, id, rawResponse);
     if (error) {
       errorResult = { success: false, type, id, error };
       return errorResult;

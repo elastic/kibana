@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { commandStep, genericStep, waitStep } from '../helpers.ts';
+import { commandStep, genericStep, stepByKey, waitStep } from '../helpers.ts';
 import {
   agentZones,
   minimalImage,
@@ -18,6 +18,7 @@ import {
   usZones,
 } from '../presets.ts';
 import type { CommandStep, Step } from '../types.ts';
+import { buildAndMetrics } from './build_and_metrics.ts';
 import { checkOasSnapshot } from './check_oas_snapshot.ts';
 import { postBuildSteps } from './post_build.ts';
 import { prBaseSteps } from './pull_request_base.ts';
@@ -42,7 +43,6 @@ export const spoofStatusChecks = (...extraChecks: readonly string[]): readonly S
         'prbot:release note labels',
         'prbot:update required',
         'security/snyk (Application Experience)',
-        'buildkite/docs-build-pr',
         'evals gate',
         ...extraChecks,
         '',
@@ -59,17 +59,10 @@ export const spoofStatusChecks = (...extraChecks: readonly string[]): readonly S
 
 // A step the pull request pipeline defines, so a change to it reaches the merge queue too.
 // `overrides` holds what the merge queue does differently.
-const sharedStep = (key: string, overrides: Partial<CommandStep> = {}): CommandStep => {
-  const shared = [...prBaseSteps(), ...checkOasSnapshot()].find(
-    (step): step is CommandStep => typeof step === 'object' && 'key' in step && step.key === key
-  );
-
-  if (!shared) {
-    throw new Error(`merge queue: no shared pull request step with key "${key}"`);
-  }
-
-  return { ...shared, ...overrides };
-};
+const sharedStep = (key: string, overrides: Partial<CommandStep> = {}): CommandStep => ({
+  ...stepByKey([...prBaseSteps(), ...checkOasSnapshot()], key),
+  ...overrides,
+});
 
 export const mergeQueueSteps = (): readonly Step[] => [
   // Registers every long-running step for cancel-on-gate-failure, so a failing
@@ -114,20 +107,7 @@ export const mergeQueueSteps = (): readonly Step[] => [
 
   ...spoofStatusChecks(),
 
-  commandStep({
-    command: '.buildkite/scripts/steps/on_merge_build_and_metrics.sh',
-    label: 'Build Kibana Distribution',
-    agents: {
-      image: minimalImage,
-      ...onDemandAgent('n2d-custom-16-32768'),
-      diskSizeGb: 50,
-      buildDirectory: '/dev/shm/bk',
-      ...agentZones(usZones),
-    },
-    key: 'build',
-    timeout_in_minutes: 60,
-    retry: retry.anyOnce,
-  }),
+  ...buildAndMetrics(),
 
   sharedStep('check_oas_snapshot', {
     agents: { ...spotAgent('n2-highmem-4', spotZones.n2), diskSizeGb: 130 },

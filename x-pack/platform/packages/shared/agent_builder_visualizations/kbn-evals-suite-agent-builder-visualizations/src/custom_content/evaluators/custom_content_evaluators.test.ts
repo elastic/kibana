@@ -1551,37 +1551,75 @@ describe('Custom Content Click To Filter', () => {
     expect(result.score).toBe(1);
   });
 
-  it('fails a panel whose buttons name a renamed column instead of the field', async () => {
+  it.each([
+    [
+      'a readable name',
+      'FROM logs | STATS `Request Count` = COUNT(*) BY `Host Name` = host.keyword',
+      'Host Name',
+    ],
+    [
+      'the name of its parent field',
+      'FROM logs | STATS requests = COUNT(*) BY host = host.keyword',
+      'host',
+    ],
+    [
+      'a RENAME',
+      'FROM logs | STATS requests = COUNT(*) BY host.keyword | RENAME host.keyword AS server',
+      'server',
+    ],
+  ])(
+    'passes a button on a column renamed to %s, which filters on the field',
+    async (_, esql, column) => {
+      const result = await run(
+        withRows({
+          columns: [{ name: column, type: 'keyword' }],
+          values: [['artifacts.elastic.co'], ['www.elastic.co']],
+        }),
+        outputWith({
+          esql,
+          template: button(
+            `data-cc-action="filter" data-cc-field="${column}" data-cc-value="{{ r["${column}"].value }}"`,
+            `{{ r["${column}"].value }}`
+          ),
+        }),
+        expected
+      );
+      expect(result.score).toBe(1);
+    }
+  );
+
+  it('passes a button on a column computed under the name of the field, which the panel filters on the field', async () => {
     const result = await run(
       withRows({
-        columns: [
-          { name: 'Host Name', type: 'keyword' },
-          { name: 'Request Count', type: 'long' },
-        ],
-        values: [['artifacts.elastic.co', 9000]],
+        columns: [{ name: 'host', type: 'keyword' }],
+        values: [['artifacts.elastic.co'], ['www.elastic.co']],
       }),
       outputWith({
-        esql: 'FROM logs | STATS `Request Count` = COUNT(*) BY `Host Name` = host.keyword',
+        esql: 'FROM logs | EVAL host = TO_LOWER(host.keyword) | STATS requests = COUNT(*) BY host',
         template: button(
-          'data-cc-action="filter" data-cc-field="Host Name" data-cc-value="{{ r["Host Name"].value }}"',
-          '{{ r["Host Name"].value }}'
+          'data-cc-action="filter" data-cc-field="host" data-cc-value="{{ r["host"].value }}"',
+          '{{ r["host"].value }}'
         ),
       }),
       expected
     );
-    expect(result.score).toBe(0);
-    expect(result.explanation).toContain('names a column of host');
-    expect(result.explanation).not.toContain('grouped by');
+    expect(result.score).toBe(1);
   });
 
-  it('fails when the column is grouped by under an alias even though the button names the field', async () => {
+  it('fails a measure named after the field: its buttons carry results, not values of the field', async () => {
     const result = await run(
       withRows({
-        columns: [{ name: 'host', type: 'keyword' }],
-        values: [['artifacts.elastic.co']],
+        columns: [
+          { name: 'host', type: 'long' },
+          { name: 'response.keyword', type: 'keyword' },
+        ],
+        values: [
+          [9000, '200'],
+          [7000, '404'],
+        ],
       }),
       outputWith({
-        esql: 'FROM logs | STATS requests = COUNT(*) BY host = host.keyword',
+        esql: 'FROM logs | STATS host = COUNT(*) BY response.keyword',
         template: button(
           'data-cc-action="filter" data-cc-field="host" data-cc-value="{{ r["host"].value }}"',
           '{{ r["host"].value }}'
@@ -1590,9 +1628,77 @@ describe('Custom Content Click To Filter', () => {
       expected
     );
     expect(result.score).toBeCloseTo(2 / 3);
-    expect(result.explanation).toBe(
-      'host is not grouped by under its own name in any query (an alias or a RENAME): the click then only filters when the new name happens to be a field of the index.'
+    expect(result.explanation).toBe('host holds a measure, not values of the host field.');
+  });
+
+  it('fails a button on a column that no query returns, even when it names the field', async () => {
+    const result = await run(
+      evaluator,
+      outputWith({
+        esql: PLAIN_QUERY,
+        template: button(
+          'data-cc-action="filter" data-cc-field="host" data-cc-value="{{ r["host.keyword"].value }}"'
+        ),
+      }),
+      expected
     );
+    expect(result.score).toBeCloseTo(1 / 3);
+    expect(result.explanation).toContain('host is not a column that the queries return.');
+  });
+
+  describe('a column that the query computes', () => {
+    const SIZES_QUERY =
+      'FROM logs | EVAL size = CASE(bytes < 2000, "small", "large") | STATS requests = COUNT(*) BY size';
+    const sizes = withRows({
+      columns: [
+        { name: 'size', type: 'keyword' },
+        { name: 'requests', type: 'long' },
+      ],
+      values: [
+        ['small', 5],
+        ['large', 3],
+      ],
+    });
+    const onComputed: CustomContentDatasetExample['output'] = {
+      data: 'query',
+      filtersOnComputed: true,
+    };
+    const onColumn = (column: string, value = `{{ r["${column}"].value }}`) =>
+      outputWith({
+        esql: SIZES_QUERY,
+        template: button(
+          `data-cc-action="filter" data-cc-field="${column}" data-cc-value="${value}"`,
+          `{{ r["${column}"].value }}`
+        ),
+      });
+
+    it('passes a button on it, with the values read from the rows', async () => {
+      const result = await run(sizes, onColumn('size'), onComputed);
+      expect(result.score).toBe(1);
+    });
+
+    it('fails a button on a measure, which is not something to filter by', async () => {
+      const result = await run(sizes, onColumn('requests'), onComputed);
+      expect(result.score).toBe(0);
+      expect(result.explanation).toBe(
+        'No filter button is on a column that the query computes (found: requests (measure)).'
+      );
+    });
+
+    it('fails a button on a field', async () => {
+      const result = await run(
+        evaluator,
+        outputWith({ esql: PLAIN_QUERY, template: WORKING }),
+        onComputed
+      );
+      expect(result.score).toBe(0);
+      expect(result.explanation).toContain('host.keyword (field)');
+    });
+
+    it('fails buttons that all carry one typed-in value', async () => {
+      const result = await run(sizes, onColumn('size', 'small'), onComputed);
+      expect(result.score).toBe(0.5);
+    });
   });
 
   it('names only the missing button when no button is on the field, listing each field once', async () => {
@@ -1903,5 +2009,13 @@ describe('Custom Content Filter Button Label', () => {
     expect(noButton.score).toBeNull();
     expect(excludeOnly.score).toBeNull();
     expect(noPanel.score).toBeNull();
+  });
+
+  it('also scores the buttons of a panel that filters by a computed column', async () => {
+    const result = await run(evaluatorWith(['a']), panel('', 'Filter'), {
+      data: 'query',
+      filtersOnComputed: true,
+    });
+    expect(result.score).toBe(0);
   });
 });

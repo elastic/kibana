@@ -23,9 +23,9 @@ workflow:
           foreach: "{{alert.teams}}"
           steps:
             - name: Send message
-              type: slack
+              type: slack2.sendMessage
               with:
-                message: "Alert for {{foreach.value}}"
+                text: "Alert for {{foreach.value}}"
                 channel: "{{foreach.value}}"
       else:
         - name: Add note

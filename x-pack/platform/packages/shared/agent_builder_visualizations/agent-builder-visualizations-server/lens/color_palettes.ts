@@ -126,7 +126,7 @@ export const getColorConfigPromptContent = (
 
   if (supportsCategorical) {
     lines.push(
-      '- Categorical `palette` MUST be one of the ids below verbatim (e.g. `"default"`, `"severity"`). Leave `mapping: []` unless the user names specific values to color. In that case add one `{ values: ["<value>"], color: { type: "color_code", value: "#hex" } }` entry per value, with the hex drawn from one of the palettes below unless the user names specific colors.'
+      '- Categorical `palette` MUST be one of the ids below verbatim (e.g. `"default"`, `"severity"`). Leave `mapping: []` unless the user names specific values to color or the chart rules above call for a mapping. For values the user names, add one `{ values: ["<value>"], color: { type: "color_code", value: "#hex" } }` entry per value, with the hex drawn from one of the palettes below unless the user names specific colors.'
     );
   }
 

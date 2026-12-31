@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LABELED_PROFILE_NAME } from '../../../../common/profiles';
 import React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -61,7 +62,9 @@ describe('RuleDetailsPage', () => {
   it('counts only what the rule applies to, and marks managed profiles', () => {
     renderPage({ rule: getMockRule('default_indices') });
 
-    expect(getSetting('profile')).toHaveTextContent('default_indices Managed');
+    expect(getSetting('profile')).toHaveTextContent(
+      `${LABELED_PROFILE_NAME.defaultIndices} Managed`
+    );
     expect(getSetting('matches')).toHaveTextContent('6 indices');
     expect(getSetting('appliesTo')).toHaveTextContent('4 indices');
   });

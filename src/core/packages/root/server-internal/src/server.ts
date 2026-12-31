@@ -11,35 +11,35 @@ import apm from 'elastic-apm-node';
 import { firstValueFrom } from 'rxjs';
 import type { Logger, LoggerFactory } from '@kbn/logging';
 import type { NodeRoles } from '@kbn/core-node-server';
-import { CriticalError } from '@kbn/core-base-server-internal';
+import { CriticalError } from '@kbn/core-base-server/internal';
 import type { Env, RawConfigurationProvider } from '@kbn/config';
 import { ConfigService } from '@kbn/config';
-import { DocLinksService } from '@kbn/core-doc-links-server-internal';
+import { DocLinksService } from '@kbn/core-doc-links-server/internal';
 import type { ILoggingSystem } from '@kbn/core-logging-server-internal';
 import { LoggingService } from '@kbn/core-logging-server-internal';
-import { ensureValidConfiguration } from '@kbn/core-config-server-internal';
-import { NodeService } from '@kbn/core-node-server-internal';
+import { ensureValidConfiguration } from '@kbn/core-config-server/internal';
+import { NodeService } from '@kbn/core-node-server/internal';
 import { AnalyticsService } from '@kbn/core-analytics-server-internal';
-import { EnvironmentService } from '@kbn/core-environment-server-internal';
+import { EnvironmentService } from '@kbn/core-environment-server/internal';
 import { ExecutionContextService } from '@kbn/core-execution-context-server-internal';
 import { FeatureFlagsService } from '@kbn/core-feature-flags-server-internal';
-import { PrebootService } from '@kbn/core-preboot-server-internal';
+import { PrebootService } from '@kbn/core-preboot-server/internal';
 import { ContextService } from '@kbn/core-http-context-server-internal';
 import { HttpService } from '@kbn/core-http-server-internal';
 import { ElasticsearchService } from '@kbn/core-elasticsearch-server-internal';
 import { EventLoopWatchdogService, MetricsService } from '@kbn/core-metrics-server-internal';
-import { CapabilitiesService } from '@kbn/core-capabilities-server-internal';
+import { CapabilitiesService } from '@kbn/core-capabilities-server/internal';
 import type { SavedObjectsServiceStart } from '@kbn/core-saved-objects-server';
 import { SavedObjectsService } from '@kbn/core-saved-objects-server-internal';
 import { I18nService } from '@kbn/core-i18n-server-internal';
 import { DeprecationsService } from '@kbn/core-deprecations-server-internal';
-import { UserActivityService } from '@kbn/core-user-activity-server-internal';
+import { UserActivityService } from '@kbn/core-user-activity-server/internal';
 import { CoreUsageDataService } from '@kbn/core-usage-data-server-internal';
 import { StatusService } from '@kbn/core-status-server-internal';
 import { UiSettingsService } from '@kbn/core-ui-settings-server-internal';
 import { CustomBrandingService } from '@kbn/core-custom-branding-server-internal';
 import { UserSettingsService } from '@kbn/core-user-settings-server-internal';
-import { DataStreamsService } from '@kbn/core-data-streams-server-internal';
+import { DataStreamsService } from '@kbn/core-data-streams-server/internal';
 import { PubSubService } from '@kbn/core-pubsub-server-internal';
 import {
   CoreRouteHandlerContext,
@@ -67,7 +67,7 @@ import {
   UIAM_INTERNAL_CALLER_ATTESTATION_HEADER,
 } from '@kbn/core-security-server';
 import { UserProfileService } from '@kbn/core-user-profile-server-internal';
-import { PricingService } from '@kbn/core-pricing-server-internal';
+import { PricingService } from '@kbn/core-pricing-server/internal';
 import { CoreInjectionService } from '@kbn/core-di-server-internal';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { withActiveSpan } from '@kbn/tracing-utils';
@@ -671,7 +671,10 @@ export class Server {
     const featureFlagsStart = this.featureFlags.start({ savedObjects: savedObjectsStart });
     httpStart.observeCdnFeatureFlag(featureFlagsStart);
     this.eventLoopWatchdog.start({ featureFlags: featureFlagsStart });
-    const pubsubStart = this.pubsub.start();
+    const pubsubStart = await this.pubsub.start({
+      elasticsearchClient: elasticsearchStart.client.asInternalUser,
+      esCapabilities: elasticsearchStart.getCapabilities(),
+    });
 
     const pricingStart = this.pricing.start();
 

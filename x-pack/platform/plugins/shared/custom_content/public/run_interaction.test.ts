@@ -25,9 +25,15 @@ describe('runInteraction', () => {
   it('runs a filter interaction through the apply filter trigger', async () => {
     const executeTriggerActions = jest.fn();
     await runInteraction(
-      { action: 'filter', field: 'host.name', value: 'a', negate: false },
       {
-        dataSources: [source],
+        action: 'filter',
+        field: 'host.name',
+        value: 'a',
+        negate: false,
+        columns: [{ query: 'FROM logs', type: 'keyword' }],
+      },
+      {
+        querySources: new Map([['FROM logs', source]]),
         filterManager: { getAppFilters: () => [] } as unknown as FilterManager,
         uiActions: { executeTriggerActions } as unknown as UiActionsStart,
         embeddable: {},
@@ -40,7 +46,7 @@ describe('runInteraction', () => {
     const unknown = { action: 'navigate' } as unknown as CustomContentInteraction;
     await expect(
       runInteraction(unknown, {
-        dataSources: undefined,
+        querySources: undefined,
         filterManager: {} as FilterManager,
         uiActions: {} as UiActionsStart,
         embeddable: {},

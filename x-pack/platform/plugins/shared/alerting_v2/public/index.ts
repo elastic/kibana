@@ -11,6 +11,7 @@ import { CoreSetup, CoreStart } from '@kbn/core-di-browser';
 import type { SharePluginSetup } from '@kbn/share-plugin/public';
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
 import { WorkflowApi } from '@kbn/workflows-ui';
+import { registerEpisodeDetailsExtension } from '@kbn/alerting-v2-episodes-ui/episode_details_extensions';
 import { ActionPoliciesApi } from './services/action_policies_api';
 import { ExecutionHistoryApi } from './services/execution_history_api';
 import { RuleChangeHistoryApi } from './services/rule_change_history_api';
@@ -29,6 +30,8 @@ export type {
   CreateRuleOptionsFlyoutLegacyItem,
   AlertingV2PageProps,
   PrivilegeCheck,
+  EpisodeDetailsExtension,
+  EpisodeDetailsExtensionProps,
   AlertDiscoverLinkResolver,
   AlertDiscoverLinkResolvers,
   AlertDiscoverTarget,
@@ -50,6 +53,7 @@ export {
 const pluginModule = new ContainerModule(({ bind }) => {
   bind(Setup).toConstantValue({
     registerRuleBuilder: queueRuleBuilderRegistration,
+    registerEpisodeDetailsExtension,
   } satisfies AlertingV2PublicSetup);
   bind(RulesApi).toSelf().inSingletonScope();
   bind(ActionPoliciesApi).toSelf().inSingletonScope();

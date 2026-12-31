@@ -91,7 +91,7 @@ type NewConnectorActions = {
 };
 
 export interface NewConnectorLogicProps {
-  http?: HttpSetup;
+  http: HttpSetup;
   navigateToApp?: ApplicationStart['navigateToApp'];
 }
 

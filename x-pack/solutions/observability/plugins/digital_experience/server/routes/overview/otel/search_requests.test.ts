@@ -14,6 +14,7 @@ const PAGE_FIELD = 'digital_experience_filter_pageUrl';
 const PARAMS = {
   indices: LOCAL_INDICES,
   serviceName: 'shop',
+  apdexThresholdMs: 3000,
   start: 0,
   end: 60 * 60 * 1000,
   histogram: { interval: { value: 60, unit: 's' as const }, timeZone: 'America/New_York' },

@@ -21,6 +21,7 @@ import {
   CommandNames,
   esqlCommandRegistry,
   getPromqlBracketsToClose,
+  INDEX_PATTERN_COMMANDS,
   TRANSFORMATIONAL_COMMANDS,
 } from '@kbn/esql-language';
 import type { PromQLLabel } from '@elastic/esql';
@@ -50,7 +51,7 @@ const TRAILING_CLOSERS_REGEX = /[\s)\]}]+$/;
 export function getRemoteClustersFromESQLQuery(esql?: string): string[] | undefined {
   if (!esql) return undefined;
   const { root } = Parser.parse(esql);
-  const sourceCommand = root.commands.find(({ name }) => ['from', 'ts', 'eql'].includes(name));
+  const sourceCommand = root.commands.find(({ name }) => INDEX_PATTERN_COMMANDS.includes(name));
   // Only the sources: the EQL query string can contain a colon too.
   const args = (sourceCommand?.args ?? []).filter(isSource);
 

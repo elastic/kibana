@@ -77,5 +77,24 @@ describe('io_events_route.ts', () => {
 
       expect(body.length).toBe(1);
     });
+
+    it('aggregates process ids without global ordinals', async () => {
+      const esClient = elasticsearchServiceMock.createElasticsearchClient(getResponse());
+
+      await searchProcessWithIOEvents(esClient, TEST_PROCESS_INDEX, 'mockId');
+
+      expect(esClient.search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          aggs: {
+            custom_agg: {
+              terms: expect.objectContaining({
+                field: 'process.entity_id',
+                execution_hint: 'map',
+              }),
+            },
+          },
+        })
+      );
+    });
   });
 });

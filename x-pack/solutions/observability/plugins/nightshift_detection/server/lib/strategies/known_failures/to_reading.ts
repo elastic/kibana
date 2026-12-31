@@ -20,13 +20,15 @@ import { MINUTE_MS } from '../../../../common/time';
  */
 const COMPUTED_FEATURE_IDS: ReadonlySet<string> = new Set(COMPUTED_FEATURE_TYPES);
 /** How much of the level before a lasting rise its evidence shows. */
-const EVIDENCE_BEFORE_RISE_MINUTES = 60;
+export const EVIDENCE_BEFORE_RISE_MINUTES = 60;
 /** The bucket of a slow rise's evidence: six hours read per minute would be 360 rows. */
 const SLOW_RISE_EVIDENCE_BUCKET_MINUTES = 10;
 
 /** What a Known failures reading says about its knowledge indicator, beside its own check. */
 interface ReadingContext {
   knowledgeIndicator: QueryLink;
+  /** The key of the stored series it was measured on. */
+  series: string;
   /** The rule that measured it. */
   ruleId: string;
   entity: DetectionSignalReading['entity'];
@@ -137,6 +139,7 @@ export function toRiseReading({
 
 function toReading({
   knowledgeIndicator,
+  series,
   ruleId,
   entity,
   sourceTitle,
@@ -176,6 +179,9 @@ function toReading({
     details: {
       ...details,
       ki_id: query.id,
+      // Read back from history: an open event continues on the same series, whichever rule
+      // counted it.
+      series,
       ...(sourceTitle ? { source_title: sourceTitle } : {}),
       linked_feature_ids: (query.features ?? [])
         .map(({ id }) => id)

@@ -7,6 +7,10 @@
 
 import type { ComponentType } from 'react';
 import type { RuleBuilderDefinition } from '@kbn/alerting-v2-rule-form';
+import type {
+  EpisodeDetailsExtension,
+  EpisodeDetailsExtensionProps,
+} from '@kbn/alerting-v2-episodes-ui/episode_details_extensions';
 import type { AlertingV2AlertsProviderProps } from './application/alerts_provider';
 import type { CreateRuleOptionsFlyoutProps } from './create_rule_options_flyout';
 import type { AlertingV2PageProps } from './application/composable_pages';
@@ -16,6 +20,7 @@ export type { CreateRuleOptionsFlyoutLegacyItem } from './create_rule_options_fl
 export type { AlertingV2PageProps } from './application/composable_pages';
 export type { AlertingV2AlertsProviderProps } from './application/alerts_provider';
 export type { PrivilegeCheck } from './application/privilege_check_context';
+export type { EpisodeDetailsExtension, EpisodeDetailsExtensionProps };
 export type {
   AlertDiscoverLinkResolver,
   AlertDiscoverLinkResolvers,
@@ -24,6 +29,8 @@ export type {
 
 export interface AlertingV2PublicSetup {
   registerRuleBuilder<TState>(definition: RuleBuilderDefinition<TState>): void;
+  /** Registers a solution panel rendered inside the alert details flyout and page. */
+  registerEpisodeDetailsExtension(extension: EpisodeDetailsExtension): () => void;
 }
 
 export interface AlertingV2PublicStart {
@@ -40,6 +47,6 @@ export interface AlertingV2PublicStart {
   AlertsProvider: ComponentType<AlertingV2AlertsProviderProps>;
   ActionPoliciesPage: ComponentType<AlertingV2PageProps>;
   ExecutionHistoryPage: ComponentType<AlertingV2PageProps>;
-  ImportsPage: ComponentType<AlertingV2PageProps>;
+  ExternalSourcesPage: ComponentType<AlertingV2PageProps>;
   createAlertingV2HostApp: CreateAlertingV2HostApp;
 }

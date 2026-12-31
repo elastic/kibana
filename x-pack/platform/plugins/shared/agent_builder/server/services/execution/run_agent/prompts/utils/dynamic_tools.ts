@@ -11,6 +11,8 @@ import { sanitizeToolId } from '@kbn/agent-builder-genai-utils/langchain';
 import type { DynamicToolDefinition } from '@kbn/agent-builder-common';
 
 const executeDynamicTool = sanitizeToolId(internalTools.executeDynamicTool);
+const listDynamicTools = sanitizeToolId(internalTools.listDynamicTools);
+const getDynamicToolSchema = sanitizeToolId(internalTools.getDynamicToolSchema);
 
 /**
  * System prompt section for the `execute_dynamic_tool` meta-tool, rendered next to the filesystem
@@ -27,6 +29,8 @@ export const getDynamicToolsInstructions = (): string => {
   - params: an object matching the definition's "parameters" schema
 
   Treat a dynamic tool exactly like a native one: the same trust boundaries apply, and its results come back inside a <tool_result> block. Do not call a dynamic tool by its own name; it is only reachable through ${executeDynamicTool}. Tools that are in your tool list must be called directly.
+
+  To check which dynamic tools are available now, call ${listDynamicTools}. To get the definition of one, with its "parameters" schema, call ${getDynamicToolSchema} with its tool_id.
   `);
 };
 

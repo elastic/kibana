@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { TRANSFORMATIONAL_COMMANDS } from './src/constants';
+export { INDEX_PATTERN_COMMANDS, TRANSFORMATIONAL_COMMANDS } from './src/constants';
 
 export {
   COORDINATOR_LOOKUP_JOIN_PREFIX,

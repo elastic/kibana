@@ -6,6 +6,17 @@
         "method": "POST",
         "path": "/Execute"
       }
+    ],
+    "responses": [
+      {
+        "method": "POST",
+        "path": "/Execute",
+        "status": 200,
+        "body": {
+          "formattedRecords": "[{\"?column?\":1}]",
+          "numberOfRecordsUpdated": 0
+        }
+      }
     ]
   },
   "query": {

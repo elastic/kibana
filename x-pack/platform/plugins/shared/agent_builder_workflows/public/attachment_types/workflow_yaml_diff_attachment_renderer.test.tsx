@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { render } from '@testing-library/react';
+import { render, renderHook } from '@testing-library/react';
+import { useEuiTheme } from '@elastic/eui';
 import React from 'react';
 
 jest.mock('@kbn/code-editor', () => {
@@ -41,6 +42,7 @@ jest.mock('@kbn/workflows-ui', () => {
 
 // Import after mocks so the mocked module is used
 
+import { monaco } from '@kbn/code-editor';
 import { computeWorkflowYamlDiffStats } from '@kbn/workflows-ui';
 
 import { workflowYamlDiffAttachmentUiDefinition } from './workflow_yaml_diff_attachment_renderer';
@@ -158,5 +160,44 @@ describe('workflowYamlDiffAttachmentUiDefinition', () => {
     );
 
     expect(getByText('No changes detected')).toBeInTheDocument();
+  });
+  it('paints the header, editor and toggle bar plain, so they stand out on the recessed conversation', () => {
+    const {
+      result: {
+        current: { euiTheme },
+      },
+    } = renderHook(() => useEuiTheme());
+    // Enough changed lines to exceed the collapsed height, so the toggle bar shows.
+    const afterYaml = Array.from({ length: 20 }, (_, index) => `line${index}`).join('\n');
+    const attachment = makeAttachment({ beforeYaml: 'a\n', afterYaml });
+
+    const { getByTestId } = render(
+      <>
+        {workflowYamlDiffAttachmentUiDefinition.renderInlineContent!({
+          attachment,
+          isSidebar: false,
+        })}
+      </>
+    );
+
+    const plain = { backgroundColor: euiTheme.colors.backgroundBasePlain };
+    expect(getByTestId('workflowYamlDiffHeader')).toHaveStyle(plain);
+    expect(getByTestId('workflowYamlDiffEditorWrapper')).toHaveStyle(plain);
+    expect(getByTestId('workflowYamlDiffToggleBar')).toHaveStyle(plain);
+  });
+  it('hides the current-line box, which has no use in a read-only diff on a plain background', () => {
+    render(
+      <>
+        {workflowYamlDiffAttachmentUiDefinition.renderInlineContent!({
+          attachment: makeAttachment(),
+          isSidebar: false,
+        })}
+      </>
+    );
+
+    expect(monaco.editor.createDiffEditor).toHaveBeenCalledWith(
+      expect.any(HTMLElement),
+      expect.objectContaining({ renderLineHighlight: 'none' })
+    );
   });
 });

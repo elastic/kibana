@@ -95,7 +95,8 @@ describe('createCustomContentTemplateResolver — system prompt selection', () =
     expect(withData).toContain('CLICK TO FILTER');
     expect(withData).toContain('data-cc-action="filter"');
     expect(withData).toContain('ONLY when the request asks for it');
-    expect(withData).toContain('UNCHANGED from a field of the index');
+    expect(withData).toContain('a renamed one (`BY h = host`, RENAME), or one the query computes');
+    expect(withData).toContain('Never a measure (COUNT, SUM, AVG, ...)');
     // A <div> or <span> cannot take the keyboard, so only a button is offered.
     expect(withData).toContain('on a <button>, never on a <div>, a <span> or an <a>');
     expect(withoutData).not.toContain('CLICK TO FILTER');

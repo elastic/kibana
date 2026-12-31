@@ -12,7 +12,10 @@ import {
   loggingSystemMock,
 } from '@kbn/core/server/mocks';
 import { typeRegistryMock } from '@kbn/core-saved-objects-base-server-mocks';
-import type { SavedObjectsAuditOutcome } from '@kbn/core-saved-objects-server';
+import type {
+  SavedObjectsAuditOutcome,
+  SavedObjectsAuditScope,
+} from '@kbn/core-saved-objects-server';
 import { type AccessPolicy, normalizeAclSource } from '@kbn/ols';
 
 import { type AccessPolicyRegistry, OlsService } from './ols_service';
@@ -52,9 +55,10 @@ const PRIVATE_OBJECT = {
 };
 
 /**
- * Shows that object-level security (OLS) adds no privilege request to a repository operation. The
- * security extension's privilege check answers recovery on the side, and the OLS extension reuses
- * that answer, for clients with both extensions. Spaces are disabled, so every check is global.
+ * Shows that object-level security (OLS) adds no privilege request to a repository operation, read
+ * or write. The security extension's privilege check answers recovery on the side, and the OLS
+ * extension reuses that answer, for clients with both extensions. Spaces are disabled, so every
+ * check is global.
  */
 describe('privilege requests with both Saved Objects extensions', () => {
   const setup = ({ hasRecovery }: { hasRecovery: boolean }) => {
@@ -139,7 +143,7 @@ describe('privilege requests with both Saved Objects extensions', () => {
     return { hasPrivileges, userProfiles, securityExtension, olsExtension };
   };
 
-  const createAuditScope = () => {
+  const createAuditScope = (): SavedObjectsAuditScope => {
     const commits: Array<(outcome: SavedObjectsAuditOutcome) => void> = [];
     return { defer: (commit: (outcome: SavedObjectsAuditOutcome) => void) => commits.push(commit) };
   };
@@ -198,6 +202,97 @@ describe('privilege requests with both Saved Objects extensions', () => {
 
     expect(hasPrivileges).toHaveBeenCalledTimes(1);
     expect(filters.has(TYPE)).toBe(true);
+  });
+
+  describe('writes', () => {
+    /** Each write as the repository runs it: RBAC first, then OLS on the object it read. */
+    const WRITES = [
+      {
+        name: 'an overwrite',
+        operation: 'edit',
+        authorize: (
+          { securityExtension }: ReturnType<typeof setup>,
+          auditScope: SavedObjectsAuditScope
+        ) =>
+          securityExtension.authorizeCreate({
+            namespace: undefined,
+            object: { type: TYPE, id: PRIVATE_OBJECT.id, existingNamespaces: [] },
+            auditScope,
+          }),
+      },
+      {
+        name: 'an update',
+        operation: 'edit',
+        authorize: (
+          { securityExtension }: ReturnType<typeof setup>,
+          auditScope: SavedObjectsAuditScope
+        ) =>
+          securityExtension.authorizeUpdate({
+            namespace: undefined,
+            object: { type: TYPE, id: PRIVATE_OBJECT.id, existingNamespaces: [] },
+            auditScope,
+          }),
+      },
+      {
+        name: 'a delete',
+        operation: 'delete',
+        authorize: (
+          { securityExtension }: ReturnType<typeof setup>,
+          auditScope: SavedObjectsAuditScope
+        ) =>
+          securityExtension.authorizeDelete({
+            namespace: undefined,
+            object: { type: TYPE, id: PRIVATE_OBJECT.id },
+            auditScope,
+          }),
+      },
+    ] as const;
+
+    it.each(
+      WRITES.flatMap((write) => [true, false].map((hasRecovery) => ({ ...write, hasRecovery })))
+    )(
+      'makes one request for $name of an existing object (recovery: $hasRecovery)',
+      async ({ authorize, operation, hasRecovery }) => {
+        const context = setup({ hasRecovery });
+        const auditScope = createAuditScope();
+
+        await authorize(context, auditScope);
+        const decisions = await context.olsExtension.authorizeObjects({
+          operation,
+          namespace: undefined,
+          objects: [PRIVATE_OBJECT],
+          auditScope,
+        });
+
+        expect(context.hasPrivileges).toHaveBeenCalledTimes(1);
+        expect(context.hasPrivileges.mock.calls[0][0]?.application?.[0].privileges).toContain(
+          RECOVERY_ACTION
+        );
+        // Recovery lets the caller view the object, but not edit or delete it, so the write is
+        // forbidden. Without recovery the caller cannot view it, so it is reported as missing.
+        expect(decisions.get(`${TYPE}:${PRIVATE_OBJECT.id}`)).toMatchObject({
+          status: hasRecovery ? 'forbidden' : 'not_found',
+        });
+      }
+    );
+
+    it('makes one request for a create, including the initial ACL', async () => {
+      const context = setup({ hasRecovery: false });
+
+      await context.securityExtension.authorizeCreate({
+        namespace: undefined,
+        object: { type: TYPE, id: 'new', existingNamespaces: [] },
+        auditScope: createAuditScope(),
+      });
+      const acl = await context.olsExtension.getInitialAcl({
+        type: TYPE,
+        id: 'new',
+        namespace: undefined,
+      });
+
+      expect(context.hasPrivileges).toHaveBeenCalledTimes(1);
+      expect(acl).toMatchObject({ owner: { type: 'user', id: 'u_user' } });
+    });
   });
 
   it('resolves the principal once for several decisions in one request', async () => {

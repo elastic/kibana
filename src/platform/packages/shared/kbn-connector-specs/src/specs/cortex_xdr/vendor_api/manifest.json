@@ -19,6 +19,41 @@
         "source": "cases"
       }
     ],
+    "addEndpointTag": [
+      {
+        "method": "post",
+        "path": "/public_api/v1/tags/agents/assign",
+        "source": "platform"
+      }
+    ],
+    "allowlistFiles": [
+      {
+        "method": "post",
+        "path": "/public_api/v1/hash_exceptions/allowlist",
+        "source": "platform"
+      }
+    ],
+    "blocklistFiles": [
+      {
+        "method": "post",
+        "path": "/public_api/v1/hash_exceptions/blocklist",
+        "source": "platform"
+      }
+    ],
+    "cancelScan": [
+      {
+        "method": "post",
+        "path": "/public_api/v1/endpoints/abort_scan",
+        "source": "platform"
+      }
+    ],
+    "getActionStatus": [
+      {
+        "method": "post",
+        "path": "/public_api/v1/actions/get_action_status",
+        "source": "platform"
+      }
+    ],
     "getAuditLogs": [
       {
         "method": "post",
@@ -191,7 +226,21 @@
         "source": "platform"
       }
     ],
+    "getRetrievedFileDetails": [
+      {
+        "method": "post",
+        "path": "/public_api/v1/actions/file_retrieval_details",
+        "source": "platform"
+      }
+    ],
     "getRiskyUsers": [],
+    "getScriptResults": [
+      {
+        "method": "post",
+        "path": "/public_api/v1/scripts/get_script_execution_results",
+        "source": "platform"
+      }
+    ],
     "getScripts": [
       {
         "method": "post",
@@ -208,11 +257,88 @@
         "source": "platform"
       }
     ],
+    "insertIndicators": [
+      {
+        "method": "post",
+        "path": "/public_api/v1/indicators/insert_jsons",
+        "source": "platform"
+      }
+    ],
+    "isolateEndpoint": [
+      {
+        "method": "post",
+        "path": "/public_api/v1/endpoints/isolate",
+        "source": "platform"
+      }
+    ],
+    "quarantineFile": [
+      {
+        "method": "post",
+        "path": "/public_api/v1/endpoints/quarantine",
+        "source": "platform"
+      }
+    ],
+    "removeEndpointTag": [
+      {
+        "method": "post",
+        "path": "/public_api/v1/tags/agents/remove",
+        "source": "platform"
+      }
+    ],
+    "restoreFile": [
+      {
+        "method": "post",
+        "path": "/public_api/v1/endpoints/restore",
+        "source": "platform"
+      }
+    ],
+    "retrieveFile": [
+      {
+        "method": "post",
+        "path": "/public_api/v1/endpoints/file_retrieval",
+        "source": "platform"
+      }
+    ],
+    "runScript": [
+      {
+        "method": "post",
+        "path": "/public_api/v1/scripts/run_script",
+        "source": "platform"
+      }
+    ],
     "runXqlQuery": [
       {
         "method": "post",
         "path": "/public_api/v1/xql/start_xql_query",
         "source": "platform"
+      }
+    ],
+    "scanEndpoint": [
+      {
+        "method": "post",
+        "path": "/public_api/v1/endpoints/scan",
+        "source": "platform"
+      }
+    ],
+    "unisolateEndpoint": [
+      {
+        "method": "post",
+        "path": "/public_api/v1/endpoints/unisolate",
+        "source": "platform"
+      }
+    ],
+    "updateCase": [
+      {
+        "method": "post",
+        "path": "/public_api/v1/case/update/{case-id}",
+        "source": "cases"
+      }
+    ],
+    "updateIssue": [
+      {
+        "method": "post",
+        "path": "/public_api/v1/issue/{issue-id}",
+        "source": "issues"
       }
     ]
   },
@@ -231,7 +357,7 @@
     },
     "platform": {
       "apiVersion": "Cortex XDR 6.0",
-      "fetchedAt": "2026-11-23T06:59:45.595Z",
+      "fetchedAt": "2026-12-15T07:32:17.241Z",
       "format": "openapi",
       "url": "https://openapi.gitbook.com/o/r4DIGbR5VLvkZy3gAYsu/spec/release-xdr-platform-cortex-platform-papi.json"
     }

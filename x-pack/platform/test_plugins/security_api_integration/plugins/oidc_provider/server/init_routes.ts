@@ -5,9 +5,9 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
 import type { IRouter } from '@kbn/core/server';
 import { createTokens } from '@kbn/security-api-integration-helpers/oidc/oidc_tools';
+import { boundedString, urlString, z } from '@kbn/zod';
 
 export function initRoutes(router: IRouter) {
   let nonce = '';
@@ -15,10 +15,11 @@ export function initRoutes(router: IRouter) {
     {
       path: '/oidc_provider/authorize',
       validate: {
-        query: schema.object(
-          { redirect_uri: schema.string(), state: schema.string(), nonce: schema.string() },
-          { unknowns: 'ignore' }
-        ),
+        query: z.object({
+          redirect_uri: urlString.warn({ label: 'oidc_provider.authorize.redirect_uri' }),
+          state: boundedString.warn({ maxLength: 4096, label: 'oidc_provider.authorize.state' }),
+          nonce: boundedString.warn({ maxLength: 4096, label: 'oidc_provider.authorize.nonce' }),
+        }),
       },
       security: {
         authc: {
@@ -52,7 +53,11 @@ export function initRoutes(router: IRouter) {
         authz: { enabled: false, reason: '' },
       },
       validate: {
-        query: schema.object({ post_logout_redirect_uri: schema.string() }, { unknowns: 'ignore' }),
+        query: z.object({
+          post_logout_redirect_uri: urlString.warn({
+            label: 'oidc_provider.endsession.post_logout_redirect_uri',
+          }),
+        }),
       },
     },
     async (context, request, response) => {
@@ -94,8 +99,10 @@ export function initRoutes(router: IRouter) {
       },
       validate: {
         body: (value) => ({ value }),
-        params: schema.object({
-          issuer: schema.string({ defaultValue: 'https://test-op.elastic.co' }),
+        params: z.strictObject({
+          issuer: urlString
+            .warn({ label: 'oidc_provider.token_endpoint.issuer' })
+            .default('https://test-op.elastic.co'),
         }),
       },
       // Token endpoint needs authentication (with the client credentials) but we don't attempt to

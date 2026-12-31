@@ -8,7 +8,6 @@
 import type { AppMenuConfig } from '@kbn/core-chrome-app-menu-components';
 import type { AppHeaderTab } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
-import type { KibanaPageTemplateProps } from '@kbn/shared-ux-page-kibana-template';
 import React, { useMemo, useState } from 'react';
 import { ApmIndexSettingsContextProvider } from '../../../context/apm_index_settings/apm_index_settings_context';
 import { useBreadcrumb } from '../../../context/breadcrumbs/use_breadcrumb';
@@ -16,6 +15,7 @@ import { useAnyOfApmParams } from '../../../hooks/use_apm_params';
 import { useApmRouter } from '../../../hooks/use_apm_router';
 import { isPending, useFetcher } from '../../../hooks/use_fetcher';
 import { SaveGroupModal } from '../../app/service_groups/service_group_save/save_modal';
+import type { ApmMainTemplateProps } from './apm_main_template';
 import { ApmMainTemplate } from './apm_main_template';
 
 export function ServiceGroupTemplate({
@@ -31,7 +31,7 @@ export function ServiceGroupTemplate({
   children: React.ReactNode;
   searchBar?: React.ReactNode;
   serviceGroupContextTab: ServiceGroupContextTabKey;
-} & KibanaPageTemplateProps) {
+} & Omit<ApmMainTemplateProps, 'header'>) {
   const router = useApmRouter();
   const {
     query,

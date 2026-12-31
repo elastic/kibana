@@ -140,8 +140,8 @@ const INTERACTION_GUIDANCE = `CLICK TO FILTER — add this ONLY when the request
 An element can filter the whole dashboard when it is clicked. Declare it with data attributes on a <button>, never on a <div>, a <span> or an <a>: only a button can be used with the keyboard, and an <a> loses the attributes:
   <button data-cc-action="filter" data-cc-field="host" data-cc-value="{{ row["host"].value }}">{{ row["host"].value }}</button>
 - data-cc-action is always "filter".
-- data-cc-field is the exact name of a column that a query returns UNCHANGED from a field of the index: a plain field in the BY clause (\`BY host\`) or read as it is. Never a column that is renamed (\`BY h = host\`, RENAME), computed (EVAL) or aggregated (COUNT, SUM, AVG, ...): those are not fields of the index, so the click would do nothing. When no column fits what the user wants to filter on, do not add a filter element.
-- data-cc-value is the value of that same column in the same row, written as {{ row["host"].value }}. Never type a value into the template. For a numeric field it must be a plain number.
+- data-cc-field is the exact name of a column that a query returns, as the query names it: a field (\`BY host\`, or read as it is), a renamed one (\`BY h = host\`, RENAME), or one the query computes (an EVAL column, \`BY hour = DATE_TRUNC(1 hour, @timestamp)\`). Never a measure (COUNT, SUM, AVG, ...): its values are results, not something to filter by. When no column fits what the user wants to filter on, do not add a filter element.
+- data-cc-value is the value of that same column in the same row, unformatted, written as {{ row["host"].value }}. Never type a value into the template. For a numeric column it must be a plain number.
 - data-cc-op is "is" (the default) or "is_not" to exclude the value.
 - One action per element, and nothing else is supported: no other action, attribute or value.
 - Keep it honest and visible: the button's text is the value itself, as in the example (no "Filter by ..." wording, and no \`title\` that describes the action), with \`cursor: pointer\` and a hover state. Never make the whole panel, an empty element or a transparent one clickable.

@@ -143,6 +143,8 @@ export const RESULT_COLUMNS = {
   exceptions: 'exceptions',
   crashedSessions: 'crashed_sessions',
   crashedUsers: 'crashed_users',
+  frustratedSessions: 'frustrated_sessions',
+  toleratingSessions: 'tolerating_sessions',
   lastSeen: 'last_seen',
   release: 'release',
   osVersion: 'os_version',

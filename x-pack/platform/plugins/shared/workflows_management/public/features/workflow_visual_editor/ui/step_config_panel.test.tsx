@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import { Provider } from 'react-redux-v7';
 import { parseDocument } from 'yaml';
@@ -243,6 +243,58 @@ describe('StepConfigPanel', () => {
     });
   });
 
+  describe('header run and delete controls', () => {
+    it('runs the step from the header play button, in the editable panel too', () => {
+      const onRunStep = jest.fn();
+      renderPanel({ onRunStep });
+
+      fireEvent.click(screen.getByTestId('workflowStepConfigPanelRunStep'));
+
+      expect(onRunStep).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps Delete alone in the ⋯ menu, and runs it', async () => {
+      const onDeleteStep = jest.fn();
+      renderPanel({ onDeleteStep });
+      expect(screen.queryByTestId('workflowStepConfigPanelMenuPanel')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('workflowStepConfigPanelMenuButton'));
+      const menu = screen.getByTestId('workflowStepConfigPanelMenuPanel');
+      expect(within(menu).getAllByRole('button')).toHaveLength(1);
+
+      fireEvent.click(screen.getByTestId('workflowStepConfigPanelMenuDelete'));
+
+      expect(onDeleteStep).toHaveBeenCalledTimes(1);
+      await waitFor(() =>
+        expect(screen.queryByTestId('workflowStepConfigPanelMenuPanel')).not.toBeInTheDocument()
+      );
+    });
+
+    it('labels the delete for an error route as removing it', () => {
+      renderPanel({ onDeleteStep: jest.fn(), isFallbackStep: true });
+
+      fireEvent.click(screen.getByTestId('workflowStepConfigPanelMenuButton'));
+
+      expect(screen.getByTestId('workflowStepConfigPanelMenuDelete')).toHaveTextContent(
+        'Remove error route'
+      );
+    });
+
+    it('shows neither control without a handler', () => {
+      renderPanel();
+
+      expect(screen.queryByTestId('workflowStepConfigPanelRunStep')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('workflowStepConfigPanelMenuButton')).not.toBeInTheDocument();
+    });
+
+    it('shows neither control for a step that is not in the workflow yet', () => {
+      renderPanel({ mode: 'insert', onRunStep: jest.fn(), onDeleteStep: jest.fn() });
+
+      expect(screen.queryByTestId('workflowStepConfigPanelRunStep')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('workflowStepConfigPanelMenuButton')).not.toBeInTheDocument();
+    });
+  });
+
   describe('read-only', () => {
     it('shows the step without any way to add, remove, rename or reset', () => {
       renderPanel({ readOnly: true });
@@ -318,7 +370,7 @@ describe('StepConfigPanel', () => {
       expect(onFragmentChange).not.toHaveBeenCalled();
     });
 
-    it('offers Open in YAML and Run step in place of Reset, when given', () => {
+    it('offers Open in YAML in the footer and the play button in the header, in place of Reset', () => {
       const onOpenInYaml = jest.fn();
       const onRunStep = jest.fn();
       renderPanel({ readOnly: true, onOpenInYaml, onRunStep });

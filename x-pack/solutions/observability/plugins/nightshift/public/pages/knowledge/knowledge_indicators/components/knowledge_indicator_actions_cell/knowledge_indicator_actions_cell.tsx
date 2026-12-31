@@ -15,7 +15,6 @@ import {
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import type { KnowledgeIndicator } from '@kbn/nightshift-ai';
-import { QUERY_TYPE_STATS } from '@kbn/significant-events-schema';
 import { isComputedFeature } from '@kbn/significant-events-schema';
 import React, { useMemo, useState } from 'react';
 import {
@@ -27,7 +26,6 @@ import {
 } from '../../hooks/use_knowledge_indicator_actions';
 import { durabilityMenuItem } from '../durability_menu_item';
 import { useBlocksNewActivity } from '../../../../../data/maintenance/use_significant_events_maintenance';
-import { STATS_PROMOTE_DISABLED_TOOLTIP } from '../../translations';
 import {
   NIGHTSHIFT_EBT_ACTIONS,
   NIGHTSHIFT_EBT_ELEMENTS,
@@ -135,11 +133,7 @@ export function KnowledgeIndicatorActionsCell({ knowledgeIndicator, onDeleteRequ
   const queryActionItems = useMemo(() => {
     if (knowledgeIndicator.kind !== 'query') return [];
 
-    const isStats = knowledgeIndicator.query.type === QUERY_TYPE_STATS;
-    const isPromoteDisabled =
-      isMutating || blocksActivity || knowledgeIndicator.rule.backed || isStats;
-    const promoteTooltip =
-      activityBlockTooltip ?? (isStats ? STATS_PROMOTE_DISABLED_TOOLTIP : undefined);
+    const isPromoteDisabled = isMutating || blocksActivity || knowledgeIndicator.rule.backed;
 
     return [
       <EuiContextMenuItem
@@ -150,7 +144,7 @@ export function KnowledgeIndicatorActionsCell({ knowledgeIndicator, onDeleteRequ
         })}
         icon="plusCircle"
         disabled={isPromoteDisabled}
-        toolTipContent={promoteTooltip}
+        toolTipContent={activityBlockTooltip}
         onClick={() => {
           setIsActionsMenuOpen(false);
           promoteQuery(knowledgeIndicator.query.id);

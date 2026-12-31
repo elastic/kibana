@@ -24,6 +24,8 @@ import {
   AI_INDEX_API_VERSION,
   AI_INDEX_INTERNAL_API_VERSION,
   MAX_AI_INDEX_DESCRIBE_FIELDS,
+  MAX_AI_INDEX_DESCRIBE_TAG_COUNTS,
+  MAX_AI_INDEX_DESCRIBE_TYPE_COUNTS,
   MAX_AI_INDEX_QUERY_LIMIT,
   MAX_AI_INDICES,
   AI_INDEX_BY_ID_PATH,
@@ -33,6 +35,7 @@ import {
   AI_INDEX_DREAMING_RUN_PATH,
   AI_INDEX_FEEDBACK_ANALYSIS_PATH,
   AI_INDEX_KI_BY_ID_PATH,
+  AI_INDEX_KI_CONNECTIONS_PATH,
   AI_INDEX_KI_HISTOGRAM_PATH,
   AI_INDEX_KI_RESTORE_PATH,
   AI_INDEX_KI_LIST_PATH,
@@ -56,6 +59,7 @@ import type {
   DeleteKiResponse,
   GetKiResponse,
   KiHistogramResponse,
+  ListKiConnectionsResponse,
   ListKiTypeCountsResponse,
   ListKisResponse,
   RestoreKiResponse,
@@ -99,6 +103,7 @@ import {
 import type { AiIndexChangeField, AiIndexChangeNotifier } from '../ai_indices/changes';
 import type { ImprovementsServiceApi } from '../improvements/service';
 import type { GetAiIndexDataReadServiceParams } from '../types';
+import { findKiConnections } from '../ai_indices/ki_connections';
 import { getKi } from '../ai_indices/ki_get';
 import { findReferenceTargets } from '../ai_indices/ki_reference_targets';
 import { toKiReferenceViews } from '../ai_indices/ki_reference_views';
@@ -134,7 +139,6 @@ import {
   queryAiIndicesResponseSchema,
   updateAiIndexResponseSchema,
   updateKiBodySchema,
-  updateKiQuerySchema,
   updateKiResponseSchema,
   deleteKiResponseSchema,
   restoreKiResponseSchema,
@@ -708,7 +712,7 @@ export const registerAiIndexRoutes = ({
       access: 'public',
       summary: 'Describe an AI Index',
       description: [
-        `Returns a free-form text context block for an agent. The block describes the AI Index and its ES|QL target. It also includes up to ${MAX_AI_INDEX_DESCRIBE_FIELDS} fields exposed by the backing indices, identifies which fields are semantic, provides knowledge item type and tag counts for the current space, and includes example ES|QL queries.`,
+        `Returns a free-form text context block for an agent. The block describes the AI Index and its ES|QL target. It also includes up to ${MAX_AI_INDEX_DESCRIBE_FIELDS} fields exposed by the backing indices, identifies which fields are semantic, provides counts for the top ${MAX_AI_INDEX_DESCRIBE_TYPE_COUNTS} knowledge item types and top ${MAX_AI_INDEX_DESCRIBE_TAG_COUNTS} tags in the current space, and includes example ES|QL queries. The counts include only active, unexpired knowledge items. A field with different types across the backing indices has the type \`conflict\`.`,
         'The API reads data as the current user. Elasticsearch index privileges limit which indices the current user can access. A caller who cannot read the backing indices gets a 403 response. When `user_id` is given, the counts are limited to documents with that `user_id` or no `user_id`.',
         'The space comes from the request URL (`/s/{spaceId}/…`) or defaults to the default space. It cannot be specified in any other way.',
         CONTEXT_ENGINE_DISABLED_NOTE,
@@ -931,7 +935,7 @@ export const registerAiIndexRoutes = ({
       access: 'internal',
       summary: 'Get a Knowledge Indicator',
       description:
-        'Returns the stored Knowledge Indicator document from the Elasticsearch index that stores it, and its references ready to show.',
+        'Returns the stored Knowledge Indicator document and its references ready to show.',
     })
     .addVersion(
       {
@@ -946,7 +950,7 @@ export const registerAiIndexRoutes = ({
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId, kiId } = request.params;
-        const { index, lifecycle_status: lifecycleStatus } = request.query;
+        const { lifecycle_status: lifecycleStatus } = request.query;
         const lifecycleStatuses = lifecycleStatus ? [lifecycleStatus].flat() : undefined;
         const spaceId = resolveSpaceId(request);
         try {
@@ -955,7 +959,6 @@ export const registerAiIndexRoutes = ({
           const ki = await getKi(esClient, {
             aiIndexId,
             dest: aiIndex.dest,
-            index,
             kiId,
             ...(lifecycleStatuses !== undefined ? { lifecycleStatuses } : {}),
           });
@@ -964,7 +967,6 @@ export const registerAiIndexRoutes = ({
             dest: aiIndex.dest,
             spaceId,
             references,
-            preferredIndex: index,
           }).catch((error) => {
             logger.warn(
               `Could not look up the references of KI '${kiId}' in AI index '${aiIndexId}', showing them as stored: ${
@@ -977,6 +979,48 @@ export const registerAiIndexRoutes = ({
             ...ki,
             resolved_references: toKiReferenceViews(references, targets),
           };
+          auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.GET, id: aiIndexId }));
+          return response.ok({ body });
+        } catch (error) {
+          auditLogger.log(
+            aiIndexAuditEvent({ action: AiIndexAuditAction.GET, id: aiIndexId, error })
+          );
+          return handleAiIndexError(error, response, logger);
+        }
+      })
+    );
+
+  router.versioned
+    .get({
+      path: AI_INDEX_KI_CONNECTIONS_PATH,
+      security: READ_SECURITY,
+      access: 'internal',
+      summary: 'List the connections of a Knowledge Indicator',
+      description:
+        'Returns the relationships that link a Knowledge Indicator, most recently updated first, each with the fact or entity at its other end as seen in the current space.',
+    })
+    .addVersion(
+      {
+        version: AI_INDEX_INTERNAL_API_VERSION,
+        validate: {
+          request: {
+            params: kiIdParamsSchema,
+          },
+        },
+      },
+      withContextEngineFeatureFlag(async (ctx, request, response) => {
+        const auditLogger = (await ctx.core).security.audit.logger;
+        const { aiIndexId, kiId } = request.params;
+        const spaceId = resolveSpaceId(request);
+        try {
+          const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
+          const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
+          const body: ListKiConnectionsResponse = await findKiConnections(esClient, {
+            dest: aiIndex.dest,
+            spaceId,
+            kiId,
+            logger,
+          });
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.GET, id: aiIndexId }));
           return response.ok({ body });
         } catch (error) {
@@ -1003,7 +1047,6 @@ export const registerAiIndexRoutes = ({
         validate: {
           request: {
             params: kiIdParamsSchema,
-            query: updateKiQuerySchema,
             body: updateKiBodySchema,
           },
           response: {
@@ -1025,7 +1068,6 @@ export const registerAiIndexRoutes = ({
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId, kiId } = request.params;
-        const { index: backingIndex } = request.query;
         const spaceId = resolveSpaceId(request);
         try {
           const { output } = await withKiWriteTelemetry({
@@ -1045,7 +1087,6 @@ export const registerAiIndexRoutes = ({
                 ki: request.body.ki,
                 writer,
                 personEdit: true,
-                backingIndex,
               });
               return { output: result };
             },
@@ -1082,7 +1123,6 @@ export const registerAiIndexRoutes = ({
         validate: {
           request: {
             params: kiIdParamsSchema,
-            query: updateKiQuerySchema,
           },
           response: {
             200: {
@@ -1099,7 +1139,6 @@ export const registerAiIndexRoutes = ({
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId, kiId } = request.params;
-        const { index: backingIndex } = request.query;
         const spaceId = resolveSpaceId(request);
         try {
           const { output } = await withKiWriteTelemetry({
@@ -1118,7 +1157,6 @@ export const registerAiIndexRoutes = ({
                 kiId,
                 writer,
                 deleteLinkedRelationships: await isMemoryEnabled(request),
-                backingIndex,
               });
               return { output: result };
             },
@@ -1160,7 +1198,6 @@ export const registerAiIndexRoutes = ({
         validate: {
           request: {
             params: kiIdParamsSchema,
-            query: updateKiQuerySchema,
           },
           response: {
             200: {
@@ -1177,7 +1214,6 @@ export const registerAiIndexRoutes = ({
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId, kiId } = request.params;
-        const { index: backingIndex } = request.query;
         const spaceId = resolveSpaceId(request);
         try {
           const { output } = await withKiWriteTelemetry({
@@ -1195,7 +1231,6 @@ export const registerAiIndexRoutes = ({
                 dest,
                 kiId,
                 writer,
-                backingIndex,
               });
               return { output: result };
             },

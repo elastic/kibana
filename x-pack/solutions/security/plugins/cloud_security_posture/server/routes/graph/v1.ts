@@ -9,7 +9,7 @@ import type { Logger, IScopedClusterClient } from '@kbn/core/server';
 import type { GraphResponse } from '@kbn/cloud-security-posture-common/types/graph/v1';
 import type { ProjectRouting } from '@kbn/cloud-security-posture-common/schema/graph/v1';
 import { fetchGraph } from './fetch_graph';
-import type { EsQuery, EntityId, OriginEventId } from './types';
+import type { EsQuery, EntityId, OriginEventId, AiSummaryReader } from './types';
 import { parseRecords } from './parse_records';
 
 interface GraphContextServices {
@@ -33,6 +33,9 @@ export interface GetGraphParams {
   showUnknownTarget: boolean;
   nodesLimit?: number;
   integrationRuntimeEvalsEnabled?: boolean;
+  isResolvedMode?: boolean;
+  includeOriginDetails?: boolean;
+  aiSummaryReader?: AiSummaryReader;
 }
 
 export const getGraph = async ({
@@ -51,6 +54,9 @@ export const getGraph = async ({
   showUnknownTarget,
   nodesLimit,
   integrationRuntimeEvalsEnabled,
+  isResolvedMode,
+  includeOriginDetails,
+  aiSummaryReader,
 }: GetGraphParams): Promise<Pick<GraphResponse, 'nodes' | 'edges' | 'messages'>> => {
   indexPatterns = indexPatterns ?? [`.alerts-security.alerts-${spaceId}`, 'logs-*'];
 
@@ -76,6 +82,9 @@ export const getGraph = async ({
     entityIds,
     projectRouting,
     integrationRuntimeEvalsEnabled,
+    isResolvedMode,
+    includeOriginDetails,
+    aiSummaryReader,
   });
 
   return parseRecords(logger, events, relationships, entities, nodesLimit);

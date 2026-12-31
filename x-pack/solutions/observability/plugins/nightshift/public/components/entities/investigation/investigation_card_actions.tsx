@@ -69,7 +69,7 @@ const openLabel = i18n.translate('xpack.nightshift.investigations.cardOpenLabel'
 });
 
 const openInChatLabel = i18n.translate('xpack.nightshift.investigations.cardOpenInChatLabel', {
-  defaultMessage: 'Open in chat',
+  defaultMessage: 'Open chat',
 });
 
 const openMenuLabel = i18n.translate('xpack.nightshift.investigations.cardOpenMenuLabel', {
@@ -105,8 +105,8 @@ export interface InvestigationCardActionsProps {
 }
 
 /**
- * Trailing controls for a Nightshift investigation list card: the assignees, open in chat (same
- * Agent Builder route as the flyout footer) and an overflow menu with Copy link (same share URL /
+ * Trailing controls for a Nightshift investigation list card: the assignees, open in chat (the
+ * Agent Builder sidebar, like the flyout footer) and an overflow menu with Copy link (same share URL /
  * link icon as the investigation flyout menu action), Delete for Agent Builder admins, and Close /
  * Open for users who can manage investigations. Close opens the same confirmation as the flyout.
  */

@@ -4,13 +4,23 @@
     "outDir": "target/types",
     "types": [
       "jest",
-      "node"
+      "node",
+      "react"
     ]
   },
   "include": [
-    "**/*.ts"
+    "**/*.ts",
+    "**/*.tsx"
+  ],
+  "kbn_references": [
+    "@kbn/core-injected-metadata-browser-internal",
+    "@kbn/core-injected-metadata-browser-mocks",
+    "@kbn/core-injected-metadata-common-internal",
+    "@kbn/ui-theme",
+    "@kbn/utility-types",
+    "@kbn/lazy-object"
   ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

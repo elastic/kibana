@@ -184,7 +184,7 @@ export interface AgentConfiguration {
   inference_feature_id?: string;
 
   /**
-   * Destructive APIs pre-approved for every run of this agent.
+   * Write APIs pre-approved for every run of this agent.
    */
   approvals?: AgentApprovals;
 
@@ -226,7 +226,7 @@ export interface AgentCapabilities {
 }
 
 /**
- * Agent-level destructive API auto-approval defaults.
+ * Agent-level write API auto-approval defaults.
  */
 export interface AgentApprovals {
   /**

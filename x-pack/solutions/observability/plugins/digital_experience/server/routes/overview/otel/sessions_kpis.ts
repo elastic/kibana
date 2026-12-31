@@ -8,15 +8,24 @@
 import { esql, type ComposerQuery } from '@elastic/esql';
 import { isResponseError } from '@kbn/es-errors';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import { DEFAULT_APDEX_THRESHOLD_MS } from '../../../../common/apdex';
+import type { ExperienceCounts } from '../../../../common/experience_score';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
 import type { OverviewPercentile } from '../../../../common/overview_filters';
 import { runEsql } from '../../../lib/esql';
+import {
+  toExperienceCounts,
+  toExperienceSamples,
+  webExperienceAggregation,
+  type ExperienceAggregation,
+} from '../../../lib/helpers/experience_rating';
+import { otelSearchDefaults } from '../../../lib/otel/queries';
 import {
   crossingEdgesCondition,
   withinEdgeShare,
   type EdgeCount,
 } from '../../../services/sessions/summaries_cover';
-import { OVERVIEW_SESSIONS_KPIS_SPAN_NAME } from '../constants';
+import { OVERVIEW_SESSIONS_APDEX_SPAN_NAME, OVERVIEW_SESSIONS_KPIS_SPAN_NAME } from '../constants';
 import type { KpiCounts } from './kpis_query';
 import { summariesScopeQuery, type SummariesScope } from './summary_filters';
 
@@ -25,6 +34,8 @@ export interface SessionsKpisParams extends SummariesScope {
   percentile: OverviewPercentile;
   /** The index expressions the summaries are read from. */
   indices: DigitalExperienceIndices;
+  /** The application's Apdex target T in milliseconds; the default when left out. */
+  thresholdMs?: number;
 }
 
 /** The counts each sampled session scales up, by the summary field they add up. */
@@ -104,6 +115,49 @@ export const sessionsKpisQuery = ({
       ].join(COLUMN_SEPARATOR)}`,
     ].join('\n')
   );
+};
+
+/**
+ * The search for the sessions that overlap the period by rating, with T. Each rating's sessions
+ * are weighted by `1 / session.sampling_rate` (`weight`), and `doc_count` is the recorded ones.
+ */
+export const sessionsApdexSearch = ({
+  indices,
+  thresholdMs,
+  ...scope
+}: Pick<SessionsKpisParams, 'indices'> & SummariesScope & { thresholdMs: number }) => ({
+  ...otelSearchDefaults(indices.browserSessions),
+  query: summariesScopeQuery(scope),
+  aggs: {
+    experience: webExperienceAggregation(thresholdMs),
+  },
+});
+
+/**
+ * The estimated sessions of the period by rating, and the recorded ones they are over, from the
+ * summaries, which rate a session whole, so no cover of the period is needed. `undefined` when the
+ * user can't read them.
+ */
+export const getSessionApdexCounts = async (
+  esClient: TracedElasticsearchClient,
+  params: Omit<SessionsKpisParams, 'percentile'>
+): Promise<{ counts: ExperienceCounts; samples: number } | undefined> => {
+  const { thresholdMs = DEFAULT_APDEX_THRESHOLD_MS, ...scope } = params;
+  try {
+    const { aggregations } = await esClient.search(
+      OVERVIEW_SESSIONS_APDEX_SPAN_NAME,
+      sessionsApdexSearch({ ...scope, thresholdMs })
+    );
+    // `@kbn/es-types` infers a keyed `filters` aggregation's buckets as an array.
+    const experience = aggregations?.experience as unknown as ExperienceAggregation | undefined;
+    return { counts: toExperienceCounts(experience), samples: toExperienceSamples(experience) };
+  } catch (error) {
+    // The KPI route asks for the Overview's privileges, not the read of the summaries.
+    if (isResponseError(error) && error.statusCode === 403) {
+      return undefined;
+    }
+    throw error;
+  }
 };
 
 /** The KPIs of one period from the session summaries. */

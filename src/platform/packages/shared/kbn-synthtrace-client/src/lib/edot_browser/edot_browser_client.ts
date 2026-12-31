@@ -20,6 +20,7 @@ import {
 import { EdotLog } from '../edot_shared/edot_log';
 import { EdotSpan } from '../edot_shared/edot_span';
 import { asFloat } from '../edot_shared/as_float';
+import { resolveEdotBrowserClickName } from './click_name';
 import {
   EVENT_FEATURE_FLAG_EVALUATION,
   featureFlagAttributes,
@@ -88,6 +89,11 @@ export interface EdotBrowserClientOptions {
    * experimental `includeRawAttribution` option of the web-vitals instrumentation. Off by default.
    */
   includeRawAttribution?: boolean;
+  /**
+   * Records an `action.<name>` event, as EDOT Browser's `addAction` does, after a click on an
+   * element with a `data-otel-action` attribute works, named after the attribute. Off by default.
+   */
+  customActions?: boolean;
 }
 
 /**
@@ -160,6 +166,11 @@ export class EdotBrowserClient {
 
   public get isMobile(): boolean {
     return this.resourceAttributes['browser.mobile'] === true;
+  }
+
+  /** Whether the app records custom actions with `addAction` (see `customActions`). */
+  public get recordsActions(): boolean {
+    return this.options.customActions === true;
   }
 
   /** Only Chromium-based browsers implement `navigator.userAgentData`, and with it brands. */
@@ -453,6 +464,8 @@ export class EdotBrowserClient {
     cssSelector,
     button = 'left',
     otelAttributes = {},
+    label,
+    text,
   }: {
     pageX: number;
     pageY: number;
@@ -462,7 +475,19 @@ export class EdotBrowserClient {
     button?: MouseButton;
     /** The element's `data-otel-*` attributes, without the prefix. */
     otelAttributes?: Record<string, string>;
+    /** The `aria-label` of a button or link. */
+    label?: string;
+    /** The visible text of a button or link. */
+    text?: string;
   }) {
+    // EDOT Browser names every click: `data-otel-action`, the label or text of a button or link,
+    // or else the selector.
+    const name = resolveEdotBrowserClickName({
+      otelAttributes,
+      ariaLabel: label,
+      text,
+      cssSelector,
+    });
     return this.log('browser.user_action.click', 'user-action', {
       'browser.page.x': Math.round(pageX),
       'browser.page.y': Math.round(pageY),
@@ -470,7 +495,36 @@ export class EdotBrowserClient {
       'browser.element.attributes': otelAttributes,
       'browser.mouse_event.button': button,
       ...(cssSelector !== undefined ? { 'browser.css_selector': cssSelector } : {}),
+      ...(name
+        ? { 'browser.user_action.name': name.name, 'browser.user_action.name_source': name.source }
+        : {}),
     });
+  }
+
+  /**
+   * An app-defined event of EDOT Browser's `addAction`, a log of the distro's logger named
+   * `action.<name>`, with the attributes the app passes and the page URL.
+   */
+  action({
+    name,
+    url,
+    attributes = {},
+  }: {
+    name: string;
+    /** The page URL when the app recorded it. */
+    url: string;
+    attributes?: Record<string, string | number | boolean>;
+  }) {
+    const distroVersion = this.resourceAttributes['telemetry.distro.version'];
+    return new EdotLog({ _index: BROWSER_LOGS_INDEX })
+      .eventName(`action.${name}`)
+      .severity(SEVERITY_INFO)
+      .scope({
+        name: DISTRO_SCOPE_NAME,
+        ...(typeof distroVersion === 'string' ? { version: distroVersion } : {}),
+      })
+      .addResourceAttributes(this.resourceWithGeo)
+      .addAttributes({ ...attributes, 'url.full': url, ...this.processorAttributes });
   }
 
   /**

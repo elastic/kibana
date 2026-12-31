@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { CustomContentInteraction } from '@kbn/custom-content-renderer';
 import React from 'react';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { ESQLVariableType, type ESQLControlVariable } from '@kbn/esql-types';
@@ -43,12 +44,7 @@ let capturedComponentProps:
       requestAdapter?: unknown;
       onGenerateWithChat?: () => void;
       onLoadingChange?: (isLoading: boolean) => void;
-      onInteraction?: (interaction: {
-        action: 'filter';
-        field: string;
-        value: string;
-        negate: boolean;
-      }) => void;
+      onInteraction?: (interaction: CustomContentInteraction) => void;
     }
   | undefined;
 
@@ -731,8 +727,9 @@ describe('customContentEmbeddableFactory', () => {
       mockForDataset.mockRestore();
     });
 
-    it('applies a filter built from the panel data sources', async () => {
-      const { embeddable } = await buildEmbeddable(baseState);
+    it('applies a filter built from the dataset of the query that returned the column', async () => {
+      const query = 'FROM logs | STATS count = COUNT(*) BY host.name';
+      const { embeddable } = await buildEmbeddable({ ...baseState, esql_query: [query] });
       await waitFor(() => expect(embeddable.api.dataSources$.getValue()).toBeDefined());
       await act(async () => render(<embeddable.Component />));
 
@@ -742,6 +739,7 @@ describe('customContentEmbeddableFactory', () => {
           field: 'host.name',
           value: 'a',
           negate: false,
+          columns: [{ query, type: 'keyword' }],
         })
       );
 

@@ -39,6 +39,7 @@ import {
   FRAMEWORK_LABELS,
   inlineCode,
   isFlakyBranch,
+  isFlakyOnRecentBuildsOnly,
   isPullRequestRef,
   isServerless,
   issueList,
@@ -75,7 +76,7 @@ const HIGH_IMPACT_MARK = '🔴';
 const MAX_ERRORS = 4;
 /** GitHub rejects longer issue titles with a 422. */
 const MAX_TITLE_LENGTH = 256;
-/** Report snapshots kept in the metadata, about a month of daily reports. */
+/** Report snapshots kept in the metadata, one a day: about a month. */
 const MAX_REPORT_HISTORY = 30;
 
 export interface FlakySuiteIssueContext {
@@ -128,11 +129,11 @@ export interface FlakySuiteIssueMetadata {
    * the failed-test alerts of `triage/` read them in.
    */
   'suite.pipelines': string[];
-  /** Newest report that found the suite flaky. */
+  /** Newest report recorded on the issue. */
   'report.generatedAt': string;
-  /** Reports that found the suite flaky, including the one that filed the issue. */
+  /** Days a report found the suite flaky on, including the one the issue was filed on. */
   'report.count': number;
-  /** One snapshot per report that found the suite flaky, oldest first. */
+  /** One snapshot per day a report found the suite flaky on, oldest first. */
   'report.history': FlakySuiteReportSnapshot[];
   /**
    * Newest report whose numbers were posted as a comment; absent until the first comment, while
@@ -218,6 +219,16 @@ export const readFlakySuiteIssueMetadata = (
 export const lastPostedAt = (metadata: RecordedFlakySuiteIssueMetadata): string | undefined =>
   metadata['report.commentedAt'] ?? metadata['report.history'][0]?.generatedAt;
 
+const utcDay = (time: Date): number =>
+  Date.UTC(time.getUTCFullYear(), time.getUTCMonth(), time.getUTCDate());
+
+/** Whether the issue already records a report of this report's UTC day. */
+export const hasReportOfTheDay = (
+  { 'report.generatedAt': recordedAt }: RecordedFlakySuiteIssueMetadata,
+  report: FlakyTestReport
+): boolean =>
+  recordedAt !== undefined && utcDay(new Date(recordedAt)) === utcDay(report.generatedAt);
+
 const snapshot = (suite: FlakySuite, report: FlakyTestReport): FlakySuiteReportSnapshot => ({
   generatedAt: report.generatedAt.toISOString(),
   builds: suite.tests[0].builds,
@@ -264,7 +275,8 @@ const union = (current: readonly string[], previous: readonly string[] = []): st
 /**
  * Metadata of a freshly filed issue, or of a refreshed one when `previous` is given: the test ids
  * and branches it recorded are kept, so `/skip` still covers a branch the suite stopped failing on
- * this week, and pipelines it no longer fails on move first, keeping the latest failure last.
+ * this week, and pipelines it no longer fails on move first, keeping the latest failure last. The
+ * history and the count get one entry a day, however often the report runs.
  */
 export const flakySuiteIssueMetadata = (
   suite: FlakySuite,
@@ -273,7 +285,11 @@ export const flakySuiteIssueMetadata = (
   comment = false
 ): FlakySuiteIssueMetadata => {
   const pipelines = failedPipelines(suite, report);
-  const history = [...(previous?.['report.history'] ?? []), snapshot(suite, report)];
+  const recordedToday = previous !== undefined && hasReportOfTheDay(previous, report);
+  const history = [
+    ...(previous?.['report.history'] ?? []),
+    ...(recordedToday ? [] : [snapshot(suite, report)]),
+  ];
   const commentedAt = comment ? report.generatedAt.toISOString() : previous?.['report.commentedAt'];
   const testIds = suite.tests.map((test) => test.testId);
   // a new issue shows its tests in the body, a refresh's comment only those flaky where it says
@@ -299,7 +315,7 @@ export const flakySuiteIssueMetadata = (
     // Issues filed before the count was recorded had one report per snapshot, and consistently
     // failing issues have none
     'report.count': previous
-      ? (previous['report.count'] ?? previous['report.history'].length) + 1
+      ? (previous['report.count'] ?? previous['report.history'].length) + (recordedToday ? 0 : 1)
       : 1,
     'report.history': history.slice(-MAX_REPORT_HISTORY),
     ...(commentedAt ? { 'report.commentedAt': commentedAt } : {}),
@@ -792,8 +808,8 @@ const pipelinesBehind = (
 
 /**
  * `` 🔴 **49** of 509 (10%) · `kibana-on-merge` ``: the builds a test failed on a branch, marked
- * when they make the suite high impact, and the pipelines behind them. The branch is named when
- * the header of the column doesn't.
+ * when they make the suite high impact, and the pipelines behind them. `**3** of the last 15` for
+ * a test flaky on its newest builds only. The branch is named when the header of the column doesn't.
  */
 const failedBuildsCell = (
   test: FlakyTestEntry,
@@ -802,10 +818,13 @@ const failedBuildsCell = (
   nameBranch: boolean
 ): string => {
   const pipelines = pipelinesBehind(test, stats, report).map(inlineCode).join(', ');
+  const failed = isFlakyOnRecentBuildsOnly(stats, report.thresholds)
+    ? `**${stats.recentFailedBuilds}** of the last ${stats.recentBuilds}`
+    : `**${formatCount(stats.failedBuilds)}** of ${formatCount(stats.builds)} ` +
+      `(${formatPercent(stats.buildFailRate)})`;
   return [
     `${isHighImpactBranch(stats) ? `${HIGH_IMPACT_MARK} ` : ''}` +
-      `**${formatCount(stats.failedBuilds)}** of ${formatCount(stats.builds)} ` +
-      `(${formatPercent(stats.buildFailRate)})${nameBranch ? ` on ${formatScope(stats)}` : ''}`,
+      `${failed}${nameBranch ? ` on ${formatScope(stats)}` : ''}`,
     ...(pipelines ? [pipelines] : []),
   ].join(' · ');
 };
@@ -1171,7 +1190,10 @@ export const isSummaryLine = (paragraph: string): boolean => paragraph.startsWit
  * `**Owners** \`elastic/kibana-discover\` · Previously tracked in #1.`: who owns the suite and the
  * issues it replaces.
  */
-const summaryLine = (suite: FlakySuite, previous: readonly number[]): string | undefined => {
+export const summaryLine = (
+  suite: Pick<FlakySuite, 'owners'>,
+  previous: readonly number[]
+): string | undefined => {
   const parts = [
     ...(suite.owners.length > 0 ? [`${OWNERS} ${suite.owners.map(inlineCode).join(', ')}`] : []),
     ...(previous.length > 0 ? [previouslyTrackedIn(previous)] : []),
@@ -1199,11 +1221,6 @@ const headedSection = (
   parts: ReadonlyArray<string | undefined>
 ): string | undefined =>
   parts.some((part) => part !== undefined) ? joinSections([`### ${heading}`, ...parts]) : undefined;
-
-export const SKIP_TIP =
-  '> [!TIP]\n' +
-  "> Review the failures. If you'd like to skip the test, ask the #kibana-operations team " +
-  'to `/skip` it, or skip the test case manually.';
 
 /**
  * What follows the filing of a `failed-test` issue in `elastic/kibana`: the
@@ -1277,8 +1294,8 @@ const lastFailedLink = ({
 };
 
 /**
- * Whether no report has found the suite flaky yet: a consistently failing issue, which the daily
- * report now finds flaky for the first time.
+ * Whether no report has found the suite flaky yet: a consistently failing issue, which the flaky
+ * test report now finds flaky for the first time.
  */
 const neverFlaky = (previous: RecordedFlakySuiteIssueMetadata | undefined): boolean =>
   previous !== undefined && previous['report.history'].length === 0;
@@ -1305,9 +1322,11 @@ const flakyState = (reopened: boolean, first: boolean): string => {
   return reopened ? 'flaky again after this issue was closed' : 'still flaky';
 };
 
-/** `10% of builds (49 / 509)` */
-const buildNumbers = ({ buildFailRate, failedBuilds, builds }: BuildCounts): string =>
-  `${formatPercent(buildFailRate)} of builds (${failedBuilds} / ${builds})`;
+/** `10% of builds (49 / 509)`, or `3 of the last 15 builds` for a test flaky on those only. */
+const buildNumbers = (stats: FlakyTestBranchStats, thresholds: BranchThresholds): string =>
+  isFlakyOnRecentBuildsOnly(stats, thresholds)
+    ? `${stats.recentFailedBuilds} of the last ${stats.recentBuilds} builds`
+    : `${formatPercent(stats.buildFailRate)} of builds (${stats.failedBuilds} / ${stats.builds})`;
 
 const withLastFailed = (numbers: string, latest: BuildCounts | undefined): string => {
   const lastFailed = latest ? lastFailedLink(latest) : undefined;
@@ -1339,13 +1358,16 @@ const flakyOn = (
 const testLine = (
   test: FlakySuiteTest,
   flakyStats: ReturnType<typeof flakyOn>,
+  thresholds: BranchThresholds,
   nameBranches: boolean,
   newlyFlaky: boolean
 ): string => {
   const name = `${inlineCode(test.title)}${newlyFlaky ? ' (newly flaky)' : ''}`;
   const numbers = nameBranches
-    ? flakyStats.map((stats) => `${buildNumbers(stats)} on ${formatScope(stats)}`).join(', ')
-    : buildNumbers(flakyStats[0]);
+    ? flakyStats
+        .map((stats) => `${buildNumbers(stats, thresholds)} on ${formatScope(stats)}`)
+        .join(', ')
+    : buildNumbers(flakyStats[0], thresholds);
   const latest = flakyStats.reduce<BuildCounts | undefined>(
     (newest, stats) =>
       stats.lastFailedAt && (!newest?.lastFailedAt || stats.lastFailedAt > newest.lastFailedAt)
@@ -1416,7 +1438,13 @@ export const renderFlakySuiteIssueComment = (
     ...listed
       .slice(0, MAX_TEST_ROWS)
       .map(({ test, stats }) =>
-        testLine(test, stats, branches.length > 1, !first && newlyFlaky.has(test.testId))
+        testLine(
+          test,
+          stats,
+          report.thresholds,
+          branches.length > 1,
+          !first && newlyFlaky.has(test.testId)
+        )
       ),
     ...(rest > 0 ? ['', `and ${plural(rest, 'more test')}.`] : []),
   ].join('\n');

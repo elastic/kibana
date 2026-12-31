@@ -29,8 +29,8 @@ const sharedEsqlCodeActionProvider = ESQLLang.getCodeActionProvider?.({
   getModelDependencies,
 });
 
-// This provider depends on isSuggestFixEnabled, which resolves asynchronously (a license
-// check) after the editor mounts. `monaco.languages.onLanguage` — used to register this
+// This provider depends on isSuggestFixEnabled, which resolves asynchronously (the license
+// and AI availability checks) after the editor mounts. `monaco.languages.onLanguage` — used to register this
 // provider — only fires once per language, so a value closed over at registration time can
 // never pick up a later change; it must be resolved per-model, at call time, instead.
 const sharedEsqlHoverProvider = ESQLLang.getHoverProvider?.({

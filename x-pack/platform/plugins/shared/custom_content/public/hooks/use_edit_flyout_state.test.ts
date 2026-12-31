@@ -10,7 +10,6 @@ import type { EuiThemeComputed } from '@elastic/eui';
 
 jest.mock('../services');
 jest.mock('@kbn/custom-content-renderer');
-jest.mock('@kbn/data-plugin/public', () => ({ getEsQueryConfig: jest.fn() }));
 
 import type { HttpStart } from '@kbn/core/public';
 import {
@@ -40,7 +39,7 @@ const mockSessionStart = new Date('2026-03-01T09:00:00.000Z');
 beforeEach(() => {
   jest.clearAllMocks();
   (getServices as jest.Mock).mockReturnValue({
-    core: { http: mockHttp, uiSettings: {} },
+    core: { http: mockHttp },
     search: mockSearch,
     nowProvider: { get: () => mockSessionStart },
     agentBuilder: undefined,

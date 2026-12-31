@@ -6,6 +6,14 @@
  */
 
 export {
+  APPLICATION_SERVICE_NAME_MAX_LENGTH,
+  APPLICATION_SETTINGS_SO_TYPE,
+  applicationSettingsAttributesSchema,
+  applicationSettingsId,
+  applicationSettingsSavedObjectType,
+  type ApplicationSettingsAttributes,
+} from './application_settings';
+export {
   SESSIONS_SETTINGS_SO_ID,
   SESSIONS_SETTINGS_SO_TYPE,
   sessionsSettingsSavedObjectType,

@@ -23,7 +23,6 @@ import {
 const makeQueryLink = (severityScore?: number, title = 'Error logs'): QueryLink => ({
   query: {
     id: 'query-1',
-    type: 'match',
     title,
     description: 'Matches error logs',
     esql: { query: 'FROM logs-* | WHERE level == "error"' },
@@ -55,6 +54,7 @@ const makeRulesClient = (): jest.Mocked<IRulesManagementClient> => ({
       Promise.resolve({ createdIds: rules.map(({ id }: { id: string }) => id) })
     ),
   updateRule: jest.fn().mockResolvedValue(undefined),
+  updateExistingRule: jest.fn().mockResolvedValue(true),
   bulkDeleteRules: jest.fn().mockResolvedValue(undefined),
   setRulesEnabled: jest.fn().mockResolvedValue(undefined),
   findExistingRuleIds: jest.fn().mockResolvedValue([]),

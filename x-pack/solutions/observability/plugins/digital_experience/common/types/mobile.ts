@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { ExperienceCounts } from '../experience_score';
 import type { HangDurationBin } from '../mobile/freezes';
 import type { MobileFilterName } from '../mobile/mobile_filters';
 import type { FacetBucket, SessionTimelineEvent } from '../sessions';
@@ -282,6 +283,10 @@ export interface MobileKpisResponse {
   crashFreeSessions: ComparedValue;
   /** Share of installations without a crash, 0 to 1; `null` without installations. */
   crashFreeUsers: ComparedValue;
+  /** The Session Apdex of the sessions, 0 to 1; `null` without sessions. */
+  experienceScore: ComparedValue;
+  /** The sessions of each rating in the time range. */
+  experienceCounts: ExperienceCounts;
   /** Exceptions per session. */
   errorRate: ComparedValue;
   /** Share of HTTP requests with a known outcome that failed, 0 to 1; `null` without requests. */
@@ -359,12 +364,22 @@ export interface MobileCrash {
   osVersion: string | null;
   deviceModel: string | null;
   sessionId: string | null;
+  /** Remote cluster alias when the crash summary came from cross-cluster search; omitted for local. */
+  cluster?: string | null;
   /** Of a freeze, in milliseconds: how long the main thread was blocked. */
   durationMs: number | null;
   /** Of a freeze, in milliseconds: how long a block takes for the SDK to report it. */
   thresholdMs: number | null;
   /** Of a freeze: whether the app was killed during it. */
   fatal: boolean | null;
+}
+
+/** Where the latest crash sits in its session's replay recording, when one exists. */
+export interface MobileCrashReplay {
+  /** Milliseconds from the start of the recording to the crash. */
+  offsetMs: number;
+  /** Remote cluster alias when the recording lives on a remote cluster. */
+  cluster?: string;
 }
 
 export interface MobileCrashGroupDetailResponse {
@@ -375,6 +390,8 @@ export interface MobileCrashGroupDetailResponse {
   deviceModels: CrashBreakdown;
   /** The latest crash's session up to the crash, oldest first; empty without a session. */
   beforeCrash: SessionTimelineEvent[];
+  /** Replay context of the latest crash's session, when a recording exists. */
+  replay?: MobileCrashReplay;
   /** Whether the user can't read every OTel logs and traces index, so events may be missing. */
   isPartial: boolean;
 }

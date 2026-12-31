@@ -12,7 +12,7 @@ import userEvent from '@testing-library/user-event';
 import { EuiProvider } from '@elastic/eui';
 import { AttachmentBadge } from './attachment_badge';
 
-const styles = { attachmentBadgeWrapper: css``, attachmentBadgeInner: css`` };
+const styles = { hollowBadge: css``, attachmentBadgeInner: css`` };
 
 const mockLabelWidths = ({
   scrollWidth,
@@ -46,6 +46,14 @@ describe('AttachmentBadge', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('a-very-long-screenshot-name.png');
   });
 
+  it('has no native title next to the tooltip', () => {
+    renderBadge('a-very-long-screenshot-name.png');
+
+    expect(
+      screen.getByText('a-very-long-screenshot-name.png').closest('.euiBadge')
+    ).not.toHaveAttribute('title');
+  });
+
   it('does not show a tooltip when the label fits', async () => {
     mockLabelWidths({ scrollWidth: 100, clientWidth: 100 });
     renderBadge('photo.png');
@@ -62,7 +70,9 @@ describe('AttachmentBadge', () => {
     renderBadge('a-very-long-screenshot-name.png');
 
     // EUI opens the tooltip on focus only for a focused element, so use a real focus.
-    act(() => screen.getByText('a-very-long-screenshot-name.png').parentElement!.focus());
+    act(() =>
+      screen.getByText('a-very-long-screenshot-name.png').closest<HTMLElement>('.euiBadge')!.focus()
+    );
 
     expect(await screen.findByRole('tooltip')).toHaveTextContent('a-very-long-screenshot-name.png');
   });

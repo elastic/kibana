@@ -104,7 +104,6 @@ prbot:outdated
 prbot:release note labels
 prbot:update required
 security/snyk (Application Experience)
-buildkite/docs-build-pr
 evals gate
 ",
       },
@@ -298,6 +297,388 @@ evals gate
           },
         },
       ],
+      "timeout_in_minutes": 10,
+    },
+  ],
+}
+`;
+
+exports[`pull_request fragments on_merge 1`] = `
+{
+  "agents": {
+    "diskSizeGb": 85,
+    "image": "family/kibana-ubuntu-2404",
+    "imageProject": "elastic-images-prod",
+    "provider": "gcp",
+  },
+  "env": {
+    "GITHUB_COMMIT_STATUS_CONTEXT": "buildkite/on-merge",
+    "GITHUB_COMMIT_STATUS_ENABLED": "true",
+    "ON_MERGE_SELECTIVE_MODE": "shadow",
+  },
+  "steps": [
+    {
+      "agents": {
+        "image": "family/kibana-minimal-ubuntu-2604",
+        "machineType": "n2-standard-2",
+      },
+      "command": ".buildkite/scripts/lifecycle/pre_build.sh",
+      "key": "pre_build",
+      "label": "Pre-Build",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": "*",
+            "limit": 1,
+          },
+        ],
+      },
+      "timeout_in_minutes": 10,
+    },
+    {
+      "agents": {
+        "machineType": "n2-standard-2",
+      },
+      "command": ".buildkite/scripts/steps/test/pick_test_group_run_order.sh",
+      "depends_on": "pre_build",
+      "env": {
+        "FTR_CONFIGS_DEPS": "build",
+        "FTR_CONFIGS_SCRIPT": ".buildkite/scripts/steps/test/ftr_configs.sh",
+        "FTR_TEST_CHANNELS": "ci-on-commit",
+        "JEST_INTEGRATION_SCRIPT": ".buildkite/scripts/steps/test/jest_integration.sh",
+        "JEST_UNIT_SCRIPT": ".buildkite/scripts/steps/test/jest.sh",
+      },
+      "key": "pick_test_group_run_order",
+      "label": "Pick Test Group Run Order",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": "*",
+            "limit": 1,
+          },
+        ],
+      },
+      "timeout_in_minutes": 15,
+    },
+    {
+      "depends_on": "pre_build",
+      "wait": null,
+    },
+    {
+      "agents": {
+        "buildDirectory": "/dev/shm/bk",
+        "diskSizeGb": 50,
+        "image": "family/kibana-minimal-ubuntu-2604",
+        "machineType": "n2d-custom-16-32768",
+        "zones": "us-central1-a,us-central1-b,us-central1-c,us-central1-f,us-east1-b,us-east1-c,us-east1-d,us-west1-a,us-west1-b,us-west1-c",
+      },
+      "command": ".buildkite/scripts/steps/on_merge_build_and_metrics.sh",
+      "key": "build",
+      "label": "Build Kibana Distribution",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": "*",
+            "limit": 1,
+          },
+        ],
+      },
+      "timeout_in_minutes": 60,
+    },
+    {
+      "agents": {
+        "machineType": "n2-standard-8",
+        "preemptible": true,
+        "spotZones": "asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c",
+      },
+      "command": ".buildkite/scripts/steps/quick_checks.sh",
+      "key": "quick_checks",
+      "label": "Quick Checks",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": -1,
+            "limit": 3,
+          },
+        ],
+      },
+      "timeout_in_minutes": 60,
+    },
+    {
+      "agents": {
+        "machineType": "n2-standard-2",
+        "preemptible": true,
+        "spotZones": "asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c",
+      },
+      "command": ".buildkite/scripts/steps/checks.sh",
+      "key": "checks",
+      "label": "Checks",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": -1,
+            "limit": 3,
+          },
+        ],
+      },
+      "timeout_in_minutes": 60,
+    },
+    {
+      "agents": {
+        "diskType": "hyperdisk-balanced",
+        "machineType": "n4-standard-16",
+        "preemptible": true,
+        "spotZones": "asia-south2-a,asia-south2-b,asia-south2-c,southamerica-east1-a,southamerica-east1-b,southamerica-east1-c",
+      },
+      "command": ".buildkite/scripts/steps/lint.sh",
+      "key": "linting",
+      "label": "Linting",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": -1,
+            "limit": 3,
+          },
+        ],
+      },
+      "timeout_in_minutes": 60,
+    },
+    {
+      "agents": {
+        "diskType": "hyperdisk-balanced",
+        "machineType": "n4-standard-32",
+        "preemptible": true,
+        "spotZones": "asia-south2-a,asia-south2-b,asia-south2-c,southamerica-east1-a,southamerica-east1-b,southamerica-east1-c",
+      },
+      "command": ".buildkite/scripts/steps/lint_with_types.sh",
+      "key": "linting_with_types",
+      "label": "Linting (with types)",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": -1,
+            "limit": 3,
+          },
+        ],
+      },
+      "timeout_in_minutes": 60,
+    },
+    {
+      "agents": {
+        "diskType": "hyperdisk-balanced",
+        "machineType": "n4-highcpu-32",
+        "preemptible": true,
+        "spotZones": "us-central1-a,us-central1-b,us-central1-c,us-central1-f,us-east1-b,us-east1-c,us-east1-d,us-west1-a,us-west1-b,us-west1-c",
+      },
+      "command": ".buildkite/scripts/steps/typecheck/check_types.sh",
+      "env": {
+        "UPLOAD_ARCHIVE": "true",
+      },
+      "key": "check_types",
+      "label": "Check Types",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": -1,
+            "limit": 3,
+          },
+        ],
+      },
+      "timeout_in_minutes": 60,
+    },
+    {
+      "agents": {
+        "machineType": "n2-highmem-4",
+        "preemptible": true,
+        "spotZones": "asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c",
+      },
+      "command": ".buildkite/scripts/steps/checks/capture_oas_snapshot.sh",
+      "key": "check_oas_snapshot",
+      "label": "Check OAS Snapshot",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": -1,
+            "limit": 3,
+          },
+        ],
+      },
+      "timeout_in_minutes": 60,
+    },
+    {
+      "agents": {
+        "machineType": "n2-standard-2",
+      },
+      "command": ".buildkite/scripts/steps/report_package_metrics.sh",
+      "key": "report_package_metrics",
+      "label": "Report Package Metrics",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": -1,
+            "limit": 3,
+          },
+          {
+            "exit_status": "*",
+            "limit": 1,
+          },
+        ],
+      },
+      "timeout_in_minutes": 15,
+    },
+    {
+      "agents": {
+        "image": "family/kibana-minimal-ubuntu-2604",
+        "machineType": "n2-standard-2",
+      },
+      "command": ".buildkite/scripts/steps/ci_stats_ready.sh",
+      "depends_on": [
+        "build",
+        "report_package_metrics",
+      ],
+      "label": "Mark CI Stats as ready",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": "*",
+            "limit": 1,
+          },
+        ],
+      },
+      "timeout_in_minutes": 10,
+    },
+    {
+      "agents": {
+        "machineType": "n2d-standard-8",
+        "zones": "us-central1-a,us-central1-b,us-central1-c,us-central1-f,us-east1-b,us-east1-c,us-east1-d,us-west1-a,us-west1-b,us-west1-c",
+      },
+      "command": ".buildkite/scripts/steps/test/scout/test_run_builder.sh",
+      "env": {
+        "SCOUT_TEST_CHANNELS": "ci-on-commit",
+        "SCOUT_TEST_DISTRIBUTION_STRATEGY": "lanes",
+        "SCOUT_TEST_LANES_GROUP_DEPS": "build_scout_tests,build",
+        "SCOUT_TEST_LANE_ESTIMATED_SETUP_MINUTES": 5,
+        "SCOUT_TEST_LANE_TARGET_RUNTIME_MINUTES": 23,
+        "SCOUT_TEST_SERVER_START_TIMEOUT_SECONDS": 300,
+      },
+      "key": "build_scout_tests",
+      "label": "Scout Test Run Builder",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": "*",
+            "limit": 1,
+          },
+        ],
+      },
+      "timeout_in_minutes": 20,
+    },
+    {
+      "async": false,
+      "build": {
+        "branch": "\${BUILDKITE_BRANCH}",
+        "commit": "\${BUILDKITE_COMMIT}",
+        "env": {
+          "KIBANA_BUILD_ID": "\${BUILDKITE_BUILD_ID}",
+        },
+        "message": "\${BUILDKITE_MESSAGE}",
+      },
+      "depends_on": [
+        "build",
+      ],
+      "label": "Trigger Security Solution on-merge tests",
+      "soft_fail": true,
+      "trigger": "kibana-security-solution-on-merge",
+    },
+    {
+      "agents": {
+        "diskType": "hyperdisk-balanced",
+        "machineType": "n4-standard-16",
+        "preemptible": true,
+        "spotZones": "asia-south2-a,asia-south2-b,asia-south2-c,southamerica-east1-a,southamerica-east1-b,southamerica-east1-c",
+      },
+      "command": ".buildkite/scripts/steps/storybooks/build_and_upload.sh",
+      "depends_on": [
+        "build",
+      ],
+      "key": "storybooks",
+      "label": "Build Storybooks",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": -1,
+            "limit": 3,
+          },
+        ],
+      },
+      "timeout_in_minutes": 60,
+    },
+    {
+      "agents": {
+        "machineType": "n2-standard-4",
+        "preemptible": true,
+        "spotZones": "us-central1-a,us-central1-b,us-central1-c,us-central1-f,us-east1-b,us-east1-c,us-east1-d,us-west1-a,us-west1-b,us-west1-c",
+      },
+      "artifact_paths": "target/plugin_so_types_snapshot.json",
+      "command": ".buildkite/scripts/steps/archive_so_migration_snapshot.sh target/plugin_so_types_snapshot.json",
+      "depends_on": [
+        "build",
+      ],
+      "label": "Extract Saved Object migration plugin types",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": -1,
+            "limit": 3,
+          },
+        ],
+      },
+      "timeout_in_minutes": 30,
+    },
+    {
+      "continue_on_failure": true,
+      "wait": null,
+    },
+    {
+      "agents": {
+        "image": "docker.elastic.co/ci-agent-images/kibana/ci-minimal",
+        "imageUID": 1000,
+        "provider": "k8s",
+      },
+      "command": ".buildkite/scripts/lifecycle/post_build.sh",
+      "label": "Post-Build",
+      "plugins": [
+        {
+          "sparse-checkout#v1.6.0": {
+            "cleanup_sparse_state": true,
+            "paths": [
+              ".buildkite",
+              ".nvmrc",
+              "package.json",
+              "tsconfig.base.json",
+              "versions.json",
+            ],
+          },
+        },
+      ],
+      "timeout_in_minutes": 10,
+    },
+    "wait",
+    {
+      "agents": {
+        "image": "family/kibana-minimal-ubuntu-2604",
+        "machineType": "n2-standard-2",
+      },
+      "command": ".buildkite/scripts/steps/artifacts/docker_image_trigger.sh",
+      "label": "Trigger container image build",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": "*",
+            "limit": 1,
+          },
+        ],
+      },
       "timeout_in_minutes": 10,
     },
   ],

@@ -1,5 +1,178 @@
 {
   "components": {
+    "schemas": {
+      "Column": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ColumnDataType"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "type": "object"
+      },
+      "ColumnDataType": {
+        "enum": [
+          "bool",
+          "datetime",
+          "dynamic",
+          "int",
+          "long",
+          "real",
+          "string",
+          "guid",
+          "decimal",
+          "timespan"
+        ],
+        "type": "string"
+      },
+      "ErrorDetail": {
+        "properties": {
+          "additionalProperties": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "resources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "target": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "ErrorInfo": {
+        "properties": {
+          "additionalProperties": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "code": {
+            "type": "string"
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorDetail"
+            },
+            "type": "array"
+          },
+          "innererror": {
+            "$ref": "#/components/schemas/ErrorInfo"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorInfo"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "QueryBody": {
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "timespan": {
+            "type": "string"
+          },
+          "workspaces": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "QueryResults": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorInfo"
+          },
+          "render": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "statistics": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/Table"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "tables"
+        ],
+        "type": "object"
+      },
+      "Table": {
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/Column"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "items": {},
+              "type": "array"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "columns",
+          "rows"
+        ],
+        "type": "object"
+      }
+    },
     "securitySchemes": {
       "OAuth2Auth": {
         "flows": {
@@ -18,7 +191,61 @@
     "title": "Monitor Query Logs"
   },
   "openapi": "3.0.3",
-  "paths": {},
+  "paths": {
+    "/workspaces/{workspaceId}/query": {
+      "post": {
+        "operationId": "Query_Execute",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspaceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Prefer",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryResults"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
   "security": [
     {
       "OAuth2Auth": [
@@ -28,7 +255,18 @@
   ],
   "servers": [
     {
-      "url": "/"
+      "url": "https://{endpoint}/{apiVersion}",
+      "variables": {
+        "apiVersion": {
+          "default": "v1",
+          "enum": [
+            "v1"
+          ]
+        },
+        "endpoint": {
+          "default": "api.loganalytics.io"
+        }
+      }
     }
   ]
 }

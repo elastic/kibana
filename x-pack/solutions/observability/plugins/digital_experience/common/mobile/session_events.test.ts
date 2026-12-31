@@ -6,7 +6,7 @@
  */
 
 import { LOCAL_INDICES, resolveIndices } from '../indices';
-import { sessionEventsBefore } from './session_events';
+import { mobileSessionTimelineEvents, sessionEventsBefore } from './session_events';
 
 describe('sessionEventsBefore', () => {
   const { query, params } = sessionEventsBefore({
@@ -89,6 +89,64 @@ describe('sessionEventsBefore', () => {
 
     expect(remoteQuery).toContain(
       'FROM traces-*.otel-*, eu-west:traces-*.otel-*, logs-*.otel-*, eu-west:logs-*.otel-*'
+    );
+  });
+});
+
+describe('mobileSessionTimelineEvents', () => {
+  const { query, params } = mobileSessionTimelineEvents({
+    serviceName: 'ride-ios',
+    sessionId: 'Df831c22-A367',
+    startTime: '2026-11-10T10:00:00.000Z',
+    endTime: '2026-11-10T10:15:00.000Z',
+    limit: 1000,
+    indices: LOCAL_INDICES,
+  }).toRequest();
+
+  it('bounds @timestamp from startTime through endTime plus 24h for delayed iOS crash reports', () => {
+    expect(query).toContain('@timestamp >= TO_DATETIME(?start_time)');
+    expect(query).toContain('@timestamp <= TO_DATETIME(?end_time_with_delay)');
+    expect(params).toEqual([
+      { service_name: 'ride-ios' },
+      { session_id: 'Df831c22-A367' },
+      { session_id_lower: 'df831c22-a367' },
+      { session_id_upper: 'DF831C22-A367' },
+      { start_time: '2026-11-10T10:00:00.000Z' },
+      { end_time_with_delay: '2026-11-11T10:15:00.000Z' },
+    ]);
+  });
+
+  it('classifies crashes, freezes, requests, screens, taps, errors, and logs in chronological order', () => {
+    expect(query).toContain('event_name IN ("app.crash", "crash"), "crash"');
+    expect(query).toContain(
+      '(TO_STRING(`attributes.elastic.error.kind`) IN ("anr", "hang")), "freeze"'
+    );
+    expect(query).toContain('SORT event_time ASC | LIMIT 1001');
+    expect(query).toContain('reported_at = CASE(event_kind == "crash" AND @timestamp > event_time');
+  });
+
+  it('deduplicates retried request and screen spans before applying limit', () => {
+    expect(query).toContain(
+      'INLINE STATS kept_key = MIN(document_key) BY trace_id, span_id, event_kind'
+    );
+  });
+
+  it('marks a request failed as the Network tab and the summaries count it', () => {
+    expect(query).toContain(
+      'COALESCE(http_status_code >= 400 AND http_status_code < 600 OR `status.code` == "Error" AND (http_status_code IS NULL OR http_status_code == 0), FALSE)'
+    );
+  });
+
+  it('keeps every crash, freeze and error when it cuts, then the earliest of the other events', () => {
+    const issues = 'event_kind IN ("crash", "freeze", "error")';
+    // Each group is a branch of its own, so the cap of one can't push another out.
+    expect(query).toContain(`(WHERE ${issues} | SORT event_time ASC | LIMIT 1001)`);
+    expect(query).toContain(
+      `(WHERE NOT (${issues}) AND NOT (event_kind IN ("request", "screen")) | SORT event_time ASC | LIMIT 1001)`
+    );
+    // The issues come first, so the cap never cuts the crash a long session ends with.
+    expect(query).toContain(
+      `| EVAL issue_rank = CASE(${issues}, 0, 1) | SORT issue_rank ASC, event_time ASC | LIMIT 1001 | SORT event_time ASC | EVAL`
     );
   });
 });

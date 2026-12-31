@@ -102,6 +102,7 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
       latestByIds: async (ids) =>
         new Map(ids.flatMap((id) => (stored.has(id) ? [[id, stored.get(id)!] as const] : []))),
       citing: async () => [],
+      linking: async () => [],
     };
     jest.mocked(createMaintenanceReader).mockReturnValue(reader as MaintenanceReader);
     jest.mocked(findKiRevision).mockImplementation(async ({ kiId }) => {
@@ -378,15 +379,13 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
         'f-gone',
         { ...stored.get('f-gone')!, governance: { lifecycle: { status: 'deleted' as const } } },
       ],
-      ...links.map(({ id }): [string, DreamedKi] => [
-        id,
-        { id, type: 'memory.relationship', title: id },
-      ]),
+      ...links.map(({ id }): [string, DreamedKi] => [id, { id, type: 'relationship', title: id }]),
     ]);
     const reader: Partial<MaintenanceReader> = {
       latestByIds: async (ids) =>
         new Map(ids.flatMap((id) => (latest.has(id) ? [[id, latest.get(id)!] as const] : []))),
       citing: async () => [],
+      linking: async () => [],
     };
     jest.mocked(createMaintenanceReader).mockReturnValue(reader as MaintenanceReader);
     const context = createMockStepContext({
