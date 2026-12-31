@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import type { AnalyticsServiceStart, KibanaRequest, Logger } from '@kbn/core/server';
 import {
@@ -17,7 +18,10 @@ import { set } from '@kbn/safer-lodash-set';
 import { addSpanLabels, withSpan } from '@kbn/apm-utils';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { SpacesServiceStart } from '@kbn/spaces-plugin/server';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { SpaceId } from '@kbn/core-spaces-common';
+import type { CoreScopedOlsService } from '@kbn/core-security-server';
+import { generalAccessPermits } from '@kbn/ols';
 import type { IEventLogger } from '@kbn/event-log-plugin/server';
 import { SAVED_OBJECT_REL_PRIMARY } from '@kbn/event-log-plugin/server';
 import { createTaskRunError, TaskErrorSource } from '@kbn/task-manager-plugin/server';
@@ -70,6 +74,7 @@ import type {
 } from '../types';
 import { UNALLOWED_FOR_UNSECURE_EXECUTION_CONNECTOR_TYPE_IDS } from '../types';
 import { EVENT_LOG_ACTIONS } from '../constants/event_log';
+import { ACTION_SAVED_OBJECT_TYPE } from '../constants/saved_objects';
 import type { ActionExecutionSource, ActionExecutionSourceType } from './action_execution_source';
 import type { RelatedSavedObjects } from './related_saved_objects';
 import { createActionEventLogRecordObject } from './create_action_event_log_record_object';
@@ -78,6 +83,9 @@ import { SpecVersionUnavailableError } from './errors/spec_version_unavailable_e
 import { OUTBOUND_ACTIONS_DISABLED_MESSAGE } from './outbound_actions_enabled';
 import type { ActionsAuthorization } from '../authorization/actions_authorization';
 import type { ConnectorRateLimiter } from './connector_rate_limiter';
+import type { ConnectorAclReader } from './connector_acl_reader';
+import { getConnectorOls } from './connector_access';
+import { CONNECTOR_ACCESS_POLICY } from '../../common/access_policy';
 
 // 1,000,000 nanoseconds in 1 millisecond
 const Millis2Nanos = 1000 * 1000;
@@ -94,6 +102,7 @@ export interface ActionExecutorContext {
   eventLogger: IEventLogger;
   inMemoryConnectors: InMemoryConnector[];
   getActionsAuthorizationWithRequest: (request: KibanaRequest) => ActionsAuthorization;
+  readConnectorAcls: ConnectorAclReader;
   getCurrentUserProfileIdFromAPIKey: (request: KibanaRequest) => Promise<string | undefined>;
   kibanaVersion: string;
 }
@@ -119,12 +128,20 @@ export interface ExecuteOptions<Source = unknown> {
   taskInfo?: TaskInfo;
   connectorTokenClient?: ConnectorTokenClientContract;
   signal?: AbortSignal;
+  /**
+   * Internal. Skips the object-level security check of the stored connector, for callers that
+   * already ran it for the same request. Queued executions must not set it.
+   */
+  skipConnectorAccessCheck?: boolean;
 }
 
-type ExecuteHelperOptions<Source = unknown> = Omit<ExecuteOptions<Source>, 'request'> & {
+type ExecuteHelperOptions<Source = unknown> = Omit<
+  ExecuteOptions<Source>,
+  'request' | 'skipConnectorAccessCheck'
+> & {
   currentUser?: AuthenticatedUser | null;
   connectorTokenClient?: ConnectorTokenClientContract;
-  checkCanExecuteFn?: (connectorTypeId: string) => Promise<void>;
+  checkCanExecuteFn?: (connectorTypeId: string, actionInfo: ActionInfo) => Promise<void>;
   executeLabel: string;
   namespace: { namespace?: string };
   request?: KibanaRequest;
@@ -180,11 +197,13 @@ export class ActionExecutor {
     source,
     taskInfo,
     signal,
+    skipConnectorAccessCheck,
   }: ExecuteOptions): Promise<ActionTypeExecutorResult<unknown>> {
     const {
       actionTypeRegistry,
       getActionsAuthorizationWithRequest,
       getServices,
+      readConnectorAcls,
       security,
       spaces,
     } = this.actionExecutorContext!;
@@ -201,7 +220,7 @@ export class ActionExecutor {
       connectorTokenClient,
       consumer,
       currentUser,
-      checkCanExecuteFn: async (connectorTypeId: string) => {
+      checkCanExecuteFn: async (connectorTypeId: string, actionInfo: ActionInfo) => {
         /**
          * Ensures correct permissions for execution and
          * performs authorization checks for system actions.
@@ -214,6 +233,21 @@ export class ActionExecutor {
           actionTypeRegistry,
           authorization,
           source: source?.type,
+        });
+
+        if (actionInfo.isInMemory) {
+          return;
+        }
+        await ensureAllowedToUseConnector({
+          actionId,
+          actionName: actionInfo.name,
+          actionTypeId: connectorTypeId,
+          authorization,
+          ols: skipConnectorAccessCheck
+            ? undefined
+            : getConnectorOls({ request, securityService: security }),
+          readConnectorAcls,
+          spaceId: spaceId ?? DEFAULT_SPACE_ID,
         });
       },
       executeLabel: `execute_action`,
@@ -238,7 +272,8 @@ export class ActionExecutor {
     spaceId,
     source,
   }: UnsecuredExecuteOptions): Promise<ActionTypeExecutorResult<unknown>> {
-    const { actionTypeRegistry, getUnsecuredServices } = this.actionExecutorContext!;
+    const { actionTypeRegistry, getUnsecuredServices, readConnectorAcls, security } =
+      this.actionExecutorContext!;
 
     const services = getUnsecuredServices();
     const namespace = spaceId && spaceId !== 'default' ? { namespace: spaceId } : {};
@@ -246,7 +281,7 @@ export class ActionExecutor {
     return await this.executeHelper({
       actionExecutionId,
       actionId,
-      checkCanExecuteFn: async (connectorTypeId: string) => {
+      checkCanExecuteFn: async (connectorTypeId: string, actionInfo: ActionInfo) => {
         let errorMessage: string | null = null;
         if (UNALLOWED_FOR_UNSECURE_EXECUTION_CONNECTOR_TYPE_IDS.includes(connectorTypeId)) {
           errorMessage = `Cannot execute unsecured "${connectorTypeId}" action - execution of this type is not allowed`;
@@ -255,6 +290,21 @@ export class ActionExecutor {
         // We don't allow execute system actions in unsecured manner because they require a request
         if (actionTypeRegistry.isSystemActionType(connectorTypeId)) {
           errorMessage = `Cannot execute unsecured system action`;
+        }
+
+        // There is no request to scope the OLS service to, so only a connector that general access
+        // permits can run.
+        if (!errorMessage && !actionInfo.isInMemory && security?.authz.ols) {
+          const acls = await readConnectorAcls({
+            spaceId: spaceId ?? DEFAULT_SPACE_ID,
+            ids: [actionId],
+          });
+          if (
+            !acls.has(actionId) ||
+            !generalAccessPermits(CONNECTOR_ACCESS_POLICY, acls.get(actionId), 'execute')
+          ) {
+            errorMessage = `Cannot execute unsecured action on a restricted connector`;
+          }
         }
 
         if (errorMessage) {
@@ -665,7 +715,7 @@ export class ActionExecutor {
         const executionStartedAt = Date.now();
         try {
           if (checkCanExecuteFn) {
-            await checkCanExecuteFn(actionTypeId);
+            await checkCanExecuteFn(actionTypeId, actionInfo);
           }
 
           rawResult = await executor({
@@ -1091,6 +1141,78 @@ interface EnsureAuthorizedToExecuteOpts {
   authorization: ActionsAuthorization;
   source?: ActionExecutionSourceType;
 }
+
+const toConnectorAccessError = (actionId: string, message: string) =>
+  new ActionExecutionError(message, ActionExecutionErrorReason.Authorization, {
+    actionId,
+    status: 'error',
+    message,
+    retry: false,
+    errorSource: TaskErrorSource.USER,
+  });
+
+const isForbiddenError = (error: unknown): error is Boom.Boom =>
+  Boom.isBoom(error) && error.output.statusCode === 403;
+
+/**
+ * Throws a non-retryable authorization error when the execution's credential cannot run a
+ * restricted stored connector. Other errors propagate unchanged.
+ */
+const ensureAllowedToUseConnector = async ({
+  actionId,
+  actionName,
+  actionTypeId,
+  authorization,
+  ols,
+  readConnectorAcls,
+  spaceId,
+}: {
+  actionId: string;
+  actionName?: string;
+  actionTypeId: string;
+  authorization: ActionsAuthorization;
+  ols?: CoreScopedOlsService;
+  readConnectorAcls: ConnectorAclReader;
+  spaceId: string;
+}): Promise<void> => {
+  if (!ols) {
+    return;
+  }
+
+  const acls = await readConnectorAcls({ spaceId, ids: [actionId] });
+  // A connector without a document is handled as not found, the same as a hidden connector.
+  if (!acls.has(actionId)) {
+    throw toConnectorAccessError(actionId, `Connector [${actionId}] not found`);
+  }
+
+  const acl = acls.get(actionId);
+  if (generalAccessPermits(CONNECTOR_ACCESS_POLICY, acl, 'execute')) {
+    return;
+  }
+
+  // A grant must not give more than the credential's feature privileges.
+  try {
+    await authorization.ensureAuthorized({ operation: 'execute', actionTypeId });
+  } catch (error) {
+    if (isForbiddenError(error)) {
+      throw toConnectorAccessError(actionId, error.message);
+    }
+    throw error;
+  }
+
+  const decisions = await ols.authorizeObjectAccess({
+    type: ACTION_SAVED_OBJECT_TYPE,
+    spaceId,
+    operation: 'execute',
+    objects: [{ id: actionId, name: actionName, acl }],
+  });
+  if (decisions.get(actionId)?.status !== 'allowed') {
+    throw toConnectorAccessError(
+      actionId,
+      `Unable to execute connector [${actionId}]: missing "execute" access`
+    );
+  }
+};
 
 const ensureAuthorizedToExecute = async ({
   actionId,
