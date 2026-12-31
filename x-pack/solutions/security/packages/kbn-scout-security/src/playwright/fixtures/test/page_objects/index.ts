@@ -14,6 +14,7 @@ import { AgentBuilderPage } from './agent_builder';
 import { AlertDetailsRightPanelPage } from './alert_details_right_panel';
 import { EntityAnalyticsManagementPage } from './entity_analytics_management';
 import { EntityAnalyticsHomePage } from './entity_analytics_home_page';
+import { EntityAnalyticsOverviewPage } from './entity_analytics_overview_page';
 import { CspmIntegrationPage } from './cspm_integration_page';
 import { TimelinePage } from './timeline';
 import { DetectionsAttackDiscoveryPage } from './detections_attack_discovery';
@@ -59,6 +60,7 @@ export interface SecurityPageObjects extends PageObjects {
   entityAnalyticsManagementPage: EntityAnalyticsManagementPage;
   /** New Entity Analytics home page — Needs attention tiles and entities grid (behind the useNewEntityAnalyticsPage flag). */
   entityAnalyticsHomePage: EntityAnalyticsHomePage;
+  entityAnalyticsOverviewPage: EntityAnalyticsOverviewPage;
   cspmIntegrationPage: CspmIntegrationPage;
   timelinePage: TimelinePage;
   detectionsAttackDiscoveryPage: DetectionsAttackDiscoveryPage;
@@ -124,6 +126,7 @@ export function extendPageObjects(
     alertDetailsRightPanelPage: createLazyPageObject(AlertDetailsRightPanelPage, page),
     entityAnalyticsManagementPage: createLazyPageObject(EntityAnalyticsManagementPage, page),
     entityAnalyticsHomePage: createLazyPageObject(EntityAnalyticsHomePage, page),
+    entityAnalyticsOverviewPage: createLazyPageObject(EntityAnalyticsOverviewPage, page),
     cspmIntegrationPage: createLazyPageObject(CspmIntegrationPage, page),
     timelinePage: createLazyPageObject(TimelinePage, page),
     detectionsAttackDiscoveryPage: createLazyPageObject(
