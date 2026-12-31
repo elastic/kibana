@@ -222,13 +222,13 @@ describe('prefetch helpers', () => {
               'slack2',
               'teams',
               'pagerduty',
-              'servicenow-itsm',
+              'servicenow',
               'servicenow_search',
             ].map((type) => [
               `.${type}`,
               {
                 instances: [{ id: `${type}-1`, name: type }],
-                subActions: ['slack', 'teams', 'pagerduty'].includes(type)
+                subActions: ['slack', 'teams', 'pagerduty', 'servicenow'].includes(type)
                   ? []
                   : [{ name: 'post' }],
                 enabled: true,

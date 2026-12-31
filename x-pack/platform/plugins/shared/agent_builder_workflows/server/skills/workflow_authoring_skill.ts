@@ -199,7 +199,7 @@ for new steps. Use \`slack2.sendMessage\`, \`slack2.listChannels\`,
 \`slack2.resolveChannelId\`, or \`slack2.searchMessages\` with a \`.slack2\`
 connector instance.
 
-**Other legacy steps:** do not use \`teams\`, \`pagerduty\`, \`servicenow-itsm.*\`,
+**Other legacy steps:** do not use \`teams\`, \`pagerduty\`, \`servicenow\`,
 \`servicenow-sir.*\`, or \`servicenow-itom.*\` for new steps. Use \`microsoft-teams.*\`,
 \`pagerduty_mcp.*\`, or \`servicenow_search.*\` instead.
 

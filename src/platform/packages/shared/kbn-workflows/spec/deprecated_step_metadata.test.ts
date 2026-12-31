@@ -69,7 +69,7 @@ describe('deprecated_step_metadata', () => {
     it.each([
       ['.teams', 'teams'],
       ['.pagerduty', 'pagerduty'],
-      ['.servicenow-itsm', 'servicenow-itsm.pushToService'],
+      ['.servicenow', 'servicenow'],
       ['.servicenow-sir', 'servicenow-sir.pushToService'],
       ['.servicenow-itom', 'servicenow-itom.addEvent'],
       ['.slack', 'slack'],

@@ -61,6 +61,7 @@ export const DEPRECATED_STEP_METADATA: Record<string, StepDeprecationInfo> = {
     message:
       'This step uses a legacy PagerDuty connector. Use the PagerDuty (MCP) connector instead.',
   },
+  servicenow: SERVICENOW_V1_DEPRECATION,
 };
 
 /**
@@ -77,7 +78,6 @@ export const DEPRECATED_STEP_PREFIX_METADATA: StepPrefixDeprecationInfo[] = [
     prefix: 'slack_api.',
     deprecation: SLACK_V1_DEPRECATION,
   },
-  { prefix: 'servicenow-itsm.', deprecation: SERVICENOW_V1_DEPRECATION },
   { prefix: 'servicenow-sir.', deprecation: SERVICENOW_V1_DEPRECATION },
   { prefix: 'servicenow-itom.', deprecation: SERVICENOW_V1_DEPRECATION },
 ];
@@ -108,7 +108,7 @@ const LEGACY_CONNECTOR_TYPES: ReadonlySet<string> = new Set([
   '.slack_api',
   '.teams',
   '.pagerduty',
-  '.servicenow-itsm',
+  '.servicenow',
   '.servicenow-sir',
   '.servicenow-itom',
 ]);
