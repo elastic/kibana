@@ -20,15 +20,11 @@ import {
   isFastResume,
   type WorkflowTaskManager,
 } from '../workflow_task_manager/workflow_task_manager';
+import { delayWithAbortSignal, throwIfWorkflowTaskAborted } from '../workflow_task_shutdown';
 
 /** Covers the ~1s window while the parent arms its resume task after starting the child. */
 const PARENT_WAKE_ATTEMPTS = 8;
 const PARENT_WAKE_RETRY_DELAY_MS = 250;
-
-const delay = (ms: number): Promise<void> =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
 
 const errorMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
@@ -51,6 +47,7 @@ export async function resumeSyncParentIfNeeded({
   workflowTaskManager,
   logger,
   throwOnFailure = false,
+  signal,
 }: {
   childExecution: EsWorkflowExecution;
   spaceId: string;
@@ -60,6 +57,7 @@ export async function resumeSyncParentIfNeeded({
   workflowTaskManager?: WorkflowTaskManager;
   logger: Logger;
   throwOnFailure?: boolean;
+  signal?: AbortSignal;
 }): Promise<void> {
   if (!isTerminalStatus(childExecution.status) || !isSyncParentInvocation(childExecution.context)) {
     return;
@@ -72,6 +70,7 @@ export async function resumeSyncParentIfNeeded({
   const parentExecId = childExecution.context.parentWorkflowExecutionId;
 
   for (let attempt = 1; attempt <= PARENT_WAKE_ATTEMPTS; attempt++) {
+    throwIfWorkflowTaskAborted(signal);
     try {
       // Invariant: a sync parent must never resume under an identity derived from its child.
       // Resuming without a request makes internalResumeWorkflowExecution wake the parent's own
@@ -90,13 +89,14 @@ export async function resumeSyncParentIfNeeded({
       );
       return;
     } catch (err) {
+      throwIfWorkflowTaskAborted(signal);
       const reason = errorMessage(err);
       if (attempt < PARENT_WAKE_ATTEMPTS) {
         logger.debug(
           `Failed to resume parent under its own identity after child completion ` +
             `(parent=${parentExecId}, child=${childExecution.id}, attempt=${attempt}/${PARENT_WAKE_ATTEMPTS}): ${reason}. Retrying.`
         );
-        await delay(PARENT_WAKE_RETRY_DELAY_MS);
+        await delayWithAbortSignal(PARENT_WAKE_RETRY_DELAY_MS, signal);
       } else {
         // Fail-close may still recover (parent already running / active resume task).
         // Keep this at warn so error only fire on unrecoverable outcomes.
@@ -109,6 +109,7 @@ export async function resumeSyncParentIfNeeded({
     }
   }
 
+  throwIfWorkflowTaskAborted(signal);
   await failClosedIfParentStillWaiting({
     parentExecId,
     childExecutionId: childExecution.id,

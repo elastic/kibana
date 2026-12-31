@@ -37,11 +37,13 @@ export const DREAMING_MEMORY_KI_TYPES: readonly string[] = [
 ];
 
 /** The KI type of a relationship between two facts or entities. */
-export const RELATIONSHIP_KI_TYPE = 'memory.relationship';
+export const RELATIONSHIP_KI_TYPE = 'relationship';
 /** The relationship type of a relationship KI, such as `member_of`. */
 export const RELATIONSHIP_RELATION_ATTRIBUTE = 'relationship.relation';
-/** `<from id>|<relationship type>|<to id>`, so queries can filter on either end. */
-export const RELATIONSHIP_KEY_ATTRIBUTE = 'memory.key';
+/** The id of the KI a relationship goes from. */
+export const RELATIONSHIP_FROM_ATTRIBUTE = 'relationship.from';
+/** The id of the KI a relationship goes to. */
+export const RELATIONSHIP_TO_ATTRIBUTE = 'relationship.to';
 /** The built-in relationship type from a fact to an entity it is about. Configured types link two entities. */
 export const ABOUT_RELATIONSHIP_TYPE = 'about';
 

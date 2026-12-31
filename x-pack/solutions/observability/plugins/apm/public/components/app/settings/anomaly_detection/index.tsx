@@ -15,6 +15,7 @@ import { AddEnvironments } from './add_environments';
 import { LicensePrompt } from '../../../shared/license_prompt';
 import { useLicenseContext } from '../../../../context/license/use_license_context';
 import { useAnomalyDetectionJobsContext } from '../../../../context/anomaly_detection_jobs/use_anomaly_detection_jobs_context';
+import { useHasApmData } from '../../../routing/templates/apm_main_template/use_has_apm_data';
 
 export type AnomalyDetectionApiResponse =
   APIReturnType<'GET /internal/apm/settings/anomaly-detection/jobs'>;
@@ -25,6 +26,7 @@ export function AnomalyDetection() {
   const license = useLicenseContext();
   const hasValidLicense = license?.isActive && license?.hasAtLeast('platinum');
 
+  const { hasApmData } = useHasApmData();
   const [viewAddEnvironments, setViewAddEnvironments] = useState(false);
 
   const {
@@ -55,7 +57,7 @@ export function AnomalyDetection() {
 
   return (
     <>
-      {viewAddEnvironments ? (
+      {viewAddEnvironments && hasApmData !== false ? (
         <AddEnvironments
           currentEnvironments={anomalyDetectionJobsData.jobs.map(({ environment }) => environment)}
           onCreateJobSuccess={() => {
@@ -71,6 +73,7 @@ export function AnomalyDetection() {
           data={anomalyDetectionJobsData}
           status={anomalyDetectionJobsStatus}
           setupState={anomalyDetectionSetupState}
+          hasApmData={hasApmData}
           onAddEnvironments={() => {
             setViewAddEnvironments(true);
           }}

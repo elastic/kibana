@@ -39,26 +39,28 @@ describe('WorkflowMigrationTaskRunner', () => {
     new AbortController(),
     {} as never,
     mockLogger,
-    mockDependencies
+    mockDependencies,
+    'default'
   );
 
-  it('prepares the original workflow as the task input', async () => {
+  it('should give the graph the stored workflow exactly as it is in the index', async () => {
     await expect(
       // @ts-expect-error checking protected method
       taskRunner.prepareTaskInput(migrationWorkflow)
     ).resolves.toEqual({
       id: 'workflow-1',
-      original_workflow: {
-        id: 'story-1',
-        vendor: 'tines',
-        title: 'Receive alert',
-        description: 'Imported from Tines',
-        format: 'json',
-      },
+      original_workflow: migrationWorkflow.original_workflow,
     });
   });
 
-  it('stores the placeholder translation on the workflow document', () => {
+  it('should fail setup when the workflows management plugin is not available', async () => {
+    // mockDependencies has no workflowsManagement
+    await expect(taskRunner.setup('connector-1')).rejects.toThrow(
+      'Workflows management is not available'
+    );
+  });
+
+  it('should store the translation output on the workflow document', () => {
     const output = {
       elastic_workflow: {
         title: 'Receive alert',

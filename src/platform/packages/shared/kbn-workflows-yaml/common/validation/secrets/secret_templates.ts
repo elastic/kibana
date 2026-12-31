@@ -30,19 +30,28 @@ interface ParsedText {
 const getPaths = (templates: Template[]): VariablePaths =>
   getLiquidInstance().globalVariableSegmentsSync(templates);
 
-/** The Liquid of a text and the global variables it reads, or `null` when it does not parse. */
-const parseText = (text: string): ParsedText | null => {
+const parseTemplates = (text: string): { templates: Template[]; offset: number } | null => {
   // A whole-value expression, `${{ … }}`, is parsed as the `{{ … }}` it contains.
-  const template = text.startsWith('${{') && text.endsWith('}}') ? text.substring(1) : text;
+  const isDynamic = text.startsWith('${{') && text.endsWith('}}');
+  const template = isDynamic ? text.substring(1) : text;
   if (!TEMPLATE_SYNTAX.test(template)) {
-    return { templates: [], paths: [] };
+    return { templates: [], offset: 0 };
   }
   try {
-    const templates = parseTemplateString(template);
-    return { templates, paths: getPaths(templates) };
+    return { templates: parseTemplateString(template), offset: isDynamic ? 1 : 0 };
   } catch {
     return null;
   }
+};
+
+/** The Liquid of a text and the global variables it reads, or `null` when it does not parse. */
+const parseText = (text: string): ParsedText | null => {
+  const parsed = parseTemplates(text);
+  if (!parsed) {
+    return null;
+  }
+  const { templates } = parsed;
+  return { templates, paths: getPaths(templates) };
 };
 
 const readsSecrets = (paths: VariablePaths): boolean =>
@@ -101,6 +110,11 @@ export interface SecretsInText {
   readonly transformsSecrets: boolean;
 }
 
+/** One `{{ }}` expression in a text that reads secrets, with its offsets in that text. */
+export interface SecretExpressionInText extends SecretsInText {
+  readonly range: { readonly start: number; readonly end: number };
+}
+
 /** How a text of a workflow uses secrets, or `undefined` when it uses none. */
 export const analyzeSecretsInText = (text: string): SecretsInText | undefined => {
   if (!SECRETS_VARIABLE.test(text)) {
@@ -115,4 +129,35 @@ export const analyzeSecretsInText = (text: string): SecretsInText | undefined =>
   return readsSecrets(paths)
     ? { names: findNames(paths), transformsSecrets: transformsSecrets(templates) }
     : undefined;
+};
+
+/** Each top-level `{{ }}` expression in a text that reads secrets, with its range in `text`. */
+export const findSecretExpressionsInText = (text: string): SecretExpressionInText[] => {
+  if (!SECRETS_VARIABLE.test(text)) {
+    return [];
+  }
+  const parsed = parseTemplates(text);
+  if (!parsed) {
+    return [];
+  }
+  const { templates, offset } = parsed;
+  return templates.flatMap((template): SecretExpressionInText[] => {
+    if (!(template instanceof Output) || !SECRETS_VARIABLE.test(template.token.content)) {
+      return [];
+    }
+    const paths = getPaths([template]);
+    if (!readsSecrets(paths)) {
+      return [];
+    }
+    return [
+      {
+        names: findNames(paths),
+        transformsSecrets: !isWholeSecretOutput(template),
+        range: {
+          start: template.token.begin + offset,
+          end: template.token.end + offset,
+        },
+      },
+    ];
+  });
 };

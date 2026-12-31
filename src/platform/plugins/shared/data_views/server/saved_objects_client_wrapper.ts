@@ -33,18 +33,15 @@ export class SavedObjectsClientWrapper implements PersistenceAPI {
   }
 
   async get<T = unknown>(id: string) {
-    const response = await this.savedObjectClient.resolve<T>('index-pattern', id);
-    if (response.outcome === 'conflict') {
-      throw new DataViewSavedObjectConflictError(id);
-    }
-    if (isSavedObjectErrorResult(response.saved_object)) {
-      throw new Error(response.saved_object.error.message);
-    }
-    return response.saved_object;
+    return this.resolve<T>(DATA_VIEW_SAVED_OBJECT_TYPE, id);
   }
 
   async getSavedSearch<T = unknown>(id: string) {
-    const response = await this.savedObjectClient.resolve<T>('search', id);
+    return this.resolve<T>('search', id);
+  }
+
+  private async resolve<T>(type: string, id: string) {
+    const response = await this.savedObjectClient.resolve<T>(type, id);
     if (response.outcome === 'conflict') {
       throw new DataViewSavedObjectConflictError(id);
     }

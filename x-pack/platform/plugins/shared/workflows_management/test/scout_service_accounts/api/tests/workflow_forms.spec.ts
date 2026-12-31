@@ -10,6 +10,7 @@ import type { ApiClientFixture } from '@kbn/scout';
 import { apiTest, AUDIT_LOG_PATH } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import type { WorkflowExecutionDto } from '@kbn/workflows';
+import { waitForQuotaWindow } from '../../../scout/common/utils/wait_for_quota_window';
 import { deleteBoundWorkflow } from '../fixtures/bound_workflows';
 import {
   authenticationStep,
@@ -332,6 +333,45 @@ ${authenticationStep}`,
       }
     );
 
+    apiTest(
+      'a form quota skips excess runs without changing the public response',
+      async ({ apiClient }) => {
+        apiTest.setTimeout(RUN_TEST_TIMEOUT_MS);
+        await waitForQuotaWindow();
+        const { accountId } = getContext();
+        const { id, path } = await createPublishedForm(apiClient, {
+          yaml: formYaml(accountId).replace(
+            'type: form',
+            'type: form\n    quota: { max: 1, window: 1d }'
+          ),
+        });
+        for (const summary of ['First', 'Second']) {
+          const response = await submit(apiClient, path, { summary });
+          expect(response).toHaveStatusCode(200);
+          expect(response.body).toStrictEqual({ submitted: true });
+        }
+        await expect
+          .poll(
+            async () => {
+              const runs = await listExecutions(apiClient, id);
+              return runs
+                .filter((run) => run.triggeredBy === 'form')
+                .map((run) => run.status)
+                .sort();
+            },
+            { timeout: RUN_TEST_TIMEOUT_MS / 2 }
+          )
+          .toStrictEqual(['completed', 'skipped']);
+        const usage = await apiClient.post('internal/workflows/quotas', {
+          headers: internal(),
+          body: { ids: [id] },
+          responseType: 'json',
+        });
+        expect(usage).toHaveStatusCode(200);
+        expect(usage.body[id]).toMatchObject([{ key: 'form', used: 1 }]);
+      }
+    );
+
     apiTest('a queued form run keeps the service account', async ({ apiClient }) => {
       apiTest.setTimeout(RUN_TEST_TIMEOUT_MS * 2);
       const { accountId, wait } = getContext();
@@ -429,6 +469,36 @@ ${authenticationStep}`,
       ).toStrictEqual([['summary'], ['count']]);
       expect(await listExecutions(apiClient, id)).toStrictEqual([]);
     });
+
+    apiTest(
+      'a value over the limits any form allows returns field issues and starts no run',
+      async ({ apiClient }) => {
+        const { id, path } = await createPublishedForm(apiClient);
+        // Under the 64 KB body cap, and valid for the author's schema, which sets no maxLength.
+        const tooLong = await submit(apiClient, path, { summary: 'x'.repeat(10_001) });
+        // The limits are checked before the type of the field.
+        const tooDeep = await submit(apiClient, path, {
+          summary: 'Login fails',
+          count: JSON.parse('['.repeat(20) + ']'.repeat(20)),
+        });
+        const tooMany = await submit(apiClient, path, {
+          summary: 'Login fails',
+          count: Array.from({ length: 1_001 }, () => 1),
+        });
+
+        for (const [response, field, message] of [
+          [tooLong, 'summary', 'too long'],
+          [tooDeep, 'count', 'nested levels'],
+          [tooMany, 'count', 'too many items'],
+        ] as const) {
+          expect(response, JSON.stringify(response.body)).toHaveStatusCode(400);
+          expect(response.body.attributes.issues).toStrictEqual([
+            { path: [field], message: expect.stringContaining(message) },
+          ]);
+        }
+        expect(await listExecutions(apiClient, id)).toStrictEqual([]);
+      }
+    );
 
     apiTest('every offline state returns the same 404, never a 401', async ({ apiClient }) => {
       const { id, path } = await createPublishedForm(apiClient);

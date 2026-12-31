@@ -17,6 +17,7 @@ import {
   buildFilePipelineStatsQuery,
   buildFileUnrecoveredDaysQuery,
   buildInfraFailureBuildsQuery,
+  buildRecentBuildsQuery,
   buildSetupBuildsQuery,
   buildTestMetadataQuery,
   buildTestStatsQuery,
@@ -25,6 +26,7 @@ import {
   fetchBranchCounts,
   fetchFilePipelineStats,
   fetchInfraFailureBuilds,
+  fetchRecentBuilds,
   fetchSampleFailures,
   fetchSetupBuilds,
   fetchTargetStats,
@@ -547,6 +549,108 @@ describe('fetchBranchCounts', () => {
     await expect(
       fetchBranchCounts(client, scope, tests.slice(0, 1), countThresholds)
     ).rejects.toThrow(`Per-branch counts query hit the ${ESQL_ROW_LIMIT} row limit`);
+  });
+});
+
+describe('buildRecentBuildsQuery', () => {
+  const recentRule = { recentBuilds: 15, minRecentFailedBuilds: 3 };
+
+  it('reads the newest builds per test and branch, keeping the branches with enough failed ones', () => {
+    const query = buildRecentBuildsQuery(scope, ['playwright'], ['p1', 'p2'], recentRule);
+
+    expect(query).toContain('@timestamp >= "2026-08-31T00:00:00.000Z"');
+    expect(query).toContain('buildkite.pipeline.slug IN ("kibana-on-merge")');
+    expect(query).toContain('test.id IN ("p1", "p2")');
+    expect(query).toContain(
+      'STATS failed = MAX(failed), ran_at = MIN(@timestamp) ' +
+        'BY test.id, buildkite.branch, buildkite.build.id | ' +
+        'INLINE STATS newest = TOP(ran_at, 15, "desc") BY test.id, buildkite.branch | ' +
+        'WHERE ran_at >= MV_MIN(newest) | ' +
+        'STATS builds = COUNT(*), failed_builds = SUM(failed), ' +
+        'failed_build_ids = VALUES(CASE(failed == 1, buildkite.build.id, NULL)) ' +
+        'BY test.id, buildkite.branch | WHERE failed_builds >= 3'
+    );
+    expect(query).toContain('RENAME test.id AS test_id, buildkite.branch AS branch');
+  });
+
+  it('reads the builds of a pipeline judged on its own apart from those judged together', () => {
+    const query = buildRecentBuildsQuery(
+      {
+        ...scope,
+        pipelines: ['kibana-on-merge', 'kibana-fips'],
+        judgedTogether: ['kibana-on-merge'],
+      },
+      ['jest'],
+      ['j1'],
+      recentRule
+    );
+
+    expect(query).toContain(
+      'judged_pipeline = CASE(buildkite.pipeline.slug IN ("kibana-on-merge"), "", buildkite.pipeline.slug)'
+    );
+    expect(query).toContain('BY test.id, buildkite.branch, judged_pipeline, buildkite.build.id |');
+    expect(query).toContain(
+      'INLINE STATS newest = TOP(ran_at, 15, "desc") BY test.id, buildkite.branch, judged_pipeline |'
+    );
+  });
+});
+
+describe('fetchRecentBuilds', () => {
+  const recentRule = { recentBuilds: 15, minRecentFailedBuilds: 3 };
+  const tests = [{ testId: 'p1', framework: 'playwright' as const }];
+
+  it('returns an empty map without a query when there are no tests', async () => {
+    const { client, esql } = mockEs([]);
+
+    expect(await fetchRecentBuilds(client, scope, [], recentRule)).toEqual(new Map());
+    expect(esql).not.toHaveBeenCalled();
+  });
+
+  it('keys the rows by test, with the failed builds as a list and the pipeline judged on its own', async () => {
+    const { client } = mockEs([
+      {
+        test_id: 'p1',
+        branch: 'main',
+        judged_pipeline: '',
+        builds: 15,
+        failed_builds: 3,
+        failed_build_ids: ['b1', 'b2', 'b3'],
+      },
+      {
+        test_id: 'p1',
+        branch: 'main',
+        judged_pipeline: 'kibana-fips',
+        builds: 12,
+        failed_builds: 1,
+        // a single value comes back bare
+        failed_build_ids: 'f1',
+      },
+      // no branch: ignored
+      { test_id: 'p1', branch: null, builds: 1, failed_builds: 1, failed_build_ids: 'x' },
+    ]);
+
+    const recentBuilds = await fetchRecentBuilds(client, scope, tests, recentRule);
+
+    expect(recentBuilds.get('p1')).toEqual([
+      { branch: 'main', builds: 15, failedBuildIds: ['b1', 'b2', 'b3'] },
+      { branch: 'main', pipeline: 'kibana-fips', builds: 12, failedBuildIds: ['f1'] },
+    ]);
+  });
+
+  it('fails when the result hits the row limit', async () => {
+    const { client } = mockEs(
+      Array.from({ length: ESQL_ROW_LIMIT }, () => ({
+        test_id: 'p1',
+        branch: 'main',
+        builds: 15,
+        failed_builds: 3,
+        failed_build_ids: ['b1', 'b2', 'b3'],
+      }))
+    );
+
+    await expect(fetchRecentBuilds(client, scope, tests, recentRule)).rejects.toThrow(
+      `Recent builds query hit the ${ESQL_ROW_LIMIT} row limit`
+    );
   });
 });
 

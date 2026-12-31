@@ -8,20 +8,26 @@
 import type { estypes } from '@elastic/elasticsearch';
 import Boom from '@hapi/boom';
 import type { Logger } from '@kbn/core/server';
+import { getRunAsServiceAccountId } from '@kbn/workflows';
 
 import { bulkIndexWithOccRetry, toOccHit } from './bulk_occ_index';
 import { paginateWithSearchAfter } from './paginate_with_search_after';
 import { updateWorkflowYamlFields } from '../../../common/lib/yaml';
+import { nextWorkflowUpdatedAt } from '../../lib/workflow_version';
 import type { WorkflowProperties, WorkflowStorage } from '../../storage/workflow_storage';
 import { unscheduleWorkflowTasks } from '../../task_defs/unschedule_workflow_tasks';
 import type { WorkflowTaskScheduler } from '../../tasks/workflow_task_scheduler';
 
-export const mutateWorkflowToDisabled = (source: WorkflowProperties): WorkflowProperties => {
+export const mutateWorkflowToDisabled = (
+  source: WorkflowProperties,
+  now: Date = new Date()
+): WorkflowProperties => {
   const updatedYaml = updateWorkflowYamlFields(source.yaml, { enabled: false }, false);
   return {
     ...source,
     enabled: false,
     yaml: updatedYaml,
+    updated_at: nextWorkflowUpdatedAt(source.updated_at, now),
   };
 };
 
@@ -102,7 +108,10 @@ export const disableAllWorkflows = async (params: {
           mutate: (hit) => {
             assertCanEdit?.(hit._source, hit._id);
             // This runs again on the refreshed document after an OCC conflict.
-            if (hit._source.definition?.settings?.run_as && !canModifyBoundWorkflows) {
+            if (
+              getRunAsServiceAccountId(hit._source.definition?.settings) &&
+              !canModifyBoundWorkflows
+            ) {
               throw Boom.forbidden(
                 'Modifying a service-account workflow requires manage_security.'
               );

@@ -23,8 +23,37 @@ jest.mock('./query_utils', () => ({
     getCountersByPrefix: jest.fn(),
     getAllRoundMetrics: jest.fn(),
   })),
+  emptyThreadMetrics: jest.requireActual('./query_utils').emptyThreadMetrics,
   isIndexNotFoundError: jest.fn(),
 }));
+
+const threadMetrics = {
+  total: 12,
+  parents_with_threads: 5,
+  threads_per_parent: [
+    { bucket: '1', count: 2 },
+    { bucket: '2-3', count: 2 },
+    { bucket: '4-10', count: 1 },
+    { bucket: '11+', count: 0 },
+  ],
+  total_rounds: 40,
+  share_of_all_rounds: 0.08,
+  parents_truncated: false,
+};
+
+const emptyThreadMetrics = {
+  total: 0,
+  parents_with_threads: 0,
+  threads_per_parent: [
+    { bucket: '1', count: 0 },
+    { bucket: '2-3', count: 0 },
+    { bucket: '4-10', count: 0 },
+    { bucket: '11+', count: 0 },
+  ],
+  total_rounds: 0,
+  share_of_all_rounds: 0,
+  parents_truncated: false,
+};
 
 describe('telemetry_collector', () => {
   let mockUsageCollection: jest.Mocked<UsageCollectionSetup>;
@@ -154,6 +183,21 @@ describe('telemetry_collector', () => {
       expect(registeredCollector.schema.daily.tokens_output.type).toBe('long');
     });
 
+    it('defines threads schema with the same block all time and daily', () => {
+      const { threads } = registeredCollector.schema;
+
+      for (const block of [threads.all_time, threads.daily]) {
+        expect(block.total.type).toBe('long');
+        expect(block.parents_with_threads.type).toBe('long');
+        expect(block.threads_per_parent.type).toBe('array');
+        expect(block.threads_per_parent.items.bucket.type).toBe('keyword');
+        expect(block.threads_per_parent.items.count.type).toBe('long');
+        expect(block.total_rounds.type).toBe('long');
+        expect(block.share_of_all_rounds.type).toBe('float');
+        expect(block.parents_truncated.type).toBe('boolean');
+      }
+    });
+
     it('defines query_to_result_time schema', () => {
       expect(registeredCollector.schema.query_to_result_time).toBeDefined();
       expect(registeredCollector.schema.query_to_result_time.p50.type).toBe('long');
@@ -220,6 +264,7 @@ describe('telemetry_collector', () => {
           tokens_input: 30000,
           tokens_output: 20000,
           average_tokens_per_conversation: 500,
+          threads: threadMetrics,
         }),
         getAllRoundMetrics: jest.fn().mockResolvedValue({
           ttft: {
@@ -500,6 +545,23 @@ describe('telemetry_collector', () => {
       );
     });
 
+    it('reports threads all time and for the last 24h', async () => {
+      const conversationMetrics = await mockQueryUtils.getConversationMetrics();
+      const daily = { ...threadMetrics, total: 3 };
+      mockQueryUtils.getConversationMetrics.mockImplementation(
+        async (dateFilter?: { gte: string }) => ({
+          ...conversationMetrics,
+          threads: dateFilter ? daily : threadMetrics,
+        })
+      );
+
+      const result: AgentBuilderTelemetry = await registeredCollector.fetch(mockContext);
+
+      expect(result.threads).toEqual({ all_time: threadMetrics, daily });
+      expect(result.conversations).not.toHaveProperty('threads');
+      expect(result.daily).not.toHaveProperty('threads');
+    });
+
     it('maps skill_invocation and plugin_import usage counters into telemetry', async () => {
       mockQueryUtils.getSkillsMetrics.mockResolvedValue({
         total: 4,
@@ -585,6 +647,7 @@ describe('telemetry_collector', () => {
         },
         conversations: emptyConversationMetrics,
         daily: emptyConversationMetrics,
+        threads: { all_time: emptyThreadMetrics, daily: emptyThreadMetrics },
         query_to_result_time: {
           p50: 0,
           p75: 0,

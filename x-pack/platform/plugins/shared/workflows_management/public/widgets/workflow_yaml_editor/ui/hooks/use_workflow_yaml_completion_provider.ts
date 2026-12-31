@@ -9,6 +9,7 @@ import { useMemo, useRef } from 'react';
 import { useSelector } from 'react-redux-v7';
 import type { monaco } from '@kbn/monaco';
 import { createWorkflowContextRegistry } from '../../../../../common/lib/create_workflow_context_registry';
+import { useEditorSecrets } from '../../../../entities/secrets';
 import type { WorkflowDetailState } from '../../../../entities/workflows/store';
 import { selectDetail } from '../../../../entities/workflows/store/workflow_detail/selectors';
 import { getCalledWorkflowOutputs } from '../../../../entities/workflows/store/workflow_detail/utils/get_called_workflow_outputs';
@@ -39,6 +40,11 @@ export const useWorkflowYamlCompletionProvider = (): monaco.languages.Completion
   const esqlCallbacksRef = useRef(esqlCallbacks);
   esqlCallbacksRef.current = esqlCallbacks;
 
+  // Read when completion runs, so that the provider is not built again when the secrets load.
+  const secrets = useEditorSecrets();
+  const secretsRef = useRef(secrets);
+  secretsRef.current = secrets;
+
   const registry = useMemo(
     () =>
       createWorkflowContextRegistry(services.workflowsExtensions, (workflowId) =>
@@ -60,7 +66,8 @@ export const useWorkflowYamlCompletionProvider = (): monaco.languages.Completion
       () => editorStateRef.current,
       getKqlServices,
       getPropertyHandler,
-      getEsqlServices
+      getEsqlServices,
+      () => secretsRef.current?.list
     );
   }, [getPropertyHandler, registry, services.fieldFormats, services.kql]);
 

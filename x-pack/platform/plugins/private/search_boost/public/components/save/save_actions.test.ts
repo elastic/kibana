@@ -67,7 +67,7 @@ describe('save actions', () => {
     it('creates the profile, shows a toast, and loads everything again', async () => {
       const context = createContext();
 
-      expect(await saveProfileWithToasts(context, NEW_PROFILE, true)).toEqual({
+      expect(await saveProfileWithToasts(context, NEW_PROFILE, { isNew: true })).toEqual({
         status: 'saved',
       });
 
@@ -86,7 +86,7 @@ describe('save actions', () => {
     it('lists the new profile without waiting for the lists to load again', async () => {
       const context = createContext();
 
-      await saveProfileWithToasts(context, NEW_PROFILE, true);
+      await saveProfileWithToasts(context, NEW_PROFILE, { isNew: true });
 
       expect(
         context.queryClient.getQueryData<BoostLists>(BOOST_QUERY_KEYS.lists)?.profiles
@@ -97,7 +97,7 @@ describe('save actions', () => {
       const context = createContext();
       const { name, ...settings } = { ...NEW_PROFILE, name: 'catalog-fast', max_boost: 4 };
 
-      await saveProfileWithToasts(context, { name, ...settings }, false);
+      await saveProfileWithToasts(context, { name, ...settings }, { isNew: false });
 
       expect(context.services.http.put).toHaveBeenCalledWith(
         '/internal/search_boost/profiles/catalog-fast',
@@ -119,7 +119,7 @@ describe('save actions', () => {
           rejectionFromServer(409, { message: 'taken', attributes: { code: 'name_in_use' } })
         );
 
-      expect(await saveProfileWithToasts(context, NEW_PROFILE, true)).toEqual({
+      expect(await saveProfileWithToasts(context, NEW_PROFILE, { isNew: true })).toEqual({
         status: 'rejected',
         attributes: { code: 'name_in_use' },
       });
@@ -138,7 +138,7 @@ describe('save actions', () => {
       jest.mocked(context.services.http.post).mockRejectedValueOnce(error);
       jest.mocked(context.services.http.put).mockRejectedValueOnce(error);
 
-      expect(await saveProfileWithToasts(context, NEW_PROFILE, isNew)).toEqual({
+      expect(await saveProfileWithToasts(context, NEW_PROFILE, { isNew })).toEqual({
         status: 'failed',
       });
 

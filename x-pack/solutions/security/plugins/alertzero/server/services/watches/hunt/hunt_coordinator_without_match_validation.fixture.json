@@ -1,0 +1,228 @@
+{
+  "status": "tier1_and_tier2",
+  "report_id": "report-synthetic-1",
+  "run_id": "run-synthetic-1",
+  "index_patterns": [
+    "logs-*",
+    "-*elastic-cloud-logs-*"
+  ],
+  "tier2_targets": [
+    "logs-aws.cloudtrail-*"
+  ],
+  "tier2_target_sources": [
+    "report_match"
+  ],
+  "report_intent_targets": [
+    "logs-aws.cloudtrail-*"
+  ],
+  "actionable_indices": [],
+  "tier1": {
+    "status": "no_environment_hits",
+    "has_confirmed_hit": false,
+    "searched_iocs": 1,
+    "searched_techniques": 1,
+    "searched_ioc_count": 1,
+    "resolved_iocs": [
+      {
+        "type": "ip",
+        "value": "192.0.2.30"
+      }
+    ],
+    "resolved_techniques": [
+      "T1078.004"
+    ],
+    "time_range": {
+      "from": "now-24h",
+      "to": "now"
+    },
+    "counts": {
+      "total_hits": 0,
+      "returned_hits": 0,
+      "affected_hosts": 0,
+      "affected_users": 0
+    },
+    "hits": [],
+    "affected_assets": {
+      "hosts": [],
+      "users": [],
+      "services": []
+    },
+    "per_index": [],
+    "tier": 1
+  },
+  "tier2": {
+    "status": "behaviors_proposed",
+    "report_id": "report-synthetic-1",
+    "behaviors": [
+      {
+        "technique_id": "T1078.004",
+        "evidence_quote": "cloud account abuse via AssumeRole",
+        "llm_confidence": 0.9,
+        "confidence": 0.9,
+        "technique_name": "Cloud Accounts",
+        "reference": "https://attack.mitre.org/techniques/T1078/001/",
+        "tactic_ids": [
+          "TA0001"
+        ],
+        "parent_technique_id": "T1078",
+        "validated_esql": "// Generated from hunt.hunt_behavior — grounded in the report's extracted\n// IOCs/behaviors and validated against the target index mappings.\n// hunt: Hunt: Cloud Accounts (T1078.004) [report-s]\n// severity: critical risk_score: 99\n// mitre_attack: T1078.004 (parent T1078)\n// tactics: TA0001\nFROM logs-aws.cloudtrail-*\n| WHERE aws.cloudtrail.event_name == \"AssumeRole\"\n| KEEP @timestamp, host.name, user.name, process.name, process.command_line, message\n| LIMIT 100",
+        "title": "Hunt: Cloud Accounts (T1078.004) [report-s]",
+        "severity": "critical",
+        "risk_score": 99,
+        "execution": {
+          "executed": true,
+          "row_count": 2,
+          "hit": false,
+          "inconclusive_reason": "unlinked_to_report"
+        },
+        "unlinked_match": {
+          "hosts": [
+            "workstation-0",
+            "workstation-1"
+          ],
+          "users": [
+            "user-0",
+            "user-1"
+          ],
+          "hits": [
+            {
+              "id": "T1078.004-row-00",
+              "index": "logs-aws.cloudtrail-default",
+              "timestamp": "2026-12-01T00:00:00.000Z",
+              "host": "workstation-0",
+              "user": "user-0",
+              "fields": {
+                "process.name": "tool.exe",
+                "process.command_line": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              }
+            },
+            {
+              "id": "T1078.004-row-01",
+              "index": "logs-aws.cloudtrail-default",
+              "timestamp": "2026-12-01T00:00:01.000Z",
+              "host": "workstation-1",
+              "user": "user-1",
+              "fields": {
+                "process.name": "tool.exe",
+                "process.command_line": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "technique_id": "T1566",
+        "evidence_quote": "phishing",
+        "llm_confidence": 0.9,
+        "confidence": 0.9,
+        "technique_name": "Phishing",
+        "reference": "https://attack.mitre.org/techniques/T1190/",
+        "tactic_ids": [
+          "TA0001"
+        ],
+        "validated_esql": "// Generated from hunt.hunt_behavior — grounded in the report's extracted\n// IOCs/behaviors and validated against the target index mappings.\n// hunt: Hunt: Phishing (T1566) [report-s]\n// severity: critical risk_score: 99\n// mitre_attack: T1566\n// tactics: TA0001\nFROM logs-aws.cloudtrail-*\n| WHERE email.from.address == \"evil@example.com\"\n| KEEP @timestamp, host.name, user.name, process.name, process.command_line, message\n| LIMIT 100",
+        "title": "Hunt: Phishing (T1566) [report-s]",
+        "severity": "critical",
+        "risk_score": 99,
+        "execution": {
+          "executed": true,
+          "row_count": 3,
+          "hit": false,
+          "inconclusive_reason": "unlinked_to_report"
+        },
+        "unlinked_match": {
+          "hosts": [
+            "workstation-0",
+            "workstation-1",
+            "workstation-2"
+          ],
+          "users": [
+            "user-0",
+            "user-1",
+            "user-2"
+          ],
+          "hits": [
+            {
+              "id": "T1566-row-00",
+              "index": "logs-aws.cloudtrail-default",
+              "timestamp": "2026-12-01T00:00:00.000Z",
+              "host": "workstation-0",
+              "user": "user-0",
+              "fields": {
+                "process.name": "tool.exe",
+                "process.command_line": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              }
+            },
+            {
+              "id": "T1566-row-01",
+              "index": "logs-aws.cloudtrail-default",
+              "timestamp": "2026-12-01T00:00:01.000Z",
+              "host": "workstation-1",
+              "user": "user-1",
+              "fields": {
+                "process.name": "tool.exe",
+                "process.command_line": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              }
+            },
+            {
+              "id": "T1566-row-02",
+              "index": "logs-aws.cloudtrail-default",
+              "timestamp": "2026-12-01T00:00:02.000Z",
+              "host": "workstation-2",
+              "user": "user-2",
+              "fields": {
+                "process.name": "tool.exe",
+                "process.command_line": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "indexed_behaviors": [
+      {
+        "id": "report-synthetic-1:T1078.004",
+        "technique_id": "T1078.004",
+        "description": "cloud account abuse via AssumeRole",
+        "llm_confidence": 0.9,
+        "confidence": 0.9
+      },
+      {
+        "id": "report-synthetic-1:T1566",
+        "technique_id": "T1566",
+        "description": "phishing",
+        "llm_confidence": 0.9,
+        "confidence": 0.9
+      }
+    ],
+    "has_hit": false,
+    "incomplete": [
+      {
+        "reason": "unlinked_to_report",
+        "technique_id": "T1078.004",
+        "detail": "Needs review: the query for T1078.004 matched 2 rows in the hunt window. It filters on no extracted indicator and no matching row is on a host or user where IOC Hunt matched an indicator, so nothing ties them to this report. A review item opens for them if a run that retires the report finds them."
+      },
+      {
+        "reason": "unlinked_to_report",
+        "technique_id": "T1566",
+        "detail": "Needs review: the query for T1566 matched 3 rows in the hunt window. It filters on no extracted indicator and no matching row is on a host or user where IOC Hunt matched an indicator, so nothing ties them to this report. A review item opens for them if a run that retires the report finds them."
+      }
+    ],
+    "next_step": "Behaviors proposed for Investigation staging. 2 techniques were not corroborated, so this report is only partially hunted — see `incomplete` for which and why (unlinked_to_report).",
+    "tier": 2
+  },
+  "message": "IOC Hunt: no_environment_hits. Behavior Hunt: behaviors_proposed (2 proposed, 2 coverage gap(s)).",
+  "next_step": "Behaviors proposed, but 2 match(es) could not be tied to the report: Needs review: the query for T1078.004 matched 2 rows in the hunt window. It filters on no extracted indicator and no matching row is on a host or user where IOC Hunt matched an indicator, so nothing ties them to this report. A review item opens for them if a run that retires the report finds them. Needs review: the query for T1566 matched 3 rows in the hunt window. It filters on no extracted indicator and no matching row is on a host or user where IOC Hunt matched an indicator, so nothing ties them to this report. A review item opens for them if a run that retires the report finds them.",
+  "has_confirmed_hit": false,
+  "completeness": "incomplete_final",
+  "completed_successfully": true,
+  "retryable_reasons": [],
+  "searched_technique_ids": [],
+  "pending_technique_ids": [
+    "T1078.004",
+    "T1566"
+  ],
+  "replayed_whole_report": false,
+  "headline": "no confirmed hits: IOC Hunt found no matches; Behavior Hunt confirmed 0 of 2 behaviors; 2 matches need review",
+  "narrative": "### Hunt Watch found no confirmed hits\n\nHunt Watch found no confirmed hits for threat report `report-synthetic-1`. Behavior Hunt matched rows for 2 techniques that nothing ties to this report. They need review.\n\n**Needs review.** These queries ran and matched rows that nothing ties to this report. A review item opens for them if a run that retires the report finds them. They do not bring the report back on their own. A sweep that retries it for another reason looks at them again.\n- Needs review: the query for T1078.004 matched 2 rows in the hunt window. It filters on no extracted indicator and no matching row is on a host or user where IOC Hunt matched an indicator, so nothing ties them to this report. A review item opens for them if a run that retires the report finds them.\n- Needs review: the query for T1566 matched 3 rows in the hunt window. It filters on no extracted indicator and no matching row is on a host or user where IOC Hunt matched an indicator, so nothing ties them to this report. A review item opens for them if a run that retires the report finds them.\n\n**What was searched**\n- **Window:** now-24h to now\n- **Indices:** `logs-*` and `-*elastic-cloud-logs-*`\n- **Behavior Hunt targets:** `logs-aws.cloudtrail-*` (from the report's vendor or product)\n- **Indicators (1):** ip `192.0.2.30`\n- **ATT&CK techniques on the report (1, looked up on alert fields only):** `T1078.004`\n\n**IOC Hunt: indicator search**\nIOC Hunt found no documents matching those indicators in the window.\n\n**Behavior Hunt: behaviors derived from the report**\nBehavior Hunt derived 2 behaviors from the report text and validated them against the ATT&CK catalog; 2 executed as ES|QL against the Behavior Hunt targets and 0 matched live activity, not counting 2 that need review because nothing ties their rows to this report.\n- **T1078.004 Cloud Accounts** (\"Hunt: Cloud Accounts (T1078.004) [report-s]\"): needs review. Its query matched 2 rows, and nothing ties them to this report (the query filters on no extracted indicator and no row is on a host or user where IOC Hunt matched an indicator).\n- **T1566 Phishing** (\"Hunt: Phishing (T1566) [report-s]\"): needs review. Its query matched 3 rows, and nothing ties them to this report (the query filters on no extracted indicator and no row is on a host or user where IOC Hunt matched an indicator).\n\n_Hunt run `run-synthetic-1`._"
+}

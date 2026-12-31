@@ -12,6 +12,7 @@ import { pickCmd } from './pick';
 import { updateTestConfigManifests } from './manifests';
 import { startServerCmd } from './start_server';
 import { runTestsCmd } from './run_tests';
+import { runUpgradeTestsCmd } from './run_upgrade_tests';
 import { runPlaywrightTestCheckCmd } from './run_playwright_test_check';
 import { discoverPlaywrightConfigsCmd } from './config_discovery';
 import { resolveTestingScopeCmd } from './resolve_testing_scope';
@@ -29,6 +30,7 @@ export async function run() {
       pickCmd,
       startServerCmd,
       runTestsCmd,
+      runUpgradeTestsCmd,
       runPlaywrightTestCheckCmd,
       discoverPlaywrightConfigsCmd,
       resolveTestingScopeCmd,

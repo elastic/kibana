@@ -474,7 +474,7 @@
                   "bucket": {
                     "type": "keyword",
                     "_meta": {
-                      "description": "Round count bucket (1-5, 6-10, 11-20, 21-50, 51+)"
+                      "description": "Round count bucket (0, 1-5, 6-10, 11-20, 21-50, 51+)"
                     }
                   },
                   "count": {
@@ -539,7 +539,7 @@
                   "bucket": {
                     "type": "keyword",
                     "_meta": {
-                      "description": "Round count bucket (1-5, 6-10, 11-20, 21-50, 51+)"
+                      "description": "Round count bucket (0, 1-5, 6-10, 11-20, 21-50, 51+)"
                     }
                   },
                   "count": {
@@ -573,6 +573,116 @@
               "type": "float",
               "_meta": {
                 "description": "Average tokens per conversation (daily, last 24h)"
+              }
+            }
+          }
+        },
+        "threads": {
+          "properties": {
+            "all_time": {
+              "properties": {
+                "total": {
+                  "type": "long",
+                  "_meta": {
+                    "description": "Number of threads (all-time)"
+                  }
+                },
+                "parents_with_threads": {
+                  "type": "long",
+                  "_meta": {
+                    "description": "Number of conversations with at least one thread (all-time)"
+                  }
+                },
+                "threads_per_parent": {
+                  "type": "array",
+                  "items": {
+                    "properties": {
+                      "bucket": {
+                        "type": "keyword",
+                        "_meta": {
+                          "description": "Threads per parent conversation bucket (1, 2-3, 4-10, 11+)"
+                        }
+                      },
+                      "count": {
+                        "type": "long",
+                        "_meta": {
+                          "description": "Number of parent conversations in this bucket"
+                        }
+                      }
+                    }
+                  }
+                },
+                "total_rounds": {
+                  "type": "long",
+                  "_meta": {
+                    "description": "Rounds run inside threads, without the rounds a thread copied from its parent (all-time)"
+                  }
+                },
+                "share_of_all_rounds": {
+                  "type": "float",
+                  "_meta": {
+                    "description": "Rounds run inside threads as a share of all rounds, from 0 to 1 (all-time)"
+                  }
+                },
+                "parents_truncated": {
+                  "type": "boolean",
+                  "_meta": {
+                    "description": "True when there are more parents than one collection reads, so parents_with_threads and threads_per_parent undercount (all-time)"
+                  }
+                }
+              }
+            },
+            "daily": {
+              "properties": {
+                "total": {
+                  "type": "long",
+                  "_meta": {
+                    "description": "Number of threads (daily, threads created in the last 24h)"
+                  }
+                },
+                "parents_with_threads": {
+                  "type": "long",
+                  "_meta": {
+                    "description": "Number of conversations with at least one thread (daily, threads created in the last 24h)"
+                  }
+                },
+                "threads_per_parent": {
+                  "type": "array",
+                  "items": {
+                    "properties": {
+                      "bucket": {
+                        "type": "keyword",
+                        "_meta": {
+                          "description": "Threads per parent conversation bucket (1, 2-3, 4-10, 11+)"
+                        }
+                      },
+                      "count": {
+                        "type": "long",
+                        "_meta": {
+                          "description": "Number of parent conversations in this bucket"
+                        }
+                      }
+                    }
+                  }
+                },
+                "total_rounds": {
+                  "type": "long",
+                  "_meta": {
+                    "description": "Rounds run inside threads, without the rounds a thread copied from its parent (daily, threads created in the last 24h)"
+                  }
+                },
+                "share_of_all_rounds": {
+                  "type": "float",
+                  "_meta": {
+                    "description": "Rounds run inside threads as a share of all rounds, from 0 to 1 (daily, threads created in the last 24h)"
+                  }
+                },
+                "parents_truncated": {
+                  "type": "boolean",
+                  "_meta": {
+                    "description": "True when there are more parents than one collection reads, so parents_with_threads and threads_per_parent undercount (daily, threads created in the last 24h)"
+                  }
+                }
               }
             }
           }

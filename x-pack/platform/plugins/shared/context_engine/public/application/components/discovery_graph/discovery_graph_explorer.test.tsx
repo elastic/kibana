@@ -24,6 +24,8 @@ const mockUseDiscoveryFocus = jest.fn();
 const mockUseDiscoveryKiNodes = jest.fn();
 const mockUseSelectedKiNode = jest.fn();
 const mockUseDiscoveryKiEdges = jest.fn();
+const mockUseLinkedKi = jest.fn();
+const mockUseFlyToLinkedKi = jest.fn();
 
 type MockCanvasProps = DiscoveryGraphCanvasProps & {
   edges?: readonly DiscoveryEdge[];
@@ -141,6 +143,15 @@ jest.mock('./hooks/use_discovery_ki_edges', () => ({
     mockUseDiscoveryKiEdges(...args),
 }));
 
+jest.mock('./hooks/use_linked_ki', () => ({
+  useLinkedKi: (...args: Parameters<typeof mockUseLinkedKi>) => mockUseLinkedKi(...args),
+}));
+
+jest.mock('./hooks/use_fly_to_linked_ki', () => ({
+  useFlyToLinkedKi: (...args: Parameters<typeof mockUseFlyToLinkedKi>) =>
+    mockUseFlyToLinkedKi(...args),
+}));
+
 const typeNode: DiscoveryNode = {
   id: 'type:playbook',
   level: 'type',
@@ -225,13 +236,20 @@ const renderExplorer = (
   );
 
 const defaultSelectionHook = () => ({
+  selectedKiId: undefined,
   selectedKi: undefined,
   selectKi: mockSelectKi,
   deselectKi: mockDeselectKi,
 });
 
+const emptyLinkedKiHook = () => ({
+  linkedTypeId: undefined,
+  notices: [] as DiscoveryGraphNotice[],
+});
+
 describe('DiscoveryGraphExplorer', () => {
   beforeEach(() => {
+    mockUseLinkedKi.mockReturnValue(emptyLinkedKiHook());
     mockUseSelectedKiNode.mockReturnValue(defaultSelectionHook());
     mockUseDiscoveryKiEdges.mockReturnValue({ edges: [], notices: [], isLoading: false });
   });
@@ -342,6 +360,57 @@ describe('DiscoveryGraphExplorer', () => {
     );
   });
 
+  it('merges linked KI notices after types capped and before ki hook notices', () => {
+    mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(cappedGroup.id));
+    mockUseDiscoveryKiNodes.mockReturnValue({
+      ...emptyKiHookResult,
+      notices: [
+        {
+          id: 'kiListError',
+          severity: 'danger',
+          'data-test-subj': 'contextDiscoveryGraphKiListError',
+          title: 'err',
+        },
+      ],
+    });
+    mockUseLinkedKi.mockReturnValue({
+      linkedTypeId: undefined,
+      notices: [
+        {
+          id: 'linkedKiError',
+          severity: 'danger',
+          'data-test-subj': 'contextDiscoveryGraphLinkedKiError',
+          title: 'linked',
+        },
+      ],
+    });
+    mockUseDiscoveryKiEdges.mockReturnValue({
+      edges: [],
+      notices: [
+        {
+          id: 'kiConnectionsError',
+          severity: 'danger',
+          'data-test-subj': 'contextDiscoveryGraphKiConnectionsError',
+          title: 'edges',
+        },
+      ],
+      isLoading: false,
+    });
+
+    const propNotice: DiscoveryGraphNotice = {
+      id: 'propNotice',
+      severity: 'warning',
+      'data-test-subj': 'prop',
+      title: 'prop',
+    };
+
+    renderExplorer([propNotice], groupsLayout);
+
+    expect(screen.getByTestId('mockDiscoveryGraphNotices')).toHaveTextContent(
+      'propNotice,typesCapped,linkedKiError,kiListError,kiConnectionsError'
+    );
+  });
+
   it('merges ki edges hook notices after ki hook notices', () => {
     mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(undefined));
     mockUseDiscoveryKiNodes.mockReturnValue({
@@ -446,6 +515,7 @@ describe('DiscoveryGraphExplorer', () => {
       kiNodes: [sourceKi, connectedKi, unrelatedKi],
     });
     mockUseSelectedKiNode.mockReturnValue({
+      selectedKiId: sourceKi.ki.id,
       selectedKi: sourceKi,
       selectKi: mockSelectKi,
       deselectKi: mockDeselectKi,
@@ -491,6 +561,80 @@ describe('DiscoveryGraphExplorer', () => {
       })
     );
   });
+
+  const selectedKiFixture: KiNode = {
+    id: 'ki:remote',
+    level: 'ki',
+    groupId: 'fact',
+    key: 'remote-key',
+    label: 'remote',
+    parentId: typeNode.id,
+    cx: 10,
+    cy: 20,
+    r: 15,
+    dotR: 3,
+    ki: { id: 'doc-remote' },
+  };
+
+  it.each([
+    {
+      caseName: 'the selected KI is drawn',
+      selectedKi: selectedKiFixture,
+      isPending: false,
+      expectedLinkedKiLookupId: undefined,
+      expectedIsShown: true,
+    },
+    {
+      caseName: 'the selected KI is not drawn and the list is pending',
+      selectedKi: undefined,
+      isPending: true,
+      expectedLinkedKiLookupId: undefined,
+      expectedIsShown: false,
+    },
+    {
+      caseName: 'the selected KI is not drawn and the list has loaded',
+      selectedKi: undefined,
+      isPending: false,
+      expectedLinkedKiLookupId: 'doc-remote',
+      expectedIsShown: false,
+    },
+  ])(
+    'passes the right kiId to useLinkedKi when $caseName',
+    ({ selectedKi, isPending, expectedLinkedKiLookupId, expectedIsShown }) => {
+      mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(typeNode.id));
+      mockUseDiscoveryKiNodes.mockReturnValue({
+        ...emptyKiHookResult,
+        isPending,
+        kiNodes: selectedKi === undefined ? [] : [selectedKi],
+      });
+      mockUseSelectedKiNode.mockReturnValue({
+        selectedKiId: 'doc-remote',
+        selectedKi,
+        selectKi: mockSelectKi,
+        deselectKi: mockDeselectKi,
+      });
+      mockUseLinkedKi.mockReturnValue({
+        linkedTypeId: typeNode.id,
+        notices: [],
+      });
+
+      renderExplorer();
+
+      expect(mockUseLinkedKi).toHaveBeenCalledWith({
+        aiIndexId: 'sample-ki',
+        kiId: expectedLinkedKiLookupId,
+        layout,
+        focus: typeNode.id,
+      });
+      expect(mockUseFlyToLinkedKi).toHaveBeenCalledWith({
+        kiId: 'doc-remote',
+        linkedTypeId: typeNode.id,
+        isShown: expectedIsShown,
+        focus: typeNode.id,
+        goToFocus: mockGoToFocus,
+      });
+    }
+  );
 
   it('wraps the canvas in the hover card provider with the AI index and layout', () => {
     mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(undefined));

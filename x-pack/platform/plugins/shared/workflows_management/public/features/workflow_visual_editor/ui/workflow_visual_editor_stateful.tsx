@@ -1149,6 +1149,13 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
     onStepRun?.({ stepId: panel.stepName, actionType: 'run' });
   }, [onStepRun, panel]);
 
+  // Same path as the node's ⋯ menu: deletes the step and closes the panel on it.
+  const handleDeleteStep = useCallback(() => {
+    if (panel?.mode !== 'edit') return;
+    const nodeId = nodeIdForStepName(panel.stepName);
+    if (nodeId) editActions?.onDeleteNode(nodeId);
+  }, [editActions, nodeIdForStepName, panel]);
+
   const handleOpenInYaml = useCallback(() => {
     // Tell the YAML editor which step to reveal — it watches the
     // `highlightedStepId` slice and calls `revealLineInCenter` on the
@@ -1271,6 +1278,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
                 }
                 connectors={connectors}
                 workflowDefinition={workflow}
+                workflowYaml={editorYaml}
                 resolveStepScope={resolveStepScope}
                 registry={contextRegistry}
                 onClose={handleStepClose}
@@ -1284,6 +1292,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
                 runControls={referenceTreeRunControls}
                 readOnly={!canEdit}
                 onRunStep={canRunSteps ? handleRunStep : undefined}
+                onDeleteStep={canEdit ? handleDeleteStep : undefined}
                 onOpenInYaml={handleOpenInYaml}
               />
             </LastRunWorkflowIdProvider>

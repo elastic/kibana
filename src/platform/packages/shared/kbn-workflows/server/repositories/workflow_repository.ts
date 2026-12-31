@@ -32,6 +32,18 @@ export interface WorkflowLookupOptions {
   managedFilter?: ManagedFilter;
 }
 
+type ExecutionState = Pick<
+  EsWorkflow,
+  | 'enabled'
+  | 'owner_id'
+  | 'access_control'
+  | 'workflowUid'
+  | 'definition'
+  | 'managed'
+  | 'run_as_owner'
+  | 'run_as_activation_id'
+> & { spaceId?: string };
+
 /** How many workflows {@link WorkflowRepository.getWorkflowStatuses} reads in one request. */
 export const WORKFLOW_STATUSES_CHUNK_SIZE = 1000;
 
@@ -59,7 +71,7 @@ export class WorkflowRepository {
     workflowId: string,
     spaceId: string,
     options?: WorkflowLookupOptions & { includeDeleted?: boolean }
-  ): Promise<EsWorkflow | null> {
+  ): Promise<(EsWorkflow & { spaceId?: string }) | null> {
     try {
       const { must, must_not } = buildWorkflowFilters({
         ids: [workflowId],
@@ -115,6 +127,7 @@ export class WorkflowRepository {
       const workflowUid = typeof source.workflowUid === 'string' ? source.workflowUid : undefined;
       return {
         id: workflowId,
+        ...(typeof source.spaceId === 'string' ? { spaceId: source.spaceId } : {}),
         ...(source.owner_id ? { owner_id: source.owner_id as string } : {}),
         ...(source.run_as_owner
           ? { run_as_owner: runAsOwnerSchema.parse(source.run_as_owner) }
@@ -249,21 +262,19 @@ export class WorkflowRepository {
     refs: Array<{ workflowId: string; spaceId: string }>,
     options?: WorkflowLookupOptions
   ): Promise<Map<string, boolean>> {
-    const states = await this.getWorkflowExecutionStates(refs, options);
+    const states = await this.getWorkflowExecutionStates(refs, {
+      ...options,
+      enabledOnly: true,
+    });
     return new Map([...states].map(([key, state]) => [key, state.enabled]));
   }
 
-  /** Loads enabled state, workflowUid, and ACLs in one query, with missing and deleted workflows disabled. */
+  /** Loads access and the saved definition and identity together, treating missing/deleted workflows as disabled. */
   async getWorkflowExecutionStates(
     refs: Array<{ workflowId: string; spaceId: string }>,
-    options?: WorkflowLookupOptions
-  ): Promise<
-    Map<string, Pick<EsWorkflow, 'enabled' | 'owner_id' | 'access_control' | 'workflowUid'>>
-  > {
-    const result = new Map<
-      string,
-      Pick<EsWorkflow, 'enabled' | 'owner_id' | 'access_control' | 'workflowUid'>
-    >();
+    options?: WorkflowLookupOptions & { enabledOnly?: boolean }
+  ): Promise<Map<string, ExecutionState>> {
+    const result = new Map<string, ExecutionState>();
     if (refs.length === 0) {
       return result;
     }
@@ -299,9 +310,21 @@ export class WorkflowRepository {
     });
 
     try {
-      const response = await this.options.esClient.search({
+      const response = await this.options.esClient.search<ExecutionState>({
         index: this.options.indexName,
-        _source: ['enabled', 'spaceId', 'owner_id', 'access_control', 'workflowUid'],
+        _source: options?.enabledOnly
+          ? ['enabled', 'spaceId']
+          : [
+              'enabled',
+              'spaceId',
+              'owner_id',
+              'access_control',
+              'workflowUid',
+              'definition',
+              'managed',
+              'run_as_owner',
+              'run_as_activation_id',
+            ],
         allow_partial_search_results: false,
         size: uniqueKeys.size,
         track_total_hits: false,
@@ -325,16 +348,27 @@ export class WorkflowRepository {
       }, new Map<string, Set<string>>());
 
       for (const hit of response.hits.hits) {
-        const source = hit._source as
-          | (Pick<EsWorkflow, 'enabled' | 'owner_id' | 'access_control' | 'workflowUid'> & {
-              spaceId?: string;
-            })
-          | undefined;
+        const source = hit._source;
         if (source) {
           const workflowUid =
             typeof source.workflowUid === 'string' ? source.workflowUid : undefined;
+          const owner =
+            source.run_as_owner === undefined
+              ? undefined
+              : runAsOwnerSchema.safeParse(source.run_as_owner);
+          if (owner && !owner.success) {
+            this.options.logger.warn(`Invalid Run as owner metadata for workflow ${hit._id}`);
+          }
           const state = {
             enabled: source.enabled ?? false,
+            spaceId: source.spaceId,
+            definition: source.definition,
+            managed: source.managed,
+            run_as_owner: owner?.data,
+            run_as_activation_id:
+              typeof source.run_as_activation_id === 'string'
+                ? source.run_as_activation_id
+                : undefined,
             owner_id: source.owner_id,
             access_control: storedWorkflowAccessControlSchema.parse(source.access_control),
             ...(workflowUid ? { workflowUid } : {}),
