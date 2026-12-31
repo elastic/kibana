@@ -36,7 +36,10 @@ import {
 import type { WorkflowsMeteringService } from '../metering';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
-import { withWorkflowExecutionIdentity } from '../service_account_execution';
+import {
+  isPermanentMintFailure,
+  withWorkflowExecutionIdentity,
+} from '../service_account_execution';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type {
   InternalResumeWorkflowExecution,
@@ -45,10 +48,12 @@ import type {
 import type { ContextDependencies } from '../workflow_context_manager/types';
 import { workflowExecutionLoop } from '../workflow_execution_loop';
 import { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
+import { throwIfWorkflowTaskAborted } from '../workflow_task_shutdown';
 
 export interface RunWorkflowResult {
   /** Dormant queued `workflow:run` tasks must be deleted by Task Manager after handling. */
   shouldDeleteTask?: boolean;
+  retryOwnerVerification?: boolean;
 }
 
 async function runWorkflowWithRequest({
@@ -340,7 +345,10 @@ async function runWorkflowWithRequest({
 }
 
 export const runWorkflow = async (
-  params: Omit<Parameters<typeof runWorkflowWithRequest>[0], 'ownerWorkflow'>
+  params: Omit<Parameters<typeof runWorkflowWithRequest>[0], 'ownerWorkflow'> & {
+    /** Only workflow:run has a task to reschedule. Inline callers must finish the execution. */
+    canDeferOwnerVerification?: boolean;
+  }
 ): ReturnType<typeof runWorkflowWithRequest> => {
   const execution = await params.workflowExecutionRepository.getWorkflowExecutionById(
     params.workflowRunId,
@@ -362,6 +370,7 @@ export const runWorkflow = async (
   try {
     if (ownerRun) {
       const { dependencies, logger, spaceId, fakeRequest } = params;
+      throwIfWorkflowTaskAborted(params.signal);
       const current = await new WorkflowRepository({
         esClient: dependencies.coreStart.elasticsearch.client.asInternalUser,
         logger,
@@ -369,7 +378,9 @@ export const runWorkflow = async (
       if (!current || execution.spaceId !== spaceId) {
         throw Boom.conflict('This workflow owner activation is no longer current.');
       }
+      throwIfWorkflowTaskAborted(params.signal);
       await assertOwnerRunCurrent(current, execution, fakeRequest, dependencies);
+      throwIfWorkflowTaskAborted(params.signal);
       enteredExecution = true;
       return await runWorkflowWithRequest({
         ...params,
@@ -386,14 +397,18 @@ export const runWorkflow = async (
       }
     );
   } catch (error) {
-    const executionError =
-      !enteredExecution &&
-      (ownerRun
-        ? {
-            type: 'OwnerExecutionError',
-            message: Boom.isBoom(error) ? error.message : 'Could not verify workflow owner access.',
-          }
-        : getWorkflowIdentityFailure(execution, error));
+    if (enteredExecution) throw error;
+    const transientOwnerFailure = ownerRun && !isPermanentMintFailure(error);
+    if (transientOwnerFailure && params.canDeferOwnerVerification && !execution.cancelRequested) {
+      throwIfWorkflowTaskAborted(params.signal);
+      return { retryOwnerVerification: true };
+    }
+    const executionError = ownerRun
+      ? {
+          type: 'OwnerExecutionError',
+          message: Boom.isBoom(error) ? error.message : 'Could not verify workflow owner access.',
+        }
+      : getWorkflowIdentityFailure(execution, error);
     if (executionError) {
       const failedExecution = await finalizeWorkflowStartFailure({
         ...params,
@@ -414,6 +429,8 @@ export const runWorkflow = async (
         workflowTaskManager: new WorkflowTaskManager(params.dependencies.taskManager),
         cloudSetup: params.dependencies.cloudSetup,
       });
+      // Once the task has exhausted its deferrals, a retry can only find the terminal run.
+      if (transientOwnerFailure && params.canDeferOwnerVerification !== undefined) return;
       throw toWorkflowIdentityTaskError(error);
     }
     throw error;

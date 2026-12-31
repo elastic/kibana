@@ -503,6 +503,50 @@ describe('bulkScheduleWorkflow', () => {
       expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
     });
 
+    it('isolates privilege errors from healthy and denied owners in the same space', async () => {
+      const withOwner = (id: string, uid: string) => ({
+        ...stored(id),
+        owner_id: uid,
+        run_as_owner: { ...owner, profile_uid: uid },
+      });
+      const workflows = [
+        stored('first'),
+        withOwner('failed', 'u_failed'),
+        withOwner('denied', 'u_denied'),
+        stored('last'),
+      ];
+      mockGetWorkflowExecutionStates.mockResolvedValue(
+        new Map(workflows.map((item) => [`default:${item.id}`, item]))
+      );
+      coreStart.userProfile.bulkGet.mockResolvedValueOnce(
+        [owner.profile_uid, 'u_failed', 'u_denied'].map((uid) => ({
+          uid,
+          enabled: true,
+          user: { username: owner.username },
+          data: {},
+        }))
+      );
+      atSpace.mockResolvedValueOnce({
+        hasPrivilegeUids: [owner.profile_uid],
+        errors: { count: 1, details: { u_failed: { type: 'exception', reason: 'unavailable' } } },
+      });
+      mockBulkCreateWorkflowExecutions.mockImplementationOnce(
+        async (executions: Array<{ id: string }>) => executions.map(({ id }) => ({ id }))
+      );
+      const results = await pluginStart.bulkScheduleWorkflow(
+        workflows.map((item) => ({ workflow: item, context })),
+        request
+      );
+      expect(results).toMatchObject([
+        { status: 'scheduled' },
+        { status: 'error', error: { message: expect.stringContaining('unavailable') } },
+        { status: 'error', error: { message: expect.stringContaining('no longer has access') } },
+        { status: 'scheduled' },
+      ]);
+      expect(atSpace).toHaveBeenCalledTimes(1);
+      expect(ownerCredentials.withRequest).toHaveBeenCalledTimes(2);
+    });
+
     it('excludes rejected items from the live Owner profile check', async () => {
       const disabled = {
         ...stored('disabled'),

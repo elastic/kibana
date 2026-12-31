@@ -20,6 +20,7 @@ import {
   type OwnerCredentialCheckResult,
   type OwnerCredentialParams,
   type OwnerCredentialStatusResult,
+  type OwnerProfileAccess,
   resolveOwnerActivation,
   withVerifiedOwnerCredential,
 } from '@kbn/workflows/server';
@@ -106,7 +107,7 @@ const checkProfiles = (
   { authz, coreStart }: OwnerDependencies,
   spaceId: string,
   uids: Set<string>
-): Promise<Set<string> | null> =>
+): Promise<OwnerProfileAccess> =>
   checkOwnerProfilesExecuteAccess({ authz, userProfile: coreStart.userProfile }, spaceId, uids);
 
 const errorForCredentialStatus = (
@@ -130,9 +131,9 @@ const assertCredentialValid = (result: OwnerCredentialCheckResult): KibanaReques
 const assertOwnerAccess = (
   workflow: StoredWorkflow,
   params: OwnerCredentialParams,
-  allowed: Set<string> | null
+  profiles: OwnerProfileAccess
 ) => {
-  const status = checkOwnerExecuteAccess(workflow, params, allowed);
+  const status = checkOwnerExecuteAccess(workflow, params, profiles);
   if (status !== 'valid') throw errorForCredentialStatus(status);
 };
 
@@ -164,8 +165,8 @@ export const withOwnerRequest = async <T>(
   expected?: OwnerExecution
 ): Promise<T> => {
   const params = currentActivation(workflow, spaceId, expected);
-  const allowed = await checkProfiles(dependencies, spaceId, new Set([params.owner.profile_uid]));
-  assertOwnerAccess(workflow, params, allowed);
+  const profiles = await checkProfiles(dependencies, spaceId, new Set([params.owner.profile_uid]));
+  assertOwnerAccess(workflow, params, profiles);
   const effectiveIdentity = toOwnerIdentity(params);
   const result = await withVerifiedOwnerCredential(
     params,
@@ -210,7 +211,7 @@ export const withBulkOwnerRequests = async <T>(
 
   if (!activations.size) return callback(resolved);
   const bySpace = Map.groupBy(activations.values(), (params) => params.spaceId);
-  const accessBySpace = new Map<string, Set<string> | null>();
+  const accessBySpace = new Map<string, OwnerProfileAccess>();
   await forEachCredentialGroup(bySpace, async (spaceId, group) => {
     const uids = new Set(group.map(({ owner }) => owner.profile_uid));
     accessBySpace.set(spaceId, await checkProfiles(dependencies, spaceId, uids));
@@ -221,8 +222,8 @@ export const withBulkOwnerRequests = async <T>(
   const scopes: Array<Promise<void>> = [];
   try {
     await forEachCredentialGroup(activations, async (workflow, params) => {
-      const allowed = accessBySpace.get(params.spaceId) ?? null;
-      const status = checkOwnerExecuteAccess(workflow, params, allowed);
+      const profiles = accessBySpace.get(params.spaceId) ?? null;
+      const status = checkOwnerExecuteAccess(workflow, params, profiles);
       if (status !== 'valid') {
         resolved.set(workflow, { error: errorForCredentialStatus(status) });
         return;
@@ -260,8 +261,8 @@ export const assertOwnerRunCurrent = async (
   if (!workflow.enabled && !execution.isTestRun) throw Boom.forbidden('The workflow is disabled.');
   const params = currentActivation(workflow, execution.spaceId, execution);
   const uid = params.owner.profile_uid;
-  const allowed = await checkProfiles(dependencies, execution.spaceId, new Set([uid]));
-  assertOwnerAccess(workflow, params, allowed);
+  const profiles = await checkProfiles(dependencies, execution.spaceId, new Set([uid]));
+  assertOwnerAccess(workflow, params, profiles);
   assertCredentialValid(
     await authenticateOwnerCredentialRequest(request, params, dependencies.coreStart.elasticsearch)
   );
