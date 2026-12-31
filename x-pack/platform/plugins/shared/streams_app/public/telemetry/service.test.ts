@@ -115,6 +115,51 @@ describe('StreamsTelemetryService', () => {
     ]);
   });
 
+  it.each(['some', 'all'])(
+    'registers only what is missing when the first attempt fails after %s event types',
+    async (registered) => {
+      const { analytics, service, types, reported } = setup();
+      const fail = () => {
+        throw new Error('Registration failed');
+      };
+      if (registered === 'all') {
+        analytics.registerContextProvider.mockImplementationOnce(fail);
+      } else {
+        const register = analytics.registerEventType.getMockImplementation()!;
+        let hasFailed = false;
+        analytics.registerEventType.mockImplementation((event) => {
+          if (event.eventType === UNIT_EVENT_TYPES.mapViewed && !hasFailed) {
+            hasFailed = true;
+            fail();
+          }
+          register(event);
+        });
+      }
+
+      service.getClient().trackPageViewed({ page: 'map' });
+      await settle();
+      expect(types).toContain(UNIT_EVENT_TYPES.pageViewed);
+      expect(reported).toEqual([]);
+
+      const next = service.getClient();
+      next.setUnitContext({ unitId: 'default', canManage: true });
+      next.trackPageViewed({ page: 'sources' });
+      await settle();
+
+      const attempts = analytics.registerEventType.mock.calls.map(([{ eventType }]) => eventType);
+      expect(attempts.filter((type) => type === UNIT_EVENT_TYPES.pageViewed)).toHaveLength(1);
+      expect(attempts).toHaveLength(registered === 'all' ? types.size : types.size + 1);
+      expect([...types]).toEqual(expect.arrayContaining(Object.values(UNIT_EVENT_TYPES)));
+      expect(reported).toEqual([
+        {
+          type: UNIT_EVENT_TYPES.pageViewed,
+          props: { page: 'sources', entry_point: 'link' },
+          context: { unit_id: hashUnitId('default'), user_role: 'editor' },
+        },
+      ]);
+    }
+  );
+
   it('registers once, only when Streams mounts, and keeps the unit ID on every mount', async () => {
     const { analytics, service, types, reported } = setup();
     expect(types).not.toContain(UNIT_EVENT_TYPES.pageViewed);

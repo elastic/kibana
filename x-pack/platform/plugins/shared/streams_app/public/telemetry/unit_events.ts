@@ -33,80 +33,91 @@ import {
   streamsUnitContextSchema,
 } from './unit_schemas';
 
+// Outlives a failed attempt, because analytics rejects an event type that is already registered.
+const registeredTypes = new WeakMap<AnalyticsServiceSetup, Set<string>>();
+
 const registerUnitEventTypes = (analytics: AnalyticsServiceSetup): void => {
-  analytics.registerEventType({
+  const registered = registeredTypes.get(analytics) ?? new Set<string>();
+  registeredTypes.set(analytics, registered);
+  const registerMissing: AnalyticsServiceSetup['registerEventType'] = (event) => {
+    if (registered.has(event.eventType)) return;
+    analytics.registerEventType(event);
+    registered.add(event.eventType);
+  };
+
+  registerMissing({
     eventType: UNIT_EVENT_TYPES.pageViewed,
     schema: streamsPageViewedSchema,
   });
-  analytics.registerEventType({
+  registerMissing({
     eventType: UNIT_EVENT_TYPES.newExperienceCalloutDismissed,
     schema: streamsNewExperienceCalloutDismissedSchema,
   });
-  analytics.registerEventType({
+  registerMissing({
     eventType: UNIT_EVENT_TYPES.sourceCreateStarted,
     schema: streamsSourceCreateStartedSchema,
   });
-  analytics.registerEventType({
+  registerMissing({
     eventType: UNIT_EVENT_TYPES.sourceCreateCancelled,
     schema: streamsSourceCreateCancelledSchema,
   });
-  analytics.registerEventType({
+  registerMissing({
     eventType: UNIT_EVENT_TYPES.sourceCreated,
     schema: streamsSourceCreatedSchema,
   });
-  analytics.registerEventType({
+  registerMissing({
     eventType: UNIT_EVENT_TYPES.sourceCredentialsCopied,
     schema: streamsSourceCredentialsCopiedSchema,
   });
-  analytics.registerEventType({
+  registerMissing({
     eventType: UNIT_EVENT_TYPES.destinationCreateStarted,
     schema: streamsDestinationCreateStartedSchema,
   });
-  analytics.registerEventType({
+  registerMissing({
     eventType: UNIT_EVENT_TYPES.destinationCreateCancelled,
     schema: streamsDestinationCreateCancelledSchema,
   });
-  analytics.registerEventType({
+  registerMissing({
     eventType: UNIT_EVENT_TYPES.destinationCreated,
     schema: streamsDestinationCreatedSchema,
   });
-  analytics.registerEventType({
+  registerMissing({
     eventType: UNIT_EVENT_TYPES.routingNodeAdded,
     schema: streamsRoutingNodeAddedSchema,
   });
-  analytics.registerEventType({
+  registerMissing({
     eventType: UNIT_EVENT_TYPES.processingStepAdded,
     schema: streamsProcessingStepAddedSchema,
   });
-  analytics.registerEventType({
+  registerMissing({
     eventType: UNIT_EVENT_TYPES.configReviewOpened,
     schema: streamsConfigReviewOpenedSchema,
   });
-  analytics.registerEventType({
+  registerMissing({
     eventType: UNIT_EVENT_TYPES.configSaveAttempted,
     schema: streamsConfigSaveAttemptedSchema,
   });
-  analytics.registerEventType({
+  registerMissing({
     eventType: UNIT_EVENT_TYPES.configSaved,
     schema: streamsConfigSavedSchema,
   });
-  analytics.registerEventType({
+  registerMissing({
     eventType: UNIT_EVENT_TYPES.configSaveFailed,
     schema: streamsConfigSaveFailedSchema,
   });
-  analytics.registerEventType({
+  registerMissing({
     eventType: UNIT_EVENT_TYPES.configDiscarded,
     schema: streamsConfigDiscardedSchema,
   });
-  analytics.registerEventType({
+  registerMissing({
     eventType: UNIT_EVENT_TYPES.mapViewed,
     schema: streamsMapViewedSchema,
   });
-  analytics.registerEventType({
+  registerMissing({
     eventType: UNIT_EVENT_TYPES.nodeOpened,
     schema: streamsNodeOpenedSchema,
   });
-  analytics.registerEventType({
+  registerMissing({
     eventType: UNIT_EVENT_TYPES.destinationExistingOpened,
     schema: streamsDestinationExistingOpenedSchema,
   });
@@ -114,12 +125,13 @@ const registerUnitEventTypes = (analytics: AnalyticsServiceSetup): void => {
 
 export type CreateUnitTelemetryClient = (mountInfo: UnitMountInfo) => UnitTelemetryClient;
 
-/** Registers the unit events and their context. Analytics rejects a second registration. */
+/** Registers the unit events and their context. Safe to call again after it fails. */
 export const registerUnitTelemetry = (
   analytics: AnalyticsServiceSetup
 ): CreateUnitTelemetryClient => {
   const unitContext$ = new BehaviorSubject<StreamsUnitContext>({});
   registerUnitEventTypes(analytics);
+  // Keep this last. Once it succeeds nothing can fail, so a retry never registers it twice.
   analytics.registerContextProvider({
     name: UNIT_CONTEXT_PROVIDER_NAME,
     context$: unitContext$,
