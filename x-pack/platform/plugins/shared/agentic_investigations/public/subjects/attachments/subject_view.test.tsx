@@ -93,10 +93,8 @@ describe('SubjectView', () => {
     expect(row).toHaveAttribute('href', '/app/observability/alerts/alert-1');
     expect(row).not.toHaveAttribute('target');
     expect(screen.getByTestId('investigationSubjectTitle')).toHaveTextContent('High latency');
-    expect(screen.getByTestId('investigationSubjectTitle')).toHaveAttribute(
-      'title',
-      'High latency'
-    );
+    // EuiTextTruncate shows the full title in a tooltip when it is cut, so no native title too.
+    expect(screen.getByTestId('investigationSubjectTitle')).not.toHaveAttribute('title');
     expect(screen.getByTestId('investigationSubjectTrigger')).toHaveTextContent('Trigger · Alert');
     // The row names the subject; the reason and status stay in the alert itself.
     expect(row).not.toHaveTextContent('p99 above 500 ms');

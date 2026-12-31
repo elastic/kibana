@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { getSubjectDisplayType, getSubjectTitle } from './subject_title';
+import { cutTitleAtWord, getSubjectDisplayType, getSubjectTitle } from './subject_title';
 
 describe('getSubjectTitle', () => {
   it('names an alert after its rule, else its summary, else its id', () => {
@@ -47,5 +47,27 @@ describe('getSubjectDisplayType', () => {
     expect(
       getSubjectDisplayType({ type: 'manual', snapshot: { source: 'elastic.significant_events' } })
     ).toBe('manual');
+  });
+});
+
+describe('cutTitleAtWord', () => {
+  const title = 'Kibana ECH migration failed';
+
+  it('keeps a title that was not cut', () => {
+    expect(cutTitleAtWord(title, title)).toBe(title);
+  });
+
+  it('moves a cut inside a word back to the last whole word', () => {
+    expect(cutTitleAtWord('Kibana ECH migratio…', title)).toBe('Kibana ECH…');
+  });
+
+  it('keeps a cut that already falls between words', () => {
+    expect(cutTitleAtWord('Kibana ECH migration…', title)).toBe('Kibana ECH migration…');
+    expect(cutTitleAtWord('Kibana ECH …', title)).toBe('Kibana ECH…');
+  });
+
+  it('keeps the cut when what was kept has no word break', () => {
+    expect(cutTitleAtWord('Kiban…', title)).toBe('Kiban…');
+    expect(cutTitleAtWord('', title)).toBe('');
   });
 });
