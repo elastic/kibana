@@ -23,7 +23,7 @@ dependsOn:
   - '@kbn/core-rendering-server-internal'
   - '@kbn/core-http-request-handler-context-server'
   - '@kbn/core-http-server-mocks'
-  - '@kbn/core-ui-settings-server-mocks'
+  - '@kbn/core-ui-settings-server'
   - '@kbn/core-base-server'
   - '@kbn/core-rendering-server-mocks'
   - '@kbn/core-http-server-internal'

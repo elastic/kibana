@@ -24,7 +24,7 @@
     "@kbn/core-elasticsearch-server-internal",
     "@kbn/core-saved-objects-api-server-internal",
     "@kbn/core-security-server-internal",
-    "@kbn/core-ui-settings-server-mocks",
+    "@kbn/core-ui-settings-server",
     "@kbn/core-user-profile-server",
     "@kbn/core-elasticsearch-server",
     "@kbn/core-http-server",
@@ -33,7 +33,6 @@
     "@kbn/core-lifecycle-server",
     "@kbn/core-saved-objects-api-server",
     "@kbn/core-security-common",
-    "@kbn/core-ui-settings-server",
     "@kbn/core-user-profile-common",
   ]
 }

@@ -42,7 +42,6 @@
     "@kbn/core",
     "@kbn/test-jest-helpers",
     "@kbn/core-theme-browser",
-    "@kbn/core-ui-settings-browser-mocks",
     "@kbn/react-hooks",
     "@kbn/ml-common-types",
   ]

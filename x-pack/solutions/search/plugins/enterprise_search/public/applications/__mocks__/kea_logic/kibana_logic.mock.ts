@@ -11,7 +11,7 @@ import { chartPluginMock } from '@kbn/charts-plugin/public/mocks';
 import { cloudMock } from '@kbn/cloud-plugin/public/mocks';
 import type { ApplicationStart, Capabilities } from '@kbn/core/public';
 import { notificationServiceMock } from '@kbn/core/public/mocks';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import type { LensPublicStart } from '@kbn/lens-plugin/public';
 import { mlPluginMock } from '@kbn/ml-plugin/public/mocks';

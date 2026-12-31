@@ -8,7 +8,7 @@
  */
 
 import { ToursService } from './tours_service';
-import { settingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
+import { settingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 
 describe('ToursService', () => {
   describe('#start()', () => {

@@ -17,7 +17,7 @@ import {
   ALERT_UUID,
 } from '@kbn/rule-data-utils';
 import type { Alert } from '@kbn/alerting-types';
-import { settingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
+import { settingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { fetchAlertsFields } from '@kbn/alerts-ui-shared/src/common/apis/fetch_alerts_fields';
 import { searchAlerts } from '@kbn/alerts-ui-shared/src/common/apis/search_alerts/search_alerts';

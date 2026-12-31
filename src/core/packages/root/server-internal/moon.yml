@@ -42,7 +42,7 @@ dependsOn:
   - '@kbn/core-deprecations-server-internal'
   - '@kbn/core-usage-data-server-internal'
   - '@kbn/core-status-server'
-  - '@kbn/core-ui-settings-server-internal'
+  - '@kbn/core-ui-settings-server'
   - '@kbn/core-http-request-handler-context-server-internal'
   - '@kbn/core-http-request-handler-context-server'
   - '@kbn/core-rendering-server-internal'
@@ -54,7 +54,6 @@ dependsOn:
   - '@kbn/core-plugins-server-mocks'
   - '@kbn/config-mocks'
   - '@kbn/core-http-context-server-mocks'
-  - '@kbn/core-ui-settings-server-mocks'
   - '@kbn/core-rendering-server-mocks'
   - '@kbn/core-logging-server-mocks'
   - '@kbn/repo-info'
@@ -77,7 +76,7 @@ dependsOn:
   - '@kbn/core-pubsub-server-internal'
   - '@kbn/tracing-utils'
   - '@kbn/core-user-activity-server'
-  - '@kbn/core-user-storage-server-internal'
+  - '@kbn/core-user-storage-server'
   - '@kbn/zod'
 tags:
   - shared-server

@@ -12,7 +12,7 @@ import { mockReactDomRender, mockReactDomUnmount } from './toasts_service.test.m
 import { ToastsService } from './toasts_service';
 import { ToastsApi } from './toasts_api';
 import { overlayServiceMock } from '@kbn/core-overlays-browser/mocks';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
 import { notificationCoordinator, Coordinator } from '../notification_coordinator';

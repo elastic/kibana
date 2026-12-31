@@ -12,7 +12,21 @@
   ],
   "kbn_references": [
     "@kbn/core-http-server",
-    "@kbn/core-user-storage-common"
+    "@kbn/core-user-storage-common",
+    "@kbn/core-base-server",
+    "@kbn/config-schema",
+    "@kbn/logging",
+    "@kbn/zod",
+    "@kbn/core-http-server-internal",
+    "@kbn/core-http-request-handler-context-server",
+    "@kbn/core-saved-objects-api-server",
+    "@kbn/core-saved-objects-api-server-internal",
+    "@kbn/core-saved-objects-server",
+    "@kbn/core-saved-objects-server-internal",
+    "@kbn/core-security-server",
+    "@kbn/core-security-server-internal",
+    "@kbn/logging-mocks",
+    "@kbn/lazy-object"
   ],
   "exclude": [
     "target/**/*"

@@ -8,7 +8,7 @@
 import React from 'react';
 import { render } from '@testing-library/react';
 import { COMPARATORS } from '@kbn/alerting-comparators';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { ALERT_RULE_PARAMETERS } from '@kbn/rule-data-utils';
 import { Aggregators } from '../../../../../common/custom_threshold_rule/types';

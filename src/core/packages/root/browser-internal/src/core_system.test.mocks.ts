@@ -19,8 +19,8 @@ import { i18nServiceMock } from '@kbn/core-i18n-browser/mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { overlayServiceMock } from '@kbn/core-overlays-browser/mocks';
 import { pluginsServiceMock } from '@kbn/core-plugins-browser-mocks';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
-import { settingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
+import { settingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
 import { integrationsServiceMock } from '@kbn/core-integrations-browser/mocks';
 import { coreAppsMock } from '@kbn/core-apps-browser/mocks';
@@ -88,7 +88,7 @@ export const UiSettingsServiceConstructor = jest
   .mockImplementation(() => MockUiSettingsService);
 export const MockSettingsService = settingsServiceMock.create();
 export const SettingsServiceConstructor = jest.fn().mockImplementation(() => MockSettingsService);
-jest.doMock('@kbn/core-ui-settings-browser-internal', () => ({
+jest.doMock('@kbn/core-ui-settings-browser/internal', () => ({
   UiSettingsService: UiSettingsServiceConstructor,
   SettingsService: SettingsServiceConstructor,
 }));

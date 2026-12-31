@@ -9,7 +9,7 @@
 
 import React from 'react';
 import { render, fireEvent, waitFor, act } from '@testing-library/react';
-import type { ValueValidation } from '@kbn/core-ui-settings-browser/src/types';
+import type { ValueValidation } from '@kbn/core-ui-settings-browser';
 
 import type { TextInputProps } from './text_input';
 import { TextInput } from './text_input';

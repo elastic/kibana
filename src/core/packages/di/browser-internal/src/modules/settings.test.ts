@@ -10,7 +10,7 @@
 import { type Container, ContainerModule } from 'inversify';
 import { injectionServiceMock } from '@kbn/core-di-mocks';
 import { CoreSetup, GlobalUiSettingsClient, UiSettingsClient } from '@kbn/core-di-browser';
-import { settingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
+import { settingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { loadSettings } from './settings';
 
 describe('loadSettings', () => {

@@ -27,7 +27,7 @@ dependsOn:
   - '@kbn/core-saved-objects-base-server'
   - '@kbn/core-saved-objects-server'
   - '@kbn/core-saved-objects-server-internal'
-  - '@kbn/core-ui-settings-server-mocks'
+  - '@kbn/core-ui-settings-server'
   - '@kbn/core-http-server-internal'
   - '@kbn/core-doc-links-server'
   - '@kbn/core-user-activity-server'

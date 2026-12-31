@@ -11,7 +11,7 @@ import type {
   ToolAvailabilityResult,
 } from '@kbn/agent-builder-server';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { ToolAvailabilityCache } from './availability_cache';
 
 describe('ToolAvailabilityCache', () => {

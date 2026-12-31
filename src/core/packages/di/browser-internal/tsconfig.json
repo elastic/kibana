@@ -24,6 +24,6 @@
     "@kbn/core-di-internal",
     "@kbn/core-di-mocks",
     "@kbn/core-lifecycle-browser",
-    "@kbn/core-ui-settings-browser-mocks",
+    "@kbn/core-ui-settings-browser",
   ]
 }

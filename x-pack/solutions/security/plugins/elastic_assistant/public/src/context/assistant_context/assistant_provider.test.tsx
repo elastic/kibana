@@ -17,7 +17,7 @@ import {
   httpServiceMock,
   notificationServiceMock,
 } from '@kbn/core/public/mocks';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { actionTypeRegistryMock } from '@kbn/triggers-actions-ui-plugin/public/application/action_type_registry.mock';
 
 describe('AssistantProvider', () => {

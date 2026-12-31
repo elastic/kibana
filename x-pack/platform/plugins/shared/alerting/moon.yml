@@ -61,7 +61,7 @@ dependsOn:
   - '@kbn/core-elasticsearch-server'
   - '@kbn/core-saved-objects-api-server'
   - '@kbn/core-saved-objects-api-server-internal'
-  - '@kbn/core-ui-settings-server-mocks'
+  - '@kbn/core-ui-settings-server'
   - '@kbn/core-test-helpers-kbn-server'
   - '@kbn/core-execution-context-server'
   - '@kbn/search-types'

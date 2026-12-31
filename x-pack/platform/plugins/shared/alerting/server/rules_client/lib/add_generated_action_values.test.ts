@@ -7,7 +7,7 @@
 
 import { addGeneratedActionValues } from './add_generated_action_values';
 import type { RuleAction, RuleSystemAction } from '../../../common';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { getRulesClientMockParams } from '../../test_utils';
 
 jest.mock('uuid', () => ({

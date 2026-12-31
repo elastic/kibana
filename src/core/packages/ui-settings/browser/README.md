@@ -1,21 +1,18 @@
 # @kbn/core-ui-settings-browser
 
-This package contains the public types for the browser-side ui-settings service.
+Read Advanced Settings through `core.settings`. Use `client` for the current space and `globalClient` for values shared across spaces. These are [separate registrations](/src/core/packages/ui-settings/server/README.md), not a lookup chain.
 
 ## Runtime entries vs full definitions
 
-The `SettingsStart` contract (`core.settings`) exposes two clients with different data:
+[SettingsService](src/settings_service.ts) seeds both clients from the page's bootstrap payload during setup and returns the same clients at start. On `SettingsStart`, each `IUiSettingsClient` reads and writes values. Its runtime state pairs each `UiSettingsRuntimeEntry` (default value, type and operational flags) with any user-provided value. Display metadata is separate.
 
-| | `client` / `globalClient` | `metadata` |
-| --- | --- | --- |
-| **Interface** | `IUiSettingsClient` | `IUiSettingsMetadataClient` |
-| **Data** | Slim `UiSettingsRuntimeEntry` — the value, type and operational flags | Full `UiSettingsParams` — display name, description, category, options, etc. |
-| **Availability** | Synchronous; populated from the bootstrap payload | Asynchronous; fetched on demand from `GET /internal/kibana/settings/metadata` |
-| **Use case** | Reading and writing setting values at runtime | Rendering settings management forms |
+### When you only need runtime values
+
+`settings.client.get(key)` reads synchronously. Subscribe to `settings.client.get$(key)` for the current value followed by changes. Neither [read](src/ui_settings_client_common.ts) fetches metadata. For the actual light or dark mode, subscribe to [core.theme.theme$](/src/core/packages/theme/browser/src/types.ts) instead: the user's preference can differ from the space setting.
 
 ### When you need full definitions
 
-If your page renders a settings form — field labels, descriptions, category grouping, select options — you need the full definitions. Call `settings.metadata.getAll(scope)` with `'namespace'` or `'global'`, then merge the result with the client's runtime state:
+For field labels, descriptions, categories and select options, use `settings.metadata` (`IUiSettingsMetadataClient`). It returns the [registered definitions](src/types.ts) without their server-side validation schemas. Merge them with the runtime state **from the same scope**:
 
 ```ts
 import { mergeSettingDefinitions, normalizeSettings } from '@kbn/management-settings-utilities';
@@ -25,8 +22,6 @@ const merged = mergeSettingDefinitions(definitions, settings.client.getAll());
 const normalized = normalizeSettings(merged);
 ```
 
-Because `metadata.getAll` is asynchronous, your component must handle loading and error states. In React, the hooks in `@kbn/management-settings-hooks` fetch the definitions and track those states. See the `@kbn/management-settings-application` README for the recommended patterns.
+For global settings, pair `'global'` with `settings.globalClient.getAll()`. The [metadata client](src/ui_settings_metadata_client.ts) calls `GET /internal/kibana/settings/metadata` or `GET /internal/kibana/global_settings/metadata` on demand. Handle loading and errors, or use `@kbn/management-settings-hooks` as in the [settings application guide](/src/platform/packages/shared/kbn-management/settings/application/README.md).
 
-### When you only need runtime values
-
-Most application code only needs the current value of a setting. Use `settings.client.get(key)` or `settings.client.get$(key)` — these are synchronous and do not require any additional fetching.
+In tests, use `settingsServiceMock.createStartContract()` from [the browser mocks](mocks.ts) to stub the runtime clients and metadata independently.

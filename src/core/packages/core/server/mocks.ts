@@ -18,7 +18,7 @@ import { typeRegistryMock as savedObjectsTypeRegistryMock } from '@kbn/core-save
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { deprecationsServiceMock } from '@kbn/core-deprecations-server-internal/mocks';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { coreLifecycleMock, coreInternalLifecycleMock } from '@kbn/core-lifecycle-server-mocks';
 import { securityServiceMock } from '@kbn/core-security-server-internal/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';
@@ -41,7 +41,7 @@ export {
   savedObjectsRepositoryMock,
 } from '@kbn/core-saved-objects-api-server-internal/mocks';
 export { migrationMocks } from '@kbn/core-saved-objects-migration-server/mocks';
-export { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+export { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 export { metricsServiceMock } from '@kbn/core-metrics-server-internal/mocks';
 export { renderingServiceMock } from '@kbn/core-rendering-server-mocks';
 export { statusServiceMock } from '@kbn/core-status-server/mocks';

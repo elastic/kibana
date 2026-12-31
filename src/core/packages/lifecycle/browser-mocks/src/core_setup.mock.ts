@@ -14,7 +14,7 @@ import { injectionServiceMock } from '@kbn/core-di-mocks';
 import { executionContextServiceMock } from '@kbn/core-execution-context-browser/mocks';
 import { fatalErrorsServiceMock } from '@kbn/core-fatal-errors-browser/mocks';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
-import { uiSettingsServiceMock, settingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
+import { uiSettingsServiceMock, settingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { deprecationsServiceMock } from '@kbn/core-deprecations-browser/mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
@@ -24,7 +24,7 @@ import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import { createCoreStartMock } from './core_start.mock';
 import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-browser/mocks';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
-import { userStorageServiceMock } from '@kbn/core-user-storage-browser-mocks';
+import { userStorageServiceMock } from '@kbn/core-user-storage-browser/mocks';
 import { lazyObject } from '@kbn/lazy-object';
 
 export function createCoreSetupMock({

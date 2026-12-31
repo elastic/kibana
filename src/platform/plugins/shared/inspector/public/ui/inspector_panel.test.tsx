@@ -18,7 +18,7 @@ import type { ApplicationStart, HttpSetup, IUiSettingsClient } from '@kbn/core/p
 import type { SharePluginStart } from '@kbn/share-plugin/public';
 import { sharePluginMock } from '@kbn/share-plugin/public/mocks';
 import { applicationServiceMock, themeServiceMock } from '@kbn/core/public/mocks';
-import { settingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
+import { settingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import type { SettingsStart } from '@kbn/core-ui-settings-browser';
 import type { ThemeServiceStart } from '@kbn/core/public';
 

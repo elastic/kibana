@@ -21,7 +21,7 @@ import type { PackageInfo } from '@kbn/config';
 import type { AuthStatus } from '@kbn/core-http-server';
 import type { UiPlugins } from '@kbn/core-plugins-base-server-internal';
 import { httpServiceMock, httpServerMock } from '@kbn/core-http-server-mocks';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import type { BootstrapRenderer } from './bootstrap_renderer';
 import {
   bootstrapRendererFactory,

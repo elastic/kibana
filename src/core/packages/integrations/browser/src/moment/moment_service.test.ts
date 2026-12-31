@@ -11,7 +11,7 @@ import { momentMock } from './moment_service.test.mocks';
 
 import { BehaviorSubject } from 'rxjs';
 import { MomentService } from './moment_service';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 
 describe('MomentService', () => {
   let service: MomentService;

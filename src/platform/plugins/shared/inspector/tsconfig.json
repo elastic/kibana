@@ -12,7 +12,6 @@
     "@kbn/test-jest-helpers",
     "@kbn/i18n-react",
     "@kbn/monaco",
-    "@kbn/core-ui-settings-browser-mocks",
     "@kbn/core-ui-settings-browser",
     "@kbn/std",
     "@kbn/code-editor",

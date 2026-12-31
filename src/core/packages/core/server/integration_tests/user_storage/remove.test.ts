@@ -21,7 +21,7 @@ import {
   UserStorageClient,
   USER_STORAGE_SO_TYPE,
   USER_STORAGE_GLOBAL_SO_TYPE,
-} from '@kbn/core-user-storage-server-internal';
+} from '@kbn/core-user-storage-server/internal';
 import type { UserStorageDefinition, IUserStorageClient } from '@kbn/core-user-storage-common';
 
 const PROFILE_UID = 'integration-test-profile-uid';

@@ -1,18 +1,12 @@
 # User Storage
 
-Per-user, schema-validated key/value storage.
+Use User Storage for small, per-user preferences that should survive a cache clear or a switch to another device. [Register a key on the server](/src/core/packages/user-storage/server/README.md) with a Zod schema, default and scope. The [browser client](/src/core/packages/user-storage/browser/README.md) fetches values on demand unless the key opts into preloading.
 
-A server-backed, per-user store for plugin state that should follow the user across browsers, devices, and cache clears. Plugins register keys at setup time with a Zod schema, a default value, and a scope (`'space'` or `'global'`); reads on both server and browser are schema-validated, reactive, and — on the browser — synchronous at first paint via rendering injection.
-
-> **The one-line rule of thumb:** if it's per-user data that should survive a device switch or a cache clear, register it in User Storage. Otherwise, reach for one of the systems described under [Adjacent systems](#adjacent-systems).
-
-User Storage exists because over 30 plugins were independently writing to `localStorage` for per-user state, each handling serialization, scoping, and validation differently. There was no canonical pattern for "small, schema-validated, per-user data that follows the user." The service fills exactly that gap; it does not replace `localStorage`, `uiSettings`, or ES User Profile, all of which remain the right choice for their respective use cases.
-
-> **Requires an authenticated user with a `profile_uid`.** Anonymous pages and API-key requests have no user profile: reads return defaults and writes get `403`. Don't build features on User Storage if they need to work without a logged-in user — see [No fallback for missing `profile_uid`](#no-fallback-for-missing-profile_uid).
+**A user profile is required.** Without a `profile_uid`, the server can't create a scoped client. The browser uses caller-supplied fallbacks and rejects writes locally. See [missing profiles](#no-fallback-for-missing-profile_uid) and [alternatives](#adjacent-systems).
 
 ## When to use it
 
-Per-user preferences that should follow the user across browsers and devices. Example use cases include:
+Plugins used to handle serialization, validation and scoping independently in `localStorage`. Use a registered key when losing that state on another device would surprise the user. Examples include:
 
 - **Navigation customization** — reorder, hide, and group nav items per user, per space.
 - **Per-user timezone or locale** — override the space-level default without affecting other users.
@@ -24,13 +18,11 @@ Per-space user state where the same user may want different settings in differen
 
 ### Adjacent systems
 
-User Storage co-exists with several other per-user storage layers; pick the one that fits the data, not the one that's most familiar.
-
 | If the data is… | Use | Why |
 |---|---|---|
 | Ephemeral UI state — panel widths, collapsed/expanded states, sort orders, view-mode toggles, tour completions, callout dismissals | **`localStorage`** | Trivially re-set; no real cost when lost. Doesn't need to follow the user across devices. |
 | Identity / personalization that might follow the user across Elastic Cloud products — dark mode, avatar | **ES User Profile** | ES enforces per-user isolation; field set is small and stable. The right home for portable identity data, not for arbitrary plugin-owned state. |
-| Space-wide or cluster-wide admin-set defaults, *not* per-user | **[Advanced Settings (`uiSettings`)](https://www.elastic.co/docs/extend/kibana/tutorials/ui-settings)** | Admin-managed and shared by all users in a space or cluster; can be enforced via `kibana.yml` overrides. No user dimension — see [Deciding between Advanced Settings and User Storage](#deciding-between-advanced-settings-and-user-storage). |
+| Space-wide or cluster-wide admin-set defaults, *not* per-user | **[Advanced Settings (`uiSettings`)](/docs/extend/tutorials/ui-settings.md)** | Admin-managed and shared by all users in a space or cluster; can be enforced via `kibana.yml` overrides. No user dimension — see [Deciding between Advanced Settings and User Storage](#deciding-between-advanced-settings-and-user-storage). |
 | Shared / multi-user data | **Saved Objects** | Has its own visibility and sharing model. |
 | Large blobs (>~few KB) | **file service** | Saved Objects are not blob storage. |
 | Frequently-changing high-volume telemetry | **analytics** | Persisting every event in a per-user SO is the wrong shape. |
@@ -56,8 +48,8 @@ Both store configuration-like values, so the two are easy to confuse. The decidi
 Three differences are worth weighing before choosing User Storage:
 
 - **No enforcement.** There is no equivalent of `uiSettings.overrides`; admins cannot pin a value for all users. If you need an enforced default *and* a per-user override, you need both systems.
-- **Requires a `profile_uid`.** Anonymous and API-key requests get defaults and cannot write; Advanced Settings have no such requirement.
-- **Reads aren't synchronous by default.** Advanced Settings reads are synchronous in the browser; User Storage reads are synchronous only for `preload: true` keys (see [Preloaded values](#key-concepts)).
+- **Requires a `profile_uid`.** Without a profile, `asScoped` returns `null` and the browser can only use local fallbacks. Advanced Settings have no profile requirement.
+- **Reads aren't synchronous by default.** Advanced Settings are ready at first paint. Only `preload: true` User Storage keys can be read from the cache that early (see [Preloaded values](#key-concepts)).
 
 > **Migrating an existing Advanced Setting is a behavior change.** Moving a setting from `uiSettings` to User Storage turns one shared value into per-user values — it is not a drop-in swap. Plan for the semantic shift, the loss of central enforcement, and a transition path for existing values.
 
@@ -86,7 +78,8 @@ export class MyPlugin implements Plugin {
 
 ```tsx
 // public — wrap your app once, then read/write anywhere beneath it
-import { UserStorageProvider, useUserStorage } from '@kbn/core-user-storage-browser';
+import type { CoreStart } from '@kbn/core/public';
+import { UserStorageProvider, useUserStorage, useUserStorageClient } from '@kbn/core-user-storage-browser';
 
 const App = ({ core }: { core: CoreStart }) => (
   <UserStorageProvider userStorage={core.userStorage}>
@@ -95,17 +88,17 @@ const App = ({ core }: { core: CoreStart }) => (
 );
 
 const TourCallout = () => {
-  const [dismissed, setDismissed] = useUserStorage<boolean>('myPlugin:tour-dismissed', false);
-  if (dismissed) return null;
+  const [dismissed, setDismissed] = useUserStorage<boolean>('myPlugin:tour-dismissed');
+  const client = useUserStorageClient();
+  // Don't flash a previously dismissed tour while the lazy read is pending.
+  if (!client.isAvailable() || dismissed !== false) return null;
   return <button onClick={() => setDismissed(true)}>Got it</button>;
 };
 ```
 
-That's the whole loop: one server registration, one provider, one hook. The rest of this document is reference detail for scope, preloading, the server API, observables, and testing.
-
 ## Key concepts
 
-**Registration.** Every key must be registered at server setup with a Zod schema, a default value, and a scope. Reads of unregistered keys throw; writes of unregistered keys return `400`. Reads always succeed: if no value is stored, the registered default is returned. Each key may only be registered once across all plugins — duplicate registrations throw at boot.
+**Registration.** Every key must be registered at server setup with a Zod schema, a default value, and a scope. The server client throws for an unregistered key; the HTTP routes translate that error to `400`. For a registered key with no stored value, the server returns the registered default. Each key may only be registered once across all plugins — duplicate registrations throw at boot.
 
 **Scope.** A key is scoped either to a single space or globally across spaces:
 
@@ -120,7 +113,7 @@ Once you pick a scope for a key, changing it later is a breaking change for user
 2. At every `set`, against the incoming value (rejects invalid writes with `400`).
 3. At every `get`, against the stored value. If the stored value fails to parse — usually because the schema has been narrowed since the value was written — the registered default is returned and a warning is logged. You can therefore tighten a schema without writing a migration, but consumers should treat the resulting value reset as a possible UX outcome.
 
-**Preloaded values.** By default, browser-side reads are **lazy**: the cache starts empty for a given key and the first `get`/`get$` miss fires a `GET /internal/user_storage/{key}` request to hydrate it. `peek(key)` never fetches — it returns `undefined` (or the provided `defaultValue`) until one of those lands; `get(key)` is `async` and resolves once it does (see [Browser API](#browser-api) for the full read/write surface).
+**Preloaded values.** By default, browser-side reads are **lazy**. When User Storage is available, the first `get(key)` or subscription to `get$(key)` on a cache miss triggers `GET /internal/user_storage/{key}`. `peek(key)` never fetches — it returns `undefined` (or the caller's fallback) until the cache is populated. Await `get(key)` for the resolved value (see [Browser API](#browser-api)).
 
 For keys on the critical rendering path, opt in to **eager injection** by setting `preload: true` in the key's `UserStorageDefinition`. Core then calls `getForInjection()` during server-side rendering and embeds only the opted-in keys into `<kbn-injected-metadata>` under `userStorage.values`, so those values are available synchronously (via `peek`) before the first React render without any in-browser fetch.
 
@@ -163,10 +156,10 @@ Registration rejects top-level Zod schemas that accept **`null`** (reserved as t
 
 ### `asScoped(request)`
 
-`asScoped(request)` returns a Promise-based client bound to the authenticated user behind a `KibanaRequest`. It returns `null` when the request has no `profile_uid` (typically API-key authentication or anonymous pages); always check.
+`coreStart.userStorage.asScoped(request)` synchronously returns a client whose methods are asynchronous. It binds the client to the authenticated user behind the `KibanaRequest`. It returns `null` when the request has no `profile_uid` (typically API-key authentication or anonymous pages); always check.
 
 ```typescript
-const client = core.userStorage.asScoped(request);
+const client = coreStart.userStorage.asScoped(request);
 if (!client) {
   return response.forbidden({ body: { message: 'User profile not available' } });
 }
@@ -177,9 +170,9 @@ await client.set('myPlugin:nav-layout', { hidden: ['discover'], order: [] });
 await client.remove('myPlugin:tour-dismissed'); // resets the key to its default
 ```
 
-Server reads always return the resolved value (user override or registered default), never `undefined`. Writes are validated against the registered schema and reject with a Zod error on mismatch.
+Successful server reads return the user override or registered default, never `undefined`. Writes are validated against the registered schema and reject with a Zod error on mismatch.
 
-The server client surface:
+See the [server client contract](/src/core/packages/user-storage/common/src/types.ts) for the registered key and value types.
 
 | Method | Returns | Notes |
 |---|---|---|
@@ -194,7 +187,7 @@ The server client surface:
 
 ```typescript
 // Inside a request handler, resolve the user's preference server-side.
-const client = core.userStorage.asScoped(request);
+const client = coreStart.userStorage.asScoped(request);
 const layout = client
   ? await client.get<NavLayout>('myPlugin:nav-layout')
   : defaultNavLayout; // no profile_uid — fall back to the default
@@ -204,24 +197,24 @@ Because `myPlugin:nav-layout` was registered with `preload: true`, the rendering
 
 ### HTTP routes
 
-Three internal routes back the browser client; consumers do not normally call them directly:
+The browser client calls these [internal routes](/src/core/packages/user-storage/server/src/routes/index.ts) for you:
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
 | `GET`  | `/internal/user_storage/{key}` | — | `{ value }` — the stored value or registered default |
-| `PUT`  | `/internal/user_storage/{key}` | `{ value }` | `200` on success, `400` on validation |
+| `PUT`  | `/internal/user_storage/{key}` | `{ value }` | `{ value }` after validation, `400` on invalid input |
 | `DELETE` | `/internal/user_storage/{key}` | — | `200` on success |
 
 All three return `403` when the request has no `profile_uid`.
 
 ## Browser API
 
-The browser surface is in `@kbn/core-user-storage-browser` and is exposed on `core.userStorage` at both `setup` and `start`.
+Both `setup` and `start` expose the same [browser client](/src/core/packages/user-storage/browser/src/user_storage_service.ts) on `core.userStorage`.
 
 | Method | Returns | Notes |
 |---|---|---|
 | `isAvailable()` | `boolean` | Whether User Storage is available for the current user (`false` for anonymous / no-`profile_uid` users, or when the auth realm denies access). A single condition gates both read preloading and writes. Static for the lifetime of a page load. Check this — not user profile state — before offering save/delete UI. When `false`, reads resolve to their `defaultValue` without a request and writes reject locally. |
-| `peek<T>(key, default?)` | `T \| undefined` | Pure, synchronous cache read; never fetches, never `await`s. Safe in React render, and the right choice for `preload: true` keys (always cached at first paint) or any best-effort snapshot where you don't want to trigger a fetch. Never use as the base of a write for a lazy key. |
+| `peek<T>(key, default?)` | `T \| undefined` | Pure, synchronous cache read; never fetches, never `await`s. Safe in React render, and the right choice for `preload: true` keys (when preloading is available) or any best-effort snapshot where you don't want to trigger a fetch. Never use as the base of a write for a lazy key. |
 | `get<T>(key, default?)` | `Promise<T \| undefined>` | Safe, resolved read: resolves once the effective value is known, awaiting a lazy fetch if needed. Rejects if the fetch fails. Use this as the read half of a read-modify-write. |
 | `get$<T>(key, default?)` | `Observable<T \| undefined>` | Cache snapshot, then every future value for the key (hydration and writes). The first emission may be a temporary default for a non-preloaded key; a failed fetch neither errors nor completes the stream — subscribers stay on the default (see `getHttpError$`). |
 | `set<T>(key, value)` | `Promise<T>` | `PUT`; caches the server-validated value on success. Last-write-wins. Rejects without a request when `isAvailable()` is `false`. |
@@ -229,8 +222,6 @@ The browser surface is in `@kbn/core-user-storage-browser` and is exposed on `co
 | `getHttpError$()` | `Observable<Error>` | Errors from `set` / `remove` / lazy-fetch calls — the only channel for a silent `get$` fetch failure. |
 
 ```typescript
-import type { IUserStorageClient } from '@kbn/core-user-storage-browser';
-
 if (core.userStorage.isAvailable()) {
   const layout = await core.userStorage.get<NavLayout>('myPlugin:nav-layout', defaultLayout);
   await core.userStorage.set('myPlugin:nav-layout', nextLayout);
@@ -238,7 +229,7 @@ if (core.userStorage.isAvailable()) {
 }
 ```
 
-For `preload: true` keys the cache is pre-populated at first paint, so `peek` is truly synchronous and is the natural choice in render/imperative code that can't `await`. For lazy keys, prefer `get` whenever you need the *true* stored value — e.g. as the base of a read-modify-write — since `peek` can return an unhydrated default before the background fetch lands.
+Use `peek` during render when a snapshot is enough. After `remove`, even a preloaded key is absent from the browser cache. `peek` returns the caller's fallback or `undefined` until the next `get` or new `get$` subscription fetches the registered default.
 
 **Read-modify-write.** Don't build a mutation on top of `peek()` for a lazy key — the cache may not be hydrated yet, and computing the next value from an unhydrated default can silently overwrite a user's existing stored data. Await `get()`, then `set()`:
 
@@ -276,6 +267,7 @@ core.userStorage.getHttpError$().subscribe((err) => {
 Wrap the component tree that needs User Storage in a `<UserStorageProvider>`. The hook throws a clear error if no provider is mounted in the tree.
 
 ```tsx
+import type { CoreStart } from '@kbn/core/public';
 import {
   UserStorageProvider,
   useUserStorage,
@@ -301,6 +293,9 @@ const NavLayoutEditor = () => {
     order: [],
   });
 
+  const client = useUserStorageClient();
+  if (!client.isAvailable()) return null;
+
   return (
     <button onClick={() => setLayout({ ...layout, hidden: [...layout.hidden, 'discover'] })}>
       Hide Discover
@@ -311,23 +306,28 @@ const NavLayoutEditor = () => {
 
 `useUserStorage(key, defaultValue?)` returns `[value, setter]`. `value` re-renders on every cache change; the setter persists via HTTP and refreshes the cache on success. Inline `defaultValue` object literals are compared structurally so they do not re-subscribe on every render.
 
-Because `myPlugin:nav-layout` is registered with `preload: true`, `layout` is populated synchronously on the very first render. For a lazy (`preload: false`) key, `value` is the caller's `defaultValue` until the background fetch resolves (and stays the default if that fetch fails). Use `useUserStorageClient().get()` when you must wait for the resolved stored value, or `getHttpError$` to observe a failed read.
+When User Storage is available, `preload: true` makes `myPlugin:nav-layout` available on the first render. For a lazy key, `value` is the caller's fallback (or `undefined`) until the background fetch resolves, and stays that way if the fetch fails. Await `client.get()` when you need the resolved stored value, or subscribe to `client.getHttpError$()` to observe a failed read.
 
-For less common operations — `remove`, `getHttpError$` — reach for the underlying client:
+To reset a key or observe HTTP errors, get the client at the top level of your component:
 
 ```tsx
 const client = useUserStorageClient();
 
-const onResetTour = () => client.remove('myPlugin:tour-dismissed');
+const onResetTour = async () => {
+  const key = 'myPlugin:tour-dismissed';
+  await client.remove(key);
+  // Removing clears the cache. Fetch the registered default for mounted subscribers.
+  await client.get(key);
+};
 ```
 
 ## Testing
 
-Use the mocks in `@kbn/core-user-storage-browser-mocks` (browser) and `@kbn/core-user-storage-server-mocks` (server) instead of stubbing `core.userStorage` by hand.
+Browser tests can use `@kbn/core-user-storage-browser/mocks`. In server plugin tests, use the `userStorage` mock on Core's start contract.
 
-```typescript
+```tsx
 // Browser:
-import { userStorageServiceMock } from '@kbn/core-user-storage-browser-mocks';
+import { userStorageServiceMock } from '@kbn/core-user-storage-browser/mocks';
 
 const userStorage = userStorageServiceMock.createStartContract();
 userStorage.peek.mockReturnValue({ hidden: ['discover'], order: [] });
@@ -341,13 +341,13 @@ render(
 
 ```typescript
 // Server:
-import { userStorageServiceMock } from '@kbn/core-user-storage-server-mocks';
+import { coreMock } from '@kbn/core/server/mocks';
 
-const userStorage = userStorageServiceMock.createStartContract();
+const { userStorage } = coreMock.createStart();
 userStorage.asScoped.mockReturnValue({
   get: jest.fn().mockResolvedValue({ hidden: ['discover'], order: [] }),
   getForInjection: jest.fn().mockResolvedValue({}),
-  set: jest.fn().mockResolvedValue(undefined),
+  set: jest.fn(async (_key, value) => value),
   remove: jest.fn().mockResolvedValue(undefined),
 });
 ```
@@ -362,7 +362,7 @@ If your feature must work for users without a profile (anonymous pages, API-key 
 
 ### Single-tab consistency
 
-The browser cache is a snapshot taken at page render. If a second tab writes a different value, the first tab will not see it until the next reload. Cross-tab synchronization is on the roadmap but is not implemented today.
+The browser caches preloaded values and subsequent reads and writes in the current tab. A change in another tab does not refresh an already cached value. Reload to see it.
 
 ### No optimistic updates
 
@@ -373,21 +373,9 @@ The browser cache is a snapshot taken at page render. If a second tab writes a d
 There is no built-in migration framework. To evolve a schema:
 
 - **Widening** (e.g. adding an optional field) is safe — old values still parse.
-- **Narrowing** (e.g. tightening a regex, changing required fields) will cause stored values that no longer match to be replaced by the registered default at read time, with a warning. This is forward-compatible but lossy for the affected user.
+- **Narrowing** (e.g. tightening a regex, changing required fields) makes the server return the registered default and log a warning for values that no longer parse. Reading does not rewrite the stored document. A subsequent save can overwrite the old value.
 - For non-trivial migrations, register a new key (`myPlugin:nav-layout-v2`), copy values lazily on read, and deprecate the old key.
 
 ### Don't store secrets
 
 User Storage values are persisted in unencrypted system Saved Objects. Treat them as user-readable; do not persist tokens, credentials, or anything that should be encrypted at rest.
-
-## Reference
-
-| Package | Visibility | Contents |
-|---|---|---|
-| `@kbn/core-user-storage-common`           | shared   | `UserStorageDefinition`, `UserStorageScope`, server `IUserStorageClient` |
-| `@kbn/core-user-storage-server`           | shared   | `UserStorageServiceSetup`, `UserStorageServiceStart` |
-| `@kbn/core-user-storage-browser`          | shared   | Browser `IUserStorageClient`, `UserStorageProvider`, `useUserStorage`, `useUserStorageClient` |
-| `@kbn/core-user-storage-server-mocks`     | dev only | `userStorageServiceMock` (server) |
-| `@kbn/core-user-storage-browser-mocks`    | dev only | `userStorageServiceMock` (browser) |
-| `@kbn/core-user-storage-server-internal`  | private  | Server implementation |
-| `@kbn/core-user-storage-browser-internal` | private  | Browser implementation |

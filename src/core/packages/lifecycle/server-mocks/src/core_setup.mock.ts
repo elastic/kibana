@@ -13,7 +13,7 @@ import type { MockedKeys } from '@kbn/utility-types-jest';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { httpServiceMock } from '@kbn/core-http-server-mocks';
 import { httpResourcesMock } from '@kbn/core-http-resources-server-mocks';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-server/mocks';
 import { capabilitiesServiceMock } from '@kbn/core-capabilities-server/mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
@@ -36,7 +36,7 @@ import { pricingServiceMock } from '@kbn/core-pricing-server/mocks';
 import { injectionServiceMock } from '@kbn/core-di-mocks';
 import { dataStreamServiceMock } from '@kbn/core-data-streams-server/internal.mocks';
 import { pubSubServiceMock } from '@kbn/core-pubsub-server-mocks';
-import { userStorageServiceMock } from '@kbn/core-user-storage-server-mocks';
+import { userStorageServiceMock } from '@kbn/core-user-storage-server/internal.mocks';
 import { lazyObject } from '@kbn/lazy-object';
 
 type CoreSetupMockType = MockedKeys<CoreSetup> & {

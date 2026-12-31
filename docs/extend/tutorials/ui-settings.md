@@ -195,7 +195,7 @@ export class MyPlugin implements Plugin<MyPluginSetup, MyPluginStart> {
 Migrations for 3rd-party plugin advanced settings are not currently supported. If a 3rd-party plugin registers an advanced setting, the setting is essentially permanent and cannot be fixed without manual intervention.
 ::::
 
-To change or remove a `uiSetting`, you must migrate the whole `config` saved object. `uiSettings` migrations are declared in `src/core/packages/ui-settings/server-internal/src/saved_objects/migrations.ts`.
+To change or remove a `uiSetting`, you must migrate the whole `config` saved object. `uiSettings` migrations are declared in `src/core/packages/ui-settings/server/src/saved_objects/migrations.ts`.
 
 For example, removing a `custom` setting in 8.1.0 and renaming `my_setting:fourtyTwo` to `my_other_setting:fourtyTwo` in 8.2.0:
 
@@ -235,4 +235,4 @@ export const migrations = {
 
 If you need to make a change that isn't possible in a saved object migration function (for example, you need to look up other saved objects), you can register a transform function instead. Transforms run when a `config` saved object is first created, or when it is first upgraded.
 
-Add an extra attribute to mark that the transform has already been applied so it doesn't run again. For example, the `defaultIndex` transform uses an `isDefaultIndexMigrated` flag. See `src/core/packages/ui-settings/server-internal/src/saved_objects/transforms.ts` and [#133339](https://github.com/elastic/kibana/pull/133339).
+Add an extra attribute to mark that the transform has already been applied so it doesn't run again. For example, the `defaultIndex` transform uses an `isDefaultIndexMigrated` flag. See `src/core/packages/ui-settings/server/src/saved_objects/transforms.ts` and [#133339](https://github.com/elastic/kibana/pull/133339).

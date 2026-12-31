@@ -9,7 +9,7 @@ import { ToolResultType, type ErrorResult, type OtherResult } from '@kbn/agent-b
 import type { ToolHandlerStandardReturn } from '@kbn/agent-builder-server/tools';
 import { DEFAULT_ALERTS_INDEX } from '../../../../common/constants';
 import { getRiskIndex } from '../../../../common/search_strategy/security_solution/risk_score/common';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import {
   createToolAvailabilityContext,
   createToolHandlerContext,

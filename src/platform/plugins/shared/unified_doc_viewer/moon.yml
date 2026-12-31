@@ -33,7 +33,6 @@ dependsOn:
   - '@kbn/ebt-tools'
   - '@kbn/core'
   - '@kbn/shared-ux-utility'
-  - '@kbn/core-ui-settings-browser-mocks'
   - '@kbn/field-utils'
   - '@kbn/code-editor'
   - '@kbn/code-editor-mock'

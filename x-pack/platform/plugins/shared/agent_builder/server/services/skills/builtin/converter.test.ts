@@ -8,7 +8,7 @@
 import type { SkillDefinition } from '@kbn/agent-builder-server/skills';
 import type { AvailabilityContext } from '@kbn/agent-builder-server';
 import { httpServerMock } from '@kbn/core/server/mocks';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { AvailabilityCache } from '../../common/availability_cache';
 import { convertBuiltinSkill } from './converter';
 

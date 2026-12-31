@@ -11,7 +11,7 @@ import { of } from 'rxjs';
 import { AIChatExperience } from '@kbn/ai-assistant-common';
 import { agentBuilderMocks } from '@kbn/agent-builder-plugin/public/mocks';
 import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
-import { settingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
+import { settingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { renderWithHomeContext } from '../test_utils';
 import { ChatWithYourDataSection } from './chat_with_data_section';
 

@@ -4,16 +4,22 @@
     "outDir": "target/types",
     "types": [
       "jest",
-      "node",
+      "node"
     ]
   },
   "include": [
     "**/*.ts"
   ],
   "kbn_references": [
-    "@kbn/core-ui-settings-common"
+    "@kbn/core-ui-settings-common",
+    "@kbn/core-test-helpers-http-setup-browser",
+    "@kbn/core-http-browser-mocks",
+    "@kbn/core-injected-metadata-browser",
+    "@kbn/core-http-browser-internal",
+    "@kbn/core-http-browser",
+    "@kbn/lazy-object"
   ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

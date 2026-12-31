@@ -18,7 +18,7 @@ import type { InternalFeatureFlagsStart } from '@kbn/core-feature-flags-server-i
 import type { InternalHttpServiceStart } from '@kbn/core-http-server-internal';
 import type { InternalMetricsServiceStart } from '@kbn/core-metrics-server-internal';
 import type { InternalSavedObjectsServiceStart } from '@kbn/core-saved-objects-server-internal';
-import type { InternalUiSettingsServiceStart } from '@kbn/core-ui-settings-server-internal';
+import type { InternalUiSettingsServiceStart } from '@kbn/core-ui-settings-server/internal';
 import type { CoreUsageDataStart } from '@kbn/core-usage-data-server';
 import type { CustomBrandingStart } from '@kbn/core-custom-branding-server';
 import type { InternalSecurityServiceStart } from '@kbn/core-security-server-internal';

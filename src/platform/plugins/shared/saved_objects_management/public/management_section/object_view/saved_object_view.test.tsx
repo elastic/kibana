@@ -27,7 +27,7 @@ import {
 import type { SavedObjectWithMetadata } from '../../types';
 import type { SavedObjectEditionProps, SavedObjectEditionState } from './saved_object_view';
 import { SavedObjectEdition } from './saved_object_view';
-import { settingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
+import { settingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 
 const resolvePromises = () => new Promise((resolve) => process.nextTick(resolve));
 

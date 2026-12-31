@@ -10,7 +10,7 @@ import { Scope, type ScopedContainer } from '@kbn/core-di';
 import { Request } from '@kbn/core-di-server';
 import { coreMock } from '@kbn/core/server/mocks';
 import { DEFAULT_SPACE_ID, asSpaceId } from '@kbn/core-spaces-common';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { spacesMock } from '@kbn/spaces-plugin/server/mocks';
 import { EXTERNAL_SOURCE_SAVED_OBJECT_TYPE } from '../../saved_objects';
 import { AlertEventsClient } from '../alert_events_client';

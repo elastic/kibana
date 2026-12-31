@@ -42,7 +42,7 @@ dependsOn:
   - '@kbn/core-security-server'
   - '@kbn/core-spaces-common'
   - '@kbn/core-ui-settings-common'
-  - '@kbn/core-ui-settings-server-mocks'
+  - '@kbn/core-ui-settings-server'
   - '@kbn/config-schema'
   - '@kbn/crypto-browser'
   - '@kbn/connector-specs'

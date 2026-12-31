@@ -18,7 +18,7 @@ import {
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 import type { IUiSettingsClient } from '@kbn/core-ui-settings-server';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { loadUiSettings } from './ui_settings';
 
 describe('loadUiSettings', () => {

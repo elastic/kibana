@@ -1598,18 +1598,12 @@ importers:
       '@kbn/core-ui-settings-browser':
         specifier: workspace:*
         version: link:src/core/packages/ui-settings/browser
-      '@kbn/core-ui-settings-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/ui-settings/browser-internal
       '@kbn/core-ui-settings-common':
         specifier: workspace:*
         version: link:src/core/packages/ui-settings/common
       '@kbn/core-ui-settings-server':
         specifier: workspace:*
         version: link:src/core/packages/ui-settings/server
-      '@kbn/core-ui-settings-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/ui-settings/server-internal
       '@kbn/core-usage-data-base-server-internal':
         specifier: workspace:*
         version: link:src/core/packages/usage-data/base-server-internal
@@ -1646,21 +1640,12 @@ importers:
       '@kbn/core-user-storage-browser':
         specifier: workspace:*
         version: link:src/core/packages/user-storage/browser
-      '@kbn/core-user-storage-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/user-storage/browser-internal
       '@kbn/core-user-storage-common':
         specifier: workspace:*
         version: link:src/core/packages/user-storage/common
       '@kbn/core-user-storage-server':
         specifier: workspace:*
         version: link:src/core/packages/user-storage/server
-      '@kbn/core-user-storage-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/user-storage/server-internal
-      '@kbn/core-user-storage-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/user-storage/server-mocks
       '@kbn/cps':
         specifier: workspace:*
         version: link:src/platform/plugins/shared/cps
@@ -5385,15 +5370,6 @@ importers:
       '@kbn/core-test-helpers-model-versions':
         specifier: workspace:*
         version: link:src/core/test-helpers/model-versions
-      '@kbn/core-ui-settings-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/ui-settings/browser-mocks
-      '@kbn/core-ui-settings-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/ui-settings/server-mocks
-      '@kbn/core-user-storage-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/user-storage/browser-mocks
       '@kbn/cypress-config':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-cypress-config
@@ -7448,17 +7424,13 @@ importers:
 
   src/core/packages/ui-settings/browser: {}
 
-  src/core/packages/ui-settings/browser-internal: {}
 
-  src/core/packages/ui-settings/browser-mocks: {}
 
   src/core/packages/ui-settings/common: {}
 
   src/core/packages/ui-settings/server: {}
 
-  src/core/packages/ui-settings/server-internal: {}
 
-  src/core/packages/ui-settings/server-mocks: {}
 
   src/core/packages/usage-data/base-server-internal: {}
 
@@ -7492,17 +7464,13 @@ importers:
 
   src/core/packages/user-storage/browser: {}
 
-  src/core/packages/user-storage/browser-internal: {}
 
-  src/core/packages/user-storage/browser-mocks: {}
 
   src/core/packages/user-storage/common: {}
 
   src/core/packages/user-storage/server: {}
 
-  src/core/packages/user-storage/server-internal: {}
 
-  src/core/packages/user-storage/server-mocks: {}
 
   src/core/test-helpers/kbn-server: {}
 

@@ -32,7 +32,7 @@ import { applicationServiceMock } from '@kbn/core-application-browser-internal/m
 import { overlayServiceMock } from '@kbn/core-overlays-browser/mocks';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { fatalErrorsServiceMock } from '@kbn/core-fatal-errors-browser/mocks';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import type { Plugin, PluginInitializerContext } from '@kbn/core-plugins-browser';
 import type { CoreSetup, CoreStart } from '@kbn/core-lifecycle-browser';

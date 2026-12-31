@@ -9,7 +9,7 @@ import type { InternalSkillDefinition, SkillDefinition } from '@kbn/agent-builde
 import type { ToolRegistry, AvailabilityContext } from '@kbn/agent-builder-server';
 import { AGENT_BUILDER_TRACING_ENABLED_SETTING_ID } from '@kbn/management-settings-ids';
 import { httpServerMock } from '@kbn/core/server/mocks';
-import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import { createSkillRegistry } from './skill_registry';
 import type { ReadonlySkillProvider, WritableSkillProvider } from './skill_provider';
 import { createBuiltinSkillProvider } from './builtin/provider';
