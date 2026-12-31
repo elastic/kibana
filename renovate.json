@@ -148,6 +148,15 @@
       "minimumReleaseAge": "14 days"
     },
     {
+      "groupName": "@elastic/nightshift dependencies",
+      "matchDepNames": ["iamcal/emoji-data"],
+      "reviewers": ["team:nightshift"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:nightshift-investigations"],
+      "enabled": true,
+      "minimumReleaseAge": "14 days"
+    },
+    {
       "groupName": "@elastic/appex-qa dependencies",
       "matchDepNames": [
         "chance",
@@ -2676,6 +2685,17 @@
     }
   ],
   "customManagers": [
+    {
+      "description": "Update the iamcal/emoji-data release the Nightshift Slack emoji table is generated from",
+      "customType": "regex",
+      "fileMatch": [
+        "^x-pack/solutions/observability/plugins/nightshift_investigations/server/lib/slack_emoji/emoji_data_version\\.ts$"
+      ],
+      "matchStrings": [
+        "// renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nexport const EMOJI_DATA_VERSION = '(?<currentValue>[^']+)';"
+      ],
+      "versioningTemplate": "semver"
+    },
     {
       "description": "Update gh-aw CLI version used to validate generated agentic workflows",
       "customType": "regex",
