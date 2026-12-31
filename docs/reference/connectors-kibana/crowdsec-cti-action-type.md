@@ -21,7 +21,7 @@ Before you create a connector:
 
 * On {{serverless-full}}, you need a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder and Workflows. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
 * On {{stack}} deployments or clusters, you need an [Enterprise subscription](https://www.elastic.co/subscriptions).
-* You need an account in the [CrowdSec Console](https://app.crowdsec.net/) and a CTI API key. With the free key of the Community plan, only `getIpReputation` works. For the other actions, refer to [Required permissions](#crowdsec-cti-required-permissions).
+* You need an account in the [CrowdSec Console](https://app.crowdsec.net/) and a CTI API key. Some actions need a commercial CrowdSec CTI subscription. Refer to [Required permissions](#crowdsec-cti-required-permissions).
 
 ## Create connectors in {{kib}} [define-crowdsec-cti-ui]
 
@@ -29,25 +29,17 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
 ### Required permissions [crowdsec-cti-required-permissions]
 
-A CTI API key can only read. The CrowdSec plan behind the key decides which actions work:
-
-| CrowdSec plan | Actions |
-| --- | --- |
-| Any plan, including the free Community plan | `getIpReputation`, and the connector test |
-| Paid plan | `getFireList` and `batchLookupIps` |
-| Advanced CTI plan | `searchCti` |
-
-To use `searchCti`, contact CrowdSec about an Advanced CTI plan. Access to Advanced Search in the CrowdSec Console doesn't mean that your API key can run this action. Refer to [CTI API Keys](https://docs.crowdsec.net/u/console/ip_reputation/api_keys/) in the CrowdSec documentation.
+A CTI API key can only read. `searchCti`, `getFireList`, and `batchLookupIps` need a commercial CrowdSec CTI subscription. Without it, CrowdSec refuses these actions with a 403 error. To know which actions your key covers, contact CrowdSec.
 
 ::::{important}
-Each key has a monthly quota: 120 lookups for the free key of the Community plan, and 1,500 for the free key of the Premium plan. An agent, or a workflow that checks many addresses, can use up the quota quickly. For larger quotas, refer to [CTI API Keys](https://docs.crowdsec.net/u/console/ip_reputation/api_keys/) in the CrowdSec documentation.
+Each key has a quota. An agent, or a workflow that checks many addresses, can use up the quota quickly. To learn more about quotas, refer to [CTI API Keys](https://docs.crowdsec.net/u/console/ip_reputation/api_keys/) in the CrowdSec documentation.
 ::::
 
 ### Get API credentials [crowdsec-cti-api-credentials]
 
 1. Sign in to the [CrowdSec Console](https://app.crowdsec.net/).
 2. Go to **Settings** → **CTI API Keys**.
-3. Select **New Key**, and then select a quota. A free key is always available.
+3. Select **New Key**, and then select a quota.
 4. Copy the key.
 
 ### Connector configuration [crowdsec-cti-connector-configuration]
@@ -65,7 +57,7 @@ Use the [Action configuration settings](/reference/configuration-reference/alert
 
 ### Test connectors [crowdsec-cti-connector-test]
 
-You can test connectors when you create or edit the connector in {{kib}}. The test reads the plan of the key, to check that CrowdSec accepts the key. It doesn't check that the plan covers the actions you want to use.
+You can test connectors when you create or edit the connector in {{kib}}. The test reads the details of the key, to check that CrowdSec accepts it. It doesn't check that the key covers the actions you want to use.
 
 ## Connector actions [crowdsec-cti-connector-actions]
 
@@ -158,7 +150,7 @@ For a text input such as `ip`, `query`, or `since`, use `{{ }}`. If the template
 ## Troubleshooting [crowdsec-cti-troubleshooting]
 
 An action fails with status code 403
-:   CrowdSec refused the key. Check that the key still exists in **Settings** → **CTI API Keys**. If only some actions fail, check that your plan covers them in [Required permissions](#crowdsec-cti-required-permissions).
+:   CrowdSec refused the key. Check that the key still exists in **Settings** → **CTI API Keys**. If only some actions fail, refer to [Required permissions](#crowdsec-cti-required-permissions).
 
 An action fails with status code 429
 :   The key reached its quota. Wait until the quota renews, or get a key with a larger quota.

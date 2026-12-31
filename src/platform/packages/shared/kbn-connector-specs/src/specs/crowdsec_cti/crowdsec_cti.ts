@@ -126,7 +126,7 @@ export const CrowdSecCti: ConnectorSpec = {
               }),
               helpText: i18n.translate('connectorSpecs.crowdsecCti.auth.apiKey.helpText', {
                 defaultMessage:
-                  'In the CrowdSec Console, open Settings, CTI API Keys. With the free Community plan, only getIpReputation works. getFireList and batchLookupIps need a paid CrowdSec plan, and searchCti needs an Advanced CTI plan.',
+                  'In the CrowdSec Console, open Settings, CTI API Keys. searchCti, getFireList, and batchLookupIps need a commercial CrowdSec CTI subscription.',
               }),
             },
           },
@@ -140,7 +140,7 @@ export const CrowdSecCti: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        "Get what CrowdSec knows about one IP address: reputation, confidence, behaviors, attack scenarios, background noise, first and last seen. Returns found: false when CrowdSec has no information on the address. found: false, or reputation unknown, doesn't mean that the address is safe. An address with a classifications.false_positives tag must not be treated as malicious. In scores, a high trust means reliable reports, not a safe address. Each call uses the monthly quota of the key: 120 lookups with the free Community plan.",
+        "Get what CrowdSec knows about one IP address: reputation, confidence, behaviors, attack scenarios, background noise, first and last seen. Returns found: false when CrowdSec has no information on the address. found: false, or reputation unknown, doesn't mean that the address is safe. An address with a classifications.false_positives tag must not be treated as malicious. In scores, a high trust means reliable reports, not a safe address. Each call uses the quota of the key.",
       input: GetIpReputationInputSchema,
       handler: async (ctx, { ip }: GetIpReputationInput) => {
         try {
@@ -165,7 +165,7 @@ export const CrowdSecCti: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'Search the CrowdSec CTI with a Lucene query, for example as_name:AMAZON-02. since is required: only the addresses updated within this duration, for example 1h or 3d. Returns items and nextPage, which is null on the last page. Needs an Advanced CTI plan from CrowdSec.',
+        'Search the CrowdSec CTI with a Lucene query, for example as_name:AMAZON-02. since is required: only the addresses updated within this duration, for example 1h or 3d. Returns items and nextPage, which is null on the last page. Needs a commercial CrowdSec CTI subscription.',
       input: SearchCtiInputSchema,
       handler: async (ctx, input: SearchCtiInput) => {
         const data = await ctiGet<CtiPage>(ctx, '/smoke/search', input);
@@ -177,7 +177,7 @@ export const CrowdSecCti: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'List the addresses of the CrowdSec community blocklist. Block only the items with state validated, and only until expiration: refused means that CrowdSec removed the address, for example as a false positive. Returns items and nextPage, which is null on the last page. Above about 500 items per page, use a workflow step with max-step-size. Needs a paid CrowdSec plan.',
+        'List the addresses of the CrowdSec community blocklist. Block only the items with state validated, and only until expiration: refused means that CrowdSec removed the address, for example as a false positive. Returns items and nextPage, which is null on the last page. Above about 500 items per page, use a workflow step with max-step-size. Needs a commercial CrowdSec CTI subscription.',
       input: GetFireListInputSchema,
       handler: async (ctx, input: GetFireListInput) => {
         const data = await ctiGet<CtiPage>(ctx, '/fire', input);
@@ -192,7 +192,7 @@ export const CrowdSecCti: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'Get the CrowdSec reputation of up to 50 IP addresses in one call. Returns items, total and not_found, the number of addresses that CrowdSec has no information on. The rule on classifications.false_positives of getIpReputation applies. Needs a paid CrowdSec plan.',
+        'Get the CrowdSec reputation of up to 50 IP addresses in one call. Returns items, total and not_found, the number of addresses that CrowdSec has no information on. The rule on classifications.false_positives of getIpReputation applies. Needs a commercial CrowdSec CTI subscription.',
       input: BatchLookupIpsInputSchema,
       handler: async (ctx, { ips }: BatchLookupIpsInput) =>
         ctiGet<{ items: CtiItem[]; total: number; not_found: number }>(ctx, '/smoke', {
