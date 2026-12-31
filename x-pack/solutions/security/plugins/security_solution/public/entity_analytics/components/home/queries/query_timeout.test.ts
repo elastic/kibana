@@ -6,12 +6,12 @@
  */
 
 import {
-  TILE_QUERY_TIMEOUT_MS,
-  TileQueryTimeoutError,
-  isTileQueryTimeout,
+  QUERY_TIMEOUT_MS,
+  QueryTimeoutError,
+  isQueryTimeout,
   retryUnlessTimedOut,
-  runWithTileTimeout,
-} from './tile_query_timeout';
+  runWithQueryTimeout,
+} from './query_timeout';
 
 /** A query that resolves only when told to, and rejects as a search does when its signal aborts. */
 const pendingQuery = () => {
@@ -26,39 +26,39 @@ const pendingQuery = () => {
   return { run, resolve: (value: string) => resolve(value), signal: () => seen };
 };
 
-describe('runWithTileTimeout', () => {
+describe('runWithQueryTimeout', () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
 
   it('gives up after 90 seconds, aborting the query, and says it timed out', async () => {
-    expect(TILE_QUERY_TIMEOUT_MS).toBe(90_000);
+    expect(QUERY_TIMEOUT_MS).toBe(90_000);
     const query = pendingQuery();
-    const result = runWithTileTimeout(undefined, query.run);
-    jest.advanceTimersByTime(TILE_QUERY_TIMEOUT_MS - 1);
+    const result = runWithQueryTimeout(undefined, query.run);
+    jest.advanceTimersByTime(QUERY_TIMEOUT_MS - 1);
     expect(query.signal()?.aborted).toBe(false);
     jest.advanceTimersByTime(1);
-    await expect(result).rejects.toBeInstanceOf(TileQueryTimeoutError);
+    await expect(result).rejects.toBeInstanceOf(QueryTimeoutError);
     expect(query.signal()?.aborted).toBe(true);
   });
 
   it('returns the result of a query that finishes in time', async () => {
     const query = pendingQuery();
-    const result = runWithTileTimeout(undefined, query.run);
+    const result = runWithQueryTimeout(undefined, query.run);
     query.resolve('done');
     await expect(result).resolves.toBe('done');
     // The timer is cleared: nothing aborts later.
-    jest.advanceTimersByTime(TILE_QUERY_TIMEOUT_MS);
+    jest.advanceTimersByTime(QUERY_TIMEOUT_MS);
     expect(query.signal()?.aborted).toBe(false);
   });
 
   it('passes a cancel (a refetch or a range change) on, without calling it a timeout', async () => {
     const caller = new AbortController();
     const query = pendingQuery();
-    const result = runWithTileTimeout(caller.signal, query.run);
+    const result = runWithQueryTimeout(caller.signal, query.run);
     caller.abort();
     const error = await result.catch((e: unknown) => e);
     expect(query.signal()?.aborted).toBe(true);
-    expect(isTileQueryTimeout(error)).toBe(false);
+    expect(isQueryTimeout(error)).toBe(false);
   });
 });
 
@@ -69,6 +69,6 @@ describe('retryUnlessTimedOut', () => {
   });
 
   it('does not retry a timeout, which would only double the wait', () => {
-    expect(retryUnlessTimedOut(0, new TileQueryTimeoutError())).toBe(false);
+    expect(retryUnlessTimedOut(0, new QueryTimeoutError())).toBe(false);
   });
 });

@@ -10,8 +10,8 @@ import type { ESQLSearchResponse } from '@kbn/es-types';
 import type { SecurityAppError } from '@kbn/securitysolution-t-grid';
 import { runEsqlQuery } from '../../queries/run_esql_query';
 import { useKibana } from '../../../../../common/lib/kibana';
-import { TILE_QUERY_CACHE_OPTIONS } from './tile_query_cache';
-import { retryUnlessTimedOut, runWithTileTimeout } from './tile_query_timeout';
+import { QUERY_CACHE_OPTIONS } from '../../queries/query_cache';
+import { retryUnlessTimedOut, runWithQueryTimeout } from '../../queries/query_timeout';
 
 interface TileSeriesQueryOptions<T> {
   /** Identifies the tile in the query cache. */
@@ -41,7 +41,7 @@ export const useTileSeriesQuery = <T>({
     [tileKey, query],
     async ({ signal }) => {
       if (!query) return undefined;
-      const result = await runWithTileTimeout(signal, (tileSignal) =>
+      const result = await runWithQueryTimeout(signal, (tileSignal) =>
         runEsqlQuery(data.search, query, `needs_attention_tile_${tileKey}`, tileSignal)
       );
       return parse(result);
@@ -49,7 +49,7 @@ export const useTileSeriesQuery = <T>({
     {
       enabled: enabled && Boolean(query),
       keepPreviousData: true,
-      ...TILE_QUERY_CACHE_OPTIONS,
+      ...QUERY_CACHE_OPTIONS,
       refetchOnWindowFocus: false,
       retry: retryUnlessTimedOut,
     }
