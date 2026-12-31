@@ -326,9 +326,16 @@ export const compareCmd: Command<void> = {
         abortComparison('⚠️ Pinned-baseline comparison skipped', message);
         return;
       }
-      const taskModelId = targetExperimentId.split('::').pop();
+      const { modelId: taskModelId, reasoningEffort } = parseExecutionIdModelSegment(
+        targetExperimentId.split('::').pop() ?? ''
+      );
+      const describeEffort = (effort?: string) => effort ?? 'the provider default';
 
-      log.info(`Looking up pinned baseline for suite "${suiteId}" (model: ${taskModelId})...`);
+      log.info(
+        `Looking up pinned baseline for suite "${suiteId}" (model: ${taskModelId}${
+          reasoningEffort ? ` @${reasoningEffort}` : ''
+        })...`
+      );
 
       let pinned;
       try {
@@ -348,6 +355,18 @@ export const compareCmd: Command<void> = {
           `Seed one from a green run on main: \`node scripts/evals ext pin-baseline --suite ${suiteId} --execution-id <id>\``;
         log.warning(message);
         emitMarkdownNote('ℹ️ No pinned baseline', message);
+        return;
+      }
+      // The registry keeps one latest pin per (suite, task model), whatever effort it ran at, and
+      // a verdict across two efforts would measure the effort, not the change under test.
+      const pinnedReasoningEffort = pinned.task_model?.reasoning_effort;
+      if (pinnedReasoningEffort !== reasoningEffort) {
+        const message =
+          `The pinned baseline for suite \`${suiteId}\` and model \`${taskModelId}\` ran at ` +
+          `reasoning effort ${describeEffort(pinnedReasoningEffort)}, this run at ` +
+          `${describeEffort(reasoningEffort)}. Pin a run at the same effort to compare them.`;
+        log.warning(message);
+        emitMarkdownNote('ℹ️ No pinned baseline at this reasoning effort', message);
         return;
       }
 
