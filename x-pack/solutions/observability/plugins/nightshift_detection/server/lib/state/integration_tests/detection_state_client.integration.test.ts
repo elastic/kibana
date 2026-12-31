@@ -108,4 +108,18 @@ describe('DetectionStateClient on saved objects', () => {
     expect(rejected).toHaveLength(1);
     expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(StateConflictError);
   });
+  it('reserves the final daily judge call once across competing ticks and resets at midnight UTC', async () => {
+    const racing = new DetectionStateClient(withReadBarrier(repository, 2));
+    const reservation = { spaceId: nextSpaceId(), now: Date.UTC(2026, 11, 30, 23), limit: 1 };
+    const result = await Promise.all([
+      racing.reserveJudgeCall(reservation),
+      racing.reserveJudgeCall(reservation),
+    ]);
+
+    expect(result.filter(Boolean)).toHaveLength(1);
+    await expect(racing.reserveJudgeCall(reservation)).resolves.toBe(false);
+    await expect(
+      racing.reserveJudgeCall({ ...reservation, now: Date.UTC(2026, 11, 31) })
+    ).resolves.toBe(true);
+  });
 });

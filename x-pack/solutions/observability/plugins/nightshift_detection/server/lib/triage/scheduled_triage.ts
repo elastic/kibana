@@ -8,6 +8,7 @@
 import { inject, injectable, optional } from 'inversify';
 import { createHash } from 'crypto';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
+import { agentBuilderApiPrivileges } from '@kbn/agent-builder-plugin/server';
 import type {
   CoreStart as CoreStartServices,
   ElasticsearchClient,
@@ -27,10 +28,15 @@ import type { NightshiftDetectionConfig } from '../../config';
 import { ActivityLog } from '../activity/activity_log';
 import { memoizeDependencyMap } from '../dependency_map/memoize_dependency_map';
 import { DependencyMap } from '../dependency_map/tokens';
-import { DetectionEngineSystemClient, RunContext } from '../engine/tokens';
+import {
+  DetectionEngineDataClient,
+  DetectionEngineSystemClient,
+  RunContext,
+} from '../engine/tokens';
 import { EventStore, getEventBaselineWindows, type StoredEvent } from '../events/event_store';
 import { getMemberSignalRefs, toSignalRef } from '../judge_case/signal_evidence_refs';
-import { RunSummaryStore } from '../runs/run_summary_store';
+import { buildCaseTopology } from '../judge_case/case_topology';
+import type { CaseTopology } from '../judge_case/case_topology';
 import { DetectionSignalStore } from '../signals/signal_store';
 import { DetectionStateClient } from '../state';
 import { StrategyCatalog } from '../strategies/strategy_catalog';
@@ -51,7 +57,12 @@ import { createSignalTriageResolver } from './resolve_signal_triage';
 import { TriageQueue, type TriagePublication } from './triage_queue_store';
 import { triageQueueDataStream } from './triage_queue_data_stream';
 import { createCircuitBreaker } from './triager/circuit_breaker';
-import { createTriagerAgentRunner } from './triager/create_agent_runner';
+import {
+  createTriagerAgentRunner,
+  type CreateTriagerAgentRunnerParams,
+} from './triager/create_agent_runner';
+import type { TriagerMode } from '../../../common/detection_triage';
+import { getErrorMessage } from '../errors/get_error_message';
 import type { RunTriagerDeps } from './triager/run_triager';
 import { createTriagerBudget, createTriagerSettings } from './triager/triager_policy';
 
@@ -80,8 +91,8 @@ export class ScheduledTriage {
     @inject(DetectionSignalStore) private readonly signals: DetectionSignalStore,
     @inject(DependencyMap) private readonly topology: IDependencyMap,
     @inject(DetectionEngineSystemClient) private readonly esClient: ElasticsearchClient,
+    @inject(DetectionEngineDataClient) private readonly dataClient: ElasticsearchClient,
     @inject(StrategyCatalog) private readonly strategies: StrategyCatalog,
-    @inject(RunSummaryStore) private readonly summaries: RunSummaryStore,
     @inject(DetectionStateClient) private readonly state: DetectionStateClient,
     @inject(Request) private readonly request: KibanaRequest,
     @inject(PluginInitializer('config'))
@@ -106,12 +117,12 @@ export class ScheduledTriage {
 
   public async run({
     now,
-    signal,
+    abortSignal,
     coveredWindows,
     judge,
   }: {
     now: number;
-    signal: AbortSignal;
+    abortSignal: AbortSignal;
     coveredWindows: ReadonlyMap<string, CoveredWindow>;
     judge: ScheduledTriageResult['judge'];
   }): Promise<ScheduledTriageResult> {
@@ -126,26 +137,30 @@ export class ScheduledTriage {
     if ((refreshed._shards?.failed ?? 0) > 0) {
       throw new Error('Could not refresh the triage queue before recovering decisions');
     }
-    const earlier = new Map<string, Map<number, DetectionSignal>>();
+    // A signal published in this tick is not searchable yet, so later baseline reads of the same
+    // series overlay these instead.
+    const publishedInTick = new Map<string, Map<number, DetectionSignal>>();
+    const detectionSignals: Pick<DetectionSignalStore, 'publish'> = {
+      publish: async (params) => {
+        const { detectionSignal } = params;
+        await this.signals.publish(params);
+        const series = publishedInTick.get(detectionSignal.group_hash) ?? new Map();
+        series.set(detectionSignal.data.bucket_start, detectionSignal);
+        publishedInTick.set(detectionSignal.group_hash, series);
+      },
+    };
     const counts = await publishTriageQueue({
       spaceId,
       runId,
-      signal,
+      abortSignal,
       queue: this.queue,
       events: this.events,
-      signals: {
-        publish: async (reading, readingId, recovering) => {
-          await this.signals.publish(reading, readingId, recovering);
-          const history = earlier.get(reading.group_hash) ?? new Map<number, DetectionSignal>();
-          history.set(reading.data.bucket_start, reading);
-          earlier.set(reading.group_hash, history);
-        },
-      },
+      detectionSignals,
       activity: this.activity,
       addedSince: previousScan === undefined ? undefined : previousScan - QUEUE_SCAN_OVERLAP_MS,
-      prepare: () => this.prepare({ now, signal, coveredWindows, judge, earlier }),
+      prepare: () => this.prepare({ now, abortSignal, coveredWindows, judge, publishedInTick }),
     });
-    if (!signal.aborted) {
+    if (!abortSignal.aborted) {
       await this.state.advanceTriageQueueScanStart(spaceId, scanStart);
     }
     return { ...counts, judge };
@@ -153,87 +168,75 @@ export class ScheduledTriage {
 
   private async prepare({
     now,
-    signal: abortSignal,
+    abortSignal,
     coveredWindows,
     judge: judgeCounts,
-    earlier,
+    publishedInTick,
   }: {
     now: number;
-    signal: AbortSignal;
+    abortSignal: AbortSignal;
     coveredWindows: ReadonlyMap<string, CoveredWindow>;
     judge: ScheduledTriageResult['judge'];
-    earlier: ReadonlyMap<string, ReadonlyMap<number, DetectionSignal>>;
+    publishedInTick: ReadonlyMap<string, ReadonlyMap<number, DetectionSignal>>;
   }) {
-    const { spaceId, accountId } = this.runContext;
+    const { spaceId } = this.runContext;
     const settings = createTriagerSettings(this.config.get<NightshiftDetectionConfig>().triager);
     const values = settings.get(spaceId);
     const from = new Date(now).setUTCHours(0, 0, 0, 0);
     const loadedEvents = await this.events.read({ spaceId, series: [] });
     const workingSet = new Map(loadedEvents.map((stored) => [stored.event.event_id, stored]));
-    const [opened, recent] = await Promise.all([
-      this.events.countOpenedSince(spaceId, from),
-      values.mode === 'judge' ? this.summaries.readRecent({ spaceId, now }) : undefined,
-    ]);
+    const opened = await this.events.countOpenedSince(spaceId, from);
     const dependencyMap = memoizeDependencyMap(this.topology);
     const budget = createTriagerBudget({
       settings: values,
-      callsToday: recent?.judgeCallsToday ?? 0,
+      callsToday: 0,
     });
     let currentSignal: DetectionSignal | undefined;
-    let judge: RunTriagerDeps['judge'];
-    const { agentBuilder, request } = this;
-    if (values.mode === 'judge' && agentBuilder && accountId) {
-      judge = {
-        runner: createTriagerAgentRunner({
-          agentBuilder,
-          request,
-          expectedServiceAccountId: accountId,
-          abortSignal,
-          logger: this.logger,
-          resolveConnectorId: () =>
-            resolveNightshiftModelForRequest({
-              request,
-              inference: this.inference,
-              searchInferenceEndpoints: this.endpoints,
-              savedObjects: this.savedObjects,
-              uiSettings: this.uiSettings,
-              step: 'detectionTriager',
-            }),
-          getBatchData: ([entry]) => {
-            if (!entry || !currentSignal || entry.candidate.caseId !== currentSignal.group_hash) {
-              throw new Error('Missing reading for the scheduled triage case');
-            }
-            const ref = toSignalRef(currentSignal);
-            return {
-              cases: [
-                { detection_id: ref.caseId, source_id: ref.source_id, case: entry.judgeCase },
-              ],
-              plan: {
-                signals: [{ ...ref, fromQueue: true }],
-                memberSignals: getMemberSignalRefs(entry.judgeCase, (eventId, groupHash) => {
-                  const member = workingSet
-                    .get(eventId)
-                    ?.event.members.find((entryMember) => entryMember.group_hash === groupHash);
-                  return member && toMemberEvidenceRef(member);
-                }),
+    let currentTopology: CaseTopology | undefined;
+    const judgeDeps = await this.createJudge({
+      mode: values.mode,
+      spaceId,
+      abortSignal,
+      getBatchData: ([entry]) => {
+        if (!entry || !currentSignal || entry.candidate.caseId !== currentSignal.group_hash) {
+          throw new Error('Missing reading for the scheduled triage case');
+        }
+        const ref = toSignalRef(currentSignal);
+        return {
+          cases: [
+            {
+              detection_id: ref.caseId,
+              source_id: ref.source_id,
+              case: {
+                ...entry.judgeCase,
+                ...(currentTopology && { topology: currentTopology }),
               },
-            };
+            },
+          ],
+          plan: {
+            signals: [{ ...ref, fromQueue: true }],
+            memberSignals: getMemberSignalRefs(entry.judgeCase, (eventId, groupHash) => {
+              const member = workingSet
+                .get(eventId)
+                ?.event.members.find((entryMember) => entryMember.group_hash === groupHash);
+              return member && toMemberEvidenceRef(member);
+            }),
           },
-        }),
-        ensureAgent: async () => {
-          const registry = await agentBuilder.agents.getRegistry({ request });
-          const agent = await registry.get(NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID);
-          if (agent.service_account_id !== accountId) {
-            throw new Error('The detection triager is not bound to the space’s detection account');
-          }
-        },
-      };
-    }
+        };
+      },
+    });
 
     const resolve = createSignalTriageResolver(spaceId, {
-      judge,
+      ...judgeDeps,
       settings,
       budget,
+      reserveCall: async () =>
+        !abortSignal.aborted &&
+        this.state.reserveJudgeCall({
+          spaceId,
+          now: Date.now(),
+          limit: Math.floor(values.maxCallsPerDay),
+        }),
       breaker: createCircuitBreaker(),
       activity: this.activity,
       logger: this.logger,
@@ -279,6 +282,7 @@ export class ScheduledTriage {
                 esClient: this.esClient,
                 abortSignal,
                 coveredWindow: coveredWindows.get(data.strategy),
+                publishedInTick: publishedInTick.get(groupHash)?.values(),
               })
             : { history: [], evaluatedMinutes: [] },
         ]);
@@ -287,7 +291,18 @@ export class ScheduledTriage {
           signal: toJoinSignal(reading, nodes),
           openEvents,
         });
-        if (dependencies) {
+        const decision = decideSignalTriage({
+          signal: reading,
+          baseline: {
+            ...baselineInputs,
+            excludeWindows: events.flatMap((event) => getEventBaselineWindows(event, groupHash)),
+          },
+          events,
+          openEvents,
+          nodes,
+          dependencies,
+        });
+        if (dependencies && decision.activity.some(({ step }) => step === 'join')) {
           this.activity.record({
             step: 'join',
             action: 'topology_coverage',
@@ -297,27 +312,11 @@ export class ScheduledTriage {
             ...(dependencies.reason && { notes: [dependencies.reason] }),
           });
         }
-        const decision = decideSignalTriage({
-          signal: reading,
-          baseline: {
-            evaluatedMinutes: baselineInputs.evaluatedMinutes,
-            history: [
-              ...baselineInputs.history.filter(
-                ({ bucket_start: bucketStart }) => !earlier.get(groupHash)?.has(bucketStart)
-              ),
-              ...Array.from(earlier.get(groupHash)?.values() ?? [])
-                .filter((record) => record.data.strategy_version === data.strategy_version)
-                .map(({ status, data: record }) => ({ ...record, status })),
-            ],
-            excludeWindows: events.flatMap((event) => getEventBaselineWindows(event, groupHash)),
-          },
-          events,
-          openEvents,
-          nodes,
-          dependencies,
-        });
         const cap = this.strategies.get(data.strategy)?.descriptor.daily_new_event_cap ?? 0;
         currentSignal = reading;
+        currentTopology = dependencies
+          ? buildCaseTopology({ signal: toJoinSignal(reading, nodes), openEvents, dependencies })
+          : undefined;
         let result: Awaited<ReturnType<typeof resolve>>;
         try {
           result = await resolve({
@@ -338,6 +337,7 @@ export class ScheduledTriage {
           });
         } finally {
           currentSignal = undefined;
+          currentTopology = undefined;
           judgeCounts.calls = budget.callsMade;
         }
         if (result.judgeResult?.template && result.judgeResult.reason !== 'mode') {
@@ -364,10 +364,77 @@ export class ScheduledTriage {
           nodes: nodes.get(groupHash) ?? [],
           judgeResult: result.judgeResult,
           current: current?.event,
+          memberPatch: result.memberPatch,
           readingId,
           now,
         });
         return { triage, event, version: current?.version };
+      },
+    };
+  }
+
+  private async createJudge({
+    mode,
+    spaceId,
+    abortSignal,
+    getBatchData,
+  }: {
+    mode: TriagerMode;
+    spaceId: string;
+    abortSignal: AbortSignal;
+    getBatchData: CreateTriagerAgentRunnerParams['getBatchData'];
+  }): Promise<Pick<RunTriagerDeps, 'judge' | 'judgeUnavailableNote'>> {
+    const { accountId } = this.runContext;
+    const { agentBuilder, request } = this;
+    if (mode !== 'judge' || !agentBuilder || !accountId || abortSignal.aborted) {
+      return {};
+    }
+    try {
+      const { has_all_requested: allowed } = await this.dataClient.security.hasPrivileges({
+        application: [
+          {
+            application: 'kibana-.kibana',
+            resources: [`space:${spaceId}`],
+            privileges: [`api:${agentBuilderApiPrivileges.invokeBoundAgents}`],
+          },
+        ],
+      });
+      if (!allowed) {
+        return {
+          judgeUnavailableNote:
+            'The detection account cannot invoke the bound triager in this space.',
+        };
+      }
+    } catch (error) {
+      this.logger.warn(`Could not check the bound triager privilege: ${getErrorMessage(error)}`);
+      return { judgeUnavailableNote: 'Could not verify access to the bound triager.' };
+    }
+    return {
+      judge: {
+        runner: createTriagerAgentRunner({
+          agentBuilder,
+          request,
+          expectedServiceAccountId: accountId,
+          abortSignal,
+          logger: this.logger,
+          resolveConnectorId: () =>
+            resolveNightshiftModelForRequest({
+              request,
+              inference: this.inference,
+              searchInferenceEndpoints: this.endpoints,
+              savedObjects: this.savedObjects,
+              uiSettings: this.uiSettings,
+              step: 'detectionTriager',
+            }),
+          getBatchData,
+        }),
+        ensureAgent: async () => {
+          const registry = await agentBuilder.agents.getRegistry({ request });
+          const agent = await registry.get(NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID);
+          if (agent.service_account_id !== accountId) {
+            throw new Error('The detection triager is not bound to the space’s detection account');
+          }
+        },
       },
     };
   }

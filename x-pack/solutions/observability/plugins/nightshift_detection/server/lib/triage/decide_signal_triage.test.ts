@@ -7,6 +7,7 @@
 
 import { DETECTION_SIGNAL_SOURCE } from '../../../common/constants';
 import type { DetectionSignal } from '../../../common/detection_signal';
+import { MINUTE_MS } from '../../../common/time';
 import type { IdentityEvent } from '../../../common/identity';
 import type { JoinEvent } from '../../../common/join_candidates';
 import { decideSignalTriage } from './decide_signal_triage';
@@ -96,7 +97,7 @@ describe('decideSignalTriage', () => {
       baseline: {
         ...input.baseline,
         history: Array.from({ length: 60 }, (_, index) => ({
-          bucket_start: signal.data.bucket_start - (index + 1) * 60_000,
+          bucket_start: signal.data.bucket_start - (index + 1) * MINUTE_MS,
           status: 'breached' as const,
           unit: signal.data.unit,
           value: signal.data.value,

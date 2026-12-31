@@ -60,8 +60,14 @@ function OutcomeView({
         <TickResultView
           result={outcome.response}
           signalsHref={
+            (outcome.response.status === 'completed' &&
+              outcome.response.triage?.published_signals) ||
             outcome.response.strategies.some(({ signals }) => signals > 0)
-              ? getSignalsHref?.(getTickTimeRange(result))
+              ? getSignalsHref?.(
+                  (outcome.response.status === 'completed' &&
+                    outcome.response.triage?.published_range) ||
+                    getTickTimeRange(result)
+                )
               : undefined
           }
         />

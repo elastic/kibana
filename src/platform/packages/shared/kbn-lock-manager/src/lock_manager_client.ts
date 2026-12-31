@@ -233,7 +233,7 @@ export class LockManager {
 
   public async extendTtl(ttl: number): Promise<boolean> {
     try {
-      await this.esClient.update<LockDocument>({
+      const { result } = await this.esClient.update<LockDocument>({
         index: LOCKS_CONCRETE_INDEX_NAME,
         id: this.lockId,
         script: {
@@ -251,6 +251,9 @@ export class LockManager {
           },
         },
       });
+      if (result === 'noop') {
+        return false;
+      }
       this.logger.debug(`Lock "${this.lockId}" extended ttl with ${prettyMilliseconds(ttl)}.`);
       return true;
     } catch (error) {
@@ -295,9 +298,10 @@ export async function withLock<T>(
     logger: Logger;
     lockId: LockId;
   } & AcquireOptions,
-  callback: () => Promise<T>
+  callback: (lease: AbortSignal) => Promise<T>
 ): Promise<T> {
   const lockManager = new LockManager(lockId, esClient, logger);
+  const acquireStarted = performance.now();
   const acquired = await lockManager.acquire({ metadata, ttl });
 
   if (!acquired) {
@@ -309,22 +313,44 @@ export async function withLock<T>(
   const extendInterval = Math.floor(ttl / 4);
   logger.debug(`Extending TTL for lock "${lockId}" every ${prettyMilliseconds(extendInterval)}`);
 
+  const lease = new AbortController();
+  const loseLease = () => lease.abort('the run lock was lost');
+  let expires = setTimeout(loseLease, Math.max(0, ttl - (performance.now() - acquireStarted)));
+  if (performance.now() - acquireStarted >= ttl) {
+    loseLease();
+  }
   let extendTTlPromise = Promise.resolve(true);
   const intervalId = setInterval(() => {
     // wait for the previous extendTtl request to finish before sending the next one. This is to avoid flooding ES with extendTtl requests in cases where ES is slow to respond.
     extendTTlPromise = extendTTlPromise
-      .then(() => lockManager.extendTtl(ttl))
+      .then(async () => {
+        if (lease.signal.aborted) {
+          return false;
+        }
+        const renewalStarted = performance.now();
+        const renewed = await lockManager.extendTtl(ttl);
+        if (!renewed || performance.now() - renewalStarted >= ttl) {
+          loseLease();
+        } else if (!lease.signal.aborted) {
+          clearTimeout(expires);
+          expires = setTimeout(loseLease, Math.max(0, ttl - (performance.now() - renewalStarted)));
+        }
+        return renewed;
+      })
       .catch((err) => {
         logger.error(`Failed to extend lock "${lockId}":`, err);
+        loseLease();
         return false;
       });
   }, extendInterval);
 
   try {
-    return await callback();
+    return await callback(lease.signal);
   } finally {
     try {
       clearInterval(intervalId);
+      clearTimeout(expires);
+      loseLease();
       await extendTTlPromise;
       await lockManager.release();
     } catch (error) {

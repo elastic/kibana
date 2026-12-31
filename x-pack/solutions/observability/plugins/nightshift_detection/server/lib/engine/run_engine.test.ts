@@ -139,9 +139,9 @@ describe('EngineRunner', () => {
     ]);
     expect(signals.written).toHaveLength(2);
     expect(
-      (await state.readGeneratorStates({ spaceId: SPACE_ID, strategyIds: [TEST_STRATEGY_ID] })).get(
-        TEST_STRATEGY_ID
-      )
+      (
+        await state.readEnqueueCheckpoints({ spaceId: SPACE_ID, strategyIds: [TEST_STRATEGY_ID] })
+      ).get(TEST_STRATEGY_ID)
     ).toBe(NOW);
   });
 
@@ -160,7 +160,7 @@ describe('EngineRunner', () => {
       ],
     });
     expect(signals.written).toHaveLength(2);
-    const processedUntil = await state.readGeneratorStates({
+    const processedUntil = await state.readEnqueueCheckpoints({
       spaceId: SPACE_ID,
       strategyIds: ['failing_strategy', TEST_STRATEGY_ID],
     });
@@ -190,7 +190,7 @@ describe('EngineRunner', () => {
       strategies: [{ id: TEST_STRATEGY_ID, signals: 1, breached: 1, error: expect.any(String) }],
     });
     expect(
-      await state.readGeneratorStates({ spaceId: SPACE_ID, strategyIds: [TEST_STRATEGY_ID] })
+      await state.readEnqueueCheckpoints({ spaceId: SPACE_ID, strategyIds: [TEST_STRATEGY_ID] })
     ).toEqual(new Map());
   });
 
@@ -228,7 +228,7 @@ describe('EngineRunner', () => {
 
   it('records the stored signals, then a checkpoint failure, when the state cannot advance', async () => {
     const state = createStateClient();
-    jest.spyOn(state, 'advanceGeneratorState').mockRejectedValue(new Error('version conflict'));
+    jest.spyOn(state, 'advanceEnqueueCheckpoint').mockRejectedValue(new Error('version conflict'));
     const { runner, activity } = createRunner({ state });
 
     await runner.run({ now: NOW });
@@ -265,7 +265,7 @@ describe('EngineRunner', () => {
       message: expect.stringContaining('Queued 2 signal(s)'),
     });
     expect(
-      await state.readGeneratorStates({ spaceId: SPACE_ID, strategyIds: [TEST_STRATEGY_ID] })
+      await state.readEnqueueCheckpoints({ spaceId: SPACE_ID, strategyIds: [TEST_STRATEGY_ID] })
     ).toEqual(new Map());
   });
 
@@ -320,7 +320,7 @@ describe('EngineRunner', () => {
   it('keeps a run failed when the caller leaves and the checkpoint write then fails', async () => {
     const state = createStateClient();
     const controller = new AbortController();
-    jest.spyOn(state, 'advanceGeneratorState').mockImplementation(async () => {
+    jest.spyOn(state, 'advanceEnqueueCheckpoint').mockImplementation(async () => {
       controller.abort('the request went away');
       throw new Error('version conflict');
     });
@@ -333,7 +333,7 @@ describe('EngineRunner', () => {
 
   it('writes a failed summary when the run throws', async () => {
     const state = createStateClient();
-    jest.spyOn(state, 'readGeneratorStates').mockRejectedValue(new Error('state unreadable'));
+    jest.spyOn(state, 'readEnqueueCheckpoints').mockRejectedValue(new Error('state unreadable'));
     const { runner, summaries } = createRunner({ state });
 
     await expect(runner.run({ now: NOW })).rejects.toThrow('state unreadable');
@@ -371,7 +371,7 @@ describe('EngineRunner', () => {
     });
     expect(signals.written).toHaveLength(0);
     expect(
-      await state.readGeneratorStates({ spaceId: SPACE_ID, strategyIds: [TEST_STRATEGY_ID] })
+      await state.readEnqueueCheckpoints({ spaceId: SPACE_ID, strategyIds: [TEST_STRATEGY_ID] })
     ).toEqual(new Map());
   });
 
@@ -403,7 +403,7 @@ describe('EngineRunner', () => {
       strategies: [{ id: 'ignores_abort', error: 'the run budget is spent' }],
     });
     expect(
-      await state.readGeneratorStates({ spaceId: SPACE_ID, strategyIds: ['ignores_abort'] })
+      await state.readEnqueueCheckpoints({ spaceId: SPACE_ID, strategyIds: ['ignores_abort'] })
     ).toEqual(new Map());
     expect(held.has(SPACE_ID)).toBe(false);
   });

@@ -241,11 +241,11 @@ describe('RuleEventsSignalStore reading from .rule-events', () => {
       httpServerMock.createKibanaRequest(),
       {
         getAlertEventsClientWithRequest: async () => ({
-          createSignalEvent: async (_event, options) => {
+          createSignalEvent: async (event, options) => {
             await esClient.create({
               index: ALERT_EVENTS_DATA_STREAM,
               id: options?.documentId ?? 'no-reading-id',
-              document: { '@timestamp': signal.scheduled_timestamp, ...signal },
+              document: { '@timestamp': event.timestamp, ...signal, data: event.data },
             });
             throw new Error('lost acknowledgement');
           },
@@ -257,9 +257,11 @@ describe('RuleEventsSignalStore reading from .rule-events', () => {
     );
     const readingId = 'unmatched-read-once';
 
-    await expect(writer.publish(signal, readingId)).rejects.toThrow('lost acknowledgement');
+    await expect(writer.publish({ detectionSignal: signal, readingId })).rejects.toThrow(
+      'lost acknowledgement'
+    );
     await esClient.indices.rollover({ alias: ALERT_EVENTS_DATA_STREAM });
-    await writer.publish(signal, readingId, true);
+    await writer.publish({ detectionSignal: signal, readingId, recovering: true });
 
     const { hits } = await esClient.search<DetectionSignal>({
       index: ALERT_EVENTS_DATA_STREAM,

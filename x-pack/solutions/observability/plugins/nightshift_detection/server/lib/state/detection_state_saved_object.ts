@@ -17,6 +17,11 @@ export interface GeneratorStateAttributes {
   processed_until: number;
 }
 
+export interface TriagerBudgetAttributes {
+  day_start: number;
+  calls: number;
+}
+
 /**
  * The engine's state, one object per document in the space it belongs to, so the state of a space
  * goes with the space. Hidden: the engine reads and writes it with the internal repository. The
@@ -38,6 +43,34 @@ export const detectionStateSavedObjectType: SavedObjectsType = {
         // upgrade.
         forwardCompatibility: schema.object(
           { processed_until: schema.maybe(schema.number()) },
+          { unknowns: 'ignore' }
+        ),
+      },
+    },
+    2: {
+      changes: [],
+      schemas: {
+        create: schema.object(
+          {
+            processed_until: schema.maybe(schema.number()),
+            day_start: schema.maybe(schema.number({ min: 0 })),
+            calls: schema.maybe(schema.number({ min: 0 })),
+          },
+          {
+            validate: ({ processed_until: checkpoint, day_start: day, calls }) =>
+              checkpoint !== undefined
+                ? undefined
+                : day !== undefined && calls !== undefined
+                  ? undefined
+                  : 'Expected a checkpoint or a triager allowance',
+          }
+        ),
+        forwardCompatibility: schema.object(
+          {
+            processed_until: schema.maybe(schema.number()),
+            day_start: schema.maybe(schema.number()),
+            calls: schema.maybe(schema.number()),
+          },
           { unknowns: 'ignore' }
         ),
       },

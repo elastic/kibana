@@ -26,7 +26,7 @@ import type { GenerateResult } from '../strategies/types';
 import { planWindows } from './plan_windows';
 import type { PlannedWindow } from './plan_windows';
 import { SpaceRunLock } from './space_run_lock';
-import type { StrategyRunResult, TickResult } from '../../../common/tick';
+import type { StrategyRunResult, TickResult, TickTriageResult } from '../../../common/tick';
 import { createRunSummary } from '../runs/create_run_summary';
 import { RunSummaryStore } from '../runs/run_summary_store';
 import { ScheduledTriage } from '../triage/scheduled_triage';
@@ -179,7 +179,14 @@ export class EngineRunner {
       // 2. One run per space at a time. The lock is released when the callback ends, however it ends.
       const outcome = await this.spaceRunLock.run({
         spaceId,
-        callback: () => this.runLocked({ now, skipBacklog, abortSignal, judge }),
+        callback: (lease) =>
+          this.runLocked({
+            now,
+            skipBacklog,
+            abortSignal,
+            lease,
+            judge,
+          }),
       });
       result = outcome.ran ? outcome.result : { run_id: runId, status: 'busy', strategies: [] };
       return result;
@@ -208,11 +215,13 @@ export class EngineRunner {
     now,
     skipBacklog,
     abortSignal,
+    lease,
     judge,
   }: {
     now: number;
     skipBacklog: boolean;
     abortSignal?: AbortSignal;
+    lease?: AbortSignal;
     judge: { calls: number; template_fallbacks: number };
   }): Promise<Extract<TickResult, { status: 'completed' }>> {
     const { runId, spaceId } = this.runContext;
@@ -220,14 +229,28 @@ export class EngineRunner {
     const budgetTimer = setTimeout(() => budget.abort('the run budget is spent'), RUN_BUDGET_MS);
     const abortRun = () => budget.abort(abortSignal?.reason ?? 'the run was aborted');
     abortSignal?.addEventListener('abort', abortRun, { once: true });
+    const leaseLost = () => budget.abort(lease?.reason ?? 'the run lock was lost');
+    lease?.addEventListener('abort', leaseLost, { once: true });
+    if (lease?.aborted) {
+      leaseLost();
+    }
     if (abortSignal?.aborted) {
       abortRun();
     }
+    const triageStop = (): TickTriageResult['stopped'] => {
+      if (!budget.signal.aborted) {
+        return undefined;
+      }
+      if (lease?.aborted) {
+        return 'lock_lost';
+      }
+      return abortSignal?.aborted ? 'cancelled' : 'deadline';
+    };
 
     try {
       // 3. What is due: the generator state per strategy, then a window per due strategy.
       const strategies = this.catalog.list();
-      const processedUntil = await this.state.readGeneratorStates({
+      const processedUntil = await this.state.readEnqueueCheckpoints({
         spaceId,
         strategyIds: strategies.map(({ descriptor }) => descriptor.id),
       });
@@ -235,30 +258,67 @@ export class EngineRunner {
 
       // 4 and 5. Every due strategy runs on its own; one failing does not stop the others.
       const sources = windows.length > 0 ? await this.sources.list({ enabledOnly: true }) : [];
-      const coveredWindows = new Map<string, { from: number; to: number }>();
-      const results = await Promise.all(
+      const generated = await Promise.all(
         windows.map((window) =>
           this.runStrategy({
             window,
             sources,
             runSignal: budget.signal,
             callerSignal: abortSignal,
-            coveredWindows,
           })
         )
       );
 
+      const results = generated.map(({ result }) => result);
+      const coveredWindows = new Map(
+        generated.flatMap(({ result, covered }) => (covered ? [[result.id, covered] as const] : []))
+      );
       if (budget.signal.aborted) {
-        return { run_id: runId, status: 'completed', strategies: results };
+        return {
+          run_id: runId,
+          status: 'completed',
+          strategies: results,
+          triage: {
+            outcomes: {},
+            events: { opened: 0, changed: 0, closed: 0 },
+            judge,
+            published_signals: 0,
+            stopped: triageStop(),
+          },
+        };
       }
-      const { signals, ...triage } = await this.triage.run({
+      const { publishedSignals, waiting, ...triage } = await this.triage.run({
         now,
-        signal: budget.signal,
+        abortSignal: budget.signal,
         coveredWindows,
         judge,
       });
+      if (!budget.signal.aborted && waiting === 0) {
+        const enqueued = await this.state.readEnqueueCheckpoints({
+          spaceId,
+          strategyIds: strategies.map(({ descriptor }) => descriptor.id),
+        });
+        for (const [strategyId, enqueuedUntil] of enqueued) {
+          if (budget.signal.aborted) {
+            break;
+          }
+          await this.state.advanceGeneratorState({
+            spaceId,
+            strategyId,
+            processedUntil: enqueuedUntil,
+          });
+        }
+      }
       const byStrategy = new Map(results.map((result) => [result.id, result]));
-      for (const { strategy, bucketStart, breached } of signals) {
+      let firstPublished: string | undefined;
+      let lastPublished: string | undefined;
+      for (const { strategy, bucketStart, breached, scheduledAt } of publishedSignals) {
+        if (scheduledAt && (!firstPublished || scheduledAt < firstPublished)) {
+          firstPublished = scheduledAt;
+        }
+        if (scheduledAt && (!lastPublished || scheduledAt > lastPublished)) {
+          lastPublished = scheduledAt;
+        }
         const result = byStrategy.get(strategy);
         if (result && result.from <= bucketStart && bucketStart < result.to) {
           result.signals++;
@@ -268,10 +328,25 @@ export class EngineRunner {
         }
       }
 
-      return { run_id: runId, status: 'completed', strategies: results, triage };
+      const stopped = triageStop();
+      return {
+        run_id: runId,
+        status: 'completed',
+        strategies: results,
+        triage: {
+          ...triage,
+          published_signals: publishedSignals.length,
+          ...(firstPublished &&
+            lastPublished && {
+              published_range: { from: firstPublished, to: lastPublished },
+            }),
+          ...(stopped && { stopped }),
+        },
+      };
     } finally {
       clearTimeout(budgetTimer);
       abortSignal?.removeEventListener('abort', abortRun);
+      lease?.removeEventListener('abort', leaseLost);
       // Ends the run for a generator that ignores its signal and comes back after the lock is free.
       budget.abort('the run ended');
     }
@@ -282,15 +357,13 @@ export class EngineRunner {
     sources,
     runSignal,
     callerSignal,
-    coveredWindows,
   }: {
     window: PlannedWindow;
     sources: NightshiftSource[];
     runSignal: AbortSignal;
     /** The caller's own signal: the run budget also aborts `runSignal`, which is not a cancellation. */
     callerSignal?: AbortSignal;
-    coveredWindows: Map<string, { from: number; to: number }>;
-  }): Promise<StrategyRunResult> {
+  }): Promise<{ result: StrategyRunResult; covered?: { from: number; to: number } }> {
     const { spaceId, scheduledMinute } = this.runContext;
     const { strategy, from, to, skipped_minutes: skippedMinutes } = window;
     const strategyId = strategy.descriptor.id;
@@ -300,6 +373,7 @@ export class EngineRunner {
     let step: 'generate' | 'write' = 'generate';
     // Set once the signals are in, so a failure after it is reported as a checkpoint failure.
     let storedSignals: number | undefined;
+    let covered: { from: number; to: number } | undefined;
     const record = (entry: Omit<ActivityRecord, 'strategy'>) =>
       this.activity.record({ ...entry, strategy: strategyId });
     const result: StrategyRunResult = {
@@ -375,8 +449,8 @@ export class EngineRunner {
       }
       record({
         step: 'generate',
-        action: 'covered',
-        message: `Covered ${span}: ${generated.readings.length} reading(s).`,
+        action: generated.truncated ? 'truncated' : 'covered',
+        message: `${generated.truncated ? 'Partly covered' : 'Covered'} ${span}: ${generated.readings.length} reading(s).`,
         window: { from, to },
         count: generated.readings.length,
         notes: [...notes],
@@ -419,7 +493,7 @@ export class EngineRunner {
       storedSignals = signals.length;
       assertRunOpen(runSignal);
       if (!generated.truncated) {
-        coveredWindows.set(strategyId, { from, to });
+        covered = { from, to };
       }
       record({
         step: 'write',
@@ -427,7 +501,7 @@ export class EngineRunner {
         message: `Queued ${storedSignals} signal(s) of ${span} for triage.`,
         count: storedSignals,
       });
-      await this.state.advanceGeneratorState({ spaceId, strategyId, processedUntil: to });
+      await this.state.advanceEnqueueCheckpoint({ spaceId, strategyId, processedUntil: to });
     } catch (error) {
       const message = getErrorMessage(error);
       const enqueueFailed =
@@ -451,6 +525,6 @@ export class EngineRunner {
       runSignal.removeEventListener('abort', abortStrategy);
     }
 
-    return result;
+    return { result, covered };
   }
 }

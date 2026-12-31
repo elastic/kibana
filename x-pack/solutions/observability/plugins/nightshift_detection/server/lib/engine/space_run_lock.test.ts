@@ -32,7 +32,9 @@ describe('SpaceRunLock', () => {
   });
 
   it('runs the callback under a lock of its space and returns its result', async () => {
-    withLockMock.mockImplementation(async (_options, callback) => callback());
+    withLockMock.mockImplementation(async (_options, callback) =>
+      callback(new AbortController().signal)
+    );
 
     const outcome = await createLock().run({ spaceId: 'space-a', callback: async () => 42 });
 
@@ -60,7 +62,7 @@ describe('SpaceRunLock', () => {
   it('acquires again when the holder finished between the failed attempt and the read', async () => {
     withLockMock
       .mockRejectedValueOnce(new LockAcquisitionError('held'))
-      .mockImplementationOnce(async (_options, callback) => callback());
+      .mockImplementationOnce(async (_options, callback) => callback(new AbortController().signal));
     getLockMock.mockResolvedValue(undefined);
 
     const outcome = await createLock().run({ spaceId: 'space-a', callback: async () => 7 });
@@ -78,7 +80,9 @@ describe('SpaceRunLock', () => {
   });
 
   it('rethrows a lock error raised by the callback itself', async () => {
-    withLockMock.mockImplementation(async (_options, callback) => callback());
+    withLockMock.mockImplementation(async (_options, callback) =>
+      callback(new AbortController().signal)
+    );
 
     await expect(
       createLock().run({

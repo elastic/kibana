@@ -15,6 +15,11 @@ import { BASELINE_SETTINGS } from './constants';
 import { getUnitProfile } from './unit_profiles';
 import { readCoveredMinutes } from './read_covered_minutes';
 
+const getBaselineWindow = ({ data }: DetectionSignal): { from: number; to: number } => ({
+  from: data.bucket_start - BASELINE_SETTINGS.history_buckets * MINUTE_MS,
+  to: data.bucket_start,
+});
+
 /** Reads the prior readings and evaluated minutes for one signal's series. */
 export async function readBaselineInputs({
   signal,
@@ -23,17 +28,18 @@ export async function readBaselineInputs({
   spaceId,
   abortSignal,
   coveredWindow,
+  publishedInTick,
 }: {
   signal: DetectionSignal;
-  store: DetectionSignalStore;
+  store: Pick<DetectionSignalStore, 'readHistory'>;
   esClient: ElasticsearchClient;
   spaceId: string;
   abortSignal?: AbortSignal;
   coveredWindow?: { from: number; to: number };
+  publishedInTick?: Iterable<DetectionSignal>;
 }): Promise<Pick<Parameters<typeof compareWithNormal>[0], 'history' | 'evaluatedMinutes'>> {
   const { data } = signal;
-  const to = data.bucket_start;
-  const from = to - BASELINE_SETTINGS.history_buckets * MINUTE_MS;
+  const { from, to } = getBaselineWindow(signal);
   const series = { fingerprint: data.fingerprint, source_id: data.source_id };
   const history = await store.readHistory({
     spaceId,
@@ -72,8 +78,22 @@ export async function readBaselineInputs({
         { length: BASELINE_SETTINGS.history_buckets },
         (_, index) => from + index * MINUTE_MS
       );
+  const readings = new Map(
+    (history.get(getSeriesKey(series)) ?? []).map((reading) => [reading.bucket_start, reading])
+  );
+  for (const published of publishedInTick ?? []) {
+    const bucket = published.data.bucket_start;
+    if (
+      bucket >= from &&
+      bucket < to &&
+      published.group_hash === signal.group_hash &&
+      published.data.strategy_version === data.strategy_version
+    ) {
+      readings.set(bucket, { ...published.data, status: published.status });
+    }
+  }
   return {
-    history: history.get(getSeriesKey(series)) ?? [],
+    history: [...readings.values()],
     evaluatedMinutes: [...new Set([...evaluatedMinutes, ...covered])],
   };
 }

@@ -5,8 +5,7 @@
  * 2.0.
  */
 
-import { errors } from '@elastic/elasticsearch';
-import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
+import { errors, type estypes } from '@elastic/elasticsearch';
 import type { Severity } from '@kbn/significant-events-schema';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { inject, injectable } from 'inversify';
@@ -85,7 +84,9 @@ export function getEventBaselineWindows(
   return [...(event.previous_episodes ?? []), { ...event.episode, members: event.members }].flatMap(
     ({ started_at: startedAt, ended_at: to, members }) => {
       const member = members.find(({ group_hash: group }) => group === groupHash);
-      if (!member) return [];
+      if (!member) {
+        return [];
+      }
       const from = Math.max(startedAt, member.first_seen);
       return to === undefined || from < to ? [{ from, to }] : [];
     }
@@ -109,7 +110,7 @@ export class EventStore {
     series: string[];
     includeOpen?: boolean;
   }): Promise<StoredEvent[]> {
-    const should: QueryDslQueryContainer[] = includeOpen
+    const should: estypes.QueryDslQueryContainer[] = includeOpen
       ? [{ terms: { status: ['active', 'recovering'] } }]
       : [];
     if (series.length > 0) {

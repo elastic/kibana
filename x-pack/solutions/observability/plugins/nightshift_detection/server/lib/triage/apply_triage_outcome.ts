@@ -8,6 +8,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { SEVERITY_OPTIONS } from '@kbn/significant-events-schema';
 import type { DetectionSignal } from '../../../common/detection_signal';
+import type { MemberPatch } from '../../../common/identity';
 import type { TriagerResult } from '../../../common/detection_triage';
 import type { SignalTriage } from '../../../common/signal_triage';
 import type { JoinEvent } from '../../../common/join_candidates';
@@ -90,6 +91,7 @@ export function applyTriageOutcome({
   nodes,
   judgeResult,
   current,
+  memberPatch,
   readingId,
   now,
 }: {
@@ -99,6 +101,7 @@ export function applyTriageOutcome({
   nodes: readonly string[];
   judgeResult?: TriagerResult;
   current?: EngineEvent;
+  memberPatch?: MemberPatch;
   readingId: string;
   now: number;
 }): EngineEvent | undefined {
@@ -127,18 +130,23 @@ export function applyTriageOutcome({
   const members = startsEpisode ? [] : (current?.members ?? []);
   const previous = members.find(({ group_hash: id }) => id === groupHash);
   const firstSeen = previous?.first_seen ?? data.bucket_start;
-  const peakValue = Math.max(previous?.peak_value ?? data.value, data.value);
+  const peakValue =
+    memberPatch?.peak_value ?? Math.max(previous?.peak_value ?? data.value, data.value);
   const nextMember: EventMember =
     previous && data.bucket_end < previous.last_seen
-      ? { ...previous, peak_value: peakValue }
+      ? {
+          ...previous,
+          last_seen: memberPatch?.last_seen ?? previous.last_seen,
+          peak_value: peakValue,
+        }
       : {
           group_hash: groupHash,
           first_seen: firstSeen,
-          last_seen: data.bucket_end,
+          last_seen: memberPatch?.last_seen ?? data.bucket_end,
           bucket_start: data.bucket_start,
-          value: data.value,
+          value: memberPatch?.value ?? data.value,
           peak_value: peakValue,
-          threshold,
+          threshold: memberPatch?.threshold === undefined ? threshold : memberPatch.threshold,
           source_id: data.source_id,
           strategy: data.strategy,
           strategy_version: data.strategy_version,
@@ -147,7 +155,7 @@ export function applyTriageOutcome({
           title: data.title,
           unit: data.unit,
           importance: data.importance,
-          evidence_esql: data.evidence_esql,
+          evidence_esql: memberPatch?.evidence_esql ?? data.evidence_esql,
           nodes: [...nodes],
           ki_id: typeof data.details.ki_id === 'string' ? data.details.ki_id : undefined,
         };

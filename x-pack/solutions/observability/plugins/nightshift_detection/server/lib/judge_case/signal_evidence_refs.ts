@@ -19,21 +19,28 @@ export const toSignalRef = ({ group_hash: caseId, data }: DetectionSignal): Sign
   bucketStart: data.bucket_start,
 });
 
+/** Resolves the first member for each evidence ID the case reads. */
 export function getMemberSignalRefs(
   { candidates, closed_event: closedEvent }: JudgeCase,
   findRef: (eventId: string, groupHash: string) => SignalEvidenceRef | undefined
 ): SignalEvidenceRef[] {
   const events = (candidates ?? []).map(({ event }) => event);
-  if (closedEvent) events.push(closedEvent);
+  if (closedEvent) {
+    events.push(closedEvent);
+  }
 
   // The first member with an evidence ID supplied its query. Later members may share that query.
   const seen = new Set([SIGNAL_EVIDENCE_ID]);
   const members = new Set<SignalEvidenceRef>();
   for (const event of events) {
     for (const { evidence_id: evidenceId, group_hash: groupHash } of event.members) {
-      if (seen.has(evidenceId)) continue;
+      if (seen.has(evidenceId)) {
+        continue;
+      }
       const ref = findRef(event.id, groupHash);
-      if (!ref) throw new Error(`Missing member signal reference for ${groupHash}`);
+      if (!ref) {
+        throw new Error(`Missing member signal reference for ${groupHash}`);
+      }
       seen.add(evidenceId);
       members.add(ref);
     }

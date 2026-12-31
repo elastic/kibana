@@ -41,6 +41,8 @@ const runSummaryMappings = {
       },
     }),
     outcomes: mappings.object({ enabled: false, properties: {} }),
+    published_signals: mappings.long(),
+    triage_stop: mappings.keyword(),
     events: mappings.object({
       dynamic: 'strict',
       properties: { opened: mappings.long(), changed: mappings.long(), closed: mappings.long() },
@@ -70,7 +72,7 @@ export type RunSummaryMappings = typeof runSummaryMappings;
 /** Registered with Core at setup; Core creates the template and the stream on the first write. */
 export const runSummariesDataStream: DataStreamDefinition<RunSummaryMappings> = {
   name: RUN_SUMMARIES_DATA_STREAM,
-  version: 1,
+  version: 2,
   hidden: true,
   template: {
     priority: 500,
