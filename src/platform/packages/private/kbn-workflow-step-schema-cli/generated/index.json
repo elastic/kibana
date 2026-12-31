@@ -114,6 +114,7 @@
     ".postgresql",
     ".posthog",
     ".prometheus",
+    ".proofpoint_tap",
     ".qualys",
     ".redis",
     ".resilient",
@@ -1712,6 +1713,19 @@
     "prometheus.listSilences",
     "prometheus.queryPrometheus",
     "prometheus.queryRangePrometheus",
+    "proofpoint_tap.decodeUrl",
+    "proofpoint_tap.fetchAllEvents",
+    "proofpoint_tap.fetchBlockedClickEvents",
+    "proofpoint_tap.fetchBlockedMessageEvents",
+    "proofpoint_tap.fetchDeliveredMessageEvents",
+    "proofpoint_tap.fetchIssues",
+    "proofpoint_tap.fetchPermittedClickEvents",
+    "proofpoint_tap.getCampaign",
+    "proofpoint_tap.getForensics",
+    "proofpoint_tap.getThreatSummary",
+    "proofpoint_tap.listCampaignIds",
+    "proofpoint_tap.listTopClickers",
+    "proofpoint_tap.listVeryAttackedPeople",
     "proposals.abortProposal",
     "proposals.checkDecidePrivileges",
     "proposals.cloneProposal",
@@ -2325,11 +2339,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "bc87c7a14c093e55b0c25dbffb71477ff196ce430712e130659d72e0c2e6a3b8"
+      "sha256": "a6513bb7ebb8e70d1ce147fbd44f368bdee51fb5c7d36a4ea5d54b89b0ae10e5"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "eb33346d1d8b60868c3069e7faa96f5e26e565c393bc7230fb73b4a57d446314"
+      "sha256": "bfb288f366cb1412eb3f3eca8492ec50cf67ee3adbc6b7b1a3dd16a65f0e1d0d"
     }
   }
 }
