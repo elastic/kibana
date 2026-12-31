@@ -48,6 +48,7 @@ export {
   deleteServiceAccount,
   driveReview,
   findStepOutputObject,
+  getWorker,
   INTERNAL_V1_HEADERS,
   listProposals,
   pinModelToEndpoint,

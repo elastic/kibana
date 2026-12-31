@@ -138,6 +138,26 @@ export const deleteServiceAccount = async ({
   expectStatus('Delete the worker service account', deleted, [200, 204, 404]);
 };
 
+/** The worker as the space lists it, or undefined before it is installed in the space. */
+export const getWorker = async ({
+  apiClient,
+  headers,
+  spaceId,
+  workerId,
+}: SpaceArgs & { workerId: WorkerId }): Promise<
+  ListWorkersResponse['workers'][number] | undefined
+> => {
+  const listed = await apiClient.get<ListWorkersResponse>(
+    spaceUrl(ALERTZERO_WORKERS_URL, spaceId),
+    {
+      headers: { ...headers, ...INTERNAL_V1_HEADERS },
+      responseType: 'json',
+    }
+  );
+  expectStatus('List the workers', listed);
+  return listed.body.workers.find(({ id }) => id === workerId);
+};
+
 /** Enables or disables a worker in the space, with its settings when given. */
 export const setWorker = async ({
   apiClient,
@@ -155,15 +175,7 @@ export const setWorker = async ({
     extras?: Record<string, number>;
   };
 }): Promise<void> => {
-  const listed = await apiClient.get<ListWorkersResponse>(
-    spaceUrl(ALERTZERO_WORKERS_URL, spaceId),
-    {
-      headers: { ...headers, ...INTERNAL_V1_HEADERS },
-      responseType: 'json',
-    }
-  );
-  expectStatus('List the workers', listed);
-  const worker = listed.body.workers.find(({ id }) => id === workerId);
+  const worker = await getWorker({ apiClient, headers, spaceId, workerId });
   const body: UpdateWorkerRequestBody = {
     enabled,
     ...(settings ? { settings, settingsRevision: worker?.settingsRevision ?? null } : {}),
