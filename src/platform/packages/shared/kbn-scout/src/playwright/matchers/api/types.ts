@@ -79,8 +79,6 @@ export interface GenericMatchers {
 export interface ResponseMatchers {
   /** Asserts the response has the expected status code */
   toHaveStatusCode(code: number | ToHaveStatusCodeOptions): void;
-  /** Asserts the response has the expected status text */
-  toHaveStatusText(text: string): void;
   /** Asserts the response has the expected headers */
   toHaveHeaders(headers: Record<string, string>): void;
 }

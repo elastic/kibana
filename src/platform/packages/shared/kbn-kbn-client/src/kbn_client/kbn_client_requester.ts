@@ -98,8 +98,11 @@ const delay = (ms: number) =>
 /**
  * Whether `body` should be JSON.stringify'd before being sent. Returns `false` for body types fetch
  * knows how to serialize itself (strings, buffers, Node/Web streams, FormData, Blob, URLSearchParams).
+ *
+ * Shared with Scout's `apiClient`, which sends the same bodies to the same Kibana and has to make
+ * the same call before handing one to undici.
  */
-const isJsonShapedBody = (body: unknown): boolean => {
+export const isJsonShapedBody = (body: unknown): boolean => {
   return !(
     body === null ||
     typeof body !== 'object' ||

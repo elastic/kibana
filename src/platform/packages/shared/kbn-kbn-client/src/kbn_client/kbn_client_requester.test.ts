@@ -8,7 +8,13 @@
  */
 
 import { ToolingLog } from '@kbn/tooling-log';
-import { KbnClientRequester, pathWithSpace, redactUrl } from './kbn_client_requester';
+import { Readable } from 'stream';
+import {
+  isJsonShapedBody,
+  KbnClientRequester,
+  pathWithSpace,
+  redactUrl,
+} from './kbn_client_requester';
 import { KbnClientRequesterError } from './kbn_client_requester_error';
 
 describe('KBN Client Requester Functions', () => {
@@ -189,5 +195,34 @@ describe('KbnClientRequester.request()', () => {
     expect(init.body).toBe(JSON.stringify({ hello: 'world' }));
     const headers = init.headers as Record<string, string>;
     expect(headers['content-type']).toBe('application/json');
+  });
+});
+
+describe('isJsonShapedBody()', () => {
+  it('is true for a plain object or an array, which have to be serialized', () => {
+    expect(isJsonShapedBody({ a: 1 })).toBe(true);
+    expect(isJsonShapedBody([1, 2])).toBe(true);
+  });
+
+  it('is false for a body the transport serializes itself', () => {
+    expect(isJsonShapedBody('raw')).toBe(false);
+    expect(isJsonShapedBody(Buffer.from('raw'))).toBe(false);
+    expect(isJsonShapedBody(new Uint8Array([1]))).toBe(false);
+    expect(isJsonShapedBody(new DataView(new ArrayBuffer(1)))).toBe(false);
+    expect(isJsonShapedBody(new ArrayBuffer(1))).toBe(false);
+    expect(isJsonShapedBody(new URLSearchParams({ a: '1' }))).toBe(false);
+    expect(isJsonShapedBody(new Blob(['a']))).toBe(false);
+    expect(isJsonShapedBody(new FormData())).toBe(false);
+  });
+
+  it('is false for a stream, so an upload is not turned into JSON', () => {
+    expect(isJsonShapedBody(Readable.from(['a']))).toBe(false);
+  });
+
+  it('is false for a primitive and for null', () => {
+    expect(isJsonShapedBody(null)).toBe(false);
+    expect(isJsonShapedBody(undefined)).toBe(false);
+    expect(isJsonShapedBody(false)).toBe(false);
+    expect(isJsonShapedBody(0)).toBe(false);
   });
 });

@@ -10,12 +10,11 @@
 import { expect as baseExpect } from '@playwright/test';
 import type { ExpectOptionsOrMessage, Matchers, PollMatchers, PollOptions } from './types';
 import { toHaveStatusCode } from './to_have_status_code';
-import { toHaveStatusText } from './to_have_status_text';
 import { toHaveHeaders } from './to_have_headers';
 import { asymmetricMatchers } from './asymmetric_matchers';
 import { restrictMatchers } from './restrict_matchers';
 
-const extendedExpect = baseExpect.extend({ toHaveStatusCode, toHaveStatusText, toHaveHeaders });
+const extendedExpect = baseExpect.extend({ toHaveStatusCode, toHaveHeaders });
 
 /**
  * @example

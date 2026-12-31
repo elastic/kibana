@@ -23,14 +23,6 @@ expect(response).toHaveStatusCode(200);
 expect(response).toHaveStatusCode({ oneOf: [200, 201] });
 ```
 
-### toHaveStatusText
-
-Asserts response has the expected status text. Checks `statusText` or `statusMessage` property.
-
-```typescript
-expect(response).toHaveStatusText('OK');
-```
-
 ### toHaveHeaders
 
 Asserts response contains the expected headers (partial match). Checks `headers` property. Case-insensitive keys. Response header arrays are joined with `, ` before comparison.

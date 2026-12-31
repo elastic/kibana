@@ -22,7 +22,8 @@ export const configureHTTP2 = (config: ScoutServerConfig): ScoutServerConfig => 
   // Kibana exits on NODE_TLS_REJECT_UNAUTHORIZED warning unless IS_FTR_RUNNER is set
   // (see src/setup_node_env/exit_on_warning.js)
   process.env.IS_FTR_RUNNER = 'true';
-  // Required for libraries like supertest that have no API to accept self-signed certs
+  // Required for test clients that have no API to accept self-signed certs. apiClient no
+  // longer needs it: its undici Agent is configured directly.
   process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 
   const kibanaHostname = config.servers.kibana.hostname ?? 'localhost';
