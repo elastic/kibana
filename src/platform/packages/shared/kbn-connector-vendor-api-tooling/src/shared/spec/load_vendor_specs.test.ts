@@ -132,6 +132,29 @@ describe('loadVendorSpecs', () => {
     expect((specs.v1 as OpenApiDocument).info).toMatchObject({ title: 'Snapshot' });
   });
 
+  it('reads an authenticated source from its snapshot even with latest, as it has no credential', async () => {
+    const authenticatedManifest: VendorApiManifest = {
+      ...manifest,
+      sources: {
+        v1: {
+          ...manifest.sources.v1,
+          authenticated: { secret: 'vendor' },
+          note: 'The vendor only serves this spec to a request carrying credentials.',
+        },
+      },
+    };
+    await fs.writeFile(
+      path.join(directory, 'manifest.json'),
+      serializeManifest(authenticatedManifest)
+    );
+    const fetchText = jest.fn(async () => JSON.stringify(snapshot('Latest')));
+
+    const { specs } = await loadVendorSpecs({ directory, latest: true, fetchText, log });
+
+    expect(fetchText).not.toHaveBeenCalled();
+    expect((specs.v1 as OpenApiDocument).info).toMatchObject({ title: 'Snapshot' });
+  });
+
   it('fails on a captured source without a snapshot, instead of asking the vendor for it', async () => {
     const capturedManifest: VendorApiManifest = {
       ...manifest,

@@ -132,9 +132,11 @@ export const loadVendorSpecs = async ({
   // An overlay only applies to the OpenAPI sources, so only they decide whether it can be judged.
   let fetchedEverySource = true;
   for (const [name, source] of Object.entries(manifest.sources)) {
-    const { url, format, endpoints = [], tools, pages, captured } = source;
+    const { url, format, endpoints = [], tools, pages, captured, authenticated } = source;
     // A captured source has no latest to fetch: its snapshot is the only copy of it there is.
-    const snapshot = latest && !captured ? undefined : await read(snapshotFile(name, format));
+    // Nor is an authenticated one's fetched here, as this runs without the vendors' credentials.
+    const fetchLatest = latest && !captured && authenticated === undefined;
+    const snapshot = fetchLatest ? undefined : await read(snapshotFile(name, format));
     if (captured && snapshot === undefined) {
       // It only answers to credentials, so loading it from its URL would fail with a 401.
       const file = snapshotFile(name, format);
