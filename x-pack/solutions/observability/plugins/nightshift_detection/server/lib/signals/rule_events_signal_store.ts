@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { createHash } from 'crypto';
 import { ALERT_EVENTS_DATA_STREAM } from '@kbn/alerting-v2-constants';
 import type { AlertingServerStart } from '@kbn/alerting-v2-plugin/server';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
@@ -59,7 +58,7 @@ function getSeriesFilter(series: SeriesId[]): QueryDslQueryContainer {
  * back with the engine's system client. Alerting v2 owns the data stream, its template and its
  * retention; this store installs nothing.
  *
- * Triage publishes with a stable ID for the reading.
+ * Triage publishes a reading once: it looks for the reading before writing it again.
  */
 @injectable()
 export class RuleEventsSignalStore implements DetectionSignalStore {
@@ -79,16 +78,12 @@ export class RuleEventsSignalStore implements DetectionSignalStore {
 
   public async publish({
     detectionSignal: signal,
-    readingId,
     recovering = false,
   }: PublishSignalParams): Promise<void> {
     const spaceId = this.spaces.spacesService.getSpaceId(this.request);
     if (signal.space_id !== spaceId) {
       throw new Error('Triage signal belongs to another space');
     }
-    const documentId = createHash('sha256')
-      .update(JSON.stringify([signal.source, spaceId, readingId]))
-      .digest('hex');
     if (recovering) {
       const { _shards: shards } = await this.esClient.indices.refresh({
         index: ALERT_EVENTS_DATA_STREAM,
@@ -104,8 +99,22 @@ export class RuleEventsSignalStore implements DetectionSignalStore {
       allow_partial_search_results: false,
       size: 1,
       _source: false,
+      // A reading is its series, schedule time and bucket. Alerting v2 assigns the document ID, so
+      // the write cannot be made idempotent by ID; a rare concurrent double write is tolerated,
+      // because the history and newest reads already return one copy of a reading.
       query: {
-        bool: { filter: [{ ids: { values: [documentId] } }, { term: { space_id: spaceId } }] },
+        bool: {
+          filter: [
+            { term: { type: 'signal' } },
+            { term: { source: signal.source } },
+            { term: { space_id: spaceId } },
+            { term: { group_hash: signal.group_hash } },
+            { term: { scheduled_timestamp: signal.scheduled_timestamp } },
+            { term: { 'data.strategy': signal.data.strategy } },
+            { term: { 'data.strategy_version': signal.data.strategy_version } },
+            { term: { 'data.bucket_start': String(signal.data.bucket_start) } },
+          ],
+        },
       },
     });
     if (timedOut) {
@@ -115,17 +124,14 @@ export class RuleEventsSignalStore implements DetectionSignalStore {
       return;
     }
     const client = await this.alerting.getAlertEventsClientWithRequest(this.request);
-    const { group_hash: groupHash } = await client.createSignalEvent(
-      {
-        source: signal.source,
-        fingerprint: getSeriesFingerprint(signal.data),
-        status: signal.status,
-        severity: signal.severity,
-        timestamp: signal.scheduled_timestamp,
-        data: signal.data,
-      },
-      { documentId }
-    );
+    const { group_hash: groupHash } = await client.createSignalEvent({
+      source: signal.source,
+      fingerprint: getSeriesFingerprint(signal.data),
+      status: signal.status,
+      severity: signal.severity,
+      timestamp: signal.scheduled_timestamp,
+      data: signal.data,
+    });
     if (groupHash !== signal.group_hash) {
       throw new Error('Alerting v2 published the signal under a different series');
     }
