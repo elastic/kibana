@@ -165,6 +165,12 @@ describe('listAccounts', () => {
     });
   });
 
+  it('fails when the response is not a list', async () => {
+    await expect(run(accessActions.listAccounts, responding(200, {}), {})).rejects.toThrow(
+      NOT_THE_API
+    );
+  });
+
   it('sends the filters and the page', async () => {
     const request = responding(200, []);
     await run(accessActions.listAccounts, request, {

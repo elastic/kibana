@@ -9,7 +9,7 @@
 
 import { pick } from 'lodash';
 import type { ConnectorSpec } from '../../connector_spec';
-import { bastionRequest, searchQuery } from './client';
+import { bastionRequest, NOT_THE_API, searchQuery } from './client';
 import {
   CancelApprovalInputSchema,
   ListAccountsInputSchema,
@@ -111,6 +111,9 @@ export const accessActions: ConnectorSpec['actions'] = {
           offset: input.offset,
         },
       });
+      if (!Array.isArray(accounts)) {
+        throw new Error(NOT_THE_API);
+      }
       return {
         accounts: accounts.map(({ credentials, ...account }) => ({
           ...account,

@@ -13,6 +13,8 @@ import type { ActionContext } from '../../connector_spec';
 
 const API_PATH = '/api/v3.12';
 const MAX_MESSAGE_LENGTH = 500;
+export const NOT_THE_API =
+  'WALLIX Bastion did not return an API response. Check that the Bastion URL points at the Bastion and not at a portal or a proxy.';
 /** The characters that have a meaning in the `q` parameter. A backslash before one makes it text. */
 const SEARCH_SYNTAX_PATTERN = /[\\&|()=!<>,*"']/g;
 
@@ -59,9 +61,7 @@ export const bastionRequest = async <T = unknown>(
     // A portal or a proxy can respond 200 with a page. The API responds with JSON, and it can
     // respond to a change without a body.
     if ((isRead || data) && !isObject(data)) {
-      throw new Error(
-        'WALLIX Bastion did not return an API response. Check that the Bastion URL points at the Bastion and not at a portal or a proxy.'
-      );
+      throw new Error(NOT_THE_API);
     }
     return data;
   } catch (error) {
