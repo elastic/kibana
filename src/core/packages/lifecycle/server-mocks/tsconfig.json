@@ -22,7 +22,7 @@
     "@kbn/core-http-context-server-mocks",
     "@kbn/core-http-server-mocks",
     "@kbn/core-http-resources-server-mocks",
-    "@kbn/core-i18n-server-mocks",
+    "@kbn/core-i18n-server",
     "@kbn/core-lifecycle-server",
     "@kbn/core-metrics-server-mocks",
     "@kbn/core-preboot-server",

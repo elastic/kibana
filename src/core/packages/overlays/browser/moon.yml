@@ -19,6 +19,18 @@ project:
 dependsOn:
   - '@kbn/core-mount-utils-browser'
   - '@kbn/flyout-template'
+  - '@kbn/i18n-react'
+  - '@kbn/core-theme-browser'
+  - '@kbn/core-i18n-browser'
+  - '@kbn/core-ui-settings-browser'
+  - '@kbn/core-ui-settings-browser-mocks'
+  - '@kbn/i18n'
+  - '@kbn/react-kibana-context-render'
+  - '@kbn/core-analytics-browser'
+  - '@kbn/core-user-profile-browser'
+  - '@kbn/utility-types'
+  - '@kbn/utility-types-jest'
+  - '@kbn/lazy-object'
 tags:
   - shared-browser
   - package
@@ -29,5 +41,6 @@ tags:
 fileGroups:
   src:
     - '**/*.ts'
+    - '**/*.tsx'
     - '!target/**/*'
 tasks: {}

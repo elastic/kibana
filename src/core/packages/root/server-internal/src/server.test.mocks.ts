@@ -18,7 +18,7 @@ import { nodeServiceMock } from '@kbn/core-node-server/mocks';
 import { metricsServiceMock } from '@kbn/core-metrics-server-mocks';
 import { statusServiceMock } from '@kbn/core-status-server-mocks';
 import { loggingServiceMock } from '@kbn/core-logging-server-mocks';
-import { i18nServiceMock } from '@kbn/core-i18n-server-mocks';
+import { i18nServiceMock } from '@kbn/core-i18n-server/mocks';
 import { prebootServiceMock } from '@kbn/core-preboot-server/mocks';
 import { deprecationsServiceMock } from '@kbn/core-deprecations-server-mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
@@ -128,7 +128,7 @@ jest.doMock('@kbn/core-logging-server-internal', () => ({
 }));
 
 export const mockI18nService = i18nServiceMock.create();
-jest.doMock('@kbn/core-i18n-server-internal', () => ({
+jest.doMock('@kbn/core-i18n-server/internal', () => ({
   I18nService: jest.fn(() => mockI18nService),
 }));
 

@@ -18,7 +18,7 @@ import { userActivityServiceMock } from '@kbn/core-user-activity-server/mocks';
 import { contextServiceMock } from '@kbn/core-http-context-server-mocks';
 import { httpResourcesMock } from '@kbn/core-http-resources-server-mocks';
 import { httpServiceMock } from '@kbn/core-http-server-mocks';
-import { i18nServiceMock } from '@kbn/core-i18n-server-mocks';
+import { i18nServiceMock } from '@kbn/core-i18n-server/mocks';
 import { loggingServiceMock } from '@kbn/core-logging-server-mocks';
 import { metricsServiceMock } from '@kbn/core-metrics-server-mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-server-mocks';

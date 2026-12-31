@@ -7,11 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { CoreAppsService, config } from './src';
+export { CoreAppsService } from './src/core_app';
+export { config, type CoreAppConfigType } from './src/core_app_config';
 export type {
-  CoreAppConfigType,
   InternalCoreAppsServiceRequestHandlerContext,
   InternalCoreAppsServiceRouter,
-} from './src';
+} from './src/internal_types';
 // only used by integration tests
-export { FileHashCache, registerRouteForBundle } from './src';
+export { registerRouteForBundle, FileHashCache } from './src/bundle_routes';

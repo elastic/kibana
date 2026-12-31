@@ -10,7 +10,7 @@
 import type { OverlayRef } from '@kbn/core-mount-utils-browser';
 import type { EuiFlyoutProps } from '@elastic/eui';
 import type { FlyoutTemplateProps, FlyoutTemplateRef } from '@kbn/flyout-template';
-import type { OverlayFlyoutOpenOptions } from './flyout';
+import type { OverlayFlyoutOpenOptions } from './flyout/types';
 
 /**
  * Options for opening a system flyout.

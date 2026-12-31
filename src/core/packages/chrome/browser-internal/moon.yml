@@ -40,7 +40,7 @@ dependsOn:
   - '@kbn/core-base-browser'
   - '@kbn/logging'
   - '@kbn/logging-mocks'
-  - '@kbn/core-i18n-browser-mocks'
+  - '@kbn/core-i18n-browser'
   - '@kbn/core-theme-browser'
   - '@kbn/react-kibana-context-render'
   - '@kbn/recently-accessed'

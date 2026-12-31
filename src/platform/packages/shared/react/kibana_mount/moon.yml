@@ -18,7 +18,7 @@ project:
   sourceRoot: src/platform/packages/shared/react/kibana_mount
 dependsOn:
   - '@kbn/i18n'
-  - '@kbn/core-i18n-browser-mocks'
+  - '@kbn/core-i18n-browser'
   - '@kbn/react-kibana-context-render'
   - '@kbn/core-analytics-browser'
   - '@kbn/core-user-profile-browser'

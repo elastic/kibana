@@ -10,7 +10,7 @@ import React, { type PropsWithChildren } from 'react';
 import { Provider } from 'react-redux-v7';
 import { MemoryRouter } from 'react-router-dom';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
-import { I18nProviderMock } from '@kbn/core-i18n-browser-mocks/src/i18n_context_mock';
+import { I18nProviderMock } from '@kbn/core-i18n-browser/mocks';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import type { QueryClient } from '@kbn/react-query';
 import { QueryClientProvider } from '@kbn/react-query';

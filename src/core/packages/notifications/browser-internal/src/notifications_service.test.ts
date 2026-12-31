@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { overlayServiceMock } from '@kbn/core-overlays-browser-mocks';
+import { overlayServiceMock } from '@kbn/core-overlays-browser/mocks';
 import { uiSettingsServiceMock, settingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';

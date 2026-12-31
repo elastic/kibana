@@ -18,6 +18,21 @@ project:
   sourceRoot: src/core/packages/i18n/server
 dependsOn:
   - '@kbn/i18n'
+  - '@kbn/config'
+  - '@kbn/config-schema'
+  - '@kbn/logging'
+  - '@kbn/core-base-server'
+  - '@kbn/core-http-server'
+  - '@kbn/core-http-server-internal'
+  - '@kbn/repo-info'
+  - '@kbn/config-mocks'
+  - '@kbn/core-http-server-mocks'
+  - '@kbn/std'
+  - '@kbn/repo-packages'
+  - '@kbn/core-http-router-server-mocks'
+  - '@kbn/core-http-router-server-internal'
+  - '@kbn/utility-types'
+  - '@kbn/lazy-object'
 tags:
   - shared-server
   - package

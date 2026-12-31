@@ -23,7 +23,7 @@ import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { settingsServiceMock, uiSettingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
 import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser-mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
-import { i18nServiceMock } from '@kbn/core-i18n-browser-mocks';
+import { i18nServiceMock } from '@kbn/core-i18n-browser/mocks';
 import { themeServiceMock } from '@kbn/core-theme-browser/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import { getAppInfo } from '@kbn/core-application-browser-internal';

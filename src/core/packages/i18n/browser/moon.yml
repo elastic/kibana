@@ -16,7 +16,11 @@ project:
   channel: ''
   owner: '@elastic/kibana-core'
   sourceRoot: src/core/packages/i18n/browser
-dependsOn: []
+dependsOn:
+  - '@kbn/i18n'
+  - '@kbn/i18n-react'
+  - '@kbn/utility-types'
+  - '@kbn/lazy-object'
 tags:
   - shared-browser
   - package
@@ -27,5 +31,6 @@ tags:
 fileGroups:
   src:
     - '**/*.ts'
+    - '**/*.tsx'
     - '!target/**/*'
 tasks: {}

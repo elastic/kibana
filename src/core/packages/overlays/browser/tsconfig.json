@@ -5,17 +5,31 @@
     "types": [
       "jest",
       "node",
-      "react"
+      "react",
+      "@kbn/ambient-ui-types"
     ]
   },
   "include": [
-    "**/*.ts"
+    "**/*.ts",
+    "**/*.tsx"
   ],
   "kbn_references": [
     "@kbn/core-mount-utils-browser",
-    "@kbn/flyout-template"
+    "@kbn/flyout-template",
+    "@kbn/i18n-react",
+    "@kbn/core-theme-browser",
+    "@kbn/core-i18n-browser",
+    "@kbn/core-ui-settings-browser",
+    "@kbn/core-ui-settings-browser-mocks",
+    "@kbn/i18n",
+    "@kbn/react-kibana-context-render",
+    "@kbn/core-analytics-browser",
+    "@kbn/core-user-profile-browser",
+    "@kbn/utility-types",
+    "@kbn/utility-types-jest",
+    "@kbn/lazy-object"
   ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

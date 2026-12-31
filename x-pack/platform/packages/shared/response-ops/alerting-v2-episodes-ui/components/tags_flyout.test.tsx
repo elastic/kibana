@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
-import { overlayServiceMock } from '@kbn/core-overlays-browser-mocks';
+import { overlayServiceMock } from '@kbn/core-overlays-browser/mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
 import { QueryClient } from '@kbn/react-query';
 import { createMockSpaces } from '../hooks/test_utils';
