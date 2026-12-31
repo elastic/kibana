@@ -8,7 +8,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import type { SavedObjectsServiceStart } from '@kbn/core-saved-objects-server';
-import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-mocks';
+import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 import { SavedObjectsClientFactory } from './saved_objects_client_factory';
 
 interface CreateSavedObjectsClientFactoryMockOptions {

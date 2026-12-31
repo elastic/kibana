@@ -8,7 +8,7 @@
  */
 
 import { ACL_MAPPING } from '@kbn/ols';
-import type { IndexMapping } from '@kbn/core-saved-objects-base-server-internal';
+import type { IndexMapping } from '@kbn/core-saved-objects-base-server/internal';
 import {
   isRootLevelAttribute,
   rewriteRootLevelAttribute,

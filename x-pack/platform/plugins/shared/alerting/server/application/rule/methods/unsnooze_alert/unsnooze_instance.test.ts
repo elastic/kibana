@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { savedObjectsRepositoryMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsRepositoryMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import type { RulesClientContext } from '../../../../rules_client';
 import { unsnoozeAlertInstance } from './unsnooze_instance';
 import { AlertAuditAction } from '../../../../lib/alert_audit_events';

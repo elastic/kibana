@@ -11,7 +11,7 @@ import type { Logger } from '@kbn/logging';
 import type {
   IKibanaMigrator,
   SavedObjectsSerializer,
-} from '@kbn/core-saved-objects-base-server-internal';
+} from '@kbn/core-saved-objects-base-server/internal';
 import type {
   ISavedObjectTypeRegistry,
   SavedObjectsExtensions,

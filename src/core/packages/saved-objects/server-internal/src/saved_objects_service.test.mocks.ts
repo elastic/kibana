@@ -7,17 +7,17 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { mockKibanaMigrator } from '@kbn/core-saved-objects-migration-server-mocks';
+import { mockKibanaMigrator } from '@kbn/core-saved-objects-migration-server/mocks';
 import {
   savedObjectsClientProviderMock,
   savedObjectsRepositoryMock,
-} from '@kbn/core-saved-objects-api-server-mocks';
-import { typeRegistryMock } from '@kbn/core-saved-objects-base-server-mocks';
+} from '@kbn/core-saved-objects-api-server-internal/mocks';
+import { typeRegistryMock } from '@kbn/core-saved-objects-base-server/mocks';
 
 export const migratorInstanceMock = mockKibanaMigrator.create();
 export const KibanaMigratorMock = jest.fn().mockImplementation(() => migratorInstanceMock);
-jest.doMock('@kbn/core-saved-objects-migration-server-internal', () => {
-  const actual = jest.requireActual('@kbn/core-saved-objects-migration-server-internal');
+jest.doMock('@kbn/core-saved-objects-migration-server/internal', () => {
+  const actual = jest.requireActual('@kbn/core-saved-objects-migration-server/internal');
   return {
     ...actual,
     KibanaMigrator: KibanaMigratorMock,
@@ -39,8 +39,8 @@ jest.doMock('@kbn/core-saved-objects-api-server-internal', () => {
 });
 
 export const typeRegistryInstanceMock = typeRegistryMock.create();
-jest.doMock('@kbn/core-saved-objects-base-server-internal', () => {
-  const actual = jest.requireActual('@kbn/core-saved-objects-base-server-internal');
+jest.doMock('@kbn/core-saved-objects-base-server/internal', () => {
+  const actual = jest.requireActual('@kbn/core-saved-objects-base-server/internal');
   return {
     ...actual,
     SavedObjectTypeRegistry: jest.fn().mockImplementation(() => typeRegistryInstanceMock),

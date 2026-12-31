@@ -43,12 +43,12 @@ import {
   encodeHitVersion,
   SavedObjectsSerializer,
   SavedObjectTypeRegistry,
-} from '@kbn/core-saved-objects-base-server-internal';
+} from '@kbn/core-saved-objects-base-server/internal';
 import {
   elasticsearchClientMock,
   type ElasticsearchClientMock,
 } from '@kbn/core-elasticsearch-client-server-mocks';
-import { DocumentMigrator } from '@kbn/core-saved-objects-migration-server-internal';
+import { DocumentMigrator } from '@kbn/core-saved-objects-migration-server/internal';
 import {
   type AuthorizeAndRedactInternalBulkResolveParams,
   type GetFindRedactTypeMapParams,
@@ -56,7 +56,7 @@ import {
   SavedObjectsErrorHelpers,
   isSavedObjectErrorResult,
 } from '@kbn/core-saved-objects-server';
-import type { ISavedObjectTypeRegistryInternal } from '@kbn/core-saved-objects-base-server-internal';
+import type { ISavedObjectTypeRegistryInternal } from '@kbn/core-saved-objects-base-server/internal';
 import type { SavedObjectsRepository } from '../lib/repository';
 
 export const DEFAULT_SPACE = 'default';

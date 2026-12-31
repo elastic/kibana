@@ -17,7 +17,7 @@ import type { GroundednessAnalysis } from '../evaluators/groundedness/types';
 import type { CorrectnessAnalysis } from '../evaluators/correctness/types';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
-import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { registerEvaluateRoute } from '../routes/evaluators/evaluate';
 import type { EvaluatorDefinitionClient } from '../storage/evaluators/evaluator_definition_client';
 import type { EvaluatorDefinitionDocument } from '../evaluators/user_defined/types';

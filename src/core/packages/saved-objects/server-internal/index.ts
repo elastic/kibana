@@ -7,18 +7,18 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export {
-  MIGRATION_CLIENT_OPTIONS,
-  SavedObjectsService,
-  CoreSavedObjectsRouteHandlerContext,
-  SAVED_OBJECT_TYPES_COUNT,
-} from './src';
+export { MIGRATION_CLIENT_OPTIONS } from './src/constants';
+export { SavedObjectsService } from './src/saved_objects_service';
 export type {
   InternalSavedObjectsServiceStart,
   InternalSavedObjectsServiceSetup,
+} from './src/saved_objects_service';
+export { CoreSavedObjectsRouteHandlerContext } from './src/saved_objects_route_handler_context';
+export type {
   InternalSavedObjectsRequestHandlerContext,
   InternalSavedObjectRouter,
-} from './src';
+} from './src/internal_types';
+export { SAVED_OBJECT_TYPES_COUNT } from './src/object_types';
 
 // only used by integration tests
 export { registerDeleteUnknownTypesRoute } from './src/routes/deprecations';

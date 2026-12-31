@@ -7,7 +7,7 @@
 
 import { SavedObjectsUtils } from '@kbn/core/server';
 import { computeTokenHmac } from '@kbn/crypto';
-import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { auditLoggerMock } from '@kbn/security-plugin/server/audit/mocks';
 

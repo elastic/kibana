@@ -14,7 +14,7 @@ import { ALL_NAMESPACES_STRING } from '@kbn/core-saved-objects-utils-server';
 import {
   LEGACY_URL_ALIAS_TYPE,
   type IndexMapping,
-} from '@kbn/core-saved-objects-base-server-internal';
+} from '@kbn/core-saved-objects-base-server/internal';
 import type { RepositoryEsClient } from '../../repository_es_client';
 import { getSearchDsl } from '../../search';
 

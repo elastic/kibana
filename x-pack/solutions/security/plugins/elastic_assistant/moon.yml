@@ -57,7 +57,7 @@ dependsOn:
   - '@kbn/core-analytics-server'
   - '@kbn/llm-tasks-plugin'
   - '@kbn/product-doc-base-plugin'
-  - '@kbn/core-saved-objects-api-server-mocks'
+  - '@kbn/core-saved-objects-api-server-internal'
   - '@kbn/security-ai-prompts'
   - '@kbn/datemath'
   - '@kbn/alerting-plugin'

@@ -15,13 +15,13 @@ The HTTP routes registered under `/api/saved_objects/` (and `/internal/saved_obj
 Core exposes the Saved Objects service to plugins as `core.savedObjects`:
 
 * In your plugin's `setup(core, plugins)` hook, `core.savedObjects` is **SavedObjectsServiceSetup**. Use it to register types (`registerType`), set client factory, and configure extensions. It does not provide clients or repositories.
-* In your plugin's `start(core, plugins)` hook, `core.savedObjects` is **SavedObjectsServiceStart**. This interface is defined in `src/core/packages/saved-objects/server/src/contracts.ts`. Use it to obtain a scoped or internal client, or a scoped or internal repository, and to perform CRUD operations on Saved Objects.
+* In your plugin's `start(core, plugins)` hook, `core.savedObjects` is **SavedObjectsServiceStart**. This interface is defined in `src/core/packages/saved-objects/server/src/saved_objects_contracts.ts`. Use it to obtain a scoped or internal client, or a scoped or internal repository, and to perform CRUD operations on Saved Objects.
 
 You need the **start** contract to create, read, update, or delete Saved Object documents. Typically you obtain a client (or repository) per request inside a route handler using the request from the handler.
 
 ## Start contract: clients and repositories [saved-objects-service-start]
 
-**SavedObjectsServiceStart** (contracts.ts) exposes four methods. The first two return an object that implements **SavedObjectsClientContract** (defined in `src/core/packages/saved-objects/api-server/src/saved_objects_client.ts`). The other two return an object that implements **ISavedObjectsRepository** (defined in `src/core/packages/saved-objects/api-server/src/saved_objects_repository.ts`).
+**SavedObjectsServiceStart** exposes four methods. The first two return an object that implements **SavedObjectsClientContract** (defined in `src/core/packages/saved-objects/api-server/src/saved_objects_client.ts`). The other two return an object that implements **ISavedObjectsRepository** (defined in `src/core/packages/saved-objects/api-server/src/saved_objects_repository.ts`).
 
 | Method | Returns | Scoped to request? | Use when |
 |--------|--------|--------------------|----------|

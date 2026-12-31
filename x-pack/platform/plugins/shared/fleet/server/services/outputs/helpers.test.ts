@@ -8,7 +8,7 @@
 import { of } from 'rxjs';
 
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
-import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 
 import {
   KAFKA_OAUTH2_MINIMUM_FLEET_SERVER_VERSION,

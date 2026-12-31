@@ -10,7 +10,7 @@
 import path from 'node:path';
 import { schema, type TypeOf } from '@kbn/config-schema';
 import type { KibanaRequest, RouteAccess, RouteDeprecationInfo } from '@kbn/core-http-server';
-import type { SavedObjectConfig } from '@kbn/core-saved-objects-base-server-internal';
+import type { SavedObjectConfig } from '@kbn/core-saved-objects-base-server/internal';
 import {
   MAX_SAVED_OBJECT_ID_LENGTH,
   MAX_SAVED_OBJECT_NAME_LENGTH,

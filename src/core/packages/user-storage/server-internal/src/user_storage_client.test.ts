@@ -8,7 +8,7 @@
  */
 
 import { z } from '@kbn/zod/v4';
-import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import { loggerMock, type MockedLogger } from '@kbn/logging-mocks';
 import type { UserStorageDefinition } from '@kbn/core-user-storage-common';

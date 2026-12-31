@@ -22,8 +22,8 @@ import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 import {
   SavedObjectsSerializer,
   LEGACY_URL_ALIAS_TYPE,
-} from '@kbn/core-saved-objects-base-server-internal';
-import { typeRegistryMock } from '@kbn/core-saved-objects-base-server-mocks';
+} from '@kbn/core-saved-objects-base-server/internal';
+import { typeRegistryMock } from '@kbn/core-saved-objects-base-server/mocks';
 import { internalBulkResolve, type InternalBulkResolveParams } from './internal_bulk_resolve';
 import { normalizeNamespace } from '../utils';
 import {

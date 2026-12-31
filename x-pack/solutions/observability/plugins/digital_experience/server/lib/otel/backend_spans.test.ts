@@ -6,7 +6,7 @@
  */
 
 import type { ApmDataAccessPluginSetup } from '@kbn/apm-data-access-plugin/server';
-import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { createTracedEsClientMock } from '../create_digital_experience_traced_es_client.test_helpers';
 import {

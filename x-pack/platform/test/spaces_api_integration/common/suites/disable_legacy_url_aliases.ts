@@ -8,7 +8,7 @@
 import type { Client } from '@elastic/elasticsearch';
 import type { Agent as SuperTestAgent } from 'supertest';
 
-import type { LegacyUrlAlias } from '@kbn/core-saved-objects-base-server-internal';
+import type { LegacyUrlAlias } from '@kbn/core-saved-objects-base-server/internal';
 import { MAIN_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
 import expect from '@kbn/expect';
 

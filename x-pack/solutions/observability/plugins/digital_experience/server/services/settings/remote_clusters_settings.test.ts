@@ -8,7 +8,7 @@
 import type { estypes } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { DEFAULT_REMOTE_CLUSTERS_SETTINGS } from '../../../common/indices';
 import { SETTINGS_SO_ID, SETTINGS_SO_TYPE } from '../../saved_objects';

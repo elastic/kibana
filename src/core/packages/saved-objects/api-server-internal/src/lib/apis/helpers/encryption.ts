@@ -8,11 +8,11 @@
  */
 
 import type { PublicMethodsOf } from '@kbn/utility-types';
-import type {
-  SavedObject,
-  SavedObjectErrorResult,
-} from '@kbn/core-saved-objects-common/src/server_types';
-import { isSavedObjectErrorResult } from '@kbn/core-saved-objects-common/src/server_types';
+import {
+  type SavedObject,
+  type SavedObjectErrorResult,
+  isSavedObjectErrorResult,
+} from '@kbn/core-saved-objects-common/server';
 import type { SavedObjectsUpdateResponse } from '@kbn/core-saved-objects-api-server';
 import type {
   AuthorizationTypeMap,

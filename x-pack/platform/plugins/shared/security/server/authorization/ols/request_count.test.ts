@@ -11,7 +11,7 @@ import {
   httpServerMock,
   loggingSystemMock,
 } from '@kbn/core/server/mocks';
-import { typeRegistryMock } from '@kbn/core-saved-objects-base-server-mocks';
+import { typeRegistryMock } from '@kbn/core-saved-objects-base-server/mocks';
 import type {
   SavedObjectsAuditOutcome,
   SavedObjectsAuditScope,

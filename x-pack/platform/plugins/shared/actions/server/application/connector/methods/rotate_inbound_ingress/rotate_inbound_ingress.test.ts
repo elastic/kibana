@@ -8,7 +8,7 @@
 import { ACTION_TYPE_SOURCES } from '@kbn/actions-types';
 import { computeTokenHmac } from '@kbn/crypto';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
-import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { actionsAuthorizationMock } from '../../../../authorization/actions_authorization.mock';
 import type { ActionsAuthorization } from '../../../../authorization/actions_authorization';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';

@@ -31,8 +31,8 @@ dependsOn:
   - '@kbn/core-http-server'
   - '@kbn/core-saved-objects-api-server'
   - '@kbn/core-saved-objects-server'
-  - '@kbn/core-saved-objects-api-server-mocks'
-  - '@kbn/core-saved-objects-server-mocks'
+  - '@kbn/core-saved-objects-api-server-internal'
+  - '@kbn/core-saved-objects-server-internal'
   - '@kbn/utility-types'
 tags:
   - shared-server

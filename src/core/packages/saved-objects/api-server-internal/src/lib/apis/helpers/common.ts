@@ -13,7 +13,7 @@ import type {
   ISavedObjectsSpacesExtension,
   ISavedObjectsEncryptionExtension,
 } from '@kbn/core-saved-objects-server';
-import { getIndexForType } from '@kbn/core-saved-objects-base-server-internal';
+import { getIndexForType } from '@kbn/core-saved-objects-base-server/internal';
 import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import { normalizeNamespace } from '../utils';

@@ -18,7 +18,7 @@
 
 import { Subject, of, throwError } from 'rxjs';
 import type { CoreStart } from '@kbn/core/server';
-import { savedObjectsRepositoryMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsRepositoryMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { subscribeToDualProcessFlag } from './dual_process';
 import { ENGINE_STATUS } from '../../domain/constants';

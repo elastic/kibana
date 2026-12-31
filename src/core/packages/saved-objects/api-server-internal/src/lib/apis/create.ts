@@ -14,7 +14,7 @@ import {
   type SavedObjectSanitizedDoc,
 } from '@kbn/core-saved-objects-server';
 import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
-import { readAclFromRawSource } from '@kbn/core-saved-objects-base-server-internal';
+import { readAclFromRawSource } from '@kbn/core-saved-objects-base-server/internal';
 import type {
   SavedObjectAccessControl,
   SavedObjectsCreateOptions,

@@ -9,7 +9,7 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import { ACL_MAPPING } from '@kbn/ols';
-import type { IndexMapping } from '@kbn/core-saved-objects-base-server-internal';
+import type { IndexMapping } from '@kbn/core-saved-objects-base-server/internal';
 import { validateAndConvertAggregations } from './validation';
 
 type AggsMap = Record<string, estypes.AggregationsAggregationContainer>;

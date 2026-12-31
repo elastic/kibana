@@ -74,7 +74,7 @@ dependsOn:
   - '@kbn/cloud-plugin'
   - '@kbn/inference-common'
   - '@kbn/core-ui-settings-server-mocks'
-  - '@kbn/core-saved-objects-server-mocks'
+  - '@kbn/core-saved-objects-server-internal'
   - '@kbn/core-saved-objects-server'
   - '@kbn/management-settings-ids'
   - '@kbn/occ'

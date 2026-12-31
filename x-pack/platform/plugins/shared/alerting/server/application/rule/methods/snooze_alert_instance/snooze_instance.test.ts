@@ -7,7 +7,7 @@
 
 import type { RulesClientContext } from '../../../../rules_client';
 import { snoozeAlertInstance } from './snooze_instance';
-import { savedObjectsRepositoryMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsRepositoryMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { AlertAuditAction } from '../../../../lib/alert_audit_events';
 import { RULE_SAVED_OBJECT_TYPE } from '../../../../saved_objects';
 import { MAX_SNOOZED_ALERT_INSTANCES } from '../../../../../common/max_alert_limit';

@@ -13,7 +13,7 @@ import { parse } from 'hjson';
 import { createTestServers, type TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import type { LogRecord } from '@kbn/logging';
-import { retryAsync } from '@kbn/core-saved-objects-migration-server-mocks';
+import { retryAsync } from '@kbn/core-saved-objects-migration-server/mocks';
 import { clearLog, currentVersion, defaultKibanaIndex, nextMinor } from '@kbn/migrator-test-kit';
 import {
   getCompatibleBaselineTypes,

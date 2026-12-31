@@ -24,7 +24,7 @@ import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-m
 import {
   LEGACY_URL_ALIAS_TYPE,
   encodeHitVersion,
-} from '@kbn/core-saved-objects-base-server-internal';
+} from '@kbn/core-saved-objects-base-server/internal';
 import {
   SavedObjectsErrorHelpers,
   isSavedObjectErrorResult,

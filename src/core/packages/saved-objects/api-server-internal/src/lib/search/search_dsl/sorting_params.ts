@@ -12,8 +12,8 @@ import type { SortOrder, SortCombinations } from '@elastic/elasticsearch/lib/api
 import type {
   SavedObjectsFindSort,
   SavedObjectsPitParams,
-} from '@kbn/core-saved-objects-api-server/src/apis';
-import { getProperty, type IndexMapping } from '@kbn/core-saved-objects-base-server-internal';
+} from '@kbn/core-saved-objects-api-server';
+import { getProperty, type IndexMapping } from '@kbn/core-saved-objects-base-server/internal';
 import { matchesAclField } from '../../utils/acl_field';
 
 const TOP_LEVEL_FIELDS = ['_score'];

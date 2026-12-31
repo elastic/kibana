@@ -9,7 +9,7 @@
 
 import { buildAclReadFilter, failClosed, normalizeAclSource } from '@kbn/ols';
 import { FIXTURE_POLICY } from '@kbn/ols/src/__fixtures__';
-import { SavedObjectTypeRegistry } from '@kbn/core-saved-objects-base-server-internal';
+import { SavedObjectTypeRegistry } from '@kbn/core-saved-objects-base-server/internal';
 import { getOlsObjectKey } from '@kbn/core-saved-objects-server';
 import { createFailClosedOlsExtension } from './fail_closed_ols_extension';
 import { RepositoryAuditScope } from './apis/helpers';

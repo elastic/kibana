@@ -49,23 +49,23 @@ import {
   type SavedObjectsMigrationConfigType,
   type IKibanaMigrator,
   HASH_TO_VERSION_MAP,
-} from '@kbn/core-saved-objects-base-server-internal';
+} from '@kbn/core-saved-objects-base-server/internal';
 import {
   SavedObjectsClient,
   SavedObjectsClientProvider,
   createFailClosedOlsExtension,
 } from '@kbn/core-saved-objects-api-server-internal';
-import { KibanaMigrator } from '@kbn/core-saved-objects-migration-server-internal';
+import { KibanaMigrator } from '@kbn/core-saved-objects-migration-server/internal';
 import { SavedObjectsRepository } from '@kbn/core-saved-objects-api-server-internal';
 import {
   SavedObjectsExporter,
   SavedObjectsImporter,
-} from '@kbn/core-saved-objects-import-export-server-internal';
+} from '@kbn/core-saved-objects-import-export-server/internal';
 import type { InternalCoreUsageDataSetup } from '@kbn/core-usage-data-base-server-internal';
 import type { DeprecationRegistryProvider } from '@kbn/core-deprecations-server';
 import type { NodeInfo } from '@kbn/core-node-server';
 import { MAIN_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
-import type { SavedObjectsAccessControlTransforms } from '@kbn/core-saved-objects-server/src/contracts';
+import type { SavedObjectsAccessControlTransforms } from '@kbn/core-saved-objects-server';
 import { registerRoutes } from './routes';
 import { calculateStatus$ } from './status';
 import { registerCoreObjectTypes } from './object_types';

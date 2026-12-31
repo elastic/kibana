@@ -15,7 +15,7 @@ import {
   type IngestOnlineScoresRequestBodyInput,
 } from '@kbn/evals-common';
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
-import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { createEvaluatorRegistry } from '../../evaluators/registry';
 import { registerIngestOnlineScoresRoute } from './ingest_online_scores';

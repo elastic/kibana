@@ -9,8 +9,8 @@
 
 import { normalizeAclSource, type Acl } from '@kbn/ols';
 import { FIXTURE_POLICY } from '@kbn/ols/src/__fixtures__';
-import { encodeHitVersion } from '@kbn/core-saved-objects-base-server-internal';
-import { typeRegistryMock } from '@kbn/core-saved-objects-base-server-mocks';
+import { encodeHitVersion } from '@kbn/core-saved-objects-base-server/internal';
+import { typeRegistryMock } from '@kbn/core-saved-objects-base-server/mocks';
 import type { ISavedObjectsOlsExtension } from '@kbn/core-saved-objects-server';
 import { savedObjectsExtensionsMock } from '../../../mocks/saved_objects_extensions.mock';
 import { OlsHelper } from './ols';

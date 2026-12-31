@@ -35,7 +35,7 @@
     "@kbn/llm-trace-waterfall",
     "@kbn/react-kibana-mount",
     "@kbn/react-kibana-context-theme",
-    "@kbn/core-saved-objects-api-server-mocks",
+    "@kbn/core-saved-objects-api-server-internal",
     "@kbn/core-http-browser",
     "@kbn/core-test-helpers-kbn-server",
     "@kbn/es-mappings",

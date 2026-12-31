@@ -28,7 +28,7 @@ import {
 import type { BoundInferenceClient } from '@kbn/inference-common';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
-import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { createEvaluatorRegistry } from '../evaluators/registry';
 import { normalizeEvidence } from '../evaluators/evidence/evidence_service';
 import { getInstrumentationProfile } from '../evaluators/evidence/resolve_instrumentation';

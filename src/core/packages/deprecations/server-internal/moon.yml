@@ -34,7 +34,7 @@ dependsOn:
   - '@kbn/logging-mocks'
   - '@kbn/core-http-server-mocks'
   - '@kbn/config-mocks'
-  - '@kbn/core-saved-objects-api-server-mocks'
+  - '@kbn/core-saved-objects-api-server-internal'
   - '@kbn/core-elasticsearch-server-mocks'
   - '@kbn/core-http-server'
   - '@kbn/core-elasticsearch-client-server-mocks'

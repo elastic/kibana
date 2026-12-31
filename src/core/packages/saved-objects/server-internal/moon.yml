@@ -27,15 +27,12 @@ dependsOn:
   - '@kbn/core-saved-objects-server'
   - '@kbn/core-saved-objects-api-server'
   - '@kbn/core-saved-objects-api-server-internal'
-  - '@kbn/core-saved-objects-base-server-internal'
-  - '@kbn/core-saved-objects-migration-server-internal'
-  - '@kbn/core-saved-objects-import-export-server-internal'
+  - '@kbn/core-saved-objects-base-server'
+  - '@kbn/core-saved-objects-migration-server'
+  - '@kbn/core-saved-objects-import-export-server'
   - '@kbn/core-usage-data-base-server-internal'
   - '@kbn/core-deprecations-server'
   - '@kbn/core-node-server'
-  - '@kbn/core-saved-objects-migration-server-mocks'
-  - '@kbn/core-saved-objects-api-server-mocks'
-  - '@kbn/core-saved-objects-base-server-mocks'
   - '@kbn/core-base-server'
   - '@kbn/core-doc-links-server'
   - '@kbn/core-elasticsearch-server-internal'
@@ -50,6 +47,8 @@ dependsOn:
   - '@kbn/core-http-router-server-internal'
   - '@kbn/logging-mocks'
   - '@kbn/std'
+  - '@kbn/utility-types'
+  - '@kbn/lazy-object'
 tags:
   - shared-server
   - package

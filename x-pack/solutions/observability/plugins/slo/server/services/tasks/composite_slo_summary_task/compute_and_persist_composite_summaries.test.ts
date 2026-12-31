@@ -10,7 +10,7 @@ import { addTransactionLabels, withSpan } from '@kbn/apm-utils';
 import apm from 'elastic-apm-node';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import type { SavedObjectsFindResult } from '@kbn/core-saved-objects-api-server';
-import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { COMPOSITE_SUMMARY_INDEX_NAME } from '../../../../common/constants';
 import type { StoredCompositeSLODefinition, StoredSLODefinition } from '../../../domain/models';

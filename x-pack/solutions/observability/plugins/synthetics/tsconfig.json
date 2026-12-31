@@ -64,7 +64,7 @@
     "@kbn/features-plugin",
     "@kbn/actions-plugin",
     "@kbn/core-elasticsearch-server",
-    "@kbn/core-saved-objects-api-server-mocks",
+    "@kbn/core-saved-objects-api-server-internal",
     "@kbn/core-saved-objects-server",
     "@kbn/shared-ux-prompt-not-found",
     "@kbn/logging",
@@ -76,7 +76,7 @@
     "@kbn/observability-utils-common",
     "@kbn/core-http-server",
     "@kbn/std",
-    "@kbn/core-saved-objects-server-mocks",
+    "@kbn/core-saved-objects-server-internal",
     "@kbn/shared-ux-page-kibana-template",
     "@kbn/observability-ai-assistant-plugin",
     "@kbn/unified-doc-viewer-plugin",
@@ -145,7 +145,7 @@
     "@kbn/core-test-helpers-model-versions",
     "@kbn/kibana-utils-common",
     "@kbn/kibana-utils-browser",
-    "@kbn/core-saved-objects-base-server-mocks",
+    "@kbn/core-saved-objects-base-server",
   ],
   "exclude": ["target/**/*"]
 }

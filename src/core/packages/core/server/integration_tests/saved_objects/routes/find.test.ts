@@ -10,7 +10,7 @@
 import supertest from 'supertest';
 import querystring from 'querystring';
 
-import type { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import type { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import type { ICoreUsageStatsClient } from '@kbn/core-usage-data-base-server-internal';
 import {
   coreUsageStatsClientMock,
@@ -18,7 +18,7 @@ import {
 } from '@kbn/core-usage-data-server-mocks';
 import type { SetupServerReturn } from '@kbn/core-test-helpers-test-utils';
 import { createHiddenTypeVariants, setupServer } from '@kbn/core-test-helpers-test-utils';
-import type { SavedObjectConfig } from '@kbn/core-saved-objects-base-server-internal';
+import type { SavedObjectConfig } from '@kbn/core-saved-objects-base-server/internal';
 import { loggerMock } from '@kbn/logging-mocks';
 import {
   registerFindRoute,

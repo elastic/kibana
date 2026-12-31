@@ -54,7 +54,7 @@ dependsOn:
   - '@kbn/scout'
   - '@kbn/core-feature-flags-server'
   - '@kbn/usage-collection-plugin'
-  - '@kbn/core-saved-objects-api-server-mocks'
+  - '@kbn/core-saved-objects-api-server-internal'
   - '@kbn/core-execution-context-common'
   - '@kbn/core-spaces-common'
   - '@kbn/core-saved-objects-common'

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { UserActionFinder } from './find';
 import { V2_NOOP_ACTIVITY_WRITER } from '../../../cases_analytics_v2';

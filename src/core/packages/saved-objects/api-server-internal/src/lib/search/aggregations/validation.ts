@@ -12,7 +12,7 @@ import type { ObjectType } from '@kbn/config-schema';
 import { isPlainObject, isArray, castArray } from 'lodash';
 import { ACL_FIELD } from '@kbn/ols';
 
-import type { IndexMapping } from '@kbn/core-saved-objects-base-server-internal';
+import type { IndexMapping } from '@kbn/core-saved-objects-base-server/internal';
 import { getRootFields, matchesAclField } from '../../utils';
 import {
   isObjectTypeAttribute,

@@ -15,7 +15,7 @@ import { mockCoreContext } from '@kbn/core-base-server/mocks';
 import { loggingSystemMock, loggingServiceMock } from '@kbn/core-logging-server-mocks';
 import type { OtelAppenderPluginConfig, PluginAppenderConfigType } from '@kbn/core-logging-server';
 import type { InternalLoggingServiceSetup } from '@kbn/core-logging-server-internal';
-import { typeRegistryMock } from '@kbn/core-saved-objects-base-server-mocks';
+import { typeRegistryMock } from '@kbn/core-saved-objects-base-server/mocks';
 import type { SavedObjectsType } from '@kbn/core-saved-objects-server';
 import type { TrackUserActionParams, UserActivityActionId } from '..';
 import { UserActivityService } from './user_activity_service';

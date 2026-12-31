@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { SYNTHETICS_INDEX_PATTERN } from '../../common/constants';
 import type { SyntheticsMultiSpaceSettingsWithSpaces } from '../../common/runtime_types';

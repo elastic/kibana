@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { encodeHitVersion } from '@kbn/core-saved-objects-base-server-internal';
-import { typeRegistryMock } from '@kbn/core-saved-objects-base-server-mocks';
+import { encodeHitVersion } from '@kbn/core-saved-objects-base-server/internal';
+import { typeRegistryMock } from '@kbn/core-saved-objects-base-server/mocks';
 
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 
@@ -17,7 +17,7 @@ import type {
   ISavedObjectsSecurityExtension,
   SavedObjectAccessControl,
 } from '@kbn/core-saved-objects-server';
-import { SavedObjectsSerializer } from '@kbn/core-saved-objects-base-server-internal';
+import { SavedObjectsSerializer } from '@kbn/core-saved-objects-base-server/internal';
 import {
   type ChangeAccessControlParams,
   changeObjectAccessControl,

@@ -29,6 +29,7 @@ export type {
   SavedObjectsBulkUpdateResponse,
   SavedObjectsUpdateObjectsSpacesResponse,
   SavedObjectsUpdateObjectsSpacesOptions,
+  SavedObjectsCollectMultiNamespaceReferencesPurpose,
   SavedObjectsCollectMultiNamespaceReferencesOptions,
   SavedObjectsCollectMultiNamespaceReferencesResponse,
   SavedObjectsRemoveReferencesToResponse,
@@ -86,5 +87,5 @@ export type {
   SavedObjectsRawDocSource,
   SavedObjectErrorResult,
   SavedObjectBulkResult,
-} from '@kbn/core-saved-objects-common/src/server_types';
-export { isSavedObjectErrorResult } from '@kbn/core-saved-objects-common/src/server_types';
+} from '@kbn/core-saved-objects-common/server';
+export { isSavedObjectErrorResult } from '@kbn/core-saved-objects-common/server';

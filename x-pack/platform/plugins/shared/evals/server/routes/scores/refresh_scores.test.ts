@@ -11,7 +11,7 @@ import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { MockedVersionedRouter } from '@kbn/core-http-router-server-mocks';
 import { API_VERSIONS, EVALS_SCORES_REFRESH_URL } from '@kbn/evals-common';
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
-import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { createEvaluatorRegistryMock } from '../../evaluators/registry.mock';
 import { EVALS_API_PRIVILEGES } from '../../../common';

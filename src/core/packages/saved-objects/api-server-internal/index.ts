@@ -7,14 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export {
-  SavedObjectsRepository,
-  SavedObjectsClient,
-  SavedObjectsClientProvider,
-  PointInTimeFinder,
-  getUnsupportedFindAggsReason,
-} from './src';
-export type { ISavedObjectsClientProvider } from './src';
+export { SavedObjectsClient } from './src/saved_objects_client';
+export { SavedObjectsRepository } from './src/lib/repository';
+export { SavedObjectsClientProvider } from './src/lib/scoped_client_provider';
+export { PointInTimeFinder } from './src/lib/point_in_time_finder';
+export { getUnsupportedFindAggsReason } from './src/lib/search';
+export type { ISavedObjectsClientProvider } from './src/lib/scoped_client_provider';
 export { createFailClosedOlsExtension } from './src/lib/fail_closed_ols_extension';
 export type {
   SavedObjectsFindResponseWithAcl,

@@ -6,7 +6,7 @@
  */
 
 import type { SavedObjectsClient } from '@kbn/core/server';
-import { typeRegistryMock } from '@kbn/core-saved-objects-base-server-mocks';
+import { typeRegistryMock } from '@kbn/core-saved-objects-base-server/mocks';
 import type { SavedObjectsAuditOutcome } from '@kbn/core-saved-objects-server';
 import type {
   CheckPrivilegesResponse,
