@@ -70,7 +70,11 @@ const createTruncatedError = (
   error: ErrorResult,
   metadata: Record<string, unknown>
 ): ErrorResult => {
-  const message = error.data.message.slice(0, MAX_ERROR_MESSAGE_LENGTH);
+  const { message: fullMessage } = error.data;
+  const message =
+    fullMessage.length > MAX_ERROR_MESSAGE_LENGTH
+      ? `${fullMessage.slice(0, MAX_ERROR_MESSAGE_LENGTH)}...`
+      : fullMessage;
   return isNonInteractiveDeclinedResult(error)
     ? createNonInteractiveDeclinedResult(message, metadata)
     : createErrorResult({ message, metadata });

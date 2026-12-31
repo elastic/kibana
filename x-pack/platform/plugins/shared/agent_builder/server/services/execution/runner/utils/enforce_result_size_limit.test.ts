@@ -104,7 +104,7 @@ describe('enforceResultSizeLimit', () => {
     ]);
 
     expect(capped[0].type).toBe(ToolResultType.error);
-    expect((capped[0].data as { message: string }).message.length).toBeLessThan(2_000);
+    expect((capped[0].data as { message: string }).message).toMatch(/^x{1000}\.\.\.$/);
   });
 
   it('keeps an oversized error marked as an auto-declined prompt', () => {

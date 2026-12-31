@@ -1012,10 +1012,10 @@ describe('runInternalTool - telemetry', () => {
     expect(report.resultBytes).toBeLessThan(1024);
   });
 
-  it('reports the original size of results cut by the storage limit', async () => {
+  it('reports the original size and types of results cut by the storage limit', async () => {
     const originalLength = 3 * 1024 * 1024;
     toolHandler.mockReturnValue({
-      results: [{ type: ToolResultType.other, data: { text: 'x'.repeat(originalLength) } }],
+      results: [{ type: ToolResultType.text, data: { content: 'x'.repeat(originalLength) } }],
     });
 
     await runInternalTool({
@@ -1031,6 +1031,7 @@ describe('runInternalTool - telemetry', () => {
     const [report] = analyticsService.reportToolCallSuccess.mock.calls[0];
     expect(report.resultTruncated).toBe(true);
     expect(report.resultBytes).toBeGreaterThan(originalLength);
+    expect(report.resultTypes).toEqual([ToolResultType.text]);
   });
 
   it.each(['mcp', 'user'] as const)('reports no size for %s calls', async (source) => {

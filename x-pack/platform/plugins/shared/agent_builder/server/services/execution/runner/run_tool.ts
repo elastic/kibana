@@ -235,7 +235,7 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
       toolType: tool.type,
       toolCallId,
       source,
-      results: guardedResults,
+      results: resultsWithIds,
       resultBytes: limited?.originalBytes,
       resultTruncated: limited?.truncated,
       duration,
