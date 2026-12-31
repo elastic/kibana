@@ -11,6 +11,7 @@ import type { IRouter } from '@kbn/core/server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import { registerTaskManagerRunSoonRoute } from './run_soon';
 import { registerTaskManagerDeleteRoute } from './delete';
+import { registerTaskManagerBulkDeleteRoute } from './bulk_delete';
 import { registerTaskManagerScheduleRoute } from './schedule';
 import { registerTaskManagerBulkScheduleRoute } from './bulk_schedule';
 import { registerTaskManagerGetRoute } from './get';
@@ -23,5 +24,6 @@ export const registerTaskManagerRoutes = (
   registerTaskManagerScheduleRoute(router, getStartContract);
   registerTaskManagerBulkScheduleRoute(router, getStartContract);
   registerTaskManagerDeleteRoute(router, getStartContract);
+  registerTaskManagerBulkDeleteRoute(router, getStartContract);
   registerTaskManagerGetRoute(router, getStartContract);
 };

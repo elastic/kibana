@@ -13,7 +13,7 @@ import { isUndefined, omitBy } from 'lodash';
 import type { Subscription } from 'rxjs';
 
 import type { Logger } from '@kbn/logging';
-import type { CoreContext, CoreService } from '@kbn/core-base-server-internal';
+import type { CoreContext, CoreService } from '@kbn/core-base-server/internal';
 import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';
 import type { IExecutionContextContainer } from '@kbn/core-execution-context-server';
 import type { ExecutionContextConfigType } from './execution_context_config';
