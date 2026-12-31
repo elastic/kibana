@@ -21,6 +21,6 @@
     "@kbn/shared-ux-page-kibana-template",
     "@kbn/features-plugin",
     "@kbn/spaces-plugin",
-    "@kbn/config-schema",
+    "@kbn/zod",
   ]
 }

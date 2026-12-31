@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
 import { HTTPAuthorizationHeader } from '@kbn/core-security-server';
+import { boundedString, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 import { canUserChangePassword } from '../../../common/model';
@@ -29,10 +29,16 @@ export function defineChangeUserPasswordRoutes({
         },
       },
       validate: {
-        params: schema.object({ username: schema.string({ minLength: 1, maxLength: 1024 }) }),
-        body: schema.object({
-          password: schema.maybe(schema.string({ minLength: 1 })),
-          newPassword: schema.string({ minLength: 1 }),
+        params: z.strictObject({ username: boundedString({ minLength: 1, maxLength: 1024 }) }),
+        body: z.strictObject({
+          password: boundedString
+            .warn({ minLength: 1, maxLength: 1024, label: 'security.password' })
+            .optional(),
+          newPassword: boundedString.warn({
+            minLength: 1,
+            maxLength: 1024,
+            label: 'security.newPassword',
+          }),
         }),
       },
     },

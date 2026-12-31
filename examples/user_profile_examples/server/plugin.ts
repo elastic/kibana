@@ -11,7 +11,7 @@ import type { Plugin, CoreSetup } from '@kbn/core/server';
 import type { FeaturesPluginSetup, FeaturesPluginStart } from '@kbn/features-plugin/server';
 import type { SecurityPluginSetup, SecurityPluginStart } from '@kbn/security-plugin/server';
 import type { SpacesPluginSetup, SpacesPluginStart } from '@kbn/spaces-plugin/server';
-import { schema } from '@kbn/config-schema';
+import { boundedString, displayName, z } from '@kbn/zod';
 
 export interface SetupDeps {
   features: FeaturesPluginSetup;
@@ -32,9 +32,11 @@ export class UserProfilesPlugin implements Plugin<void, void, SetupDeps, StartDe
       {
         path: '/internal/user_profiles_examples/_suggest',
         validate: {
-          body: schema.object({
-            name: schema.string(),
-            dataPath: schema.maybe(schema.string()),
+          body: z.strictObject({
+            name: displayName.warn(),
+            dataPath: boundedString
+              .warn({ maxLength: 1024, label: 'userProfileExample.dataPath' })
+              .optional(),
           }),
         },
         /**

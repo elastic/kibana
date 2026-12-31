@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import type { ObjectType } from '@kbn/config-schema';
 import type { I18nServiceSetup, RequestHandler, RouteConfig } from '@kbn/core/server';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core/server/mocks';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import type { DeeplyMockedKeys } from '@kbn/utility-types-jest';
+import type { z } from '@kbn/zod';
 
 import { defineUpdateUserProfileDataRoute } from './update';
 import { mockAuthenticatedUser } from '../../../common/model/authenticated_user.mock';
@@ -67,20 +67,20 @@ describe('Update profile routes', () => {
     });
 
     it('correctly defines route.', () => {
-      const bodySchema = (routeConfig.validate as any).body as ObjectType;
-      expect(() => bodySchema.validate(0)).toThrowErrorMatchingInlineSnapshot(
-        `"expected a plain object value, but found [number] instead."`
-      );
-      expect(() => bodySchema.validate('avatar')).toThrowErrorMatchingInlineSnapshot(
-        `"could not parse object value from json input"`
-      );
-      expect(() => bodySchema.validate(true)).toThrowErrorMatchingInlineSnapshot(
-        `"expected a plain object value, but found [boolean] instead."`
-      );
+      const bodySchema = (routeConfig.validate as any).body as z.ZodType;
+      expect(() => bodySchema.parse(0)).toThrow();
+      expect(() => bodySchema.parse('avatar')).toThrow();
+      expect(() => bodySchema.parse(true)).toThrow();
+      expect(() => bodySchema.parse({ extra: true })).toThrow();
+      expect(() => bodySchema.parse({ avatar: { extra: true } })).toThrow();
+      expect(() => bodySchema.parse({ userSettings: { extra: true } })).toThrow();
 
-      expect(bodySchema.validate({})).toEqual({});
+      expect(bodySchema.parse({})).toEqual({});
+      expect(bodySchema.parse({ userSettings: { lastSelectedSpaceId: null } })).toEqual({
+        userSettings: { lastSelectedSpaceId: null },
+      });
       expect(
-        bodySchema.validate({
+        bodySchema.parse({
           avatar: { initials: 'SI', color: 'some-color', imageUrl: 'some-image-url' },
           userSettings: {
             darkMode: 'dark',
@@ -101,101 +101,101 @@ describe('Update profile routes', () => {
     });
 
     it('rejects invalid darkMode enum values.', () => {
-      const bodySchema = (routeConfig.validate as any).body as ObjectType;
+      const bodySchema = (routeConfig.validate as any).body as z.ZodType;
 
       // Valid values should pass
       expect(
-        bodySchema.validate({
+        bodySchema.parse({
           userSettings: { darkMode: 'system' },
         })
       ).toEqual({ userSettings: { darkMode: 'system' } });
 
       expect(
-        bodySchema.validate({
+        bodySchema.parse({
           userSettings: { darkMode: 'dark' },
         })
       ).toEqual({ userSettings: { darkMode: 'dark' } });
 
       expect(
-        bodySchema.validate({
+        bodySchema.parse({
           userSettings: { darkMode: 'light' },
         })
       ).toEqual({ userSettings: { darkMode: 'light' } });
 
       expect(
-        bodySchema.validate({
+        bodySchema.parse({
           userSettings: { darkMode: 'space_default' },
         })
       ).toEqual({ userSettings: { darkMode: 'space_default' } });
 
       // Invalid values should fail
       expect(() =>
-        bodySchema.validate({
+        bodySchema.parse({
           userSettings: { darkMode: 'invalid' },
         })
       ).toThrow();
 
       expect(() =>
-        bodySchema.validate({
+        bodySchema.parse({
           userSettings: { darkMode: 'INVALID' },
         })
       ).toThrow();
 
       expect(() =>
-        bodySchema.validate({
+        bodySchema.parse({
           userSettings: { darkMode: 123 },
         })
       ).toThrow();
     });
 
     it('rejects invalid contrastMode enum values.', () => {
-      const bodySchema = (routeConfig.validate as any).body as ObjectType;
+      const bodySchema = (routeConfig.validate as any).body as z.ZodType;
 
       // Valid values should pass
       expect(
-        bodySchema.validate({
+        bodySchema.parse({
           userSettings: { contrastMode: 'system' },
         })
       ).toEqual({ userSettings: { contrastMode: 'system' } });
 
       expect(
-        bodySchema.validate({
+        bodySchema.parse({
           userSettings: { contrastMode: 'standard' },
         })
       ).toEqual({ userSettings: { contrastMode: 'standard' } });
 
       expect(
-        bodySchema.validate({
+        bodySchema.parse({
           userSettings: { contrastMode: 'high' },
         })
       ).toEqual({ userSettings: { contrastMode: 'high' } });
 
       // Invalid values should fail
       expect(() =>
-        bodySchema.validate({
+        bodySchema.parse({
           userSettings: { contrastMode: 'invalid' },
         })
       ).toThrow();
 
       expect(() =>
-        bodySchema.validate({
+        bodySchema.parse({
           userSettings: { contrastMode: 'INVALID' },
         })
       ).toThrow();
 
       expect(() =>
-        bodySchema.validate({
+        bodySchema.parse({
           userSettings: { contrastMode: 123 },
         })
       ).toThrow();
     });
 
     it('accepts avatar initials of up to 2 graphemes.', () => {
-      const bodySchema = (routeConfig.validate as any).body as ObjectType;
+      const bodySchema = (routeConfig.validate as any).body as z.ZodType;
 
       for (const initials of ['AB', '\u{1F44D}\u{1F3FD}\u{1F44D}\u{1F3FD}', 'A\u{1F44D}']) {
         expect(
-          bodySchema.validate({
+          bodySchema.parse({
             avatar: { initials },
           })
         ).toEqual({ avatar: { color: null, imageUrl: null, initials } });
@@ -203,63 +203,51 @@ describe('Update profile routes', () => {
     });
 
     it('rejects avatar initials of more than 2 graphemes.', () => {
-      const bodySchema = (routeConfig.validate as any).body as ObjectType;
+      const bodySchema = (routeConfig.validate as any).body as z.ZodType;
 
       expect(() =>
-        bodySchema.validate({
+        bodySchema.parse({
           avatar: { initials: 'ABC' },
         })
-      ).toThrowErrorMatchingInlineSnapshot(`
-        "[avatar.initials]: types that failed validation:
-        - [avatar.initials.0]: must have at most 2 characters
-        - [avatar.initials.1]: expected value to equal [null]"
-      `);
+      ).toThrow('must have at most 2 characters');
     });
 
     it('rejects avatar initials exceeding max length.', () => {
-      const bodySchema = (routeConfig.validate as any).body as ObjectType;
+      const bodySchema = (routeConfig.validate as any).body as z.ZodType;
 
       // One grapheme, but more code units than the cap allows.
       const invalidInitials = `a${'́'.repeat(64)}`;
       expect(() =>
-        bodySchema.validate({
+        bodySchema.parse({
           avatar: { initials: invalidInitials },
         })
-      ).toThrowErrorMatchingInlineSnapshot(`
-        "[avatar.initials]: types that failed validation:
-        - [avatar.initials.0]: value has length [65] but it must have a maximum length of [64].
-        - [avatar.initials.1]: expected value to equal [null]"
-      `);
+      ).toThrow();
     });
 
     it('rejects avatar color exceeding max length.', () => {
-      const bodySchema = (routeConfig.validate as any).body as ObjectType;
+      const bodySchema = (routeConfig.validate as any).body as z.ZodType;
       const MAX_STRING_FIELD_LENGTH = 1024;
 
       const validColor = 'a'.repeat(MAX_STRING_FIELD_LENGTH);
       expect(
-        bodySchema.validate({
+        bodySchema.parse({
           avatar: { color: validColor },
         })
       ).toEqual({ avatar: { color: validColor, imageUrl: null, initials: null } });
 
       const invalidColor = 'a'.repeat(MAX_STRING_FIELD_LENGTH + 1);
       expect(() =>
-        bodySchema.validate({
+        bodySchema.parse({
           avatar: { color: invalidColor },
         })
-      ).toThrowErrorMatchingInlineSnapshot(`
-        "[avatar.color]: types that failed validation:
-        - [avatar.color.0]: value has length [1025] but it must have a maximum length of [1024].
-        - [avatar.color.1]: expected value to equal [null]"
-      `);
+      ).toThrow();
     });
 
     it('allows null values for avatar initials and color.', () => {
-      const bodySchema = (routeConfig.validate as any).body as ObjectType;
+      const bodySchema = (routeConfig.validate as any).body as z.ZodType;
 
       expect(
-        bodySchema.validate({
+        bodySchema.parse({
           avatar: { initials: null, color: null },
         })
       ).toEqual({ avatar: { imageUrl: null, initials: null, color: null } });

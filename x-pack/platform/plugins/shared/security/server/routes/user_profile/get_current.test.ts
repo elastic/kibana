@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import type { ObjectType } from '@kbn/config-schema';
 import type { RequestHandler, RouteConfig } from '@kbn/core/server';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
+import type { z } from '@kbn/zod';
 
 import { defineGetCurrentUserProfileRoute } from './get_current';
 import { mockAuthenticatedUser } from '../../../common/model/authenticated_user.mock';
@@ -60,17 +60,14 @@ describe('Get current user profile routes', () => {
     });
 
     it('correctly defines route.', () => {
-      const querySchema = (routeConfig.validate as any).query as ObjectType;
-      expect(() => querySchema.validate(0)).toThrowErrorMatchingInlineSnapshot(
-        `"expected a plain object value, but found [number] instead."`
-      );
-      expect(() => querySchema.validate(null)).toThrowErrorMatchingInlineSnapshot(
-        `"expected a plain object value, but found [null] instead."`
-      );
+      const querySchema = (routeConfig.validate as any).query as z.ZodType;
+      expect(() => querySchema.parse(0)).toThrow();
+      expect(() => querySchema.parse(null)).toThrow();
+      expect(() => querySchema.parse({ extra: true })).toThrow();
 
-      expect(querySchema.validate(undefined)).toEqual({});
-      expect(querySchema.validate({})).toEqual({});
-      expect(querySchema.validate({ dataPath: '*' })).toEqual({ dataPath: '*' });
+      expect(querySchema.parse(undefined)).toEqual({});
+      expect(querySchema.parse({})).toEqual({});
+      expect(querySchema.parse({ dataPath: '*' })).toEqual({ dataPath: '*' });
     });
 
     it('returns `404` if user is not available', async () => {

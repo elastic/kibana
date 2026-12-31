@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { boundedString, displayName, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 import { wrapIntoCustomErrorResponse } from '../../errors';
@@ -22,15 +22,27 @@ export function defineCreateOrUpdateUserRoutes({ router }: RouteDefinitionParams
         },
       },
       validate: {
-        params: schema.object({ username: schema.string({ minLength: 1, maxLength: 1024 }) }),
-        body: schema.object({
-          username: schema.string({ minLength: 1, maxLength: 1024 }),
-          password: schema.maybe(schema.string({ minLength: 1 })),
-          roles: schema.arrayOf(schema.string({ minLength: 1 }), { maxSize: 100 }),
-          full_name: schema.maybe(schema.oneOf([schema.literal(null), schema.string()])),
-          email: schema.maybe(schema.oneOf([schema.literal(null), schema.string()])),
-          metadata: schema.maybe(schema.recordOf(schema.string(), schema.any())),
-          enabled: schema.boolean({ defaultValue: true }),
+        params: z.strictObject({ username: boundedString({ minLength: 1, maxLength: 1024 }) }),
+        body: z.strictObject({
+          username: boundedString({ minLength: 1, maxLength: 1024 }),
+          password: boundedString
+            .warn({ minLength: 1, maxLength: 1024, label: 'security.password' })
+            .optional(),
+          roles: z
+            .array(boundedString.warn({ minLength: 1, maxLength: 1024, label: 'security.role' }))
+            .max(100),
+          full_name: displayName.warn().nullable().optional(),
+          email: boundedString
+            .warn({ maxLength: 1024, label: 'security.email' })
+            .nullable()
+            .optional(),
+          metadata: z
+            .record(
+              boundedString.warn({ maxLength: 1024, label: 'security.userMetadataKey' }),
+              z.any()
+            )
+            .optional(),
+          enabled: z.boolean().default(true),
         }),
       },
     },

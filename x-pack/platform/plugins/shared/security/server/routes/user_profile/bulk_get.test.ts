@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import type { ObjectType } from '@kbn/config-schema';
 import type { RequestHandler, RouteConfig } from '@kbn/core/server';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core/server/mocks';
+import type { z } from '@kbn/zod';
 
 import { defineBulkGetUserProfilesRoute } from './bulk_get';
 import { userProfileMock } from '../../../common/model/user_profile.mock';
@@ -53,27 +53,18 @@ describe('Bulk get profile routes', () => {
     it('correctly defines route.', () => {
       expect(routeConfig.security?.authz).toEqual({ requiredPrivileges: ['bulkGetUserProfiles'] });
 
-      const bodySchema = (routeConfig.validate as any).body as ObjectType;
-      expect(() => bodySchema.validate(0)).toThrowErrorMatchingInlineSnapshot(
-        `"expected a plain object value, but found [number] instead."`
-      );
-      expect(() => bodySchema.validate(null)).toThrowErrorMatchingInlineSnapshot(
-        `"expected a plain object value, but found [null] instead."`
-      );
-      expect(() => bodySchema.validate(undefined)).toThrowErrorMatchingInlineSnapshot(
-        `"[uids]: expected value of type [array] but got [undefined]"`
-      );
-
-      expect(() => bodySchema.validate({})).toThrowErrorMatchingInlineSnapshot(
-        `"[uids]: expected value of type [array] but got [undefined]"`
-      );
-      expect(() => bodySchema.validate({ uids: [] })).toThrowErrorMatchingInlineSnapshot(
-        `"[uids]: array size is [0], but cannot be smaller than [1]"`
-      );
-      expect(bodySchema.validate({ uids: ['uid-1', 'uid-2'] })).toEqual({
+      const bodySchema = (routeConfig.validate as any).body as z.ZodType;
+      expect(() => bodySchema.parse(0)).toThrow();
+      expect(() => bodySchema.parse(null)).toThrow();
+      expect(() => bodySchema.parse(undefined)).toThrow();
+      expect(() => bodySchema.parse({})).toThrow();
+      expect(() => bodySchema.parse({ uids: [] })).toThrow();
+      expect(() => bodySchema.parse({ uids: Array(1001).fill('uid') })).toThrow();
+      expect(() => bodySchema.parse({ uids: ['uid'], extra: true })).toThrow();
+      expect(bodySchema.parse({ uids: ['uid-1', 'uid-2'] })).toEqual({
         uids: ['uid-1', 'uid-2'],
       });
-      expect(bodySchema.validate({ uids: ['uid-1', 'uid-2'], dataPath: '*' })).toEqual({
+      expect(bodySchema.parse({ uids: ['uid-1', 'uid-2'], dataPath: '*' })).toEqual({
         uids: ['uid-1', 'uid-2'],
         dataPath: '*',
       });

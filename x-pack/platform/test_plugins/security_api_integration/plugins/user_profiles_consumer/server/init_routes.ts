@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { boundedString, displayName, z } from '@kbn/zod';
 import type { CoreSetup } from '@kbn/core/server';
 
 import type { PluginStartDependencies } from '.';
@@ -39,17 +39,28 @@ export function initRoutes(core: CoreSetup<PluginStartDependencies>) {
         },
       },
       validate: {
-        body: schema.object({
-          name: schema.maybe(schema.string()),
-          dataPath: schema.maybe(schema.string()),
-          hint: schema.maybe(
-            schema.object({
-              uids: schema.arrayOf(schema.string()),
-            })
-          ),
-          size: schema.maybe(schema.number()),
-          requiredAppPrivileges: schema.maybe(schema.arrayOf(schema.string())),
-        }),
+        body: z
+          .strictObject({
+            name: displayName.warn().optional(),
+            dataPath: boundedString
+              .warn({ maxLength: 1024, label: 'userProfilesConsumer.dataPath' })
+              .optional(),
+            hint: z
+              .strictObject({
+                uids: z
+                  .array(boundedString.warn({ maxLength: 1024, label: 'userProfilesConsumer.uid' }))
+                  .max(10000),
+              })
+              .optional(),
+            size: z.number().optional(),
+            requiredAppPrivileges: z
+              .array(
+                boundedString.warn({ maxLength: 1024, label: 'userProfilesConsumer.privilege' })
+              )
+              .max(10000)
+              .optional(),
+          })
+          .default({}),
       },
     },
     async (context, request, response) => {
