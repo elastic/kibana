@@ -45,7 +45,7 @@ import {
 import { customBrandingServiceMock } from '@kbn/core-custom-branding-server-mocks';
 import { AuthStatus } from '@kbn/core-http-server';
 import type { UserActivityServiceStart } from '@kbn/core-user-activity-server';
-import { userActivityServiceMock } from '@kbn/core-user-activity-server-mocks';
+import { userActivityServiceMock } from '@kbn/core-user-activity-server/mocks';
 import type { UnauthorizedError } from '@kbn/es-errors';
 import type { AuditServiceSetup } from '@kbn/security-plugin-types-server';
 import type { PublicMethodsOf } from '@kbn/utility-types';

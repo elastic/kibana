@@ -7,7 +7,7 @@
 
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import { ProcessorEvent } from '@kbn/observability-plugin/common';
-import { rangeQuery } from '@kbn/observability-plugin/server';
+import { kqlQuery, rangeQuery } from '@kbn/observability-plugin/server';
 import type { ConnectionTransactionsResponse } from '@kbn/apm-api-shared';
 import {
   AT_TIMESTAMP,
@@ -58,6 +58,7 @@ export function getConnectionTransactions({
   targetServiceName,
   dependencies,
   environment,
+  kuery,
   start,
   end,
 }: {
@@ -66,6 +67,8 @@ export function getConnectionTransactions({
   targetServiceName?: string;
   dependencies: string[];
   environment: Environment;
+  /** Applied to the exit spans, not the parent-id lookup. */
+  kuery?: string;
   start: number;
   end: number;
 }): Promise<ConnectionTransactionsResponse> {
@@ -132,7 +135,12 @@ export function getConnectionTransactions({
         fields: [TRANSACTION_ID, SPAN_DURATION, EVENT_OUTCOME],
         query: {
           bool: {
-            filter: [...scopeFilter, ...rangeQuery(start, end), ...environmentQuery(environment)],
+            filter: [
+              ...scopeFilter,
+              ...rangeQuery(start, end),
+              ...environmentQuery(environment),
+              ...kqlQuery(kuery),
+            ],
           },
         },
       }

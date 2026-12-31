@@ -16,6 +16,7 @@ import {
   type SignificantEventsTuningConfig,
 } from '@kbn/significant-events-schema';
 import type { SignificantEventsPluginStartDependencies } from '../../types';
+import type { DiscoveryHandoverState } from '../maintenance/discovery_handover_types';
 import { isSignificantEventsFeatureFlagEnabled } from '../feature_flags/is_significant_events_feature_flag_enabled';
 import {
   knowledgeIndicatorsDataStream,
@@ -35,7 +36,15 @@ import type { SignificantEventsAlertingContext } from '../significant_events/ale
 export class KnowledgeIndicatorService {
   constructor(
     private readonly coreSetup: CoreSetup<SignificantEventsPluginStartDependencies>,
-    private readonly logger: Logger
+    private readonly logger: Logger,
+    /** False when `xpack.significantEvents.discovery.enabled` is `false`; see `KnowledgeIndicatorClientDeps`. */
+    private readonly isRuleCreationEnabled: boolean = true,
+    /** Whether Discovery may create rules in a space; see `KnowledgeIndicatorClientDeps`. Temporary. */
+    private readonly isDiscoveryActive: (space: string) => Promise<boolean> = async () => true,
+    /** Where a space stands in the Discovery handover; see `KnowledgeIndicatorClientDeps`. Temporary. */
+    private readonly getDiscoveryHandoverState: (
+      space: string
+    ) => Promise<DiscoveryHandoverState> = async () => 'active'
   ) {}
 
   async getClient({
@@ -78,6 +87,9 @@ export class KnowledgeIndicatorService {
         space,
         withSourceWrite,
         onWrite,
+        isRuleCreationEnabled: this.isRuleCreationEnabled,
+        isDiscoveryActive: () => this.isDiscoveryActive(space),
+        getDiscoveryHandoverState: () => this.getDiscoveryHandoverState(space),
       },
       significantEventsAvailable,
       context,

@@ -20,9 +20,8 @@ dependsOn:
   - '@kbn/core-user-profile-browser'
   - '@kbn/logging-mocks'
   - '@kbn/logging'
-  - '@kbn/core-base-browser-internal'
+  - '@kbn/core-base-browser'
   - '@kbn/core-user-profile-common'
-  - '@kbn/core-base-browser-mocks'
 tags:
   - shared-browser
   - package

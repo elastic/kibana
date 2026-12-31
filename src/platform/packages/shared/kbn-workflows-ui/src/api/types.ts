@@ -9,6 +9,7 @@
 
 import type {
   BulkCreateWorkflowsCommand,
+  ExecutionIdentityFilters,
   ExecutionStatus,
   ExecutionType,
   UpdatedWorkflowResponseDto,
@@ -46,6 +47,11 @@ export interface UpdateWorkflowParams {
 export interface MgetWorkflowsParams {
   ids: string[];
   source?: string[];
+}
+
+export interface GetTriggerQuotaUsageParams {
+  ids: string[];
+  signal?: AbortSignal;
 }
 
 export interface CheckWorkflowIdConflictsParams {
@@ -93,7 +99,7 @@ export interface TestWorkflowParams {
   };
 }
 
-export interface SearchExecutionsParams {
+export interface SearchExecutionsParams extends ExecutionIdentityFilters {
   kql?: string;
   statuses?: ExecutionStatus[];
   executionTypes?: ExecutionType[];
@@ -110,7 +116,7 @@ export interface SearchExecutionsParams {
   trackTotalHits?: boolean;
 }
 
-export interface GetWorkflowExecutionsParams {
+export interface GetWorkflowExecutionsParams extends ExecutionIdentityFilters {
   statuses?: ExecutionStatus[];
   executionTypes?: ExecutionType[];
   executedBy?: string[];

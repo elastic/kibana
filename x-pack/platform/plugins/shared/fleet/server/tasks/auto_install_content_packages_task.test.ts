@@ -126,9 +126,6 @@ describe('AutoInstallContentPackagesTask', () => {
         'logs-system.memory-default',
         'logs-system.test-default',
       ]);
-      jest
-        .spyOn(appContextService, 'getExperimentalFeatures')
-        .mockReturnValue({ enableAutoInstallContentPackages: true } as any);
       MockRegistry.fetchList.mockResolvedValue([
         {
           name: 'kubernetes_otel',

@@ -14,6 +14,7 @@ import {
   WorkflowExecutionNotFoundError,
 } from '@kbn/workflows/common/errors';
 import type { WorkflowFormDefinition } from '@kbn/workflows/common/forms';
+import { getAllConditionalFields } from '@kbn/workflows/spec/lib/conditional_inputs';
 import type { FormInputIssue } from '@kbn/workflows/spec/lib/form_inputs';
 import { validateFormInputs } from '@kbn/workflows/spec/lib/form_inputs';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
@@ -383,7 +384,8 @@ function getExternalResumeInputFromQuery(
   query: Record<string, unknown>,
   schema: JsonModelSchemaType | undefined
 ): Record<string, unknown> {
-  const properties = schema?.properties ?? {};
+  // Every branch field: the validator drops the values of the inactive branches.
+  const properties = getAllConditionalFields(schema)?.properties ?? {};
   const allowed = new Set(Object.keys(properties));
   const input: Record<string, unknown> = {};
 

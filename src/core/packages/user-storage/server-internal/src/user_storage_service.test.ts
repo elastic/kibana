@@ -9,7 +9,7 @@
 
 import { z } from '@kbn/zod/v4';
 import { loggerMock } from '@kbn/logging-mocks';
-import type { CoreContext } from '@kbn/core-base-server-internal';
+import type { CoreContext } from '@kbn/core-base-server/internal';
 import { UserStorageService } from './user_storage_service';
 
 jest.mock('./routes', () => ({ registerRoutes: jest.fn() }));
