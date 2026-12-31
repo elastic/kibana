@@ -7,6 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { LENS_METRIC_SECONDARY_TREND_PALETTES } from '@kbn/lens-common';
+import { KbnPalette } from '@kbn/palettes';
+
 /**
  * Lens-known defaults for Metric chart styling.
  *
@@ -25,19 +28,16 @@ export const DEFAULT_DENSITY = 'default' as const;
 export const DEFAULT_SECONDARY_LABEL_VISIBLE = false;
 export const DEFAULT_SECONDARY_LABEL_PLACEMENT = 'before' as const;
 export const DEFAULT_SECONDARY_VALUE_ALIGNMENT = 'right' as const;
-export const DEFAULT_SECONDARY_COMPARE_TO_PALETTE = 'compare_to' as const;
+export const DEFAULT_SECONDARY_COMPARE_TO_PALETTE = LENS_METRIC_SECONDARY_TREND_PALETTES[0];
 
 export const SECONDARY_COMPARE_PALETTES = [
-  // Editor choices and existing saved configurations must round-trip too.
-  DEFAULT_SECONDARY_COMPARE_TO_PALETTE,
-  'complementary',
-  'temperature',
-  'status',
-  // Previously documented API values.
-  'default',
-  'elastic_line_optimized',
-  'severity',
-  'eui_amsterdam',
-  'kibana_v7_legacy',
-  'elastic_brand_2023',
+  ...LENS_METRIC_SECONDARY_TREND_PALETTES,
+  // Keep saved configurations and previously documented API values working.
+  KbnPalette.Status,
+  KbnPalette.Default,
+  KbnPalette.ElasticLineOptimizedLegacy,
+  KbnPalette.Severity,
+  KbnPalette.Kibana7,
+  KbnPalette.Kibana4,
+  KbnPalette.ElasticClassic,
 ] as const;

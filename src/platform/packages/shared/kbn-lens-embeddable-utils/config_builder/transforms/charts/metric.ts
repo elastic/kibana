@@ -19,7 +19,6 @@ import {
   type TypedLensSerializedState,
 } from '@kbn/lens-common';
 import type { SavedObjectReference } from '@kbn/core/types';
-import type { KbnPaletteId } from '@kbn/palettes';
 import type { DataViewSpec } from '@kbn/data-views-plugin/common';
 import type { VisIconType } from '@kbn/chart-icons';
 import type { TextBasedLayerColumn } from '@kbn/lens-common';
@@ -178,7 +177,7 @@ function fromCompareAPIToLensState(compareToConfig: MetricApiCompareType): {
         compareToConfig.to === 'primary' ? compareToConfig.to : compareToConfig.baseline,
       visuals: getCompareVisualsState(compareToConfig),
       reversed: palette !== paletteId,
-      paletteId: paletteId as KbnPaletteId,
+      paletteId,
     },
   };
 }

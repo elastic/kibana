@@ -11,13 +11,14 @@ import {
   AS_CODE_DATA_VIEW_REFERENCE_TYPE,
   AS_CODE_DATA_VIEW_SPEC_TYPE,
 } from '@kbn/as-code-data-views-schema';
+import { LENS_METRIC_SECONDARY_TREND_PALETTES } from '@kbn/lens-common';
 import type { MetricVisualizationState, TermsIndexPatternColumn } from '@kbn/lens-common';
 
 import { validator } from '../utils/validator';
 import { DEFAULT_LAYER_ID } from '../../constants';
 import { metricConfigSchema, type MetricConfig } from '../../schema/charts/metric';
 import { AUTO_COLOR, NO_COLOR } from '../../schema/color';
-import { getPalettes } from '@kbn/palettes';
+import { getPalettes, KbnPalette } from '@kbn/palettes';
 import { LensConfigBuilder } from '../../config_builder';
 import {
   simpleMetricAttributes,
@@ -69,14 +70,18 @@ describe('Metric', () => {
       ],
     });
 
-    it.each(['random', 'reversed', 'status_reversed_extra', 'status_reversed_reversed'])(
-      'rejects %s',
-      (palette) => {
-        expect(metricConfigSchema.safeParse(esqlMetric(palette)).success).toBe(false);
-      }
-    );
-
     it.each([
+      'random',
+      KbnPalette.Neutral,
+      'reversed',
+      'status_reversed_extra',
+      'status_reversed_reversed',
+    ])('rejects %s', (palette) => {
+      expect(metricConfigSchema.safeParse(esqlMetric(palette)).success).toBe(false);
+    });
+
+    const basePalettes = [
+      ...LENS_METRIC_SECONDARY_TREND_PALETTES,
       'default',
       'elastic_line_optimized',
       'severity',
@@ -84,10 +89,9 @@ describe('Metric', () => {
       'kibana_v7_legacy',
       'elastic_brand_2023',
       'status',
-      'compare_to',
-      'complementary',
-      'temperature',
-    ])('round-trips %s', (palette) => {
+    ];
+
+    it.each(basePalettes.flatMap((id) => [id, `${id}_reversed`]))('round-trips %s', (palette) => {
       validator.metric.fromApi(metricConfigSchema.parse(esqlMetric(palette)));
     });
 

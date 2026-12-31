@@ -26,7 +26,6 @@ import { CustomizablePalette } from '@kbn/coloring-components';
 import { getDataBoundsForPalette } from '@kbn/expression-metric-vis-plugin/public';
 import { DebouncedInput, IconSelect } from '@kbn/visualization-ui-components';
 import { useDebouncedValue } from '@kbn/visualization-utils';
-import { KbnPalette } from '@kbn/palettes';
 import { useKbnPalettes } from '@kbn/palettes-components';
 import type { KbnPaletteId } from '@kbn/palettes';
 import type {
@@ -38,6 +37,7 @@ import type {
 import { css } from '@emotion/react';
 import {
   LENS_METRIC_SECONDARY_DEFAULT_STATIC_COLOR,
+  LENS_METRIC_SECONDARY_TREND_PALETTES,
   LENS_METRIC_GROUP_ID,
   LENS_METRIC_STATE_DEFAULTS,
   LENS_LEGACY_METRIC_STATE_DEFAULTS,
@@ -161,8 +161,9 @@ const reversePostfix = '--reversed';
 function useTrendPalettes(): { defaultPalette: TrendPalette; allPalettes: TrendPalette[] } {
   const palettes = useKbnPalettes();
   const computedPalettes = useMemo(() => {
-    const defaultKbnPalette = palettes.get(KbnPalette.CompareTo);
-    const trendPalettes = new Set<KbnPaletteId>([KbnPalette.Complementary, KbnPalette.Temperature]);
+    const [defaultId, ...otherIds] = LENS_METRIC_SECONDARY_TREND_PALETTES;
+    const defaultKbnPalette = palettes.get(defaultId);
+    const trendPalettes = new Set<KbnPaletteId>(otherIds);
     const defaultPalette = {
       id: defaultKbnPalette.id,
       paletteId: defaultKbnPalette.id,
@@ -176,7 +177,7 @@ function useTrendPalettes(): { defaultPalette: TrendPalette; allPalettes: TrendP
         defaultPalette,
         {
           ...defaultPalette,
-          id: `${KbnPalette.CompareTo}${reversePostfix}`,
+          id: `${defaultId}${reversePostfix}`,
           name: i18n.translate(
             'xpack.lens.secondaryMetric.compareTo.dynamicColoring.palette.trendReversed.label',
             {
