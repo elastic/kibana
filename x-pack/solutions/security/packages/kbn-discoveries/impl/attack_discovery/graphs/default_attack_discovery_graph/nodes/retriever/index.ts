@@ -23,7 +23,7 @@ export const getRetrieveAnonymizedAlertsNode = ({
   onNewReplacements,
   replacements,
   size,
-  transformDocuments,
+  transformRetrievedDocuments,
 }: {
   alertsIndexPattern?: string;
   anonymizationFields?: AnonymizationFieldResponse[];
@@ -33,7 +33,7 @@ export const getRetrieveAnonymizedAlertsNode = ({
   replacements?: Replacements;
   size?: number;
   /** Applied to the retrieved documents before they are stored in the graph state. */
-  transformDocuments?: (documents: Document[]) => Document[];
+  transformRetrievedDocuments?: (documents: Document[]) => Document[];
 }): ((state: AttackDiscoveryGraphState) => Promise<AttackDiscoveryGraphState>) => {
   let localReplacements = { ...(replacements ?? {}) };
   const localOnNewReplacements = (newReplacements: Replacements) => {
@@ -67,7 +67,8 @@ export const getRetrieveAnonymizedAlertsNode = ({
 
     return {
       ...state,
-      anonymizedDocuments: transformDocuments != null ? transformDocuments(documents) : documents,
+      anonymizedDocuments:
+        transformRetrievedDocuments != null ? transformRetrievedDocuments(documents) : documents,
       replacements: localReplacements,
     };
   };

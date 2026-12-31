@@ -9,6 +9,7 @@ import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import type { ApiConfig } from '@kbn/elastic-assistant-common';
+import type { InferenceClient } from '@kbn/inference-common';
 import type { AnonymizationFieldResponse } from '@kbn/elastic-assistant-common/impl/schemas';
 import { ModelRefusalError } from '@kbn/langchain/server';
 import type { PublicMethodsOf } from '@kbn/utility-types';
@@ -105,22 +106,27 @@ describe('invokeAttackDiscoveryGraph with the shared package graph', () => {
   let logger: Logger;
 
   const invoke = ({
+    apiConfig: apiConfigOverride = apiConfig,
     esClient = getEsClient(REAL_IDS),
     filter,
+    inferenceClient,
     onNewReplacements = jest.fn(),
   }: {
+    apiConfig?: ApiConfig;
     esClient?: ElasticsearchClient;
     filter?: Record<string, unknown>;
+    inferenceClient?: InferenceClient;
     onNewReplacements?: jest.Mock;
   } = {}) =>
     invokeAttackDiscoveryGraph({
       actionsClient: {} as PublicMethodsOf<ActionsClient>,
       alertsIndexPattern: '.alerts-security.alerts-default',
       anonymizationFields,
-      apiConfig,
+      apiConfig: apiConfigOverride,
       connectorTimeout: 30000,
       esClient,
       filter,
+      inferenceClient,
       latestReplacements: {},
       logger,
       onNewReplacements,
@@ -213,7 +219,75 @@ describe('invokeAttackDiscoveryGraph with the shared package graph', () => {
 
     expect(modelPrompts).toEqual([]);
     expect(anonymizedAlerts).toEqual([]);
-    expect(attackDiscoveries ?? []).toEqual([]);
+    expect(attackDiscoveries).toBeNull();
+  });
+
+  describe('with a connector that requires a prompt template', () => {
+    const templateApiConfig: ApiConfig = {
+      actionTypeId: '.inference',
+      connectorId: 'template-connector',
+    };
+
+    const getTemplateInferenceClient = () => {
+      let aliases: string[] = [];
+      const chatComplete = jest.fn(
+        async ({ template }: { template: { variables: { alerts: string[] } } }) => {
+          const shown = [...template.variables.alerts.join('\n').matchAll(/_id,([A-Za-z]+\d+)/g)];
+          aliases = shown.length > 0 ? shown.map(([, alias]) => alias) : aliases;
+
+          return {
+            content: JSON.stringify({
+              insights: [
+                {
+                  alertIds: aliases.slice(0, 2),
+                  detailsMarkdown: 'details',
+                  entitySummaryMarkdown: 'entity',
+                  mitreAttackTactics: ['Execution'],
+                  summaryMarkdown: 'summary',
+                  title: 'from the template',
+                },
+              ],
+            }),
+          };
+        }
+      );
+      const getConnectorById = jest.fn().mockResolvedValue({
+        connectorId: 'template-connector',
+        metadata: { capabilities: { templates: { policy: 'required' } } },
+      });
+
+      return {
+        chatComplete,
+        getConnectorById,
+        inferenceClient: { chatComplete, getConnectorById } as unknown as InferenceClient,
+      };
+    };
+
+    it('sends the aliased alerts through the template, and returns the real alert ids', async () => {
+      const { chatComplete, inferenceClient } = getTemplateInferenceClient();
+
+      const { attackDiscoveries } = await invoke({ apiConfig: templateApiConfig, inferenceClient });
+
+      expect(chatComplete.mock.calls.length).toBe(2); // generate, then refine
+      chatComplete.mock.calls.forEach(([request]) => {
+        expect(request).toEqual(
+          expect.objectContaining({
+            connectorId: 'template-connector',
+            template: expect.objectContaining({ id: '.attack-discovery' }),
+          })
+        );
+        const alerts = request.template.variables.alerts.join('\n');
+        expect(alerts).toMatch(/_id,(A|AL|ID)1\n/);
+        REAL_IDS.forEach((id) => expect(alerts).not.toContain(id));
+      });
+      expect(modelPrompts).toEqual([]); // the messages path is not used
+      expect(attackDiscoveries).toEqual([
+        expect.objectContaining({
+          title: 'from the template',
+          alertIds: [REAL_IDS[0], REAL_IDS[1]],
+        }),
+      ]);
+    });
   });
 
   describe('the alerts query', () => {

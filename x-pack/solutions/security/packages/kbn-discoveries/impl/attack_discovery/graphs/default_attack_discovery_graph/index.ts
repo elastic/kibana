@@ -91,7 +91,7 @@ export const getDefaultAttackDiscoveryGraph = ({
       onNewReplacements,
       replacements,
       size,
-      transformDocuments: transformRetrievedDocuments,
+      transformRetrievedDocuments,
     });
 
     const generationSchema = getAttackDiscoveriesGenerationSchema(prompts);

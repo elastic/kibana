@@ -14,8 +14,6 @@ export {
   getFormatInstructionsFromZodV4Schema,
   getModelRefusalErrorMessage,
   getStructuredGenerationPrompt,
-  handleModelRefusal,
-  logModelRefusal,
 } from './impl/lib/langchain';
 export {
   getGenerateNode,
@@ -105,7 +103,6 @@ export type {
 export {
   ATTACK_DISCOVERY_TEMPLATE_ID,
   ATTACK_DISCOVERY_TEMPLATE_VERSION,
-  attackDiscoveryRefineTemplateRequest,
   attackDiscoveryTemplateOmissionMessage,
   capAttackDiscoveryTemplateCount,
   createAttackDiscoveryTemplateCompletion,
