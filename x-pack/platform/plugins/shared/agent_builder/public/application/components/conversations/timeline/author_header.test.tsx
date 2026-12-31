@@ -46,11 +46,11 @@ describe('AuthorHeader', () => {
     expect(container).toHaveTextContent('·');
   });
 
-  it('renders the agent badge alongside the agent name', () => {
-    render(<AuthorHeader startedAt={startedAt} name="Custom Agent" showAgentBadge />);
+  it('renders no agent badge next to the name', () => {
+    render(<AuthorHeader startedAt={startedAt} name="Custom Agent" />);
 
     expect(screen.getByText('Custom Agent')).toBeInTheDocument();
-    expect(screen.getByText('Agent')).toBeInTheDocument();
+    expect(screen.queryByText('Agent')).not.toBeInTheDocument();
   });
 
   it('renders the origin for agent messages', () => {
@@ -58,13 +58,11 @@ describe('AuthorHeader', () => {
       <AuthorHeader
         startedAt={startedAt}
         name="Custom Agent"
-        showAgentBadge
         origin={{ type: ConversationOriginType.Slack }}
       />
     );
 
     expect(screen.getByText('Custom Agent')).toBeInTheDocument();
-    expect(screen.getByText('Agent')).toBeInTheDocument();
     expect(screen.getByText('via Slack')).toBeInTheDocument();
   });
 

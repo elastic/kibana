@@ -37,6 +37,7 @@ toc:
           - file: managing-third-party-dependencies.md
           - file: upgrading-nodejs.md
           - file: logging.md
+          - file: user-activity.md
           - file: saved-objects-and-migrations.md
           - file: runtime-constraints.md
           - file: package-design.md

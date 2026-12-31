@@ -18,7 +18,7 @@ import {
 import { type ISuggestionItem, type ICommandContext } from '../types';
 import { buildConstantsDefinitions } from '../../definitions/utils/literals';
 import { ESQL_STRING_TYPES } from '../../definitions/types';
-import { findAutocompleteAstPosition } from '../../../language/shared/parse_for_autocomplete_query';
+import { findNodeInCommand } from '../../definitions/utils/ast';
 import { endsWithWhitespace } from '../../definitions/utils/regex';
 
 const appendSeparatorCompletionItem: ISuggestionItem = withAutoSuggest({
@@ -42,7 +42,7 @@ export async function autocomplete(
   const commandArgs = command.args.filter((arg) => !Array.isArray(arg) && arg.type !== 'unknown');
 
   // If cursor is inside a string literal, don't suggest anything
-  const { node } = findAutocompleteAstPosition(query, cursorPosition);
+  const { node } = findNodeInCommand(command, cursorPosition);
 
   if (node?.type === 'literal' && node.literalType === 'keyword') {
     return [];

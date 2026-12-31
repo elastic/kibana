@@ -389,10 +389,70 @@ describe('edotBrowser', () => {
         'browser.css_selector': '#add-to-cart',
         'browser.mouse_event.button': 'left',
         'browser.element.attributes': { action: 'add-to-cart' },
+        'browser.user_action.name': 'add-to-cart',
+        'browser.user_action.name_source': 'attribute',
       });
       expect(withoutAttributes.attributes).toMatchObject({
         'browser.mouse_event.button': 'middle',
         'browser.element.attributes': {},
+      });
+    });
+
+    it('names a click like EDOT Browser: data-otel-action, label, text, then selector', () => {
+      const nameOf = (target: { label?: string; text?: string; cssSelector?: string }) => {
+        const [click] = client
+          .click({
+            pageX: 1,
+            pageY: 2,
+            tagName: 'BUTTON',
+            otelAttributes: {},
+            ...target,
+          })
+          .serialize();
+        return {
+          name: click.attributes?.['browser.user_action.name'],
+          source: click.attributes?.['browser.user_action.name_source'],
+        };
+      };
+
+      expect(nameOf({ label: 'Close', text: 'x', cssSelector: '#close' })).toEqual({
+        name: 'Close',
+        source: 'label',
+      });
+      expect(nameOf({ text: 'Place order', cssSelector: '#order' })).toEqual({
+        name: 'Place order',
+        source: 'text',
+      });
+      expect(nameOf({ cssSelector: 'div.card' })).toEqual({
+        name: 'div.card',
+        source: 'selector',
+      });
+    });
+
+    it('does not name a click that has no name and no selector', () => {
+      const [click] = client.click({ pageX: 1, pageY: 2, tagName: 'DIV' }).serialize();
+
+      expect(click.attributes).not.toHaveProperty('browser.user_action.name');
+      expect(click.attributes).not.toHaveProperty('browser.user_action.name_source');
+    });
+
+    it('writes a custom action as addAction does: named after it, with the page URL', () => {
+      const [action] = client
+        .action({
+          name: 'add-to-cart',
+          url: 'https://shop.example.com/products/shoe',
+          attributes: { 'cart.items': 2 },
+        })
+        .serialize();
+
+      expect(action).toMatchObject({
+        _index: LOGS_INDEX,
+        event_name: 'action.add-to-cart',
+        scope: { name: '@elastic/opentelemetry-browser' },
+      });
+      expect(action.attributes).toMatchObject({
+        'cart.items': 2,
+        'url.full': 'https://shop.example.com/products/shoe',
       });
     });
 

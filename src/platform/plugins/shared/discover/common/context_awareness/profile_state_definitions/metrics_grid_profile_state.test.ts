@@ -61,7 +61,7 @@ describe('METRICS_STATE_DEF', () => {
       gaugeAggregation: 'avg',
       histogramPercentile: 'p95',
       histogramVisualization: 'lnsHeatmap',
-      showExemplars: false,
+      showExemplars: true,
       sortField: 'alphabetically',
       sortDirection: 'asc',
       dimensions: [],

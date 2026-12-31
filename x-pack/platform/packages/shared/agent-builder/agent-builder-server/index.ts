@@ -81,6 +81,7 @@ export {
   createErrorResult,
   createNonInteractiveDeclinedResult,
   createOtherResult,
+  createTextResult,
   isToolResultId,
   isToolHandlerStandardReturn,
   getToolRunContext,

@@ -53,7 +53,11 @@ const areInlineAttachmentPropsEqual = (
   prevProps.readOnly === nextProps.readOnly &&
   prevProps.screenContext === nextProps.screenContext &&
   prevProps.attachment.versionData?.version === nextProps.attachment.versionData?.version &&
-  prevProps.attachment.versionData?.versionCount === nextProps.attachment.versionData?.versionCount;
+  prevProps.attachment.versionData?.versionCount ===
+    nextProps.attachment.versionData?.versionCount &&
+  // Saving to an existing origin keeps the origin and the version and only moves this timestamp.
+  prevProps.attachment.versionData?.originSyncedAt ===
+    nextProps.attachment.versionData?.originSyncedAt;
 
 /**
  * Component that renders an inline attachment with its action buttons.

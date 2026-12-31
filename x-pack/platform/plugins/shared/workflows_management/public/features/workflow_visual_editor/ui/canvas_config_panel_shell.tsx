@@ -6,7 +6,15 @@
  */
 
 import { useEuiShadow, useEuiTheme } from '@elastic/eui';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { i18n } from '@kbn/i18n';
 import { WORKFLOWS_CANVAS_CHROME_INSET, WORKFLOWS_SURFACE_RADIUS } from '@kbn/workflows-ui';
 
@@ -19,6 +27,29 @@ export const DEFAULT_CONFIG_PANEL_WIDTH = 400;
 export const MIN_CONFIG_PANEL_WIDTH = 360;
 /** Expanded field editor: catalog tree (~340) + value pane — not full-bleed. */
 export const FIELD_EDITOR_EXPANDED_PANEL_WIDTH = 900;
+/** Widest the secondary panel docked beside the config panel gets (px). */
+const ASIDE_PANEL_WIDTH = 440;
+/** Narrowest it gets before it covers more of the canvas instead of shrinking (px). */
+const MIN_ASIDE_PANEL_WIDTH = 280;
+
+interface CanvasAside {
+  readonly host: HTMLElement | null;
+  /** Tells the shell a child is docked; returns what undoes it. */
+  readonly dock: () => () => void;
+}
+
+const CanvasAsideContext = createContext<CanvasAside>({ host: null, dock: () => () => {} });
+
+/**
+ * Where a child of the config panel (the preview) renders: docked flush on its left, same height. It
+ * is `null` outside the shell, where such a panel draws in place. Only the docked child calls this:
+ * while it is mounted the shell shows the host and squares its own left corners against it.
+ */
+export const useCanvasAsideHost = (): HTMLElement | null => {
+  const { host, dock } = useContext(CanvasAsideContext);
+  useEffect(() => (host ? dock() : undefined), [host, dock]);
+  return host;
+};
 
 /** Width change per ArrowLeft / ArrowRight press on the resize separator. */
 const KEYBOARD_RESIZE_STEP_PX = 16;
@@ -77,6 +108,17 @@ export function CanvasConfigPanelShell({
   const floatingShadow = useEuiShadow('m');
   const [isResizeHover, setIsResizeHover] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
+  const [asideHost, setAsideHost] = useState<HTMLDivElement | null>(null);
+  const [dockedCount, setDockedCount] = useState(0);
+  const isAsideDocked = dockedCount > 0;
+  const dockAside = useCallback(() => {
+    setDockedCount((count) => count + 1);
+    return () => setDockedCount((count) => count - 1);
+  }, []);
+  const aside = useMemo<CanvasAside>(
+    () => ({ host: asideHost, dock: dockAside }),
+    [asideHost, dockAside]
+  );
   // Width while dragging: kept here so a drag re-renders only the shell and persists once on release.
   const [dragWidth, setDragWidth] = useState<number | undefined>(undefined);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -146,89 +188,128 @@ export function CanvasConfigPanelShell({
   );
 
   const showResizeCue = isResizeHover || isResizing;
+  const asideWidth = Math.max(
+    MIN_ASIDE_PANEL_WIDTH,
+    Math.min(ASIDE_PANEL_WIDTH, canvasWidth - clampedWidth - 2 * CANVAS_CONFIG_PANEL_MARGIN)
+  );
 
   return (
-    <div
-      css={[
-        {
-          position: 'absolute',
-          top: CANVAS_CONFIG_PANEL_MARGIN,
-          right: CANVAS_CONFIG_PANEL_MARGIN,
-          bottom: CANVAS_CONFIG_PANEL_MARGIN,
-          width: clampedWidth,
-          zIndex: euiTheme.levels.flyout,
-          border: `${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBasePlain}`,
-          borderRadius: WORKFLOWS_SURFACE_RADIUS,
-          background: euiTheme.colors.backgroundBasePlain,
-          overflow: 'hidden',
-          display: 'flex',
-          flexDirection: 'column',
-          minHeight: 0,
-          // The container is only a programmatic focus fallback, not an interactive control.
-          '&:focus': { outline: 'none' },
-        },
-        floatingShadow,
-      ]}
-      ref={containerRef}
-      role="region"
-      aria-label={i18n.translate('workflows.visualEditor.configPanelRegionLabel', {
-        defaultMessage: 'Configuration panel',
-      })}
-      // Programmatic focus target when the content has nothing tabbable.
-      tabIndex={-1}
-      data-test-subj={dataTestSubj}
-    >
+    <CanvasAsideContext.Provider value={aside}>
       {/*
-        Sit above field-editor overlays (z-index 3) so the left edge stays
-        draggable while the expanded editor is open.
+        The child of the panel: docked flush against its left edge, so the two read as one surface. It
+        comes first so the panel can square its own left corners while a child is docked, and it sits
+        a level above so the panel's shadow does not fall on it; its own shadow is clipped on the
+        shared edge.
       */}
       <div
-        role="separator"
-        tabIndex={0}
-        aria-orientation="vertical"
-        aria-valuenow={Math.round(clampedWidth)}
-        aria-valuemin={MIN_CONFIG_PANEL_WIDTH}
-        aria-valuemax={Math.round(maxWidth)}
-        aria-label={i18n.translate('workflows.visualEditor.resizeConfigPanel', {
-          defaultMessage: 'Resize configuration panel',
-        })}
-        data-test-subj="workflowStepConfigPanelResizeHandle"
-        onPointerDown={handleResizeStart}
-        onKeyDown={handleResizeKeyDown}
-        onPointerEnter={() => setIsResizeHover(true)}
-        onPointerLeave={() => setIsResizeHover(false)}
-        css={{
-          position: 'absolute',
-          top: 0,
-          bottom: 0,
-          left: 0,
-          width: 8,
-          cursor: 'ew-resize',
-          zIndex: 4,
-          touchAction: 'none',
-          '&:focus-visible': {
-            outline: `${euiTheme.focus.width} solid ${euiTheme.focus.color}`,
-            outlineOffset: `-${euiTheme.focus.width}`,
+        ref={setAsideHost}
+        data-test-subj="workflowCanvasAsidePanelHost"
+        css={[
+          {
+            position: 'absolute',
+            top: CANVAS_CONFIG_PANEL_MARGIN,
+            right: CANVAS_CONFIG_PANEL_MARGIN + clampedWidth,
+            bottom: CANVAS_CONFIG_PANEL_MARGIN,
+            width: asideWidth,
+            zIndex: Number(euiTheme.levels.flyout) + 1,
+            border: `${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBasePlain}`,
+            borderRightWidth: 0,
+            borderRadius: `${WORKFLOWS_SURFACE_RADIUS}px 0 0 ${WORKFLOWS_SURFACE_RADIUS}px`,
+            background: euiTheme.colors.backgroundBasePlain,
+            overflow: 'hidden',
+            flexDirection: 'column',
+            minHeight: 0,
+            clipPath: 'inset(-40px 0 -40px -40px)',
+            // Nothing docked: no empty box.
+            display: isAsideDocked ? 'flex' : 'none',
           },
-          // Visual cue on the panel's left edge while hovering / dragging.
-          boxShadow: showResizeCue
-            ? `inset 2px 0 0 0 ${euiTheme.colors.borderStrongPrimary}`
-            : undefined,
-        }}
+          floatingShadow,
+        ]}
       />
       <div
-        ref={contentRef}
-        css={{
-          flex: '1 1 auto',
-          minHeight: 0,
-          minWidth: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-        }}
+        css={[
+          {
+            position: 'absolute',
+            top: CANVAS_CONFIG_PANEL_MARGIN,
+            right: CANVAS_CONFIG_PANEL_MARGIN,
+            bottom: CANVAS_CONFIG_PANEL_MARGIN,
+            width: clampedWidth,
+            zIndex: euiTheme.levels.flyout,
+            border: `${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBasePlain}`,
+            borderRadius: WORKFLOWS_SURFACE_RADIUS,
+            // A child docked on its left edge continues it: no rounded corners there.
+            ...(isAsideDocked ? { borderTopLeftRadius: 0, borderBottomLeftRadius: 0 } : {}),
+            background: euiTheme.colors.backgroundBasePlain,
+            overflow: 'hidden',
+            display: 'flex',
+            flexDirection: 'column',
+            minHeight: 0,
+            // The container is only a programmatic focus fallback, not an interactive control.
+            '&:focus': { outline: 'none' },
+          },
+          floatingShadow,
+        ]}
+        ref={containerRef}
+        role="region"
+        aria-label={i18n.translate('workflows.visualEditor.configPanelRegionLabel', {
+          defaultMessage: 'Configuration panel',
+        })}
+        // Programmatic focus target when the content has nothing tabbable.
+        tabIndex={-1}
+        data-test-subj={dataTestSubj}
       >
-        {children}
+        {/*
+          Sit above field-editor overlays (z-index 3) so the left edge stays
+          draggable while the expanded editor is open.
+        */}
+        <div
+          role="separator"
+          tabIndex={0}
+          aria-orientation="vertical"
+          aria-valuenow={Math.round(clampedWidth)}
+          aria-valuemin={MIN_CONFIG_PANEL_WIDTH}
+          aria-valuemax={Math.round(maxWidth)}
+          aria-label={i18n.translate('workflows.visualEditor.resizeConfigPanel', {
+            defaultMessage: 'Resize configuration panel',
+          })}
+          data-test-subj="workflowStepConfigPanelResizeHandle"
+          onPointerDown={handleResizeStart}
+          onKeyDown={handleResizeKeyDown}
+          onPointerEnter={() => setIsResizeHover(true)}
+          onPointerLeave={() => setIsResizeHover(false)}
+          css={{
+            position: 'absolute',
+            top: 0,
+            bottom: 0,
+            left: 0,
+            width: 8,
+            cursor: 'ew-resize',
+            zIndex: 4,
+            touchAction: 'none',
+            '&:focus-visible': {
+              outline: `${euiTheme.focus.width} solid ${euiTheme.focus.color}`,
+              outlineOffset: `-${euiTheme.focus.width}`,
+            },
+            // Visual cue on the panel's left edge while hovering / dragging.
+            boxShadow: showResizeCue
+              ? `inset 2px 0 0 0 ${euiTheme.colors.borderStrongPrimary}`
+              : undefined,
+          }}
+        />
+        <div
+          ref={contentRef}
+          css={{
+            flex: '1 1 auto',
+            minHeight: 0,
+            minWidth: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+          }}
+        >
+          {children}
+        </div>
       </div>
-    </div>
+    </CanvasAsideContext.Provider>
   );
 }

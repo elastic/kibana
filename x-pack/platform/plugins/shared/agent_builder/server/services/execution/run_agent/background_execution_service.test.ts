@@ -37,12 +37,7 @@ describe('BackgroundExecutionService', () => {
         getExecution: jest.fn().mockResolvedValue({
           executionId: 'exec-1',
           status: ExecutionStatus.completed,
-          events: [
-            {
-              type: 'round_complete',
-              data: { round: { response: { message: 'done' } } },
-            },
-          ],
+          response: { message: 'done', structured_output: { ok: true } },
         }),
       });
 
@@ -58,7 +53,7 @@ describe('BackgroundExecutionService', () => {
       expect(completions).toHaveLength(1);
       expect(completions[0].execution_id).toBe('exec-1');
       expect(completions[0].status).toBe(ExecutionStatus.completed);
-      expect(completions[0].response).toEqual({ message: 'done' });
+      expect(completions[0].response).toEqual({ message: 'done', structured_output: { ok: true } });
       expect(completions[0].completed_at?.round_id).toBe('round-1');
     });
 
@@ -89,7 +84,6 @@ describe('BackgroundExecutionService', () => {
           executionId: 'exec-1',
           status: ExecutionStatus.failed,
           error: { code: 'internal_error', message: 'LLM timeout' },
-          events: [],
         }),
       });
 
@@ -119,12 +113,7 @@ describe('BackgroundExecutionService', () => {
         getExecution: jest.fn().mockResolvedValue({
           executionId: 'exec-1',
           status: ExecutionStatus.completed,
-          events: [
-            {
-              type: 'round_complete',
-              data: { round: { response: { message: 'done' } } },
-            },
-          ],
+          response: { message: 'done' },
         }),
       });
 

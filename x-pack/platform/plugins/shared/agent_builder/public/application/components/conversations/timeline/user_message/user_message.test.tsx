@@ -10,14 +10,22 @@ import { render, screen } from '@testing-library/react';
 import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
 import { useCurrentUser } from '../../../../hooks/use_current_user';
 import { useUserProfiles } from '../../../../hooks/use_user_profiles';
+import { ConversationOriginType } from '@kbn/agent-builder-common';
+import { useHasOtherAuthors } from '../use_has_other_authors';
 import { UserMessage } from './user_message';
 import { ResponseActions } from '../response/response_actions';
 import { UserMessageAttachmentTiles } from './user_message_attachment_tiles';
 import { isTileAttachment, useUserMessageFiles } from './use_user_message_files';
 import { AttachmentReferences } from '../attachments/attachment_references';
+import { useResolvedAttachmentReferences } from '../attachments/use_resolved_attachment_references';
+import type { ResolvedReference } from '../attachments/use_resolved_attachment_references';
 import type { UserMessageFile } from './use_user_message_files';
 import { useUserMessageThumbnails } from './use_user_message_thumbnails';
 import type { UserMessageThumbnail } from './use_user_message_thumbnails';
+
+jest.mock('../use_has_other_authors', () => ({
+  useHasOtherAuthors: jest.fn(),
+}));
 
 jest.mock('../../../../hooks/use_current_user', () => ({
   useCurrentUser: jest.fn(),
@@ -44,6 +52,7 @@ jest.mock('./user_message_attachment_tiles', () => ({
 }));
 
 jest.mock('./use_user_message_thumbnails');
+jest.mock('../attachments/use_resolved_attachment_references');
 jest.mock('./use_user_message_files');
 
 const mockUseCurrentUser = jest.mocked(useCurrentUser);
@@ -53,6 +62,14 @@ const mockUseUserProfiles = jest.mocked(useUserProfiles);
 const MockResponseActions = jest.mocked(ResponseActions);
 const MockUserMessageAttachmentTiles = jest.mocked(UserMessageAttachmentTiles);
 const MockAttachmentReferences = jest.mocked(AttachmentReferences);
+const mockUseResolvedAttachmentReferences = jest.mocked(useResolvedAttachmentReferences);
+
+const otherReference: ResolvedReference = {
+  attachment: { id: 'attachment-1', type: 'text', versions: [], current_version: 1, active: true },
+  version: 1,
+  operation: 'created',
+  actor: 'user',
+};
 
 const thumbnail: UserMessageThumbnail = {
   key: 'img1-v1',
@@ -87,10 +104,12 @@ const currentUser = {
 
 describe('UserMessage', () => {
   beforeEach(() => {
+    jest.mocked(useHasOtherAuthors).mockReturnValue(true);
     MockResponseActions.mockClear();
     MockUserMessageAttachmentTiles.mockClear();
     mockUseUserMessageThumbnails.mockReturnValue([]);
     mockUseUserMessageFiles.mockReturnValue([]);
+    mockUseResolvedAttachmentReferences.mockReturnValue([]);
     mockUseCurrentUser.mockReturnValue({
       currentUser,
       isLoading: false,
@@ -115,6 +134,19 @@ describe('UserMessage', () => {
     expect(props.copyTarget).toBe('prompt');
   });
 
+  it('copies the readable text, not the badge links', () => {
+    render(
+      <UserMessage
+        input="[@Elastic AI Agent](mention://agent-1?kind=agent) hello"
+        isPendingCurrentRound={false}
+        startedAt="2026-01-01T00:00:00.000Z"
+      />
+    );
+
+    const [props] = MockResponseActions.mock.calls[0];
+    expect(props.content).toBe('@Elastic AI Agent hello');
+  });
+
   it("puts the current user's message on the right, the avatar after the name", () => {
     render(
       <UserMessage
@@ -136,14 +168,26 @@ describe('UserMessage', () => {
     expect(header).toContainElement(screen.getByText('Alice Maria'));
     expect(content).toContainElement(screen.getByText('Show me the preview'));
     expect(footer).toContainElement(screen.getByTestId('agentBuilderUserMessageActions'));
-    expect(Array.from(layout.children)).toEqual([
-      header,
-      content,
-      screen.getByTestId('agentBuilderUserMessageAttachments'),
-      footer,
-    ]);
+    expect(Array.from(layout.children)).toEqual([header, content, footer]);
     expect(header).toHaveStyleRule('flex-direction', 'row-reverse');
     expect(layout).toHaveStyleRule('align-items', 'flex-end');
+  });
+
+  it('lists the other attachments without the "Added" heading', () => {
+    mockUseResolvedAttachmentReferences.mockReturnValue([otherReference]);
+    render(
+      <UserMessage
+        input="Show me the preview"
+        isPendingCurrentRound={false}
+        startedAt="2026-01-01T00:00:00.000Z"
+        attachmentRefs={[{ attachment_id: 'attachment-1', version: 1 }]}
+      />
+    );
+
+    expect(MockAttachmentReferences).toHaveBeenCalledWith(
+      expect.objectContaining({ showLabel: false }),
+      expect.anything()
+    );
   });
 
   it("puts another person's message on the left, the avatar before the name", () => {
@@ -161,6 +205,78 @@ describe('UserMessage', () => {
 
     expect(avatar.parentElement).toHaveStyleRule('flex-direction', 'row');
     expect(layout).toHaveStyleRule('align-items', 'flex-start');
+  });
+
+  it("does not move another person's message: where it sits is the parent's call", () => {
+    render(
+      <UserMessage
+        input="Seeing it too"
+        author={{ id: 'other-user', username: 'bob', full_name: 'Bob Stone' }}
+        isPendingCurrentRound={false}
+        startedAt="2026-01-01T00:00:00.000Z"
+      />
+    );
+
+    expect(screen.getByTestId('agentBuilderUserMessageLayout')).not.toHaveStyleRule(
+      'margin-inline-start',
+      expect.anything()
+    );
+  });
+
+  describe('a steer the agent has not read', () => {
+    const steerStatus = 'Waiting for the agent';
+
+    it('shows the status in the footer row in place of the time', () => {
+      render(
+        <UserMessage
+          input="Make it shorter"
+          isPendingCurrentRound={false}
+          startedAt="2020-03-04T10:30:00.000Z"
+          steerStatus={steerStatus}
+        />
+      );
+
+      const footer = screen.getByTestId('agentBuilderUserMessageFooter');
+      expect(footer).toContainElement(screen.getByTestId('agentBuilderUserMessageSteerStatus'));
+      expect(footer).toHaveTextContent('Waiting for the agent');
+      expect(footer.querySelector('time')).not.toBeInTheDocument();
+    });
+
+    it('puts the status at the edge of the bubble, before the copy action', () => {
+      render(
+        <UserMessage
+          input="Make it shorter"
+          isPendingCurrentRound={false}
+          startedAt="2020-03-04T10:30:00.000Z"
+          steerStatus={steerStatus}
+        />
+      );
+
+      const footer = screen.getByTestId('agentBuilderUserMessageFooter');
+      expect(footer.firstElementChild).toBe(
+        screen.getByTestId('agentBuilderUserMessageSteerStatus')
+      );
+    });
+
+    it('keeps the status in view when the message is not hovered', () => {
+      render(
+        <UserMessage
+          input="Make it shorter"
+          isPendingCurrentRound={false}
+          startedAt="2020-03-04T10:30:00.000Z"
+          steerStatus={steerStatus}
+        />
+      );
+
+      expect(screen.getByTestId('agentBuilderUserMessageSteerStatus')).not.toHaveStyleRule(
+        'opacity',
+        '0'
+      );
+      expect(screen.getByTestId('agentBuilderUserMessageActions').parentElement).toHaveStyleRule(
+        'opacity',
+        '0'
+      );
+    });
   });
 
   it('shows the time in the footer row, not in the header', () => {
@@ -243,11 +359,15 @@ describe('UserMessage', () => {
       expect(screen.queryByTestId('agentBuilderUserMessageActions')).not.toBeInTheDocument();
     });
 
-    it('still renders the avatar, the author header and the attachments', () => {
+    it('keeps the bubble with the other attachments when there is no text', () => {
+      mockUseResolvedAttachmentReferences.mockReturnValue([otherReference]);
+
       renderMessage('');
 
       expect(screen.getByTestId('agentBuilderUserMessageAvatar')).toBeInTheDocument();
-      expect(screen.getByTestId('agentBuilderUserMessageAttachments')).toBeInTheDocument();
+      expect(screen.getByTestId('agentBuilderUserMessageContent')).toContainElement(
+        screen.getByTestId('agentBuilderUserMessageAttachments')
+      );
     });
 
     it('keeps the bubble with the images when there are image thumbnails', () => {
@@ -272,6 +392,7 @@ describe('UserMessage', () => {
   });
 
   it('keeps the attachments that show as tiles out of the references list', () => {
+    mockUseResolvedAttachmentReferences.mockReturnValue([otherReference]);
     render(
       <UserMessage
         input="hello"
@@ -312,5 +433,71 @@ describe('UserMessage', () => {
 
     const [props] = MockUserMessageAttachmentTiles.mock.calls[0];
     expect(props.thumbnails).toEqual([thumbnail]);
+  });
+
+  describe('in a conversation with a single person', () => {
+    const renderSinglePerson = (props: Partial<React.ComponentProps<typeof UserMessage>> = {}) => {
+      jest.mocked(useHasOtherAuthors).mockReturnValue(false);
+      return render(
+        <UserMessage
+          input="Show me the preview"
+          author={{ id: 'current-user', username: 'alice', full_name: 'Alice Maria' }}
+          isPendingCurrentRound={false}
+          startedAt="2026-01-01T00:00:00.000Z"
+          {...props}
+        />
+      );
+    };
+
+    it('has no avatar or header, and keeps the author for screen readers', () => {
+      renderSinglePerson();
+
+      const layout = screen.getByTestId('agentBuilderUserMessageLayout');
+      const author = screen.getByText('Alice Maria');
+
+      expect(screen.queryByTestId('agentBuilderUserMessageAvatar')).not.toBeInTheDocument();
+      expect(layout.firstElementChild).toBe(author);
+      expect(layout.firstElementChild).not.toBe(
+        screen.getByTestId('agentBuilderUserMessageContent')
+      );
+    });
+
+    it('keeps a header with the origin only for a message from another system', () => {
+      renderSinglePerson({ origin: { type: ConversationOriginType.Slack } });
+
+      expect(screen.getByText('via Slack')).toBeInTheDocument();
+      // The name stays for screen readers only; the visible header has the origin.
+      expect(screen.getByText('Alice Maria')).toBeInTheDocument();
+      expect(screen.queryByTestId('agentBuilderUserMessageAvatar')).not.toBeInTheDocument();
+    });
+
+    it('lets the bubble reach the edge, with no space kept for an avatar', () => {
+      renderSinglePerson();
+
+      expect(screen.getByTestId('agentBuilderUserMessageContent')).toHaveStyleRule(
+        'margin-inline-end',
+        '0px'
+      );
+      expect(screen.getByTestId('agentBuilderUserMessageFooter')).toHaveStyleRule(
+        'padding-inline-end',
+        expect.stringContaining('calc(0px + 12px)')
+      );
+    });
+  });
+
+  it('keeps space for the avatar column when several people take part', () => {
+    render(
+      <UserMessage
+        input="Show me the preview"
+        author={{ id: 'current-user', username: 'alice', full_name: 'Alice Maria' }}
+        isPendingCurrentRound={false}
+        startedAt="2026-01-01T00:00:00.000Z"
+      />
+    );
+
+    expect(screen.getByTestId('agentBuilderUserMessageContent')).toHaveStyleRule(
+      'margin-inline-end',
+      '24px'
+    );
   });
 });

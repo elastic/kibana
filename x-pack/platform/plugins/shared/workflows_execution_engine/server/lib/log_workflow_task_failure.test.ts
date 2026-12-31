@@ -10,6 +10,7 @@ import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { logWorkflowTaskFailure } from './log_workflow_task_failure';
 import { toWorkflowIdentityTaskError } from './workflow_identity_task_error';
+import { WorkflowExecutionStorageStoppedError } from '../repositories/data_access_layer/implementations/workflow_execution_storage_stopped_error';
 
 describe('logWorkflowTaskFailure', () => {
   it('logs final-attempt failures at error level with structured context', () => {
@@ -127,6 +128,24 @@ describe('logWorkflowTaskFailure', () => {
         failureKind: 'task_manager_version_conflict',
       })
     );
+  });
+
+  it('logs a final-attempt storage shutdown at warn level', () => {
+    const logger = loggingSystemMock.createLogger();
+    const error = new WorkflowExecutionStorageStoppedError();
+
+    logWorkflowTaskFailure(logger, error, {
+      taskType: 'workflow:run',
+      workflowRunId: 'run-1',
+      attempt: 3,
+      maxAttempts: 3,
+    });
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Workflow task failed',
+      expect.objectContaining({ failureKind: 'storage_stopped', attempt: 3, maxAttempts: 3 })
+    );
+    expect(logger.error).not.toHaveBeenCalled();
   });
 
   it('logs final-attempt service account identity failures at warn level', () => {

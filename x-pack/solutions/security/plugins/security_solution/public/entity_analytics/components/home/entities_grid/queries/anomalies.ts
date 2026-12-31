@@ -19,10 +19,9 @@ import {
   buildIdentityPrefilter,
   buildJoinedPageSteps,
   buildStatsByEntityClause,
-  SET_UNMAPPED_NULLIFY,
-  toList,
   fetchInChunks,
 } from './esql';
+import { SET_UNMAPPED_NULLIFY, toList } from './esql_fragments';
 import type { EntityAggregation } from './esql';
 import { buildEuidStages } from '../../queries/euid_evals';
 import {

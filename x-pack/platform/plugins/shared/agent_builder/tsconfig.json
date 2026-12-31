@@ -36,6 +36,7 @@
     "@kbn/core-elasticsearch-server",
     "@kbn/core-security-server",
     "@kbn/logging-mocks",
+    "@kbn/core-test-helpers-kbn-server",
     "@kbn/zod",
     "@kbn/inference-langchain",
     "@kbn/storage-adapter",

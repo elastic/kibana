@@ -7,14 +7,14 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { capabilitiesServiceMock } from '@kbn/core-capabilities-browser-mocks';
+import { capabilitiesServiceMock } from '@kbn/core-capabilities-browser/mocks';
 import { Observable } from 'rxjs';
 
 export const MockCapabilitiesService = capabilitiesServiceMock.create();
 export const CapabilitiesServiceConstructor = jest
   .fn()
   .mockImplementation(() => MockCapabilitiesService);
-jest.doMock('@kbn/core-capabilities-browser-internal', () => ({
+jest.doMock('@kbn/core-capabilities-browser/internal', () => ({
   CapabilitiesService: CapabilitiesServiceConstructor,
 }));
 

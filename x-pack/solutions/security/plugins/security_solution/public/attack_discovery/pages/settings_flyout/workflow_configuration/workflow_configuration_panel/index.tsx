@@ -16,6 +16,7 @@ import { NoWorkflowsAvailable } from '../no_workflows_available';
 import * as i18n from '../translations';
 import type { WorkflowConfigurationPanelProps, WorkflowItem } from '../types';
 import { WorkflowPicker } from '../workflow_picker';
+import { WorkflowsReadPrivilegeRequired } from '../workflows_read_privilege_required';
 
 const WorkflowConfigurationPanelComponent: React.FC<WorkflowConfigurationPanelProps> = ({
   isInvalid = false,
@@ -23,7 +24,7 @@ const WorkflowConfigurationPanelComponent: React.FC<WorkflowConfigurationPanelPr
   value,
 }) => {
   const { application, telemetry } = useKibana().services;
-  const { data: workflows = [], isLoading } = useListWorkflows();
+  const { data: workflows = [], isForbidden, isLoading } = useListWorkflows();
 
   const agentBuilderUrl = useMemo(() => {
     try {
@@ -65,7 +66,7 @@ const WorkflowConfigurationPanelComponent: React.FC<WorkflowConfigurationPanelPr
     [onChange, telemetry, value]
   );
 
-  const hasNoWorkflows = !isLoading && workflowsWithDescription.length === 0;
+  const hasNoWorkflows = !isLoading && !isForbidden && workflowsWithDescription.length === 0;
 
   const alertRetrievalLabel = i18n.getAlertRetrievalWorkflowsLabel(
     value.alertRetrievalWorkflowIds.length
@@ -89,7 +90,9 @@ const WorkflowConfigurationPanelComponent: React.FC<WorkflowConfigurationPanelPr
         label={alertRetrievalLabel}
         labelAppend={labelAppend}
       >
-        {hasNoWorkflows ? (
+        {isForbidden ? (
+          <WorkflowsReadPrivilegeRequired />
+        ) : hasNoWorkflows ? (
           <NoWorkflowsAvailable agentBuilderUrl={agentBuilderUrl} />
         ) : (
           <WorkflowPicker
