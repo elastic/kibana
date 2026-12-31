@@ -114,6 +114,13 @@ describe('WithSecure Elements device actions', () => {
         nextAnchor: 'next-page-ref',
       });
     });
+
+    it.each([{}, '<html>Sign in</html>'])('fails when the answer is %j', async (answer) => {
+      const { ctx } = makeCtx(() => answer);
+      await expect(run(deviceActions, 'listDevices', ctx, {})).rejects.toThrow(
+        'WithSecure did not return the list of devices.'
+      );
+    });
   });
 
   describe.each([

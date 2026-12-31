@@ -52,11 +52,16 @@ export const deviceActions: ConnectorSpec['actions'] = {
       'List devices, or read one with deviceId. Returns items and, when there is another page, nextAnchor. Without state, WithSecure returns active devices only. name is the exact name, not a part of it. With deviceId, WithSecure ignores every other filter, organizationId and state included: check company.id in the result. protectionStatus is isolated when the device is isolated. It shows only the most severe issue, so another value does not prove that the device is not isolated.',
     input: ListDevicesInputSchema,
     handler: async (ctx, input: ListDevicesInput) => {
-      const page = await withSecureRequest<{ items: object[] }>(ctx, {
+      const page = await withSecureRequest<{ items?: object[] }>(ctx, {
         method: 'GET',
         path: '/devices/v1/devices',
         params: { ...input },
       });
+      if (!page.items) {
+        throw new Error(
+          'WithSecure did not return the list of devices. Check whether a proxy answered instead.'
+        );
+      }
       // The license key of the customer must not reach an agent or a workflow log.
       return { ...page, items: page.items.map((device) => omit(device, 'subscription.key')) };
     },
