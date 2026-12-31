@@ -96,6 +96,27 @@ describe('resumeWaitingWorkflowExecution', () => {
     ).not.toHaveBeenCalled();
   });
 
+  it('clears a stale answer before writing another response so ES cannot merge the two', async () => {
+    const second = waitingExecution({ currentNodeId: 'second' });
+    deps.readExecution
+      .mockResolvedValueOnce({
+        ...second,
+        context: { resumeInput: { old: true }, resumeInputStepExecutionId: 'first' },
+      })
+      .mockResolvedValueOnce(second);
+    await resume();
+    const { tryUpdateWorkflowExecutionWithVersion: write } = deps.workflowExecutionRepository;
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(write.mock.calls[0][0].context).toMatchObject({
+      resumeInput: null,
+      resumeInputStepExecutionId: null,
+    });
+    expect(write.mock.calls[1][0].context).toMatchObject({
+      resumeInput: input,
+      resumeInputStepExecutionId: expect.any(String),
+    });
+  });
+
   it('rejects a claim for a previous wait before writing', async () => {
     deps.readExecution.mockResolvedValue(waitingExecution({ currentNodeId: 'second' }));
     await expect(
@@ -144,13 +165,15 @@ describe('resumeWaitingWorkflowExecution', () => {
           context: {
             ...previousContext,
             resumeInput: input,
+            resumeInputStepExecutionId: null,
             resumedBy: 'analyst',
             resumedAt: expect.any(String),
             pendingInteractiveResume: true,
             fastResumeUntil: null,
           },
         },
-        revision
+        revision,
+        { refresh: false }
       );
       expect(deps.internalResumeWorkflowExecution).toHaveBeenCalledWith(
         executionId,
@@ -226,7 +249,8 @@ describe('resumeWaitingWorkflowExecution', () => {
             id: executionId,
             context: expect.objectContaining({ resumedBy: 'analyst', resumeInput: input }),
           },
-          revision
+          revision,
+          { refresh: false }
         );
         expect(deps.internalResumeWorkflowExecution.mock.calls).toEqual([
           [executionId, spaceId, undefined, undefined, { isUserInteractive: true }],
@@ -286,7 +310,8 @@ describe('resumeWaitingWorkflowExecution', () => {
             fastResumeUntil: answeredAt + FAST_RESUME_WINDOW_MS,
           }),
         },
-        revision
+        revision,
+        { refresh: false }
       );
       expect(deps.internalResumeWorkflowExecution).toHaveBeenCalledWith(
         executionId,
@@ -594,13 +619,15 @@ describe('resumeWaitingWorkflowExecution', () => {
           context: {
             ...previousContext,
             resumeInput: input,
+            resumeInputStepExecutionId: null,
             resumedBy: 'external_resume:step-1',
             resumedAt: expect.any(String),
             pendingInteractiveResume: false,
             fastResumeUntil: null,
           },
         },
-        revision
+        revision,
+        { refresh: false }
       );
       expect(deps.internalResumeWorkflowExecution).toHaveBeenCalledWith(
         executionId,
@@ -618,6 +645,32 @@ describe('resumeWaitingWorkflowExecution', () => {
         deps.workflowExecutionRepository.tryUpdateWorkflowExecutionWithVersion.mock.calls[0][0]
           .context
       ).toHaveProperty('fastResumeUntil', null);
+    });
+
+    it.each(['reverted', 'not_pending'])(
+      'releases the external claim after a failed write confirmed %s',
+      async (outcome) => {
+        const failure = new Error('write failed');
+        deps.workflowExecutionRepository.tryUpdateWorkflowExecutionWithVersion.mockRejectedValue(
+          failure
+        );
+        deps.workflowExecutionRepository.tryRevertResumeContext.mockResolvedValue(outcome);
+        await expect(resumeExternally()).rejects.toMatchObject({
+          name: 'WorkflowResumeNotAppliedError',
+          cause: failure,
+        });
+        expect(deps.workflowTaskManager.isResumeInProgress).not.toHaveBeenCalled();
+        expect(deps.internalResumeWorkflowExecution).not.toHaveBeenCalled();
+      }
+    );
+
+    it('preserves the external claim when the failed write cannot be reverted', async () => {
+      const failure = new Error('write failed');
+      deps.workflowExecutionRepository.tryUpdateWorkflowExecutionWithVersion.mockRejectedValue(
+        failure
+      );
+      deps.workflowExecutionRepository.tryRevertResumeContext.mockResolvedValue('conflict');
+      await expect(resumeExternally()).rejects.toBe(failure);
     });
 
     it('neither retries nor reverts a failed handoff', async () => {

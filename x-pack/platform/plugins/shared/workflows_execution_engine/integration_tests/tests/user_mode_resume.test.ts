@@ -11,6 +11,7 @@ import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { ExecutionStatus, WorkflowRepository } from '@kbn/workflows';
 import { resumeWaitingWorkflowExecution } from '../../server/execution_functions/resume_waiting_workflow_execution';
 import { assertOwnerCanResume } from '../../server/lib/resolve_resume_request';
+import { getUiamKeyCreator } from '../../server/uiam_key_creator';
 import { FakeConnectors } from '../mocks/actions_plugin_mock';
 import { WorkflowRunFixture } from '../workflow_run_fixture';
 
@@ -124,6 +125,10 @@ describe('user-mode continuations', () => {
       headers: { authorization: 'ApiKey test' },
     });
     const { coreStart } = fixture.dependencies;
+    Object.assign(fixture.dependencies, {
+      resolveUiamKeyCreator: (request: typeof fixture.fakeKibanaRequest) =>
+        getUiamKeyCreator(request, coreStart),
+    });
     current();
     const { authz } = securityMock.createStart();
     atSpace.mockResolvedValue({ hasPrivilegeUids: [owner.profile_uid] });
@@ -200,6 +205,11 @@ describe('user-mode continuations', () => {
         mode,
       });
       await expect(approve()).resolves.toEqual({ resumedBy: 'bob' });
+      const waitingGate = [...fixture.stepExecutionRepositoryMock.stepExecutions.values()].find(
+        (step) => step.stepId === 'gate'
+      );
+      expect(waitingGate?.id).toEqual(expect.any(String));
+      expect(execution().context?.resumeInputStepExecutionId).toBe(waitingGate?.id);
       expect(fixture.internalResumeWorkflowExecutionMock).toHaveBeenCalledWith(
         executionId,
         spaceId,
@@ -360,6 +370,49 @@ describe('user-mode continuations', () => {
       expect(authenticate).not.toHaveBeenCalled();
     }
   );
+
+  it('parks an Owner poll while all parallel branches are waiting for their timers', async () => {
+    await start(
+      `
+  - name: fanout
+    type: parallel
+    foreach: '["a","b"]'
+    steps:
+      - name: pause
+        type: wait
+        with:
+          duration: 2m
+${retry}`
+    );
+    expect(execution().status).toBe(ExecutionStatus.WAITING);
+    authenticate.mockClear();
+    await expect(fixture.resumeWorkflow(true)).resolves.toEqual({ retryAt: expect.any(Date) });
+    expect(authenticate).not.toHaveBeenCalled();
+    await fixture.resumeWorkflowAtScheduledTime();
+    expect(authenticate).toHaveBeenCalled();
+  });
+
+  it('skips Owner checks until a synchronous child finishes', async () => {
+    await start(wait + retry);
+    const run = execution();
+    run.status = ExecutionStatus.WAITING_FOR_CHILD;
+    const step = [...fixture.stepExecutionRepositoryMock.stepExecutions.values()].find(
+      ({ stepId }) => stepId === 'pause'
+    );
+    if (!step) throw new Error('Missing parked step');
+    step.state = { executionId: 'child' };
+    const child = { ...run, id: 'child', status: ExecutionStatus.RUNNING };
+    fixture.workflowExecutionRepositoryMock.workflowExecutions.set('child', child);
+    authenticate.mockClear();
+    await fixture.resumeWorkflow(true);
+    expect(authenticate).not.toHaveBeenCalled();
+    child.status = ExecutionStatus.COMPLETED;
+    authenticate.mockRejectedValueOnce({ statusCode: 503 });
+    await expect(fixture.resumeWorkflow(true)).resolves.toEqual({
+      retryIdentityVerification: true,
+    });
+    expect(authenticate).toHaveBeenCalledTimes(1);
+  });
 
   it('continues an existing Owner run after disabling new starts', async () => {
     await start(wait + retry);

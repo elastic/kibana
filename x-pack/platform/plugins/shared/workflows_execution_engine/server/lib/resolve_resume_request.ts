@@ -6,22 +6,13 @@
  */
 
 import Boom from '@hapi/boom';
-import type { CoreStart, KibanaRequest } from '@kbn/core/server';
-import { kibanaRequestFactory } from '@kbn/core-http-server-utils';
-import {
-  HTTPAuthorizationHeader,
-  isExternalUiamCredential,
-  isUiamCredential,
-  markExternalUiamCredential,
-} from '@kbn/core-security-server';
+import type { KibanaRequest } from '@kbn/core/server';
+import { HTTPAuthorizationHeader, isUiamCredential } from '@kbn/core-security-server';
 import { type EsWorkflowExecution, findRunAsMode, type WorkflowRepository } from '@kbn/workflows';
 import { isOwnerRun, withOwnerRequest } from './resolve_owner_request';
 import { assertRunAsSupported } from './unsupported_run_as_mode';
 import type { ContextDependencies } from '../workflow_context_manager/types';
-import {
-  throwIfWorkflowTaskAborted,
-  WorkflowTaskManagerAbortError,
-} from '../workflow_task_shutdown';
+import { throwIfWorkflowTaskAborted } from '../workflow_task_shutdown';
 
 type ResumeExecution = Partial<
   Pick<EsWorkflowExecution, 'workflowDefinition' | 'effectiveIdentity'>
@@ -68,29 +59,14 @@ export const withOwnerResumeRequest = async <T>(
   const workflow = await workflows.getWorkflow(execution.workflowId, spaceId, { signal });
   throwIfWorkflowTaskAborted(signal);
   if (!workflow) throw Boom.conflict('This workflow owner activation is no longer current.');
-  // Profile and credential-store calls have no signal API. Stop waiting on abort, and
-  // detach before entering execution so cancellation never races an active runner.
-  const aborted = Promise.withResolvers<never>();
-  const abort = () => aborted.reject(signal?.reason ?? new WorkflowTaskManagerAbortError());
-  const detach = () => signal?.removeEventListener('abort', abort);
-  signal?.addEventListener('abort', abort, { once: true });
-  try {
-    const verified = withOwnerRequest(
-      workflow,
-      spaceId,
-      dependencies,
-      ({ runRequest }) => {
-        detach();
-        throwIfWorkflowTaskAborted(signal);
-        return callback(runRequest);
-      },
-      execution,
-      options
-    );
-    return await Promise.race([verified, aborted.promise]);
-  } finally {
-    detach();
-  }
+  return withOwnerRequest(
+    workflow,
+    spaceId,
+    dependencies,
+    ({ runRequest }) => callback(runRequest),
+    execution,
+    options
+  );
 };
 
 /** Verify that the recorded Owner activation is still valid before waking a paused run. */
@@ -101,18 +77,6 @@ export const assertOwnerCanResume = async (
   dependencies: ContextDependencies
 ): Promise<void> => {
   await withOwnerResumeRequest(execution, spaceId, workflows, dependencies, async () => undefined);
-};
-
-// UIAM keys have no ES key document. Resolve the creator from the key without the task's cached profile.
-const getUiamKeyCreator = async (request: KibanaRequest, core: CoreStart): Promise<string> => {
-  const credential = kibanaRequestFactory({
-    headers: { authorization: request.headers.authorization },
-    spaceId: request.spaceId,
-  });
-  if (isExternalUiamCredential(request)) markExternalUiamCredential(credential);
-  const uid = await core.userProfile.getCurrentProfileId({ request: credential });
-  if (!uid) throw Boom.serverUnavailable('Could not resolve the initiator key creator.');
-  return uid;
 };
 
 const invalid = () => Boom.forbidden(INITIATOR_CREDENTIAL_ERROR.message);
@@ -128,7 +92,10 @@ const handleInitiatorFailure = (error: unknown): never => {
 export const assertInitiatorRequest = async (
   execution: EsWorkflowExecution,
   request: KibanaRequest,
-  core: CoreStart,
+  {
+    coreStart: core,
+    resolveUiamKeyCreator,
+  }: Pick<ContextDependencies, 'coreStart' | 'resolveUiamKeyCreator'>,
   signal?: AbortSignal
 ): Promise<void> => {
   const identity = execution.effectiveIdentity;
@@ -145,7 +112,8 @@ export const assertInitiatorRequest = async (
   const authorization = HTTPAuthorizationHeader.parseFromRequest(request);
   if (authorization && isUiamCredential(authorization)) {
     if (authorization.scheme.toLowerCase() !== 'apikey' || !identity.profileUid) throw invalid();
-    const uid = await getUiamKeyCreator(request, core).catch(handleInitiatorFailure);
+    if (!resolveUiamKeyCreator) throw invalid();
+    const uid = await resolveUiamKeyCreator(request).catch(handleInitiatorFailure);
     if (uid !== identity.profileUid) throw invalid();
     return;
   }

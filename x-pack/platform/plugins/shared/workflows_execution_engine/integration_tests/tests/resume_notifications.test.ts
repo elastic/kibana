@@ -99,6 +99,31 @@ steps:
     expect(execution().status).toBe(ExecutionStatus.COMPLETED);
   });
 
+  it('ignores a response written after the timeout runner read the previous wait', async () => {
+    const first = steps().find(({ stepId }) => stepId === 'first');
+    if (!first) throw new Error('Missing first step');
+    // Simulate a timeout continuing into the second wait with a concurrent response
+    // still present in the partially merged execution context.
+    execution().context = { ...execution().context, resumeInput: { approved: true } };
+    await fixture.resumeWorkflow();
+    expect(execution().currentNodeId).toBe('second');
+    execution().context = {
+      ...execution().context,
+      resumeInput: { approved: true },
+      resumeInputStepExecutionId: first.id,
+      resumedBy: 'alice',
+      resumedAt: now.toISOString(),
+    };
+    await expect(fixture.resumeWorkflow()).resolves.toEqual({
+      retryAt: new Date(now.getTime() + 3_600_000),
+    });
+    expect(execution().status).toBe(ExecutionStatus.WAITING_FOR_INPUT);
+    expect(steps().some(({ stepId }) => stepId === 'after')).toBe(false);
+    jest.setSystemTime(new Date(now.getTime() + 3_600_000));
+    await fixture.resumeWorkflow();
+    expect(execution().status).toBe(ExecutionStatus.FAILED);
+  });
+
   it('still enforces the HITL deadline without input', async () => {
     jest.setSystemTime(new Date(now.getTime() + 3_600_000));
     await fixture.resumeWorkflow();

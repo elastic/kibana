@@ -10,6 +10,7 @@ import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import {
   calculateNextRunAtFromSchedule,
+  type ConcreteTaskInstance,
   type TaskManagerStartContract,
   TaskStatus,
 } from '@kbn/task-manager-plugin/server';
@@ -51,6 +52,22 @@ const getOwnerScheduleBinding = (
     throw new Error('Cannot schedule a workflow without its owner activation.');
   }
   return { definitionHash, workflowUid, activationId };
+};
+
+const matchesBinding = (workflow: EsWorkflow, binding: ScheduleBinding): boolean => {
+  if (computeDefinitionBinding(workflow) !== binding.definitionHash) return false;
+  if (findRunAsMode(workflow.definition?.settings?.run_as ?? '') !== 'owner')
+    return 'request' in binding;
+  return (
+    !('request' in binding) &&
+    binding.workflowUid === workflow.workflowUid &&
+    binding.activationId === workflow.run_as_activation_id
+  );
+};
+
+const getActiveTrigger = (workflow: EsWorkflow | null): WorkflowTrigger | undefined => {
+  if (!workflow?.enabled || !workflow.valid || workflow.deleted_at) return;
+  return getScheduledTriggers(workflow.definition?.triggers ?? [])[0];
 };
 
 export interface WorkflowTaskSchedulerParams {
@@ -115,35 +132,48 @@ export class WorkflowTaskScheduler {
     // schedule can be reconstructed without that writer's request.
     let target = { trigger, binding };
     for (let attempt = 0; attempt < 3; attempt++) {
-      const taskId = await this.replaceWorkflowTask(
+      const task = await this.replaceWorkflowTask(
         workflowId,
         spaceId,
         target.trigger,
         target.binding
       );
       const latest = await this.getWorkflow(workflowId, spaceId);
-      if (
-        !latest?.enabled ||
-        !latest.valid ||
-        latest.deleted_at ||
-        findRunAsMode(latest.definition?.settings?.run_as ?? '') !== 'owner'
-      ) {
-        return taskId;
+      const scheduled = getActiveTrigger(latest);
+      if (!latest || !scheduled) {
+        // A disable can finish while schedule() is in flight. Do not clean up a newer writer's task.
+        const current = await this.getTaskIfExists(task.id);
+        if (current && task.version && current.version === task.version) {
+          await this.taskManager.removeIfExists(task.id);
+        } else if (current) {
+          this.logger.warn(
+            `Scheduled task ${task.id} changed while the workflow was unscheduled. Check its current schedule.`
+          );
+        }
+        return task.id;
       }
-      const [scheduled] = getScheduledTriggers(latest.definition?.triggers ?? []);
-      if (!scheduled) return taskId;
-      const definitionHash = computeDefinitionBinding(latest);
-      if (
-        !('request' in target.binding) &&
-        target.binding.definitionHash === definitionHash &&
-        target.binding.workflowUid === latest.workflowUid &&
-        target.binding.activationId === latest.run_as_activation_id
-      ) {
-        return taskId;
-      }
-      target = { trigger: scheduled, binding: getOwnerScheduleBinding(latest, definitionHash) };
+      if (matchesBinding(latest, target.binding)) return task.id;
+      if (findRunAsMode(latest.definition?.settings?.run_as ?? '') !== 'owner') break;
+      target = {
+        trigger: scheduled,
+        binding: getOwnerScheduleBinding(latest, computeDefinitionBinding(latest)),
+      };
     }
+    this.logger.warn(
+      `Scheduled task for workflow ${workflowId} in space ${spaceId} no longer matches the saved workflow. Save the workflow again to refresh its schedule.`
+    );
     throw new ConcurrentScheduleUpdateError(workflowId);
+  }
+
+  private async assertScheduleCurrent(
+    workflowId: string,
+    spaceId: string,
+    binding: ScheduleBinding
+  ) {
+    const latest = await this.getWorkflow(workflowId, spaceId);
+    if (!latest || !getActiveTrigger(latest) || !matchesBinding(latest, binding)) {
+      throw new ConcurrentScheduleUpdateError(workflowId);
+    }
   }
 
   private async replaceWorkflowTask(
@@ -151,10 +181,13 @@ export class WorkflowTaskScheduler {
     spaceId: string,
     trigger: WorkflowTrigger,
     binding: ScheduleBinding
-  ): Promise<string> {
+  ): Promise<ConcreteTaskInstance> {
     const { definitionHash } = binding;
     const owner = 'request' in binding ? undefined : binding;
     const taskId = `workflow:${workflowId}:${trigger.type}`;
+    const existingTask = await this.getTaskIfExists(taskId);
+    // Read after the task lookup, before either removal path, including invalid schedules.
+    await this.assertScheduleCurrent(workflowId, spaceId, binding);
     const schedule = await this.convertScheduleOrRemoveTask(trigger, taskId);
 
     // Log RRule-specific scheduling details
@@ -166,8 +199,6 @@ export class WorkflowTaskScheduler {
         `RRule schedule created for workflow ${workflowId}: ${freqText} every ${schedule.rrule.interval} ${intervalText}`
       );
     }
-
-    const existingTask = await this.getTaskIfExists(taskId);
 
     // Removed before anything else can fail on this save's schedule: the next run is calculated
     // below, and a schedule that cannot be calculated must not leave the earlier task behind.
@@ -215,7 +246,7 @@ export class WorkflowTaskScheduler {
         taskInstance,
         'request' in binding ? { request: binding.request } : undefined
       );
-      return scheduledTask.id;
+      return scheduledTask;
     } catch (err) {
       if (
         SavedObjectsErrorHelpers.isConflictError(err) ||
@@ -233,7 +264,7 @@ export class WorkflowTaskScheduler {
           this.logger.debug(
             `Scheduled task for workflow ${workflowId} was created by a concurrent save`
           );
-          return taskId;
+          return winner;
         }
         throw new ConcurrentScheduleUpdateError(workflowId);
       }
