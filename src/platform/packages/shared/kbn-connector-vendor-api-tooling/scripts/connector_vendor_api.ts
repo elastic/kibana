@@ -28,6 +28,7 @@ import {
 import { collectCoverage } from '../src/record_connectors/connector_coverage/collect_coverage';
 import type { PortedSpec } from '../src/portability/collect_portability';
 import { collectPortabilityWithSpecs } from '../src/portability/collect_portability';
+import { PORTABILITY_CODES } from '../src/portability/portability_codes';
 import { serializeDocuments } from '../src/shared/common/serialize_documents';
 import { createGhIssueTracker } from '../src/drift_checking/handle_detected_drift/gh_issue_tracker';
 import { inspectVendorApi } from '../src/record_connectors/inspect/inspect_vendor_api';
@@ -203,10 +204,13 @@ run(
               .join(', ')}`
           );
         }
-        for (const spec of specs.filter(({ yaml, missing }) => yaml && missing.length > 0)) {
-          log.warning(
-            `The spec of ${spec.connectorId} lacks ${spec.missing.join(', ')}: portable, but the handler checks something before it makes the request, so add them by hand`
-          );
+        for (const { connectorId: id, missing } of specs.filter(({ yaml }) => yaml)) {
+          const byCode = Object.groupBy(missing, ({ code }) => code ?? 'unclassified');
+          for (const [code, actions] of Object.entries(byCode)) {
+            log.warning(
+              `The spec of ${id} lacks ${actions.map(({ action }) => action).join(', ')}, so add them by hand. ${code}: ${PORTABILITY_CODES[code as keyof typeof byCode].description}`
+            );
+          }
         }
       }
       return;

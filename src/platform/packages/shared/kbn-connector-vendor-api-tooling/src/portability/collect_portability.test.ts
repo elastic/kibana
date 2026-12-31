@@ -40,9 +40,10 @@ describe('collectPortability', () => {
     expect(specs.map(({ connectorId }) => connectorId)).not.toContain('.postgresql');
     expect(specs.map(({ connectorId }) => connectorId)).toContain('.abuseipdb');
     // Gmail's writes check the granted scope before they make the request.
-    expect(specs.find(({ connectorId }) => connectorId === '.gmail')?.missing).toContain(
-      'markAsRead'
-    );
+    expect(specs.find(({ connectorId }) => connectorId === '.gmail')?.missing).toContainEqual({
+      action: 'markAsRead',
+      code: 'auth_check_message',
+    });
     expect(specs.find(({ connectorId }) => connectorId === '.abuseipdb')?.missing).toEqual([]);
     for (const { connectorId, yaml = '', missing } of specs) {
       const portable = documents.filter(
@@ -50,7 +51,9 @@ describe('collectPortability', () => {
       );
       expect(checkDeclarativeSpec(yaml)).toEqual({
         valid: true,
-        actions: portable.map(({ action }) => action).filter((name) => !missing.includes(name)),
+        actions: portable
+          .map(({ action }) => action)
+          .filter((name) => !missing.some(({ action }) => action === name)),
       });
       expect(parse(yaml)).toMatchObject({ schemaVersion: 1, id: connectorId });
     }

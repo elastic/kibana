@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { difference } from 'lodash';
 import { readExemptions } from '../record_connectors/connector_coverage/exemptions';
 import { listConnectors } from '../shared/common/find_connector';
 import { readManifest } from '../shared/common/vendor_api_files';
@@ -54,16 +53,19 @@ export interface PortabilityDocument {
   readonly exemption_blocked_by: number | null;
 }
 
+/** A portable action a spec lacks, with the code of its document, which says why. */
+export type MissingAction = Pick<PortabilityDocument, 'action' | 'code'>;
+
 /** The declarative spec of a connector's portable actions. */
 export interface PortedSpec {
   readonly connectorId: string;
   /** `undefined` when no request can test the connector, which a spec needs. */
   readonly yaml: string | undefined;
   /**
-   * The portable actions it lacks: all of them without a spec, otherwise those whose handler stops
-   * at a check of its own before it makes the request the spec would hold.
+   * The portable actions it lacks: all of them without a spec, otherwise those whose request the
+   * port didn't record, such as one a handler only makes after a check of its own.
    */
-  readonly missing: readonly string[];
+  readonly missing: readonly MissingAction[];
 }
 
 /**
@@ -146,7 +148,10 @@ export const collectPortabilityWithSpecs = async (
   const specs = Object.entries(portable).map(([connectorId, actions = []]): PortedSpec => {
     const names = actions.map(({ action }) => action);
     const spec = specFor.get(connectorId)?.(names);
-    return { connectorId, yaml: spec?.yaml, missing: difference(names, spec?.actions ?? []) };
+    const missing = actions
+      .filter(({ action }) => !spec?.actions.includes(action))
+      .map(({ action, code }) => ({ action, code }));
+    return { connectorId, yaml: spec?.yaml, missing };
   });
   return { documents, specs };
 };
