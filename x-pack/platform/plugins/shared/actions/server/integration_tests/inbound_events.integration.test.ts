@@ -8,7 +8,7 @@
 import { INBOUND_WEBHOOK_CONNECTOR_TYPE_ID } from '@kbn/connector-specs';
 import { getConnectorEventTopicName, type ConnectorEventTopicName } from '@kbn/connector-topics';
 import { defineTopic, type PubSubEvent, type Topic } from '@kbn/core/server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { TestElasticsearchUtils, TestKibanaUtils } from '@kbn/core-test-helpers-kbn-server';
 import { getSupertest } from '@kbn/core-test-helpers-kbn-server';
 import { SECURITY_EXTENSION_ID } from '@kbn/core-saved-objects-server';

@@ -6,7 +6,7 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { EventBus } from '../event_bus';
 import { createEventBusMock } from '../event_bus/event_bus.mock';
 import type { AlertingDomainEvent, AlertingPublisherContext } from '../domain_events';

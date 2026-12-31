@@ -17,7 +17,7 @@ import {
   Request,
 } from '@kbn/core-di-server';
 import type { KibanaRequest } from '@kbn/core-http-server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { AuthenticatedUser } from '@kbn/core-security-common';
 import { auditLoggerMock, securityServiceMock } from '@kbn/core-security-server-internal/mocks';
 import { loadSecurity } from './security';

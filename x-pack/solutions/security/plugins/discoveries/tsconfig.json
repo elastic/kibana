@@ -49,7 +49,7 @@
     "@kbn/utility-types",
     "@kbn/core-saved-objects-api-server",
     "@kbn/security-ai-prompts",
-    "@kbn/core-http-server-mocks",
+    "@kbn/core-http-server-internal",
     "@kbn/security-solution-features",
     "@kbn/discoveries-schemas",
     "@kbn/core-logging-server-mocks",

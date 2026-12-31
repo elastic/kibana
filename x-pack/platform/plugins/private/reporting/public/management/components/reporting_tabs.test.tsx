@@ -37,7 +37,7 @@ import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { dataService } from '@kbn/controls-plugin/public/services/kibana_services';
 import { shareService } from '@kbn/dashboard-plugin/public/services/kibana_services';
 import type { IlmPolicyMigrationStatus } from '@kbn/reporting-common/types';
-import type { HttpSetupMock } from '@kbn/core-http-browser-mocks';
+import type { HttpSetupMock } from '@kbn/core-http-browser/mocks';
 
 import { PolicyStatusContextProvider } from '../../lib/default_status_context';
 import { mockConfig } from '../__test__/report_listing.test.helpers';

@@ -14,8 +14,8 @@ import type { KibanaRequest } from '@kbn/core-http-server';
 import type {
   InternalHttpServicePrebootMock,
   InternalHttpServiceSetupMock,
-} from '@kbn/core-http-server-mocks';
-import { httpServiceMock } from '@kbn/core-http-server-mocks';
+} from '@kbn/core-http-server-internal/mocks';
+import { httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import type { CapabilitiesSetup } from './contracts';
 import { CapabilitiesService } from './capabilities_service';
 

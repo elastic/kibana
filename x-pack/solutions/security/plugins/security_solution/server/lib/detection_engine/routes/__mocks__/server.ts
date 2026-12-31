@@ -6,7 +6,7 @@
  */
 
 import type { RequestHandler, RouteConfig, KibanaRequest } from '@kbn/core-http-server';
-import { httpServiceMock } from '@kbn/core-http-server-mocks';
+import { httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import { requestContextMock } from './request_context';
 import { responseMock as responseFactoryMock } from './response_factory';
 import { requestMock } from '.';

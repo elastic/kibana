@@ -26,7 +26,6 @@ dependsOn:
   - '@kbn/core-http-server-internal'
   - '@kbn/repo-info'
   - '@kbn/config-mocks'
-  - '@kbn/core-http-server-mocks'
   - '@kbn/std'
   - '@kbn/repo-packages'
   - '@kbn/core-http-router-server-mocks'

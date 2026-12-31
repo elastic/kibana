@@ -21,7 +21,7 @@ import {
 import { load } from 'cheerio';
 
 import { mockRouter } from '@kbn/core-http-router-server-mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';
 import {
   mockRenderingServiceParams,

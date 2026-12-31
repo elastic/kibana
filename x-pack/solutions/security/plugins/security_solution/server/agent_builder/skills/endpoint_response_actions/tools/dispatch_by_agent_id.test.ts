@@ -12,7 +12,7 @@ import {
   type ToolHandlerReturn,
   type ToolHandlerStandardReturn,
 } from '@kbn/agent-builder-server/tools';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 
 import type { EndpointAppContextService } from '../../../../endpoint/endpoint_app_context_services';
 import { NotFoundError } from '../../../../endpoint/errors';

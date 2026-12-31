@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { WorkflowListDto, WorkflowListItemDto } from '@kbn/workflows';
 import { ActionCatalog } from './action_catalog';

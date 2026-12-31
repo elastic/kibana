@@ -18,7 +18,7 @@
     "target/**/*"
   ],
   "kbn_references": [
-    "@kbn/core-http-browser-internal",
+    "@kbn/core-http-browser",
     "@kbn/core-doc-links-browser",
     "@kbn/core-custom-branding-browser",
     "@kbn/core-application-common",

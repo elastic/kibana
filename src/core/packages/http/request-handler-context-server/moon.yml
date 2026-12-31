@@ -25,6 +25,12 @@ dependsOn:
   - '@kbn/core-security-server'
   - '@kbn/core-user-profile-server'
   - '@kbn/core-feature-flags-server'
+  - '@kbn/core-elasticsearch-server-internal'
+  - '@kbn/core-saved-objects-server-internal'
+  - '@kbn/core-deprecations-server-internal'
+  - '@kbn/core-http-server-internal'
+  - '@kbn/core-security-server-internal'
+  - '@kbn/core-feature-flags-server-internal'
 tags:
   - shared-server
   - package

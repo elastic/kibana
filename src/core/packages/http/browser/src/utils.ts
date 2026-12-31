@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { IHttpFetchError } from './types';
+import type { IHttpFetchError } from './http_contract';
 
 /** @public */
 export function isHttpFetchError<T>(error: T | IHttpFetchError): error is IHttpFetchError {

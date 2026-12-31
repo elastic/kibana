@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { getAlertSnoozeStateByRule } from './get_muted_alerts_instances_by_rule';
 
 const http = httpServiceMock.createStartContract();

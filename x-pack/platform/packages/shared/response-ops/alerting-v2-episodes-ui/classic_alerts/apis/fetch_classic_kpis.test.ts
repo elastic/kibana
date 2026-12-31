@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { fetchClassicAlertsKpis } from './fetch_classic_kpis';
 
 const mockHttp = httpServiceMock.createStartContract();

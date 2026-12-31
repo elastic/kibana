@@ -44,7 +44,7 @@ import { Server } from './server';
 import { MIGRATION_EXCEPTION_CODE } from './constants';
 
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import {
   deriveInternalCallerAttestation,
   ES_CLIENT_AUTHENTICATION_HEADER,

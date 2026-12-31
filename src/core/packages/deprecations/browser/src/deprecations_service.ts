@@ -8,7 +8,7 @@
  */
 
 import type { CoreService } from '@kbn/core-base-browser/internal';
-import type { InternalHttpStart } from '@kbn/core-http-browser-internal';
+import type { InternalHttpStart } from '@kbn/core-http-browser/internal';
 import type { DeprecationsServiceStart } from './contracts';
 import { DeprecationsClient } from './deprecations_client';
 

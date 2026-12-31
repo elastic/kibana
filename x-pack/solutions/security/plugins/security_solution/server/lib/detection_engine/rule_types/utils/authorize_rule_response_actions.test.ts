@@ -6,7 +6,7 @@
  */
 
 import Boom from '@hapi/boom';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { createMockEndpointAppContextService } from '../../../../endpoint/mocks';
 import { getEndpointAuthzInitialStateMock } from '../../../../../common/endpoint/service/authz/mocks';
 import type { RuleResponseAction } from '../../../../../common/api/detection_engine';

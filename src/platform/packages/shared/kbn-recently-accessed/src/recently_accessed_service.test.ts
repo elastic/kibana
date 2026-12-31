@@ -9,7 +9,7 @@
 
 import { Subject } from 'rxjs';
 import { takeUntil, bufferCount } from 'rxjs';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { RecentlyAccessedService } from './recently_accessed_service';
 
 // Maybe this should be moved to our global jest polyfills?

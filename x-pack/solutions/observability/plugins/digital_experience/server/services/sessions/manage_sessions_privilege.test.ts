@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { AuthorizationServiceSetup } from '@kbn/security-plugin-types-server';
 import { canManageSessionsInAllSpaces } from './manage_sessions_privilege';
 

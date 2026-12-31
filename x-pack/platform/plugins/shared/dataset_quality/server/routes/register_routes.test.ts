@@ -14,7 +14,7 @@ import type {
   RequestHandlerContext,
 } from '@kbn/core/server';
 import { coreMock } from '@kbn/core/server/mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import * as t from 'io-ts';
 import { registerRoutes } from './register_routes';

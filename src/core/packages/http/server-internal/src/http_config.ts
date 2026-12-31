@@ -19,7 +19,7 @@ import { SslConfig, sslSchema, TLS_V1_2, TLS_V1_3 } from '@kbn/server-http-tools
 import type { ServiceConfigDescriptor } from '@kbn/core-base-server/internal';
 import { uuidRegexp } from '@kbn/core-base-server/internal';
 import type { HttpProtocol, ICspConfig, IExternalUrlConfig } from '@kbn/core-http-server';
-import type { IHttpEluMonitorConfig } from '@kbn/core-http-server/src/elu_monitor';
+import type { IHttpEluMonitorConfig } from '@kbn/core-http-server';
 import type { HandlerResolutionStrategy } from '@kbn/core-http-router-server-internal';
 import { get } from 'lodash';
 import type { CspConfigType } from './csp';

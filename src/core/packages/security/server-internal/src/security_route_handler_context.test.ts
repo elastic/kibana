@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { InternalSecurityServiceStart } from './internal_contracts';
 import { CoreSecurityRouteHandlerContext } from './security_route_handler_context';
 

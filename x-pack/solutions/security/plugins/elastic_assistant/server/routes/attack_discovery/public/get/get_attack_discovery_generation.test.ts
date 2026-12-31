@@ -6,7 +6,7 @@
  */
 
 import type { KibanaRequest } from '@kbn/core-http-server';
-import { httpServiceMock, httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServiceMock, httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 
 import { getAttackDiscoveryGenerationRoute } from './get_attack_discovery_generation';

@@ -34,7 +34,7 @@ await core.http.fetch('/api/my_plugin/do_something', {
 });
 ```
 
-[HTTP](/src/core/packages/http/browser-internal/src/fetch.ts) calls `withGlobalContext` to merge those fields over the current context without changing it. The merge is shallow: a supplied `child` replaces the existing one.
+[HTTP](/src/core/packages/http/browser/src/fetch.ts) calls `withGlobalContext` to merge those fields over the current context without changing it. The merge is shallow: a supplied `child` replaces the existing one.
 
 Keep values short and omit sensitive data, especially in `description` and `meta`. Core [URI-encodes the JSON](src/execution_context_container.ts) for the `x-kbn-context` header and truncates it at 1,024 encoded characters. If the [server](/src/core/packages/execution-context/server/README.md) can't decode or parse the result, it loses the entire browser context.
 

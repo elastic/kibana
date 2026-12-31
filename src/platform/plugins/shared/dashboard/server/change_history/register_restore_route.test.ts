@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 
 import { update } from '../api/update/update';
 import { registerRestoreChangeRoute } from './register_restore_route';

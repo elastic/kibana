@@ -28,7 +28,7 @@ Assuming you want to link from your app to *Discover*. When building such URL th
 
 ### Prepending a proper `basePath`
 
-To prepend Kibana's `basePath` use the [core.http.basePath.prepend](https://github.com/elastic/kibana/blob/main/src/core/packages/http/browser-internal/src/base_path.ts) helper:
+To prepend Kibana's `basePath` use the [core.http.basePath.prepend](https://github.com/elastic/kibana/blob/main/src/core/packages/http/browser/src/base_path.ts) helper:
 
 ```tsx
 const discoverUrl = core.http.basePath.prepend(`/discover`);

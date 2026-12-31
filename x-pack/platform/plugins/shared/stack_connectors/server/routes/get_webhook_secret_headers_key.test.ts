@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import { getWebhookSecretHeadersKeyRoute } from './get_webhook_secret_headers_key';
 import Boom from '@hapi/boom';
 

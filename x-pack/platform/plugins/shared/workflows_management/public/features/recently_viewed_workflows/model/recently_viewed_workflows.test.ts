@@ -8,7 +8,7 @@
 import { BehaviorSubject } from 'rxjs';
 import { coreMock } from '@kbn/core/public/mocks';
 import type { ProjectNavigationLinkItem } from '@kbn/core-chrome-browser';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { mockAuthenticatedUser } from '@kbn/core-security-common/mocks';
 import { Sha256 } from '@kbn/crypto-browser';
 import type { RecentlyAccessed, RecentlyAccessedHistoryItem } from '@kbn/recently-accessed';

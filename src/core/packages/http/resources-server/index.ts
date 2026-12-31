@@ -13,4 +13,4 @@ export type {
   HttpResourcesServiceToolkit,
   HttpResourcesRequestHandler,
   HttpResources,
-} from './src';
+} from './src/types';

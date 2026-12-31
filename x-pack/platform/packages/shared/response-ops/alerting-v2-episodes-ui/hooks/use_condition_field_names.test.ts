@@ -8,7 +8,7 @@
 import React from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { useConditionFieldNames, type ConditionFieldsSource } from './use_condition_field_names';
 import type { EpisodeSearchField } from '../types/episode_data_source';
 

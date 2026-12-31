@@ -9,7 +9,7 @@
 
 import { OFREPWebProvider } from '@openfeature/ofrep-web-provider';
 import type { HttpSetup } from '@kbn/core-http-browser';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { createKibanaOfrepProvider } from './kibana_ofrep_provider';
 
 jest.mock('@openfeature/ofrep-web-provider', () => ({

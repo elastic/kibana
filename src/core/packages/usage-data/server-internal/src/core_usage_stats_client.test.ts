@@ -8,7 +8,7 @@
  */
 
 import { Subject } from 'rxjs';
-import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import { savedObjectsRepositoryMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import type {
   BaseIncrementOptions,

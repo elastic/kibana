@@ -8,7 +8,7 @@
 import { waitFor } from '@testing-library/react';
 
 import type { CloudStart } from '@kbn/cloud-plugin/public';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 
 import { renderHookWithQueryClient } from './render_hook_with_query_client.mock';
 import { useEnvironmentContext } from './use_environment_context';

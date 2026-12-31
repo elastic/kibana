@@ -21,7 +21,6 @@ dependsOn:
   - '@kbn/securitysolution-io-ts-utils'
   - '@kbn/securitysolution-list-constants'
   - '@kbn/core-http-browser'
-  - '@kbn/core-http-browser-mocks'
 tags:
   - shared-common
   - package

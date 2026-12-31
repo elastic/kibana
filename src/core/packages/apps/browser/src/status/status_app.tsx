@@ -22,7 +22,7 @@ import {
 import { FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
 import type { DocLinksStart } from '@kbn/core-doc-links-browser';
-import type { InternalHttpSetup } from '@kbn/core-http-browser-internal';
+import type { InternalHttpSetup } from '@kbn/core-http-browser/internal';
 import type { NotificationsSetup } from '@kbn/core-notifications-browser';
 import { loadStatus, type ProcessedServerResponse, type StatusState } from './lib';
 import { MetricTiles, ServerStatus, StatusSection, VersionHeader } from './components';

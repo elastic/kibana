@@ -16,7 +16,7 @@ import {
 } from '@kbn/search-connectors';
 
 import { SyncsLogic } from './syncs_logic';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 
 const mockConnector: Connector = {
   id: '123',

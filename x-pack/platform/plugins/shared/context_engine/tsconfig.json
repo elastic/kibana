@@ -93,6 +93,6 @@
     "@kbn/ftr-llm-proxy",
     "@kbn/dev-cli-errors",
     "@kbn/context-engine-common",
-    "@kbn/core-http-server-mocks"
+    "@kbn/core-http-server-internal"
   ]
 }

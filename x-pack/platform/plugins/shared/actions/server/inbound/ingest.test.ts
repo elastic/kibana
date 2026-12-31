@@ -13,7 +13,7 @@ import type { DiagnosticResult, TransportResult } from '@elastic/elasticsearch';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { DEFAULT_SPACE_ID, type SpaceId } from '@kbn/core-spaces-common';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { SavedObjectsErrorHelpers, defineTopic, type Topic } from '@kbn/core/server';
 import { coreMock } from '@kbn/core/server/mocks';

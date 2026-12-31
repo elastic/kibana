@@ -18,7 +18,7 @@ import type {
   CoreRequestHandlerContext,
   RequestHandlerContext,
 } from '@kbn/core-http-request-handler-context-server';
-import { CoreRouteHandlerContext } from '@kbn/core-http-request-handler-context-server-internal';
+import { CoreRouteHandlerContext } from '@kbn/core-http-request-handler-context-server/internal';
 import type { InternalCoreStart } from '@kbn/core-lifecycle-server-internal';
 import type { PluginWrapper } from './plugin';
 import type {

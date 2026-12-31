@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { TEMPLATE_ID_INVESTIGATION } from '@kbn/alertzero-common';
 import type { RouteDependencies } from '../register_routes';

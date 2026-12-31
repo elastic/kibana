@@ -29,7 +29,7 @@ import { HOST_METADATA_LIST_ROUTE } from '../../../../../../common/endpoint/cons
 import { endpointMetadataHttpMocks } from '../../../../../management/pages/endpoint_hosts/mocks';
 import type { RenderHookResult } from '@testing-library/react';
 import { waitFor, act } from '@testing-library/react';
-import { createHttpFetchError } from '@kbn/core-http-browser-mocks';
+import { createHttpFetchError } from '@kbn/core-http-browser/mocks';
 import { HostStatus } from '../../../../../../common/endpoint/types';
 import {
   RESPONSE_ACTION_AGENT_TYPE,

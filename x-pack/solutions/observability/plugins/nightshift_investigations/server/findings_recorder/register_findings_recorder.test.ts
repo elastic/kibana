@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { ConversationRoundStatus } from '@kbn/agent-builder-common';
 import { HookExecutionMode, HookLifecycle } from '@kbn/agent-builder-server';

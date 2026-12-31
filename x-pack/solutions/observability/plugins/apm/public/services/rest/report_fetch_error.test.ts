@@ -6,7 +6,7 @@
  */
 
 import { apm } from '@elastic/apm-rum';
-import { createHttpFetchError } from '@kbn/core-http-browser-mocks';
+import { createHttpFetchError } from '@kbn/core-http-browser/mocks';
 import { isAbortError, isExpectedTransportFailure, reportFetchError } from './report_fetch_error';
 import { FETCHER_OPERATION_IDS } from '../../hooks/fetcher_operation_ids';
 

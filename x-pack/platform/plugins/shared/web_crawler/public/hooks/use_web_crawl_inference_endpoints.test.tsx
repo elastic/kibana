@@ -8,7 +8,7 @@
 import React, { type PropsWithChildren } from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@kbn/react-query';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { WEB_CRAWL_INFERENCE_ENDPOINTS_PATH } from '../../common/constants';
 import { createHttpError, createTestQueryClient, webCrawlerContextWrapper } from '../test_utils';
 import { useWebCrawlInferenceEndpoints } from './use_web_crawl_inference_endpoints';

@@ -6,7 +6,7 @@
  */
 
 import { loggerMock } from '@kbn/logging-mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { ProposalAlreadyExistsError, ProposalConflictError } from '../services/errors';
 import { handleRouteError } from './handle_route_error';
 

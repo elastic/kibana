@@ -12,7 +12,7 @@ import { EpisodeDataSourceProvider } from '../context/episode_data_source_contex
 import { createTestEpisodeSource } from '../types/episode_data_source.mock';
 import type { FindRulesResponse } from '@kbn/alerting-v2-schemas';
 import { ALERTING_V2_RULE_API_PATH } from '@kbn/alerting-v2-constants';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 
 jest.mock('react-use/lib/useAsync', () => ({
   __esModule: true,

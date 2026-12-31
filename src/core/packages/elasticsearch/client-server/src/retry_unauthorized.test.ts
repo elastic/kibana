@@ -9,7 +9,7 @@
 
 import type { UnauthorizedError } from '@kbn/es-errors';
 import type { SetAuthHeaders } from '@kbn/core-http-server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import {
   createInternalErrorHandler,
   isRetryResult,

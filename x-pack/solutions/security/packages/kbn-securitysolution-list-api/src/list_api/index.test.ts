@@ -15,7 +15,7 @@ import type {
 } from '../types';
 
 import type { HttpFetchOptions } from '@kbn/core-http-browser';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 
 import { getFoundListSchemaMock } from './mocks/response/found_list_schema.mock';
 import { getListResponseMock } from './mocks/response/list_schema.mock';

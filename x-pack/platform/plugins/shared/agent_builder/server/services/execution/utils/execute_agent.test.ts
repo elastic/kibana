@@ -6,7 +6,7 @@
  */
 
 import { lastValueFrom, toArray } from 'rxjs';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { executeAgent$ } from './execute_agent';
 
 describe('executeAgent$', () => {

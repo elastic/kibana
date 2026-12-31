@@ -29,7 +29,7 @@ import { MAIN_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
 import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import { nodeServiceMock } from '@kbn/core-node-server/mocks';
 import { mockCoreContext } from '@kbn/core-base-server/mocks';
-import { httpServiceMock, httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServiceMock, httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { CoreKibanaRequest } from '@kbn/core-http-router-server-internal';
 import type {
   SavedObjectsClientFactoryProvider,

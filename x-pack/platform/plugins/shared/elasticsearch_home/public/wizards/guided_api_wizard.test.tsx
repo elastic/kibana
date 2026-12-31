@@ -11,7 +11,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryHistory } from 'history';
 import { openWiredConnectionDetails } from '@kbn/cloud/connection_details';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { INDEX_MANAGEMENT_LOCATOR_ID } from '@kbn/index-management-shared-types';
 import { Router } from '@kbn/shared-ux-router';

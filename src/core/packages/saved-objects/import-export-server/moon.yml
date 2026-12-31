@@ -25,7 +25,7 @@ dependsOn:
   - '@kbn/core-saved-objects-api-server'
   - '@kbn/core-saved-objects-server'
   - '@kbn/core-saved-objects-utils-server'
-  - '@kbn/core-http-server-mocks'
+  - '@kbn/core-http-server-internal'
   - '@kbn/core-saved-objects-api-server-internal'
   - '@kbn/logging-mocks'
   - '@kbn/core-http-router-server-internal'

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { bulkUpdateAlertWorkflowStatus } from './bulk_update_alert_workflow_status';
 
 const http = httpServiceMock.createStartContract();

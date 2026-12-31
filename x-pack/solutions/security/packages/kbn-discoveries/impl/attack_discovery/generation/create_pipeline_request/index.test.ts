@@ -7,7 +7,7 @@
 
 import type { CoreStart, FakeRawRequest, KibanaRequest, Logger } from '@kbn/core/server';
 import { kibanaRequestFactory } from '@kbn/core-http-server-utils';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { asSpaceId } from '@kbn/core-spaces-common';
 
 import { createPipelineRequest, PIPELINE_API_KEY_EXPIRATION } from '.';

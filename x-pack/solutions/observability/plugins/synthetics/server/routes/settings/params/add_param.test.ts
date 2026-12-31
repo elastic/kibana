@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { asyncGlobalParamsPropagation } from '../../../tasks/sync_global_params_task';
 import { syntheticsSecretConnectionType } from '../../../../common/types/saved_objects';
 import { addSyntheticsParamsRoute, ParamsObjectSchema } from './add_param';

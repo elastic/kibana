@@ -7,7 +7,7 @@
 
 import { act, renderHook } from '@testing-library/react';
 import { Wrapper } from '@kbn/alerts-ui-shared/src/common/test_utils/wrapper';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { muteAlertInstance } from '@kbn/response-ops-alerts-apis/apis/mute_alert_instance';
 import { snoozeAlertInstance } from '@kbn/response-ops-alerts-apis/apis/snooze_alert_instance';

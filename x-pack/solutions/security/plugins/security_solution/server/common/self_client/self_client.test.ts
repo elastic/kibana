@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { coreMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { createSelfClient } from './self_client';
 

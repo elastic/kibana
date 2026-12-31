@@ -7,7 +7,7 @@
 
 import { ALERTING_V2_RULE_API_PATH } from '@kbn/alerting-v2-constants';
 import { findRulesRequestSchema, MAX_KQL_LENGTH } from '@kbn/alerting-v2-schemas';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { ALERT_EPISODES_LIST_PAGE_SIZE } from '../constants';
 import { fetchRulesByIds } from './fetch_rules_by_ids';
 

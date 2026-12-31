@@ -22,7 +22,7 @@ import { InternalRulesClient } from '../lib/internal_rules_client';
 import type { AlertingServerSetup, AlertingServerStart } from '../types';
 import { bindContract } from './bind_contract';
 import { asSpaceId } from '@kbn/core-spaces-common';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { createLoggerService } from '../lib/services/logger_service/logger_service.mock';
 
 const AlertingStartToken = Start as ServiceToken<AlertingServerStart>;

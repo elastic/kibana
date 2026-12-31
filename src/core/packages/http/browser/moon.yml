@@ -21,6 +21,13 @@ dependsOn:
   - '@kbn/core-execution-context-common'
   - '@kbn/core-http-common'
   - '@kbn/core-spaces-common'
+  - '@kbn/core-base-browser'
+  - '@kbn/core-execution-context-browser'
+  - '@kbn/core-fatal-errors-browser'
+  - '@kbn/core-injected-metadata-browser'
+  - '@kbn/crypto-browser'
+  - '@kbn/std'
+  - '@kbn/lazy-object'
 tags:
   - shared-browser
   - package

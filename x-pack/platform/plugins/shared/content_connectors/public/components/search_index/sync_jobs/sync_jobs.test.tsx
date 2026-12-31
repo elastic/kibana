@@ -10,7 +10,7 @@ import React from 'react';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { Provider, resetContext } from 'kea';
 
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import type { Connector, ConnectorSyncJob } from '@kbn/search-connectors';
 import { SyncJobType, SyncStatus, TriggerMethod } from '@kbn/search-connectors';
 import { renderWithKibanaRenderContext } from '@kbn/test-jest-helpers';

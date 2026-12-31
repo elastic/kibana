@@ -28,6 +28,6 @@ export type {
   HttpInterceptorRequestError,
   HttpInterceptor,
   IHttpInterceptController,
-} from './src/types';
+} from './src/http_contract';
 
 export { buildPath, isHttpFetchError } from './src/utils';

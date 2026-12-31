@@ -15,7 +15,6 @@
     "target/**/*"
   ],
   "kbn_references": [
-    "@kbn/core-http-browser-mocks",
     "@kbn/core-http-browser",
     "@kbn/actions-types",
     "@kbn/i18n",

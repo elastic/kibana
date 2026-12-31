@@ -9,7 +9,7 @@
 
 import type { CoreContext } from '@kbn/core-base-server/internal';
 import { HttpService } from '@kbn/core-http-server-internal';
-import { createCoreContext } from '@kbn/core-http-server-mocks';
+import { createCoreContext } from '@kbn/core-http-server-internal/mocks';
 
 export {
   HttpService,

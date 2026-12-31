@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 
 import { dispatchConnectorEvents } from './dispatch_connector_events';

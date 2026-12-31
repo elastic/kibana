@@ -7,7 +7,7 @@
 
 import { ConfigSchema } from './config';
 import { coreMock } from '@kbn/core/server/mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { of } from 'rxjs';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import {

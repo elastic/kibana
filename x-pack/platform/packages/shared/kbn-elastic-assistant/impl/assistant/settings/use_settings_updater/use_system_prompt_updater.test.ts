@@ -12,7 +12,7 @@ import type { FindPromptsResponse } from '@kbn/elastic-assistant-common';
 import { PromptTypeEnum } from '@kbn/elastic-assistant-common';
 import type { ConversationsBulkActions } from '../../../..';
 import { useFetchCurrentUserConversations } from '../../../..';
-import type { HttpSetupMock } from '@kbn/core-http-browser-mocks';
+import type { HttpSetupMock } from '@kbn/core-http-browser/mocks';
 import { coreMock } from '@kbn/core/public/mocks';
 import { TestProviders } from '../../../mock/test_providers/test_providers';
 import { WELCOME_CONVERSATION } from '../../use_conversation/sample_conversations';

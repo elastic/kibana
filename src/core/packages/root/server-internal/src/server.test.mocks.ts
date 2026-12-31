@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { httpServiceMock } from '@kbn/core-http-server-mocks';
+import { httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import { pluginServiceMock } from '@kbn/core-plugins-server-mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { configServiceMock } from '@kbn/config-mocks';
@@ -57,10 +57,10 @@ jest.doMock('@kbn/core-saved-objects-server-internal', () => ({
   SavedObjectsService: jest.fn(() => mockSavedObjectsService),
 }));
 
-import { contextServiceMock } from '@kbn/core-http-context-server-mocks';
+import { contextServiceMock } from '@kbn/core-http-context-server/mocks';
 
 export const mockContextService = contextServiceMock.create();
-jest.doMock('@kbn/core-http-context-server-internal', () => ({
+jest.doMock('@kbn/core-http-context-server/internal', () => ({
   ContextService: jest.fn(() => mockContextService),
 }));
 

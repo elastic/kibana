@@ -26,7 +26,7 @@ import { parseDarkModeValue, type DarkModeValue } from '@kbn/core-ui-settings-co
 import type { InternalThemeServiceStart } from '@kbn/core-theme-browser/internal';
 import type { UserProfileService } from '@kbn/core-user-profile-browser';
 import type { UserProfileData } from '@kbn/core-user-profile-common';
-import type { InternalHttpStart } from '@kbn/core-http-browser-internal';
+import type { InternalHttpStart } from '@kbn/core-http-browser/internal';
 import type { IUiSettingsClient, SettingsStart } from '@kbn/core-ui-settings-browser';
 import type { InternalInjectedMetadataStart } from '@kbn/core-injected-metadata-browser/internal';
 import { browsersSupportsSystemTheme } from '@kbn/core-theme-browser/internal';

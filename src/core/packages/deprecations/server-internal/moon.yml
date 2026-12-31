@@ -32,7 +32,6 @@ dependsOn:
   - '@kbn/core-deprecations-common'
   - '@kbn/core-deprecations-server'
   - '@kbn/logging-mocks'
-  - '@kbn/core-http-server-mocks'
   - '@kbn/config-mocks'
   - '@kbn/core-saved-objects-api-server-internal'
   - '@kbn/core-http-server'

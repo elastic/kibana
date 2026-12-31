@@ -24,7 +24,7 @@
     "@kbn/charts-theme",
     "@kbn/core",
     "@kbn/core-elasticsearch-server-internal",
-    "@kbn/core-http-server-mocks",
+    "@kbn/core-http-server-internal",
     "@kbn/core-logging-server-mocks",
     "@kbn/core-saved-objects-api-server-internal",
     "@kbn/core-security-server",

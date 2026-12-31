@@ -6,7 +6,7 @@
  */
 
 import { notFound } from '@hapi/boom';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { ExecutionStatus } from '@kbn/workflows';
 import { getBoundInvestigationWorkflowId } from '../../lib/service_account/constants';
 import { getAutomationRunActivityRoute } from './get_automation_run_activity';

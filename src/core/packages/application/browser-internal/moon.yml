@@ -29,8 +29,6 @@ dependsOn:
   - '@kbn/core-capabilities-browser'
   - '@kbn/core-application-common'
   - '@kbn/core-application-browser'
-  - '@kbn/core-http-browser-mocks'
-  - '@kbn/core-http-browser-internal'
   - '@kbn/test-jest-helpers'
   - '@kbn/core-custom-branding-browser'
   - '@kbn/core-analytics-browser'

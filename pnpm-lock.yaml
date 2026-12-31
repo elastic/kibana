@@ -1328,15 +1328,12 @@ importers:
       '@kbn/core-http-browser':
         specifier: workspace:*
         version: link:src/core/packages/http/browser
-      '@kbn/core-http-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/http/browser-internal
       '@kbn/core-http-common':
         specifier: workspace:*
         version: link:src/core/packages/http/common
-      '@kbn/core-http-context-server-internal':
+      '@kbn/core-http-context-server':
         specifier: workspace:*
-        version: link:src/core/packages/http/context-server-internal
+        version: link:src/core/packages/http/context-server
       '@kbn/core-http-plugin':
         specifier: workspace:*
         version: link:src/platform/test_plugins/plugin_functional/core_http
@@ -1349,15 +1346,9 @@ importers:
       '@kbn/core-http-request-handler-context-server':
         specifier: workspace:*
         version: link:src/core/packages/http/request-handler-context-server
-      '@kbn/core-http-request-handler-context-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/http/request-handler-context-server-internal
       '@kbn/core-http-resources-server':
         specifier: workspace:*
         version: link:src/core/packages/http/resources-server
-      '@kbn/core-http-resources-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/http/resources-server-internal
       '@kbn/core-http-router-server-internal':
         specifier: workspace:*
         version: link:src/core/packages/http/router-server-internal
@@ -5319,21 +5310,9 @@ importers:
       '@kbn/core-di-mocks':
         specifier: workspace:*
         version: link:src/core/packages/di/mocks
-      '@kbn/core-http-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/http/browser-mocks
-      '@kbn/core-http-context-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/http/context-server-mocks
-      '@kbn/core-http-resources-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/http/resources-server-mocks
       '@kbn/core-http-router-server-mocks':
         specifier: workspace:*
         version: link:src/core/packages/http/router-server-mocks
-      '@kbn/core-http-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/http/server-mocks
       '@kbn/core-lifecycle-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/lifecycle/browser-mocks
@@ -7214,15 +7193,12 @@ importers:
 
   src/core/packages/http/browser: {}
 
-  src/core/packages/http/browser-internal: {}
 
-  src/core/packages/http/browser-mocks: {}
 
   src/core/packages/http/common: {}
 
-  src/core/packages/http/context-server-internal: {}
+  src/core/packages/http/context-server: {}
 
-  src/core/packages/http/context-server-mocks: {}
 
   src/core/packages/http/rate-limiter-browser-internal: {}
 
@@ -7230,13 +7206,10 @@ importers:
 
   src/core/packages/http/request-handler-context-server: {}
 
-  src/core/packages/http/request-handler-context-server-internal: {}
 
   src/core/packages/http/resources-server: {}
 
-  src/core/packages/http/resources-server-internal: {}
 
-  src/core/packages/http/resources-server-mocks: {}
 
   src/core/packages/http/router-server-internal: {}
 
@@ -7246,7 +7219,6 @@ importers:
 
   src/core/packages/http/server-internal: {}
 
-  src/core/packages/http/server-mocks: {}
 
   src/core/packages/http/server-utils: {}
 

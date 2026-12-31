@@ -26,7 +26,7 @@
     "@kbn/core-doc-links-browser",
     "@kbn/core-base-browser",
     "@kbn/core-injected-metadata-browser",
-    "@kbn/core-http-browser-internal",
+    "@kbn/core-http-browser",
     "@kbn/core-execution-context-browser",
     "@kbn/core-fatal-errors-browser",
     "@kbn/core-analytics-browser",

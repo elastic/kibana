@@ -11,7 +11,7 @@ import { QueryClientProvider } from '@kbn/react-query';
 import { testQueryClient } from '../test_utils/test_query_client';
 import { useGetReportingHealthQuery } from './use_get_reporting_health_query';
 import * as getReportingHealthModule from '../apis/get_reporting_health';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import type { HttpSetup } from '@kbn/core-http-browser';
 
 jest.mock('../apis/get_reporting_health', () => ({

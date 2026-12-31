@@ -17,7 +17,7 @@ import {
   validateRuleImportResponseActions,
   validateRuleResponseActions,
 } from './rule_response_actions_validators';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { EndpointAuthz } from '../../../../../common/endpoint/types/authz';
 import { getRuleMock } from '../../../../lib/detection_engine/routes/__mocks__/request_responses';
 import type { RuleAlertType } from '../../../../lib/detection_engine/rule_schema';

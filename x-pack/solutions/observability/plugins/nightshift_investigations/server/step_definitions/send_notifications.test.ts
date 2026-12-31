@@ -7,7 +7,7 @@
 
 import { MockUrlService } from '@kbn/share-plugin/common/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { brandSpaceId } from '@kbn/core-spaces-common';
 import { decompressFromBase64 } from 'lz-string';
 import { InvestigationLocatorDefinition } from '../../common/locators';

@@ -6,7 +6,7 @@
  */
 
 import { renderHook, waitFor } from '@testing-library/react';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { getESQLAdHocDataview, getESQLQueryColumnsRaw } from '@kbn/esql-utils';
 import { createQueryClientWrapper } from '../../test_utils';

@@ -13,7 +13,7 @@ import { createConcatStream, createPromiseFromStreams } from '@kbn/utils';
 import { FIXTURE_POLICY } from '@kbn/ols/src/__fixtures__';
 import { systemIndicesSuperuser } from '@kbn/test';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { SavedObject, SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 import {
   MAIN_SAVED_OBJECT_INDEX,

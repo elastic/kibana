@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { fetchClassicAlertsHistogram } from './fetch_classic_histogram';
 import type { TimeBucket } from '../../utils/histogram_utils';
 import { HISTOGRAM_OTHER_BREAKDOWN } from '../../constants';

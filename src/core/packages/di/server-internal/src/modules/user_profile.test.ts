@@ -11,7 +11,7 @@ import { type Container, ContainerModule } from 'inversify';
 import { injectionServiceMock } from '@kbn/core-di-mocks';
 import { CoreStart, CurrentUserProfileId, Request, UserProfileFactory } from '@kbn/core-di-server';
 import type { KibanaRequest } from '@kbn/core-http-server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { UserProfileWithSecurity } from '@kbn/core-user-profile-common';
 import { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';
 import { loadUserProfile } from './user_profile';

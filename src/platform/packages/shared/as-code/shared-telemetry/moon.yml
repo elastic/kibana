@@ -19,7 +19,7 @@ project:
 dependsOn:
   - '@kbn/core'
   - '@kbn/core-http-common'
-  - '@kbn/core-http-server-mocks'
+  - '@kbn/core-http-server-internal'
   - '@kbn/usage-collection-plugin'
 tags:
   - shared-server

@@ -15,7 +15,7 @@ import type {
   ToolHandlerContext,
   ToolHandlerStandardReturn,
 } from '@kbn/agent-builder-server/tools';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { createResolveContextMock } from '../../../../test_utils';
 import { createAttachmentTools } from '.';
 

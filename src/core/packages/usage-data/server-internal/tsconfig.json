@@ -27,7 +27,6 @@
     "@kbn/core-usage-data-server",
     "@kbn/core-usage-data-base-server-internal",
     "@kbn/config-mocks",
-    "@kbn/core-http-server-mocks",
     "@kbn/core-metrics-server-internal",
     "@kbn/core-saved-objects-server-internal",
     "@kbn/core-saved-objects-api-server-internal",

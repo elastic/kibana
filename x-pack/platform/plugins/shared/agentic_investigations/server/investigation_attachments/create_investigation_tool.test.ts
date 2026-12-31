@@ -6,7 +6,7 @@
  */
 
 import { z } from '@kbn/zod/v4';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { ToolHandlerContext, ToolHandlerStandardReturn } from '@kbn/agent-builder-server';

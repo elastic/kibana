@@ -6,7 +6,7 @@
  */
 
 import { loggerMock } from '@kbn/logging-mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 import {
   ESCALATIONS_API_PRIVILEGE_MANAGE,

@@ -6,7 +6,7 @@
  */
 
 import { ExecutionStatus } from '@kbn/workflows';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import {
   SYSTEM_SECURITY_WATCH_DETECTION_ID,

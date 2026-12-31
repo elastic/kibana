@@ -65,7 +65,7 @@ dependsOn:
   - '@kbn/zod'
   - '@kbn/core-logging-server-mocks'
   - '@kbn/agent-builder-common'
-  - '@kbn/core-http-server-mocks'
+  - '@kbn/core-http-server-internal'
 tags:
   - plugin
   - prod

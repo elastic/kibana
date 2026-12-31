@@ -6,7 +6,7 @@
  */
 
 import { Readable } from 'stream';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { Attachment, ImageAttachmentData } from '@kbn/agent-builder-common/attachments';
 import {
   AttachmentType,

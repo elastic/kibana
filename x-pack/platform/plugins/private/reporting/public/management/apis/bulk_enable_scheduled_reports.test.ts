@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { bulkEnableScheduledReports } from './bulk_enable_scheduled_reports';
 
 describe('bulkEnableScheduledReports', () => {

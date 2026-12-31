@@ -11,7 +11,7 @@ import React from 'react';
 import type { CoreService } from '@kbn/core-base-browser/internal';
 import type { FatalError, FatalErrorsSetup } from '@kbn/core-fatal-errors-browser';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
-import type { InternalHttpSetup } from '@kbn/core-http-browser-internal';
+import type { InternalHttpSetup } from '@kbn/core-http-browser/internal';
 import { rateLimiterInterceptor } from './interceptor';
 import { RateLimiterError } from './error';
 import { isRateLimiterError } from './utils';

@@ -23,7 +23,7 @@ import {
   permissionsPolicyConfig as RawPermissionsPolicyConfig,
 } from '@kbn/core-http-server-internal';
 import { savedObjectsConfig as RawSavedObjectsConfig } from '@kbn/core-saved-objects-base-server/internal';
-import { httpServiceMock } from '@kbn/core-http-server-mocks';
+import { httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import { metricsServiceMock } from '@kbn/core-metrics-server-internal/mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 

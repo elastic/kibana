@@ -7,7 +7,7 @@
 
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-internal/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { getDataStreamDetails } from './get_data_stream_details';
 import { getDataStreamDefaultRetentionPeriod } from './get_data_streams_default_retention_period';
 import { updateFailureStore } from './update_failure_store';

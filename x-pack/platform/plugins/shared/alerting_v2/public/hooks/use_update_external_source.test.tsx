@@ -8,7 +8,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH } from '@kbn/alerting-v2-constants';
 import { CoreStart } from '@kbn/core-di-browser';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { createDiTestWrapper } from '../test_utils/di_test_wrapper';
 import { externalSourceKeys } from './query_key_factory';

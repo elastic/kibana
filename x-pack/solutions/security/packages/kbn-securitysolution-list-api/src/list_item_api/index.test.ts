@@ -6,7 +6,7 @@
  */
 
 import { createListItem, deleteListItem, findListItems, patchListItem } from '.';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import {
   getFoundListSchemaMock,
   getCreateListItemResponseMock,

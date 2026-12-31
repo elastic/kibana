@@ -23,7 +23,7 @@ export { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 export { executionContextServiceMock } from '@kbn/core-execution-context-browser/mocks';
 export { coreFeatureFlagsMock } from '@kbn/core-feature-flags-browser/mocks';
 export { fatalErrorsServiceMock } from '@kbn/core-fatal-errors-browser/mocks';
-export { httpServiceMock } from '@kbn/core-http-browser-mocks';
+export { httpServiceMock } from '@kbn/core-http-browser/mocks';
 export { i18nServiceMock } from '@kbn/core-i18n-browser/mocks';
 export { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 export { overlayServiceMock } from '@kbn/core-overlays-browser/mocks';

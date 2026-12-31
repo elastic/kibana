@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { listAutomationRunsRoute } from './list_automation_runs';

@@ -8,7 +8,7 @@
     ]
   },
   "include": [
-    "**/*.ts",
+    "**/*.ts"
   ],
   "kbn_references": [
     "@kbn/core-http-server",
@@ -18,9 +18,15 @@
     "@kbn/core-ui-settings-server",
     "@kbn/core-security-server",
     "@kbn/core-user-profile-server",
-    "@kbn/core-feature-flags-server"
+    "@kbn/core-feature-flags-server",
+    "@kbn/core-elasticsearch-server-internal",
+    "@kbn/core-saved-objects-server-internal",
+    "@kbn/core-deprecations-server-internal",
+    "@kbn/core-http-server-internal",
+    "@kbn/core-security-server-internal",
+    "@kbn/core-feature-flags-server-internal"
   ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

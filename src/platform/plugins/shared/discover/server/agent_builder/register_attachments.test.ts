@@ -14,7 +14,7 @@ import type {
 } from '@kbn/agent-builder-server/attachments';
 import type { Attachment } from '@kbn/agent-builder-common/attachments';
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { platformCoreTools } from '@kbn/agent-builder-common';
 import {
   DISCOVER_SESSION_ATTACHMENT_TYPE,

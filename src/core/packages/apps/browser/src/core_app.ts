@@ -9,7 +9,7 @@
 import type { CoreContext } from '@kbn/core-base-browser/internal';
 import type { InternalInjectedMetadataSetup } from '@kbn/core-injected-metadata-browser/internal';
 import type { DocLinksStart } from '@kbn/core-doc-links-browser';
-import type { InternalHttpSetup, InternalHttpStart } from '@kbn/core-http-browser-internal';
+import type { InternalHttpSetup, InternalHttpStart } from '@kbn/core-http-browser/internal';
 import type { IUiSettingsClient } from '@kbn/core-ui-settings-browser';
 import type { NotificationsSetup, NotificationsStart } from '@kbn/core-notifications-browser';
 import { type AppMountParameters } from '@kbn/core-application-browser';

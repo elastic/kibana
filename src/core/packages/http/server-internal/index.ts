@@ -16,7 +16,7 @@ export type {
   InternalHttpServicePreboot,
   InternalHttpServiceSetup,
   InternalHttpServiceStart,
-} from './src/types';
+} from './src/internal_http_contract';
 export { BasePath } from './src/base_path_service';
 export { CDN_ENABLED_FEATURE_FLAG } from './src/cdn_config';
 export { type InternalStaticAssets, StaticAssets } from './src/static_assets';

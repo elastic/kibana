@@ -6,7 +6,7 @@
  */
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import type { RouteDependencies } from '../register_routes';
 import { createRouteContextMock } from '../route_context.mock';
 import { registerListWorkersRoute } from './list_workers';

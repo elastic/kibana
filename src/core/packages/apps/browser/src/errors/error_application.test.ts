@@ -9,7 +9,7 @@
 
 import { act } from 'react-dom/test-utils';
 import { type History, createMemoryHistory } from 'history';
-import { BasePath } from '@kbn/core-http-browser-internal';
+import { BasePath } from '@kbn/core-http-browser/internal';
 import type { IBasePath } from '@kbn/core-http-browser';
 import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { CoreScopedHistory } from '@kbn/core-application-browser-internal';

@@ -19,7 +19,6 @@ project:
 dependsOn:
   - '@kbn/core-http-server-internal'
   - '@kbn/core-http-server'
-  - '@kbn/core-http-server-mocks'
   - '@kbn/core-metrics-server-internal'
   - '@kbn/utility-types'
   - '@kbn/core-base-server'

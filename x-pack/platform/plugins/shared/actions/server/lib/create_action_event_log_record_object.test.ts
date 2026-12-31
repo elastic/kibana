@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { createActionEventLogRecordObject } from './create_action_event_log_record_object';
 import {
   asHttpRequestExecutionSource,

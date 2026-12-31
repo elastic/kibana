@@ -8,7 +8,7 @@
 import type { ToolHandlerContext } from '@kbn/agent-builder-server/tools';
 import type { ServerHandlerStepDefinition } from '@kbn/workflows-extensions/server';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { ACTION_SOURCE_STEP_CONFIG_KEY } from '../../common/constants';
 import { invokeStepHandler } from './invoke_step';
 

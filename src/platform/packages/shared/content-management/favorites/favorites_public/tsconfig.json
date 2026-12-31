@@ -25,6 +25,5 @@
     "@kbn/usage-collection-plugin",
     "@kbn/core-user-profile-browser",
     "@kbn/react-query",
-    "@kbn/core-http-browser-mocks",
   ]
 }

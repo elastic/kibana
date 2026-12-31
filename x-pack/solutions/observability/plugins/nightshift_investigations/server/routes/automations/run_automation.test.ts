@@ -6,7 +6,7 @@
  */
 
 import { forbidden, notFound } from '@hapi/boom';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { parse } from 'yaml';
 import { generateWorkflowYaml } from '../../lib/automations/generate_workflow_yaml';
 import { runAutomationRoute } from './run_automation';

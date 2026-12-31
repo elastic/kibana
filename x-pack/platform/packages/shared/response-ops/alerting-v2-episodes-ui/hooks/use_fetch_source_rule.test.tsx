@@ -8,7 +8,7 @@
 import React, { type PropsWithChildren } from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@kbn/react-query';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import type { RuleResponse } from '@kbn/alerting-v2-schemas';
 import { createTestQueryClient } from './test_utils';
 import { EpisodeDataSourceProvider } from '../context/episode_data_source_context';

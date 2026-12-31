@@ -10,7 +10,7 @@
 import { contentManagementMock } from '@kbn/content-management-plugin/public/mocks';
 import { createGetSavedSearchDeps } from './create_get_saved_search_deps';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
-import { createHttpFetchError } from '@kbn/core-http-browser-mocks';
+import { createHttpFetchError } from '@kbn/core-http-browser/mocks';
 import { getSavedSearch } from '../../common/service/get_saved_searches';
 
 describe('createGetSavedSearchDeps', () => {

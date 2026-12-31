@@ -21,8 +21,6 @@ dependsOn:
   - '@kbn/i18n'
   - '@kbn/core-base-browser'
   - '@kbn/core-http-browser'
-  - '@kbn/core-http-browser-mocks'
-  - '@kbn/core-http-browser-internal'
   - '@kbn/utility-types'
   - '@kbn/lazy-object'
 tags:

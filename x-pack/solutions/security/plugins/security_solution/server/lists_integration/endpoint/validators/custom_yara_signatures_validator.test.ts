@@ -6,7 +6,7 @@
  */
 
 import { CustomYaraSignaturesValidator } from './custom_yara_signatures_validator';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { createMockEndpointAppContextService } from '../../../endpoint/mocks';
 import { ExceptionsListItemGenerator } from '../../../../common/endpoint/data_generators/exceptions_list_item_generator';
 import { EndpointArtifactExceptionValidationError } from './errors';

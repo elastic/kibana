@@ -36,7 +36,7 @@ import {
   type EuiBasicTableColumn,
   type Query,
 } from '@elastic/eui';
-import type { InternalHttpSetup } from '@kbn/core-http-browser-internal';
+import type { InternalHttpSetup } from '@kbn/core-http-browser/internal';
 import { buildPath } from '@kbn/core-http-browser';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';

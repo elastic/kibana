@@ -21,7 +21,7 @@
     "@kbn/core-execution-context-server",
     "@kbn/core-http-common",
     "@kbn/core-http-server",
-    "@kbn/core-http-context-server-internal",
+    "@kbn/core-http-context-server",
     "@kbn/core-http-router-server-internal",
     "@kbn/core-http-router-server-mocks",
     "@kbn/core-logging-server-mocks",
@@ -30,7 +30,6 @@
     "@kbn/repo-info",
     "@kbn/hapi-mocks",
     "@kbn/config-mocks",
-    "@kbn/core-http-context-server-mocks",
     "@kbn/logging-mocks",
     "@kbn/router-to-openapispec",
     "@kbn/core-doc-links-server",
@@ -40,8 +39,10 @@
     "@kbn/core-spaces-common",
     "@kbn/apm-utils",
     "@kbn/core-feature-flags-server",
+    "@kbn/utility-types",
+    "@kbn/lazy-object"
   ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { ExecutionError } from '@kbn/workflows/server';
 import { getAuthorizedWriteRequest, throwStepExecutionError } from './event_step_helpers';
 

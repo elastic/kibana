@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { ActionPoliciesApi } from './action_policies_api';
 
 describe('ActionPoliciesApi', () => {

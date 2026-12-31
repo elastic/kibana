@@ -13,7 +13,7 @@ import { renderWithI18n } from '@kbn/test-jest-helpers';
 import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
 import { coreMock, docLinksServiceMock } from '@kbn/core/public/mocks';
 import { KibanaRenderContextProvider } from '@kbn/react-kibana-context-render';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { usageCollectionPluginMock } from '@kbn/usage-collection-plugin/public/mocks';
 
 import type { PolicyFromES } from '../common/types';

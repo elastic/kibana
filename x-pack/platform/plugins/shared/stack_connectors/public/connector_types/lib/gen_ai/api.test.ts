@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { getDashboard } from './api';
 import { SUB_ACTION } from '@kbn/connector-schemas/openai/constants';
 const response = {

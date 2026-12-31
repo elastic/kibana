@@ -6,7 +6,7 @@
  */
 
 import { ALERTING_V2_RULE_API_PATH } from '@kbn/alerting-v2-constants';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { fetchRulesSearch } from './fetch_rules_search';
 
 const mockHttp = httpServiceMock.createStartContract();

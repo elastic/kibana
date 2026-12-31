@@ -17,7 +17,7 @@ import { mockCoreContext } from '@kbn/core-base-server/mocks';
 import { environmentServiceMock } from '@kbn/core-environment-server/mocks';
 import type { RouterMock } from '@kbn/core-http-router-server-mocks';
 import { mockRouter } from '@kbn/core-http-router-server-mocks';
-import { httpServiceMock } from '@kbn/core-http-server-mocks';
+import { httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import { metricsServiceMock } from '@kbn/core-metrics-server-internal/mocks';
 import { configServiceMock } from '@kbn/config-mocks';
 import { coreUsageDataServiceMock } from '@kbn/core-usage-data-server-internal/mocks';

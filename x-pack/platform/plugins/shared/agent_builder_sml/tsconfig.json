@@ -24,7 +24,7 @@
     "@kbn/core-plugins-browser",
     "@kbn/agent-builder-common",
     "@kbn/agent-builder-server",
-    "@kbn/core-http-server-mocks",
+    "@kbn/core-http-server-internal",
     "@kbn/core-logging-server-mocks",
     "@kbn/logging-mocks",
     "@kbn/es-errors",

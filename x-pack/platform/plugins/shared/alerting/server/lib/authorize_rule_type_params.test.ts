@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { authorizeRuleTypeParams } from './authorize_rule_type_params';
 import type { RuleTypeParams, RuleTypeParamsAuthorizer } from '../types';
 

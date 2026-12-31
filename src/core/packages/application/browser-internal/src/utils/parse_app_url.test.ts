@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { BasePath } from '@kbn/core-http-browser-internal';
+import { BasePath } from '@kbn/core-http-browser/internal';
 import type { App } from '@kbn/core-application-browser';
 import { parseAppUrl } from './parse_app_url';
 

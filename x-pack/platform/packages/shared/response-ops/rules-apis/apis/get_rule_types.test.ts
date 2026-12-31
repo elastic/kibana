@@ -6,7 +6,7 @@
  */
 
 import { getRuleTypes } from './get_rule_types';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 
 const http = httpServiceMock.createStartContract();
 

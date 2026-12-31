@@ -34,7 +34,7 @@ dependsOn:
   - '@kbn/logging'
   - '@kbn/core-elasticsearch-server'
   - '@kbn/core-http-server'
-  - '@kbn/core-http-server-mocks'
+  - '@kbn/core-http-server-internal'
   - '@kbn/core-saved-objects-migration-server'
   - '@kbn/utility-types'
   - '@kbn/core-security-common'

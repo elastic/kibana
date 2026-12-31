@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { RuleChangeHistoryApi } from './rule_change_history_api';
 
 describe('RuleChangeHistoryApi', () => {

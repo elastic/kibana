@@ -35,7 +35,7 @@ import type {
 } from '../services/saved_objects/schemas/types';
 import { mockAuthenticatedUser } from '../__mocks__/saved_objects';
 import type { AutomaticImportPluginStartDependencies } from '..';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 
 const taskManagerSetupSpy = jest.spyOn(TaskManagerPlugin.prototype, 'setup');
 const taskManagerStartSpy = jest.spyOn(TaskManagerPlugin.prototype, 'start');

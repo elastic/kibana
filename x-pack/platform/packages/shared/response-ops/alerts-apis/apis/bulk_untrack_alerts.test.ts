@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { bulkUntrackAlerts } from './bulk_untrack_alerts';
 
 const http = httpServiceMock.createStartContract();

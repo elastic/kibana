@@ -7,7 +7,7 @@
 
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { loggerMock } from '@kbn/logging-mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { spacesMock } from '@kbn/spaces-plugin/server/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import type { DeploymentInfo } from '../../../../utils/deployment_info';

@@ -29,7 +29,7 @@ dependsOn:
   - '@kbn/core-http-server'
   - '@kbn/management-settings-ids'
   - '@kbn/agent-builder-tools-base'
-  - '@kbn/core-http-server-mocks'
+  - '@kbn/core-http-server-internal'
   - '@kbn/workflows'
   - '@kbn/workflows-yaml'
   - '@kbn/agent-builder-plugin'

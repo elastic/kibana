@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { bulkUnmuteAlerts } from './bulk_unmute_alerts';
 
 const http = httpServiceMock.createStartContract();

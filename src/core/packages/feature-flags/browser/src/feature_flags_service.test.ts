@@ -22,8 +22,8 @@ import {
 import { OFREPWebProvider } from '@openfeature/ofrep-web-provider';
 import { coreContextMock } from '@kbn/core-base-browser/mocks';
 import type { FeatureFlagsStart } from '..';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
-import type { HttpSetupMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
+import type { HttpSetupMock } from '@kbn/core-http-browser/mocks';
 import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser/mocks';
 import type { InternalInjectedMetadataSetup } from '@kbn/core-injected-metadata-browser/internal';
 import { FeatureFlagsService } from '../internal';

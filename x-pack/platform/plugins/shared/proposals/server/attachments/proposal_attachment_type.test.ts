@@ -6,7 +6,7 @@
  */
 
 import { loggerMock } from '@kbn/logging-mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { Attachment } from '@kbn/agent-builder-common/attachments';
 import type { ProposalAttachmentData, ProposalWithMetadata } from '@kbn/proposals-common';
 import { PROPOSAL_ATTACHMENT_TYPE } from '@kbn/proposals-common';

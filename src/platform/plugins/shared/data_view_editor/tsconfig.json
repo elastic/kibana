@@ -25,7 +25,6 @@
     "@kbn/cps",
     "@kbn/ui-callout",
     "@kbn/core-http-browser",
-    "@kbn/core-http-browser-mocks",
     "@kbn/kibana-utils-browser",
   ],
   "exclude": [

@@ -6,7 +6,7 @@
  */
 
 import type { KibanaRequest } from '@kbn/core-http-server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { ALERTING_V2_API_PRIVILEGES } from '../../../../common/feature_privileges';
 import { AuthService } from './auth_service';

@@ -14,7 +14,7 @@ import { AlertsListPage } from './alerts_list_page';
 import type { CustomBulkActions, RenderDocumentViewCallback } from '@kbn/unified-data-table';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
 import { ClassicAlertDetailsFlyoutContent } from '@kbn/alerting-v2-episodes-ui/components/classic_alert_details_flyout';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { UnifiedDataTable, getRenderCustomToolbarWithElements } from '@kbn/unified-data-table';
 import { fetchAlertingEpisodes } from '@kbn/alerting-v2-episodes-ui/apis/fetch_alerting_episodes';
 import { fetchClassicAlertsAsEpisodes } from '@kbn/alerting-v2-episodes-ui/classic_alerts/apis/fetch_classic_episodes';

@@ -9,7 +9,7 @@
 
 import { setAutocompleteInfo, AutocompleteInfo } from '../../services';
 import { expandAliases } from './expand_aliases';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { SettingsMock } from '../../services/settings.mock';
 import { StorageMock } from '../../services/storage.mock';
 import type { IndicesTemplateMapping } from '@elastic/elasticsearch/lib/api/types';

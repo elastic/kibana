@@ -8,7 +8,7 @@
 import { Readable } from 'stream';
 import { Subject } from 'rxjs';
 import type { KibanaRequest } from '@kbn/core-http-server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type {
   Attachment,
   BinaryAttachmentData,

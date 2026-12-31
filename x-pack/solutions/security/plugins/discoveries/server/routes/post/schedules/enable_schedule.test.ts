@@ -7,7 +7,7 @@
 
 import type { Logger } from '@kbn/core/server';
 import { coreMock } from '@kbn/core/server/mocks';
-import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
 import { assertWorkflowsEnabled } from '../../../lib/assert_workflows_enabled';
 import { registerEnableScheduleRoute } from './enable_schedule';

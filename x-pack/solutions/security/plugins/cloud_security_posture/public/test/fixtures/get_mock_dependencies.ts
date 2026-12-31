@@ -12,7 +12,7 @@ import { discoverPluginMock } from '@kbn/discover-plugin/public/mocks';
 import { fleetMock } from '@kbn/fleet-plugin/public/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/public/mocks';
 import { uiActionsPluginMock } from '@kbn/ui-actions-plugin/public/mocks';
-import { sessionStorageMock } from '@kbn/core-http-server-mocks';
+import { sessionStorageMock } from '@kbn/core-http-server-internal/mocks';
 import { sharePluginMock } from '@kbn/share-plugin/public/mocks';
 import { kqlPluginMock } from '@kbn/kql/public/mocks';
 

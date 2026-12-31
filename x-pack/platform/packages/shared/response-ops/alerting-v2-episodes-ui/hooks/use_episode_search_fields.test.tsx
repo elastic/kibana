@@ -8,7 +8,7 @@
 import React from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
 import { ALERTING_V2_INTERNAL_SUGGESTIONS_RULE_EVENT_FIELDS_API_PATH } from '@kbn/alerting-v2-constants';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { EpisodeDataSourceProvider } from '../context/episode_data_source_context';
 import type { EpisodeSearchField } from '../types/episode_data_source';
 import { createTestEpisodeSource } from '../types/episode_data_source.mock';

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { listAutomationsRoute } from './list_automations';
 import { getAutomationRoute } from './get_automation';
 import { createRouteContext } from './test_helpers';

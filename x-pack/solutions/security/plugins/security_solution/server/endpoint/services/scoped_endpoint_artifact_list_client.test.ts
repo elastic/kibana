@@ -9,7 +9,7 @@ import type { KibanaRequest } from '@kbn/core-http-server';
 import type { ExceptionListClient } from '@kbn/lists-plugin/server';
 import type { FindExceptionListItemOptions } from '@kbn/lists-plugin/server/services/exception_lists/exception_list_client_types';
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 
 import type { EndpointAppContextService } from '../endpoint_app_context_services';
 import { ScopedEndpointArtifactListClient } from './scoped_endpoint_artifact_list_client';

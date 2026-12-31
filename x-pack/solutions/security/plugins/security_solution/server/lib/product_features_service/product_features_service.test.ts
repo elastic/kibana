@@ -15,7 +15,7 @@ import { loggerMock } from '@kbn/logging-mocks';
 import type { ExperimentalFeatures } from '../../../common';
 import { featuresPluginMock } from '@kbn/features-plugin/server/mocks';
 import { ProductFeatureKey } from '@kbn/security-solution-features/keys';
-import { httpServiceMock } from '@kbn/core-http-server-mocks';
+import { httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import type {
   AuthzEnabled,
   KibanaRequest,

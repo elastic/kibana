@@ -10,7 +10,7 @@
 import React from 'react';
 import type { ReactWrapper } from 'enzyme';
 import { mountWithIntl } from '@kbn/test-jest-helpers';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { mockTelemetryConstants, mockTelemetryService } from '../mocks';
 import { OptInMessage } from './opt_in_message';
 

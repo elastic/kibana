@@ -6,7 +6,7 @@
  */
 
 import { coreMock } from '@kbn/core/server/mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { apiPrivileges } from '@kbn/context-engine-plugin/common/features';
 import { CONTEXT_ENGINE_ENABLED_SETTING_ID } from '@kbn/management-settings-ids';

@@ -9,7 +9,7 @@
 
 import { Readable } from 'stream';
 import { mockRouter } from '@kbn/core-http-router-server-mocks';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { kibanaResponseFactory } from '@kbn/core-http-router-server-internal';
 import { registerTranslationsRoute } from './translations';
 

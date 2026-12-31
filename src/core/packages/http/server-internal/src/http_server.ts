@@ -49,7 +49,7 @@ import type {
 import { performance } from 'perf_hooks';
 import Boom, { isBoom } from '@hapi/boom';
 import { identity, isNil, isObject, omitBy } from 'lodash';
-import type { IHttpEluMonitorConfig } from '@kbn/core-http-server/src/elu_monitor';
+import type { IHttpEluMonitorConfig } from '@kbn/core-http-server';
 import type { Env } from '@kbn/config';
 import type { CoreContext } from '@kbn/core-base-server/internal';
 import { type Attributes, metrics, ValueType } from '@opentelemetry/api';

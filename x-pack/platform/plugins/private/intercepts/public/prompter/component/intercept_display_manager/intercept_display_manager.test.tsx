@@ -9,7 +9,7 @@ import React from 'react';
 import * as Rx from 'rxjs';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { InterceptDisplayManagerMemoized, type Intercept } from './intercept_display_manager';
 
 const staticAssetsHelperMock = httpServiceMock.createSetupContract().staticAssets;

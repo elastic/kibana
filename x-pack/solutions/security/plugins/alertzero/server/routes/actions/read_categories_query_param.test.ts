@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { readActionCategoriesQueryParam } from './read_categories_query_param';
 import { ACTION_CATEGORIES_QUERY_PARAM_MAX_ITEMS } from './constants';
 

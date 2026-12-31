@@ -8,7 +8,7 @@
  */
 
 import { firstValueFrom, lastValueFrom } from 'rxjs';
-import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser/mocks';
 import { UserStorageService } from './user_storage_service';
 

@@ -19,7 +19,7 @@ import {
   type RoundCompleteEvent,
   type RoundInterruptedEvent,
 } from '@kbn/agent-builder-common';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { AgentExecutionService } from '@kbn/agent-builder-server/execution';
 import type { ChatRequestBodyPayload } from '../../common/http_api/chat';
 import {

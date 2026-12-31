@@ -73,7 +73,7 @@
     "@kbn/xstate-utils",
     "@kbn/failure-store-modal",
     "@kbn/logging-mocks",
-    "@kbn/core-http-server-mocks",
+    "@kbn/core-http-server-internal",
     "@kbn/test-jest-helpers",
     "@kbn/streams-schema",
     "@kbn/streams-plugin",

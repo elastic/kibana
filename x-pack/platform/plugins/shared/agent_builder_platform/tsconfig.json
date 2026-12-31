@@ -26,7 +26,7 @@
     "@kbn/agent-builder-browser",
     "@kbn/core-http-server",
     "@kbn/spaces-plugin",
-    "@kbn/core-http-server-mocks",
+    "@kbn/core-http-server-internal",
     "@kbn/core-ui-settings-server",
     "@kbn/share-plugin",
     "@kbn/utility-types",

@@ -20,7 +20,7 @@
     "@kbn/core-base-server",
     "@kbn/core-http-server",
     "@kbn/logging-mocks",
-    "@kbn/core-http-server-mocks",
+    "@kbn/core-http-server-internal",
     "@kbn/config",
     "@kbn/core-logging-server-mocks",
     "@kbn/config-mocks",

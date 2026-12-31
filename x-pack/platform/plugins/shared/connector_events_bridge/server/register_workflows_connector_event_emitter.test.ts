@@ -14,7 +14,7 @@ import type { ClientRequest } from 'node:http';
 import * as https from 'node:https';
 import { actionsMock } from '@kbn/actions-plugin/server/mocks';
 import type { ConnectorEventEmitParams, ConnectorEventEmitter } from '@kbn/actions-plugin/server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { asSpaceId, DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { slack2HitlAction } from '@kbn/connector-topics';

@@ -9,7 +9,7 @@
 
 import { splitIntoBucketsMock } from './resolve_capabilities.test.mocks';
 import type { KibanaRequest } from '@kbn/core-http-server';
-import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import type { Capabilities } from '@kbn/core-capabilities-common';
 import { getCapabilitiesResolver } from './resolve_capabilities';
 import type { SwitcherWithOptions } from './types';

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-mocks';
+import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import { apiPrivileges } from '@kbn/agent-builder-plugin/common/features';
 import { binarySupportedTypesPath } from '@kbn/agent-builder-plugin/common/constants';
 import type { BinaryConverter, BinaryConverters } from '../attachment_types/binary/converters';
