@@ -43,6 +43,15 @@ pre-agent-steps:
         exit 1
       fi
       printf 'ANTHROPIC_API_KEY=Bearer %s\n' "$ID_TOKEN" >> "$GITHUB_ENV"
+# USD per token for gateway models gh-aw's price catalog doesn't know yet, so AI credits are counted
+models:
+  providers:
+    anthropic:
+      models:
+        claude-opus-5-6:
+          cost: { input: '4e-06', output: '2e-05', cache_read: '2e-07', cache_write: '5e-06' }
+        claude-sonnet-5-6:
+          cost: { input: '2e-06', output: '1e-05', cache_read: '1e-07', cache_write: '2.5e-06' }
 network:
   allowed:
     - llm.idea.elastichosting.ai

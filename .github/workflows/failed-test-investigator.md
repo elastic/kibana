@@ -65,9 +65,9 @@ imports:
 
 engine:
   id: claude
-  version: '2.1.317'
+  version: '2.1.357'
   # an exact ID: gh-aw resolves the `opus` alias to the newest Opus the gateway lists
-  model: claude-opus-5-5
+  model: claude-opus-5-6
   max-turns: 120
   env:
     BUILDKITE_API_TOKEN: ${{ steps.buildkite_auth.outputs.token }}
@@ -76,9 +76,9 @@ engine:
     ANTHROPIC_API_KEY: ${{ env.ANTHROPIC_API_KEY || 'agent-router' }}
     # the gateway reads only `Authorization: Bearer`
     AWF_ANTHROPIC_AUTH_HEADER: Authorization
-    ANTHROPIC_DEFAULT_OPUS_MODEL: claude-opus-5-5
+    ANTHROPIC_DEFAULT_OPUS_MODEL: claude-opus-5-6
     ANTHROPIC_DEFAULT_HAIKU_MODEL: claude-haiku-5-5
-    ANTHROPIC_DEFAULT_SONNET_MODEL: claude-sonnet-5-5
+    ANTHROPIC_DEFAULT_SONNET_MODEL: claude-sonnet-5-6
     CLAUDE_CODE_EFFORT_LEVEL: high
     CLAUDE_CODE_SUBAGENT_MODEL: opus[1m]
 
