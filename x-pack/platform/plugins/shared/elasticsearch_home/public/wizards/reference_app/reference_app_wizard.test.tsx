@@ -13,10 +13,11 @@ import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { Router } from '@kbn/shared-ux-router';
 import { HOME_PATHS } from '../../../common/constants';
 import { renderWithHomeContext } from '../../test_utils';
+import { MULTIMODAL_DEMO, RAG_DEMO } from './reference_app_demos';
 import { ReferenceAppWizard } from './reference_app_wizard';
 
-const MULTIMODAL_HINT = 'Upload an image and find similar objects.';
-const RAG_HINT = 'Ask a question about an artwork and read the cited answer.';
+const [MULTIMODAL_HINT] = MULTIMODAL_DEMO.thingsToTry;
+const [RAG_HINT] = RAG_DEMO.thingsToTry;
 
 const renderWizard = () => {
   const history = createMemoryHistory({ initialEntries: [HOME_PATHS.sampleApp] });

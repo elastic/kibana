@@ -11,13 +11,10 @@ import { i18n } from '@kbn/i18n';
 import { ApiKeySplitButton } from '../../../components/api_key_split_button';
 import { useElasticsearchUrl } from '../../../hooks/use_elasticsearch_url';
 import { API_KEY_PLACEHOLDER, URL_PLACEHOLDER } from '../../../utils/code_snippets';
-import { REFERENCE_APP_REPO_URL } from '../../constants';
+import { REFERENCE_APP_REPO_URL } from '../constants';
 import { Commands } from './commands';
 
-const CLONE_COMMANDS = [`git clone ${REFERENCE_APP_REPO_URL}`, 'cd search-reference'].join('\n');
-const PRECHECK_COMMAND = 'npm install && npm run precheck';
-
-export const SetUpProject = () => {
+export const SetUpProject = ({ telemetryPrefix }: { telemetryPrefix: string }) => {
   const { url } = useElasticsearchUrl();
   const envVariables = [
     `ELASTICSEARCH_URL=${url ?? URL_PLACEHOLDER}`,
@@ -36,7 +33,7 @@ export const SetUpProject = () => {
           )}
           testSubj="elasticsearchHomeReferenceAppCloneCommands"
         >
-          {CLONE_COMMANDS}
+          {[`git clone ${REFERENCE_APP_REPO_URL}`, 'cd search-reference'].join('\n')}
         </Commands>
       </EuiFlexItem>
       <EuiFlexItem>
@@ -60,7 +57,7 @@ export const SetUpProject = () => {
 
         <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false} wrap>
           <EuiFlexItem grow={false}>
-            <ApiKeySplitButton fill={false} />
+            <ApiKeySplitButton telemetryPrefix={telemetryPrefix} size="s" />
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiFlexItem>
@@ -75,7 +72,7 @@ export const SetUpProject = () => {
           )}
           testSubj="elasticsearchHomeReferenceAppPrecheckCommand"
         >
-          {PRECHECK_COMMAND}
+          {'npm install && npm run precheck'}
         </Commands>
       </EuiFlexItem>
     </EuiFlexGroup>

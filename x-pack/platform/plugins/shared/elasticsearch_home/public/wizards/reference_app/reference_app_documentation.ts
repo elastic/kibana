@@ -7,7 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import type { WizardDocumentationEntry } from '../wizard_page';
-import { REFERENCE_APP_REPO_URL } from '../constants';
+import { REFERENCE_APP_REPO_URL } from './constants';
 
 export const REFERENCE_APP_DOCUMENTATION: readonly WizardDocumentationEntry[] = [
   {

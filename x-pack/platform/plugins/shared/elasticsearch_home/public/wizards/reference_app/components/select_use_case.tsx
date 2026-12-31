@@ -10,17 +10,15 @@ import { EuiSpacer, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { Commands } from './commands';
 import { DemoCards } from './demo_cards';
-import type { ReferenceAppDemo } from './demo_cards';
+import type { ReferenceAppDemo } from '../reference_app_demos';
 
-export const SelectUseCase = ({
-  selectedDemo,
-  onSelect,
-  telemetryPrefix,
-}: {
+interface SelectUseCaseProps {
   selectedDemo: ReferenceAppDemo;
   onSelect: (demo: ReferenceAppDemo) => void;
   telemetryPrefix: string;
-}) => (
+}
+
+export const SelectUseCase = ({ selectedDemo, onSelect, telemetryPrefix }: SelectUseCaseProps) => (
   <>
     <EuiText size="s" grow={false}>
       <p>

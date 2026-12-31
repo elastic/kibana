@@ -21,34 +21,18 @@ import {
   useEuiTheme,
   useIsWithinMaxBreakpoint,
 } from '@elastic/eui';
-import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { PromptModal } from '../../../components/prompt_modal';
 import { useHomeServices } from '../../../context';
 import { SAMPLE_APP_CLUSTER_DESCRIPTION, SAMPLE_APP_PROJECT_DESCRIPTION } from '../../translations';
-import { REFERENCE_APP_REPO_URL } from '../../constants';
+import { REFERENCE_APP_REPO_URL } from '../constants';
 import referenceAppScreenshotDark from '../../../assets/reference_app_screenshot_dark.png';
 import referenceAppScreenshotLight from '../../../assets/reference_app_screenshot_light.png';
+import { repoUrlField, screenshot } from './intro_styles';
 
-const REPO_URL_ARIA_LABEL = i18n.translate(
-  'xpack.elasticsearchHome.referenceAppWizard.repoUrlAriaLabel',
-  { defaultMessage: 'Reference app repository URL' }
-);
 const COPY_REPO_ARIA_LABEL = i18n.translate(
   'xpack.elasticsearchHome.referenceAppWizard.copyRepoAriaLabel',
   { defaultMessage: 'Copy repository URL' }
-);
-const SCREENSHOT_ALT = i18n.translate('xpack.elasticsearchHome.referenceAppWizard.screenshotAlt', {
-  defaultMessage:
-    'The Met Collection sample app showing image similarity results, including Sunset at Sea',
-});
-
-const PROMPT_MODAL_DESCRIPTION = i18n.translate(
-  'xpack.elasticsearchHome.referenceAppWizard.promptModalDescription',
-  {
-    defaultMessage:
-      'Paste this prompt into any coding agent to clone the reference app and walk through setup.',
-  }
 );
 
 const AGENT_PROMPT = [
@@ -81,7 +65,7 @@ const REFERENCE_APP_FEATURES = [
       defaultMessage: 'Quick setup',
     }),
     description: i18n.translate(
-      'xpack.elasticsearchHome.referenceAppWizard.workingAppDescription',
+      'xpack.elasticsearchHome.referenceAppWizard.quickSetupDescription',
       {
         defaultMessage: 'Clone the repository, add your credentials, and start a demo.',
       }
@@ -103,7 +87,7 @@ const REFERENCE_APP_FEATURES = [
       defaultMessage: 'Customizable',
     }),
     description: i18n.translate(
-      'xpack.elasticsearchHome.referenceAppWizard.swappableDataDescription',
+      'xpack.elasticsearchHome.referenceAppWizard.customizableDescription',
       {
         defaultMessage: 'Point the demos at your own data instead of the sample set.',
       }
@@ -113,7 +97,7 @@ const REFERENCE_APP_FEATURES = [
 
 export const Intro = ({ telemetryPrefix }: { telemetryPrefix: string }) => {
   const { cloud } = useHomeServices();
-  const { colorMode, euiTheme } = useEuiTheme();
+  const { colorMode } = useEuiTheme();
   const [isPromptModalOpen, setIsPromptModalOpen] = useState(false);
   const isMobile = useIsWithinMaxBreakpoint('l');
 
@@ -130,15 +114,14 @@ export const Intro = ({ telemetryPrefix }: { telemetryPrefix: string }) => {
           </EuiText>
           <EuiSpacer size="m" />
           <EuiFlexGroup gutterSize="s">
-            <EuiFlexItem
-              css={css`
-                max-inline-size: ${euiTheme.components.forms.maxWidth};
-              `}
-            >
+            <EuiFlexItem css={repoUrlField}>
               <EuiFieldText
                 readOnly
                 value={REFERENCE_APP_REPO_URL}
-                aria-label={REPO_URL_ARIA_LABEL}
+                aria-label={i18n.translate(
+                  'xpack.elasticsearchHome.referenceAppWizard.repoUrlAriaLabel',
+                  { defaultMessage: 'Reference app repository URL' }
+                )}
                 data-test-subj="elasticsearchHomeReferenceAppRepoUrl"
                 append={
                   <EuiCopy textToCopy={REFERENCE_APP_REPO_URL}>
@@ -166,7 +149,7 @@ export const Intro = ({ telemetryPrefix }: { telemetryPrefix: string }) => {
               data-test-subj="elasticsearchHomeReferenceAppPromptAgentButton"
               data-telemetry-id={`${telemetryPrefix}-promptAgent`}
             >
-              {i18n.translate('xpack.elasticsearchHome.referenceAppWizard.promptAgent', {
+              {i18n.translate('xpack.elasticsearchHome.referenceAppWizard.promptAgentButtonLabel', {
                 defaultMessage: 'Prompt your agent',
               })}
             </EuiButton>
@@ -179,22 +162,27 @@ export const Intro = ({ telemetryPrefix }: { telemetryPrefix: string }) => {
         <EuiFlexItem>
           <img
             src={colorMode === 'DARK' ? referenceAppScreenshotDark : referenceAppScreenshotLight}
-            alt={SCREENSHOT_ALT}
+            alt={i18n.translate('xpack.elasticsearchHome.referenceAppWizard.screenshotAlt', {
+              defaultMessage:
+                'The Met Collection sample app showing image similarity results, including Sunset at Sea',
+            })}
             width={1024}
             height={colorMode === 'DARK' ? 583 : 534}
             data-test-subj="elasticsearchHomeReferenceAppScreenshot"
-            css={css`
-              display: block;
-              inline-size: 100%;
-              block-size: auto;
-            `}
+            css={screenshot}
           />
         </EuiFlexItem>
       </EuiFlexGroup>
       {isPromptModalOpen && (
         <PromptModal
           prompt={AGENT_PROMPT}
-          description={PROMPT_MODAL_DESCRIPTION}
+          description={i18n.translate(
+            'xpack.elasticsearchHome.referenceAppWizard.promptModalDescription',
+            {
+              defaultMessage:
+                'Paste this prompt into any coding agent to clone the reference app and walk through setup.',
+            }
+          )}
           telemetryPrefix={telemetryPrefix}
           onClose={() => setIsPromptModalOpen(false)}
         />

@@ -8,7 +8,7 @@
 import React from 'react';
 import { fireEvent, screen } from '@testing-library/react';
 import { renderWithHomeContext } from '../../../test_utils';
-import { REFERENCE_APP_REPO_URL } from '../../constants';
+import { REFERENCE_APP_REPO_URL } from '../constants';
 import { Intro } from './intro';
 
 describe('Intro', () => {

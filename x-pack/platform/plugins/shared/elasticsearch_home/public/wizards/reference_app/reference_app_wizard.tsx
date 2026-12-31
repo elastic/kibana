@@ -10,8 +10,8 @@ import { i18n } from '@kbn/i18n';
 import { useTelemetryId } from '../../context';
 import { WizardPage } from '../wizard_page';
 import type { WizardStep } from '../wizard_page';
+import { MULTIMODAL_DEMO } from './reference_app_demos';
 import { REFERENCE_APP_DOCUMENTATION } from './reference_app_documentation';
-import { MULTIMODAL_DEMO } from './components/demo_cards';
 import { ExploreApp } from './components/explore_app';
 import { Intro } from './components/intro';
 import { SelectUseCase } from './components/select_use_case';
@@ -30,7 +30,7 @@ export const ReferenceAppWizard = () => {
       title: i18n.translate('xpack.elasticsearchHome.referenceAppWizard.setupProjectTitle', {
         defaultMessage: 'Set up the project',
       }),
-      children: <SetUpProject />,
+      children: <SetUpProject telemetryPrefix={pageTelemetryPrefix} />,
     },
     {
       title: i18n.translate('xpack.elasticsearchHome.referenceAppWizard.selectUseCaseTitle', {

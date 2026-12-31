@@ -14,17 +14,19 @@ const COPY_COMMANDS_ARIA_LABEL = i18n.translate(
   { defaultMessage: 'Copy commands' }
 );
 
+interface CommandsProps {
+  description?: string;
+  children: string;
+  testSubj: string;
+  copyAriaLabel?: string;
+}
+
 export const Commands = ({
   description,
   children,
   testSubj,
   copyAriaLabel = COPY_COMMANDS_ARIA_LABEL,
-}: {
-  description?: string;
-  children: string;
-  testSubj: string;
-  copyAriaLabel?: string;
-}) => (
+}: CommandsProps) => (
   <>
     {description && (
       <>

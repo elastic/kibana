@@ -9,13 +9,12 @@ import React from 'react';
 import { EuiPanel, EuiText, EuiTitle, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
-export const ExploreApp = ({
-  directory,
-  thingsToTry,
-}: {
+interface ExploreAppProps {
   directory: string;
   thingsToTry: string[];
-}) => {
+}
+
+export const ExploreApp = ({ directory, thingsToTry }: ExploreAppProps) => {
   const bullets = [
     i18n.translate('xpack.elasticsearchHome.referenceAppWizard.swapIndexDescription', {
       defaultMessage: 'Open {directory} and swap in your own index name.',
