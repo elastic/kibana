@@ -60,6 +60,16 @@ export const matrixRequest = async <T>(
   }
 };
 
+/** The events of a list. Matrix sends chunk even when it is empty. */
+export const listedEvents = <T>(chunk: T[] | undefined): T[] => {
+  if (!chunk) {
+    throw new Error(
+      'Matrix did not return the list. Check whether a proxy or a portal answered instead.'
+    );
+  }
+  return chunk;
+};
+
 /** The ID that Matrix returns with a change. Without it, nothing shows that the change was made. */
 export const confirmedId = (id: string | undefined): string => {
   if (!id) {

@@ -464,6 +464,12 @@ describe('Matrix connector', () => {
     );
   });
 
+  it.each(['listMessages', 'listMembers'])('%s fails when the answer has no list', async (name) => {
+    await expect(run(name, answer({}), { roomId: ROOM_ID })).rejects.toThrow(
+      'Matrix did not return the list. Check whether a proxy or a portal answered instead.'
+    );
+  });
+
   it('keeps the error of the server', async () => {
     const error = httpError(400, { errcode: 'M_ROOM_IN_USE', error: 'Room alias already taken' });
     const request = jest.fn().mockRejectedValue(error);
