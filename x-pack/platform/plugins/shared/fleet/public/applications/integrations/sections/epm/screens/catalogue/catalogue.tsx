@@ -5,30 +5,36 @@
  * 2.0.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
+import { css } from '@emotion/react';
 import {
-  EuiCard,
   EuiEmptyPrompt,
   EuiFieldSearch,
-  EuiFlexGrid,
+  EuiFlexGroup,
   EuiFlexItem,
   EuiSkeletonText,
-  EuiSpacer,
+  useEuiTheme,
+  useGeneratedHtmlId,
+  useIsWithinMaxBreakpoint,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
-import { CardIcon } from '../../../../../../components/package_icon';
-import { hasSearchWords, useAuthz, useGetSettingsQuery, useLocalSearch } from '../../../../hooks';
+import { hasSearchWords, useAuthz, useGetSettingsQuery } from '../../../../hooks';
 import { NoEprCallout } from '../../components/no_epr_callout';
+import { GridColumn } from '../../components/package_list_grid/grid';
+import { CategoryFacets } from '../browse_integrations/components/side_bar';
+import {
+  applyCardFilter,
+  useFilteredIntegrationCards,
+} from '../browse_integrations/hooks/use_filtered_integration_cards';
 import { useAvailablePackages } from '../home/hooks/use_available_packages';
-import type { IntegrationCardItem } from '../home';
+import type { CategoryFacet } from '../home/category_facets';
 import type { AddIntegrationModalProps } from '../../../../add_integration_modal/types';
 import type { IntegrationDeploymentMode } from '../../../../../../../common/services/agentless_policy_helper';
 
-// Card ids are prefixed by their source (`epr:`): name the card by package and integration instead.
-const getCardTestSubj = ({ name, integration }: IntegrationCardItem): string =>
-  integration ? `${name}-${integration}` : name;
+import { CollectionVariants } from './collection_variants';
+import { toSelection } from './to_selection';
 
 const isDeploymentMode = (value: string): value is IntegrationDeploymentMode =>
   value === 'default' || value === 'agentless';
@@ -57,8 +63,10 @@ export type CatalogueProps = Pick<
 >;
 
 /**
- * A searchable grid of the integrations a host can add, for the Add integration modal. Clicking a
- * card reports the selection to the host instead of navigating.
+ * The integrations a host can add, for the Add integration modal: a search, a category column and
+ * a grid of tiles, as on the Integrations browse page. Clicking a tile reports the selection to
+ * the host instead of navigating; a collection tile lists its variants first. The filter state
+ * stays in the component, so the host URL is untouched.
  *
  * Waits for Fleet settings first, as the Integrations app does, so packages are fetched once with
  * the right prerelease setting.
@@ -89,7 +97,16 @@ const CatalogueContent: React.FC<CatalogueProps & { prereleaseIntegrationsEnable
   onSelect,
   prereleaseIntegrationsEnabled,
 }) => {
+  const { euiTheme } = useEuiTheme();
   const [searchTerm, setSearchTerm] = useState(initialSearch);
+  const [selectedCategory, setSelectedCategory] = useState('');
+  const [openCollectionId, setOpenCollectionId] = useState<string>();
+  // The grid is virtualised against its scroll container, so it renders once that is mounted.
+  const [gridScrollElement, setGridScrollElement] = useState<HTMLDivElement | null>(null);
+  const gridScrollElementId = useGeneratedHtmlId({ prefix: 'fleetCatalogueGrid' });
+  const isWithinMediumBreakpoint = useIsWithinMaxBreakpoint('m');
+  const isWithinLargeBreakpoint = useIsWithinMaxBreakpoint('l');
+  const columnCount = isWithinMediumBreakpoint ? 1 : isWithinLargeBreakpoint ? 2 : 3;
 
   const stableModes = useStableStrings(allowedDeploymentModes);
   const stableAllowedDeploymentModes = useMemo(
@@ -98,104 +115,181 @@ const CatalogueContent: React.FC<CatalogueProps & { prereleaseIntegrationsEnable
   );
   const presetCategories = useStableStrings(presetFilters?.categories);
 
-  const { filteredCards, isLoadingAllPackages, eprPackageLoadingError } = useAvailablePackages({
+  const {
+    allCards,
+    allCategories,
+    isLoading,
+    isLoadingAllPackages,
+    isLoadingCategories,
+    eprPackageLoadingError,
+    eprCategoryLoadingError,
+  } = useAvailablePackages({
     prereleaseIntegrationsEnabled,
-    enableCollectionGrouping: false,
+    enableCollectionGrouping: true,
     includeCustomIntegrations: false,
     enableOnboardingOverride: false,
-    includeCategories: false,
     allowedDeploymentModes: stableAllowedDeploymentModes,
   });
 
-  // Deprecated integrations and content packs are hidden, as on the Integrations browse page by
-  // default.
-  const visibleCards = useMemo(
+  // Preset categories restrict the catalogue before any filter, so the category counts and the
+  // collection variants only cover the integrations the host allows.
+  const presetCards = useMemo(
     () =>
-      filteredCards.filter(
-        ({ isDeprecated, type, categories }) =>
-          !isDeprecated &&
-          type !== 'content' &&
-          (!presetCategories ||
-            presetCategories.length === 0 ||
-            categories.some((category) => presetCategories.includes(category)))
-      ),
-    [filteredCards, presetCategories]
+      presetCategories && presetCategories.length > 0
+        ? applyCardFilter(allCards, ({ categories }) =>
+            categories.some((category) => presetCategories.includes(category))
+          )
+        : allCards,
+    [allCards, presetCategories]
   );
 
-  const localSearch = useLocalSearch(visibleCards, isLoadingAllPackages);
-  const cards = useMemo(() => {
-    if (!localSearch || !hasSearchWords(searchTerm)) {
-      return visibleCards;
-    }
-    const matchingIds = new Set(localSearch.search(searchTerm).map(({ id }) => id));
-    return visibleCards.filter(({ id }) => matchingIds.has(id));
-  }, [localSearch, visibleCards, searchTerm]);
+  const filters = useMemo(
+    () => ({ q: hasSearchWords(searchTerm) ? searchTerm : undefined }),
+    [searchTerm]
+  );
+  const selectedCategories = useMemo(
+    () => (selectedCategory ? [selectedCategory] : []),
+    [selectedCategory]
+  );
+  // Deprecated integrations and content packs stay hidden, as on the browse page by default.
+  const { filteredCards, mainCategories } = useFilteredIntegrationCards({
+    allCards: presetCards,
+    allCategories,
+    isLoading: !!isLoading,
+    filters,
+    categories: selectedCategories,
+  });
 
-  const onCardClick = ({ name, version, integration }: IntegrationCardItem) =>
-    onSelect({ pkgName: name, pkgVersion: version, ...(integration ? { integration } : {}) });
+  // Categories without integrations are hidden, so a preset restriction leaves no empty facets.
+  const categoryFacets = useMemo(
+    () => mainCategories.filter(({ id, count }) => id === '' || count > 0),
+    [mainCategories]
+  );
+
+  const cards = useMemo(
+    () =>
+      filteredCards.map((card) => ({
+        ...card,
+        onCardClick: card.isCollectionCard
+          ? () => setOpenCollectionId(card.id)
+          : () => onSelect(toSelection(card)),
+      })),
+    [filteredCards, onSelect]
+  );
+
+  const openCollection = openCollectionId
+    ? filteredCards.find(({ id, isCollectionCard }) => isCollectionCard && id === openCollectionId)
+    : undefined;
+
+  const onCategoryChange = useCallback(({ id }: CategoryFacet) => setSelectedCategory(id), []);
+  const onCloseCollection = useCallback(() => setOpenCollectionId(undefined), []);
 
   if (eprPackageLoadingError) {
     return <NoEprCallout statusCode={eprPackageLoadingError.statusCode} />;
   }
 
-  return (
-    <>
-      <EuiFieldSearch
-        fullWidth
-        autoFocus
-        value={searchTerm}
-        onChange={(event) => setSearchTerm(event.target.value)}
-        placeholder={i18n.translate('xpack.fleet.addIntegrationModal.catalogue.searchPlaceholder', {
-          defaultMessage: 'Search for integrations',
-        })}
-        aria-label={i18n.translate('xpack.fleet.addIntegrationModal.catalogue.searchAriaLabel', {
-          defaultMessage: 'Search for integrations',
-        })}
-        data-test-subj="fleetCatalogueSearch"
+  if (openCollection) {
+    return (
+      <CollectionVariants
+        collection={openCollection}
+        onBack={onCloseCollection}
+        onSelect={onSelect}
       />
-      <EuiSpacer size="m" />
-      {isLoadingAllPackages ? (
-        <EuiSkeletonText lines={6} data-test-subj="fleetCatalogueLoading" />
-      ) : cards.length === 0 ? (
-        <EuiEmptyPrompt
-          iconType="magnify"
-          titleSize="xs"
-          title={
-            <h3>
-              <FormattedMessage
-                id="xpack.fleet.addIntegrationModal.catalogue.emptyTitle"
-                defaultMessage="No integrations found"
-              />
-            </h3>
-          }
-          data-test-subj="fleetCatalogueEmpty"
-        />
-      ) : (
-        <EuiFlexGrid columns={3} gutterSize="m" data-test-subj="fleetCatalogueGrid">
-          {cards.map((card) => (
-            <EuiFlexItem key={card.id}>
-              <EuiCard
-                layout="horizontal"
-                hasBorder
-                titleSize="xs"
-                title={card.title}
-                description={card.description}
-                icon={
-                  <CardIcon
-                    icons={card.icons}
-                    packageName={card.name}
-                    integrationName={card.integration}
-                    version={card.version}
-                    size="xl"
-                  />
-                }
-                onClick={() => onCardClick(card)}
-                data-test-subj={`fleetCatalogueCard-${getCardTestSubj(card)}`}
-              />
-            </EuiFlexItem>
-          ))}
-        </EuiFlexGrid>
+    );
+  }
+
+  return (
+    <EuiFlexGroup
+      direction="column"
+      gutterSize="m"
+      responsive={false}
+      css={css`
+        height: 100%;
+      `}
+    >
+      {eprCategoryLoadingError && (
+        <EuiFlexItem grow={false}>
+          <NoEprCallout statusCode={eprCategoryLoadingError.statusCode} />
+        </EuiFlexItem>
       )}
-    </>
+      <EuiFlexItem grow={false}>
+        <EuiFieldSearch
+          fullWidth
+          autoFocus
+          value={searchTerm}
+          onChange={(event) => setSearchTerm(event.target.value)}
+          placeholder={i18n.translate(
+            'xpack.fleet.addIntegrationModal.catalogue.searchPlaceholder',
+            { defaultMessage: 'Search for integrations' }
+          )}
+          aria-label={i18n.translate('xpack.fleet.addIntegrationModal.catalogue.searchAriaLabel', {
+            defaultMessage: 'Search for integrations',
+          })}
+          data-test-subj="fleetCatalogueSearch"
+        />
+      </EuiFlexItem>
+      <EuiFlexItem
+        css={css`
+          min-height: 0;
+        `}
+      >
+        <EuiFlexGroup
+          gutterSize="l"
+          responsive={false}
+          css={css`
+            height: 100%;
+          `}
+        >
+          <EuiFlexItem
+            grow={false}
+            css={css`
+              width: ${euiTheme.base * 14}px;
+              overflow-y: auto;
+            `}
+            data-test-subj="fleetCatalogueCategories"
+          >
+            <CategoryFacets
+              isLoading={isLoadingCategories}
+              categories={categoryFacets}
+              selectedCategories={selectedCategories}
+              onCategoryChange={onCategoryChange}
+            />
+          </EuiFlexItem>
+          <div
+            id={gridScrollElementId}
+            ref={setGridScrollElement}
+            css={css`
+              flex: 1;
+              min-width: 0;
+              overflow-y: auto;
+            `}
+          >
+            {!gridScrollElement ? null : !isLoadingAllPackages && cards.length === 0 ? (
+              <EuiEmptyPrompt
+                iconType="magnify"
+                titleSize="xs"
+                title={
+                  <h3>
+                    <FormattedMessage
+                      id="xpack.fleet.addIntegrationModal.catalogue.emptyTitle"
+                      defaultMessage="No integrations found"
+                    />
+                  </h3>
+                }
+                data-test-subj="fleetCatalogueEmpty"
+              />
+            ) : (
+              <GridColumn
+                list={cards}
+                isLoading={isLoadingAllPackages}
+                columnCount={columnCount}
+                gutterSize="s"
+                scrollElementId={gridScrollElementId}
+              />
+            )}
+          </div>
+        </EuiFlexGroup>
+      </EuiFlexItem>
+    </EuiFlexGroup>
   );
 };
