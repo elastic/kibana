@@ -46,6 +46,7 @@ import {
   InvestigationQuotaDeniedError,
   InvestigationUnavailableError,
 } from './errors';
+import { loadSlackEmoji } from '@kbn/slack-emoji';
 import { ALERT_RECOVERED_FOLLOW_UP, NightshiftInvestigationsClient } from './investigations_client';
 jest.mock('../lib/install_investigation_agent', () => ({
   installInvestigationAgent: jest.fn().mockResolvedValue(undefined),
@@ -56,6 +57,10 @@ jest.mock('../lib/install_assistant_agent', () => ({
 
 const mockNewInvestigationId = jest.fn(() => 'inv-new');
 jest.mock('uuid', () => ({ ...jest.requireActual('uuid'), v4: () => mockNewInvestigationId() }));
+jest.mock('@kbn/slack-emoji', () => {
+  const actual = jest.requireActual('@kbn/slack-emoji');
+  return { ...actual, loadSlackEmoji: jest.fn(actual.loadSlackEmoji) };
+});
 
 const installInvestigationAgentMock = installInvestigationAgent as jest.MockedFunction<
   typeof installInvestigationAgent
@@ -3192,6 +3197,31 @@ describe('NightshiftInvestigationsClient.findOrCreateSlackThread()', () => {
     expect(subjectsClient.upsertSubjects).toHaveBeenCalledWith('inv-new', [
       expect.objectContaining({ summary: text }),
     ]);
+  });
+
+  it('answers the Slack thread when the emoji table cannot load, dropping its shortcodes', async () => {
+    jest.mocked(loadSlackEmoji).mockRejectedValueOnce(new Error('import failed'));
+
+    await expect(
+      makeClient().findOrCreateSlackThread({
+        ...THREAD,
+        create: true,
+        text: ':large_orange_circle: Kibana ECH migration failed',
+      })
+    ).resolves.toEqual({ investigation_id: 'inv-new', title: 'Kibana ECH migration failed' });
+    expect(mockLogger.warn).toHaveBeenCalledWith(expect.stringContaining('import failed'));
+  });
+
+  it('does not load the emoji table for a question without shortcodes', async () => {
+    jest.mocked(loadSlackEmoji).mockClear();
+
+    await makeClient().findOrCreateSlackThread({
+      ...THREAD,
+      create: true,
+      text: 'why is it slow?',
+    });
+
+    expect(loadSlackEmoji).not.toHaveBeenCalled();
   });
 
   it('links a thread recorded without a link on its next call', async () => {

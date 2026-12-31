@@ -6,16 +6,18 @@
  */
 
 import { renderHook, waitFor } from '@testing-library/react';
-import { loadSlackEmoji } from '@kbn/slack-emoji';
+import { getLoadedSlackEmoji, loadSlackEmoji } from '@kbn/slack-emoji';
 import type { SubjectRowData } from './subject_title';
 import { useSubjectTitle } from './use_subject_title';
 
 jest.mock('@kbn/slack-emoji', () => ({
   ...jest.requireActual('@kbn/slack-emoji'),
+  getLoadedSlackEmoji: jest.fn(),
   loadSlackEmoji: jest.fn(),
 }));
 
-const mockLoadSlackEmoji = loadSlackEmoji as jest.MockedFunction<typeof loadSlackEmoji>;
+const mockLoadSlackEmoji = jest.mocked(loadSlackEmoji);
+const mockGetLoadedSlackEmoji = jest.mocked(getLoadedSlackEmoji);
 const slackThread: SubjectRowData = {
   type: 'slack_thread',
   id: 'team:T1/channel:C1/thread:1',
@@ -25,6 +27,16 @@ const slackThread: SubjectRowData = {
 describe('useSubjectTitle', () => {
   beforeEach(() => {
     mockLoadSlackEmoji.mockReset();
+    mockGetLoadedSlackEmoji.mockReset();
+  });
+
+  it('uses a table that has already loaded on the first render', () => {
+    mockGetLoadedSlackEmoji.mockReturnValue(new Map([['large_orange_circle', '🟠']]));
+
+    const { result } = renderHook(() => useSubjectTitle(slackThread));
+
+    expect(result.current).toBe('🟠 Kibana ECH migration failed');
+    expect(mockLoadSlackEmoji).not.toHaveBeenCalled();
   });
 
   it('shows the emoji of a Slack thread title once the table loads', async () => {

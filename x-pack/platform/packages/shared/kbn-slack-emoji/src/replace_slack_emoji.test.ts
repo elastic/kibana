@@ -6,7 +6,7 @@
  */
 
 import { hasSlackShortcode, replaceSlackEmoji } from './replace_slack_emoji';
-import { loadSlackEmoji } from './load_slack_emoji';
+import { getLoadedSlackEmoji, loadSlackEmoji } from './load_slack_emoji';
 
 describe('replaceSlackEmoji', () => {
   const table = new Map([
@@ -61,7 +61,9 @@ describe('hasSlackShortcode', () => {
 
 describe('loadSlackEmoji', () => {
   it('loads the generated table once', async () => {
+    expect(getLoadedSlackEmoji()).toBeUndefined();
     const table = await loadSlackEmoji();
+    expect(getLoadedSlackEmoji()).toBe(table);
     expect(table.get('large_orange_circle')).toBe('🟠');
     expect(table.get('constructor')).toBeUndefined();
     await expect(loadSlackEmoji()).resolves.toBe(table);

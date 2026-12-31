@@ -50,7 +50,12 @@ import {
   resolveNightshiftModelForRequest,
   type NightshiftInferenceFeatureEndpoints,
 } from '@kbn/nightshift-ai';
-import { loadSlackEmoji, replaceSlackEmoji, type SlackEmojiTable } from '@kbn/slack-emoji';
+import {
+  hasSlackShortcode,
+  loadSlackEmoji,
+  replaceSlackEmoji,
+  type SlackEmojiTable,
+} from '@kbn/slack-emoji';
 import { UNKNOWN_ALERT_FIELD } from '../lib/alert_snapshot';
 import {
   getDependencyUnavailableMessage,
@@ -252,22 +257,19 @@ export interface SlackThreadEvent {
  * The investigation's title is Agent Builder's to generate on the first round. Until it has, the
  * response's title is a headline from the thread's question.
  */
-const toSlackThreadInvestigation = (
+const toSlackThreadInvestigation = async (
   { id, title }: InvestigationConversation,
   {
     statusMessageTs,
     question,
     duplicate,
-    emoji,
-  }: {
-    statusMessageTs: string | undefined;
-    question: string | undefined;
-    duplicate: boolean;
-    emoji: SlackEmojiTable;
-  }
-): SlackThreadInvestigation => ({
+  }: { statusMessageTs: string | undefined; question: string | undefined; duplicate: boolean },
+  logger: Logger
+): Promise<SlackThreadInvestigation> => ({
   investigation_id: id,
-  title: isInvestigationTitlePending(title) ? toSlackThreadTitle(question, emoji) : title,
+  title: isInvestigationTitlePending(title)
+    ? toSlackThreadTitle(question, await loadHeadlineEmoji(question, logger))
+    : title,
   ...(statusMessageTs ? { status_message_ts: statusMessageTs } : {}),
   ...(duplicate && { duplicate: true }),
 });
@@ -337,6 +339,31 @@ const toSlackThreadUpdate = (
     ...(seenEvents && { seen_events: seenEvents }),
     ...(recordPermalink && { permalink }),
   };
+};
+
+const NO_EMOJI: SlackEmojiTable = new Map();
+
+/**
+ * The emoji table for a headline, loaded only when the question has a shortcode. If it cannot
+ * load, the headline drops its shortcodes rather than failing the Slack reply.
+ */
+const loadHeadlineEmoji = async (
+  question: string | undefined,
+  logger: Logger
+): Promise<SlackEmojiTable> => {
+  if (!question || !hasSlackShortcode(question)) {
+    return NO_EMOJI;
+  }
+  try {
+    return await loadSlackEmoji();
+  } catch (error) {
+    logger.warn(
+      `Could not load the Slack emoji table; the headline drops its emoji: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+    return NO_EMOJI;
+  }
 };
 
 /** A headline from the thread's question. */
@@ -1656,7 +1683,6 @@ export class NightshiftInvestigationsClient {
       request: this.request,
     });
     const subjectsClient = agenticInvestigations.getSubjectsClient(this.request);
-    const emoji = await loadSlackEmoji();
     const findThreadSubject = async (conversationId: string) =>
       (await subjectsClient.listByConversationIds([conversationId])).find(
         ({ subjectType, subjectId }) =>
@@ -1676,22 +1702,23 @@ export class NightshiftInvestigationsClient {
       const response = {
         question: threadSubject?.summary,
         duplicate: isDuplicate(recorded),
-        emoji,
       };
       const update = toSlackThreadUpdate(recorded, activity);
       if (!update) {
-        return toSlackThreadInvestigation(existing, {
-          ...response,
-          statusMessageTs: recorded?.status_message_ts,
-        });
+        return toSlackThreadInvestigation(
+          existing,
+          { ...response, statusMessageTs: recorded?.status_message_ts },
+          this.logger
+        );
       }
       await subjectsClient.upsertSubjects(existing.id, [
         { ...subjectKey, slack: { channel, thread_ts: threadTs, ...update } },
       ]);
-      return toSlackThreadInvestigation(existing, {
-        ...response,
-        statusMessageTs: update.status_message_ts ?? recorded?.status_message_ts,
-      });
+      return toSlackThreadInvestigation(
+        existing,
+        { ...response, statusMessageTs: update.status_message_ts ?? recorded?.status_message_ts },
+        this.logger
+      );
     }
 
     if (!create) {
@@ -1740,12 +1767,15 @@ export class NightshiftInvestigationsClient {
         },
       ]);
     }
-    return toSlackThreadInvestigation(conversation, {
-      statusMessageTs: update?.status_message_ts ?? recorded?.status_message_ts,
-      question: threadSubject?.summary ?? text,
-      duplicate: isDuplicate(recorded),
-      emoji,
-    });
+    return toSlackThreadInvestigation(
+      conversation,
+      {
+        statusMessageTs: update?.status_message_ts ?? recorded?.status_message_ts,
+        question: threadSubject?.summary ?? text,
+        duplicate: isDuplicate(recorded),
+      },
+      this.logger
+    );
   }
 
   /**

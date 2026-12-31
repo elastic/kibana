@@ -10,4 +10,4 @@ export {
   replaceSlackEmoji,
   type SlackEmojiTable,
 } from './src/replace_slack_emoji';
-export { loadSlackEmoji } from './src/load_slack_emoji';
+export { getLoadedSlackEmoji, loadSlackEmoji } from './src/load_slack_emoji';

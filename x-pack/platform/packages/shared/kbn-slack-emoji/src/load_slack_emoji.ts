@@ -8,6 +8,10 @@
 import type { SlackEmojiTable } from './replace_slack_emoji';
 
 let loading: Promise<SlackEmojiTable> | undefined;
+let loaded: SlackEmojiTable | undefined;
+
+/** The Slack emoji table if it has already loaded, so a caller can use it without waiting. */
+export const getLoadedSlackEmoji = (): SlackEmojiTable | undefined => loaded;
 
 /**
  * Loads the Slack emoji table once. It is imported on demand, so a browser bundle only downloads
@@ -15,7 +19,7 @@ let loading: Promise<SlackEmojiTable> | undefined;
  */
 export const loadSlackEmoji = (): Promise<SlackEmojiTable> => {
   loading ??= import('./slack_emoji.json').then(
-    ({ default: { emoji } }): SlackEmojiTable => new Map(Object.entries(emoji)),
+    ({ default: { emoji } }): SlackEmojiTable => (loaded = new Map(Object.entries(emoji))),
     (error: unknown) => {
       loading = undefined;
       throw error;
