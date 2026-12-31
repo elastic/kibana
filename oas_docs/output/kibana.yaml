@@ -148483,7 +148483,6 @@ paths:
       tags:
         - task manager
       x-space-isolated: false
-      x-state: Technical Preview
   /api/timeline:
     delete:
       description: |-
