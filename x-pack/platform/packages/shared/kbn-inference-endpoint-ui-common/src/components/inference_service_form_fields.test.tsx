@@ -15,7 +15,7 @@ import userEvent from '@testing-library/user-event';
 import { Form, useForm } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
 import { I18nProvider } from '@kbn/i18n-react';
 import { httpServiceMock } from '@kbn/core-http-browser/mocks';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import { mockProviders } from '../utils/mock_providers';
 import type { InferenceProvider } from '../types/types';
 import { INTERNAL_OVERRIDE_FIELDS, ServiceProviderKeys } from '../constants';

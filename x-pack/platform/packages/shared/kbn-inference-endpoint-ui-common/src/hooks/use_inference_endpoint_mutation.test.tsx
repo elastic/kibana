@@ -11,7 +11,7 @@ import { act, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import React from 'react';
 import { httpServiceMock } from '@kbn/core-http-browser/mocks';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 
 jest.mock('./use_inference_endpoint_mutation', () => ({
   ...jest.requireActual('./use_inference_endpoint_mutation'),

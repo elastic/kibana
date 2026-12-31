@@ -34,7 +34,7 @@ import {
   CASES_LIST_PAGE_VIEW_EVENT_TYPE,
   CASES_LIST_VIEW_MODE_CHANGED_EVENT_TYPE,
 } from '../common/constants';
-import { toastsServiceMock } from '@kbn/core-notifications-browser-mocks/src/toasts_service.mock';
+import { toastsServiceMock } from '@kbn/core-notifications-browser/mocks';
 
 const mockStorage = new StubBrowserStorage();
 

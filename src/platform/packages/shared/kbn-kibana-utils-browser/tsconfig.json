@@ -17,7 +17,7 @@
   ],
   "kbn_references": [
     "@kbn/core",
-    "@kbn/core-notifications-browser-mocks",
+    "@kbn/core-notifications-browser",
     "@kbn/core-theme-browser",
     "@kbn/core-user-profile-browser",
     "@kbn/i18n",

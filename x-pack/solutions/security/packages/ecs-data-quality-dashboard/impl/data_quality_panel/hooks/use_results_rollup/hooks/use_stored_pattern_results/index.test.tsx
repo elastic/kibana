@@ -6,7 +6,7 @@
  */
 
 import { renderHook, waitFor } from '@testing-library/react';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 
 import { getHistoricalResultStub } from '../../../../stub/get_historical_result_stub';
 import { useStoredPatternResults } from '.';

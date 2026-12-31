@@ -21,7 +21,7 @@ dependsOn:
   - '@kbn/i18n-react'
   - '@kbn/core'
   - '@kbn/core-http-browser'
-  - '@kbn/core-notifications-browser-mocks'
+  - '@kbn/core-notifications-browser'
   - '@kbn/data-plugin'
   - '@kbn/data-views-plugin'
   - '@kbn/esql-utils'

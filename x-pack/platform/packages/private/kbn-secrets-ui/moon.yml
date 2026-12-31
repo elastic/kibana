@@ -19,7 +19,6 @@ project:
 dependsOn:
   - '@kbn/core-http-browser'
   - '@kbn/core-notifications-browser'
-  - '@kbn/core-notifications-browser-mocks'
   - '@kbn/core-ui-settings-browser'
   - '@kbn/i18n'
   - '@kbn/i18n-react'

@@ -18,7 +18,7 @@ import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { uiSettingsServiceMock, settingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { deprecationsServiceMock } from '@kbn/core-deprecations-browser/mocks';
 import { overlayServiceMock } from '@kbn/core-overlays-browser/mocks';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser/mocks';

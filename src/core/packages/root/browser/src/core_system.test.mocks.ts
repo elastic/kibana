@@ -16,7 +16,7 @@ import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { fatalErrorsServiceMock } from '@kbn/core-fatal-errors-browser/mocks';
 import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-browser/mocks';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import { overlayServiceMock } from '@kbn/core-overlays-browser/mocks';
 import { pluginsServiceMock } from '@kbn/core-plugins-browser-internal/mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';

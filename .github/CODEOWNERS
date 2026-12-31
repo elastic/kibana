@@ -207,7 +207,6 @@ src/core/packages/mount-utils/browser @elastic/kibana-core
 src/core/packages/node/server @elastic/kibana-core
 src/core/packages/notifications/browser @elastic/appex-sharedux
 src/core/packages/notifications/browser-internal @elastic/appex-sharedux
-src/core/packages/notifications/browser-mocks @elastic/appex-sharedux
 src/core/packages/overlays/browser @elastic/appex-sharedux
 src/core/packages/plugins/base-server-internal @elastic/kibana-core
 src/core/packages/plugins/browser @elastic/kibana-core

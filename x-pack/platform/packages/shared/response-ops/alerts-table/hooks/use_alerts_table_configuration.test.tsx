@@ -7,7 +7,7 @@
 
 import { act, renderHook } from '@testing-library/react';
 import { useAlertsTableConfiguration } from './use_alerts_table_configuration';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 
 const mockStorageData = new Map<string, string>();
 const mockStorageWrapper = {

@@ -74,7 +74,7 @@
     "@kbn/react-query",
     "@kbn/react-hooks",
     "@kbn/core-http-browser",
-    "@kbn/core-notifications-browser-mocks",
+    "@kbn/core-notifications-browser",
     "@kbn/es-query",
     "@kbn/deeplinks-workflows",
     "@kbn/lens-plugin",

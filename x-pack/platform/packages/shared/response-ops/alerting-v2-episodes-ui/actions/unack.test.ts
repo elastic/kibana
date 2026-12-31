@@ -6,7 +6,7 @@
  */
 
 import { httpServiceMock } from '@kbn/core-http-browser/mocks';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import { createUnackAction } from './unack';
 import * as bulk from './bulk_create_alert_actions';
 import type { AlertEpisode } from '../queries/episodes_query';

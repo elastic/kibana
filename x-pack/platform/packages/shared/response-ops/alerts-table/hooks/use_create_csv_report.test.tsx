@@ -9,7 +9,7 @@ import type { PropsWithChildren } from 'react';
 import React from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
 import { httpServiceMock } from '@kbn/core-http-browser/mocks';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-browser/mocks';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { useCreateCsvReport } from './use_create_csv_report';

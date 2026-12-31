@@ -19,7 +19,7 @@ import {
   FILTERS_FORM_ITEM_SUBJ,
 } from '../constants';
 import { httpServiceMock } from '@kbn/core-http-browser/mocks';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import {
   FORM_ITEM_FILTER_BY_LABEL,
   FORM_ITEM_FILTER_BY_PLACEHOLDER,

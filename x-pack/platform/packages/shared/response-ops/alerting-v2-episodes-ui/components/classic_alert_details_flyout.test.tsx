@@ -9,7 +9,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { HttpStart } from '@kbn/core-http-browser';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import { overlayServiceMock } from '@kbn/core-overlays-browser/mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-browser/mocks';
 import { fetchClassicAlertById } from '../classic_alerts/apis/fetch_classic_alert_by_id';

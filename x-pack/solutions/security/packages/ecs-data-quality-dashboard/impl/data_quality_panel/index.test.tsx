@@ -7,7 +7,7 @@
 
 import { DARK_THEME } from '@elastic/charts';
 import { render, screen } from '@testing-library/react';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import React from 'react';
 
 import { TestExternalProviders } from './mock/test_providers/test_providers';

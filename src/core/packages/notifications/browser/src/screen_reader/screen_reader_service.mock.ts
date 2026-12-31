@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ScreenReaderStart } from '@kbn/core-notifications-browser';
+import type { ScreenReaderStart } from './screen_reader_api';
 
 const createStartContract = (): jest.Mocked<ScreenReaderStart> => {
   return {

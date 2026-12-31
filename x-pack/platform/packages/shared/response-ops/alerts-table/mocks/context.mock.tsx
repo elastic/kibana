@@ -24,7 +24,7 @@ import {
   ALERT_STATUS,
 } from '@kbn/rule-data-utils';
 import { httpServiceMock } from '@kbn/core-http-browser/mocks';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { settingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';

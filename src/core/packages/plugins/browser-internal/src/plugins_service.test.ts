@@ -27,7 +27,7 @@ import {
 } from './plugins_service';
 
 import type { InjectedMetadataPlugin } from '@kbn/core-injected-metadata-common-internal';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { overlayServiceMock } from '@kbn/core-overlays-browser/mocks';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';

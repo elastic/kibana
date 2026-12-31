@@ -12,7 +12,7 @@ import { DataQualityProvider } from '../../../../../data_quality_context';
 import { mockIlmExplain } from '../../../../../mock/ilm_explain/mock_ilm_explain';
 import { ERROR_LOADING_ILM_EXPLAIN } from '../../../../../translations';
 import { useIlmExplain } from '.';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import type { Theme } from '@elastic/charts';
 
 const mockHttpFetch = jest.fn();

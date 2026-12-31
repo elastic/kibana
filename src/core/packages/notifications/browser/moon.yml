@@ -18,6 +18,8 @@ project:
   sourceRoot: src/core/packages/notifications/browser
 dependsOn:
   - '@kbn/core-mount-utils-browser'
+  - '@kbn/utility-types-jest'
+  - '@kbn/lazy-object'
 tags:
   - shared-browser
   - package

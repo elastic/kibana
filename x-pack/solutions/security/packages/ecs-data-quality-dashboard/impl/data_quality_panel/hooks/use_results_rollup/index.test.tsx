@@ -11,7 +11,7 @@ process.env.TZ = 'UTC';
 
 import { renderHook, act } from '@testing-library/react';
 import { EcsVersion } from '@elastic/ecs';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 
 import type { TelemetryEvents } from '../../types';
 import { useStoredPatternResults } from './hooks/use_stored_pattern_results';

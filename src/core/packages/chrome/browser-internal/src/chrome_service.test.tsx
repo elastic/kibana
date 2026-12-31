@@ -19,7 +19,7 @@ import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { coreContextMock } from '@kbn/core-base-browser/mocks';
 import type { App, PublicAppInfo } from '@kbn/core-application-browser';
 import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import { settingsServiceMock, uiSettingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser/mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';

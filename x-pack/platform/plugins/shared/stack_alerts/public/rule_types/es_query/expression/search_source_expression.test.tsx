@@ -23,7 +23,7 @@ import { copyToClipboard } from '@elastic/eui';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { indexPatternEditorPluginMock as dataViewEditorPluginMock } from '@kbn/data-view-editor-plugin/public/mocks';
 import type { DataPlugin } from '@kbn/data-plugin/public';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 
 jest.mock('@elastic/eui', () => {
   const original = jest.requireActual('@elastic/eui');

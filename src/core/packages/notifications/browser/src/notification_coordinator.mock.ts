@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { NotificationCoordinator } from '@kbn/core-notifications-browser';
+import type { NotificationCoordinator } from './notification_coordinator';
 import type { ObservedValueOf } from 'rxjs';
 import { Observable } from 'rxjs';
 

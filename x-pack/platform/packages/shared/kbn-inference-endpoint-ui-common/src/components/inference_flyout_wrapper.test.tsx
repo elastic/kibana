@@ -10,7 +10,7 @@ import userEvent from '@testing-library/user-event';
 import { render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { httpServiceMock } from '@kbn/core-http-browser/mocks';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 
 import { InferenceFlyoutWrapper } from './inference_flyout_wrapper';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';

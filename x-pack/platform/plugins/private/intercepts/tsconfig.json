@@ -22,9 +22,8 @@
     "@kbn/task-manager-plugin",
     "@kbn/usage-collection-plugin",
     "@kbn/core-http-browser",
-    "@kbn/core-notifications-browser-mocks",
-    "@kbn/core-rendering-browser",
     "@kbn/core-notifications-browser",
+    "@kbn/core-rendering-browser",
     "@kbn/logging-mocks",
     "@kbn/core-notifications-browser-internal",
     "@kbn/scout"

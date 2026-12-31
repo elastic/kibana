@@ -36,7 +36,6 @@ dependsOn:
   - '@kbn/global-redirect-app-links'
   - '@kbn/core-base-browser'
   - '@kbn/core-notifications-browser'
-  - '@kbn/core-notifications-browser-mocks'
   - '@kbn/i18n-react'
   - '@kbn/lazy-object'
 tags:

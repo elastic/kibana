@@ -7,4 +7,5 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+export { toastsServiceMock } from './src/toasts/toasts_service.mock';
 export { notificationServiceMock } from './src/notifications_service.mock';

@@ -10,7 +10,7 @@ import { screen, render, waitFor } from '@testing-library/react';
 import { AlertFilterControls } from '@kbn/alerts-ui-shared/src/alert_filter_controls';
 import { SPACE_IDS } from '@kbn/rule-data-utils';
 import { ALERT_RULE_NAME, ALERT_STATUS } from '@kbn/rule-data-utils';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import type { UrlSyncedAlertsSearchBarProps } from './url_synced_alerts_search_bar';
 import { UrlSyncedAlertsSearchBar } from './url_synced_alerts_search_bar';
 import { useKibana } from '../../../common/lib/kibana';

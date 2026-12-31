@@ -12,7 +12,7 @@ import React from 'react';
 import { DataQualityProvider } from '../../../../../data_quality_context';
 import { ERROR_LOADING_STATS } from '../../../../../translations';
 import { useStats } from '.';
-import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import type { Theme } from '@elastic/charts';
 import { mockStatsAuditbeatIndex } from '../../../../../mock/stats/mock_stats_auditbeat_index';
 

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { toastsServiceMock } from '@kbn/core-notifications-browser-mocks/src/toasts_service.mock';
+import { toastsServiceMock } from '@kbn/core-notifications-browser/mocks';
 
 import { sendGetPackageInfoByKeyForRq, sendInstallKibanaAssetsForRq } from '../../../hooks';
 

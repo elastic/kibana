@@ -8,11 +8,11 @@
  */
 
 import type { DeeplyMockedKeys } from '@kbn/utility-types-jest';
-import type { NotificationsSetup, NotificationsStart } from '@kbn/core-notifications-browser';
-import { toastsServiceMock } from './toasts_service.mock';
-import { feedbackServiceMock } from './feedback_service.mock';
-import { toursServiceMock } from './tours_service.mock';
-import { screenReaderServiceMock } from './screen_reader_service.mock';
+import type { NotificationsSetup, NotificationsStart } from './notifications_contracts';
+import { toastsServiceMock } from './toasts/toasts_service.mock';
+import { feedbackServiceMock } from './feedback/feedback_service.mock';
+import { toursServiceMock } from './tours/tours_service.mock';
+import { screenReaderServiceMock } from './screen_reader/screen_reader_service.mock';
 import { createNotificationCoordinatorMock } from './notification_coordinator.mock';
 
 import { lazyObject } from '@kbn/lazy-object';

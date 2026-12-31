@@ -70,7 +70,6 @@
     "@kbn/response-ops-rule-form",
     "@kbn/charts-theme",
     "@kbn/rrule",
-    "@kbn/core-notifications-browser-mocks",
     "@kbn/core-spaces-common",
     "@kbn/response-ops-rule-params",
     "@kbn/response-ops-rules-apis",

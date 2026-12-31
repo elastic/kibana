@@ -47,7 +47,6 @@ dependsOn:
   - '@kbn/ui-chrome-layout'
   - '@kbn/app-header'
   - '@kbn/core-notifications-browser'
-  - '@kbn/core-notifications-browser-mocks'
 tags:
   - shared-browser
   - package
