@@ -23,7 +23,6 @@
     "@kbn/core-ui-settings-browser-mocks",
     "@kbn/core-overlays-browser-mocks",
     "@kbn/core-analytics-browser",
-    "@kbn/core-analytics-browser-mocks",
     "@kbn/core-rendering-browser-mocks",
     "@kbn/core-rendering-browser"
   ],

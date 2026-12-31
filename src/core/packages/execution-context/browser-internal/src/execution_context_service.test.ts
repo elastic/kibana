@@ -8,7 +8,7 @@
  */
 
 import { BehaviorSubject, firstValueFrom } from 'rxjs';
-import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import type { AnalyticsServiceSetup } from '@kbn/core-analytics-browser';
 import type { ExecutionContextSetup } from '@kbn/core-execution-context-browser';
 import { ExecutionContextService } from './execution_context_service';

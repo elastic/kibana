@@ -18,7 +18,6 @@
     "@kbn/core-analytics-server",
     "@kbn/core-logging-server-mocks",
     "@kbn/config-mocks",
-    "@kbn/core-analytics-server-mocks",
     "@kbn/config-schema",
     "@kbn/utility-types",
     "@kbn/lazy-object"

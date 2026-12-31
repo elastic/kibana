@@ -19,7 +19,6 @@ project:
 dependsOn:
   - '@kbn/core-base-browser'
   - '@kbn/core-analytics-browser'
-  - '@kbn/core-analytics-browser-mocks'
   - '@kbn/core-execution-context-common'
   - '@kbn/core-execution-context-browser'
 tags:

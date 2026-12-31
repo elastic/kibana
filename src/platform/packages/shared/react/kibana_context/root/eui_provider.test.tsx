@@ -15,7 +15,7 @@ import { BehaviorSubject, of } from 'rxjs';
 
 import { useEuiTheme, EuiProvider } from '@elastic/eui';
 import type { UserProfileService } from '@kbn/core-user-profile-browser';
-import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import type { KibanaTheme } from '@kbn/react-kibana-context-common';
 
 import { KibanaEuiProvider } from './eui_provider';

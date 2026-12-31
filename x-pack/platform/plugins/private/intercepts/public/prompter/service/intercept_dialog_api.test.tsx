@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { InterceptDialogApi } from './intercept_dialog_api';
 
 describe('InterceptDialogApi', () => {

@@ -26,7 +26,6 @@ dependsOn:
   - '@kbn/core-user-profile-browser'
   - '@kbn/react-query'
   - '@kbn/core-http-browser-mocks'
-  - '@kbn/core-user-profile-browser-mocks'
 tags:
   - shared-browser
   - package

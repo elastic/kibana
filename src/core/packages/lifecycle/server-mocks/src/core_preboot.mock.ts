@@ -8,7 +8,7 @@
  */
 
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
-import { analyticsServiceMock } from '@kbn/core-analytics-server-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-server/mocks';
 import { httpServiceMock } from '@kbn/core-http-server-mocks';
 import { prebootServiceMock } from '@kbn/core-preboot-server/mocks';
 import type { MockedKeys } from '@kbn/utility-types-jest';

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { BehaviorSubject } from 'rxjs';
 import { initializeInlineEditingApi } from './initialize_inline_editing_api';
 import type { SearchEmbeddableSessionTab } from './types';

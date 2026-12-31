@@ -22,7 +22,7 @@ dependsOn:
   - '@kbn/core-injected-metadata-browser-internal'
   - '@kbn/core-http-browser-internal'
   - '@kbn/core-security-browser-internal'
-  - '@kbn/core-user-profile-browser-internal'
+  - '@kbn/core-user-profile-browser'
   - '@kbn/core-feature-flags-browser'
   - '@kbn/core-di-internal'
   - '@kbn/core-chrome-browser-internal'

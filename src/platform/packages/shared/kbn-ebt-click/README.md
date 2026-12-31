@@ -6,7 +6,7 @@ For instrumentation guidelines, naming conventions, and patterns: `elastic/obser
 
 ## How click tracking works
 
-[`track_clicks.ts`](../../core/packages/analytics/browser-internal/src/track_clicks.ts) listens for all `click` events on `window` in the bubble phase. When a click fires, it walks the DOM from the clicked element up to the root and collects every element's attributes into the `target` array of a `click` EBT event.
+[`track_clicks.ts`](/src/core/packages/analytics/browser/src/track_clicks.ts) listens for all `click` events on `window` in the bubble phase. When a click fires, it walks the DOM from the clicked element up to the root and collects every element's attributes into the `target` array of a `click` EBT event.
 
 Because it collects attributes from the entire ancestor chain, `data-ebt-*` attributes can be placed on the clicked element itself **or on any of its ancestors**.
 

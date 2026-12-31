@@ -10,7 +10,7 @@
 import type { Subject } from 'rxjs';
 import { firstValueFrom, ReplaySubject } from 'rxjs';
 import { registerAnalyticsContextProvider } from './register_analytics_context_provider';
-import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 
 describe('registerAnalyticsContextProvider', () => {
   let analytics: ReturnType<typeof analyticsServiceMock.createAnalyticsServiceSetup>;

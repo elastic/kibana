@@ -78,7 +78,7 @@
     "@kbn/json-schemas",
     "@kbn/ml-field-stats-flyout",
     "@kbn/ml-validators",
-    "@kbn/core-user-profile-browser-mocks",
+    "@kbn/core-user-profile-browser",
     "@kbn/response-ops-rule-form",
     "@kbn/response-ops-rule-params",
     "@kbn/fields-metadata-plugin",

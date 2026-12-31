@@ -11,7 +11,7 @@ import React from 'react';
 
 import { coreMock } from '@kbn/core/public/mocks';
 import { useCurrentUser } from '@kbn/core-user-profile-browser-hooks';
-import { currentUserMock } from '@kbn/core-user-profile-browser-mocks';
+import { currentUserMock } from '@kbn/core-user-profile-browser-hooks/mocks';
 
 import type { ChangePasswordFormValues } from './change_password_modal';
 import { ChangePasswordModal, validateChangePasswordForm } from './change_password_modal';

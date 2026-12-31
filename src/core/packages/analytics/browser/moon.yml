@@ -16,7 +16,15 @@ project:
   channel: ''
   owner: '@elastic/kibana-core'
   sourceRoot: src/core/packages/analytics/browser
-dependsOn: []
+dependsOn:
+  - '@kbn/ebt-tools'
+  - '@kbn/core-base-browser'
+  - '@kbn/core-injected-metadata-browser-internal'
+  - '@kbn/core-injected-metadata-browser-mocks'
+  - '@kbn/lazy-object'
+  - '@kbn/logging'
+  - '@kbn/logging-mocks'
+  - '@kbn/utility-types'
 tags:
   - shared-browser
   - package

@@ -7,13 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-server-mocks';
+import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-server-internal/mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
 import { deprecationsServiceMock } from '@kbn/core-deprecations-server-mocks';
 import { securityServiceMock } from '@kbn/core-security-server-mocks';
-import { userProfileServiceMock } from '@kbn/core-user-profile-server-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';
 
 export const createCoreRouteHandlerContextParamsMock = () => {
   return {

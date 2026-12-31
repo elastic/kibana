@@ -68,7 +68,7 @@ dependsOn:
   - '@kbn/ui-theme'
   - '@kbn/core-chrome-browser'
   - '@kbn/core-chrome-browser-hooks'
-  - '@kbn/core-user-profile-browser-mocks'
+  - '@kbn/core-user-profile-browser'
   - '@kbn/core-spaces-common'
   - '@kbn/css-utils'
   - '@kbn/licensing-types'

@@ -13,7 +13,7 @@ import { CoreStart, CurrentUserProfileId, Request, UserProfileFactory } from '@k
 import type { KibanaRequest } from '@kbn/core-http-server';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import type { UserProfileWithSecurity } from '@kbn/core-user-profile-common';
-import { userProfileServiceMock } from '@kbn/core-user-profile-server-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-server/mocks';
 import { loadUserProfile } from './user_profile';
 
 describe('loadUserProfile', () => {

@@ -10,8 +10,17 @@
   "include": [
     "**/*.ts"
   ],
-  "kbn_references": [],
+  "kbn_references": [
+    "@kbn/ebt-tools",
+    "@kbn/core-base-browser",
+    "@kbn/core-injected-metadata-browser-internal",
+    "@kbn/core-injected-metadata-browser-mocks",
+    "@kbn/lazy-object",
+    "@kbn/logging",
+    "@kbn/logging-mocks",
+    "@kbn/utility-types",
+  ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

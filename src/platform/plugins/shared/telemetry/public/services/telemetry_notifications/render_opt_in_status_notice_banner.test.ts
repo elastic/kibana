@@ -15,7 +15,7 @@ import {
   overlayServiceMock,
   themeServiceMock,
 } from '@kbn/core/public/mocks';
-import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import { mockTelemetryConstants, mockTelemetryService } from '../../mocks';
 
 describe('renderOptInStatusNoticeBanner', () => {

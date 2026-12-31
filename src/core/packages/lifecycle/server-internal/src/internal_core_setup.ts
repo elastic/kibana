@@ -27,9 +27,9 @@ import type { InternalStatusServiceSetup } from '@kbn/core-status-server-interna
 import type { InternalUiSettingsServiceSetup } from '@kbn/core-ui-settings-server-internal';
 import type { InternalCoreUsageDataSetup } from '@kbn/core-usage-data-base-server-internal';
 import type { InternalCustomBrandingSetup } from '@kbn/core-custom-branding-server-internal';
-import type { InternalUserSettingsServiceSetup } from '@kbn/core-user-settings-server-internal';
+import type { InternalUserSettingsServiceSetup } from '@kbn/core-user-settings-server/internal';
 import type { InternalSecurityServiceSetup } from '@kbn/core-security-server-internal';
-import type { InternalUserProfileServiceSetup } from '@kbn/core-user-profile-server-internal';
+import type { InternalUserProfileServiceSetup } from '@kbn/core-user-profile-server/internal';
 import type { InternalFeatureFlagsSetup } from '@kbn/core-feature-flags-server-internal';
 import type { PricingServiceSetup } from '@kbn/core-pricing-server';
 import type { InternalCoreDiServiceSetup } from '@kbn/core-di-internal';

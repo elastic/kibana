@@ -23,7 +23,7 @@ import { mockScheduledReports } from '../../../common/test/fixtures';
 import { bulkDisableScheduledReports } from '../apis/bulk_disable_scheduled_reports';
 import { bulkDeleteScheduledReports } from '../apis/bulk_delete_scheduled_reports';
 import { getScheduledReportsList } from '../apis/get_scheduled_reports_list';
-import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import { useGetUserProfileQuery } from '../hooks/use_get_user_profile_query';
 import { bulkEnableScheduledReports } from '../apis/bulk_enable_scheduled_reports';
 

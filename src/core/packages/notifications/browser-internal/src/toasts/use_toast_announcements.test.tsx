@@ -11,7 +11,7 @@ import React from 'react';
 import { BehaviorSubject } from 'rxjs';
 import { act, render, screen } from '@testing-library/react';
 import type { ScreenReaderNotifyOptions, Toast } from '@kbn/core-notifications-browser';
-import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import type { AnnouncementMessage } from '../screen_reader/announcement_queue';
 import { ToastsTelemetry } from './telemetry';
 import { GlobalToastList } from './global_toast_list';

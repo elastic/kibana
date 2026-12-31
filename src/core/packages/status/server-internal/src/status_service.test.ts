@@ -21,7 +21,7 @@ import { httpServiceMock } from '@kbn/core-http-server-mocks';
 import { metricsServiceMock } from '@kbn/core-metrics-server-mocks';
 import { configServiceMock } from '@kbn/config-mocks';
 import { coreUsageDataServiceMock } from '@kbn/core-usage-data-server-mocks';
-import { analyticsServiceMock } from '@kbn/core-analytics-server-mocks';
+import { analyticsServiceMock } from '@kbn/core-analytics-server/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { AnalyticsServiceSetup } from '@kbn/core-analytics-server';
 
