@@ -24,9 +24,18 @@ export interface VisualizationContext {
   /** The dashboard attachment holding the panel the copy was made from. */
   dashboard_attachment_id?: string;
   panel_id?: string;
+  /**
+   * Set when the copy holds edits from the panel editor that the dashboard panel doesn't have yet:
+   * a fingerprint of the panel's template and queries the edits started from.
+   */
+  draft?: string;
   /** Pinned controls; their type is in the dashboards common package, which depends on this one. */
   controls?: Array<Record<string, unknown>>;
   esql_variables?: Array<Pick<ESQLControlVariable, 'key' | 'value' | 'type'>>;
+  /** Whether the page ran ES|QL queries with approximation. */
+  is_approximate?: boolean;
+  /** The cross-project search routing of the page. */
+  project_routing?: string;
 }
 
 interface VisualizationAttachmentDataBase {

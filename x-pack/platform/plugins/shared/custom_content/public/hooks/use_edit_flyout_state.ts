@@ -39,7 +39,6 @@ export interface EditFlyoutState {
   fetchQueryData: (id: number) => Promise<void>;
   draftTemplate: string;
   setDraftTemplate: (v: string) => void;
-  isAiAvailable: boolean;
   renderError: string | null;
   isRenderLoading: boolean;
   handleRender: () => Promise<void>;
@@ -97,8 +96,7 @@ export const useEditFlyoutState = ({
     };
   }, []);
 
-  const { agentBuilder, core, search, nowProvider } = getServices();
-  const isAiAvailable = Boolean(agentBuilder);
+  const { core, search, nowProvider } = getServices();
 
   const setDraftTemplate = useCallback((v: string) => {
     draftVersionRef.current += 1;
@@ -259,7 +257,6 @@ export const useEditFlyoutState = ({
     fetchQueryData,
     draftTemplate: state.draftTemplate,
     setDraftTemplate,
-    isAiAvailable,
     renderError: state.renderError,
     isRenderLoading: state.isRenderLoading,
     handleRender,

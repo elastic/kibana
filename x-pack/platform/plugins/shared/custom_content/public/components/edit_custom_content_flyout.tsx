@@ -61,6 +61,7 @@ export interface EditCustomContentFlyoutProps {
   onSave: (esqlQueries: string[], template: string | undefined) => void;
   onClose: () => void;
   onRunPreview: (html: string) => void;
+  /** Left out when the panel can't be added to chat, which hides the button. */
   onGenerateWithChat?: (template: string, esqlQueries: string[]) => void;
 }
 
@@ -93,7 +94,6 @@ export const EditCustomContentFlyout = ({
     fetchQueryData,
     draftTemplate,
     setDraftTemplate,
-    isAiAvailable,
     renderError,
     isRenderLoading,
     handleRender,
@@ -274,7 +274,7 @@ export const EditCustomContentFlyout = ({
             </EuiFlexGroup>
           }
           extraAction={
-            isAiAvailable ? (
+            onGenerateWithChat ? (
               <EuiToolTip content={blockedTooltip}>
                 <AiButton
                   size="s"
@@ -316,7 +316,7 @@ export const EditCustomContentFlyout = ({
                     onChange={setDraftTemplate}
                     height={editorHeight}
                     placeholder={
-                      isAiAvailable
+                      onGenerateWithChat
                         ? i18n.translate('xpack.customContent.editFlyout.templatePlaceholderAi', {
                             defaultMessage:
                               '<!-- Write your HTML, CSS, and Liquid here, or select Generate with chat. -->',

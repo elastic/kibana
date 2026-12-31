@@ -317,7 +317,7 @@ describe('arrangeDashboardLayout', () => {
 
     beforeEach(() => arrangeLayout.mockClear());
 
-    it('flags a panel whose template changed in place, so its height is looked at again', async () => {
+    it('keeps the layout of a panel whose template changed in place', async () => {
       await arrangeDashboardLayout({
         originalPanels: [createCustomContentPanel('<p>old</p>')],
         dashboardData: { title: 'Dashboard', panels: [createCustomContentPanel('<p>new</p>')] },
@@ -325,9 +325,7 @@ describe('arrangeDashboardLayout', () => {
         logger,
       });
 
-      expect(getSentPanels()[0]).toEqual(
-        expect.objectContaining({ grid: { x: 0, y: 0, w: 24, h: 9 }, textChanged: true })
-      );
+      expect(arrangeLayout).not.toHaveBeenCalled();
     });
 
     it('skips the layout call when the template did not change and no height was declared', async () => {
@@ -353,7 +351,7 @@ describe('arrangeDashboardLayout', () => {
         const panels = [createCustomContentPanel('<p>same</p>', title)];
 
         await arrangeDashboardLayout({
-          originalPanels: panels,
+          originalPanels: [],
           dashboardData: {
             title: 'Dashboard',
             panels,
@@ -377,7 +375,7 @@ describe('arrangeDashboardLayout', () => {
       ];
 
       await arrangeDashboardLayout({
-        originalPanels: panels,
+        originalPanels: [],
         dashboardData: { title: 'Dashboard', panels },
         heightHints: [{ panelId: 'card', heightPx: 352 }],
         arrangeLayout,
@@ -391,7 +389,7 @@ describe('arrangeDashboardLayout', () => {
       const panels = [createCustomContentPanel('<p>same</p>')];
 
       await arrangeDashboardLayout({
-        originalPanels: panels,
+        originalPanels: [],
         dashboardData: {
           title: 'Dashboard',
           panels,
@@ -405,7 +403,7 @@ describe('arrangeDashboardLayout', () => {
       expect(getSentPanels()[0]).toEqual(expect.objectContaining({ heightRows: 18 }));
     });
 
-    it('sizes any panel that declared a height', async () => {
+    it('ignores a height declared for a panel that already exists', async () => {
       await arrangeDashboardLayout({
         originalPanels: originalDashboardData.panels,
         dashboardData: originalDashboardData,
@@ -414,7 +412,7 @@ describe('arrangeDashboardLayout', () => {
         logger,
       });
 
-      expect(getSentPanels()[0]).toEqual(expect.objectContaining({ id: 'p1', heightRows: 14 }));
+      expect(arrangeLayout).not.toHaveBeenCalled();
     });
 
     it('ignores a height declared for a panel that is not in the dashboard', async () => {

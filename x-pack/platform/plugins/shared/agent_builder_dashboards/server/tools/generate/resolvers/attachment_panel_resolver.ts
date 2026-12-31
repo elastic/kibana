@@ -34,7 +34,7 @@ const PANEL_TYPE_BY_RENDERER: Readonly<
 };
 
 /** Maps a stored visualization payload onto the embeddable that renders it. */
-const toPanelContent = (data: VisualizationAttachmentData): PanelContent => {
+export const toPanelContent = (data: VisualizationAttachmentData): PanelContent => {
   if (isEmbeddableVisualization(data)) {
     return { type: data.visualization.type, config: data.visualization.config };
   }
@@ -50,6 +50,7 @@ const toPanelContent = (data: VisualizationAttachmentData): PanelContent => {
       config: {
         template: data.visualization.template,
         esql_query: esqlQueries.length ? esqlQueries : undefined,
+        ...(data.visualization.title && { title: data.visualization.title }),
       },
     };
   }

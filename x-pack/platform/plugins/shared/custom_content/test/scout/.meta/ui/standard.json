@@ -5,16 +5,29 @@
   ],
   "tests": [
     {
-      "id": "73fb2a3d885141b-898b75c622bf6e0",
-      "title": "Custom content panel Refine with chat applies the agent update to the open panel",
+      "id": "51756523db94d8c-6ad2cadeb947052",
+      "title": "Custom content panel Add to chat edits the panel from the flyout draft",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic"
       ],
       "location": {
-        "file": "x-pack/platform/plugins/shared/custom_content/test/scout/ui/tests/custom_content_refine_with_chat.spec.ts",
-        "line": 58,
+        "file": "x-pack/platform/plugins/shared/custom_content/test/scout/ui/tests/custom_content_add_to_chat.spec.ts",
+        "line": 60,
         "column": 60
+      }
+    },
+    {
+      "id": "51756523db94d8c-36c2c34d3c88355",
+      "title": "Custom content panel Add to chat fills a new empty panel",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/custom_content/test/scout/ui/tests/custom_content_add_to_chat.spec.ts",
+        "line": 88,
+        "column": 57
       }
     }
   ]

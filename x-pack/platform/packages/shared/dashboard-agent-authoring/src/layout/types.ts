@@ -29,10 +29,7 @@ export interface LayoutPanel extends LayoutPanelKind {
   title?: string;
   /** Set for a panel whose kind changed in this call: the kind its current grid was sized for. */
   retypedFrom?: LayoutPanelKind;
-  /**
-   * Set for a markdown panel whose text, or a custom content panel whose template, changed in this
-   * call, since its grid was sized for the old content.
-   */
+  /** Set for a markdown panel whose text changed in this call, since its grid was sized for the old text. */
   textChanged?: true;
   /** The grid height a panel needs, from the height its content declared. */
   heightRows?: number;

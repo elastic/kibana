@@ -22,6 +22,7 @@ export class CustomContentPanelPage {
   readonly runPreviewButton: Locator;
   readonly panel: Locator;
   readonly refineWithChatButton: Locator;
+  readonly generateWithChatButton: Locator;
   readonly chatInput: Locator;
   readonly chatSubmitButton: Locator;
 
@@ -46,6 +47,9 @@ export class CustomContentPanelPage {
     this.runPreviewButton = page.testSubj.locator('customContentRunPreviewButton');
     this.panel = page.testSubj.locator('customContentPanel');
     this.refineWithChatButton = page.getByRole('button', { name: 'Refine with chat' });
+    this.generateWithChatButton = page.testSubj
+      .locator('customContentTemplateSection')
+      .getByRole('button', { name: 'Generate with chat' });
     this.chatInput = page.testSubj.locator('agentBuilderConversationInputEditor');
     this.chatSubmitButton = page.testSubj.locator('agentBuilderConversationInputSubmitButton');
     this.codeEditor = new KibanaCodeEditorWrapper(page);

@@ -12,6 +12,7 @@ import { ESQLVariableType } from '@kbn/esql-types';
 import { MAX_VEGA_SPEC_LENGTH, toQueryList } from '@kbn/agent-builder-visualizations-common';
 import {
   CUSTOM_CONTENT_MAX_ESQL_QUERIES,
+  CUSTOM_CONTENT_MAX_ESQL_QUERY_LENGTH,
   CUSTOM_CONTENT_MAX_TEMPLATE_SCHEMA_LENGTH,
   CUSTOM_CONTENT_MAX_TEMPLATE_BYTES,
   CUSTOM_CONTENT_MIN_HEIGHT,
@@ -39,6 +40,7 @@ const getSharedFields = () => ({
       filters: z.array(asCodeFilterSchema).max(100).optional(),
       dashboard_attachment_id: z.string().max(512).optional(),
       panel_id: z.string().max(256).optional(),
+      draft: z.string().max(128).optional(),
       controls: z
         .array(z.record(z.string().max(256), z.unknown()))
         .max(100)
@@ -57,6 +59,8 @@ const getSharedFields = () => ({
         )
         .max(100)
         .optional(),
+      is_approximate: z.boolean().optional(),
+      project_routing: z.string().max(1024).optional(),
     })
     .optional(),
   request_id: z.string().max(256).optional(),
@@ -112,7 +116,6 @@ const customContentVisualizationSchema = lazySchema(() =>
     visualization: z.object({
       template: z
         .string()
-        .min(1)
         .max(CUSTOM_CONTENT_MAX_TEMPLATE_SCHEMA_LENGTH)
         .refine(
           (template) => Buffer.byteLength(template, 'utf8') <= CUSTOM_CONTENT_MAX_TEMPLATE_BYTES,
@@ -135,9 +138,9 @@ const customContentVisualizationSchema = lazySchema(() =>
     // could have several hold a single string: it is read as the first query.
     esql: z
       .union([
-        z.string().max(4096),
+        z.string().max(CUSTOM_CONTENT_MAX_ESQL_QUERY_LENGTH),
         z
-          .array(z.string().max(4096))
+          .array(z.string().max(CUSTOM_CONTENT_MAX_ESQL_QUERY_LENGTH))
           .max(CUSTOM_CONTENT_MAX_ESQL_QUERIES)
           .refine(fitsEsqlQueriesTotalLength, { message: ESQL_QUERIES_TOTAL_LENGTH_MESSAGE }),
       ])
@@ -145,6 +148,12 @@ const customContentVisualizationSchema = lazySchema(() =>
       .optional(),
     ...getSharedFields(),
   })
+    // an empty panel on a dashboard reaches the chat as an empty linked copy, for the agent to fill
+    .refine(
+      ({ visualization, context }) =>
+        visualization.template.length > 0 || Boolean(context?.dashboard_attachment_id),
+      { message: 'template must not be empty', path: ['visualization', 'template'] }
+    )
 );
 
 /** Any other Kibana panel, copied as its embeddable type and serialized state. */

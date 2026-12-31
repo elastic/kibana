@@ -6,7 +6,12 @@
  */
 
 import type { AgentBuilderConverseAttachment } from '@kbn/evals';
-import { CUSTOM_CONTENT_CONTEXT_ATTACHMENT_TYPE } from '@kbn/custom-content-common';
+import { CUSTOM_CONTENT_EMBEDDABLE_TYPE } from '@kbn/custom-content-common';
+import {
+  DASHBOARD_ATTACHMENT_TYPE,
+  panelToVisualizationData,
+} from '@kbn/agent-builder-dashboards-common';
+import { VISUALIZATION_ATTACHMENT_TYPE } from '@kbn/agent-builder-visualizations-common';
 import type { CustomContentDatasetExample } from '../../../src/custom_content/types';
 
 const LOGS = 'kibana_sample_data_logs';
@@ -14,11 +19,15 @@ const TOP_HOSTS = `the top 10 hosts from ${LOGS} by request count`;
 const MAKE_CLICKABLE =
   'Make each host a button that filters the dashboard by that host when clicked.';
 
+const DASHBOARD_ID = 'hosts-dashboard';
+const PANEL_ID = 'top-hosts';
+
 /**
- * A panel as "Refine with chat" sends it: the host list of a panel made without click to filter.
- * `hostColumn` and `countColumn` are the names the query gives its columns.
+ * A panel as Add to chat sends it from a dashboard: the dashboard, with the host list of a panel
+ * made without click to filter, and a copy of that panel linked to it. `hostColumn` and
+ * `countColumn` are the names the query gives its columns.
  */
-const refineContext = ({
+const addedToChat = ({
   query,
   hostColumn,
   countColumn,
@@ -26,22 +35,40 @@ const refineContext = ({
   query: string;
   hostColumn: string;
   countColumn: string;
-}): AgentBuilderConverseAttachment => ({
-  type: CUSTOM_CONTENT_CONTEXT_ATTACHMENT_TYPE,
-  data: {
-    embeddable_id: 'top-hosts',
-    panel_title: 'Top hosts',
-    esql_query: query,
-    panel_template: `<ul class="hosts">{% for row in rows %}<li><span>{{ row["${hostColumn}"].value }}</span> <span>{{ row["${countColumn}"].value }}</span></li>{% endfor %}</ul>`,
-  },
-});
+}): AgentBuilderConverseAttachment[] => {
+  const panel = {
+    type: CUSTOM_CONTENT_EMBEDDABLE_TYPE,
+    config: {
+      title: 'Top hosts',
+      esql_query: [query],
+      template: `<ul class="hosts">{% for row in rows %}<li><span>{{ row["${hostColumn}"].value }}</span> <span>{{ row["${countColumn}"].value }}</span></li>{% endfor %}</ul>`,
+    },
+  };
+  const copy = panelToVisualizationData(panel, { title: 'Top hosts' });
+  return [
+    {
+      id: DASHBOARD_ID,
+      type: DASHBOARD_ATTACHMENT_TYPE,
+      data: {
+        title: 'Web traffic',
+        time_range: { from: 'now-7d', to: 'now' },
+        panels: [{ ...panel, id: PANEL_ID, grid: { x: 0, y: 0, w: 24, h: 12 } }],
+      },
+    },
+    {
+      id: `panel-${DASHBOARD_ID}-${PANEL_ID}`,
+      type: VISUALIZATION_ATTACHMENT_TYPE,
+      data: { ...copy, context: { dashboard_attachment_id: DASHBOARD_ID, panel_id: PANEL_ID } },
+    },
+  ];
+};
 
 /**
  * Click to filter, asked for the ways a user asks for it: in a new panel, as a follow-up in the same
- * chat, through "Refine with chat" on an existing panel, and on a dashboard, plus once not asked for,
- * when it must not appear. The second Refine case has an alias on the host column, which still
- * filters on the field, so the template can add the buttons without a new query. The last case
- * filters by a column that the query computes.
+ * chat, on a dashboard panel added to chat, and on a new dashboard, plus once not asked for, when it
+ * must not appear. The second added panel has an alias on the host column, which still filters on the
+ * field, so the template can add the buttons without a new query. The last case filters by a column
+ * that the query computes.
  */
 export const CUSTOM_CONTENT_CLICK_TO_FILTER_EXAMPLES: CustomContentDatasetExample[] = [
   {
@@ -62,30 +89,26 @@ export const CUSTOM_CONTENT_CLICK_TO_FILTER_EXAMPLES: CustomContentDatasetExampl
   {
     input: {
       question: MAKE_CLICKABLE,
-      attachments: [
-        refineContext({
-          query: `FROM ${LOGS} | STATS requests = COUNT(*) BY host.keyword | SORT requests DESC | LIMIT 10`,
-          hostColumn: 'host.keyword',
-          countColumn: 'requests',
-        }),
-      ],
+      attachments: addedToChat({
+        query: `FROM ${LOGS} | STATS requests = COUNT(*) BY host.keyword | SORT requests DESC | LIMIT 10`,
+        hostColumn: 'host.keyword',
+        countColumn: 'requests',
+      }),
     },
-    output: { data: 'query', limit: 10, storedIn: 'panel_context', filtersOn: ['host'] },
-    metadata: { useCase: 'click-to-filter-refine', dataSource: 'logs' },
+    output: { data: 'query', limit: 10, storedIn: 'dashboard', filtersOn: ['host'] },
+    metadata: { useCase: 'click-to-filter-added-to-chat', dataSource: 'logs' },
   },
   {
     input: {
       question: MAKE_CLICKABLE,
-      attachments: [
-        refineContext({
-          query: `FROM ${LOGS} | STATS \`Request Count\` = COUNT(*) BY \`Host Name\` = host.keyword | SORT \`Request Count\` DESC | LIMIT 10`,
-          hostColumn: 'Host Name',
-          countColumn: 'Request Count',
-        }),
-      ],
+      attachments: addedToChat({
+        query: `FROM ${LOGS} | STATS \`Request Count\` = COUNT(*) BY \`Host Name\` = host.keyword | SORT \`Request Count\` DESC | LIMIT 10`,
+        hostColumn: 'Host Name',
+        countColumn: 'Request Count',
+      }),
     },
-    output: { data: 'query', limit: 10, storedIn: 'panel_context', filtersOn: ['host'] },
-    metadata: { useCase: 'click-to-filter-refine-aliased-query', dataSource: 'logs' },
+    output: { data: 'query', limit: 10, storedIn: 'dashboard', filtersOn: ['host'] },
+    metadata: { useCase: 'click-to-filter-added-to-chat-aliased-query', dataSource: 'logs' },
   },
   {
     input: {

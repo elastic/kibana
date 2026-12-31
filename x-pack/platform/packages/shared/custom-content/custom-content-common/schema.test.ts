@@ -14,7 +14,6 @@ import {
 } from './constants';
 import {
   customContentStateSchema,
-  customContentPanelUpdateSchema,
   customContentDataQueriesSchema,
   isAddedDataQuery,
 } from './schema';
@@ -86,73 +85,6 @@ describe('customContentStateSchema', () => {
 
   it('accepts an empty esql_query array', () => {
     expect(customContentStateSchema.safeParse({ esql_query: [] }).success).toBe(true);
-  });
-});
-
-describe('customContentPanelUpdateSchema', () => {
-  it('requires embeddable_id so the chat tool cannot act on the wrong panel', () => {
-    expect(customContentPanelUpdateSchema.safeParse({ prompt: 'Make it blue' }).success).toBe(
-      false
-    );
-  });
-
-  it('accepts an update targeted at a panel', () => {
-    expect(
-      customContentPanelUpdateSchema.safeParse({ embeddable_id: 'p1', prompt: 'Make it blue' })
-        .success
-    ).toBe(true);
-  });
-
-  it('requires something to change', () => {
-    expect(customContentPanelUpdateSchema.safeParse({ embeddable_id: 'p1' }).success).toBe(false);
-  });
-
-  it('accepts removing every query on its own', () => {
-    expect(
-      customContentPanelUpdateSchema.safeParse({ embeddable_id: 'p1', removeAllQueries: true })
-        .success
-    ).toBe(true);
-  });
-
-  it('rejects removeAllQueries together with dataQueries', () => {
-    expect(
-      customContentPanelUpdateSchema.safeParse({
-        embeddable_id: 'p1',
-        removeAllQueries: true,
-        dataQueries: [{ esql: 'FROM logs' }],
-      }).success
-    ).toBe(false);
-  });
-
-  it.each([
-    [{ esqlQuery: 'FROM logs' }],
-    [{ esqlQuery: null, prompt: 'x' }],
-    [{ regenerateEsql: true }],
-    [{ index: 'logs' }],
-  ])('rejects the removed fields instead of dropping them: %j', (extra) => {
-    const result = customContentPanelUpdateSchema.safeParse({
-      embeddable_id: 'p1',
-      prompt: 'Show it',
-      ...extra,
-    });
-
-    expect(result.success).toBe(false);
-    expect(JSON.stringify(result)).toContain('is no longer accepted');
-  });
-
-  it('rejects a prompt exceeding CUSTOM_CONTENT_MAX_PROMPT_LENGTH', () => {
-    expect(
-      customContentPanelUpdateSchema.safeParse({
-        embeddable_id: 'p1',
-        prompt: 'a'.repeat(CUSTOM_CONTENT_MAX_PROMPT_LENGTH + 1),
-      }).success
-    ).toBe(false);
-  });
-
-  it('rejects an empty prompt', () => {
-    expect(
-      customContentPanelUpdateSchema.safeParse({ embeddable_id: 'p1', prompt: '' }).success
-    ).toBe(false);
   });
 });
 
@@ -242,26 +174,5 @@ describe('customContentDataQueriesSchema entries that would do nothing', () => {
     expect(customContentDataQueriesSchema.safeParse([{}, { description: 'totals' }]).success).toBe(
       true
     );
-  });
-});
-
-describe('customContentPanelUpdateSchema data queries', () => {
-  const parse = (input: Record<string, unknown>) =>
-    customContentPanelUpdateSchema.safeParse({ embeddable_id: 'p1', ...input });
-
-  it('accepts data queries with a prompt', () => {
-    expect(parse({ prompt: 'Show it', dataQueries: [{ description: 'totals' }] }).success).toBe(
-      true
-    );
-  });
-
-  it('counts data queries as a change', () => {
-    expect(parse({ dataQueries: [{ esql: 'FROM logs' }] }).success).toBe(true);
-  });
-
-  it('needs a prompt when a data query has a description', () => {
-    const result = parse({ dataQueries: [{ description: 'totals' }] });
-    expect(result.success).toBe(false);
-    expect(JSON.stringify(result)).toContain('needs a prompt');
   });
 });

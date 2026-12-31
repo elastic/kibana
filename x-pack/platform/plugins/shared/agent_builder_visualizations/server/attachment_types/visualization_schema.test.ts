@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import { CUSTOM_CONTENT_MAX_TEMPLATE_BYTES } from '@kbn/custom-content-common';
+import {
+  CUSTOM_CONTENT_MAX_ESQL_QUERY_LENGTH,
+  CUSTOM_CONTENT_MAX_TEMPLATE_BYTES,
+} from '@kbn/custom-content-common';
 import { MAX_VEGA_SPEC_LENGTH, visualizationAttachmentDataSchema } from './visualization_schema';
 
 describe('visualizationAttachmentDataSchema', () => {
@@ -147,12 +150,12 @@ describe('visualizationAttachmentDataSchema', () => {
       });
     });
 
-    it('rejects a query longer than a chart query may be', () => {
+    it('rejects a query longer than a custom content query may be', () => {
       const result = visualizationAttachmentDataSchema.safeParse({
         renderer: 'custom_content',
         query: 'a status board per host',
         visualization: { template: '<div>x</div>' },
-        esql: ['a'.repeat(4097)],
+        esql: ['a'.repeat(CUSTOM_CONTENT_MAX_ESQL_QUERY_LENGTH + 1)],
       });
 
       expect(result.success).toBe(false);

@@ -6,13 +6,15 @@
  */
 
 import type { HttpStart } from '@kbn/core/public';
-import type {
-  DefaultEmbeddableApi,
-  EmbeddablePublicDefinition,
+import {
+  ADD_TO_CHAT_ACTION_ID,
+  type DefaultEmbeddableApi,
+  type EmbeddablePublicDefinition,
 } from '@kbn/embeddable-plugin/public';
 import { RequestAdapter } from '@kbn/inspector-plugin/common';
 import type { HasInspectorAdapters } from '@kbn/inspector-plugin/public';
 import type {
+  EmbeddableApiContext,
   FetchContext,
   HasTypeDisplayName,
   HasEditCapabilities,
@@ -36,6 +38,7 @@ import {
   getViewModeSubject,
 } from '@kbn/presentation-publishing';
 import { openLazyFlyout, tracksOverlays } from '@kbn/presentation-util';
+import type { ActionExecutionContext } from '@kbn/ui-actions-plugin/public';
 import { i18n } from '@kbn/i18n';
 import type { AggregateQuery, Filter, Query, TimeRange, ProjectRouting } from '@kbn/es-query';
 import type { ESQLControlVariable } from '@kbn/esql-types';
@@ -46,9 +49,7 @@ import {
   combineLatest,
   distinctUntilChanged,
   EMPTY,
-  filter,
   finalize,
-  firstValueFrom,
   from,
   map,
   merge,
@@ -56,19 +57,14 @@ import {
   skip,
   switchMap,
 } from 'rxjs';
-import {
-  isExecutionTerminalEvent,
-  isToolCallEvent,
-  isToolUiEvent,
-  type ToolUiEvent,
-} from '@kbn/agent-builder-common';
+import { isExecutionTerminalEvent, isToolCallEvent } from '@kbn/agent-builder-common';
 import type { BrowserChatEvent } from '@kbn/agent-builder-browser';
 import type { PublishesDiscoverParams } from '@kbn/discover-utils';
 import {
   CUSTOM_CONTENT_EMBEDDABLE_TYPE,
   CUSTOM_CONTENT_GENERATE_DASHBOARD_TOOL_ID,
-  CUSTOM_CONTENT_UPDATE_PANEL_TOOL_ID,
   toEsqlQueryState,
+  type CustomContentState,
 } from '@kbn/custom-content-common';
 import {
   CustomContentComponent,
@@ -83,18 +79,7 @@ import { css } from '@emotion/react';
 import { compact, uniqBy } from 'lodash';
 import { runInteraction } from './run_interaction';
 import { getServices } from './services';
-import { readContextQueries } from '../common/panel_context_queries';
 import { getTelemetry } from './telemetry';
-import { MAX_PREVIEW_HEIGHT } from '../common/panel_context_attachment';
-import {
-  CUSTOM_CONTENT_UPDATED_UI_EVENT,
-  type CustomContentUpdatedUiEventData,
-} from '../common/ui_events';
-import {
-  buildCustomContentContextAttachment,
-  type CustomContentFetchContext,
-} from './utils/chat_integration';
-import { registerPanelPreviewHandler } from './utils/panel_preview_registry';
 import type { CustomContentEmbeddableState } from '../server';
 
 /** The range a panel shows: the dashboard's time slice when one is set, as the other panels do. */
@@ -136,7 +121,6 @@ const resolveEsqlSources = async (
 const isToolCallForPanel = (event: BrowserChatEvent, panelId: string): boolean => {
   if (!isToolCallEvent(event)) return false;
   const { tool_id: toolId, params } = event.data;
-  if (toolId === CUSTOM_CONTENT_UPDATE_PANEL_TOOL_ID) return params.embeddable_id === panelId;
   if (toolId !== CUSTOM_CONTENT_GENERATE_DASHBOARD_TOOL_ID || !Array.isArray(params.panels))
     return false;
   return params.panels.some(
@@ -145,10 +129,21 @@ const isToolCallForPanel = (event: BrowserChatEvent, panelId: string): boolean =
   );
 };
 
-const isCustomContentUpdatedUiEvent = (
-  event: BrowserChatEvent
-): event is ToolUiEvent<typeof CUSTOM_CONTENT_UPDATED_UI_EVENT, CustomContentUpdatedUiEventData> =>
-  isToolUiEvent(event, CUSTOM_CONTENT_UPDATED_UI_EVENT);
+const EMPTY_PANEL_ADD_TO_CHAT_PATHWAY = 'custom_content_empty_panel';
+const FLYOUT_ADD_TO_CHAT_PATHWAY = 'custom_content_flyout';
+
+const getAddToChatContext = (
+  embeddable: EmbeddableApiContext['embeddable'],
+  pathway?: string,
+  draft?: CustomContentState
+): ActionExecutionContext<
+  EmbeddableApiContext & { pathway?: string; draft?: CustomContentState }
+> => ({
+  embeddable,
+  pathway,
+  draft,
+  trigger: { id: ADD_TO_CHAT_ACTION_ID },
+});
 
 const panelMeasureCss = css({
   display: 'flex',
@@ -179,22 +174,6 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       search,
       getNow: () => nowProvider.get(),
     };
-    // The panel's own container is outside the sandboxed iframe, so its height is readable.
-    // Captured when the panel is sent to chat so the preview there starts at the size the
-    // user was actually looking at.
-    const panelElement: { current: HTMLDivElement | null } = { current: null };
-    const currentFetchContext = (): CustomContentFetchContext => ({
-      timeRange: effectiveTimeRange$.getValue(),
-      esqlVariables: esqlVariables$.getValue(),
-      filters: filters$.getValue(),
-      query: query$.getValue(),
-      isApproximate: isApproximate$.getValue(),
-      projectRouting: projectRouting$.getValue(),
-    });
-    const measurePanelHeight = () => {
-      const measured = panelElement.current?.getBoundingClientRect().height;
-      return measured ? Math.min(MAX_PREVIEW_HEIGHT, Math.round(measured)) : undefined;
-    };
     const titleManager = initializeTitleManager(initialState);
     const timeRangeManager = initializeTimeRangeManager(initialState);
     let isRetained = false;
@@ -218,19 +197,6 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
     const requestAdapter = new RequestAdapter();
     const previewHtml$ = new BehaviorSubject<string | null>(null);
     const isGenerating$ = new BehaviorSubject<boolean>(false);
-    const createChatGeneratingCallbacks = () => {
-      let hasSubmitted = false;
-      return {
-        onSubmit: () => {
-          if (hasSubmitted) return;
-          hasSubmitted = true;
-          isGenerating$.next(true);
-        },
-        onClose: () => {
-          if (isGenerating$.getValue()) isGenerating$.next(false);
-        },
-      };
-    };
     const esql$ = new BehaviorSubject<AggregateQuery[]>([]);
     // Discover opens one query, so, as Lens does for charts with several data layers, a panel with
     // several queries is not offered it.
@@ -243,8 +209,6 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
     const filters$ = new BehaviorSubject<Filter[] | undefined>(undefined);
     const esqlVariables$ = new BehaviorSubject<ESQLControlVariable[] | undefined>(undefined);
     const isFetchContextReady$ = new BehaviorSubject<boolean>(false);
-    // The chat gets the panel's controls and filters, which the dashboard publishes only once loaded.
-    const whenFetchContextReady = () => firstValueFrom(isFetchContextReady$.pipe(filter(Boolean)));
     // The range the panel actually renders with: fetch$ resolves the panel's own override over the
     // dashboard's. Seeded from the parent for the first render.
     const effectiveTimeRange$ = new BehaviorSubject<TimeRange | undefined>(
@@ -271,15 +235,6 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       template: template$.getValue(),
     });
 
-    const applyAttachmentData = (
-      data: Parameters<typeof readContextQueries>[0] & {
-        panel_template: string;
-      }
-    ) => {
-      template$.next(data.panel_template);
-      setEsqlQueries(readContextQueries(data));
-    };
-
     const stateApi = initializeStateApi<CustomContentEmbeddableState>({
       uuid,
       parentApi,
@@ -303,10 +258,19 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
         template: 'referenceEquality',
       }),
       applySerializedState: (lastSaved) => {
+        const template = lastSaved?.template;
+        const esqlQueries = lastSaved?.esql_query ?? [];
+        if (isGenerating$.getValue() && template && template !== template$.getValue()) {
+          getTelemetry().trackAgentUpdateApplied({
+            hasEsqlQuery: esqlQueries.length > 0,
+            esqlQueryCount: esqlQueries.length,
+            templateSizeBytes: template.length,
+          });
+        }
         titleManager.reinitializeState(lastSaved ?? {});
         timeRangeManager.reinitializeState(lastSaved ?? {});
-        setEsqlQueries(lastSaved?.esql_query ?? []);
-        template$.next(lastSaved?.template);
+        setEsqlQueries(esqlQueries);
+        template$.next(template);
       },
     });
 
@@ -323,11 +287,15 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       getDiscoverParams: async () => {
         const [esql, ...otherQueries] = esqlQueries$.getValue();
         if (!esql || otherQueries.length) return;
-        const { filters, query, timeRange, isApproximate } = currentFetchContext();
         return {
-          ...(await getEsqlDiscoverParams({ esql, query, filters, parentApi })),
-          timeRange,
-          esqlApproximation: Boolean(isApproximate),
+          ...(await getEsqlDiscoverParams({
+            esql,
+            query: query$.getValue(),
+            filters: filters$.getValue(),
+            parentApi,
+          })),
+          timeRange: effectiveTimeRange$.getValue(),
+          esqlApproximation: isApproximate$.getValue(),
         };
       },
       // A static panel makes no request, so it offers no Inspect entry.
@@ -368,25 +336,23 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
               draftTemplate: string,
               newEsqlQueries: string[]
             ) => {
-              if (!agentBuilder) return;
+              const action = await uiActions.getAction(ADD_TO_CHAT_ACTION_ID);
+              const context = getAddToChatContext(api, FLYOUT_ADD_TO_CHAT_PATHWAY, {
+                template: draftTemplate,
+                esql_query: newEsqlQueries,
+              });
+              if (!(await action.isCompatible(context))) return;
               hasSaved = true;
               closeFlyout();
-              await whenFetchContextReady();
-              agentBuilder.openChat({
-                newConversation: true,
-                ...createChatGeneratingCallbacks(),
-                attachments: [
-                  buildCustomContentContextAttachment({
-                    template: draftTemplate,
-                    esqlQueries: newEsqlQueries,
-                    embeddableId: uuid,
-                    panelTitle: titleManager.api.title$.getValue() ?? undefined,
-                    panelHeight: measurePanelHeight(),
-                    fetchContext: currentFetchContext(),
-                  }),
-                ],
-              });
+              await action.execute(context);
             };
+
+            const canGenerateWithChat =
+              uiActions.hasAction(ADD_TO_CHAT_ACTION_ID) &&
+              (await uiActions
+                .getAction(ADD_TO_CHAT_ACTION_ID)
+                .then((action) => action.isCompatible(getAddToChatContext(api)))
+                .catch(() => false));
 
             function FlyoutWithReactiveState() {
               const [timeRange, setTimeRange] = useState(effectiveTimeRange$.getValue());
@@ -425,7 +391,9 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
                   onSave={handleSave}
                   onClose={handleClose}
                   onRunPreview={(html) => previewHtml$.next(html)}
-                  onGenerateWithChat={handleGenerateWithChatFromFlyout}
+                  onGenerateWithChat={
+                    canGenerateWithChat ? handleGenerateWithChatFromFlyout : undefined
+                  }
                 />
               );
             }
@@ -521,7 +489,6 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
         const [
           esqlQueries,
           savedTemplate,
-          panelTitle,
           isApproximate,
           projectRouting,
           searchSessionId,
@@ -537,7 +504,6 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
         ] = useBatchedPublishingSubjects(
           esqlQueries$,
           template$,
-          titleManager.api.title$,
           isApproximate$,
           projectRouting$,
           searchSessionId$,
@@ -560,8 +526,6 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
             dataLoadingSubscription.unsubscribe();
           };
         }, []);
-
-        useEffect(() => registerPanelPreviewHandler(uuid, applyAttachmentData), []);
 
         useEffect(() => {
           if (!agentBuilder) return;
@@ -589,25 +553,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
                 return;
               }
 
-              if (isToolCallForPanel(event, uuid)) {
-                isGenerating$.next(true);
-                return;
-              }
-
-              if (!isCustomContentUpdatedUiEvent(event)) return;
-
-              const {
-                data: { data },
-              } = event.data;
-              if (data.embeddable_id !== uuid) return;
-
-              applyAttachmentData(data);
-              if (isGenerating$.getValue()) isGenerating$.next(false);
-              getTelemetry().trackAgentUpdateApplied({
-                hasEsqlQuery: Boolean(data.esql_query),
-                esqlQueryCount: esqlQueries$.getValue().length,
-                templateSizeBytes: data.panel_template.length,
-              });
+              if (isToolCallForPanel(event, uuid)) isGenerating$.next(true);
             });
 
           return () => sub.unsubscribe();
@@ -633,37 +579,38 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
           }
         }, []);
 
+        const [canGenerateWithChat, setCanGenerateWithChat] = useState(false);
+        useEffect(() => {
+          if (viewMode !== 'edit' || !uiActions.hasAction(ADD_TO_CHAT_ACTION_ID)) {
+            setCanGenerateWithChat(false);
+            return;
+          }
+          let isCurrent = true;
+          uiActions
+            .getAction(ADD_TO_CHAT_ACTION_ID)
+            .then((action) => action.isCompatible(getAddToChatContext(api)))
+            .then(
+              (isCompatible) => isCurrent && setCanGenerateWithChat(isCompatible),
+              () => isCurrent && setCanGenerateWithChat(false)
+            );
+          return () => {
+            isCurrent = false;
+          };
+        }, [viewMode]);
+
         const handleGenerateWithChat = useCallback(async () => {
-          if (!agentBuilder) return;
           getTelemetry().trackGenerateWithChatClicked({
             triggerSource: 'empty_panel',
             hasExistingTemplate: false,
           });
           isRetained = true;
           if (tracksOverlays(parentApi)) parentApi.clearOverlays();
-          await whenFetchContextReady();
-          agentBuilder.openChat({
-            newConversation: true,
-            ...createChatGeneratingCallbacks(),
-            attachments: [
-              buildCustomContentContextAttachment({
-                template: '',
-                embeddableId: uuid,
-                panelTitle: panelTitle ?? undefined,
-                panelHeight: measurePanelHeight(),
-                fetchContext: currentFetchContext(),
-              }),
-            ],
-          });
-        }, [panelTitle]);
+          const action = await uiActions.getAction(ADD_TO_CHAT_ACTION_ID);
+          await action.execute(getAddToChatContext(api, EMPTY_PANEL_ADD_TO_CHAT_PATHWAY));
+        }, []);
 
         return (
-          <div
-            ref={(element) => {
-              panelElement.current = element;
-            }}
-            css={panelMeasureCss}
-          >
+          <div css={panelMeasureCss}>
             <CustomContentComponent
               services={rendererServices}
               embeddableId={uuid}
@@ -679,7 +626,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
               esqlVariables={esqlVariables}
               isFetchContextReady={isFetchContextReady}
               previewHtml={previewHtml}
-              isAiAvailable={Boolean(agentBuilder) && viewMode === 'edit'}
+              isAiAvailable={canGenerateWithChat}
               isGenerating={isGenerating}
               isInteractive={viewMode !== 'non-interactive'}
               minHeight={0}

@@ -47,16 +47,16 @@ export const mockTemplateGeneration = (proxy: LlmProxy, template: string) => {
 const EXECUTE_DYNAMIC_TOOL = 'execute_dynamic_tool';
 
 /**
- * A call to a dynamic tool, which the model reaches through `execute_dynamic_tool`. The tools an
- * attachment type exposes (`getTools`) are dynamic: their definitions arrive in the conversation
- * rather than in the tool list, and `tool_id` is the tool's id as the definition gives it.
+ * A call to a dynamic tool, which the model reaches through `execute_dynamic_tool`. The tools a
+ * loaded skill provides are dynamic: their definitions arrive in the conversation rather than in
+ * the tool list, and `tool_id` is the tool's id as the definition gives it.
  */
 export const createDynamicToolCallMessage = (toolId: string, params: Record<string, unknown>) =>
   createToolCallMessage(EXECUTE_DYNAMIC_TOOL, { tool_id: toolId, params });
 
 /**
- * Whether the request carries the dynamic tool's definition, as rendered after the attachment
- * event that makes it available. Tool results are JSON-encoded, so quotes may be escaped.
+ * Whether the request carries the dynamic tool's definition, as rendered after the skill load that
+ * makes it available. Tool results are JSON-encoded, so quotes may be escaped.
  */
 export const describesDynamicTool = (messages: Array<{ content?: unknown }>, toolId: string) => {
   const definition = new RegExp(`\\\\?"tool_id\\\\?"\\s*:\\s*\\\\?"${escapeRegExp(toolId)}\\\\?"`);
@@ -65,25 +65,20 @@ export const describesDynamicTool = (messages: Array<{ content?: unknown }>, too
   );
 };
 
-/**
- * Answers the user's message with a dynamic tool call, once the model has been given the tool's
- * definition: a call scripted before that would pass with the tool registered but undescribed.
- */
-export const mockDynamicToolCall = (
-  proxy: LlmProxy,
-  toolId: string,
-  params: Record<string, unknown>
-) => {
-  void proxy.interceptors.userMessage({
-    name: `agent:${EXECUTE_DYNAMIC_TOOL}:${toolId}`,
-    when: ({ messages }) =>
-      !isTitleGenerationRequest(messages) && describesDynamicTool(messages, toolId),
-    response: createDynamicToolCallMessage(toolId, params),
-  });
-};
-
+/** Answers the agent's turn once it has called a dynamic tool. */
 export const mockFinalAnswer = (proxy: LlmProxy, answer: string) => {
   void proxy
-    .intercept({ name: 'final-assistant-response', when: () => true, responseMock: answer })
+    .intercept({
+      name: 'final-assistant-response',
+      when: ({ messages }) =>
+        messages.some(
+          (message) =>
+            message.role === 'assistant' &&
+            message.tool_calls?.some(
+              (call) => call.type === 'function' && call.function.name === EXECUTE_DYNAMIC_TOOL
+            )
+        ),
+      responseMock: answer,
+    })
     .completeAfterIntercept();
 };

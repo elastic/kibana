@@ -165,24 +165,6 @@ describe('useEditFlyoutState', () => {
     });
   });
 
-  describe('isAiAvailable', () => {
-    it('is false when agentBuilder is undefined', () => {
-      const { result } = renderHook(() => useEditFlyoutState(baseParams));
-      expect(result.current.isAiAvailable).toBe(false);
-    });
-
-    it('is true when agentBuilder is defined', () => {
-      (getServices as jest.Mock).mockReturnValue({
-        core: { http: mockHttp },
-        search: mockSearch,
-        nowProvider: { get: () => mockSessionStart },
-        agentBuilder: {},
-      });
-      const { result } = renderHook(() => useEditFlyoutState(baseParams));
-      expect(result.current.isAiAvailable).toBe(true);
-    });
-  });
-
   describe('fetchQueryData', () => {
     it('keeps the data of a query on success', async () => {
       const mockResult = {

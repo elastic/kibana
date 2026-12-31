@@ -62,7 +62,6 @@ const baseFlyoutState = {
   fetchQueryData: jest.fn(),
   draftTemplate: '',
   setDraftTemplate: jest.fn(),
-  isAiAvailable: true,
   renderError: null,
   isRenderLoading: false,
   handleRender: jest.fn(),
@@ -353,9 +352,8 @@ describe('EditCustomContentFlyout', () => {
   });
 
   describe('chat button', () => {
-    it('is hidden when AI is not available', () => {
-      mockUseEditFlyoutState.mockReturnValue({ ...baseFlyoutState, isAiAvailable: false });
-      render(<EditCustomContentFlyout {...defaultProps} />);
+    it('is hidden without onGenerateWithChat', () => {
+      render(<EditCustomContentFlyout {...defaultProps} onGenerateWithChat={undefined} />);
       expect(screen.queryByRole('button', { name: /with chat/i })).not.toBeInTheDocument();
     });
 
