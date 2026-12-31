@@ -5,10 +5,9 @@
  * 2.0.
  */
 
-import { groupBy, xor } from 'lodash';
+import { groupBy, intersection, partition, xor } from 'lodash';
 import type {
   SavedObject,
-  SavedObjectBulkResult,
   SavedObjectErrorResult,
   SavedObjectsBulkCreateObject,
   SavedObjectsClientContract,
@@ -39,16 +38,16 @@ const getAddressableNamespace = (namespaces: readonly string[] = []): string | u
 const getNamespaceKey = (namespaces?: readonly string[]): string =>
   getAddressableNamespace(namespaces) ?? '';
 
-const isNotOverwritableError = (result: SavedObjectBulkResult): boolean =>
-  isSavedObjectErrorResult(result) && result.error.metadata?.isNotOverwritable === true;
-
 const formatErrors = (results: readonly SavedObjectErrorResult[]): string =>
   results.map(({ id, error }) => `${id}: ${error.message}`).join(', ');
 
-/**
- * Returns the existing `:prev` snapshots of the given package policies, across all spaces, by package policy id.
- */
-export const getPrevRevisions = async (
+// Package policy ids may contain `:`, so an ordinary package policy can have a `<id>:prev` id. Only snapshots,
+// which are never the latest revision, may be changed through these helpers.
+const isPrevRevision = ({ attributes }: SavedObject<PackagePolicySOAttributes>): boolean =>
+  attributes.latest_revision === false;
+
+// Returns the saved objects with the `:prev` ids of the given package policies, across all spaces, by package policy id.
+const getSavedObjectsWithPrevRevisionIds = async (
   savedObjectType: PackagePolicySavedObjectType,
   packagePolicyIds: readonly string[]
 ): Promise<Map<string, SavedObject<PackagePolicySOAttributes>>> => {
@@ -76,6 +75,17 @@ export const getPrevRevisions = async (
   return result;
 };
 
+/**
+ * Returns the existing `:prev` snapshots of the given package policies, across all spaces, by package policy id.
+ */
+export const getPrevRevisions = async (
+  savedObjectType: PackagePolicySavedObjectType,
+  packagePolicyIds: readonly string[]
+): Promise<Map<string, SavedObject<PackagePolicySOAttributes>>> => {
+  const savedObjects = await getSavedObjectsWithPrevRevisionIds(savedObjectType, packagePolicyIds);
+  return new Map([...savedObjects].filter(([, so]) => isPrevRevision(so)));
+};
+
 const deleteSavedObjects = async (
   savedObjectType: PackagePolicySavedObjectType,
   savedObjects: ReadonlyArray<Pick<SavedObject, 'id' | 'namespaces'>>
@@ -101,7 +111,7 @@ const deleteSavedObjects = async (
 
 /**
  * Saves `:prev` snapshots of the given package policies, in the same spaces as the package policies.
- * Replaces existing snapshots, wherever they are.
+ * Replaces existing snapshots, wherever they are. Never replaces a saved object that is not a snapshot.
  */
 export const writePrevRevisions = async (
   savedObjectType: PackagePolicySavedObjectType,
@@ -111,46 +121,38 @@ export const writePrevRevisions = async (
     return;
   }
   const isSpaceAware = savedObjectType === PACKAGE_POLICY_SAVED_OBJECT_TYPE;
-  const toCreateObject = ({
-    id,
-    attributes,
-    references,
-    namespaces,
-  }: SavedObject<PackagePolicySOAttributes>): SavedObjectsBulkCreateObject<PackagePolicySOAttributes> => ({
-    type: savedObjectType,
-    id: getPrevRevisionId(id),
-    attributes: { ...attributes, latest_revision: false },
-    references,
-    ...(isSpaceAware && namespaces?.length ? { initialNamespaces: namespaces } : {}),
+  const existing = await getSavedObjectsWithPrevRevisionIds(
+    savedObjectType,
+    currentPackagePolicySOs.map(({ id }) => id)
+  );
+
+  const [conflicting, toSnapshot] = partition(currentPackagePolicySOs, ({ id }) => {
+    const existingSO = existing.get(id);
+    return existingSO !== undefined && !isPrevRevision(existingSO);
   });
-
-  const client = getClient();
-  const { saved_objects: created } = await client.bulkCreate<PackagePolicySOAttributes>(
-    currentPackagePolicySOs.map(toCreateObject),
-    { overwrite: true }
-  );
-
-  // An existing snapshot that is in none of the package policy's spaces cannot be overwritten: delete it first.
-  const notOverwritable = currentPackagePolicySOs.filter((_so, index) =>
-    isNotOverwritableError(created[index])
-  );
-  const otherErrors = created
-    .filter(isSavedObjectErrorResult)
-    .filter((result) => !isNotOverwritableError(result));
-  if (otherErrors.length > 0) {
-    throw new Error(
-      `Failed to save previous package policy revisions: ${formatErrors(otherErrors)}`
-    );
+  if (conflicting.length > 0) {
+    appContextService
+      .getLogger()
+      .warn(
+        `Not saving previous revisions of package policies [${conflicting
+          .map(({ id }) => id)
+          .join(', ')}]: their previous revision id is used by another package policy`
+      );
   }
-  if (notOverwritable.length === 0) {
+  if (toSnapshot.length === 0) {
     return;
   }
 
-  const existing = await getPrevRevisions(
-    savedObjectType,
-    notOverwritable.map(({ id }) => id)
-  );
-  const deleteErrors = await deleteSavedObjects(savedObjectType, [...existing.values()]);
+  // A snapshot that is in none of the package policy's spaces cannot be overwritten: delete it first.
+  const toDelete = isSpaceAware
+    ? toSnapshot.flatMap(({ id, namespaces = [] }) => {
+        const existingSO = existing.get(id);
+        return existingSO && intersection(existingSO.namespaces ?? [], namespaces).length === 0
+          ? [existingSO]
+          : [];
+      })
+    : [];
+  const deleteErrors = await deleteSavedObjects(savedObjectType, toDelete);
   if (deleteErrors.length > 0) {
     throw new Error(
       `Failed to delete previous package policy revisions: ${deleteErrors
@@ -158,14 +160,28 @@ export const writePrevRevisions = async (
         .join(', ')}`
     );
   }
-  const { saved_objects: recreated } = await client.bulkCreate<PackagePolicySOAttributes>(
-    notOverwritable.map(toCreateObject),
+
+  const { saved_objects: created } = await getClient().bulkCreate<PackagePolicySOAttributes>(
+    toSnapshot.map(
+      ({
+        id,
+        attributes,
+        references,
+        namespaces,
+      }): SavedObjectsBulkCreateObject<PackagePolicySOAttributes> => ({
+        type: savedObjectType,
+        id: getPrevRevisionId(id),
+        attributes: { ...attributes, latest_revision: false },
+        references,
+        ...(isSpaceAware && namespaces?.length ? { initialNamespaces: namespaces } : {}),
+      })
+    ),
     { overwrite: true }
   );
-  const recreateErrors = recreated.filter(isSavedObjectErrorResult);
-  if (recreateErrors.length > 0) {
+  const createErrors = created.filter(isSavedObjectErrorResult);
+  if (createErrors.length > 0) {
     throw new Error(
-      `Failed to save previous package policy revisions: ${formatErrors(recreateErrors)}`
+      `Failed to save previous package policy revisions: ${formatErrors(createErrors)}`
     );
   }
 };

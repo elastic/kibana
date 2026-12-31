@@ -3081,8 +3081,11 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
           )
         );
 
-      // delete previous versions, from every space they are in
-      await deletePrevRevisions(savedObjectType, idsToDelete);
+      // delete previous versions of the deleted package policies, from every space they are in
+      await deletePrevRevisions(
+        savedObjectType,
+        statuses.filter(({ success }) => success).map(({ id }) => id)
+      );
 
       statuses.forEach(({ id, success, error }) => {
         const packagePolicy = packagePolicies.find((p) => p.id === id);

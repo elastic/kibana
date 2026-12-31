@@ -42,7 +42,11 @@ const so = (
   namespaces,
   references: [],
   version: 'WzEsMV0=',
-  attributes: { name: id, latest_revision: true, ...attributes } as PackagePolicySOAttributes,
+  attributes: {
+    name: id,
+    latest_revision: !id.endsWith(':prev'),
+    ...attributes,
+  } as PackagePolicySOAttributes,
 });
 
 describe('prev_revision', () => {
@@ -73,6 +77,16 @@ describe('prev_revision', () => {
       expect(result.get('pp1')?.id).toBe('pp1:prev');
     });
 
+    it('ignores package policies whose id looks like a :prev snapshot id', async () => {
+      jest.mocked(soClient.bulkGet).mockResolvedValue({
+        saved_objects: [so('pp1:prev', ['other'], { latest_revision: true })],
+      });
+
+      const result = await getPrevRevisions(TYPE, ['pp1']);
+
+      expect(result.size).toBe(0);
+    });
+
     it('does not pass namespaces for the legacy space agnostic type', async () => {
       jest.mocked(soClient.bulkGet).mockResolvedValue({ saved_objects: [notFound('pp1:prev')] });
 
@@ -95,14 +109,27 @@ describe('prev_revision', () => {
   });
 
   describe('writePrevRevisions', () => {
+    beforeEach(() => {
+      jest.mocked(soClient.bulkGet).mockResolvedValue({ saved_objects: [notFound('pp1:prev')] });
+      jest.mocked(soClient.bulkDelete).mockResolvedValue({ statuses: [] });
+    });
+
     it('overwrites the :prev snapshots in the spaces of the package policy', async () => {
+      jest.mocked(soClient.bulkGet).mockResolvedValue({
+        saved_objects: [so('pp1:prev', ['default'])],
+      });
       jest.mocked(soClient.bulkCreate).mockResolvedValue({
         saved_objects: [so('pp1:prev', ['default', 't1'])],
       });
 
-      await writePrevRevisions(TYPE, [so('pp1', ['default', 't1'], { revision: 3 })]);
+      await writePrevRevisions(TYPE, [
+        so('pp1', ['default', 't1'], { revision: 3, latest_revision: true }),
+      ]);
 
-      expect(soClient.bulkCreate).toHaveBeenCalledTimes(1);
+      expect(soClient.bulkGet).toHaveBeenCalledWith([
+        { id: 'pp1:prev', type: TYPE, namespaces: ['*'] },
+      ]);
+      expect(soClient.bulkDelete).not.toHaveBeenCalled();
       expect(soClient.bulkCreate).toHaveBeenCalledWith(
         [
           {
@@ -129,48 +156,52 @@ describe('prev_revision', () => {
       );
     });
 
-    it('deletes and recreates a :prev snapshot that is in none of the package policy spaces', async () => {
-      jest
-        .mocked(soClient.bulkCreate)
-        .mockResolvedValueOnce({
-          saved_objects: [
-            {
-              ...so('pp1:prev', []),
-              error: {
-                statusCode: 409,
-                error: 'Conflict',
-                message: 'conflict',
-                metadata: { isNotOverwritable: true },
-              },
-            },
-            so('pp2:prev', ['t1']),
-          ],
-        })
-        .mockResolvedValueOnce({ saved_objects: [so('pp1:prev', ['t1'])] });
+    it('deletes a :prev snapshot that is in none of the package policy spaces before creating it', async () => {
       jest.mocked(soClient.bulkGet).mockResolvedValue({
-        saved_objects: [so('pp1:prev', ['default'])],
+        saved_objects: [so('pp1:prev', ['default']), so('pp2:prev', ['t1'])],
       });
-      jest.mocked(soClient.bulkDelete).mockResolvedValue({
-        statuses: [{ id: 'pp1:prev', type: TYPE, success: true }],
+      jest.mocked(soClient.bulkCreate).mockResolvedValue({
+        saved_objects: [so('pp1:prev', ['t1']), so('pp2:prev', ['t1'])],
       });
 
       await writePrevRevisions(TYPE, [so('pp1', ['t1']), so('pp2', ['t1'])]);
 
+      expect(soClient.bulkDelete).toHaveBeenCalledTimes(1);
       expect(soClient.bulkDelete).toHaveBeenCalledWith([{ id: 'pp1:prev', type: TYPE }], {
         force: true,
         namespace: 'default',
       });
-      expect(soClient.bulkCreate).toHaveBeenCalledTimes(2);
-      expect(jest.mocked(soClient.bulkCreate).mock.calls[1][0]).toEqual([
+      expect(jest.mocked(soClient.bulkCreate).mock.calls[0][0]).toEqual([
         expect.objectContaining({ id: 'pp1:prev', initialNamespaces: ['t1'] }),
+        expect.objectContaining({ id: 'pp2:prev', initialNamespaces: ['t1'] }),
       ]);
     });
 
-    it('throws on other per object errors', async () => {
+    it('never replaces a package policy whose id looks like a :prev snapshot id', async () => {
+      jest.mocked(soClient.bulkGet).mockResolvedValue({
+        saved_objects: [so('pp1:prev', ['other'], { latest_revision: true }), notFound('pp2:prev')],
+      });
+      jest.mocked(soClient.bulkCreate).mockResolvedValue({
+        saved_objects: [so('pp2:prev', ['default'])],
+      });
+
+      await writePrevRevisions(TYPE, [so('pp1', ['default']), so('pp2', ['default'])]);
+
+      expect(soClient.bulkDelete).not.toHaveBeenCalled();
+      expect(jest.mocked(soClient.bulkCreate).mock.calls[0][0]).toEqual([
+        expect.objectContaining({ id: 'pp2:prev' }),
+      ]);
+      expect(appContextService.getLogger().warn).toHaveBeenCalledWith(
+        'Not saving previous revisions of package policies [pp1]: their previous revision id is used by another package policy'
+      );
+    });
+
+    it('throws on per object errors', async () => {
       jest.mocked(soClient.bulkCreate).mockResolvedValue({
         saved_objects: [
           {
-            ...so('pp1:prev', []),
+            id: 'pp1:prev',
+            type: TYPE,
             error: { statusCode: 400, error: 'Bad Request', message: 'boom' },
           },
         ],
@@ -183,6 +214,7 @@ describe('prev_revision', () => {
 
     it('does nothing without package policies', async () => {
       await writePrevRevisions(TYPE, []);
+      expect(soClient.bulkGet).not.toHaveBeenCalled();
       expect(soClient.bulkCreate).not.toHaveBeenCalled();
     });
   });
@@ -261,6 +293,17 @@ describe('prev_revision', () => {
       );
     });
 
+    it('never moves a package policy whose id looks like a :prev snapshot id', async () => {
+      jest.mocked(soClient.bulkGet).mockResolvedValueOnce({
+        saved_objects: [so('pp1:prev', ['other'], { latest_revision: true })],
+      });
+
+      await syncPrevRevisionSpaces(['pp1']);
+
+      expect(soClient.bulkGet).toHaveBeenCalledTimes(1);
+      expect(soClient.updateObjectsSpaces).not.toHaveBeenCalled();
+    });
+
     it('does nothing when no :prev snapshot exists', async () => {
       jest.mocked(soClient.bulkGet).mockResolvedValue({ saved_objects: [notFound('pp1:prev')] });
 
@@ -293,6 +336,16 @@ describe('prev_revision', () => {
         force: true,
         namespace: 't1',
       });
+    });
+
+    it('never deletes a package policy whose id looks like a :prev snapshot id', async () => {
+      jest.mocked(soClient.bulkGet).mockResolvedValue({
+        saved_objects: [so('pp1:prev', ['other'], { latest_revision: true })],
+      });
+
+      await deletePrevRevisions(TYPE, ['pp1']);
+
+      expect(soClient.bulkDelete).not.toHaveBeenCalled();
     });
 
     it('logs errors instead of throwing', async () => {
