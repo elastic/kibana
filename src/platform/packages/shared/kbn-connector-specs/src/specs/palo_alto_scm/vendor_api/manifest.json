@@ -1,0 +1,396 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 200,
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/folders",
+        "source": "setup"
+      }
+    ],
+    "createAddress": [
+      {
+        "method": "post",
+        "path": "/addresses",
+        "source": "objects"
+      }
+    ],
+    "createAddressGroup": [
+      {
+        "method": "post",
+        "path": "/address-groups",
+        "source": "objects"
+      }
+    ],
+    "createExternalDynamicList": [
+      {
+        "method": "post",
+        "path": "/external-dynamic-lists",
+        "source": "objects"
+      }
+    ],
+    "createSecurityRule": [
+      {
+        "method": "post",
+        "path": "/security-rules",
+        "source": "security"
+      }
+    ],
+    "createTag": [
+      {
+        "method": "post",
+        "path": "/tags",
+        "source": "objects"
+      }
+    ],
+    "createUrlCategory": [
+      {
+        "method": "post",
+        "path": "/url-categories",
+        "source": "security"
+      }
+    ],
+    "deleteAddress": [
+      {
+        "method": "delete",
+        "path": "/addresses/{id}",
+        "source": "objects"
+      }
+    ],
+    "deleteAddressGroup": [
+      {
+        "method": "delete",
+        "path": "/address-groups/{id}",
+        "source": "objects"
+      }
+    ],
+    "deleteExternalDynamicList": [
+      {
+        "method": "delete",
+        "path": "/external-dynamic-lists/{id}",
+        "source": "objects"
+      }
+    ],
+    "deleteSecurityRule": [
+      {
+        "method": "delete",
+        "path": "/security-rules/{id}",
+        "source": "security"
+      }
+    ],
+    "deleteTag": [
+      {
+        "method": "delete",
+        "path": "/tags/{id}",
+        "source": "objects"
+      }
+    ],
+    "deleteUrlCategory": [
+      {
+        "method": "delete",
+        "path": "/url-categories/{id}",
+        "source": "security"
+      }
+    ],
+    "getConfigJob": [
+      {
+        "method": "get",
+        "path": "/jobs/{id}",
+        "source": "operations"
+      }
+    ],
+    "getUser": [
+      {
+        "method": "post",
+        "path": "/cie/directory-sync/v1/cache-users",
+        "source": "ciedss"
+      }
+    ],
+    "listAddressGroups": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 200,
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/address-groups",
+        "source": "objects"
+      }
+    ],
+    "listAddresses": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 200,
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/addresses",
+        "source": "objects"
+      }
+    ],
+    "listConfigVersions": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 200,
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/config-versions",
+        "source": "operations"
+      }
+    ],
+    "listCustomUrlCategories": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 200,
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/url-categories",
+        "source": "security"
+      }
+    ],
+    "listExternalDynamicLists": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 200,
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/external-dynamic-lists",
+        "source": "objects"
+      }
+    ],
+    "listFolders": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 200,
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/folders",
+        "source": "setup"
+      }
+    ],
+    "listQuarantinedDevices": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/quarantined-devices",
+        "source": "objects"
+      }
+    ],
+    "listSecurityRules": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 200,
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/security-rules",
+        "source": "security"
+      }
+    ],
+    "listTags": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 200,
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/tags",
+        "source": "objects"
+      }
+    ],
+    "listUrlCategories": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/url-filtering-categories",
+        "source": "security"
+      }
+    ],
+    "pushCandidateConfig": [
+      {
+        "method": "post",
+        "path": "/config-versions/candidate:push",
+        "source": "operations"
+      }
+    ],
+    "quarantineHost": [
+      {
+        "method": "post",
+        "path": "/quarantined-devices",
+        "source": "objects"
+      }
+    ],
+    "releaseQuarantinedHost": [
+      {
+        "method": "delete",
+        "path": "/quarantined-devices",
+        "source": "objects"
+      }
+    ],
+    "rollbackRunningConfig": [
+      {
+        "method": "post",
+        "path": "/config-versions:push",
+        "source": "operations"
+      }
+    ],
+    "updateAddress": [
+      {
+        "method": "put",
+        "path": "/addresses/{id}",
+        "source": "objects"
+      }
+    ],
+    "updateAddressGroup": [
+      {
+        "method": "get",
+        "path": "/address-groups/{id}",
+        "source": "objects"
+      },
+      {
+        "method": "put",
+        "path": "/address-groups/{id}",
+        "source": "objects"
+      }
+    ],
+    "updateExternalDynamicList": [
+      {
+        "method": "put",
+        "path": "/external-dynamic-lists/{id}",
+        "source": "objects"
+      }
+    ],
+    "updateSecurityRule": [
+      {
+        "method": "put",
+        "path": "/security-rules/{id}",
+        "source": "security"
+      }
+    ],
+    "updateTag": [
+      {
+        "method": "put",
+        "path": "/tags/{id}",
+        "source": "objects"
+      }
+    ],
+    "updateUrlCategory": [
+      {
+        "method": "put",
+        "path": "/url-categories/{id}",
+        "source": "security"
+      }
+    ]
+  },
+  "sources": {
+    "ciedss": {
+      "apiVersion": "1.0.1",
+      "fetchedAt": "2026-12-15T11:01:18.753Z",
+      "format": "openapi",
+      "url": "https://raw.githubusercontent.com/PaloAltoNetworks/pan.dev/master/openapi-specs/scm/config/ciedss/CIE-DSS-R2.yaml"
+    },
+    "objects": {
+      "apiVersion": "2.0.0",
+      "fetchedAt": "2026-12-15T11:01:19.141Z",
+      "format": "openapi",
+      "url": "https://raw.githubusercontent.com/PaloAltoNetworks/pan.dev/master/openapi-specs/scm/config/sase/objects/objects_R3.yaml"
+    },
+    "operations": {
+      "apiVersion": "2.0.0",
+      "fetchedAt": "2026-12-15T10:50:20.088Z",
+      "format": "openapi",
+      "url": "https://raw.githubusercontent.com/PaloAltoNetworks/pan.dev/master/openapi-specs/scm/config/sase/operations/config-operations_R3.yaml"
+    },
+    "security": {
+      "apiVersion": "2.0.0",
+      "fetchedAt": "2026-12-15T10:50:19.595Z",
+      "format": "openapi",
+      "url": "https://raw.githubusercontent.com/PaloAltoNetworks/pan.dev/master/openapi-specs/scm/config/sase/security/security-services.yaml"
+    },
+    "setup": {
+      "apiVersion": "2.0.0",
+      "fetchedAt": "2026-12-15T10:50:20.399Z",
+      "format": "openapi",
+      "url": "https://raw.githubusercontent.com/PaloAltoNetworks/pan.dev/master/openapi-specs/scm/config/sase/setup/config-setup_R3.yaml"
+    }
+  }
+}

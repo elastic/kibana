@@ -637,6 +637,139 @@ describe('huntCoordinator', () => {
     expect(result).not.toHaveProperty('technologies');
   });
 
+  describe('actionable_indices_note', () => {
+    const NOTE = 'Not the hunt scope: test note';
+    const scopeWithNote = {
+      ...okScope,
+      actionable_indices_note: NOTE,
+      actionable_indices: ['logs-endpoint.events.process-default*'],
+    };
+
+    const assertNoteBeforeActionable = (result: { actionable_indices_note?: string }) => {
+      expect(result.actionable_indices_note).toBe(NOTE);
+      const keys = Object.keys(result);
+      expect(keys.indexOf('actionable_indices_note')).toBe(keys.indexOf('actionable_indices') - 1);
+    };
+
+    it('copies the note on the tier1_only path', async () => {
+      const { resolveHuntScope: mockScope } = jest.requireMock('./common/resolve_index_scope');
+      mockScope.mockResolvedValueOnce(scopeWithNote);
+
+      const result = await huntCoordinator({ esClient, reportsEsClient: esClient }, {}, logger, {
+        spaceId: 'default',
+        indexPatterns: INDEX_PATTERNS,
+        trigger: 'scheduled',
+        run_id: 'run-note-tier1-only',
+        tier2_when: 'on_hits',
+        text: 'report text',
+      });
+
+      expect(result.status).toBe('tier1_only');
+      assertNoteBeforeActionable(result);
+    });
+
+    it('copies the note on the tier2_only_skipped path', async () => {
+      const { resolveHuntScope: mockScope } = jest.requireMock('./common/resolve_index_scope');
+      const mockModels = allTiers({} as ScopedModel);
+      mockScope.mockResolvedValueOnce(scopeWithNote);
+
+      const result = await huntCoordinator(
+        { esClient, reportsEsClient: esClient },
+        mockModels,
+        logger,
+        {
+          spaceId: 'default',
+          indexPatterns: INDEX_PATTERNS,
+          trigger: 'scheduled',
+          run_id: 'run-note-tier2-skipped',
+          // no text → tier2_only_skipped
+        }
+      );
+
+      expect(result.status).toBe('tier2_only_skipped');
+      assertNoteBeforeActionable(result);
+    });
+
+    it('copies the note on the tier1_and_tier2 path', async () => {
+      const { resolveHuntScope: mockScope } = jest.requireMock('./common/resolve_index_scope');
+      const { huntForThreat: mockT1 } = jest.requireMock('./tier1/hunt_for_threat');
+      const mockModels = allTiers({} as ScopedModel);
+      mockScope.mockResolvedValueOnce(scopeWithNote);
+      mockT1.mockResolvedValueOnce(
+        buildTier1Result({
+          iocs: [{ type: 'ip', value: '192.0.2.30' }],
+          searchedIocCount: 1,
+        })
+      );
+
+      const result = await huntCoordinator(
+        { esClient, reportsEsClient: esClient },
+        mockModels,
+        logger,
+        {
+          spaceId: 'default',
+          indexPatterns: INDEX_PATTERNS,
+          trigger: 'scheduled',
+          run_id: 'run-note-both-tiers',
+          iocs: [{ type: 'ip', value: '192.0.2.30' }],
+          text: 'report text',
+          tier2_when: 'always',
+        }
+      );
+
+      expect(result.status).toBe('tier1_and_tier2');
+      assertNoteBeforeActionable(result);
+    });
+
+    it('omits the note when the scope has none', async () => {
+      const { resolveHuntScope: mockScope } = jest.requireMock('./common/resolve_index_scope');
+      mockScope.mockResolvedValueOnce({
+        ...okScope,
+        actionable_indices: ['logs-endpoint.events.process-default*'],
+      });
+
+      const result = await huntCoordinator({ esClient, reportsEsClient: esClient }, {}, logger, {
+        spaceId: 'default',
+        indexPatterns: INDEX_PATTERNS,
+        trigger: 'scheduled',
+        run_id: 'run-note-absent',
+        tier2_when: 'on_hits',
+        text: 'report text',
+      });
+
+      expect(result).not.toHaveProperty('actionable_indices_note');
+    });
+
+    it('omits the note when the scope is blocked', async () => {
+      const { resolveHuntScope: mockScope } = jest.requireMock('./common/resolve_index_scope');
+      mockScope.mockResolvedValueOnce(blockedScope('blocked:empty_universe'));
+
+      const result = await huntCoordinator({ esClient, reportsEsClient: esClient }, {}, logger, {
+        spaceId: 'default',
+        indexPatterns: INDEX_PATTERNS,
+        trigger: 'scheduled',
+        run_id: 'run-note-blocked',
+      });
+
+      expect(result.status).toBe('blocked');
+      expect(result).not.toHaveProperty('actionable_indices_note');
+    });
+
+    it('omits the note when scope resolution fails', async () => {
+      const { resolveHuntScope: mockScope } = jest.requireMock('./common/resolve_index_scope');
+      mockScope.mockRejectedValueOnce(new Error('resolve blew up'));
+
+      const result = await huntCoordinator({ esClient, reportsEsClient: esClient }, {}, logger, {
+        spaceId: 'default',
+        indexPatterns: INDEX_PATTERNS,
+        trigger: 'scheduled',
+        run_id: 'run-note-failed',
+      });
+
+      expect(result).not.toHaveProperty('actionable_indices_note');
+    });
+  });
+
   it('derives the Investigation headline and narrative from the outcome, naming the report', async () => {
     const { loadReportHuntContext: mockLoad } = jest.requireMock('./common/load_report_context');
     mockLoad.mockResolvedValueOnce({

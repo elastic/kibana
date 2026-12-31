@@ -221,13 +221,6 @@ export class VersionSpecificPolicyAssignmentTask {
     core: CoreSetup,
     signal: AbortSignal
   ) => {
-    if (!appContextService.getExperimentalFeatures().enableVersionSpecificPolicies) {
-      this.logger.debug(
-        '[VersionSpecificPolicyAssignmentTask] Aborting runTask: version specific policies feature is disabled'
-      );
-      return;
-    }
-
     if (!this.wasStarted) {
       this.logger.debug(
         '[VersionSpecificPolicyAssignmentTask] Aborting runTask(): task not started yet'

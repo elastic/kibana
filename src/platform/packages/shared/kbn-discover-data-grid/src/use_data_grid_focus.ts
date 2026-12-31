@@ -87,10 +87,17 @@ const elementOwnsFocus = (element: HTMLElement | null | undefined): boolean =>
     element && (document.activeElement === element || element.contains(document.activeElement))
   );
 
-const scrollElementIntoView = (element: HTMLElement): void => {
+/** Scrolls the element into view, by as little as it needs, in every scroll box that cuts it off. */
+export const scrollElementIntoView = (element: HTMLElement): void => {
   if (typeof element.scrollIntoView === 'function') {
     element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
+};
+
+/** Whether text is selected on the page, which the grid's copy and its clicks leave alone. */
+export const hasExplicitTextSelection = (): boolean => {
+  const selection = window.getSelection();
+  return Boolean(selection && !selection.isCollapsed && selection.toString().length > 0);
 };
 
 const areIdListsEqual = (first: readonly string[], second: readonly string[]): boolean =>

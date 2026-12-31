@@ -77,7 +77,6 @@ export type {
   TableActionGroup,
   TableActions,
 } from './table_actions';
-export { resolveTableActions } from './table_actions';
 
 function ActionsCell<T extends object>({
   item,

@@ -42,6 +42,7 @@ const connection = (
     ...(relationshipTitle !== undefined ? { title: relationshipTitle } : {}),
   },
   relation,
+  direction: 'outgoing',
   ki,
 });
 

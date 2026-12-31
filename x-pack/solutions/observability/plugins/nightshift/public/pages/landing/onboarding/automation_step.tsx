@@ -76,6 +76,12 @@ const AUTOMATION_PITCH = i18n.translate('xpack.nightshift.onboarding.automate.au
 const TRIGGER_ALERT = i18n.translate('xpack.nightshift.onboarding.automate.triggerAlert', {
   defaultMessage: 'alert',
 });
+const TRIGGER_SIGNIFICANT_EVENT = i18n.translate(
+  'xpack.nightshift.onboarding.automate.triggerSignificantEventLabel',
+  {
+    defaultMessage: 'a significant event',
+  }
+);
 const TRIGGER_SLACK = i18n.translate('xpack.nightshift.onboarding.automate.triggerSlack', {
   defaultMessage: 'a Slack message',
 });
@@ -89,6 +95,7 @@ const triggeredByLabel = (automation: Automation): string => {
       automation.trigger.rows.map((row) => {
         if (row.kind === 'slack') return TRIGGER_SLACK;
         if (row.kind === 'schedule') return TRIGGER_SCHEDULE;
+        if (row.kind === 'significant_event') return TRIGGER_SIGNIFICANT_EVENT;
         return TRIGGER_ALERT;
       })
     ),
@@ -145,7 +152,6 @@ export function OnboardingAutomationStep({
 
   return (
     <div data-test-subj="nightshiftOnboardingAutomationStep">
-      {/* Section title lives above the onboarding grid so Get started lines up with this card. */}
       <TrialInvestigationCard
         investigation={investigation}
         isSelected={isInvestigationSelected}
@@ -466,10 +472,11 @@ function AutomationCards({
   canManage: boolean;
   editDisabledReason?: string;
 }): React.ReactElement {
+  const { euiTheme } = useEuiTheme();
   return (
     <div
       data-test-subj="nightshiftOnboardingAutomationCards"
-      css={sourceGridStyles}
+      css={sourceGridStyles(euiTheme)}
       role="list"
       aria-label={i18n.translate('xpack.nightshift.onboarding.automate.cardsLabel', {
         defaultMessage: 'Automations',

@@ -8,7 +8,7 @@
  */
 
 import { AsyncLocalStorage } from 'async_hooks';
-import { mockCoreContext } from '@kbn/core-base-server-mocks';
+import { mockCoreContext } from '@kbn/core-base-server/mocks';
 import { createTestEnv, getEnvOptions } from '@kbn/config-mocks';
 import { defineTopic, PUBSUB_MAX_ID_LENGTH } from '@kbn/core-pubsub-server';
 import type { PubSubEvent, PubSubEventInit, Topic } from '@kbn/core-pubsub-server';

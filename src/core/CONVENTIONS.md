@@ -374,6 +374,20 @@ The following conventions apply to development inside `src/core`. Although many
 may be more widely applicable, adoption within the rest of Kibana is not the
 primary objective.
 
+### Organising service code
+
+Group related code by service. For example, Preboot keeps its
+[plugin contract](packages/preboot/server/src/contracts.ts),
+[internal contract](packages/preboot/server/src/types.ts),
+[implementation](packages/preboot/server/src/preboot_service.ts), mock and tests
+in one directory. Use `export type` in the public entry point so importing the
+contract does not load the implementation.
+
+When consolidating packages, preserve existing file boundaries. Decide separately
+whether combining files makes the API easier to understand and change.
+A separate project may still be necessary to avoid dependency cycles or keep
+a widely used contract lightweight.
+
 ### 1. Exposing API Types
 
 The following applies to types that describe the entire surface area of Core
@@ -384,10 +398,10 @@ APIs and does not apply to internal types.
 
    ```ts
    // -- good --
-   import { IRouter } from 'src/core/server';
+   import type { IRouter } from '@kbn/core/server';
 
    // -- bad --
-   import { IRouter } from 'src/core/server/http/router.ts';
+   import type { IRouter } from '@kbn/core-http-server/src/router/router';
    ```
 
    > Why? This is required for generating documentation from our inline

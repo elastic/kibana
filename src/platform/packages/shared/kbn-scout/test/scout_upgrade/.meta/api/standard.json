@@ -1,0 +1,50 @@
+{
+  "sha1": "b161076a68d45f32f81555855769ed76fe10a8a3",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "f2e434c14850855-fef3cd5d389a1e3",
+      "title": "Data view upgrade scenario: prepare creates documents and a data view over them",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/packages/shared/kbn-scout/test/scout_upgrade/api/tests/data_view/prepare.spec.ts",
+        "line": 20,
+        "column": 21
+      }
+    },
+    {
+      "id": "7c8d3eee6177ccd-122317c23d3151a",
+      "title": "Data view upgrade scenario: verify the data view and its documents are still there",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/packages/shared/kbn-scout/test/scout_upgrade/api/tests/data_view/verify.spec.ts",
+        "line": 20,
+        "column": 21
+      }
+    },
+    {
+      "id": "7c8d3eee6177ccd-aebb1fc60633868",
+      "title": "Data view upgrade scenario: verify the data view did not leak into the default space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/packages/shared/kbn-scout/test/scout_upgrade/api/tests/data_view/verify.spec.ts",
+        "line": 26,
+        "column": 38
+      }
+    }
+  ]
+}

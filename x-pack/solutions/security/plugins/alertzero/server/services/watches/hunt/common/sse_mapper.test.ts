@@ -1910,6 +1910,157 @@ describe('buildUnconfirmedSseData', () => {
 
     expect(unconfirmedOf(withTier2Behaviors(MATCHES_ONLY, behaviors))).toHaveLength(20);
   });
+
+  describe("a match's validation", () => {
+    const rows = matchBehavior().unlinked_match;
+    const validation = {
+      outcome: 'suspected' as const,
+      severity: 'high' as const,
+      reason_code: 'attack' as const,
+      verdict: 'needs_more_work' as const,
+      reason: 'A service unit is written from a temporary path.',
+    };
+    const storedOf = (unlinkedMatch: ReturnType<typeof matchBehavior>['unlinked_match']) => {
+      const [entry] = unconfirmedOf(
+        withTier2Behaviors(MATCHES_ONLY, [matchBehavior({ unlinked_match: unlinkedMatch })])
+      );
+      return {
+        unlinkedMatch: huntResultOf(entry).tier2?.behaviors[0].unlinked_match,
+        entities: entry.data.entities.map(({ value }) => value),
+        events: entry.data.events?.map(({ event_id: id }) => id),
+        issues: writeIssues(entry.data),
+      };
+    };
+
+    it('is stored beside the rows', () => {
+      expect(storedOf({ ...rows, validation })).toEqual({
+        unlinkedMatch: { ...rows, validation },
+        entities: [MATCH_HOST, MATCH_USER],
+        events: ['match-evt-1'],
+        issues: [],
+      });
+    });
+
+    it('is dropped alone when invalid, keeping the hosts, users and rows', () => {
+      expect(storedOf({ ...rows, validation: { ...validation, reason: 'r'.repeat(601) } })).toEqual(
+        {
+          unlinkedMatch: rows,
+          entities: [MATCH_HOST, MATCH_USER],
+          events: ['match-evt-1'],
+          issues: [],
+        }
+      );
+    });
+
+    it('is stored alone when the match kept no rows', () => {
+      expect(storedOf({ validation })).toEqual({
+        unlinkedMatch: { validation },
+        entities: [],
+        events: [],
+        issues: [],
+      });
+    });
+
+    const findingOf = (unlinkedMatch: ReturnType<typeof matchBehavior>['unlinked_match']) => {
+      const [entry] = unconfirmedOf(
+        withTier2Behaviors(MATCHES_ONLY, [
+          matchBehavior({
+            execution: {
+              executed: true,
+              row_count: 3,
+              hit: false,
+              inconclusive_reason: 'unlinked_to_report',
+            },
+            unlinked_match: unlinkedMatch,
+          }),
+        ])
+      );
+      const huntResult = huntResultOf(entry);
+      return {
+        severity: entry.data.severity,
+        confidence: entry.data.confidence,
+        indicatorConfidence: entry.data.security_knowledge_indicators.map(
+          ({ confidence }) => confidence
+        ),
+        hasConfirmedHit: huntResult.has_confirmed_hit,
+        hitSources: huntResult.hit_sources,
+        unconfirmedTechniqueId: entry.data.unconfirmed_technique_id,
+        corroboratedTechniqueId: entry.data.corroborated_technique_id,
+        evidenceFor: entry.data.evidence_for,
+        storedReason: huntResult.tier2?.behaviors[0].unlinked_match?.validation?.reason,
+        issues: writeIssues(entry.data),
+      };
+    };
+
+    it('makes a Suspected hit at the severity the model gave, still unconfirmed, with its reason kept', () => {
+      expect(findingOf({ ...rows, validation })).toEqual({
+        severity: 'high',
+        confidence: 0.3,
+        indicatorConfidence: [0.3],
+        hasConfirmedHit: false,
+        hitSources: [],
+        unconfirmedTechniqueId: MATCH_TECHNIQUE_ID,
+        corroboratedTechniqueId: undefined,
+        evidenceFor: [
+          'Suspected hit: the Behavior Hunt query for T1543.002 matched 3 row(s), and a model read at least one row as attack activity, at high severity. Nothing ties the rows to this report, so nothing here is confirmed.',
+        ],
+        storedReason: validation.reason,
+        issues: [],
+      });
+    });
+
+    it('keeps the model reason out of the evidence bullet', () => {
+      expect(findingOf({ ...rows, validation }).evidenceFor.join('\n')).not.toContain(
+        validation.reason
+      );
+    });
+
+    const NEEDS_REVIEW_THREE_ROWS =
+      'Needs review: the Behavior Hunt query for T1543.002 matched 3 row(s), and nothing ties them to this report.';
+
+    it.each([
+      ['not_validated', undefined],
+      ['check_failed', undefined],
+      ['row_limit', 'needs_more_work'],
+      ['read_as_routine', 'not_important'],
+      ['inconclusive', 'inconclusive'],
+    ] as const)(
+      'stays a low finding that needs review, with the same bullet, when the reason code is %s',
+      (reasonCode, verdict) => {
+        expect(
+          findingOf({
+            ...rows,
+            validation: {
+              outcome: 'needs_review',
+              severity: 'low',
+              reason_code: reasonCode,
+              ...(verdict ? { verdict } : {}),
+              reason: 'The rows look like a scheduled task.',
+            },
+          })
+        ).toMatchObject({ severity: 'low', evidenceFor: [NEEDS_REVIEW_THREE_ROWS] });
+      }
+    );
+
+    it('takes a severity only from a Suspected hit', () => {
+      expect(
+        findingOf({
+          ...rows,
+          validation: {
+            outcome: 'needs_review',
+            severity: 'critical',
+            reason_code: 'inconclusive',
+          },
+        })
+      ).toMatchObject({ severity: 'low', evidenceFor: [NEEDS_REVIEW_THREE_ROWS] });
+    });
+
+    it('stays a low finding that needs review when the validation is invalid', () => {
+      expect(
+        findingOf({ ...rows, validation: { ...validation, reason: 'r'.repeat(601) } })
+      ).toMatchObject({ severity: 'low', evidenceFor: [NEEDS_REVIEW_THREE_ROWS], issues: [] });
+    });
+  });
 });
 
 describe('buildSseData on a run with a match', () => {

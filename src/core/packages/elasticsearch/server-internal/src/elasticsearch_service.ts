@@ -11,7 +11,7 @@ import type { Observable } from 'rxjs';
 import { map, takeUntil, firstValueFrom, Subject } from 'rxjs';
 
 import type { Logger } from '@kbn/logging';
-import type { CoreContext, CoreService } from '@kbn/core-base-server-internal';
+import type { CoreContext, CoreService } from '@kbn/core-base-server/internal';
 import type { AnalyticsServiceSetup } from '@kbn/core-analytics-server';
 import type {
   InternalExecutionContextSetup,

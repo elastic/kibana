@@ -12,7 +12,7 @@ import { EuiThemeProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
-import { docLinksServiceMock } from '@kbn/core-doc-links-browser-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';
 import { ElasticsearchHomeProvider } from './context';
 import type { ElasticsearchHomePageProps, ElasticsearchHomeServices } from './types';
 

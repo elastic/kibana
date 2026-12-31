@@ -133,6 +133,7 @@ function makeClient(depsOverrides: Partial<KnowledgeIndicatorClientDeps> = {}): 
         Promise.resolve({ createdIds: rules.map(({ id }) => id) })
       ),
     updateRule: jest.fn().mockResolvedValue(undefined),
+    updateExistingRule: jest.fn().mockResolvedValue(true),
     bulkDeleteRules: jest.fn().mockResolvedValue(undefined),
     setRulesEnabled: jest.fn().mockResolvedValue(undefined),
     findExistingRuleIds: jest.fn().mockResolvedValue([]),
@@ -866,6 +867,7 @@ describe('KnowledgeIndicatorClient.findIndicators search', () => {
           Promise.resolve({ createdIds: rules.map(({ id }) => id) })
         ),
       updateRule: jest.fn().mockResolvedValue(undefined),
+      updateExistingRule: jest.fn().mockResolvedValue(true),
       bulkDeleteRules: jest.fn().mockResolvedValue(undefined),
       setRulesEnabled: jest.fn().mockResolvedValue(undefined),
       findExistingRuleIds: jest.fn().mockResolvedValue([]),
