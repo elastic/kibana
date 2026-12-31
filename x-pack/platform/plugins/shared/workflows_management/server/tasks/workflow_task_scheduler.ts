@@ -10,7 +10,6 @@ import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import {
   calculateNextRunAtFromSchedule,
-  type ConcreteTaskInstance,
   type TaskManagerStartContract,
   TaskStatus,
 } from '@kbn/task-manager-plugin/server';
@@ -132,7 +131,7 @@ export class WorkflowTaskScheduler {
     // schedule can be reconstructed without that writer's request.
     let target = { trigger, binding };
     for (let attempt = 0; attempt < 3; attempt++) {
-      const task = await this.replaceWorkflowTask(
+      const taskId = await this.replaceWorkflowTask(
         workflowId,
         spaceId,
         target.trigger,
@@ -141,18 +140,14 @@ export class WorkflowTaskScheduler {
       const latest = await this.getWorkflow(workflowId, spaceId);
       const scheduled = getActiveTrigger(latest);
       if (!latest || !scheduled) {
-        // A disable can finish while schedule() is in flight. Do not clean up a newer writer's task.
-        const current = await this.getTaskIfExists(task.id);
-        if (current && task.version && current.version === task.version) {
-          await this.taskManager.removeIfExists(task.id);
-        } else if (current) {
-          this.logger.warn(
-            `Scheduled task ${task.id} changed while the workflow was unscheduled. Check its current schedule.`
-          );
-        }
-        return task.id;
+        // Task Manager deletes by ID. A concurrent re-enable may already own that ID.
+        // The scheduled runner checks the saved workflow and skips leftover ticks.
+        this.logger.warn(
+          `Workflow ${workflowId} in space ${spaceId} was unscheduled during replacement of ${taskId}. Leaving the task for the scheduled runner to check.`
+        );
+        return taskId;
       }
-      if (matchesBinding(latest, target.binding)) return task.id;
+      if (matchesBinding(latest, target.binding)) return taskId;
       if (findRunAsMode(latest.definition?.settings?.run_as ?? '') !== 'owner') break;
       target = {
         trigger: scheduled,
@@ -181,7 +176,7 @@ export class WorkflowTaskScheduler {
     spaceId: string,
     trigger: WorkflowTrigger,
     binding: ScheduleBinding
-  ): Promise<ConcreteTaskInstance> {
+  ): Promise<string> {
     const { definitionHash } = binding;
     const owner = 'request' in binding ? undefined : binding;
     const taskId = `workflow:${workflowId}:${trigger.type}`;
@@ -246,7 +241,7 @@ export class WorkflowTaskScheduler {
         taskInstance,
         'request' in binding ? { request: binding.request } : undefined
       );
-      return scheduledTask;
+      return scheduledTask.id;
     } catch (err) {
       if (
         SavedObjectsErrorHelpers.isConflictError(err) ||
@@ -264,7 +259,7 @@ export class WorkflowTaskScheduler {
           this.logger.debug(
             `Scheduled task for workflow ${workflowId} was created by a concurrent save`
           );
-          return winner;
+          return winner.id;
         }
         throw new ConcurrentScheduleUpdateError(workflowId);
       }

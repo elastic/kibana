@@ -111,6 +111,7 @@ steps:
       ...execution().context,
       resumeInput: { approved: true },
       resumeInputStepExecutionId: first.id,
+      resumeInputStepResumedAt: now.toISOString(),
       resumedBy: 'alice',
       resumedAt: now.toISOString(),
     };
@@ -122,6 +123,35 @@ steps:
     jest.setSystemTime(new Date(now.getTime() + 3_600_000));
     await fixture.resumeWorkflow();
     expect(execution().status).toBe(ExecutionStatus.FAILED);
+    expect(fixture.loggerMock.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Discarding stale resume input')
+    );
+  });
+
+  it('accepts an answer from an older writer that left the previous step tag in place', async () => {
+    const first = steps().find(({ stepId }) => stepId === 'first');
+    if (!first) throw new Error('Missing first step');
+    const answer = stepType === 'waitForApproval' ? { approved: true } : {};
+    execution().context = { ...execution().context, resumeInput: answer };
+    await fixture.resumeWorkflow();
+    expect(execution().currentNodeId).toBe('second');
+    execution().context = {
+      ...execution().context,
+      resumeInputStepExecutionId: first.id,
+      resumeInputStepResumedAt: now.toISOString(),
+      resumeInput: answer,
+      resumedAt: new Date(now.getTime() + 1000).toISOString(),
+      resumedBy: 'bob',
+    };
+    await fixture.resumeWorkflow();
+    expect(execution().status).toBe(ExecutionStatus.COMPLETED);
+    expect(execution().context).toMatchObject({
+      resumeInput: null,
+      resumeInputStepExecutionId: null,
+      resumeInputStepResumedAt: null,
+      pendingInteractiveResume: false,
+      resumeInputTakenFor: null,
+    });
   });
 
   it('still enforces the HITL deadline without input', async () => {

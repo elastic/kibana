@@ -139,6 +139,7 @@ import {
 } from './repositories/data_access_layer';
 import { LogsRepository } from './repositories/logs_repository';
 import { initializeLogsRepositoryDataStream } from './repositories/logs_repository/data_stream';
+import { hasStaleResumeInput } from './repositories/resume_context_revert';
 import { StepExecutionRepository } from './repositories/step_execution_repository';
 import { WorkflowExecutionRepository } from './repositories/workflow_execution_repository';
 import {
@@ -1013,11 +1014,13 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                     );
                     return;
                   }
-                  requestImmediateClaim = isFastResume(execution.context);
-                  isUserInteractive =
-                    requestImmediateClaim ||
-                    (execution.context?.pendingInteractiveResume === true &&
-                      execution.context?.resumeInput != null);
+                  if (!hasStaleResumeInput(workflowRunId, execution)) {
+                    requestImmediateClaim = isFastResume(execution.context);
+                    isUserInteractive =
+                      requestImmediateClaim ||
+                      (execution.context?.pendingInteractiveResume === true &&
+                        execution.context?.resumeInput != null);
+                  }
                 }
                 const workflowTaskManager = new WorkflowTaskManager(pluginsStart.taskManager);
                 const accepted = await workflowTaskManager.tryRunImmediateResume({

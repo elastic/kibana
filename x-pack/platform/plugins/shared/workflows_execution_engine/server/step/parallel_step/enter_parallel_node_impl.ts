@@ -10,6 +10,7 @@ import type { StackFrame } from '@kbn/workflows';
 import { DEFAULT_PARALLEL_MAX_FAN_OUT, ExecutionStatus } from '@kbn/workflows';
 import type { EnterParallelNode } from '@kbn/workflows/graph';
 import {
+  buildParallelBranchScope,
   hasRunnableBranch,
   resolveConcurrency,
   resolveMode,
@@ -28,7 +29,6 @@ import type { StepExecutionRuntimeFactory } from '../../workflow_context_manager
 import type { WorkflowExecutionRuntimeManager } from '../../workflow_context_manager/workflow_execution_runtime_manager';
 import type { WorkflowExecutionState } from '../../workflow_context_manager/workflow_execution_state';
 import type { RuntimeGraphView } from '../../workflow_context_manager/workflow_runtime_graph';
-import { WorkflowScopeStack } from '../../workflow_context_manager/workflow_scope_stack';
 import type { IWorkflowEventLogger } from '../../workflow_event_logger';
 import { getIdleTimeoutResumeDeadlineMs } from '../../workflow_execution_loop/handle_execution_delay';
 import type { CancellableNode, NodeImplementation } from '../node_implementation';
@@ -285,7 +285,7 @@ export class EnterParallelNodeImpl implements NodeImplementation, CancellableNod
             ? branch.startedAt + branchTimeoutMs
             : undefined;
         const deadline = this.minDefined(overallDeadline, branchDeadline);
-        const branchStackFrames = this.buildBranchStackFramesFrom(baseScope, branch.index);
+        const branchStackFrames = buildParallelBranchScope(this.node, baseScope, branch.index);
         const result = await this.advanceBranch(
           branch.index,
           branchStackFrames,
@@ -736,25 +736,11 @@ export class EnterParallelNodeImpl implements NodeImplementation, CancellableNod
   }
 
   private buildBranchStackFrames(index: number): StackFrame[] {
-    return this.buildBranchStackFramesFrom(
+    return buildParallelBranchScope(
+      this.node,
       this.wfExecutionRuntimeManager.getCurrentNodeScope(),
       index
     );
-  }
-
-  /**
-   * Builds a branch's stack frames from an explicit base scope. Used during
-   * concurrent advancement so every branch derives from the SAME stable base
-   * captured before any branch ran, never a base mutated by a sibling branch's
-   * temporary scope install.
-   */
-  private buildBranchStackFramesFrom(base: StackFrame[], index: number): StackFrame[] {
-    return WorkflowScopeStack.fromStackFrames(base).enterScope({
-      nodeId: this.node.id,
-      nodeType: this.node.type,
-      stepId: this.node.stepId,
-      scopeId: index.toString(),
-    }).stackFrames;
   }
 
   private computeResumeAt(state: ParallelStepState): Date {

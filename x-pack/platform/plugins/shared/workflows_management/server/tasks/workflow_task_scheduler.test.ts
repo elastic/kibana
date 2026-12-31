@@ -286,7 +286,7 @@ describe('WorkflowTaskScheduler', () => {
     );
 
     it.each(['disabled', 'unscheduled'])(
-      'cleans up its own task if the workflow became %s during replacement',
+      'avoids an unversioned delete if the workflow became %s during replacement',
       async (change) => {
         const tm = makeMockTaskManager();
         const owner = scheduledWorkflow('owner', 'A');
@@ -303,27 +303,29 @@ describe('WorkflowTaskScheduler', () => {
           jest.fn().mockResolvedValueOnce(owner).mockResolvedValue(latest)
         );
         await scheduler.updateWorkflowTasks(owner, 'default', mockRequest);
-        expect(tm.removeIfExists).toHaveBeenCalledTimes(2);
-        expect(tm.removeIfExists).toHaveBeenLastCalledWith(taskId);
+        expect(tm.removeIfExists).toHaveBeenCalledTimes(1);
+        expect(tm.get).toHaveBeenCalledTimes(1);
+        expect(mockLogger.warn).toHaveBeenCalledWith(expect.stringContaining('unscheduled'));
       }
     );
 
-    it('leaves a newer task untouched when checking for cleanup', async () => {
+    it('does not delete the task a concurrent re-enable schedules under the same ID', async () => {
       const tm = makeMockTaskManager();
       const owner = scheduledWorkflow('owner', 'A');
-      tm.schedule.mockResolvedValue(makeTaskInstance(taskId, { version: 'v1' }));
-      tm.get.mockResolvedValue(makeTaskInstance(taskId, { version: 'v2' }));
-      const scheduler = new WorkflowTaskScheduler(
-        mockLogger,
-        tm,
-        jest
-          .fn()
-          .mockResolvedValueOnce(owner)
-          .mockResolvedValue({ ...owner, enabled: false })
-      );
+      const read = jest
+        .fn()
+        .mockResolvedValueOnce(owner)
+        .mockImplementationOnce(async () => {
+          // A re-enable wins just after the read of the disabled workflow.
+          tm.get.mockResolvedValue(makeTaskInstance(taskId, { version: 'v2' }));
+          return { ...owner, enabled: false };
+        });
+      const scheduler = new WorkflowTaskScheduler(mockLogger, tm, read);
       await scheduler.updateWorkflowTasks(owner, 'default', mockRequest);
       expect(tm.removeIfExists).toHaveBeenCalledTimes(1);
-      expect(mockLogger.warn).toHaveBeenCalledWith(expect.stringContaining('changed'));
+      expect(tm.removeIfExists.mock.invocationCallOrder[0]).toBeLessThan(
+        tm.schedule.mock.invocationCallOrder[0]
+      );
     });
 
     it('warns and reports a conflict rather than using the stale request to rebuild a keyed schedule', async () => {

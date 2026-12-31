@@ -13,6 +13,7 @@ import {
   WorkflowRepository,
 } from '@kbn/workflows';
 import {
+  type EnterParallelNode,
   type GraphNodeUnion,
   isEnterParallel,
   isGraphBuildError,
@@ -36,10 +37,14 @@ import {
   isInitiatorRun,
   withOwnerResumeRequest,
 } from '../lib/resolve_resume_request';
-import { clearedResumeInput, hasStaleResumeInput } from '../repositories/resume_context_revert';
+import { discardedResumeInput, hasStaleResumeInput } from '../repositories/resume_context_revert';
 import { withWorkflowExecutionIdentity } from '../service_account_execution';
-import { hasRunnableBranch } from '../step/parallel_step/parallel_scheduling';
+import {
+  buildParallelBranchScope,
+  hasRunnableBranch,
+} from '../step/parallel_step/parallel_scheduling';
 import type { ParallelStepState } from '../step/parallel_step/types';
+import { buildStepExecutionId } from '../utils/build_step_execution_id/build_step_execution_id';
 import { WorkflowExecutionState } from '../workflow_context_manager/workflow_execution_state';
 import { WorkflowRuntimeGraph } from '../workflow_context_manager/workflow_runtime_graph';
 import { workflowExecutionLoop } from '../workflow_execution_loop';
@@ -63,33 +68,60 @@ const isIdleWait = (execution: EsWorkflowExecution): boolean =>
     (execution.status === ExecutionStatus.WAITING_FOR_INPUT &&
       (execution.context?.resumeInput == null || hasStaleResumeInput(execution.id, execution))));
 
-async function getChildWait(
+async function allChildrenRunning(
   repository: WorkflowExecutionParams['workflowExecutionRepository'],
   spaceId: string,
-  state: EsWorkflowStepExecution['state'],
-  deadline?: number
-): Promise<{ retryAt?: Date } | undefined> {
+  ids: string[]
+): Promise<boolean> {
+  if (!ids.length) return true;
+  const statuses = await repository.getWorkflowExecutionStatusesByIds(ids, spaceId);
+  return ids.every((id) => {
+    const status = statuses.get(id);
+    return status != null && !isTerminalStatus(status);
+  });
+}
+
+// A synchronous child has no timer. Its completion must wake the branch before its timeout.
+function getParallelChildIds(
+  node: EnterParallelNode,
+  stepState: EsWorkflowStepExecution['state'],
+  graph: WorkflowRuntimeGraph,
+  executionState: WorkflowExecutionState
+): string[] | undefined {
+  const state = stepState as ParallelStepState | undefined;
+  if (!Array.isArray(state?.branches) || hasRunnableBranch(node, state)) return;
+  const execution = executionState.getWorkflowExecution();
+  const ids: string[] = [];
+  const waiting = state.branches.filter((branch) => branch.waiting && branch.status === 'running');
+  for (const branch of waiting) {
+    const current = branch.currentNodeId && graph.getNode(branch.currentNodeId);
+    if (!current) return;
+    if (current.type === 'workflow.execute') {
+      const scope = buildParallelBranchScope(node, execution.scopeStack ?? [], branch.index);
+      const step = executionState.getStepExecution(
+        buildStepExecutionId(execution.id, current.stepId, scope)
+      );
+      const id = step?.state?.executionId;
+      if (typeof id !== 'string' || !id) return;
+      ids.push(id);
+    }
+  }
+  return ids;
+}
+
+function getChildIds(state: EsWorkflowStepExecution['state']): string[] | undefined {
   const id = state?.executionId;
-  if (typeof id !== 'string' || !id) return;
-  const statuses = await repository.getWorkflowExecutionStatusesByIds([id], spaceId);
-  const status = statuses.get(id);
-  if (!status || isTerminalStatus(status)) return;
-  return deadline === undefined ? {} : { retryAt: new Date(deadline) };
+  return typeof id === 'string' && id ? [id] : undefined;
 }
 
 function getWaitDeadline(
-  waitingForInput: boolean,
-  node: GraphNodeUnion,
+  ignoresTimer: boolean,
   state: EsWorkflowStepExecution['state'],
   deadline?: number
 ): { retryAt?: Date } | undefined {
-  if (isEnterParallel(node)) {
-    const parallel = state as ParallelStepState | undefined;
-    if (!Array.isArray(parallel?.branches) || hasRunnableBranch(node, parallel)) return;
-  }
   const resumeAt = state?.resumeAt;
-  if (!waitingForInput && typeof resumeAt !== 'string') return;
-  const timer = !waitingForInput && typeof resumeAt === 'string' ? Date.parse(resumeAt) : Infinity;
+  if (!ignoresTimer && typeof resumeAt !== 'string') return;
+  const timer = !ignoresTimer && typeof resumeAt === 'string' ? Date.parse(resumeAt) : Infinity;
   const nextRunAt = Math.min(timer, deadline ?? Infinity);
   if (nextRunAt > Date.now()) {
     return Number.isFinite(nextRunAt) ? { retryAt: new Date(nextRunAt) } : {};
@@ -114,17 +146,25 @@ async function getParkedResume(
   // notification is parked on the workflow timeout instead of the step's.
   await workflowExecutionState.load();
   const stepExecution = workflowExecutionState.getLatestStepExecution(node.stepId);
+  const state = stepExecution?.state;
   const deadline = getIdleTimeoutResumeDeadlineMs(
     { workflowExecutionGraph, workflowExecutionState },
     loadedExecution,
     loadedExecution.scopeStack ?? [],
-    { node, startedAt: stepExecution?.startedAt, state: stepExecution?.state }
+    { node, startedAt: stepExecution?.startedAt, state }
   );
   if (deadline !== undefined && deadline <= Date.now()) return;
-  if (childWait && repository) {
-    return getChildWait(repository, loadedExecution.spaceId, stepExecution?.state, deadline);
+  const parked = getWaitDeadline(waitingForInput || childWait, state, deadline);
+  if (!parked || !repository) return parked;
+  let ids: string[] | undefined;
+  if (isEnterParallel(node)) {
+    ids = getParallelChildIds(node, state, workflowExecutionGraph, workflowExecutionState);
+  } else if (childWait) {
+    ids = getChildIds(state);
+  } else {
+    return parked;
   }
-  return getWaitDeadline(waitingForInput, node, stepExecution?.state, deadline);
+  if (ids && (await allChildrenRunning(repository, loadedExecution.spaceId, ids))) return parked;
 }
 
 // Polling a parked task needs only the graph and persisted steps, never a scoped client.
@@ -254,12 +294,15 @@ async function resumeWorkflowWithRequest({
   );
   if (parked) return parked;
   if (staleInput) {
+    logger.warn(
+      `Discarding stale resume input from a previous step of workflow execution ${workflowRunId}`
+    );
     // A timeout can have loaded its checkpoint before the response landed. Never pass that
     // response to a later step, even when its own deadline is now due.
     workflowExecutionState.updateWorkflowExecution({
       context: {
         ...loadedExecution.context,
-        ...clearedResumeInput,
+        ...discardedResumeInput,
       },
     });
   }

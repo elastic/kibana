@@ -210,6 +210,7 @@ describe('user-mode continuations', () => {
       );
       expect(waitingGate?.id).toEqual(expect.any(String));
       expect(execution().context?.resumeInputStepExecutionId).toBe(waitingGate?.id);
+      expect(execution().context?.resumeInputStepResumedAt).toBe(execution().context?.resumedAt);
       expect(fixture.internalResumeWorkflowExecutionMock).toHaveBeenCalledWith(
         executionId,
         spaceId,
@@ -390,6 +391,58 @@ ${retry}`
     expect(authenticate).not.toHaveBeenCalled();
     await fixture.resumeWorkflowAtScheduledTime();
     expect(authenticate).toHaveBeenCalled();
+  });
+
+  it('wakes parallel branches when a synchronous child finishes before the branch timeout', async () => {
+    current({ valid: true });
+    const repository = fixture.workflowExecutionRepositoryMock;
+    const statuses = jest.spyOn(repository, 'getWorkflowExecutionStatusesByIds');
+    const children = ['child-1', 'child-2'];
+    let started = 0;
+    jest
+      .mocked(fixture.workflowsExecutionEngineMock.executeWorkflow)
+      .mockImplementation(async () => {
+        const id = children[started++];
+        repository.workflowExecutions.set(id, {
+          ...execution(),
+          id,
+          workflowId: 'child',
+          status: ExecutionStatus.RUNNING,
+          context: { output: { id } },
+        });
+        return { workflowExecutionId: id };
+      });
+
+    await start(`
+  - name: fanout
+    type: parallel
+    foreach: '["a","b"]'
+    branch-timeout: 10m
+    steps:
+      - name: invoke
+        type: workflow.execute
+        with:
+          workflow-id: child
+`);
+    expect(execution().status).toBe(ExecutionStatus.WAITING);
+    expect(started).toBe(2);
+    authenticate.mockClear();
+    await expect(fixture.resumeWorkflow(true)).resolves.toEqual({ retryAt: expect.any(Date) });
+    expect(authenticate).not.toHaveBeenCalled();
+    expect(statuses).toHaveBeenCalledTimes(1);
+    expect(statuses).toHaveBeenCalledWith(children, spaceId);
+
+    for (const id of children) {
+      const child = repository.workflowExecutions.get(id);
+      if (!child) throw new Error('Missing child');
+      child.status = ExecutionStatus.COMPLETED;
+      await fixture.resumeWorkflow(true);
+      expect(authenticate).toHaveBeenCalled();
+      authenticate.mockClear();
+    }
+    expect(statuses).toHaveBeenLastCalledWith(['child-2'], spaceId);
+    expect(execution().status).toBe(ExecutionStatus.COMPLETED);
+    expect(started).toBe(2);
   });
 
   it('skips Owner checks until a synchronous child finishes', async () => {

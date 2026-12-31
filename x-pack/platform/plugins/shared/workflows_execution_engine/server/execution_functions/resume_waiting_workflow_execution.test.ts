@@ -101,15 +101,26 @@ describe('resumeWaitingWorkflowExecution', () => {
     deps.readExecution
       .mockResolvedValueOnce({
         ...second,
-        context: { resumeInput: { old: true }, resumeInputStepExecutionId: 'first' },
+        context: {
+          resumeInput: { old: true },
+          fastResumeUntil: Date.now() + 60_000,
+          resumeInputStepExecutionId: 'first',
+          resumedAt: 'earlier',
+          resumeInputStepResumedAt: 'earlier',
+        },
       })
       .mockResolvedValueOnce(second);
     await resume();
     const { tryUpdateWorkflowExecutionWithVersion: write } = deps.workflowExecutionRepository;
     expect(write).toHaveBeenCalledTimes(2);
+    expect(deps.logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Discarded stale resume input')
+    );
     expect(write.mock.calls[0][0].context).toMatchObject({
+      fastResumeUntil: null,
       resumeInput: null,
       resumeInputStepExecutionId: null,
+      resumeInputStepResumedAt: null,
     });
     expect(write.mock.calls[1][0].context).toMatchObject({
       resumeInput: input,
@@ -166,6 +177,7 @@ describe('resumeWaitingWorkflowExecution', () => {
             ...previousContext,
             resumeInput: input,
             resumeInputStepExecutionId: null,
+            resumeInputStepResumedAt: null,
             resumedBy: 'analyst',
             resumedAt: expect.any(String),
             pendingInteractiveResume: true,
@@ -620,6 +632,7 @@ describe('resumeWaitingWorkflowExecution', () => {
             ...previousContext,
             resumeInput: input,
             resumeInputStepExecutionId: null,
+            resumeInputStepResumedAt: null,
             resumedBy: 'external_resume:step-1',
             resumedAt: expect.any(String),
             pendingInteractiveResume: false,

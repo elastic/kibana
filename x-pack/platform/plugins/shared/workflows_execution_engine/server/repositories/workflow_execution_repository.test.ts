@@ -1798,6 +1798,7 @@ describe('WorkflowExecutionRepository', () => {
         context: {
           resumeInput: null,
           resumeInputStepExecutionId: null,
+          resumeInputStepResumedAt: null,
           resumedBy: 'earlier-analyst',
           resumedAt: '2026-10-19T09:00:00.000Z',
           pendingInteractiveResume: false,
@@ -1818,6 +1819,7 @@ describe('WorkflowExecutionRepository', () => {
         context: {
           resumeInput: null,
           resumeInputStepExecutionId: null,
+          resumeInputStepResumedAt: null,
           resumedBy: null,
           resumedAt: null,
           pendingInteractiveResume: null,
@@ -1942,11 +1944,26 @@ describe('WorkflowExecutionRepository', () => {
 
     it('refuses the previous answer when a timeout advanced the current step before the take', async () => {
       const patches = mockBulkRunningUpdater('noop', {
-        ...storedDoc({ resumeInputStepExecutionId: 'first' }),
+        ...storedDoc({
+          resumeInputStepExecutionId: 'first',
+          resumeInputStepResumedAt: ref.resumedAt,
+        }),
         currentNodeId: 'second',
       });
       await expect(repository.tryTakeResumeInput(ref)).resolves.toBe(false);
       expect(patches).toEqual(['noop']);
+    });
+
+    it('takes a newer response written by an older node that retained the previous step tag', async () => {
+      const patches = mockBulkRunningUpdater('updated', {
+        ...storedDoc({
+          resumeInputStepExecutionId: 'first',
+          resumeInputStepResumedAt: '2026-10-20T16:00:00.000Z',
+        }),
+        currentNodeId: 'second',
+      });
+      await expect(repository.tryTakeResumeInput(ref)).resolves.toBe(true);
+      expect(patches).toEqual([{ context: { resumeInputTakenFor: ref.resumedAt } }]);
     });
 
     it('marks the stored response as taken', async () => {

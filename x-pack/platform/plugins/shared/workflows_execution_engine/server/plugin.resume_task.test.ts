@@ -422,6 +422,41 @@ describe('workflow:resume task runner event fields', () => {
     );
   });
 
+  it.each([false, true])(
+    'keeps stale answers at standard wake priority (fast resume %s)',
+    async (fast) => {
+      setupPlugin();
+      const resumedAt = new Date().toISOString();
+      mockGetWorkflowExecutionById.mockResolvedValue({
+        status: 'waiting_for_input',
+        currentNodeId: 'second',
+        context: {
+          pendingInteractiveResume: true,
+          resumeInput: { approved: true },
+          resumeInputStepExecutionId: 'first',
+          resumeInputStepResumedAt: resumedAt,
+          resumedAt,
+          fastResumeUntil: fast ? Date.now() + 60_000 : null,
+        },
+      });
+      const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+        taskManagerMock.createRunContext({
+          taskInstance: {
+            ...taskManagerMock.createTask(),
+            id: getWorkflowWakeTaskId('stale'),
+            params: { workflowRunId: 'stale', spaceId: 'default' },
+            priority: TaskPriority.UserInteractive,
+          },
+          fakeRequest: {} as KibanaRequest,
+        })
+      );
+      expect(await runner.run()).toMatchObject({ priority: TaskPriority.Standard });
+      expect(taskManagerStart.runSoon).toHaveBeenLastCalledWith(
+        getWorkflowImmediateResumeTaskId('stale')
+      );
+    }
+  );
+
   it('requests an interactive immediate claim when a fast-resume parent is woken after its child', async () => {
     setupPlugin();
     mockGetWorkflowExecutionById.mockResolvedValue({
