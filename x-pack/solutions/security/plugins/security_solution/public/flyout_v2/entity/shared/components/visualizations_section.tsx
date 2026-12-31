@@ -18,6 +18,7 @@ import {
   type EntityDetailsPath,
 } from '../../../shared/components/left_panel_header';
 import type { GraphEntryPoint } from '../../../../common/lib/telemetry';
+import type { EntityViewMode } from '../../../../../common/entity_analytics/entity_store/resolution_group';
 import { EntityGraphPreviewContainer } from './entity_graph_preview_container';
 
 const KEY = 'visualizations';
@@ -33,6 +34,7 @@ export const VisualizationsSection = memo(
     openDetailsPanel,
     hideHeaderIcons = false,
     graphEntryPoint,
+    mode,
   }: {
     entityId: string;
     isPreviewMode: boolean;
@@ -42,6 +44,8 @@ export const VisualizationsSection = memo(
     hideHeaderIcons?: boolean;
     /** Where the entity flyout was opened from, reported by the graph preview telemetry. */
     graphEntryPoint?: GraphEntryPoint;
+    /** The entity flyout's view mode, which the graph preview follows. */
+    mode?: EntityViewMode;
   }) => {
     const expanded = useExpandSection({
       storageKey: FLYOUT_STORAGE_KEYS.OVERVIEW_TAB_EXPANDED_SECTIONS,
@@ -68,6 +72,7 @@ export const VisualizationsSection = memo(
               entityId={entityId}
               scopeId={scopeId}
               entryPoint={graphEntryPoint}
+              mode={mode}
               // header link + arrow only shown when navigation is wired up (onShowGraph set)
               showIcon={!isPreviewMode && openDetailsPanel != null && !hideHeaderIcons}
               onShowGraph={

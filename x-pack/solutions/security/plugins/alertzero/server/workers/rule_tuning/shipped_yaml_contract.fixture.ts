@@ -100,7 +100,12 @@ export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
             },
           },
           record_proposal_action_decision: {
-            output: { applied: true, approved: true, dismissed: false },
+            output: {
+              applied: true,
+              approved: true,
+              dismissed: false,
+              proposal_id: '0b6c1f9e-3a2d-4c5e-8f7a-9d1b2c3e4f5a',
+            },
           },
         },
       },

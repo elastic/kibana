@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ServiceConfigDescriptor } from '@kbn/core-base-server-internal';
+import type { ServiceConfigDescriptor } from '@kbn/core-base-server/internal';
 import { schema } from '@kbn/config-schema';
 
 /**

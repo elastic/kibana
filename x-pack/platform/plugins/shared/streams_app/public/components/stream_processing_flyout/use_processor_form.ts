@@ -75,6 +75,47 @@ const signalsError = (
     : undefined;
 };
 
+/**
+ * The processor a form holds, with what is wrong with its values. There is no processor while a
+ * value or the choice of signals is not acceptable. Nothing is shown or stored by this.
+ */
+export const buildProcessor = ({
+  definition,
+  opened,
+  signals,
+  values,
+  scoped,
+  context,
+}: {
+  definition: CatalogueComponentDefinition;
+  /** The processor the form was opened with, which keeps what the form has no field for. */
+  opened?: DraftProcessor;
+  signals: UnitSignal[];
+  values: ObjectValue;
+  /** The config entries of `opened` that are scoped to a signal, which the form passes through. */
+  scoped: ReturnType<typeof fromConfigEntries>['scoped'];
+  context: Parameters<typeof validateValues>[2];
+}): { processor?: DraftProcessor; errors: FieldErrors } => {
+  const errors = validateValues(
+    definition.fields,
+    values,
+    context,
+    new Set(scoped.map(({ name }) => name))
+  );
+  if (Object.keys(errors).length > 0 || signalsError(definition, signals)) {
+    return { errors };
+  }
+  return {
+    errors,
+    processor: {
+      ...(opened ?? {}),
+      type: definition.type,
+      supported_telemetry: signals,
+      config: toConfigEntries(definition.fields, values, scoped, signals),
+    },
+  };
+};
+
 export interface ProcessorForm {
   /** Processor types the catalogue offers. */
   processors: CatalogueComponentSummary[];
@@ -94,6 +135,11 @@ export interface ProcessorForm {
   isDirty: boolean;
   /** Everything a commit needs is in place; the check may still reject it. */
   canSubmit: boolean;
+  /**
+   * The processor as the form has it now, for the preview. `undefined` while the form is not
+   * complete or not valid. Reading it shows no errors and does not count as a submit.
+   */
+  draft?: DraftProcessor;
   changeType: (type: string) => void;
   setSignals: (signals: UnitSignal[]) => void;
   setValues: (values: ObjectValue) => void;
@@ -204,23 +250,28 @@ export const useProcessorForm = ({
     setErrors(validateForm(nextValues, next));
   };
 
+  const canSubmit =
+    definition !== undefined && !doesNotFit && signals.length > 0 && !hasUnparsedInput;
+  const opened = step?.processor;
+  const built = useMemo(
+    () =>
+      definition && canSubmit
+        ? buildProcessor({ definition, opened, signals, values, scoped: initial.scoped, context })
+        : undefined,
+    [definition, canSubmit, opened, signals, values, initial, context]
+  );
+
   const validate = (): DraftProcessor | undefined => {
     if (!definition || !type || hasUnparsedInput) {
       return undefined;
     }
-    const nextErrors = validateValues(definition.fields, values, context, scopedNames);
+    const { processor, errors: nextErrors } =
+      built ??
+      buildProcessor({ definition, opened, signals, values, scoped: initial.scoped, context });
     setSubmitted(true);
     setSignalsTouched(true);
     setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0 || signalsProblem) {
-      return undefined;
-    }
-    return {
-      ...(step?.processor ?? {}),
-      type,
-      supported_telemetry: signals,
-      config: toConfigEntries(definition.fields, values, initial.scoped, signals),
-    };
+    return processor;
   };
 
   return {
@@ -236,7 +287,8 @@ export const useProcessorForm = ({
     values,
     errors,
     isDirty: isDirty || hasUnparsedInput,
-    canSubmit: definition !== undefined && !doesNotFit && signals.length > 0 && !hasUnparsedInput,
+    canSubmit,
+    draft: built?.processor,
     changeType,
     setSignals,
     setValues,

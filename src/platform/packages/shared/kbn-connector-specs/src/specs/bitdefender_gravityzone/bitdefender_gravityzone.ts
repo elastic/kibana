@@ -66,7 +66,8 @@ import {
 const NETWORK_V10 = '/v1.0/jsonrpc/network';
 const NETWORK_V11 = '/v1.1/jsonrpc/network';
 const INCIDENTS_V10 = '/v1.0/jsonrpc/incidents';
-const INCIDENTS_V11 = '/v1.1/jsonrpc/incidents';
+// Version 1.2 of the isolation methods takes `endpointIds`; 1.1 takes a single `endpointId`.
+const INCIDENTS_V12 = '/v1.2/jsonrpc/incidents';
 const QUARANTINE_V10 = '/v1.0/jsonrpc/quarantine/computers';
 const QUARANTINE_V11 = '/v1.1/jsonrpc/quarantine/computers';
 const POLICIES_V10 = '/v1.0/jsonrpc/policies';
@@ -291,7 +292,7 @@ export const BitdefenderGravityzone: ConnectorSpec = {
         'Network-isolate endpoints (async). Returns task IDs. All-or-nothing: if any endpoint ID is invalid or unknown, the entire request is rejected and no endpoint is isolated.',
       input: IsolateEndpointInputSchema,
       handler: async (ctx, input: IsolateEndpointInput) => {
-        return jsonRpcWrite(ctx, INCIDENTS_V11, 'createIsolateEndpointTask', {
+        return jsonRpcWrite(ctx, INCIDENTS_V12, 'createIsolateEndpointTask', {
           endpointIds: input.endpointIds,
         });
       },
@@ -304,7 +305,7 @@ export const BitdefenderGravityzone: ConnectorSpec = {
         'Restore endpoints from network isolation (async). Returns task IDs. All-or-nothing: if any endpoint ID is invalid or unknown, the entire request is rejected.',
       input: RestoreEndpointFromIsolationInputSchema,
       handler: async (ctx, input: RestoreEndpointFromIsolationInput) => {
-        return jsonRpcWrite(ctx, INCIDENTS_V11, 'createRestoreEndpointFromIsolationTask', {
+        return jsonRpcWrite(ctx, INCIDENTS_V12, 'createRestoreEndpointFromIsolationTask', {
           endpointIds: input.endpointIds,
         });
       },

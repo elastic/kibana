@@ -129,6 +129,25 @@ describe('validateAttackDiscoveries', () => {
     );
   });
 
+  it('passes `publicBaseUrl` to the alert documents transform', async () => {
+    (transformToAlertDocuments as jest.Mock).mockReturnValue([]);
+
+    const { dataClient } = createAdhocAttackDiscoveryDataClient();
+    await validateAttackDiscoveries({
+      adhocAttackDiscoveryDataClient: dataClient,
+      authenticatedUser,
+      esClient,
+      logger,
+      publicBaseUrl: 'https://example.com/kibana',
+      validateRequestBody,
+      spaceId: 'default',
+    });
+
+    expect(transformToAlertDocuments).toHaveBeenCalledWith(
+      expect.objectContaining({ publicBaseUrl: 'https://example.com/kibana' })
+    );
+  });
+
   it('uses a generated uuid when the alert document is missing a uuid', async () => {
     (transformToAlertDocuments as jest.Mock).mockReturnValue([{}]);
 

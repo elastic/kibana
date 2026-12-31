@@ -557,6 +557,10 @@ export class ActionExecutor {
             }
           : {};
 
+        const executedSpecVersion = resolved.ok
+          ? resolved.actionType.spec?.metadata.specVersion
+          : undefined;
+
         const event = createActionEventLogRecordObject({
           actionId,
           action: EVENT_LOG_ACTIONS.execute,
@@ -579,6 +583,7 @@ export class ActionExecutor {
           isInMemory: this.actionInfo.isInMemory,
           ...(source ? { source } : {}),
           actionTypeId,
+          specVersion: executedSpecVersion,
         });
 
         eventLogger.startTiming(event);

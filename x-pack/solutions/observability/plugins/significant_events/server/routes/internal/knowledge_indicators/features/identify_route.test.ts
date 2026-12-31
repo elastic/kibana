@@ -705,6 +705,54 @@ describe('computed feature identification route', () => {
     );
   });
 
+  it('logs a canceled computed request at debug and rethrows the abort', async () => {
+    const { handlerParams, request, routeLogger } = makeComputedHandlerParams();
+    const error = new DOMException('This operation was aborted', 'AbortError');
+    mockIdentifyComputedFeatures.mockImplementationOnce(
+      async ({ signal }: { signal: AbortSignal }) => {
+        request.events.aborted$.next();
+        expect(signal.aborted).toBe(true);
+        throw error;
+      }
+    );
+
+    await expect(computedRoute.handler(handlerParams)).rejects.toBe(error);
+    expect(routeLogger.debug).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^Computed feature identification canceled for source \[logs\.test\]: .*This operation was aborted$/
+      )
+    );
+    expect(routeLogger.warn).not.toHaveBeenCalled();
+    expect(routeLogger.error).not.toHaveBeenCalled();
+  });
+
+  it('logs an interrupted lease wait at debug and preserves the 409 handler mapping', async () => {
+    const { handlerParams, request, routeLogger } = makeComputedHandlerParams();
+    mockIdentifyComputedFeatures.mockImplementationOnce(async () => {
+      request.events.aborted$.next();
+      throw new SourceWriteConflictError('lease_held', 'Source knowledge is being updated');
+    });
+
+    await expect(computedRoute.handler(handlerParams)).rejects.toMatchObject({
+      output: { statusCode: 409 },
+    });
+    expect(routeLogger.debug).toHaveBeenCalledWith(
+      'Computed feature identification canceled for source [logs.test]: Source knowledge is being updated'
+    );
+    expect(routeLogger.warn).not.toHaveBeenCalled();
+    expect(routeLogger.error).not.toHaveBeenCalled();
+  });
+
+  it('logs an AbortError as an error while the request is active', async () => {
+    const { handlerParams, routeLogger } = makeComputedHandlerParams();
+    const error = new DOMException('This operation was aborted', 'AbortError');
+    mockIdentifyComputedFeatures.mockRejectedValueOnce(error);
+
+    await expect(computedRoute.handler(handlerParams)).rejects.toBe(error);
+    expect(routeLogger.error).toHaveBeenCalledWith(expect.stringContaining(error.message));
+    expect(routeLogger.debug).not.toHaveBeenCalled();
+  });
+
   it('logs a refused source write as a warning and answers 409', async () => {
     const { handlerParams, routeLogger } = makeComputedHandlerParams();
     mockIdentifyComputedFeatures.mockRejectedValueOnce(
@@ -721,23 +769,32 @@ describe('computed feature identification route', () => {
     expect(routeLogger.error).not.toHaveBeenCalled();
   });
 
-  it('answers an empty result and warns when the index behind the source is missing', async () => {
-    const { handlerParams, routeLogger } = makeComputedHandlerParams();
-    const message =
-      'All computed feature generators failed: verification_exception\n\tRoot causes:\n\t\tverification_exception: Unknown index [logs.otel.platform] referenced by view [$.nightshift.sources.default.logs-otel-platform]';
-    mockIdentifyComputedFeatures.mockRejectedValueOnce(new Error(message));
+  it.each([false, true])(
+    'returns an empty result and warns for a missing index (request aborted: %s)',
+    async (aborted) => {
+      const { handlerParams, request, routeLogger } = makeComputedHandlerParams();
+      const message =
+        'All computed feature generators failed: verification_exception\n\tRoot causes:\n\t\tverification_exception: Unknown index [logs.otel.platform] referenced by view [$.nightshift.sources.default.logs-otel-platform]';
+      mockIdentifyComputedFeatures.mockImplementationOnce(async () => {
+        if (aborted) {
+          request.events.aborted$.next();
+        }
+        throw new Error(message);
+      });
 
-    await expect(computedRoute.handler(handlerParams)).resolves.toEqual({
-      computedFeatures: [],
-      computedFeaturesCount: 0,
-      errors: [],
-    });
+      await expect(computedRoute.handler(handlerParams)).resolves.toEqual({
+        computedFeatures: [],
+        computedFeaturesCount: 0,
+        errors: [],
+      });
 
-    expect(routeLogger.warn).toHaveBeenCalledWith(
-      `Computed feature identification failed for source [logs.test]: ${message}`
-    );
-    expect(routeLogger.error).not.toHaveBeenCalled();
-  });
+      expect(routeLogger.warn).toHaveBeenCalledWith(
+        `Computed feature identification failed for source [logs.test]: ${message}`
+      );
+      expect(routeLogger.debug).not.toHaveBeenCalled();
+      expect(routeLogger.error).not.toHaveBeenCalled();
+    }
+  );
 
   it('logs any other computed identification failure as an error and rethrows', async () => {
     const { handlerParams, routeLogger } = makeComputedHandlerParams();

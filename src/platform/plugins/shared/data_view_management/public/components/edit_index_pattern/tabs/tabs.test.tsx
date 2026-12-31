@@ -73,7 +73,6 @@ const renderTabs = async (dataView: DataView = indexedFieldsDataView) => {
       savedObjectsManagement: context.savedObjectsManagement,
       uiSettings: context.uiSettings,
     },
-    initialValues: {},
   });
   await dataViewMgmtService.setDataView(dataView);
 

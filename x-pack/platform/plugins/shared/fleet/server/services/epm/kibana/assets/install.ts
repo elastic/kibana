@@ -549,20 +549,6 @@ function getKibanaAssetsArchiveIterator(packageInstallContext: PackageInstallCon
         return;
       }
 
-      if (
-        soType === KibanaSavedObjectType.alertingRuleTemplate &&
-        !appContextService.getExperimentalFeatures().enableAgentStatusAlerting
-      ) {
-        return;
-      }
-
-      if (
-        soType === KibanaSavedObjectType.sloTemplate &&
-        !appContextService.getExperimentalFeatures().enableSloTemplates
-      ) {
-        return;
-      }
-
       if (asset.type === soType) {
         await onEntry({ path: entry.path, assetType, asset });
       }

@@ -117,7 +117,7 @@ export const getSetDreamingCursorStepDefinition = ({
         throw new ExecutionError({
           type: 'ValidationError',
           message:
-            "'after' must be the resume_after of a transcript read: a JSON pair of session id and event id",
+            "'after' must be the resume_after of a transcript read: a JSON array of session id, seq and event id",
           retryable: false,
         });
       }

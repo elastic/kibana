@@ -187,17 +187,17 @@
           "name": "ImageFilename",
           "label": "Image Filename",
           "type": "excludable",
-          "value": ".*contract-mock\\.exe",
+          "value": ".*contract-emulator\\.exe",
           "values": [
             {
               "label": "include",
-              "value": ".*contract-mock\\.exe"
+              "value": ".*contract-emulator\\.exe"
             }
           ]
         }
       ],
-      "description": "contract mock",
-      "comment": "contract mock"
+      "description": "contract emulator",
+      "comment": "contract emulator"
     }
   },
   "deleteRTRFile": {
@@ -228,7 +228,7 @@
       },
       {
         "content_base64": "aGk=",
-        "file_name": "contract-mock.txt",
+        "file_name": "contract-emulator.txt",
         "timeout": 0
       }
     ],
@@ -268,7 +268,7 @@
           "resources": [
             {
               "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-              "file_name": "contract-mock.txt"
+              "file_name": "contract-emulator.txt"
             }
           ],
           "errors": [],
@@ -544,7 +544,7 @@
   "rtrRetrieveFile": {
     "input": {
       "device_id": "0123456789abcdef0123456789abcdef",
-      "file_path": "C:\\contract-mock.txt",
+      "file_path": "C:\\contract-emulator.txt",
       "timeout": 1
     },
     "responses": [
@@ -614,7 +614,7 @@
               "created_at": "2026-11-18T00:00:00Z",
               "deleted_at": "2026-11-18T00:00:00Z",
               "id": 1,
-              "name": "contract-mock.txt",
+              "name": "contract-emulator.txt",
               "session_id": "contract-session",
               "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
               "size": 2,
@@ -677,16 +677,16 @@
             {
               "comment": "",
               "committed_on": "2026-11-18T00:00:00Z",
-              "created_by": "contract-mock",
+              "created_by": "contract-emulator",
               "created_on": "2026-11-18T00:00:00Z",
               "customer_id": "fedcba9876543210fedcba9876543210",
               "deleted": false,
               "description": "",
               "enabled": false,
               "id": "contract-group",
-              "modified_by": "contract-mock",
+              "modified_by": "contract-emulator",
               "modified_on": "2026-11-18T00:00:00Z",
-              "name": "contract-mock",
+              "name": "contract-emulator",
               "platform": "windows",
               "rule_ids": [],
               "rules": [],

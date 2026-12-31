@@ -6,14 +6,12 @@
  */
 
 import React from 'react';
-import { EuiText } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import type {
   UserMessageEvent as UserMessageEventData,
   VersionedAttachment,
 } from '@kbn/agent-builder-common';
-import { isSteerMessageEvent } from '@kbn/agent-builder-common';
 import type { AttachmentVersionRef } from '@kbn/agent-builder-common/attachments';
 import { UserMessage } from '../user_message/user_message';
 import { useTurnContentInset } from '../turn_content_inset';
@@ -45,14 +43,16 @@ const UserMessageEventComponent: React.FC<UserMessageEventProps> = ({
   conversationAttachments,
 }) => {
   const turnContentInset = useTurnContentInset();
-  // Align pending steers with their eventual position inside the turn.
-  const steerStyles = isSteerMessageEvent(event)
+  // A steer the agent has not read sits in line with the agent's text. Only the start edge moves,
+  // so the current user's steer, on the right, stays where it is.
+  const steerStyles = steerState
     ? css`
         margin-inline-start: ${turnContentInset};
+        inline-size: calc(100% - ${turnContentInset});
       `
     : undefined;
   return (
-    <div css={steerStyles} data-test-subj={steerStyles ? 'agentBuilderSteerMessage' : undefined}>
+    <div css={steerStyles} data-test-subj={steerState ? 'agentBuilderSteerMessage' : undefined}>
       <UserMessage
         input={event.data.message}
         startedAt={event.created_at}
@@ -62,17 +62,8 @@ const UserMessageEventComponent: React.FC<UserMessageEventProps> = ({
         attachmentRefs={attachmentRefs}
         fallbackAttachments={event.data.attachments}
         conversationAttachments={conversationAttachments}
+        steerStatus={steerState ? steerLabels[steerState] : undefined}
       />
-      {steerState && (
-        <EuiText
-          size="xs"
-          color="subdued"
-          textAlign="right"
-          data-test-subj={`agentBuilderSteerState-${steerState}`}
-        >
-          {steerLabels[steerState]}
-        </EuiText>
-      )}
     </div>
   );
 };

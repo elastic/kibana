@@ -9,6 +9,7 @@
 
 import {
   ConfigSchema,
+  ConverseActionParamsSchema,
   SecretsSchema,
   RunActionParamsSchema,
   BedrockMessageSchema,
@@ -18,6 +19,28 @@ import {
 } from './v1';
 
 describe('Bedrock Schema', () => {
+  describe('ConverseActionParamsSchema', () => {
+    it.each([
+      {},
+      { cacheControl: { type: 'ephemeral' } },
+      { cacheControl: { type: 'ephemeral', ttl: '5m' } },
+      { cacheControl: { type: 'ephemeral', ttl: '1h' } },
+    ])('accepts %j', (options) => {
+      const params = { messages: [], ...options };
+      expect(ConverseActionParamsSchema.parse(params)).toStrictEqual(params);
+    });
+
+    it.each([
+      { type: 'persistent' },
+      { type: 'ephemeral', ttl: '10m' },
+      { type: 'ephemeral', extra: true },
+    ])('rejects invalid cache control %j', (cacheControl) => {
+      expect(ConverseActionParamsSchema.safeParse({ messages: [], cacheControl }).success).toBe(
+        false
+      );
+    });
+  });
+
   describe('ConfigSchema', () => {
     it('validates a valid config', () => {
       expect(() =>

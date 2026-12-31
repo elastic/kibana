@@ -58,5 +58,18 @@ apiTest.describe(
       expect(Object.keys(workflowsManagement)).not.toContain('workflow_secret_manage');
       expect(Object.values(workflowsManagement).flat()).not.toContain(MANAGE_SECRETS_ACTION);
     });
+
+    apiTest('tells the browser that secrets are disabled', async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
+
+      const response = await apiClient.post('api/core/capabilities', {
+        headers: { 'kbn-xsrf': 'scout', 'x-elastic-internal-origin': 'kibana', ...cookieHeader },
+        body: { applications: [] },
+        responseType: 'json',
+      });
+
+      expect(response).toHaveStatusCode(200);
+      expect(response.body.workflowsSecrets).toStrictEqual({ enabled: false });
+    });
   }
 );

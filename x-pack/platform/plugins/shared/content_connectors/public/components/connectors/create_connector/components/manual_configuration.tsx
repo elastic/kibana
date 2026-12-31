@@ -22,10 +22,10 @@ import {
 } from '@elastic/eui';
 
 import { i18n } from '@kbn/i18n';
-import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { NativeConnector } from '@kbn/search-connectors';
 import { NATIVE_CONNECTOR_DEFINITIONS } from '@kbn/search-connectors';
 import { TryInConsoleButton } from '@kbn/try-in-console';
+import { useKibanaContextForPlugin } from '../../../../utils/use_kibana';
 
 import { NewConnectorLogic } from '../../../new_index/method_connector/new_connector_logic';
 import type { SelfManagePreference } from '../create_connector';
@@ -51,7 +51,7 @@ export const ManualConfiguration: React.FC<ManualConfigurationProps> = ({
   const { euiTheme } = useEuiTheme();
   const {
     services: { http, application },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const {
     plugins: { share, console },
   } = useAppContext();

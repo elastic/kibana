@@ -9,6 +9,7 @@ import type { AiIndexHttpItem } from '../../../common/http_api/ai_indices';
 import {
   AI_INDICES_PER_PAGE,
   createFindAiIndices,
+  filterAiIndicesByOwner,
   filterAiIndicesBySearch,
 } from './ai_index_content_list_utils';
 
@@ -79,9 +80,28 @@ describe('filterAiIndicesBySearch', () => {
   });
 });
 
+describe('filterAiIndicesByOwner', () => {
+  const aiIndices = [
+    buildAiIndex({ id: 'support-tickets' }),
+    buildAiIndex({ id: 'elastic', managed: true }),
+  ];
+
+  it('drops managed AI indices when they are not included', () => {
+    expect(
+      filterAiIndicesByOwner(aiIndices, { includeManaged: false }).map(({ id }) => id)
+    ).toEqual(['support-tickets']);
+  });
+
+  it('keeps managed AI indices when they are included', () => {
+    expect(filterAiIndicesByOwner(aiIndices, { includeManaged: true }).map(({ id }) => id)).toEqual(
+      ['support-tickets', 'elastic']
+    );
+  });
+});
+
 describe('createFindAiIndices', () => {
   it('returns every AI index unfiltered for an empty search query', async () => {
-    const findItems = createFindAiIndices(buildAiIndexes(3));
+    const findItems = createFindAiIndices(buildAiIndexes(3), { includeManaged: false });
     const { total, hits } = await findItems('');
 
     expect(total).toBe(3);
@@ -89,10 +109,10 @@ describe('createFindAiIndices', () => {
   });
 
   it('filters by search query before mapping to content list items', async () => {
-    const findItems = createFindAiIndices([
-      buildAiIndex({ id: 'alpha' }),
-      buildAiIndex({ id: 'beta' }),
-    ]);
+    const findItems = createFindAiIndices(
+      [buildAiIndex({ id: 'alpha' }), buildAiIndex({ id: 'beta' })],
+      { includeManaged: false }
+    );
 
     const { total, hits } = await findItems('alpha');
 
@@ -101,7 +121,9 @@ describe('createFindAiIndices', () => {
   });
 
   it(`maps ${AI_INDICES_PER_PAGE + 1} items without truncating`, async () => {
-    const findItems = createFindAiIndices(buildAiIndexes(AI_INDICES_PER_PAGE + 1));
+    const findItems = createFindAiIndices(buildAiIndexes(AI_INDICES_PER_PAGE + 1), {
+      includeManaged: false,
+    });
     const { total } = await findItems('');
 
     expect(total).toBe(AI_INDICES_PER_PAGE + 1);

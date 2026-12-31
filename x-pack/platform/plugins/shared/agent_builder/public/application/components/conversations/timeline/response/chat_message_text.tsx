@@ -34,16 +34,21 @@ import {
   createVisualizationRenderer,
   loadingCursorPlugin,
   visualizationTagParser,
-  createRenderAttachmentRenderer,
+  RenderAttachment,
   renderTagParser,
   createRenderRenderer,
   createConversationMarkdownComponents,
+  type CodeBlockBackground,
 } from './markdown_plugins';
 import { useMarkdownContainerStyles } from './use_markdown_container_styles';
 import { useStepsFromSavedTurns } from '../../../../hooks/use_steps_from_saved_turns';
+import { useThreadParentAttachments } from '../../../../hooks/threads/use_thread';
+import { useConversationStatus } from '../../../../hooks/use_conversation';
+import { useIsCurrentConversationRunSettling } from '../../../../hooks/use_is_current_conversation_streaming';
 import { useConversationContext } from '../../../../context/conversation/conversation_context';
 import { useMarkdownLinkClick } from './use_markdown_link_click';
 import { ensureBlankLineBeforeTables } from './ensure_blank_line_before_tables';
+import { getScreenContext } from './attachments/to_inline_attachment_props';
 
 interface Props {
   content: string;
@@ -52,6 +57,8 @@ interface Props {
   attachmentRefs?: AttachmentVersionRef[];
   conversationId?: string;
   isStreaming?: boolean;
+  readOnly?: boolean;
+  codeBlockBackground?: CodeBlockBackground;
 }
 
 const { tagName, attributes } = renderAttachmentElement;
@@ -70,6 +77,8 @@ export function ChatMessageText({
   attachmentRefs,
   conversationId,
   isStreaming = false,
+  readOnly = false,
+  codeBlockBackground = 'default',
 }: Props) {
   const content = useMemo(() => ensureBlankLineBeforeTables(rawContent), [rawContent]);
   const { euiTheme } = useEuiTheme();
@@ -86,6 +95,12 @@ export function ChatMessageText({
   const { attachmentsService, renderersService, conversationsService, startDependencies } =
     useAgentBuilderServices();
   const stepsFromPreviousTurns = useStepsFromSavedTurns();
+  const parentAttachments = useThreadParentAttachments();
+  const { isFetching } = useConversationStatus();
+  // A run ends its stream before it reads the saved conversation back, so fetching alone leaves a
+  // moment where an attachment the run just created looks missing.
+  const isRunSettling = useIsCurrentConversationRunSettling();
+  const isLoadingAttachments = isFetching || isRunSettling;
   const { isEmbeddedContext: isSidebar } = useConversationContext();
   const {
     services: { http, application },
@@ -105,24 +120,9 @@ export function ChatMessageText({
     [application, http, startDependencies, stepsFromCurrentTurn, stepsFromPreviousTurns]
   );
 
-  const renderAttachmentRenderer = useMemo(
-    () =>
-      createRenderAttachmentRenderer({
-        conversationAttachments,
-        attachmentRefs,
-        conversationId,
-        isSidebar,
-        attachmentsService,
-        isStreaming,
-      }),
-    [
-      conversationAttachments,
-      attachmentRefs,
-      conversationId,
-      isSidebar,
-      attachmentsService,
-      isStreaming,
-    ]
+  const screenContext = useMemo(
+    () => getScreenContext(conversationAttachments),
+    [conversationAttachments]
   );
 
   const renderRenderer = useMemo(
@@ -150,7 +150,10 @@ export function ChatMessageText({
 
     rehypeToReactOptions.components = {
       ...rehypeToReactOptions.components,
-      ...createConversationMarkdownComponents({ onLinkClick: handleLinkClick }),
+      ...createConversationMarkdownComponents({
+        onLinkClick: handleLinkClick,
+        codeBlockBackground,
+      }),
       cursor: Cursor,
       [visualizationElement.tagName]: visualizationRenderer,
       [renderElement.tagName]: renderRenderer,
@@ -166,7 +169,7 @@ export function ChatMessageText({
       ],
       processingPluginList: processingPlugins,
     };
-  }, [visualizationRenderer, renderRenderer, handleLinkClick]);
+  }, [visualizationRenderer, renderRenderer, handleLinkClick, codeBlockBackground]);
 
   // Skip the splitter until a closed tag appears. A tag it leaves in code stays in the
   // original string, so that reply is not reprinted.
@@ -201,11 +204,21 @@ export function ChatMessageText({
       markdownIndex += 1;
     } else {
       messageChildren.push(
-        React.createElement(renderAttachmentRenderer, {
-          key: `attachment-${attachmentIndex}`,
-          attachmentId: segment.attributes[attributes.attachmentId],
-          version: segment.attributes[attributes.version],
-        })
+        <RenderAttachment
+          key={`attachment-${attachmentIndex}`}
+          attachmentId={segment.attributes[attributes.attachmentId]}
+          version={segment.attributes[attributes.version]}
+          conversationAttachments={conversationAttachments}
+          attachmentRefs={attachmentRefs}
+          conversationId={conversationId}
+          parentAttachments={parentAttachments}
+          isLoadingAttachments={isLoadingAttachments}
+          isSidebar={isSidebar}
+          attachmentsService={attachmentsService}
+          isStreaming={isStreaming}
+          readOnly={readOnly}
+          screenContext={screenContext}
+        />
       );
       attachmentIndex += 1;
     }

@@ -34,6 +34,8 @@ export {
   readRolesDescriptorsFromResource,
   formatBytes,
   hasIpv6Loopback,
+  getEsCompatibilityHeaders,
+  withEsCompatibilityHeaders,
 } from './src/utils';
 export { getSnapshotCacheFilename } from './src/utils/find_local_cached_snapshot';
 export { getUiamContainers } from './src/utils/docker_uiam';

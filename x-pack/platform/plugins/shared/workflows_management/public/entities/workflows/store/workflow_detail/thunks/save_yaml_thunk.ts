@@ -82,8 +82,14 @@ export const saveYamlThunk = createAsyncThunk<
         return rejectWithValue('No YAML content to save');
       }
 
+      let savedAsValid: boolean;
+      let savedValidationErrorCount: number | undefined;
       if (id) {
-        await workflowApi.updateWorkflow(id, { yaml: yamlString });
+        const { valid, validationErrors } = await workflowApi.updateWorkflow(id, {
+          yaml: yamlString,
+        });
+        savedAsValid = valid;
+        savedValidationErrorCount = validationErrors.length;
 
         // Get original workflow state for comparison
         const originalWorkflow = selectWorkflow(state);
@@ -95,8 +101,8 @@ export const saveYamlThunk = createAsyncThunk<
           workflowUpdate: { yaml: yamlString },
           workflowDefinition: workflowDefinition || undefined,
           originalWorkflow: originalWorkflow?.definition || undefined,
-          hasValidationErrors: false,
-          validationErrorCount: 0,
+          hasValidationErrors: !valid,
+          validationErrorCount: validationErrors.length,
           isBulkAction: false,
           error: undefined,
           origin: 'workflow_detail',
@@ -118,6 +124,7 @@ export const saveYamlThunk = createAsyncThunk<
               template: remixTemplate,
             })
           : await workflowApi.createWorkflow({ yaml: yamlString });
+        savedAsValid = workflow.valid;
         dispatch(setRemixTemplate(undefined));
 
         // Report telemetry for workflow creation
@@ -153,12 +160,27 @@ export const saveYamlThunk = createAsyncThunk<
         // Navigate to the workflow detail page
         application.navigateToApp(PLUGIN_ID, { path: workflow.id });
       }
-      notifications.toasts.addSuccess(
-        i18n.translate('workflows.detail.saveYaml.success', {
-          defaultMessage: 'Workflow saved',
-        }),
-        { toastLifeTimeMs: 2000 }
-      );
+      if (savedAsValid) {
+        notifications.toasts.addSuccess(
+          i18n.translate('workflows.detail.saveYaml.success', {
+            defaultMessage: 'Workflow saved',
+          }),
+          { toastLifeTimeMs: 2000 }
+        );
+      } else {
+        notifications.toasts.addWarning({
+          title: i18n.translate('workflows.detail.saveYaml.savedWithValidationErrors', {
+            defaultMessage: 'Workflow saved with validation errors',
+          }),
+          text: savedValidationErrorCount
+            ? i18n.translate('workflows.detail.saveYaml.validationErrorCount', {
+                defaultMessage:
+                  '{count, plural, one {# validation error. Fix it to run the workflow.} other {# validation errors. Fix them to run the workflow.}}',
+                values: { count: savedValidationErrorCount },
+              })
+            : undefined,
+        });
+      }
     } catch (error) {
       // Extract error message from HTTP error body if available
       const errorMessage = error.body?.message || error.message || 'Failed to save workflow';

@@ -21,9 +21,8 @@ dependsOn:
   - '@kbn/core-http-server'
   - '@kbn/core-user-profile-common'
   - '@kbn/logging'
-  - '@kbn/core-base-server-internal'
+  - '@kbn/core-base-server'
   - '@kbn/logging-mocks'
-  - '@kbn/core-base-server-mocks'
 tags:
   - shared-server
   - package

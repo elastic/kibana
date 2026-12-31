@@ -7,31 +7,24 @@
 
 import React from 'react';
 import { css } from '@emotion/react';
-import type { EuiPageHeaderProps, EuiPageSectionProps } from '@elastic/eui';
-import {
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiPageSection,
-  EuiSpacer,
-  EuiTab,
-  EuiTabs,
-} from '@elastic/eui';
+import type { EuiPageSectionProps } from '@elastic/eui';
+import { EuiPageSection, EuiSpacer } from '@elastic/eui';
 import type { AppHeaderProps } from '@kbn/app-header';
 import { AppHeader } from '@kbn/app-header';
-import { RegisterAppMenu } from '@kbn/core-chrome-browser-hooks';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { ObservabilityPageTemplateProps } from '@kbn/observability-shared-plugin/public';
 import type { KibanaPageTemplateProps } from '@kbn/shared-ux-page-kibana-template';
+import { NoDataPage } from '@kbn/shared-ux-page-no-data';
 import { useLocation } from 'react-router-dom';
 import type { ObservabilityOnboardingLocatorParams } from '@kbn/deeplinks-observability';
 import { OBSERVABILITY_ONBOARDING_LOCATOR } from '@kbn/deeplinks-observability';
 import { useDefaultAiAssistantStarterPromptsForAPM } from '../../../../hooks/use_default_ai_assistant_starter_prompts_for_apm';
-import { FETCH_STATUS, useFetcher } from '../../../../hooks/use_fetcher';
+import { useFetcher } from '../../../../hooks/use_fetcher';
 import type { ApmPluginStartDeps } from '../../../../plugin';
 import { useApmAppMenuConfig } from '../../app_root/apm_app_menu/apm_app_menu_context';
-import { ServiceGroupSaveButton } from '../../../app/service_groups';
-import { ActionsMenu } from './actions_menu';
+import { getNoDataAppMenuConfig } from './get_no_data_app_menu_config';
 import { mergeAppMenuConfigs } from './merge_app_menu_configs';
+import { useHasApmData } from './use_has_apm_data';
 import { getNoDataConfig } from '../no_data_config';
 
 // Paths that must skip the no data screen
@@ -42,8 +35,21 @@ const headerContentStyles = css`
   contain: inline-size;
 `;
 
+// Lets the no data card fill the page and stay centered below AppHeader. The height is explicit
+// because the APM theme provider wrapper is not a flex container, so the page can't grow to fit.
+const noDataSectionContentStyles = css`
+  display: flex;
+  flex-direction: column;
+  min-height: var(--kbn-application--content-height, 100vh);
+`;
+
+// Keeps the page content mounted, so its requests don't have to wait for the APM data check
+const hiddenContentStyles = css`
+  visibility: hidden;
+`;
+
 /**
- * Preferred AppHeader contract for ApmMainTemplate (kibana-team#3549 / #282981).
+ * AppHeader contract for ApmMainTemplate (kibana-team#3549 / #282981).
  * Search bars stay outside AppHeader via the template `searchBar` prop.
  */
 export type ApmMainTemplateHeaderProps = AppHeaderProps;
@@ -51,45 +57,21 @@ export type ApmMainTemplateHeaderProps = AppHeaderProps;
 export type ApmMainTemplateProps = {
   children: React.ReactNode;
   searchBar?: React.ReactNode;
-  /**
-   * Inline AppHeader props. When set, the legacy `pageHeader` / `pageTitle` path is not used
-   * and only AppHeader renders (no double header).
-   */
-  header?: ApmMainTemplateHeaderProps;
-  /** @deprecated Prefer `header={{ title }}` (AppHeader contract). */
-  pageTitle?: React.ReactNode;
-  /** @deprecated Prefer `header` (AppHeader contract). */
-  pageHeader?: EuiPageHeaderProps;
-  /**
-   * Legacy only: injects ActionsMenu into the page header title row.
-   * With `header`, pass actions via `header.menu` instead.
-   */
-  showActionsMenu?: boolean;
-  /**
-   * Legacy only: injects ServiceGroupSaveButton into the page header title row.
-   * With `header`, pass actions via `header.menu` instead.
-   */
-  showServiceGroupSaveButton?: boolean;
-} & KibanaPageTemplateProps &
+  header: ApmMainTemplateHeaderProps;
+} & Omit<KibanaPageTemplateProps, 'children' | 'noDataConfig' | 'pageHeader'> &
   Pick<ObservabilityPageTemplateProps, 'pageSectionProps'>;
 
 /*
  * This template contains:
  *  - The Shared Observability Nav
- *  - Page header via AppHeader (`header`) or legacy ObservabilityPageTemplate pageHeader
+ *  - Page header via AppHeader (`header`)
  *  - Optional search bar below the header
- *
- * Optionally (legacy header path only):
- *   - ServiceGroupSaveButton / ActionsMenu in the title row
+ *  - The no data screen, in place of the search bar and children, when there is no APM data
  */
 export function ApmMainTemplate({
   header,
-  pageTitle,
-  pageHeader,
   children,
   searchBar,
-  showActionsMenu = false,
-  showServiceGroupSaveButton = false,
   pageSectionProps,
   ...pageTemplateProps
 }: ApmMainTemplateProps) {
@@ -104,9 +86,7 @@ export function ApmMainTemplate({
   const addDataUrl = onboardingLocator?.useUrl({ category: 'application' }) ?? '';
   const ObservabilityPageTemplate = observabilityShared.navigation.PageTemplate;
 
-  const { data, status } = useFetcher((callApmApi) => {
-    return callApmApi('GET /internal/apm/has_data');
-  }, []);
+  const { hasApmData, isCheckingApmData } = useHasApmData();
 
   // create static data view on initial load
   useFetcher(
@@ -125,64 +105,57 @@ export function ApmMainTemplate({
     location.pathname.includes(path)
   );
 
-  const { data: fleetApmPoliciesData, status: fleetApmPoliciesStatus } = useFetcher(
+  const { data: fleetApmPoliciesData } = useFetcher(
     (callApmApi) => {
-      if (!data?.hasData && !shouldBypassNoDataScreen) {
+      if (!isCheckingApmData && !hasApmData && !shouldBypassNoDataScreen) {
         return callApmApi('GET /internal/apm/fleet/has_apm_policies');
       }
     },
-    [shouldBypassNoDataScreen, data?.hasData]
+    [shouldBypassNoDataScreen, hasApmData, isCheckingApmData]
   );
-
-  const isLoading =
-    status === FETCH_STATUS.LOADING || fleetApmPoliciesStatus === FETCH_STATUS.LOADING;
-
-  const hasApmData = !!data?.hasData;
-  const hasApmIntegrations = !!fleetApmPoliciesData?.hasApmPolicies;
 
   const noDataConfig = getNoDataConfig({
     docsLink: docLinks!.links.observability.guide,
     hasApmData,
     shouldBypassNoDataScreen,
-    loading: isLoading,
+    loading: isCheckingApmData,
     addDataUrl,
   });
 
   useDefaultAiAssistantStarterPromptsForAPM({
-    hasApmData,
-    hasApmIntegrations,
+    hasApmData: !!hasApmData,
+    hasApmIntegrations: fleetApmPoliciesData?.hasApmPolicies,
     noDataConfig,
   });
 
-  const sharedTemplateProps = {
-    noDataConfig: shouldBypassNoDataScreen ? undefined : noDataConfig,
-    isPageDataLoaded: isLoading === false,
-    ...pageTemplateProps,
-  };
+  // Without APM data, the global menu only has Settings and Add data.
+  // Don't also call chrome.setAppMenu: the classic header would show the same actions twice.
+  const globalMenu = hasApmData ? registeredAppMenu : getNoDataAppMenuConfig(registeredAppMenu);
+  const showPageContent = hasApmData || shouldBypassNoDataScreen;
+  const resolvedHeader: ApmMainTemplateHeaderProps = showPageContent
+    ? { ...header, menu: mergeAppMenuConfigs(globalMenu, header.menu) }
+    : { title: header.title, back: header.back, menu: globalMenu };
 
-  if (header) {
-    // Always put the global menu on inline AppHeader (classic + solution). Do not also
-    // call chrome.setAppMenu here — ClassicHeader would duplicate the same actions
-    // next to breadcrumbs (kibana-team#3549). Page-local `header.menu` is merged so
-    // page items compose with the registered APM menu; page `primaryActionItem` wins
-    // the primary slot (e.g. Edit service group) and demotes the global primary.
-    const resolvedHeader: ApmMainTemplateHeaderProps = {
-      ...header,
-      menu: mergeAppMenuConfigs(registeredAppMenu, header.menu),
-    };
-
-    return (
-      <ObservabilityPageTemplate
-        {...sharedTemplateProps}
-        pageSectionProps={{
-          ...pageSectionProps,
-          paddingSize: 'none',
-        }}
-      >
-        <AppHeader spacing="standard" {...resolvedHeader} />
+  // `noDataConfig` is not passed to the page template because it would replace all the
+  // children, including AppHeader. The no data card is rendered as the page body instead.
+  return (
+    <ObservabilityPageTemplate
+      isPageDataLoaded={!isCheckingApmData}
+      {...pageTemplateProps}
+      pageSectionProps={
+        noDataConfig
+          ? { paddingSize: 'none', contentProps: { css: noDataSectionContentStyles } }
+          : { ...pageSectionProps, paddingSize: 'none' }
+      }
+    >
+      <AppHeader spacing="standard" {...resolvedHeader} />
+      {noDataConfig ? (
+        <NoDataPage {...noDataConfig} />
+      ) : (
         <EuiPageSection
           paddingSize="m"
           restrictWidth={false}
+          css={showPageContent ? undefined : hiddenContentStyles}
           {...omitPaddingSize(pageSectionProps)}
         >
           {searchBar && (
@@ -193,77 +166,8 @@ export function ApmMainTemplate({
           )}
           {children}
         </EuiPageSection>
-      </ObservabilityPageTemplate>
-    );
-  }
-
-  const rightSideItems = [
-    ...(pageHeader?.rightSideItems ?? []),
-    ...(showServiceGroupSaveButton ? [<ServiceGroupSaveButton />] : []),
-    ...(showActionsMenu ? [<ActionsMenu />] : []),
-  ];
-
-  const resolvedPageTitle = pageHeader?.pageTitle ?? pageTitle;
-  const titleWithActions =
-    rightSideItems.length > 0 ? (
-      <EuiFlexGroup justifyContent="spaceBetween" alignItems="center">
-        <EuiFlexItem grow={false}>{resolvedPageTitle}</EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFlexGroup gutterSize="s" responsive={false}>
-            {rightSideItems.map((item, i) => (
-              <EuiFlexItem key={i} grow={false}>
-                {item}
-              </EuiFlexItem>
-            ))}
-          </EuiFlexGroup>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-    ) : (
-      resolvedPageTitle
-    );
-
-  const callerChildren = pageHeader?.children;
-  const callerTabs = pageHeader?.tabs;
-  const headerChildren = (
-    <div css={headerContentStyles}>
-      {callerChildren}
-      {callerTabs && callerTabs.length > 0 && (
-        <EuiTabs bottomBorder={false} size="m">
-          {callerTabs.map(({ label, ...tabRest }, index) => (
-            <EuiTab key={index} {...tabRest}>
-              {label}
-            </EuiTab>
-          ))}
-        </EuiTabs>
       )}
-      {searchBar && (
-        <>
-          <EuiSpacer size="s" />
-          {searchBar}
-        </>
-      )}
-    </div>
-  );
-
-  return (
-    <>
-      {/* Legacy routes: chrome owns the menu (ClassicHeader / Chrome Next fallback). */}
-      {registeredAppMenu ? <RegisterAppMenu config={registeredAppMenu} /> : null}
-      <ObservabilityPageTemplate
-        {...sharedTemplateProps}
-        pageSectionProps={pageSectionProps}
-        pageHeader={{
-          ...pageHeader,
-          color: 'subdued' as unknown as EuiPageHeaderProps['color'],
-          tabs: undefined,
-          rightSideItems: [],
-          pageTitle: titleWithActions,
-          children: headerChildren,
-        }}
-      >
-        {children}
-      </ObservabilityPageTemplate>
-    </>
+    </ObservabilityPageTemplate>
   );
 }
 

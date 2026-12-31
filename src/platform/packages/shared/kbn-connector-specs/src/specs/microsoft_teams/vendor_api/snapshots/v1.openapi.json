@@ -685,7 +685,8 @@
           "standard",
           "private",
           "unknownFutureValue",
-          "shared"
+          "shared",
+          "unTyped"
         ],
         "title": "channelMembershipType",
         "type": "string"

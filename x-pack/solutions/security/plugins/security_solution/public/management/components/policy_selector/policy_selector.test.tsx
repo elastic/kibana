@@ -162,7 +162,7 @@ describe('PolicySelector component', () => {
         packagePolicyRouteService.getListPath(),
         {
           query: {
-            kuery: `(${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.package.name: endpoint) AND ((${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.name:*foo*) OR (${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.description:*foo*))`,
+            kuery: `(${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.package.name: endpoint) AND ((${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.name:*foo* OR ${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.description:*foo*))`,
             page: 1,
             perPage: 20,
             sortField: 'name',
@@ -171,6 +171,43 @@ describe('PolicySelector component', () => {
           },
           version: '2023-10-31',
         }
+      );
+    });
+  });
+
+  it.each([
+    // `{{` is how user-event types a literal `{`
+    ['Policy:Admin', ['Policy\\:Admin']],
+    ['Policy{{x}', ['Policy\\{x\\}']],
+    ['  Policy:Admin  ', ['Policy\\:Admin']],
+    ['my policy', ['my', 'policy']],
+    ['finance  laptops', ['finance', 'laptops']],
+    ['a or and b', ['a', 'or', 'and', 'b']],
+    ['foo OR bar', ['foo', 'OR', 'bar']],
+  ])('should build a KQL-safe search value from "%s"', async (typedValue, expectedWords) => {
+    const { getByTestId } = await render();
+    act(() => {
+      userEvent.type(getByTestId('test-searchbar'), typedValue);
+    });
+
+    // Every word must match in at least one field (`description` is a `text` field, matched token by token)
+    const expectedKuery = expectedWords
+      .map(
+        (word) =>
+          `(${['name', 'description']
+            .map((field) => `${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.${field}:*${word}*`)
+            .join(' OR ')})`
+      )
+      .join(' AND ');
+
+    await waitFor(() => {
+      expect(mockedContext.coreStart.http.get).toHaveBeenCalledWith(
+        packagePolicyRouteService.getListPath(),
+        expect.objectContaining({
+          query: expect.objectContaining({
+            kuery: expect.stringContaining(expectedKuery),
+          }),
+        })
       );
     });
   });

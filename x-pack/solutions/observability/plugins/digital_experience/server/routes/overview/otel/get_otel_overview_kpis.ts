@@ -34,6 +34,7 @@ import {
 } from '../../../services/sessions/summaries_cover';
 import type { ApplicationSearch } from '../../application_tab_route';
 import { extrapolatedCount } from '../../../../common/session_sampling';
+import { esqlPageLoadConditions } from '../../../../common/overview_filters_esql';
 import { overviewDiscoverQueries } from './discover_queries';
 import {
   overviewKpiCountsQuery,
@@ -57,6 +58,16 @@ const ratioOf = (count: number, total: number): number | null => (total > 0 ? co
  */
 const errorFreeShareOf = (sessions: number, sessionsWithErrors: number): number =>
   1 - Math.min(sessionsWithErrors, sessions) / sessions;
+
+/**
+ * Whether the sessions with an error can be told for the page filters. A session's JS errors carry
+ * the route of their page but no URL, so with a filter on the URL text there is no way to tell
+ * which of them are on the page: the share of the sessions without an error is not known, rather
+ * than 100%. The failed requests are never of a page either, so with a page route only the JS
+ * errors on the page count.
+ */
+const areSessionErrorsKnown = (filters: OverviewFilters): boolean =>
+  esqlPageLoadConditions(filters).length === 0;
 
 /** The counts of the events per session rate, extrapolated to all sessions. */
 const extrapolatedCounts = (countRows: readonly OverviewKpiCountsRow[]): KpiCounts => {
@@ -86,7 +97,8 @@ const toKpis = (
     js_errors: jsErrors,
     http_requests: httpRequests,
     failed_http_requests: failedHttpRequests,
-  }: KpiCounts
+  }: KpiCounts,
+  filters: OverviewFilters = {}
 ) => {
   const requestDuration = row?.request_duration ?? null;
   const eventsLatency =
@@ -94,7 +106,10 @@ const toKpis = (
   return {
     sessions,
     sessionsWithErrors,
-    errorFreeSessions: sessions > 0 ? errorFreeShareOf(sessions, sessionsWithErrors) : null,
+    errorFreeSessions:
+      sessions > 0 && areSessionErrorsKnown(filters)
+        ? errorFreeShareOf(sessions, sessionsWithErrors)
+        : null,
     pageLoads,
     loadTime: row?.load_time ?? null,
     loadTimeSamples: row?.load_time_samples ?? 0,
@@ -259,7 +274,7 @@ export const getOtelPeriodKpis = async ({
       filter
     ),
   ]);
-  return toKpis(row, extrapolatedCounts(countRows));
+  return toKpis(row, extrapolatedCounts(countRows), filters);
 };
 
 /**
@@ -304,8 +319,8 @@ const getEventsKpis = async ({
     ),
   ]);
   return {
-    current: toKpis(currentRow, extrapolatedCounts(currentCounts)),
-    previous: toKpis(previousRow, extrapolatedCounts(previousCounts)),
+    current: toKpis(currentRow, extrapolatedCounts(currentCounts), filters),
+    previous: toKpis(previousRow, extrapolatedCounts(previousCounts), filters),
   };
 };
 

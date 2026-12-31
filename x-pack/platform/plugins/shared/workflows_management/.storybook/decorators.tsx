@@ -13,6 +13,7 @@ import type { CoreStart } from '@kbn/core/public';
 import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import type { ActionTypeModel } from '@kbn/triggers-actions-ui-plugin/public';
+import { WorkflowsSecretsUiProvider } from '../public/entities/secrets';
 import { mockUiSettingsService } from '../public/shared/mocks/mock_ui_settings_service';
 
 const createMockWebStorage = () => ({
@@ -81,7 +82,7 @@ export const kibanaReactDecorator: Decorator = (story: Function) => {
           } as unknown as CoreStart
         }
       >
-        {story()}
+        <WorkflowsSecretsUiProvider>{story()}</WorkflowsSecretsUiProvider>
       </KibanaContextProvider>
     </I18nProvider>
   );

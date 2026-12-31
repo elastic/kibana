@@ -1,5 +1,5 @@
 {
-  "sha1": "e8022093a095640a6a8606666e2758923bbf67ad",
+  "sha1": "f4fc08ed6aeb6c2ae0b1da4c3c3b6338dbc05c93",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1301,7 +1301,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
-        "line": 72,
+        "line": 66,
         "column": 8
       }
     },
@@ -1317,7 +1317,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
-        "line": 92,
+        "line": 86,
         "column": 25
       }
     },
@@ -1333,8 +1333,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
-        "line": 121,
-        "column": 37
+        "line": 113,
+        "column": 29
       }
     },
     {
@@ -1349,8 +1349,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
-        "line": 127,
-        "column": 68
+        "line": 120,
+        "column": 36
       }
     },
     {
@@ -1365,8 +1365,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
-        "line": 148,
-        "column": 20
+        "line": 151,
+        "column": 76
       }
     },
     {
@@ -1381,8 +1381,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
-        "line": 165,
-        "column": 37
+        "line": 167,
+        "column": 15
       }
     },
     {
@@ -1397,8 +1397,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
-        "line": 178,
-        "column": 30
+        "line": 186,
+        "column": 63
       }
     },
     {
@@ -1413,8 +1413,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
-        "line": 178,
-        "column": 30
+        "line": 186,
+        "column": 63
       }
     },
     {
@@ -1429,8 +1429,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
-        "line": 229,
-        "column": 15
+        "line": 236,
+        "column": 48
       }
     },
     {
@@ -1445,8 +1445,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
-        "line": 229,
-        "column": 15
+        "line": 236,
+        "column": 48
       }
     },
     {
@@ -1461,8 +1461,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
-        "line": 229,
-        "column": 15
+        "line": 236,
+        "column": 48
       }
     },
     {
@@ -1477,8 +1477,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
-        "line": 229,
-        "column": 15
+        "line": 236,
+        "column": 48
       }
     },
     {
@@ -2369,8 +2369,24 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/slo_rollup_writes.spec.ts",
-        "line": 67,
-        "column": 25
+        "line": 68,
+        "column": 78
+      }
+    },
+    {
+      "id": "4a65a263ed043c7-85098be883d9608",
+      "title": "SLO routes deleting rollup data POST _delete_instances keeps all rollup data when every instance excludes it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/slo_rollup_writes.spec.ts",
+        "line": 125,
+        "column": 13
       }
     },
     {
@@ -2385,8 +2401,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/slo_rollup_writes.spec.ts",
-        "line": 124,
-        "column": 20
+        "line": 201,
+        "column": 34
       }
     },
     {

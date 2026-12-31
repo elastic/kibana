@@ -40,7 +40,7 @@ import {
   type CustomTriggerSchemaInput,
   getTriggerSchema,
   type TriggerSchemaOptions,
-  validateFormTriggers,
+  validateTriggers,
 } from '../schema/triggers';
 
 export function getStepId(stepName: string): string {
@@ -89,7 +89,7 @@ export function generateYamlSchemaFromConnectors(
 
   const triggerSchema = getTriggerSchema(sortedTriggers, triggerSchemaOptions);
   const workflowBaseWithTriggers = WorkflowSchemaBase.extend({
-    triggers: z.array(triggerSchema).min(1).superRefine(validateFormTriggers),
+    triggers: z.array(triggerSchema).min(1).superRefine(validateTriggers),
   });
 
   return workflowBaseWithTriggers.extend({
@@ -110,7 +110,7 @@ export function generateLightweightYamlSchema(
   // not materialize connector or step-definition schemas.
   const triggerSchema = getTriggerSchema(triggers, triggerSchemaOptions);
   const workflowBaseWithTriggers = WorkflowSchemaBase.extend({
-    triggers: z.array(triggerSchema).min(1).superRefine(validateFormTriggers),
+    triggers: z.array(triggerSchema).min(1).superRefine(validateTriggers),
   });
 
   return workflowBaseWithTriggers.extend({

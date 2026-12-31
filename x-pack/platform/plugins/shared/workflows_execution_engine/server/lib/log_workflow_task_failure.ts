@@ -7,6 +7,7 @@
 
 import { type Logger, SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { isWorkflowIdentityTaskError } from './workflow_identity_task_error';
+import { WorkflowExecutionStorageStoppedError } from '../repositories/data_access_layer/implementations/workflow_execution_storage_stopped_error';
 
 export interface WorkflowTaskFailureLogContext {
   taskType: 'workflow:run' | 'workflow:resume' | 'workflow:scheduled';
@@ -92,6 +93,13 @@ export function logWorkflowTaskFailure(
   // rebound service account) is the user's to fix, so it must not page as a plugin error.
   if (isWorkflowIdentityTaskError(error)) {
     meta.failureKind = 'service_account_identity';
+    logger.warn(LOG_MESSAGE, meta);
+    return;
+  }
+
+  // Storage is stopped because Kibana is shutting down. The task did not fail.
+  if (normalizedError instanceof WorkflowExecutionStorageStoppedError) {
+    meta.failureKind = 'storage_stopped';
     logger.warn(LOG_MESSAGE, meta);
     return;
   }

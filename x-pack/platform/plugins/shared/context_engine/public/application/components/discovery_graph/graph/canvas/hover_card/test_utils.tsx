@@ -40,17 +40,17 @@ export const makeTypeNode = (overrides: Partial<TypeNode> = {}): TypeNode => ({
 });
 
 export const makeKiNode = (overrides: Partial<KiNode> = {}): KiNode => ({
-  id: 'ki:backing-1:ki-42',
+  id: 'ki:ki-42',
   level: 'ki',
   groupId: 'fact',
-  key: 'backing-1:ki-42',
+  key: 'ki-42',
   label: 'KI label',
   parentId: 'type:playbook',
   cx: 20,
   cy: 20,
   r: 12,
   dotR: 3,
-  ki: { id: 'ki-42', index: 'backing-1' },
+  ki: { id: 'ki-42' },
   ...overrides,
 });
 

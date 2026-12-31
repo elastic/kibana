@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { Root } from 'react-dom/client';
 import { mockReactDomUnmount } from '../overlay.test.mocks';
 import { SystemFlyoutRef } from './system_flyout_ref';
 
@@ -45,6 +46,21 @@ describe('SystemFlyoutRef', () => {
       await ref.close();
 
       expect(mockReactDomUnmount).toHaveBeenCalledWith(container);
+      expect(document.body.contains(container)).toBe(false);
+    });
+
+    it('calls root.unmount() instead of unmountComponentAtNode when constructed with a React 18 root', async () => {
+      const mockRoot: Root = {
+        render: jest.fn(),
+        unmount: jest.fn(),
+      };
+      const ref = new SystemFlyoutRef(container, mockRoot);
+
+      await ref.close();
+      await ref.close();
+
+      expect(mockRoot.unmount).toHaveBeenCalledTimes(1);
+      expect(mockReactDomUnmount).not.toHaveBeenCalled();
       expect(document.body.contains(container)).toBe(false);
     });
 

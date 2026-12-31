@@ -64,6 +64,28 @@ import type {
 
 const DEFAULT_PAGE_SIZE = 100;
 
+const buildIdentityFilters = ({
+  ranAsProfileUid,
+  ranAsServiceAccountId,
+  runAsMode,
+}:
+  | SearchWorkflowExecutionsParams
+  | SearchExecutionsViewParams): estypes.QueryDslQueryContainer[] => {
+  const filters: estypes.QueryDslQueryContainer[] = [];
+  if (ranAsProfileUid) {
+    filters.push({ term: { 'effectiveIdentity.profileUid': ranAsProfileUid } });
+  }
+  if (ranAsServiceAccountId) {
+    filters.push({ term: { 'effectiveIdentity.id': ranAsServiceAccountId } });
+  }
+  if (runAsMode) {
+    const field =
+      runAsMode === 'service_account' ? 'effectiveIdentity.type' : 'effectiveIdentity.mode';
+    filters.push({ term: { [field]: runAsMode } });
+  }
+  return filters;
+};
+
 /** Step payloads live on the IO stream, never on the step document. */
 const STEP_PAYLOAD_SOURCE_EXCLUDES: NonNullable<GetStepExecutionsByIdsOptions['sourceExcludes']> = [
   'input',
@@ -209,6 +231,7 @@ export class WorkflowExecutionQueryService {
     if (params.executedBy && params.executedBy.length > 0) {
       must.push({ terms: { executedBy: params.executedBy } });
     }
+    must.push(...buildIdentityFilters(params));
 
     const runName = params.runName?.trim();
     if (runName) {
@@ -417,6 +440,7 @@ export class WorkflowExecutionQueryService {
     if (params.executedBy?.length) {
       must.push({ terms: { executedBy: params.executedBy } });
     }
+    must.push(...buildIdentityFilters(params));
     if (params.concurrencyGroupKey !== undefined) {
       must.push({ term: { concurrencyGroupKey: params.concurrencyGroupKey } });
     }

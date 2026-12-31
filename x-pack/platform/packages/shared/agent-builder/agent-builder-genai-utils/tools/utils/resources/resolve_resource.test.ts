@@ -492,6 +492,52 @@ describe('resolveResource', () => {
     });
   });
 
+  describe('resolveResourceForEsql with project routing', () => {
+    beforeEach(() => {
+      esClient.fieldCaps.mockResolvedValue({
+        indices: ['metrics-a'],
+        fields: { cpu: { double: { type: 'double', searchable: true, aggregatable: true } } },
+      });
+    });
+
+    it('resolves in the routed projects and reads fields with field caps', async () => {
+      esClient.indices.resolveIndex.mockResolvedValue({
+        indices: [],
+        aliases: [],
+        data_streams: [{ name: 'metrics-a', backing_indices: [], timestamp_field: '@timestamp' }],
+      });
+
+      const result = await resolveResourceForEsql({
+        resourceName: 'metrics-a',
+        esClient,
+        projectRouting: '_alias:_origin',
+      });
+
+      expect(esClient.indices.resolveIndex).toHaveBeenCalledWith(
+        expect.objectContaining({ project_routing: '_alias:_origin' })
+      );
+      expect(esClient.fieldCaps).toHaveBeenCalledWith(
+        expect.objectContaining({ index: 'metrics-a', project_routing: '_alias:_origin' })
+      );
+      // The data stream API only sees the origin project.
+      expect(esClient.indices.getDataStream).not.toHaveBeenCalled();
+      expect(result.type).toBe(EsResourceType.indexPattern);
+      expect(result.fields).toEqual([expect.objectContaining({ path: 'cpu' })]);
+    });
+
+    it('forwards the routing for a remote target', async () => {
+      await resolveResourceForEsql({
+        resourceName: 'remote:metrics-*',
+        esClient,
+        projectRouting: '_alias:*',
+      });
+
+      expect(esClient.fieldCaps).toHaveBeenCalledWith(
+        expect.objectContaining({ project_routing: '_alias:*' })
+      );
+    });
+  });
+
   describe('resolveResourceForEsql with only the read index privilege', () => {
     // `read` grants _resolve/index and _field_caps, but not the metadata APIs
     // (_data_stream, _mapping, _settings), which need view_index_metadata.

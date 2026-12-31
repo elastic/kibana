@@ -28,7 +28,7 @@ function getConfigFromEnv(): ForgeConfig {
     kibanaUrl,
     username: process.env.KIBANA_USERNAME || 'elastic',
     password: process.env.KIBANA_PASSWORD || 'changeme',
-    spaceId: resourcePrefix,
+    spaceId: process.env.SPACE_ID || resourcePrefix,
     resourcePrefix,
     concurrency: parseIntEnv('CONCURRENCY', 1),
     monitorCounts: {

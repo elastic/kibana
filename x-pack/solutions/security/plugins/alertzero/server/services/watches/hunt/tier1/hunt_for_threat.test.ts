@@ -595,6 +595,144 @@ describe('huntForThreat', () => {
     expect(result.affected_assets.services).toEqual([{ name: 'escalated-role', hit_count: 6 }]);
   });
 
+  describe('affected assets with indicator matches', () => {
+    const bucket = (key: string, count: number, indicatorMatches: number) => ({
+      key,
+      doc_count: count,
+      indicator_matches: { doc_count: indicatorMatches },
+    });
+    const humanUser = (key: string, count: number) => ({
+      key,
+      doc_count: count,
+      non_human_identity: { doc_count: 0 },
+    });
+    const indicatorAssets = (
+      hosts: Array<{ key: string; doc_count: number }>,
+      users: unknown[]
+    ) => ({
+      doc_count: 5,
+      hosts: { buckets: hosts },
+      users: { buckets: users },
+    });
+    const huntAssets = async (total: number, aggregations: Record<string, unknown>) => {
+      const esClient = buildEsClient({
+        hits: { total: { value: total }, hits: [] },
+        aggregations: { per_index: { buckets: [] }, ...aggregations },
+      });
+      const result = await huntForThreat(esClient, {
+        scope,
+        iocs: [{ type: 'ip', value: '10.0.0.1' }],
+        techniques: ['T1543.002'],
+      });
+      return result.affected_assets;
+    };
+
+    it.each([
+      {
+        name: 'says which hosts and users were on a document that matched an indicator',
+        total: 9,
+        aggregations: {
+          affected_hosts: { buckets: [bucket('web-host', 5, 2), bucket('build-host', 4, 0)] },
+          affected_users: { buckets: [bucket('alice', 3, 3), bucket('bob', 1, 0)] },
+        },
+        expected: {
+          hosts: [
+            { name: 'web-host', hit_count: 5, indicator_hit_count: 2 },
+            { name: 'build-host', hit_count: 4 },
+          ],
+          users: [
+            { name: 'alice', hit_count: 3, indicator_hit_count: 3 },
+            { name: 'bob', hit_count: 1 },
+          ],
+          services: [],
+        },
+      },
+      {
+        name: 'keeps a host, user and role that matched an indicator when busier ones fill the lists',
+        total: 90,
+        aggregations: {
+          // Ranked by every hit, alerts that only carry a technique id included.
+          affected_hosts: { buckets: [bucket('busy-host', 40, 0)] },
+          affected_users: { buckets: [bucket('bob', 30, 0)] },
+          indicator_assets: indicatorAssets(
+            [{ key: 'db-host', doc_count: 2 }],
+            [
+              humanUser('alice', 2),
+              { key: 'escalated-role', doc_count: 3, non_human_identity: { doc_count: 3 } },
+            ]
+          ),
+        },
+        expected: {
+          hosts: [
+            { name: 'busy-host', hit_count: 40 },
+            { name: 'db-host', hit_count: 2, indicator_hit_count: 2 },
+          ],
+          users: [
+            { name: 'bob', hit_count: 30 },
+            { name: 'alice', hit_count: 2, indicator_hit_count: 2 },
+          ],
+          services: [{ name: 'escalated-role', hit_count: 3, indicator_hit_count: 3 }],
+        },
+      },
+      {
+        name: 'does not list an indicator host twice when it is already among the busiest',
+        total: 5,
+        aggregations: {
+          affected_hosts: { buckets: [bucket('web-host', 5, 2)] },
+          affected_users: { buckets: [] },
+          indicator_assets: indicatorAssets([{ key: 'web-host', doc_count: 2 }], []),
+        },
+        expected: {
+          hosts: [{ name: 'web-host', hit_count: 5, indicator_hit_count: 2 }],
+          users: [],
+          services: [],
+        },
+      },
+      {
+        name: 'takes the indicator count from the indicator matches when a listed host or user shows none',
+        total: 12,
+        aggregations: {
+          // A shard that left the asset out of its top terms holds its only indicator match.
+          affected_hosts: { buckets: [bucket('web-host', 9, 0)] },
+          affected_users: { buckets: [bucket('alice', 7, 1)] },
+          indicator_assets: indicatorAssets(
+            [{ key: 'web-host', doc_count: 2 }],
+            [humanUser('alice', 3)]
+          ),
+        },
+        expected: {
+          hosts: [{ name: 'web-host', hit_count: 9, indicator_hit_count: 2 }],
+          users: [{ name: 'alice', hit_count: 7, indicator_hit_count: 3 }],
+          services: [],
+        },
+      },
+    ])('$name', async ({ total, aggregations, expected }) => {
+      expect(await huntAssets(total, aggregations)).toEqual(expected);
+    });
+
+    it('asks for indicator matches per host and user with the indicator clauses alone', async () => {
+      const esClient = buildEsClient(emptySearchResponse);
+
+      await huntForThreat(esClient, {
+        scope,
+        iocs: [{ type: 'domain', value: 'updates.example.test' }],
+        techniques: ['T1543.002'],
+      });
+
+      const [{ aggs }] = (esClient.search as jest.Mock).mock.calls[0];
+      for (const filter of [
+        aggs.indicator_assets.filter,
+        aggs.affected_hosts.aggs.indicator_matches.filter,
+        aggs.affected_users.aggs.indicator_matches.filter,
+      ]) {
+        expect(JSON.stringify(filter)).toContain('updates.example.test');
+        expect(JSON.stringify(filter)).not.toContain('T1543.002');
+      }
+      expect(aggs.indicator_assets.aggs.hosts.terms.field).toBe('host.name');
+      expect(aggs.indicator_assets.aggs.users.terms.field).toBe('user.name');
+    });
+  });
+
   it('counts non-human identities with match queries on the base field, so it works on keyword and dynamic text mappings alike', async () => {
     const esClient = buildEsClient(emptySearchResponse);
 
@@ -931,8 +1069,8 @@ describe('huntForThreat', () => {
       expect(searchBody.aggs.affected_hosts.terms).toEqual(
         expect.objectContaining({ field: 'host.name', show_term_doc_count_error: true })
       );
-      expect(searchBody.aggs.affected_hosts.aggs).toEqual({
-        by_index: { terms: { field: '_index', size: 20 } },
+      expect(searchBody.aggs.affected_hosts.aggs.by_index).toEqual({
+        terms: { field: '_index', size: 20 },
       });
     });
 
@@ -999,6 +1137,60 @@ describe('huntForThreat', () => {
       ]);
 
       expect(hosts).toEqual([{ name: 'web-1', hit_count: 2 }]);
+    });
+
+    describe('a host listed only because it matched an indicator', () => {
+      const huntWithIndicatorHosts = async (hostBuckets: Array<Record<string, unknown>>) => {
+        const esClient = buildEsClient({
+          hits: { total: { value: 1 }, hits: [] },
+          aggregations: {
+            per_index: { buckets: [] },
+            affected_hosts: { buckets: [] },
+            affected_users: { buckets: [] },
+            indicator_assets: { hosts: { buckets: hostBuckets }, users: { buckets: [] } },
+          },
+        });
+        const result = await huntForThreat(esClient, {
+          scope,
+          iocs: [{ type: 'ip', value: '10.0.0.1' }],
+        });
+        return { esClient, hosts: result.affected_assets.hosts };
+      };
+
+      it('breaks each one down by `_index` like the busiest hosts', async () => {
+        const { esClient } = await huntWithIndicatorHosts([]);
+
+        const [[searchBody]] = (esClient.search as jest.Mock).mock.calls;
+        const { terms, aggs } = searchBody.aggs.indicator_assets.aggs.hosts;
+        expect(terms).toEqual(
+          expect.objectContaining({ field: 'host.name', show_term_doc_count_error: true })
+        );
+        expect(aggs.by_index).toEqual({ terms: { field: '_index', size: 20 } });
+      });
+
+      it('marks one seen only on remote indices as remote', async () => {
+        const { hosts } = await huntWithIndicatorHosts([
+          hostBucket('ubuntu', ['cluster_b:logs-a']),
+        ]);
+
+        expect(hosts).toEqual([
+          {
+            name: 'ubuntu',
+            hit_count: 1,
+            indicator_hit_count: 1,
+            local: false,
+            remote_clusters: ['cluster_b'],
+          },
+        ]);
+      });
+
+      it('leaves one unknown when its breakdown was cut off', async () => {
+        const { hosts } = await huntWithIndicatorHosts([
+          hostBucket('ubuntu', ['cluster_b:logs-a'], 3),
+        ]);
+
+        expect(hosts).toEqual([{ name: 'ubuntu', hit_count: 4, indicator_hit_count: 4 }]);
+      });
     });
 
     it('leaves a host unknown when the response carries no breakdown', async () => {

@@ -121,9 +121,11 @@ export const REQUIRED_VALUE = i18n.translate('xpack.cases.caseView.observables.r
   defaultMessage: 'Value is required',
 });
 
-export const INVALID_VALUE = i18n.translate('xpack.cases.caseView.observables.invalidValue', {
-  defaultMessage: 'Value is invalid',
-});
+export const INVALID_VALUE = (typeLabel: string) =>
+  i18n.translate('xpack.cases.caseView.observables.invalidValue', {
+    values: { typeLabel },
+    defaultMessage: "This value doesn't match the expected format for {typeLabel}.",
+  });
 
 export const INVALID_EMAIL = i18n.translate('xpack.cases.caseView.observables.invalidEmail', {
   defaultMessage: 'Value should be a valid email',
@@ -151,30 +153,6 @@ export const EXTRACT_OBSERVABLES_LABEL = i18n.translate(
   }
 );
 
-export const AGENT_ID = i18n.translate('xpack.cases.caseView.observables.agentId', {
-  defaultMessage: 'Agent id',
-});
-
-export const HOST_NAME = i18n.translate('xpack.cases.caseView.observables.hostName', {
-  defaultMessage: 'Host name',
-});
-
-export const IP = i18n.translate('xpack.cases.caseView.observables.ip', {
-  defaultMessage: 'IP',
-});
-
-export const FILE_PATH = i18n.translate('xpack.cases.caseView.observables.filePath', {
-  defaultMessage: 'File path',
-});
-
-export const FILE_HASH = i18n.translate('xpack.cases.caseView.observables.fileHash', {
-  defaultMessage: 'File hash',
-});
-
-export const DOMAIN = i18n.translate('xpack.cases.caseView.observables.domain', {
-  defaultMessage: 'Domain',
-});
-
 export const DEFAULT_OBSERVABLE_TYPES_MODAL_BUTTON_ARIA_LABEL = i18n.translate(
   'xpack.cases.caseView.observables.defaultObservableTypesModalButtonAriaLabel',
   {
@@ -186,7 +164,7 @@ export const DEFAULT_OBSERVABLE_TYPES_MODAL_DESCRIPTION = i18n.translate(
   'xpack.cases.caseView.observables.defaultObservableTypesModalDescription',
   {
     defaultMessage:
-      'When auto-extract observables is on, available values from the following ECS fields are added as observables.',
+      'When auto-extract observables is on, values from the following fields are added as observables. Excluded values and match patterns still apply.',
   }
 );
 
@@ -334,3 +312,24 @@ export const OBSERVABLES_PREVIOUS_PAGE = i18n.translate(
 export const OBSERVABLES_NEXT_PAGE = i18n.translate('xpack.cases.caseView.observables.nextPage', {
   defaultMessage: 'Next page',
 });
+
+export const NOT_AUTO_EXTRACTED = i18n.translate(
+  'xpack.cases.caseView.observables.notAutoExtracted',
+  {
+    defaultMessage: 'Not auto-extracted',
+  }
+);
+
+export const MANAGE_IN_CASE_SETTINGS = i18n.translate(
+  'xpack.cases.caseView.observables.manageInCaseSettings',
+  {
+    defaultMessage: 'Manage in Case settings',
+  }
+);
+
+export const GENERIC_OBSERVABLE_TYPE = i18n.translate(
+  'xpack.cases.caseView.observables.genericObservableType',
+  {
+    defaultMessage: 'the selected observable type',
+  }
+);

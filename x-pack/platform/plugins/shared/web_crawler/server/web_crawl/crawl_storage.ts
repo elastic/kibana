@@ -57,7 +57,7 @@ export interface CrawlDocument {
   index_name: string;
   /** `index_name` and the indices behind it, as it can be an alias */
   target_indices: string[];
-  inference_id?: string;
+  inference_id: string;
   status: WebCrawlStatus;
   max_depth: number;
   max_documents: number;

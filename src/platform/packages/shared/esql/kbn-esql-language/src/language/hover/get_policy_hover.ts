@@ -17,8 +17,7 @@ export async function getPolicyHover(
   source: ESQLSource,
   callbacks?: ESQLCallbacks
 ): Promise<Array<{ value: string }>> {
-  // Use policy name as cache key
-  const cacheKey = source.name;
+  const cacheKey = `policy:${source.name}`;
   const cached = fromCache(cacheKey);
   if (cached) {
     return cached;
@@ -68,6 +67,9 @@ export async function getPolicyHover(
     }
   }
 
-  setToCache(cacheKey, result);
+  // A policy that is not found yet may be created later, so only found policies are cached.
+  if (policyMetadata) {
+    setToCache(cacheKey, result);
+  }
   return result;
 }

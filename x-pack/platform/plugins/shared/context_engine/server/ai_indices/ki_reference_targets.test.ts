@@ -108,36 +108,6 @@ describe('findReferenceTargets', () => {
     });
   });
 
-  it('ranks the copy in the given backing index first when indices share an id', async () => {
-    esClient.msearch.mockResolvedValue(
-      msearchResponse([
-        { _id: 'fact-1', _index: 'ai-index-idx-b', _source: { id: 'fact-1', title: 'In b' } },
-      ])
-    );
-
-    const targets = await findReferenceTargets(esClient, {
-      dest: INDEX_DEST,
-      spaceId: 'default',
-      references: [{ uri: 'ki://fact-1', relation: 'relates_to' }],
-      preferredIndex: 'ai-index-idx-b',
-    });
-
-    const [{ searches = [] }] = esClient.msearch.mock.calls[0];
-    expect(searches[1]).toEqual(
-      expect.objectContaining({
-        size: 1,
-        query: {
-          bool: expect.objectContaining({
-            should: [{ term: { _index: 'ai-index-idx-b' } }],
-          }),
-        },
-      })
-    );
-    expect(targets).toEqual({
-      'ki://fact-1': { index: 'ai-index-idx-b', status: 'active', title: 'In b' },
-    });
-  });
-
   it('finds every referenced KI even when one has copies in many backing indices', async () => {
     esClient.msearch.mockResolvedValue(
       msearchResponse(
@@ -162,6 +132,44 @@ describe('findReferenceTargets', () => {
     expect(targets).toEqual({
       'ki://fact-a': { index: 'ai-index-idx-1', status: 'active', title: 'A' },
       'ki://fact-b': { index: 'ai-index-idx-5', status: 'active', title: 'B' },
+    });
+  });
+
+  it('labels a target with its type when it has one', async () => {
+    esClient.msearch.mockResolvedValue(
+      msearchResponse(
+        [
+          {
+            _id: 'entity-1',
+            _index: 'ai-index-idx-a',
+            _source: { id: 'entity-1', title: 'Acme', type: 'entity.organization' },
+          },
+        ],
+        [{ _id: 'fact-1', _index: 'ai-index-idx-a', _source: { id: 'fact-1', type: 42 } }]
+      )
+    );
+
+    const targets = await findReferenceTargets(esClient, {
+      dest: INDEX_DEST,
+      spaceId: 'default',
+      references: [
+        { uri: 'ki://entity-1', relation: 'relates_to' },
+        { uri: 'ki://fact-1', relation: 'relates_to' },
+      ],
+    });
+
+    const [{ searches = [] }] = esClient.msearch.mock.calls[0];
+    expect(searches[1]).toEqual(
+      expect.objectContaining({ _source: expect.arrayContaining(['type']) })
+    );
+    expect(targets).toEqual({
+      'ki://entity-1': {
+        index: 'ai-index-idx-a',
+        status: 'active',
+        title: 'Acme',
+        type: 'entity.organization',
+      },
+      'ki://fact-1': { index: 'ai-index-idx-a', status: 'active' },
     });
   });
 

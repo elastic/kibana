@@ -6,7 +6,13 @@
  */
 
 import { termQuery, termsQuery } from '@kbn/es-query';
-import { DURATION, HTTP_REQUEST_METHOD, OTEL_EVENT_NAME, URL_FULL } from '@kbn/apm-types';
+import {
+  DURATION,
+  HTTP_RESPONSE_STATUS_CODE,
+  HTTP_REQUEST_METHOD,
+  OTEL_EVENT_NAME,
+  URL_FULL,
+} from '@kbn/apm-types';
 import { NETWORK_FILTER_NAMES, networkDomainPattern } from '../../../../common/tab_facets';
 import { TOP_ROWS } from '../../../../common/top_rows';
 import {
@@ -33,6 +39,7 @@ import {
   otelSearchDefaults,
   requestsWithOutcome,
 } from '../../../lib/otel/queries';
+import { sessionWeightRuntimeMappings, sessionWeightSum } from '../../../lib/otel/session_weight';
 import type { ApplicationSearchParams } from '../../application_tab_route';
 
 /** Resource timings of `fetch` and `XMLHttpRequest` calls. */
@@ -47,6 +54,7 @@ export const DOMAIN_PATTERN = networkDomainPattern('painless');
 
 const networkRuntimeMappings = () => ({
   ...filterRuntimeMappings(),
+  ...sessionWeightRuntimeMappings(),
   [DOMAIN_FIELD]: {
     type: 'keyword' as const,
     script: {
@@ -103,6 +111,7 @@ export const resourcesSearch = ({
                 order: byP75Descending('duration'),
               },
               aggs: {
+                weight: sessionWeightSum(),
                 duration: p75Of(RESOURCE_TIMING_DURATION),
                 transferSize: p75Of(RESOURCE_TIMING_TRANSFER_SIZE),
                 initiatorType: { terms: { field: RESOURCE_TIMING_INITIATOR_TYPE, size: 1 } },
@@ -137,7 +146,7 @@ const slowestRequestWithTrace = () => ({
       top_hits: {
         size: 1,
         _source: false,
-        fields: [OTEL_TRACE_ID, '@timestamp', DURATION],
+        fields: [OTEL_TRACE_ID, '@timestamp', DURATION, HTTP_RESPONSE_STATUS_CODE],
         sort: [{ [DURATION]: { order: 'desc' as const } }],
       },
     },
@@ -162,14 +171,19 @@ export const httpRequestsSearch = ({ indices, ...application }: ApplicationSearc
             multi_terms: {
               terms: [{ field: URL_FULL }, { field: HTTP_REQUEST_METHOD }],
               size: TOP_ROWS,
+              order: { weight: 'desc' as const },
               // Runs the percentiles only for the top rows, not for every URL and method.
               collect_mode: 'breadth_first' as const,
             },
             aggs: {
-              withOutcome: requestsWithOutcome(),
+              weight: sessionWeightSum(),
+              withOutcome: {
+                ...requestsWithOutcome(),
+                aggs: { weight: sessionWeightSum() },
+              },
               failed: {
                 ...failedRequests(),
-                aggs: { slowest: slowestRequestWithTrace() },
+                aggs: { weight: sessionWeightSum(), slowest: slowestRequestWithTrace() },
               },
               duration: p95Of(DURATION),
               slowest: slowestRequestWithTrace(),

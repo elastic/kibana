@@ -120,7 +120,7 @@ describe('PingOne', () => {
       expect(result.error?.issues[0].message).toContain('The token URL must look like');
     });
 
-    it.each(['abc', 'contract-mock-tokenUrl', ''])(
+    it.each(['abc', 'contract-emulator-tokenUrl', ''])(
       'refuses %j, which is not a URL, without throwing',
       (value) => {
         expect(() => tokenUrl(value)).not.toThrow();

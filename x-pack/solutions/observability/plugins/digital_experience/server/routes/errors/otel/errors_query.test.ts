@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { Parser } from '@elastic/esql';
 import { LOCAL_INDICES } from '../../../../common/indices';
 import { errorsGroupsFilter, jsErrorGroupsQuery, jsErrorImpactQuery } from './errors_query';
 
@@ -84,12 +85,15 @@ describe('jsErrorGroupsQuery', () => {
     );
   });
 
-  it('counts the errors per bucket of the range per group, without the bucket in a key', () => {
+  it('counts the errors per bucket of the range per group, scaled by session sampling rate, without the bucket in a key', () => {
     const query = queryOf();
-    expect(query).toContain('bucket_0 = COUNT(*) WHERE bucket == 0');
-    expect(query).toContain('bucket_23 = COUNT(*) WHERE bucket == 23');
+    expect(query).toContain('session_weight = CASE(');
+    expect(query).toContain('events = SUM(session_weight)');
+    expect(query).toContain('bucket_0 = SUM(session_weight) WHERE bucket == 0');
+    expect(query).toContain('bucket_23 = SUM(session_weight) WHERE bucket == 23');
     expect(query).toContain('bucket_23 = SUM(bucket_23)');
     expect(query).not.toMatch(/BY [^|]*bucket\b/);
+    expect(Parser.parse(query).errors).toEqual([]);
   });
 
   it('reads an attribute an index does not map as missing', () => {
@@ -128,15 +132,17 @@ describe('jsErrorImpactQuery', () => {
     expect(query).toContain('filter_page_url IN ("/checkout")');
     expect(query).toContain('fingerprint = COALESCE(stored_fingerprint, SHA256(');
     expect(query).toContain(`is_current = TO_DATETIME(@timestamp) >= TO_DATETIME(${RANGE.start})`);
-    expect(query).toContain('previous_count = COUNT(*) WHERE NOT is_current');
+    expect(query).toContain('previous_count = SUM(CASE(NOT is_current, session_weight, 0.0))');
     expect(query).toContain('first_seen = MIN(@timestamp) WHERE is_current');
     expect(query).toContain('message = LAST(`exception.message`, @timestamp) WHERE is_current');
+    expect(query).toContain('sessions = SUM(sessions / session_rate)');
     expect(query).toContain(
       'BY fingerprint | WHERE events > 0 | SORT events DESC, last_seen DESC, fingerprint | LIMIT 101'
     );
     expect(query).toContain(
       'STATS BY fingerprint, is_current | STATS groups = COUNT(*) BY is_current'
     );
+    expect(Parser.parse(query).errors).toEqual([]);
   });
 
   it('fingerprints only exceptions and collapses repeated stacks only for the group totals', () => {
@@ -153,21 +159,26 @@ describe('jsErrorImpactQuery', () => {
     );
   });
 
-  it('counts distinct observed sessions across navigation and errors, bucketing only current errors', () => {
+  it('counts distinct observed sessions across navigation and errors, extrapolated per sampling rate, bucketing only current errors', () => {
     expect(query).toContain(
       'event_name IN ("exception", "browser.navigation", "browser.navigation_timing")'
     );
     expect(query).toContain('TRIM(TO_STRING(attributes.session.id)) IN ("", "null")');
+    expect(query).toContain('session_rate = CASE(');
+    expect(query).toContain('session_weight = 1.0 / session_rate');
     expect(query).toContain('sessions = COUNT_DISTINCT(session_id) WHERE is_current');
     expect(query).toContain('total_sessions = COUNT_DISTINCT(session_id),');
     expect(query).toContain(
       'sessions = COUNT_DISTINCT(session_id) WHERE event_name == "exception"'
     );
+    expect(query).toContain('total_sessions = SUM(total_sessions / session_rate)');
     expect(query).not.toContain('VALUES(');
     expect(query).toContain('bucket = CASE(is_current AND event_name == "exception"');
-    expect(query).toContain('nav_views = COUNT(*) WHERE event_name == "browser.navigation"');
     expect(query).toContain(
-      'load_views = COUNT(*) WHERE event_name == "browser.navigation_timing"'
+      'nav_views = SUM(CASE(event_name == "browser.navigation", session_weight, 0.0))'
+    );
+    expect(query).toContain(
+      'load_views = SUM(CASE(event_name == "browser.navigation_timing", session_weight, 0.0))'
     );
   });
 

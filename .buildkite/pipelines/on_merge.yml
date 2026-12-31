@@ -16,8 +16,6 @@ steps:
     timeout_in_minutes: 10
     agents:
       image: family/kibana-minimal-ubuntu-2604
-      imageProject: elastic-images-prod
-      provider: gcp
       machineType: n2-standard-2
     retry:
       automatic:
@@ -29,9 +27,6 @@ steps:
     key: pick_test_group_run_order
     depends_on: pre_build
     agents:
-      image: family/kibana-ubuntu-2404
-      imageProject: elastic-images-prod
-      provider: gcp
       machineType: n2-standard-2
     timeout_in_minutes: 15
     env:
@@ -52,8 +47,6 @@ steps:
     label: Build Kibana Distribution
     agents:
       image: family/kibana-minimal-ubuntu-2604
-      imageProject: elastic-images-prod
-      provider: gcp
       machineType: n2d-custom-16-32768
       diskSizeGb: 50
       buildDirectory: /dev/shm/bk
@@ -68,9 +61,6 @@ steps:
   - command: .buildkite/scripts/steps/quick_checks.sh
     label: 'Quick Checks'
     agents:
-      image: family/kibana-ubuntu-2404
-      imageProject: elastic-images-prod
-      provider: gcp
       machineType: n2-standard-8
       preemptible: true
       spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
@@ -84,9 +74,6 @@ steps:
   - command: .buildkite/scripts/steps/checks.sh
     label: 'Checks'
     agents:
-      image: family/kibana-ubuntu-2404
-      imageProject: elastic-images-prod
-      provider: gcp
       machineType: n2-standard-2
       preemptible: true
       spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
@@ -100,9 +87,6 @@ steps:
   - command: .buildkite/scripts/steps/lint.sh
     label: 'Linting'
     agents:
-      image: family/kibana-ubuntu-2404
-      imageProject: elastic-images-prod
-      provider: gcp
       machineType: n4-standard-16
       diskType: hyperdisk-balanced
       preemptible: true
@@ -117,9 +101,6 @@ steps:
   - command: .buildkite/scripts/steps/lint_with_types.sh
     label: 'Linting (with types)'
     agents:
-      image: family/kibana-ubuntu-2404
-      imageProject: elastic-images-prod
-      provider: gcp
       machineType: n4-standard-32
       diskType: hyperdisk-balanced
       preemptible: true
@@ -134,9 +115,6 @@ steps:
   - command: .buildkite/scripts/steps/typecheck/check_types.sh
     label: 'Check Types'
     agents:
-      image: family/kibana-ubuntu-2404
-      imageProject: elastic-images-prod
-      provider: gcp
       machineType: n4-highcpu-32
       diskType: hyperdisk-balanced
       preemptible: true
@@ -153,9 +131,6 @@ steps:
   - command: .buildkite/scripts/steps/checks/capture_oas_snapshot.sh
     label: 'Check OAS Snapshot'
     agents:
-      image: family/kibana-ubuntu-2404
-      imageProject: elastic-images-prod
-      provider: gcp
       machineType: n2-highmem-4
       preemptible: true
       spotZones: asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c
@@ -187,9 +162,6 @@ steps:
     label: Report Package Metrics
     key: report_package_metrics
     agents:
-      image: family/kibana-ubuntu-2404
-      imageProject: elastic-images-prod
-      provider: gcp
       machineType: n2-standard-2
     timeout_in_minutes: 15
     retry:
@@ -203,8 +175,6 @@ steps:
     label: Mark CI Stats as ready
     agents:
       image: family/kibana-minimal-ubuntu-2604
-      imageProject: elastic-images-prod
-      provider: gcp
       machineType: n2-standard-2
     timeout_in_minutes: 10
     depends_on:
@@ -218,9 +188,6 @@ steps:
   - command: .buildkite/scripts/steps/test/scout/test_run_builder.sh
     label: 'Scout Test Run Builder'
     agents:
-      image: family/kibana-ubuntu-2404
-      imageProject: elastic-images-prod
-      provider: gcp
       machineType: n2d-standard-8
       zones: us-central1-a,us-central1-b,us-central1-c,us-central1-f,us-east1-b,us-east1-c,us-east1-d,us-west1-a,us-west1-b,us-west1-c
     key: build_scout_tests
@@ -253,9 +220,6 @@ steps:
   - command: .buildkite/scripts/steps/storybooks/build_and_upload.sh
     label: 'Build Storybooks'
     agents:
-      image: family/kibana-ubuntu-2404
-      imageProject: elastic-images-prod
-      provider: gcp
       machineType: n4-standard-16
       diskType: hyperdisk-balanced
       preemptible: true
@@ -269,30 +233,9 @@ steps:
         - exit_status: '-1'
           limit: 3
 
-  - command: .buildkite/scripts/steps/openapi_publishing/publish_oas_docs.sh
-    label: 'Publish OAS docs to bump.sh'
-    agents:
-      image: family/kibana-minimal-ubuntu-2604
-      imageProject: elastic-images-prod
-      provider: gcp
-      machineType: n2-standard-2
-      preemptible: true
-      spotZones: us-central1-a,us-central1-b,us-central1-c,us-central1-f,us-east1-b,us-east1-c,us-east1-d,us-west1-a,us-west1-b,us-west1-c
-    depends_on:
-      - build
-    timeout_in_minutes: 60
-    soft_fail: true
-    retry:
-      automatic:
-        - exit_status: '-1'
-          limit: 3
-
   - command: .buildkite/scripts/steps/archive_so_migration_snapshot.sh target/plugin_so_types_snapshot.json
     label: 'Extract Saved Object migration plugin types'
     agents:
-      image: family/kibana-ubuntu-2404
-      imageProject: elastic-images-prod
-      provider: gcp
       machineType: n2-standard-4
       preemptible: true
       spotZones: us-central1-a,us-central1-b,us-central1-c,us-central1-f,us-east1-b,us-east1-c,us-east1-d,us-west1-a,us-west1-b,us-west1-c
@@ -332,8 +275,6 @@ steps:
     timeout_in_minutes: 10
     agents:
       image: family/kibana-minimal-ubuntu-2604
-      imageProject: elastic-images-prod
-      provider: gcp
       machineType: n2-standard-2
     retry:
       automatic:
