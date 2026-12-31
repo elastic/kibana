@@ -14,7 +14,7 @@ export const ACTIVITY_DATA_STREAM = '.nightshift-detection_engine-activity';
 
 /**
  * Strict, so an entry with a field nobody mapped is refused instead of stored unsearchable. Objects
- * repeat it, since `mappings.object` defaults to `dynamic: false`. The judge and cost fields are
+ * repeat it, since `mappings.object` defaults to `dynamic: false`. The triager and cost fields are
  * mapped before anything fills them, to keep `version` bumps rare.
  */
 const activityMappings = {
@@ -37,7 +37,7 @@ const activityMappings = {
     }),
     count: mappings.integer(),
     notes: mappings.text(),
-    judge: mappings.object({
+    triager: mappings.object({
       dynamic: 'strict',
       properties: {
         case_kind: mappings.keyword(),

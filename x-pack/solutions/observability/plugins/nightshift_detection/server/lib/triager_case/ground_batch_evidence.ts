@@ -10,12 +10,12 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { resolveEvidence } from '../grounding/scope/resolve_evidence';
 import { summarizeLogs } from '../grounding/summarize/summarize_logs';
 import type { SummaryOutcome } from '../grounding/types';
-import type { JudgeCase, PlannedEvidence } from './judge_case_types';
+import type { TriagerCase, PlannedEvidence } from './triager_case_types';
 
 type Item = PlannedEvidence;
 export interface GroundingCase {
   detection_id: string;
-  case: Pick<JudgeCase, 'candidates'> & { evidence: Item[] };
+  case: Pick<TriagerCase, 'candidates'> & { evidence: Item[] };
 }
 
 // Each summary already reads lines, series and history concurrently.

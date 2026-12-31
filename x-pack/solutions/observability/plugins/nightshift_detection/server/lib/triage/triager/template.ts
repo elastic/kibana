@@ -9,7 +9,7 @@ import type { Severity } from '@kbn/significant-events-schema';
 import { TRIAGER_ANSWER_LIMITS } from '../../../../common/detection_triager_answer';
 import type { TemplateAnswer } from '../../../../common/detection_triage';
 import type { BaselineComparisonResult } from '../../../../common/baseline_comparison';
-import type { CaseEventSummary, JudgeCase } from '../../judge_case/judge_case_types';
+import type { CaseEventSummary, TriagerCase } from '../../triager_case/triager_case_types';
 
 /** Nothing is confirmed without the triager, and no severity floor exists yet, so the template never rates above `medium`. */
 export const TEMPLATE_SEVERITY: Severity = 'medium';
@@ -31,7 +31,7 @@ const BASELINE_WORDS: Record<BaselineComparisonResult['comparison'], string> = {
 };
 
 const describeMeasure = (
-  { measure }: Pick<JudgeCase['signal'], 'measure'>,
+  { measure }: Pick<TriagerCase['signal'], 'measure'>,
   baseline: BaselineComparisonResult | undefined
 ): string => {
   const value =
@@ -53,7 +53,7 @@ const describeMeasure = (
 const getRelatedEvents = ({
   candidates,
   closed_event: closedEvent,
-}: JudgeCase): CaseEventSummary[] => [
+}: TriagerCase): CaseEventSummary[] => [
   ...(candidates ?? []).map(({ event }) => event),
   ...(closedEvent ? [closedEvent] : []),
 ];
@@ -67,15 +67,15 @@ const getWorstMember = (members: TemplateMember[]): TemplateMember =>
  * The summary describes the measurement, candidate events or assignment, and the template's limits.
  */
 export const buildTemplate = ({
-  judgeCase,
+  triagerCase,
   baseline,
 }: {
-  judgeCase: JudgeCase;
+  triagerCase: TriagerCase;
   baseline?: BaselineComparisonResult;
 }): TemplateAnswer => {
-  const { signal, assigned_event: assignment } = judgeCase;
+  const { signal, assigned_event: assignment } = triagerCase;
   const establishedRelationship = assignment?.relationship;
-  const relatedEvents = getRelatedEvents(judgeCase).filter(
+  const relatedEvents = getRelatedEvents(triagerCase).filter(
     ({ id }) => !assignment || id === assignment.event_id
   );
   const relatedMembers = relatedEvents.flatMap(({ members }) => members);

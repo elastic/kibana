@@ -66,7 +66,7 @@ const healthyInputs = (overrides: Partial<HealthInputs> = {}): HealthInputs => (
   processedUntil: new Map([[DESCRIPTOR.id, NOW - 6 * MINUTE_MS]]),
   isSetUp: true,
   isPaused: false,
-  judgeCallsToday: 0,
+  triagerCallsToday: 0,
   costTodayUsd: 0,
   ...overrides,
 });
@@ -78,7 +78,7 @@ describe('computeHealth', () => {
       reasons: [],
       last_run_at: '2026-11-26T09:59:00.000Z',
       events_opened_last_hour: 0,
-      judge_calls_today: 0,
+      triager_calls_today: 0,
       cost_today_usd: 0,
       strategies: [
         {
@@ -95,7 +95,7 @@ describe('computeHealth', () => {
     });
   });
 
-  it('judges a run by when it ended and reports when it started', () => {
+  it('assesses a run by when it ended and reports when it started', () => {
     // Started 9 minutes ago, ended 7: still inside the stalled threshold, which counts from the end.
     const health = computeHealth(
       healthyInputs({ summaries: [createSummary({ minutesAgo: 7, durationMinutes: 2 })] })

@@ -14,7 +14,7 @@ import {
   getDetectionBatches,
 } from '../../../agents/detection_triager/detection_case_attachment';
 import { resolveEvidence } from './resolve_evidence';
-import type { DetectionCaseBuilder } from '../../judge_case/detection_case_builder';
+import type { DetectionCaseBuilder } from '../../triager_case/detection_case_builder';
 import { getErrorMessage } from '../../errors/get_error_message';
 import { toPairCondition } from '../queries/compose_queries';
 import { readColumnNames, toUnknownField } from '../queries/run_esql_query';
@@ -180,11 +180,11 @@ const toResolvedPair = (
 export const getNamedSourceIds = (attachments: ResolveScopeDeps['attachments']): Set<string> => {
   const ids = new Set<string>();
   for (const { cases } of getDetectionBatches(attachments)) {
-    for (const { source_id: sourceId, case: judgeCase } of cases) {
+    for (const { source_id: sourceId, case: triagerCase } of cases) {
       if (sourceId !== undefined) ids.add(sourceId);
       const events = [
-        ...(judgeCase.candidates ?? []).map(({ event }) => event),
-        ...(judgeCase.closed_event ? [judgeCase.closed_event] : []),
+        ...(triagerCase.candidates ?? []).map(({ event }) => event),
+        ...(triagerCase.closed_event ? [triagerCase.closed_event] : []),
       ];
       events.forEach(({ members }) => members.forEach((member) => ids.add(member.source_id)));
     }

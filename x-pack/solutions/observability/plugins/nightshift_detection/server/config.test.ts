@@ -8,9 +8,9 @@
 import { configSchema } from './config';
 
 describe('triager config', () => {
-  it('defaults to the judge, 8 calls a run, 500 a day and a 60 second timeout', () => {
+  it('defaults to the triager, 8 calls a run, 500 a day and a 60 second timeout', () => {
     expect(configSchema.validate({}).triager).toEqual({
-      mode: 'judge',
+      mode: 'triager',
       spaceModes: {},
       maxCallsPerRun: 8,
       maxCallsPerDay: 500,

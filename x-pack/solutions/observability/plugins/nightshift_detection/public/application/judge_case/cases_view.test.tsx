@@ -8,7 +8,10 @@
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { JoinReplayOutcome, JudgeCaseReplayResponse } from '../../../common/judge_case_replay';
-import type { CaseDiagnostics, JudgeCase } from '../../../server/lib/judge_case/judge_case_types';
+import type {
+  CaseDiagnostics,
+  TriagerCase,
+} from '../../../server/lib/triager_case/triager_case_types';
 import { CasesView } from './cases_view';
 
 const diagnostics: CaseDiagnostics = {
@@ -22,16 +25,16 @@ const signalView = {
   window: { from: '2026-12-14T16:02:00.000Z', to: '2026-12-14T16:03:00.000Z' },
 };
 
-const judgeCase = {
+const triagerCase = {
   kind: 'new_event',
   evidence: [],
   signal: signalView,
-} as unknown as JudgeCase;
+} as unknown as TriagerCase;
 
 const noDataCase = {
-  ...judgeCase,
+  ...triagerCase,
   signal: { ...signalView, status: 'no_data' },
-} as unknown as JudgeCase;
+} as unknown as TriagerCase;
 
 const caseOfCheck = ({
   check,
@@ -41,11 +44,11 @@ const caseOfCheck = ({
   check: string;
   value: number;
   meaning: string;
-}): JudgeCase =>
+}): TriagerCase =>
   ({
-    ...judgeCase,
+    ...triagerCase,
     signal: { ...signalView, details: { check }, measure: { unit: 'count', value, meaning } },
-  }) as unknown as JudgeCase;
+  }) as unknown as TriagerCase;
 
 /** Opens the details of the case row at `index`. */
 const openRow = (index = 0) =>
@@ -60,7 +63,7 @@ describe('CasesView', () => {
           bucket_start: 1,
           title: 'Checkout errors',
           age_minutes: 42,
-          case: judgeCase,
+          case: triagerCase,
           diagnostics,
           size_chars: 3_456,
         },
@@ -116,7 +119,7 @@ describe('CasesView', () => {
               group_hash: 'd',
               bucket_start: 4,
               title: 'Checkout errors',
-              case: judgeCase,
+              case: triagerCase,
               diagnostics,
               size_chars: 100,
               dependencies: {
@@ -168,7 +171,7 @@ describe('CasesView', () => {
     const entry = {
       bucket_start: 5,
       title: 'Cart errors',
-      case: judgeCase,
+      case: triagerCase,
       diagnostics,
       size_chars: 100,
     };
@@ -206,7 +209,7 @@ describe('CasesView', () => {
               group_hash: 'g',
               bucket_start: 6,
               title: 'Ledger rejections',
-              case: judgeCase,
+              case: triagerCase,
               diagnostics,
               size_chars: 100,
               identity: {
@@ -233,7 +236,7 @@ describe('CasesView', () => {
     expect(screen.getByText('src-1')).toBeInTheDocument();
     const identityLine = screen.getByTestId('nightshiftDetectionInspectorCaseIdentity');
     expect(identityLine).toHaveTextContent('none (no_owner)');
-    expect(identityLine).toHaveTextContent(`case ${judgeCase.kind}`);
+    expect(identityLine).toHaveTextContent(`case ${triagerCase.kind}`);
   });
 
   it('shows the joins what-if: the candidates first, and why each other signal is not one', () => {
@@ -241,7 +244,7 @@ describe('CasesView', () => {
       group_hash: 'h',
       bucket_start: 7,
       title: 'Checkout errors',
-      case: judgeCase,
+      case: triagerCase,
       diagnostics,
       size_chars: 100,
     };
@@ -330,11 +333,11 @@ describe('CasesView', () => {
       expect(rows[index]).toHaveTextContent(title);
     });
     expect(screen.getByTestId('nightshiftDetectionInspectorCaseJoinsDecision')).toHaveTextContent(
-      'With the settings of this replay (no relation joins on its own), join scoring would ask the judge about 1 candidate, because no candidate has an accepted relation'
+      'With the settings of this replay (no relation joins on its own), join scoring would ask the triager about 1 candidate, because no candidate has an accepted relation'
     );
     expect(
       within(rows[0]).getByTestId('nightshiftDetectionInspectorCaseJoinsRole')
-    ).toHaveTextContent('Sent to judge');
+    ).toHaveTextContent('Sent to triager');
     expect(within(rows[1]).queryByTestId('nightshiftDetectionInspectorCaseJoinsRole')).toBeNull();
     openRow(1);
     expect(screen.getByTestId('nightshiftDetectionInspectorCaseJoinsSkipped')).toHaveTextContent(

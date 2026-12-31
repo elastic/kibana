@@ -11,7 +11,7 @@ import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { readShorterHistory, summarizeLogs } from '../../lib/grounding/summarize/summarize_logs';
 import type { SummaryOutcome } from '../../lib/grounding/types';
-import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
+import type { DetectionCaseBuilder } from '../../lib/triager_case/detection_case_builder';
 import { createEsqlClient, tableOf } from '../../test_utils/esql_client';
 import { attachmentsOf, readableBatchData } from '../../test_utils/triager_case';
 import { createDetectionSummarizeLogsTool, summarizeLogsInputSchema } from './tool';

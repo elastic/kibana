@@ -161,7 +161,7 @@ export class EngineRunner {
     const startedAt = Date.now();
     let result: TickResult | undefined;
     let error: unknown;
-    const judge = { calls: 0, template_fallbacks: 0 };
+    const triager = { calls: 0, template_fallbacks: 0 };
     try {
       // 1. Availability: nothing is read or written while the engine is off for this deployment.
       // A check that throws says nothing about that, so its run is summarized as failed.
@@ -185,7 +185,7 @@ export class EngineRunner {
             skipBacklog,
             abortSignal,
             lease,
-            judge,
+            triager,
           }),
       });
       result = outcome.ran ? outcome.result : { run_id: runId, status: 'busy', strategies: [] };
@@ -204,7 +204,7 @@ export class EngineRunner {
             endedAt: Date.now(),
             result,
             error,
-            judge,
+            triager,
           })
         );
       }
@@ -216,13 +216,13 @@ export class EngineRunner {
     skipBacklog,
     abortSignal,
     lease,
-    judge,
+    triager,
   }: {
     now: number;
     skipBacklog: boolean;
     abortSignal?: AbortSignal;
     lease?: AbortSignal;
-    judge: { calls: number; template_fallbacks: number };
+    triager: { calls: number; template_fallbacks: number };
   }): Promise<Extract<TickResult, { status: 'completed' }>> {
     const { runId, spaceId } = this.runContext;
     const budget = new AbortController();
@@ -281,7 +281,7 @@ export class EngineRunner {
           triage: {
             outcomes: {},
             events: { opened: 0, changed: 0, closed: 0 },
-            judge,
+            triager,
             published_signals: 0,
             stopped: triageStop(),
           },
@@ -291,7 +291,7 @@ export class EngineRunner {
         now,
         abortSignal: budget.signal,
         coveredWindows,
-        judge,
+        triager,
       });
       if (!budget.signal.aborted && waiting === 0) {
         const enqueued = await this.state.readEnqueueCheckpoints({

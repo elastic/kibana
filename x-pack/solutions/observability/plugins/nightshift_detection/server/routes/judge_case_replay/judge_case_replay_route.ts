@@ -18,7 +18,7 @@ import { memoizeDependencyMap } from '../../lib/dependency_map/memoize_dependenc
 import { DependencyMap } from '../../lib/dependency_map/tokens';
 import { AccountScope } from '../../lib/engine/account_scope';
 import { DetectionEngineSystemClient } from '../../lib/engine/tokens';
-import { replayCases } from '../../lib/judge_case/replay_cases';
+import { replayCases } from '../../lib/triager_case/replay_cases';
 import { resolveNodes } from '../../lib/triage/joins/resolve_nodes';
 import { DetectionAccountService } from '../../lib/service_account/detection_account';
 import { DetectionSignalStore } from '../../lib/signals/signal_store';
@@ -39,8 +39,8 @@ const JUDGE_CASE_REPLAY_IDLE_SOCKET_MS = 5 * 60_000;
 const REPLAY_SIGNAL_LIMIT = 40;
 
 /**
- * Builds the judge's case for the newest stored signals of the space and returns it, to read the
- * case and measure its size before the judge exists. Reads only. The signals are read as the
+ * Builds the triager's case for the newest stored signals of the space and returns it, to read the
+ * case and measure its size before the triager exists. Reads only. The signals are read as the
  * space's detection service account. A case plans its evidence queries and runs none.
  *
  * TEMPORARY: debugging and measurement tooling with no production caller. The route is removed once
@@ -56,7 +56,7 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute {
   static options = {
     access: 'internal' as const,
     timeout: { idleSocket: JUDGE_CASE_REPLAY_IDLE_SOCKET_MS },
-    summary: 'Replay the newest stored signals of this space through the judge case',
+    summary: 'Replay the newest stored signals of this space through the triager case',
     description:
       'Builds a new-event case for each of the newest stored signals and returns it with its size. Runs no evidence query and writes nothing.',
   };

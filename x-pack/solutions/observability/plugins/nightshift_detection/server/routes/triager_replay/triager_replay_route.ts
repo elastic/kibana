@@ -33,8 +33,8 @@ import type { DetectionSignal } from '../../../common/detection_signal';
 import type { NightshiftDetectionConfig } from '../../config';
 import { getErrorMessage } from '../../lib/errors/get_error_message';
 import { AccountScope } from '../../lib/engine/account_scope';
-import { getMemberSignalRefs, toSignalRef } from '../../lib/judge_case/signal_evidence_refs';
-import { replayCases } from '../../lib/judge_case/replay_cases';
+import { getMemberSignalRefs, toSignalRef } from '../../lib/triager_case/signal_evidence_refs';
+import { replayCases } from '../../lib/triager_case/replay_cases';
 import { createCircuitBreaker } from '../../lib/triage/triager/circuit_breaker';
 import { createTriagerAgentRunner } from '../../lib/triage/triager/create_agent_runner';
 import { getCapacity, planBatches } from '../../lib/triage/triager/plan_triage';
@@ -142,7 +142,7 @@ export class TriagerReplayRoute extends BaseEngineRoute<ReplayBody> {
           runId: uuidv4(),
           activityLog: sequential
             ? {
-                record: ({ judge: _judge, ...entry }) => activity.push(entry),
+                record: ({ triager: _triager, ...entry }) => activity.push(entry),
                 flush: async () => {},
               }
             : undefined,
@@ -194,8 +194,8 @@ export class TriagerReplayRoute extends BaseEngineRoute<ReplayBody> {
             }
             const refs = new Map(signals.map((signal) => [signal.group_hash, toSignalRef(signal)]));
             const budget = createTriagerBudget({ settings: values, callsToday: 0 });
-            let judge: RunTriagerDeps['judge'];
-            if (values.mode === 'judge' && agentBuilder) {
+            let triager: RunTriagerDeps['triager'];
+            if (values.mode === 'triager' && agentBuilder) {
               const runnerParams = {
                 agentBuilder,
                 request: this.request,
@@ -212,11 +212,11 @@ export class TriagerReplayRoute extends BaseEngineRoute<ReplayBody> {
                     step: 'detectionTriager',
                   }),
               };
-              judge = {
+              triager = {
                 runner: createTriagerAgentRunner({
                   ...runnerParams,
                   getBatchData: (batchCases) => {
-                    const selected = batchCases.map(({ candidate, judgeCase }) => {
+                    const selected = batchCases.map(({ candidate, triagerCase }) => {
                       const ref = refs.get(candidate.caseId);
                       if (!ref) throw new Error(`Missing signal reference for ${candidate.caseId}`);
                       return {
@@ -224,13 +224,13 @@ export class TriagerReplayRoute extends BaseEngineRoute<ReplayBody> {
                         attachment: {
                           detection_id: candidate.caseId,
                           source_id: ref.source_id,
-                          case: judgeCase,
+                          case: triagerCase,
                         },
                       };
                     });
                     const memberSignals = sequential
-                      ? batchCases.flatMap(({ judgeCase }) =>
-                          getMemberSignalRefs(judgeCase, (_, groupHash) => refs.get(groupHash))
+                      ? batchCases.flatMap(({ triagerCase }) =>
+                          getMemberSignalRefs(triagerCase, (_, groupHash) => refs.get(groupHash))
                         )
                       : [];
                     return {
@@ -263,15 +263,15 @@ export class TriagerReplayRoute extends BaseEngineRoute<ReplayBody> {
               };
             }
             const deps: RunTriagerDeps = {
-              judge,
+              triager,
               settings,
               budget,
               breaker: createCircuitBreaker(),
               activity: {
-                record: ({ judge: audit, ...entry }, context) => {
+                record: ({ triager: audit, ...entry }, context) => {
                   if (audit) {
                     const { answer: _answer, ...metadata } = audit;
-                    activity.push({ ...entry, ...context, judge: metadata });
+                    activity.push({ ...entry, ...context, triager: metadata });
                   } else {
                     activity.push({ ...entry, ...context });
                   }
@@ -318,7 +318,7 @@ export class TriagerReplayRoute extends BaseEngineRoute<ReplayBody> {
                 at: data.bucket_end,
               };
               candidates.push(candidate);
-              cases.set(caseId, { candidate, judgeCase: entry.case });
+              cases.set(caseId, { candidate, triagerCase: entry.case });
             });
 
             const plan = planBatches({

@@ -6,7 +6,7 @@
  */
 
 import { cutText } from '../../utils/string_utils';
-import { JUDGE_CASE_SETTINGS, SIGNAL_EVIDENCE_ID } from './constants';
+import { TRIAGER_CASE_SETTINGS, SIGNAL_EVIDENCE_ID } from './constants';
 import type {
   BuildCaseParams,
   CaseCandidate,
@@ -19,7 +19,7 @@ import type {
   CaseSignal,
   CaseSignalView,
   BuiltCase,
-} from './judge_case_types';
+} from './triager_case_types';
 
 const {
   max_candidates: MAX_CANDIDATES,
@@ -27,7 +27,7 @@ const {
   unread_member_titles_per_event: UNREAD_MEMBER_TITLES_PER_EVENT,
   max_reasons: MAX_REASONS,
   text_max_length: TEXT_MAX_LENGTH,
-} = JUDGE_CASE_SETTINGS;
+} = TRIAGER_CASE_SETTINGS;
 
 /** An event as the case shows it, and the evidence its members plan. */
 interface PlannedEvent {
@@ -115,11 +115,11 @@ const planEvent = ({
 };
 
 /**
- * Projects the stored signal for the judge: a denylist, because strategies other than Known failures
+ * Projects the stored signal for the triager: a denylist, because strategies other than Known failures
  * have other `details`. An entity named by the source's id takes the source's title when there is
  * one, which `details` then does not repeat. The value, its unit and `details.value_is` become one
  * `measure`. `details.ki_id` moves to the `ki_id` of the evidence item (E1); `details.linked_feature_ids`
- * stays: the judge's tools take it, and join scoring reads it as the signal's nodes.
+ * stays: the triager's tools take it, and join scoring reads it as the signal's nodes.
  */
 const toSignalView = (signal: CaseSignal): CaseSignalView => {
   const {
@@ -180,9 +180,9 @@ const toSignalView = (signal: CaseSignal): CaseSignalView => {
 };
 
 /**
- * Builds the case the judge reads for one signal: its own evidence as E1 and the evidence of up to
+ * Builds the case the triager reads for one signal: its own evidence as E1 and the evidence of up to
  * two members of each candidate event (or of the closed event) as E2 to En. It plans the queries
- * and runs none: the judge reads the data it needs with the grounding tools, as the caller.
+ * and runs none: the triager reads the data it needs with the grounding tools, as the caller.
  */
 export const buildCase = (params: BuildCaseParams): BuiltCase => {
   const { kind, signal } = params;

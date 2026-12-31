@@ -124,7 +124,7 @@ export class DetectionStateClient {
   }
 
   /** Reserves a call before invocation, even if the tick later loses its lock or summary. */
-  public async reserveJudgeCall({
+  public async reserveTriagerCall({
     spaceId,
     now,
     limit,

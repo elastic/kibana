@@ -63,7 +63,7 @@ describe('createRunSummary', () => {
         triage: {
           outcomes: {},
           events: { opened: 0, changed: 0, closed: 0 },
-          judge: { calls: 0, template_fallbacks: 0 },
+          triager: { calls: 0, template_fallbacks: 0 },
           published_signals: 1,
           stopped: 'deadline',
         },

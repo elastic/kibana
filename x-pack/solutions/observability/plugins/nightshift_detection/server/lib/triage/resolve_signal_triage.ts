@@ -7,14 +7,14 @@
 
 import type { DetectionSignal } from '../../../common/detection_signal';
 import type { TriagerResult } from '../../../common/detection_triage';
-import { buildCase } from '../judge_case/build_case';
-import { JUDGE_CASE_SETTINGS, SIGNAL_EVIDENCE_ID } from '../judge_case/constants';
+import { buildCase } from '../triager_case/build_case';
+import { TRIAGER_CASE_SETTINGS, SIGNAL_EVIDENCE_ID } from '../triager_case/constants';
 import type {
   BuildCaseParams,
   CaseCandidate,
   CaseEvent,
-  JudgeCase,
-} from '../judge_case/judge_case_types';
+  TriagerCase,
+} from '../triager_case/triager_case_types';
 import type { decideSignalTriage } from './decide_signal_triage';
 import { runTriager, type RunTriagerDeps, type RunTriagerParams } from './triager/run_triager';
 import type { TriageCase } from './triager/types';
@@ -23,10 +23,10 @@ type SignalTriageDecision = ReturnType<typeof decideSignalTriage>;
 type Complete = Extract<SignalTriageDecision, { kind: 'complete' }>;
 type Skip = Extract<SignalTriageDecision, { kind: 'skip' }>;
 type DismissalPending = Extract<SignalTriageDecision, { kind: 'dismissal_pending' }>;
-type JudgeRequest = Exclude<SignalTriageDecision, Complete | Skip | DismissalPending>;
+type TriagerRequest = Exclude<SignalTriageDecision, Complete | Skip | DismissalPending>;
 
 type ResolvedSignalTriage = (Complete | Skip | DismissalPending) & {
-  judgeResult?: TriagerResult;
+  triagerResult?: TriagerResult;
 };
 
 interface ResolveSignalTriageParams {
@@ -42,7 +42,7 @@ interface ResolveSignalTriageParams {
 
 function buildCaseInput(
   signal: DetectionSignal,
-  decision: JudgeRequest,
+  decision: TriagerRequest,
   events: ReadonlyMap<string, CaseEvent>
 ): BuildCaseParams {
   const getEvent = (id: string): CaseEvent => {
@@ -70,7 +70,7 @@ function buildCaseInput(
   const extra = Array.from(events.values()).find(
     ({ id, status }) => !rankedIds.has(id) && (status === 'active' || status === 'recovering')
   );
-  const limit = JUDGE_CASE_SETTINGS.max_candidates - (extra ? 1 : 0);
+  const limit = TRIAGER_CASE_SETTINGS.max_candidates - (extra ? 1 : 0);
   const candidates: CaseCandidate[] = ranked
     .slice(0, limit)
     .map(({ event_id: eventId, ...candidate }) => ({ ...candidate, event: getEvent(eventId) }));
@@ -123,20 +123,20 @@ async function resolveSignalTriage(
     queue: data.source_id ?? data.strategy,
     at: data.bucket_start,
   };
-  let assignedEvent: JudgeCase['assigned_event'];
+  let assignedEvent: TriagerCase['assigned_event'];
   if (decision.kind === 'new_episode') {
     assignedEvent = { event_id: decision.event.event_id, relationship: 'reopened' };
   } else if (decision.kind === 'join' && decision.join.decision === 'join') {
     assignedEvent = { event_id: decision.join.candidate.event_id, relationship: 'joined' };
   }
-  const { case: judgeCase } = buildCase(buildCaseInput(signal, decision, events));
+  const { case: triagerCase } = buildCase(buildCaseInput(signal, decision, events));
   const triageCase: TriageCase = {
     candidate,
     baseline,
-    judgeCase: assignedEvent ? { ...judgeCase, assigned_event: assignedEvent } : judgeCase,
+    triagerCase: assignedEvent ? { ...triagerCase, assigned_event: assignedEvent } : triagerCase,
   };
   // Each case uses the working set left by the preceding signal, so batch supersession does not apply.
-  const [judgeResult] = await runTriager(
+  const [triagerResult] = await runTriager(
     {
       spaceId,
       batches: [[candidate]],
@@ -147,12 +147,12 @@ async function resolveSignalTriage(
     },
     deps
   );
-  if (!judgeResult) {
+  if (!triagerResult) {
     throw new Error(`Missing triager result for [${caseId}]`);
   }
 
-  const { answer, reason } = judgeResult;
-  const context = { baseline, activity, judgeResult };
+  const { answer, reason } = triagerResult;
+  const context = { baseline, activity, triagerResult };
   const complete = (
     outcome: NonNullable<Complete['triage']['outcome']>,
     eventId?: string
@@ -224,15 +224,15 @@ export function createSignalTriageResolver(
   spaceId: string,
   deps: RunTriagerDeps
 ): (params: ResolveSignalTriageParams) => Promise<ResolvedSignalTriage> {
-  const { judge } = deps;
+  const { triager } = deps;
   let preparation: Promise<void> | undefined;
-  const tickDeps = judge
+  const tickDeps = triager
     ? {
         ...deps,
-        judge: {
-          ...judge,
+        triager: {
+          ...triager,
           ensureAgent: () => {
-            preparation ??= judge.ensureAgent(spaceId).catch((error) => {
+            preparation ??= triager.ensureAgent(spaceId).catch((error) => {
               preparation = undefined;
               throw error;
             });

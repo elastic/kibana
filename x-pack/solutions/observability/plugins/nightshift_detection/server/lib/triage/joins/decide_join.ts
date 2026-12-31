@@ -30,7 +30,7 @@ const getAskLimit = (maxAskCandidates: number): number =>
 /**
  * Settles the clear cases from `scoreJoinCandidates`: with acceptance on, the best candidate joins
  * when its relation is accepted and no other candidate shares its rank; no candidate means a new
- * event; anything else goes to the judge with at most `max_ask_candidates` of them, or every
+ * event; anything else goes to the triager with at most `max_ask_candidates` of them, or every
  * candidate of a tie at the top. A lower candidate never joins past a stronger one. It never
  * re-checks a window; scoring owns those.
  */

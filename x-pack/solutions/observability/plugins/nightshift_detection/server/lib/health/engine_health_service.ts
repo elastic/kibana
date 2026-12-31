@@ -55,7 +55,7 @@ export class EngineHealthService {
       isSetUp: hasAccount,
       // Nothing pauses a space before #2086.
       isPaused: false,
-      judgeCallsToday: recent.judgeCallsToday,
+      triagerCallsToday: recent.triagerCallsToday,
       costTodayUsd: recent.costTodayUsd,
     });
   }

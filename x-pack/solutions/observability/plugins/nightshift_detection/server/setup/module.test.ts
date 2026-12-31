@@ -24,8 +24,8 @@ import { DETECTION_SAMPLE_LOGS_TOOL_ID } from '../tools/detection_sample_logs/to
 import { DETECTION_SUMMARIZE_LOGS_TOOL_ID } from '../tools/detection_summarize_logs/tool';
 import { LOOKUP_SERVICE_TOPOLOGY_TOOL_ID } from '../tools/lookup_service_topology/tool';
 import { module } from '..';
-import { DetectionCaseBuilder } from '../lib/judge_case/detection_case_builder';
-import { DetectionCaseBuilderRef } from '../lib/judge_case/detection_case_builder_ref';
+import { DetectionCaseBuilder } from '../lib/triager_case/detection_case_builder';
+import { DetectionCaseBuilderRef } from '../lib/triager_case/detection_case_builder_ref';
 import { AvailabilityService } from '../lib/availability/availability_service';
 import { DependencyMapCache } from '../lib/dependency_map/dependency_map_cache';
 import { DependencyMap } from '../lib/dependency_map/tokens';

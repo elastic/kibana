@@ -56,16 +56,16 @@ import type {
   CaseEvent,
   CaseEvidence,
   EvidenceLocation,
-  JudgeCase,
+  TriagerCase,
   PlannedEvidence,
-} from './judge_case_types';
+} from './triager_case_types';
 
 /** What the triager's case attachment holds. */
 export interface DetectionCaseData {
   /** The Nightshift source the detection came from; `lookup_service_topology` reads its map. */
   source_id?: string;
   detection_id: string;
-  case: JudgeCase & { topology?: CaseTopology };
+  case: TriagerCase & { topology?: CaseTopology };
 }
 
 export interface SignalEvidenceRef {
@@ -136,7 +136,7 @@ const toStandInEvent = (
   members: [toJoinMember(signal, nodes)],
 });
 
-/** The same signal as the event the judge reads: its title and description, and itself as its one member. */
+/** The same signal as the event the triager reads: its title and description, and itself as its one member. */
 const toStandInCaseEvent = ({ detection, signal }: MappedDetection): CaseEvent => {
   const { data, group_hash: groupHash } = signal;
   const { ki_id: kiId } = data.details;
@@ -590,7 +590,7 @@ export class DetectionCaseBuilder {
 
   /**
    * Orders the batch by signal time and offers each signal the earlier ones as open events: the
-   * engine's join scoring ranks them, and its join decision picks the few the judge is shown.
+   * engine's join scoring ranks them, and its join decision picks the few the triager is shown.
    */
   private async planBatch({
     scope,
@@ -689,7 +689,7 @@ export class DetectionCaseBuilder {
     candidates,
     omittedCandidates,
   }: PlannedCase): DetectionCaseData {
-    const { case: judgeCase } =
+    const { case: triagerCase } =
       candidates.length > 0
         ? buildCase({
             kind: 'join',
@@ -703,7 +703,7 @@ export class DetectionCaseBuilder {
     return {
       source_id: detection.source_id,
       detection_id: detection.detection_id,
-      case: topology ? { ...judgeCase, topology } : judgeCase,
+      case: topology ? { ...triagerCase, topology } : triagerCase,
     };
   }
 

@@ -114,7 +114,7 @@ function getTriageActions(): EngineAction[] {
       }),
     },
     {
-      // This action can call the judge.
+      // This action can call the triager.
       id: 'triager',
       label: i18n.translate('xpack.nightshiftDetection.inspector.triageNewestSignalsButtonLabel', {
         defaultMessage: 'Run batch triage',

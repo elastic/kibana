@@ -16,7 +16,7 @@ import { DependencyMap } from '../../lib/dependency_map/tokens';
 import type { AccountScopeContainer } from '../../lib/engine/account_scope';
 import { DetectionEngineSystemClient } from '../../lib/engine/tokens';
 import { getErrorMessage } from '../../lib/errors/get_error_message';
-import type { CaseEvent, CaseMember } from '../../lib/judge_case/judge_case_types';
+import type { CaseEvent, CaseMember } from '../../lib/triager_case/triager_case_types';
 import { DetectionSignalStore } from '../../lib/signals/signal_store';
 import { StrategyCatalog } from '../../lib/strategies/strategy_catalog';
 import { decideSignalTriage } from '../../lib/triage/decide_signal_triage';
@@ -70,18 +70,18 @@ function applyOutcome({
   workingSet,
   signal,
   triage,
-  judgeResult,
+  triagerResult,
 }: {
   workingSet: Map<string, ReplayEvent>;
   signal: DetectionSignal;
   triage?: SignalTriage;
-  judgeResult?: TriagerResult;
+  triagerResult?: TriagerResult;
 }): void {
   if (!triage?.event_id) return;
 
   const { event_id: eventId, outcome } = triage;
   const { data, group_hash: groupHash } = signal;
-  const { answer, template } = judgeResult ?? {};
+  const { answer, template } = triagerResult ?? {};
   if (outcome === 'new_event') {
     const narrative = answer ?? template;
     workingSet.set(eventId, {
@@ -251,7 +251,7 @@ export async function replaySequentialTriage({
     ]);
     if (!result || abortSignal.aborted) break;
     const triage = result.kind === 'complete' ? result.triage : undefined;
-    applyOutcome({ workingSet, signal, triage, judgeResult: result.judgeResult });
+    applyOutcome({ workingSet, signal, triage, triagerResult: result.triagerResult });
     results.push({
       caseId,
       title: data.title,
@@ -260,7 +260,7 @@ export async function replaySequentialTriage({
       decision: decision.kind,
       triage,
       skipReason: result.kind === 'skip' ? result.reason : undefined,
-      judgeResult: result.judgeResult,
+      triagerResult: result.triagerResult,
     });
   }
 

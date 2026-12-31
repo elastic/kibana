@@ -46,7 +46,7 @@ interface DecideSignalTriageParams {
   joinSettings?: JoinDecisionSettings;
 }
 
-/** Resolves deterministic outcomes and hands off decisions that need dismissal policy or a judge. */
+/** Resolves deterministic outcomes and hands off decisions that need dismissal policy or a triager. */
 export function decideSignalTriage({
   signal,
   baseline: baselineInputs,

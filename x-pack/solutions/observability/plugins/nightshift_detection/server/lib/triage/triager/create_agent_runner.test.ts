@@ -16,10 +16,10 @@ import { createTriagerAgentRunner } from './create_agent_runner';
 
 const cases = [triageCase(triageCandidate('a')), triageCase(triageCandidate('b'))];
 const batchData = {
-  cases: cases.map(({ candidate, judgeCase }) => ({
+  cases: cases.map(({ candidate, triagerCase }) => ({
     detection_id: candidate.caseId,
     source_id: candidate.queue,
-    case: judgeCase,
+    case: triagerCase,
   })),
 };
 const roundEvent = (round: Record<string, unknown>) => ({

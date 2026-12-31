@@ -80,7 +80,7 @@ export const createRunSummary = ({
   endedAt,
   result,
   error,
-  judge,
+  triager,
 }: {
   runId: string;
   spaceId: string;
@@ -88,22 +88,22 @@ export const createRunSummary = ({
   endedAt: number;
   result?: SummarizedTickResult;
   error?: unknown;
-  judge?: TickTriageResult['judge'];
+  triager?: TickTriageResult['triager'];
 }): RunSummary => {
   const triageOutcomes =
     result?.status === 'completed' && result.triage
       ? {
           outcomes: result.triage.outcomes,
           events: result.triage.events,
-          judge: result.triage.judge,
+          triager: result.triage.triager,
           published_signals: result.triage.published_signals,
           ...(result.triage.stopped && { triage_stop: result.triage.stopped }),
         }
       : undefined;
 
   const errorMessage = result === undefined ? { error: getErrorMessage(error) } : undefined;
-  const judgeResult =
-    judge && (judge.calls > 0 || judge.template_fallbacks > 0) ? { judge } : undefined;
+  const triagerResult =
+    triager && (triager.calls > 0 || triager.template_fallbacks > 0) ? { triager } : undefined;
 
   const strategies = (result?.strategies ?? []).map(
     ({
@@ -136,7 +136,7 @@ export const createRunSummary = ({
     status: getRunStatus(result),
     ...errorMessage,
     ...triageOutcomes,
-    ...judgeResult,
+    ...triagerResult,
     // Field by field: the mapping is strict, so a field added to the tick result must not reach the
     // summary before it is mapped.
     strategies,

@@ -28,7 +28,7 @@ export const configSchema = schema.object({
   }),
   triager: schema.object({
     // `template` writes every title and summary without a model, for deployments with none.
-    mode: triagerModeSchema({ defaultValue: 'judge' }),
+    mode: triagerModeSchema({ defaultValue: 'triager' }),
     spaceModes: schema.recordOf(schema.spaceId(), triagerModeSchema(), {
       defaultValue: {},
       maxSize: 10_000,

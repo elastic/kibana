@@ -10,7 +10,7 @@ import type { ToolHandlerContext } from '@kbn/agent-builder-server';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { sampleLogs } from '../../lib/grounding/sample/sample_logs';
-import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
+import type { DetectionCaseBuilder } from '../../lib/triager_case/detection_case_builder';
 import { attachmentsOf, readableBatchData } from '../../test_utils/triager_case';
 import { createDetectionSampleLogsTool, sampleLogsInputSchema } from './tool';
 

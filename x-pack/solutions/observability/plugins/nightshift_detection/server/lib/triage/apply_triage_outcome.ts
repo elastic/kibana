@@ -13,8 +13,8 @@ import type { TriagerResult } from '../../../common/detection_triage';
 import type { SignalTriage } from '../../../common/signal_triage';
 import type { JoinEvent } from '../../../common/join_candidates';
 import type { EngineEvent, EventMember } from '../events/event_store';
-import type { CaseEvent, CaseMember } from '../judge_case/judge_case_types';
-import type { SignalEvidenceRef } from '../judge_case/detection_case_builder';
+import type { CaseEvent, CaseMember } from '../triager_case/triager_case_types';
+import type { SignalEvidenceRef } from '../triager_case/detection_case_builder';
 
 function toCaseMember(member: EventMember): CaseMember {
   const {
@@ -89,7 +89,7 @@ export function applyTriageOutcome({
   triage,
   threshold,
   nodes,
-  judgeResult,
+  triagerResult,
   current,
   memberPatch,
   readingId,
@@ -99,7 +99,7 @@ export function applyTriageOutcome({
   triage: SignalTriage;
   threshold: number | null;
   nodes: readonly string[];
-  judgeResult?: TriagerResult;
+  triagerResult?: TriagerResult;
   current?: EngineEvent;
   memberPatch?: MemberPatch;
   readingId: string;
@@ -118,9 +118,9 @@ export function applyTriageOutcome({
   }
   const startsEpisode = outcome === 'new_event' || outcome === 'reopened';
   const narrative = startsEpisode
-    ? (judgeResult?.answer ?? judgeResult?.template)
-    : judgeResult?.answer;
-  const measuredSeverity = judgeResult?.severity ?? current?.severity ?? 'medium';
+    ? (triagerResult?.answer ?? triagerResult?.template)
+    : triagerResult?.answer;
+  const measuredSeverity = triagerResult?.severity ?? current?.severity ?? 'medium';
   const severity =
     current &&
     !startsEpisode &&

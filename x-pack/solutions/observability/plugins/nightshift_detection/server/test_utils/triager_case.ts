@@ -10,8 +10,8 @@ import { NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE } from '../../common/detectio
 import type {
   DetectionBatchData,
   DetectionCaseData,
-} from '../lib/judge_case/detection_case_builder';
-import type { JudgeCase } from '../lib/judge_case/judge_case_types';
+} from '../lib/triager_case/detection_case_builder';
+import type { TriagerCase } from '../lib/triager_case/triager_case_types';
 
 /**
  * A join case with one candidate and three planned evidence items; E3 has the query of E1, which
@@ -32,7 +32,7 @@ export const triagerCase = {
       same_as: { detection_id: 'detection-0', evidence_id: 'E1' },
     },
   ],
-} as unknown as JudgeCase;
+} as unknown as TriagerCase;
 
 /** `triagerCase` as its attachment holds it. */
 export const detectionCaseData = (
@@ -66,7 +66,7 @@ export const readableBatchData = (): DetectionBatchData =>
               'FROM logs-* | WHERE @timestamp >= "2026-12-01T10:00:00.000Z" AND @timestamp < "2026-12-01T10:30:00.000Z"',
           },
         ],
-      } as unknown as JudgeCase,
+      } as unknown as TriagerCase,
     }),
   ]);
 

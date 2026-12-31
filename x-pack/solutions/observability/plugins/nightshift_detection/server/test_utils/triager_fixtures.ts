@@ -6,7 +6,7 @@
  */
 
 import type { TriagerAnswer } from '../../common/detection_triager_answer';
-import type { JudgeCase } from '../lib/judge_case/judge_case_types';
+import type { TriagerCase } from '../lib/triager_case/triager_case_types';
 import type { TriageCandidate, TriageCase } from '../lib/triage/triager/types';
 
 export const triageCandidate = (
@@ -24,10 +24,10 @@ export const triageCandidate = (
 /** A case with one candidate event; only what the triager and the template read is filled in. */
 export const triageCase = (
   candidate: TriageCandidate,
-  judgeCase: Record<string, unknown> = {}
+  triagerCase: Record<string, unknown> = {}
 ): TriageCase => ({
   candidate,
-  judgeCase: {
+  triagerCase: {
     kind: 'new_event',
     signal: {
       title: `title of ${candidate.caseId}`,
@@ -37,8 +37,8 @@ export const triageCase = (
     },
     candidates: [{ event: { id: 'event-1', title: 'Checkout errors', members: [] } }],
     evidence: [],
-    ...judgeCase,
-  } as unknown as JudgeCase,
+    ...triagerCase,
+  } as unknown as TriagerCase,
 });
 
 export const triagerAnswer = (overrides: Partial<TriagerAnswer> = {}): TriagerAnswer => ({

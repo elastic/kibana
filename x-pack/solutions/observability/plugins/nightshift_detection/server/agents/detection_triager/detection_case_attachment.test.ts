@@ -13,7 +13,7 @@ import type {
 import { NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE } from '../../../common/detection_case';
 import { TRIAGER_ANSWER_LIMITS, TRIAGER_BATCH_MAX } from '../../../common/detection_triager_answer';
 import { EvidencePlanMismatchError } from '../../lib/errors/evidence_plan_mismatch_error';
-import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
+import type { DetectionCaseBuilder } from '../../lib/triager_case/detection_case_builder';
 import {
   attachmentsOf,
   detectionBatchData,
@@ -252,26 +252,26 @@ describe('detection case attachment', () => {
     ['a query over the case limit', { evidence: [{ id: 'E1', query: 'x'.repeat(120_001) }] }],
   ])('refuses a case with %s', async (_name, override) => {
     const { attachmentType } = setup();
-    const { case: judgeCase } = detectionCaseData();
+    const { case: triagerCase } = detectionCaseData();
 
     expect(
       await attachmentType.validate(
-        detectionBatchData([detectionCaseData({ case: { ...judgeCase, ...override } as never })])
+        detectionBatchData([detectionCaseData({ case: { ...triagerCase, ...override } as never })])
       )
     ).toMatchObject({ valid: false });
   });
 
   it('accepts an earlier batch whose skipped item has no query', async () => {
     const { attachmentType } = setup();
-    const { case: judgeCase } = detectionCaseData();
+    const { case: triagerCase } = detectionCaseData();
 
     expect(
       await attachmentType.validate(
         detectionBatchData([
           detectionCaseData({
             case: {
-              ...judgeCase,
-              evidence: [...judgeCase.evidence, { id: 'E9', result: 'skipped' } as never],
+              ...triagerCase,
+              evidence: [...triagerCase.evidence, { id: 'E9', result: 'skipped' } as never],
             },
           }),
         ])

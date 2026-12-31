@@ -121,7 +121,7 @@ describe('decideSignalTriage', () => {
     });
   });
 
-  it('hands an inactive owner to the judge', () => {
+  it('hands an inactive owner to the triager', () => {
     const event: IdentityEvent = { ...owner, status: 'inactive' };
     expect(decideSignalTriage({ ...input, events: [event] })).toMatchObject({
       kind: 'new_episode',
@@ -189,7 +189,7 @@ describe('decideSignalTriage', () => {
     });
   });
 
-  it('asks the judge when a confident join adds a service', () => {
+  it('asks the triager when a confident join adds a service', () => {
     const sourceWide: JoinEvent = {
       ...candidate,
       members: [{ source_id: 'apm', entity: { type: 'source', name: 'apm' }, last_seen: 1000 }],
@@ -207,7 +207,7 @@ describe('decideSignalTriage', () => {
     ).toMatchObject({ kind: 'join', join: { decision: 'join' } });
   });
 
-  it('asks the judge about an uncertain join', () => {
+  it('asks the triager about an uncertain join', () => {
     expect(decideSignalTriage({ ...input, openEvents: [candidate] })).toMatchObject({
       kind: 'join',
       join: {
