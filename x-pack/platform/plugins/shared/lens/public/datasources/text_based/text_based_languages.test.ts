@@ -1346,7 +1346,7 @@ describe('Textbased Data Source', () => {
             },
             Object {
               "arguments": Object {},
-              "function": "lens_date_histogram_textbased",
+              "function": "lens_histogram_textbased",
               "type": "function",
             },
           ],

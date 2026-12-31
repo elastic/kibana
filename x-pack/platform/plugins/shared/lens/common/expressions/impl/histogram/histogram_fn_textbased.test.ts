@@ -5,12 +5,13 @@
  * 2.0.
  */
 
-import type { Datatable } from '@kbn/expressions-plugin/common';
+import { ESQLVariableType } from '@kbn/esql-types';
+import type { Datatable, DatatableColumn } from '@kbn/expressions-plugin/common';
 import { createMockExecutionContext } from '@kbn/expressions-plugin/common/mocks';
 import { createDatatableUtilitiesMock } from '@kbn/data-plugin/common/mocks';
-import { getDateHistogramTextBased } from '../../defs/date_histogram';
+import { getHistogramTextBased } from '../../defs/histogram';
 
-const dateHistogram = getDateHistogramTextBased(createDatatableUtilitiesMock, () => 'UTC');
+const histogram = getHistogramTextBased(createDatatableUtilitiesMock, () => 'UTC');
 
 const buildBucketColumn = ({
   bucket,
@@ -36,7 +37,7 @@ const buildBucketColumn = ({
   },
 });
 
-describe('lens_date_histogram_textbased', () => {
+describe('lens_histogram_textbased', () => {
   describe('drop partials', () => {
     it('drops leading and trailing partial buckets for numeric date values', async () => {
       const input: Datatable = {
@@ -58,7 +59,7 @@ describe('lens_date_histogram_textbased', () => {
         ],
       };
 
-      const result = await dateHistogram.fn(input, {}, createMockExecutionContext());
+      const result = await histogram.fn(input, {}, createMockExecutionContext());
 
       expect(result.rows).toStrictEqual([
         { a: 1000, b: 2 },
@@ -85,7 +86,7 @@ describe('lens_date_histogram_textbased', () => {
         ],
       };
 
-      const result = await dateHistogram.fn(input, {}, createMockExecutionContext());
+      const result = await histogram.fn(input, {}, createMockExecutionContext());
 
       expect(result.rows).toStrictEqual([
         { a: '2026-06-29T00:00:00.000Z', b: 1 },
@@ -112,7 +113,7 @@ describe('lens_date_histogram_textbased', () => {
         ],
       };
 
-      const result = await dateHistogram.fn(input, {}, createMockExecutionContext());
+      const result = await histogram.fn(input, {}, createMockExecutionContext());
 
       expect(result.rows).toStrictEqual([
         { a: 1000, b: 2 },
@@ -139,7 +140,7 @@ describe('lens_date_histogram_textbased', () => {
         ],
       };
 
-      const result = await dateHistogram.fn(input, {}, createMockExecutionContext());
+      const result = await histogram.fn(input, {}, createMockExecutionContext());
 
       expect(result.rows).toStrictEqual([
         { a: 0, b: 1 },
@@ -167,7 +168,7 @@ describe('lens_date_histogram_textbased', () => {
         ],
       };
 
-      const result = await dateHistogram.fn(input, {}, createMockExecutionContext());
+      const result = await histogram.fn(input, {}, createMockExecutionContext());
 
       expect(result.columns[0].meta.sourceParams?.computedDomain).toEqual({
         min: 0,
@@ -191,7 +192,7 @@ describe('lens_date_histogram_textbased', () => {
         rows: [],
       };
 
-      const result = await dateHistogram.fn(input, {}, createMockExecutionContext());
+      const result = await histogram.fn(input, {}, createMockExecutionContext());
 
       expect(result.columns[0].meta.sourceParams?.computedDomain).toEqual({
         min: 0,
@@ -215,7 +216,7 @@ describe('lens_date_histogram_textbased', () => {
         rows: [{ a: Date.parse('2026-01-12T00:00:00.000Z'), b: 1 }],
       };
 
-      const result = await dateHistogram.fn(input, {}, createMockExecutionContext());
+      const result = await histogram.fn(input, {}, createMockExecutionContext());
 
       expect(result.columns[0].meta.sourceParams?.computedDomain).toEqual({
         min: Date.parse('2026-01-05T00:00:00.000Z'),
@@ -240,7 +241,7 @@ describe('lens_date_histogram_textbased', () => {
         rows: [{ a: Date.parse('2026-01-15T00:00:00.000Z'), b: 1 }],
       };
 
-      const result = await dateHistogram.fn(input, {}, createMockExecutionContext());
+      const result = await histogram.fn(input, {}, createMockExecutionContext());
 
       expect(result.columns[0].meta.sourceParams?.computedDomain).toEqual({
         min: Date.parse('2026-01-08T00:00:00.000Z'),
@@ -272,7 +273,7 @@ describe('lens_date_histogram_textbased', () => {
         ],
       };
 
-      const result = await dateHistogram.fn(input, {}, createMockExecutionContext());
+      const result = await histogram.fn(input, {}, createMockExecutionContext());
 
       expect(result.rows).toStrictEqual([
         { a: april, b: 2 },
@@ -310,7 +311,7 @@ describe('lens_date_histogram_textbased', () => {
         ],
       };
 
-      const result = await dateHistogram.fn(input, {}, createMockExecutionContext());
+      const result = await histogram.fn(input, {}, createMockExecutionContext());
 
       expect(result).not.toBe(input);
       expect(result.rows).toStrictEqual([
@@ -325,7 +326,7 @@ describe('lens_date_histogram_textbased', () => {
     });
 
     describe('DST', () => {
-      const dateHistogramRome = getDateHistogramTextBased(
+      const dateHistogramRome = getHistogramTextBased(
         createDatatableUtilitiesMock,
         () => 'Europe/Rome'
       );
@@ -538,7 +539,7 @@ describe('lens_date_histogram_textbased', () => {
       ],
     };
 
-    const result = await dateHistogram.fn(input, {}, createMockExecutionContext());
+    const result = await histogram.fn(input, {}, createMockExecutionContext());
 
     expect(result).toBe(input);
   });
@@ -561,7 +562,7 @@ describe('lens_date_histogram_textbased', () => {
       rows: [{ a: '2026-06-29T00:00:00.000Z' }, { a: '2026-06-29T01:00:00.000Z' }],
     };
 
-    const result = await dateHistogram.fn(input, {}, createMockExecutionContext());
+    const result = await histogram.fn(input, {}, createMockExecutionContext());
 
     expect(result).toBe(input);
   });
@@ -587,7 +588,7 @@ describe('lens_date_histogram_textbased', () => {
       rows: [{ a: '2026-06-29T00:00:00.000Z' }, { a: '2026-06-29T02:00:00.000Z' }],
     };
 
-    const result = await dateHistogram.fn(input, {}, createMockExecutionContext());
+    const result = await histogram.fn(input, {}, createMockExecutionContext());
 
     expect(result).toBe(input);
   });
@@ -610,7 +611,7 @@ describe('lens_date_histogram_textbased', () => {
       rows: [{ a: '2026-06-29T00:00:00.000Z' }, { a: '2026-06-29T01:00:00.000Z' }],
     };
 
-    const result = await dateHistogram.fn(input, {}, createMockExecutionContext());
+    const result = await histogram.fn(input, {}, createMockExecutionContext());
 
     expect(result.rows).toStrictEqual([{ a: '2026-06-29T01:00:00.000Z' }]);
   });
@@ -621,7 +622,7 @@ describe('lens_date_histogram_textbased', () => {
       // America/St_Johns, 2009-11-01: at 00:01 NDT clocks go back to 23:01 NST on 2009-10-31, so
       // the first midnight minute rounds to November 1 and the repeated hour to October 31.
       it('does not compute a domain from out-of-order endpoint keys', async () => {
-        const stJohns = getDateHistogramTextBased(
+        const stJohns = getHistogramTextBased(
           createDatatableUtilitiesMock,
           () => 'America/St_Johns'
         );
@@ -654,8 +655,89 @@ describe('lens_date_histogram_textbased', () => {
       rows: [{ b: 1 }, { b: 2 }],
     };
 
-    const result = await dateHistogram.fn(input, {}, createMockExecutionContext());
+    const result = await histogram.fn(input, {}, createMockExecutionContext());
 
     expect(result).toBe(input);
+  });
+
+  describe('numeric histograms', () => {
+    const numericBucketColumn: DatatableColumn = {
+      id: 'x',
+      name: 'My label',
+      meta: {
+        type: 'number',
+        esType: 'double',
+        esMeta: { bucket: { interval: 1000 } },
+        sourceParams: { sourceField: 'b' },
+      },
+    };
+
+    const createTable = (query: string, columns: DatatableColumn[]): Datatable => ({
+      type: 'datatable',
+      meta: { type: 'es_ql', query },
+      columns,
+      rows: [{ x: 2000, count: 1 }],
+    });
+
+    const getDomains = ({ columns }: Datatable) =>
+      columns.map(({ meta }) => meta.sourceParams?.computedDomain);
+
+    it('adds the domain of the query bounds to the histogram column only', async () => {
+      const input = createTable(
+        'FROM kibana_sample_data_logs | STATS count = COUNT(*) BY b = BUCKET(bytes, 20, 0, 20000)',
+        [
+          {
+            id: 'count',
+            name: 'count',
+            meta: { type: 'number', sourceParams: { sourceField: 'count' } },
+          },
+          numericBucketColumn,
+        ]
+      );
+
+      const result = await histogram.fn(input, {}, createMockExecutionContext());
+
+      expect(getDomains(result)).toEqual([undefined, { min: 0, max: 19000 }]);
+      expect(result.rows).toBe(input.rows);
+    });
+
+    it('reads bounds from the values of the ES|QL variables', async () => {
+      const context = createMockExecutionContext();
+      jest.spyOn(context, 'getSearchContext').mockReturnValue({
+        esqlVariables: [{ key: 'max', value: 5000, type: ESQLVariableType.VALUES }],
+      });
+
+      const result = await histogram.fn(
+        createTable('FROM logs | STATS count = COUNT(*) BY b = BUCKET(bytes, 20, 0, ?max)', [
+          numericBucketColumn,
+        ]),
+        {},
+        context
+      );
+
+      expect(getDomains(result)).toEqual([{ min: 0, max: 4000 }]);
+    });
+
+    it('prepares a date and a numeric histogram in the same table', async () => {
+      const dateBucketColumn = buildBucketColumn({
+        bucket: { interval: 1, unit: 'second' },
+        dropPartials: false,
+        appliedTimeRange: { from: '1970-01-01T00:00:00.000Z', to: '1970-01-01T00:00:10.000Z' },
+      });
+
+      const result = await histogram.fn(
+        createTable(
+          'FROM logs | STATS count = COUNT(*) BY a = TBUCKET(1 second), b = BUCKET(bytes, 20, 0, 20000)',
+          [dateBucketColumn, numericBucketColumn]
+        ),
+        {},
+        createMockExecutionContext()
+      );
+
+      expect(getDomains(result)).toEqual([
+        { min: 0, max: 10000 },
+        { min: 0, max: 19000 },
+      ]);
+    });
   });
 });
