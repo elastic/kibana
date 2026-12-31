@@ -24,6 +24,8 @@ const {
   WEIGHT_FIELD,
 } = testData;
 
+type SearchTechnique = 'wildcard' | 'prefix' | 'exact';
+
 interface Suggestion {
   value: string | number;
   docCount: number;
@@ -36,7 +38,9 @@ interface SuggestionsResponse {
 }
 
 const allSounds = Object.keys(ANIMAL_SOUND_DOC_COUNTS);
-const docCountOf = ({ docCount }: Suggestion) => docCount;
+
+const getValues = (suggestions: Suggestion[]) => suggestions.map(({ value }) => value);
+const getDocCounts = (suggestions: Suggestion[]) => suggestions.map(({ docCount }) => docCount);
 
 apiTest.describe(
   'Options list suggestions route (internal/controls/optionsList/fetch)',
@@ -66,25 +70,43 @@ apiTest.describe(
       return response.body as SuggestionsResponse;
     };
 
+    const search = async (
+      apiClient: ApiClientFixture,
+      searchString: string,
+      searchTechnique: SearchTechnique,
+      field: Record<string, unknown> = SOUND_FIELD
+    ) => {
+      const { suggestions } = await fetchSuggestions(apiClient, {
+        ...field,
+        searchString,
+        searchTechnique,
+        sort: { by: '_key', direction: 'asc' },
+      });
+      return suggestions;
+    };
+
     apiTest('sorts alphabetically, ascending', async ({ apiClient }) => {
       const { suggestions } = await fetchSuggestions(apiClient, {
         sort: { by: '_key', direction: 'asc' },
       });
-      expect(suggestions.map(({ value }) => value)).toStrictEqual([...allSounds].sort());
+      expect(getValues(suggestions)).toStrictEqual([...allSounds].sort());
     });
 
     apiTest('sorts alphabetically, descending', async ({ apiClient }) => {
       const { suggestions } = await fetchSuggestions(apiClient, {
         sort: { by: '_key', direction: 'desc' },
       });
-      expect(suggestions.map(({ value }) => value)).toStrictEqual([...allSounds].sort().reverse());
+      expect(getValues(suggestions)).toStrictEqual([...allSounds].sort().reverse());
     });
 
     apiTest('sorts by document count, descending', async ({ apiClient }) => {
       const { suggestions } = await fetchSuggestions(apiClient, {
         sort: { by: '_count', direction: 'desc' },
       });
-      expect(suggestions.map(docCountOf)).toStrictEqual([5, 4, 3, 3, 3, 2, 2, 1]);
+      expect(getDocCounts(suggestions)).toStrictEqual(
+        Object.values(ANIMAL_SOUND_DOC_COUNTS).sort((a, b) => b - a)
+      );
+      // Sounds with the same document count have no guaranteed order, so compare as a record
       expect(Object.fromEntries(suggestions.map((s) => [s.value, s.docCount]))).toStrictEqual(
         ANIMAL_SOUND_DOC_COUNTS
       );
@@ -94,7 +116,9 @@ apiTest.describe(
       const { suggestions } = await fetchSuggestions(apiClient, {
         sort: { by: '_count', direction: 'asc' },
       });
-      expect(suggestions.map(docCountOf)).toStrictEqual([1, 2, 2, 3, 3, 3, 4, 5]);
+      expect(getDocCounts(suggestions)).toStrictEqual(
+        Object.values(ANIMAL_SOUND_DOC_COUNTS).sort((a, b) => a - b)
+      );
     });
 
     apiTest('sorts a numeric field numerically', async ({ apiClient }) => {
@@ -102,32 +126,19 @@ apiTest.describe(
         ...WEIGHT_FIELD,
         sort: { by: '_key', direction: 'asc' },
       });
-      const values = suggestions.map(({ value }) => Number(value));
+      const values = getValues(suggestions).map(Number);
       expect(values.length).toBeGreaterThan(1);
       expect(values).toStrictEqual([...values].sort((a, b) => a - b));
     });
 
-    const search = async (
-      apiClient: ApiClientFixture,
-      searchString: string,
-      searchTechnique: 'wildcard' | 'prefix' | 'exact'
-    ) => {
-      const { suggestions } = await fetchSuggestions(apiClient, {
-        searchString,
-        searchTechnique,
-        sort: { by: '_key', direction: 'asc' },
-      });
-      return suggestions.map(({ value }) => value);
-    };
-
     apiTest('wildcard search matches anywhere in the value', async ({ apiClient }) => {
-      expect(await search(apiClient, 'r', 'wildcard')).toStrictEqual(
+      expect(getValues(await search(apiClient, 'r', 'wildcard'))).toStrictEqual(
         allSounds.filter((sound) => sound.includes('r')).sort()
       );
     });
 
     apiTest('wildcard search is case insensitive', async ({ apiClient }) => {
-      expect(await search(apiClient, 'ROW', 'wildcard')).toStrictEqual(['growl']);
+      expect(getValues(await search(apiClient, 'ROW', 'wildcard'))).toStrictEqual(['growl']);
     });
 
     apiTest('wildcard search treats * and ? as literal characters', async ({ apiClient }) => {
@@ -136,35 +147,27 @@ apiTest.describe(
     });
 
     apiTest('prefix search only matches the start of the value', async ({ apiClient }) => {
-      expect(await search(apiClient, 'G', 'prefix')).toStrictEqual(['growl', 'grr', 'grrr']);
+      expect(getValues(await search(apiClient, 'G', 'prefix'))).toStrictEqual([
+        'growl',
+        'grr',
+        'grrr',
+      ]);
     });
 
     apiTest('exact search requires the whole value, ignoring case', async ({ apiClient }) => {
       expect(await search(apiClient, 'R', 'exact')).toStrictEqual([]);
-      expect(await search(apiClient, 'RuFf', 'exact')).toStrictEqual(['ruff']);
+      expect(getValues(await search(apiClient, 'RuFf', 'exact'))).toStrictEqual(['ruff']);
     });
 
     apiTest('numeric fields only support an exact search', async ({ apiClient }) => {
-      const numericSearch = async (searchString: string) =>
-        (
-          await fetchSuggestions(apiClient, {
-            ...WEIGHT_FIELD,
-            searchString,
-            searchTechnique: 'exact',
-          })
-        ).suggestions;
-
-      expect(await numericSearch('4')).toStrictEqual([]);
-      expect(await numericSearch('45')).toMatchObject([{ value: 45, docCount: 1 }]);
+      expect(await search(apiClient, '4', 'exact', WEIGHT_FIELD)).toStrictEqual([]);
+      expect(await search(apiClient, '45', 'exact', WEIGHT_FIELD)).toMatchObject([
+        { value: 45, docCount: 1 },
+      ]);
     });
 
     apiTest('returns nothing for an invalid numeric search', async ({ apiClient }) => {
-      const { suggestions } = await fetchSuggestions(apiClient, {
-        ...WEIGHT_FIELD,
-        searchString: '45a',
-        searchTechnique: 'exact',
-      });
-      expect(suggestions).toStrictEqual([]);
+      expect(await search(apiClient, '45a', 'exact', WEIGHT_FIELD)).toStrictEqual([]);
     });
 
     apiTest('applies dashboard filters to the suggestions', async ({ apiClient }) => {
