@@ -34,7 +34,7 @@ import {
   mobileSessionLogEvents,
   sessionIdVariants,
 } from './mobile_summary_queries';
-import { ESQL_MAX_ROWS, PAGE_KEY_COLUMN, texts, type CompanionQueryOf } from './summary_queries';
+import { ESQL_MAX_ROWS, PAGE_KEY_COLUMN, type CompanionQueryOf } from './summary_queries';
 
 const PAGE_KEY_SEPARATOR = '\n';
 
@@ -58,10 +58,10 @@ export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
   const crashRelease = resultColumn('crashRelease');
   const crashOsVersion = resultColumn('crashOsVersion');
   const kind = resultColumn('kind');
-  const records = esql(
-    `${mobileSessionLogEvents('rebuild_from', 'changed_to')}
-  AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIdVariants(sessionIds))})`
-  ).pipe`WHERE ${inValues('eventName', CRASH_EVENTS)} OR ${isFreeze()}`
+  const records = esql(mobileSessionLogEvents('rebuild_from', 'changed_to')).pipe`WHERE ${inValues(
+    'eventName',
+    CRASH_EVENTS
+  )} OR ${isFreeze()}`
     .pipe`EVAL ${crashTime} = CASE(${inValues('eventName', CRASH_EVENTS)}, ${esql.exp(
     CRASH_TIME
   )}, @timestamp),
@@ -109,5 +109,6 @@ export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
   return {
     query: groups.addSetCommand('unmapped_fields', 'nullify').print('pipe-multiline'),
     params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],
+    filter: { terms: { [SOURCE_SESSION_ID_FIELD]: sessionIdVariants(sessionIds) } },
   };
 };

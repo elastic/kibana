@@ -306,7 +306,7 @@ export const cancelledRequestEval = (
 
 /**
  * Each id with its lowercase and uppercase: the sessions are keyed by the lowercased id, while the
- * events keep the case their SDK sent, and `IN` compares case-sensitively.
+ * events keep the case their SDK sent, and `terms` compares case-sensitively.
  */
 export const sessionIdVariants = (sessionIds: readonly string[]): string[] => [
   ...new Set(sessionIds.flatMap((id) => [id, id.toLowerCase(), id.toUpperCase()])),
@@ -323,7 +323,6 @@ export const mobileSessionSummaryQuery: SummaryQueryOf = (
 ) => ({
   query: `${NULLIFY_UNMAPPED_FIELDS}
 ${mobileSessionEvents('rebuild_from', 'changed_to')}
-  AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIdVariants(sessionIds))})
 | EVAL ${IOS_REPORT_EVALS.join(',\n       ')}
 | EVAL event = COALESCE(${OTEL_EVENT_NAME}, "")
 | EVAL is_replay_start = event == ${escapeStringValue(EVENT_REPLAY_START)},
@@ -354,6 +353,7 @@ ${mobileSessionEvents('rebuild_from', 'changed_to')}
 | DROP ${RAW_PREFIX}*, ${CLEANED_PREFIX}*
 | LIMIT ${maxRows}`,
   params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],
+  filter: { terms: { [SOURCE_SESSION_ID_FIELD]: sessionIdVariants(sessionIds) } },
 });
 
 /**

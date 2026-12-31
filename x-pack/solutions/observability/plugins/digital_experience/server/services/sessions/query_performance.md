@@ -426,6 +426,25 @@ What decides the gain:
 
 These datasets are synthetic: the spread over candidates is chosen, not sampled from production.
 
+### Session ids as a Query DSL `terms` filter (December 31, 2026)
+
+Passing the batch's session ids as a Query DSL `filter: { terms: { ... } }` instead of an ES|QL
+`WHERE ... IN (<ids>)` list keeps the statement constant size and skips analyzing and optimizing
+thousands of literal AST nodes across all 7 `FORK` branches (elastic/rum-dev#269). Keeping
+`attributes.session.id != ""` in `WHERE` retains `SingleValueQuery` so multi-valued documents are
+still excluded.
+
+Single-node ES 9.7.0-SNAPSHOT (2 GB heap, ~285k synthetic OTel events across 14 indices, query cache
+cleared before every run, medians of 11 alternating wall runs and 5 profiled runs, identical rows):
+
+| Query | Terms | Wall (`IN` / `filter`) | Planning (`IN` / `filter`) | Driver CPU (`IN` / `filter`) |
+| --- | ---: | ---: | ---: | ---: |
+| Browser `sessionSummaryQuery` (5,000 ids) | 5,000 | 532 / 259 ms (−51%) | 257 / 38 ms | 181 / 185 ms |
+| Browser `sessionSummaryQuery` (1,000 ids) | 1,000 | 137 / 88 ms (−36%) | 80 / 42 ms | 43 / 37 ms |
+| Browser `rawSessionCountsQuery` (5,000 ids) | 5,000 | 54 / 26 ms (−52%) | 24 / 2 ms | 17 / 16 ms |
+| Mobile `mobileSessionSummaryQuery` (5,000 ids) | 14,995 | 1,047 / 929 ms (−11%) | 115 / 14 ms | 4,241 / 4,291 ms |
+| Mobile `mobileCrashGroupSummaryQuery` (5,000 ids) | 14,995 | 126 / 24 ms (−81%) | 89 / 6 ms | 12 / 8 ms |
+
 ## Tried and dropped
 
 On the 5 minute window of the Elastic Cloud node, against the `FORK` query, identical rows unless

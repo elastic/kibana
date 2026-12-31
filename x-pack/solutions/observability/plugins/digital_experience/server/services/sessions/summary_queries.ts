@@ -194,8 +194,9 @@ export const bucketDigitsOf = (maxRows: number): number => {
 /**
  * The ids of the sessions of `range` with an event in the window, a row per bucket of their hash:
  * ES|QL returns at most 10,000 rows, but a row can hold any number of ids, so one aggregation of
- * the window returns them all. The rebuild then filters on them as literals, which Elasticsearch
- * looks up in the index: a subquery would scan the whole lookback.
+ * the window returns them all. The rebuild then filters on them with a Query DSL `terms` filter,
+ * which Elasticsearch looks up in the index without parsing or planning the list in ES|QL: a
+ * subquery would scan the whole lookback.
  */
 export const changedSessionIdsQuery = (
   window: ChangedWindow,
@@ -468,7 +469,6 @@ export const sessionSummaryQuery: SummaryQueryOf = (
 ) => ({
   query: `${NULLIFY_UNMAPPED_FIELDS}
 ${browserSessionEvents('rebuild_from', 'changed_to')}
-  AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIds)})
 | EVAL event = COALESCE(${OTEL_EVENT_NAME}, ""), span = COALESCE(${OTEL_SPAN_NAME}, "")
 | EVAL is_replay_start = event == ${escapeStringValue(EVENT_REPLAY_START)},
        is_page_view = event IN (${texts(PAGE_VIEW_EVENTS)}),
@@ -529,6 +529,7 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
 | DROP ${RAW_PREFIX}*, ${CLEANED_PREFIX}*
 | LIMIT ${maxRows}`,
   params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],
+  filter: { terms: { [SOURCE_SESSION_ID_FIELD]: [...sessionIds] } },
 });
 
 const MINUTE_MS = 60 * 1000;
