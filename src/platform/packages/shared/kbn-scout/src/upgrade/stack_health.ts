@@ -19,6 +19,13 @@ export interface StackHealth {
 export interface KibanaHealth extends StackHealth {
   /** False when Kibana did not answer at all. */
   reachable: boolean;
+  /** The version from the same status response. */
+  version?: string;
+}
+
+export interface StackHealthCheck extends StackHealth {
+  /** The Kibana version from the status response this result is based on, so both are from one moment. */
+  kibanaVersion?: string;
 }
 
 interface KibanaServiceStatus {
@@ -34,6 +41,7 @@ export interface KibanaStatusInfo {
 
 interface KibanaStatusResponse {
   status?: Partial<KibanaStatusInfo>;
+  version?: { number?: string };
 }
 
 interface EsClusterHealthResponse {
@@ -82,7 +90,8 @@ export const readKibanaHealth = async ({ hosts, auth }: ScoutTestConfig): Promis
   try {
     // Kibana answers with 503 and the same body while it is not available.
     const { httpStatus, body } = await fetchJson<KibanaStatusResponse>(url, auth);
-    const { overall, core, plugins } = body.status ?? {};
+    const { status, version } = body;
+    const { overall, core, plugins } = status ?? {};
     if (!overall) {
       return {
         reachable: true,
@@ -91,7 +100,12 @@ export const readKibanaHealth = async ({ hosts, auth }: ScoutTestConfig): Promis
       };
     }
     const problems = getUnhealthyKibanaServices({ overall, core, plugins });
-    return { reachable: true, healthy: overall.level === KIBANA_AVAILABLE, problems };
+    return {
+      reachable: true,
+      healthy: overall.level === KIBANA_AVAILABLE,
+      problems,
+      version: version?.number,
+    };
   } catch (error) {
     return {
       reachable: false,
@@ -142,7 +156,7 @@ export const waitForHealthyStack = async ({
   testConfig,
   timeoutMs,
   intervalMs = 2000,
-}: WaitForHealthyStackOptions): Promise<StackHealth> => {
+}: WaitForHealthyStackOptions): Promise<StackHealthCheck> => {
   const deadline = Date.now() + timeoutMs;
 
   while (true) {
@@ -150,9 +164,10 @@ export const waitForHealthyStack = async ({
       readElasticsearchHealth(testConfig),
       readKibanaHealth(testConfig),
     ]);
-    const health: StackHealth = {
+    const health: StackHealthCheck = {
       healthy: elasticsearch.healthy && kibana.healthy,
       problems: [...elasticsearch.problems, ...(kibana.healthy ? [] : kibana.problems)],
+      kibanaVersion: kibana.version,
     };
     if (health.healthy || Date.now() >= deadline) {
       return health;

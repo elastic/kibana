@@ -26,8 +26,9 @@ export interface UpgradeLogFinding {
 }
 
 const MAX_FINDING_LENGTH = 500;
-const FATAL_LEVEL = /\[FATAL\s*\]/;
-const ERROR_LEVEL = /\[ERROR\s*\]/;
+// The level is the second field of a log line: [date][LEVEL][logger]. The same text inside a message is not a level.
+const FATAL_LEVEL = /^\[[^\]]*\]\[FATAL\s*\]/;
+const ERROR_LEVEL = /^\[[^\]]*\]\[ERROR\s*\]/;
 const MIGRATION = /\[savedobjects-service\]|migrat/i;
 
 const isLogFile = (fileName: string): boolean => fileName.endsWith('.log');

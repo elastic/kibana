@@ -23,6 +23,7 @@ const testConfig = {
 const available = { level: 'available', summary: 'All services are available' };
 const healthyKibana = {
   status: { overall: available, core: { elasticsearch: available, savedObjects: available } },
+  version: { number: '9.7.0' },
 };
 const migratingKibana = {
   status: {
@@ -86,6 +87,7 @@ describe('stack health', () => {
         reachable: true,
         healthy: true,
         problems: [],
+        version: '9.7.0',
       });
       expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:5620/api/status');
     });
@@ -131,7 +133,7 @@ describe('stack health', () => {
   });
 
   describe('waitForHealthyStack', () => {
-    it('waits until Kibana is available', async () => {
+    it('waits until Kibana is available and returns the version from that same answer', async () => {
       const fetchMock = mockStack([
         () => jsonResponse(503, migratingKibana),
         () => jsonResponse(200, healthyKibana),
@@ -139,7 +141,7 @@ describe('stack health', () => {
 
       const health = await waitForHealthyStack({ testConfig, timeoutMs: 5000, intervalMs: 1 });
 
-      expect(health).toEqual({ healthy: true, problems: [] });
+      expect(health).toEqual({ healthy: true, problems: [], kibanaVersion: '9.7.0' });
       expect(fetchMock).toHaveBeenCalledTimes(4);
     });
 
@@ -163,6 +165,7 @@ describe('stack health', () => {
       expect(health).toEqual({
         healthy: false,
         problems: ['Elasticsearch cluster health is red'],
+        kibanaVersion: '9.7.0',
       });
     });
   });

@@ -26,7 +26,14 @@ const KIBANA_OTHER_ERROR =
   '[2026-12-30T10:00:02.000+02:00][ERROR][plugins.fleet] Fleet setup failed';
 const KIBANA_FATAL =
   '[2026-12-30T10:00:03.000+02:00][FATAL][root] Error: Unable to complete saved object migrations for the [.kibana] index';
+// A message can contain the text of a level. Only the level field of the line counts.
+const KIBANA_INFO_WITH_FATAL_TEXT =
+  '[2026-12-31T12:23:34.534+00:00][INFO ][plugins.example] Received text containing [FATAL] marker';
+const KIBANA_INFO_WITH_ERROR_TEXT =
+  '[2026-12-31T12:23:35.000+00:00][INFO ][savedobjects-service] The migration logged [ERROR] once';
 const ES_INFO = '[2026-12-30T10:00:00,000][INFO ][o.e.n.Node               ] [scout] started';
+const ES_INFO_WITH_ERROR_TEXT =
+  '[2026-12-30T10:00:00,250][INFO ][o.e.c.m.MetadataService  ] [scout] created index [ERROR]';
 const ES_ERROR =
   '[2026-12-30T10:00:00,500][ERROR][o.e.b.Elasticsearch      ] [scout] fatal exception while booting Elasticsearch';
 
@@ -52,7 +59,10 @@ describe('upgrade logs', () => {
       ['kibana.log', KIBANA_MIGRATION_ERROR, 'migration error'],
       ['kibana.log', KIBANA_OTHER_ERROR, undefined],
       ['kibana.log', KIBANA_FATAL, 'fatal'],
+      ['kibana.log', KIBANA_INFO_WITH_FATAL_TEXT, undefined],
+      ['kibana.log', KIBANA_INFO_WITH_ERROR_TEXT, undefined],
       ['es-cluster-scout.log', ES_INFO, undefined],
+      ['es-cluster-scout.log', ES_INFO_WITH_ERROR_TEXT, undefined],
       ['es-cluster-scout.log', ES_ERROR, 'elasticsearch error'],
     ])('reads a line of %s as expected', (fileName, text, expected) => {
       expect(classifyUpgradeLogLine(fileName, text)).toBe(expected);
@@ -137,9 +147,12 @@ describe('upgrade logs', () => {
       await expect(watch.fatalLine).resolves.toBe(KIBANA_FATAL);
     });
 
-    it('ignores the Elasticsearch log and stays pending without a fatal line', async () => {
+    it('ignores the Elasticsearch log and a message that only contains the text [FATAL]', async () => {
       Fs.writeFileSync(Path.join(logsDir, 'es-cluster-scout.log'), `${ES_ERROR}\n`);
-      Fs.writeFileSync(Path.join(logsDir, 'kibana.log'), `${KIBANA_MIGRATION_ERROR}\n`);
+      Fs.writeFileSync(
+        Path.join(logsDir, 'kibana.log'),
+        `${KIBANA_MIGRATION_ERROR}\n${KIBANA_INFO_WITH_FATAL_TEXT}\n`
+      );
       const watch = watchForKibanaFatal(logsDir, 5);
       let fatalLine: string | undefined;
       void watch.fatalLine.then((line) => {

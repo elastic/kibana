@@ -345,7 +345,10 @@ export const runUpgradeTests = async (
           timeoutMs: HEALTH_TIMEOUT_MS,
         });
         if (healthAfterUpgrade.healthy) {
-          const targetIdentity = await readStackIdentity(targetStack.testConfig);
+          // The Kibana version is from the status response that reported healthy, not from a later request.
+          const targetIdentity = await readStackIdentity(targetStack.testConfig, {
+            kibanaVersion: healthAfterUpgrade.kibanaVersion,
+          });
           assertUpgradeHappened(baseIdentity, targetIdentity);
           log.info(
             `[upgrade] upgraded from ${baseIdentity.kibanaVersion} to ${
