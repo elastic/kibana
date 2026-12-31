@@ -24,6 +24,7 @@ const queueMappings = {
 
 export type TriageQueueMappings = typeof queueMappings;
 
+/** Registered with Core at setup; Core creates the template and the stream on the first write. */
 export const triageQueueDataStream: DataStreamDefinition<TriageQueueMappings> = {
   name: '.nightshift-detection_engine-triage-queue',
   version: 1,
