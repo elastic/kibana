@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import { createTaskRunError, TaskErrorSource } from '@kbn/task-manager-plugin/server';
 import type { ExecutionResponseItem } from '@kbn/actions-plugin/server/create_execute_function';
 import { ExecutionResponseType } from '@kbn/actions-plugin/server/create_execute_function';
@@ -103,7 +104,8 @@ export class ActionScheduler<
           )
         );
       } catch (e) {
-        if (e.statusCode === 404) {
+        const statusCode = Boom.isBoom(e) ? e.output.statusCode : e?.statusCode;
+        if (statusCode === 403 || statusCode === 404) {
           throw createTaskRunError(e, TaskErrorSource.USER);
         }
         throw createTaskRunError(e, TaskErrorSource.FRAMEWORK);
