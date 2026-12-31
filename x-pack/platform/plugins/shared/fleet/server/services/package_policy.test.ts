@@ -215,11 +215,25 @@ async function mockedGetInstallation(params: any) {
   if (params.pkgName === 'aws') pkg = { version: '0.3.3' };
   if (params.pkgName === 'endpoint') pkg = { version: '1.0.0' };
   if (params.pkgName === 'test') pkg = { version: '0.0.1' };
+  if (params.pkgName === 'otel_pkg') pkg = { version: '1.0.0' };
   return Promise.resolve(pkg);
 }
 
 async function mockedGetPackageInfo(params: any) {
   let pkg;
+  if (params.pkgName === 'otel_pkg')
+    pkg = {
+      name: 'otel_pkg',
+      version: '1.0.0',
+      policy_templates: [
+        {
+          name: 'otel',
+          title: 'OTel',
+          description: 'OTel',
+          inputs: [{ type: 'otelcol', title: 'OTel', description: 'OTel collector input' }],
+        },
+      ],
+    };
   if (params.pkgName === 'apache')
     pkg = {
       version: '1.3.2',
@@ -809,6 +823,45 @@ describe('Package policy service', () => {
       );
 
       expect(result.supports_cloud_connector).toBe(false);
+    });
+
+    it('should recompute agent version conditions when the package has OpenTelemetry collector inputs', async () => {
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      const soClient = createSavedObjectClientMock();
+      jest
+        .spyOn(packagePolicyService, 'compilePackagePolicyForVersions')
+        .mockResolvedValueOnce(undefined);
+
+      soClient.create.mockResolvedValueOnce({
+        id: 'test-package-policy',
+        attributes: {},
+        references: [],
+        type: LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+      });
+
+      mockAgentPolicyGet();
+
+      await packagePolicyService.create(
+        soClient,
+        esClient,
+        {
+          name: 'Test Package Policy',
+          namespace: 'test',
+          enabled: true,
+          policy_id: 'test',
+          policy_ids: ['test'],
+          inputs: [],
+          package: { name: 'otel_pkg', title: 'OTel', version: '1.0.0' },
+        },
+        { id: 'test-package-policy', skipUniqueNameVerification: true }
+      );
+
+      expect(agentPolicyService.bumpRevision).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        'test',
+        expect.objectContaining({ agentVersionConditionsUnchanged: false })
+      );
     });
 
     it('should call bumpRevision when package has agent version condition', async () => {

@@ -23,6 +23,7 @@ export default function loadTests({ loadTestFile }) {
     loadTestFile(require.resolve('./policy_base_id'));
     loadTestFile(require.resolve('./agent_policy_otel_routing'));
     loadTestFile(require.resolve('./agent_policy_otel_output'));
+    loadTestFile(require.resolve('./agent_policy_otel_version_variants'));
     loadTestFile(require.resolve('./agent_policy_otel_overrides'));
     loadTestFile(require.resolve('./agent_policy_overrides'));
     loadTestFile(require.resolve('./agent_policy_override_privileges'));

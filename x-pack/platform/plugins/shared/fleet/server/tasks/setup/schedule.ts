@@ -13,6 +13,7 @@ const DEFAULT_SETUP_TASKS: SetupTaskParams[] = [
   { type: 'backportPackagePolicyInputId' },
   { type: 'migrateComponentTemplateILMs' },
   { type: 'backfillPolicyBaseId' },
+  { type: 'backfillOtelAgentVersionConditions' },
 ];
 
 /**
