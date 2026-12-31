@@ -10,7 +10,7 @@ import {
   MAX_DOCS_PER_PAGE,
   ABSOLUTE_MAX_CASES_PER_RUN,
 } from '../../../common/constants';
-import { CasesConnectorRunParamsSchema } from './schema';
+import { CasesConnectorRuleActionParamsSchema, CasesConnectorRunParamsSchema } from './schema';
 
 describe('CasesConnectorRunParamsSchema', () => {
   const getParams = (overrides = {}) => ({
@@ -370,4 +370,34 @@ describe('CasesConnectorRunParamsSchema', () => {
       );
     });
   });
+});
+
+describe('CasesConnectorRuleActionParamsSchema', () => {
+  const getRuleActionParams = (overrides = {}) => ({
+    subAction: 'run' as const,
+    subActionParams: {
+      groupingBy: [],
+      reopenClosedCases: false,
+      timeWindow: '7d',
+      templateId: null,
+      templateVersion: null,
+      ...overrides,
+    },
+  });
+
+  it.each([null, 'latest', '1', '42'])('accepts a templateVersion of %s', (templateVersion) => {
+    expect(
+      CasesConnectorRuleActionParamsSchema.validate(getRuleActionParams({ templateVersion }))
+        .subActionParams.templateVersion
+    ).toBe(templateVersion);
+  });
+
+  it.each(['0', '-1', '1.5', 'Latest', 'newest', ''])(
+    'rejects a templateVersion of "%s"',
+    (templateVersion) => {
+      expect(() =>
+        CasesConnectorRuleActionParamsSchema.validate(getRuleActionParams({ templateVersion }))
+      ).toThrow(/Template version must be a positive integer or "latest"/);
+    }
+  );
 });
