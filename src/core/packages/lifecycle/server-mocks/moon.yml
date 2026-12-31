@@ -39,7 +39,7 @@ dependsOn:
   - '@kbn/core-usage-data-server-mocks'
   - '@kbn/core-http-request-handler-context-server'
   - '@kbn/core-logging-server-mocks'
-  - '@kbn/core-custom-branding-server-mocks'
+  - '@kbn/core-custom-branding-server'
   - '@kbn/core-user-settings-server'
   - '@kbn/core-security-server-mocks'
   - '@kbn/core-user-profile-server'

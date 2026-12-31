@@ -17,14 +17,16 @@ project:
   owner: '@elastic/appex-sharedux'
   sourceRoot: src/core/packages/custom-branding/browser
 dependsOn:
-  - '@kbn/core-injected-metadata-browser-internal'
+  - '@kbn/core-injected-metadata-browser'
   - '@kbn/core-custom-branding-common'
+  - '@kbn/lazy-object'
 tags:
   - shared-browser
   - package
   - prod
   - group-platform
   - shared
+  - jest-unit-tests
 fileGroups:
   src:
     - '**/*.ts'

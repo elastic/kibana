@@ -8,7 +8,7 @@
  */
 
 import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
-import { fatalErrorsServiceMock } from '@kbn/core-fatal-errors-browser-mocks';
+import { fatalErrorsServiceMock } from '@kbn/core-fatal-errors-browser/mocks';
 
 export const fatalErrorMock = fatalErrorsServiceMock.createSetupContract();
 export const coreSystemMock = {

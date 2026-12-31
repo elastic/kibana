@@ -9,7 +9,7 @@
 
 import type { CoreService } from '@kbn/core-base-browser/internal';
 import type { ExecutionContextSetup } from '@kbn/core-execution-context-browser';
-import type { InternalInjectedMetadataSetup } from '@kbn/core-injected-metadata-browser-internal';
+import type { InternalInjectedMetadataSetup } from '@kbn/core-injected-metadata-browser/internal';
 import type { FatalErrorsSetup } from '@kbn/core-fatal-errors-browser';
 import { brandSpaceId } from '@kbn/core-spaces-common';
 import type { InternalHttpSetup, InternalHttpStart } from './types';

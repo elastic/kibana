@@ -18,8 +18,7 @@ project:
   sourceRoot: src/core/packages/doc-links/browser
 dependsOn:
   - '@kbn/doc-links'
-  - '@kbn/core-injected-metadata-browser-internal'
-  - '@kbn/core-injected-metadata-browser-mocks'
+  - '@kbn/core-injected-metadata-browser'
   - '@kbn/core-base-browser'
   - '@kbn/utility-types'
   - '@kbn/lazy-object'

@@ -37,7 +37,7 @@ import { UserActivityService } from '@kbn/core-user-activity-server/internal';
 import { CoreUsageDataService } from '@kbn/core-usage-data-server-internal';
 import { StatusService } from '@kbn/core-status-server-internal';
 import { UiSettingsService } from '@kbn/core-ui-settings-server-internal';
-import { CustomBrandingService } from '@kbn/core-custom-branding-server-internal';
+import { CustomBrandingService } from '@kbn/core-custom-branding-server/internal';
 import { UserSettingsService } from '@kbn/core-user-settings-server/internal';
 import { DataStreamsService } from '@kbn/core-data-streams-server/internal';
 import { PubSubService } from '@kbn/core-pubsub-server-internal';

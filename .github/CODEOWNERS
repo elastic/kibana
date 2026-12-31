@@ -156,12 +156,8 @@ src/core/packages/chrome/sidebar/sidebar-mocks @elastic/appex-sharedux
 src/core/packages/config/server @elastic/kibana-core
 src/core/packages/core @elastic/kibana-core
 src/core/packages/custom-branding/browser @elastic/appex-sharedux
-src/core/packages/custom-branding/browser-internal @elastic/appex-sharedux
-src/core/packages/custom-branding/browser-mocks @elastic/appex-sharedux
 src/core/packages/custom-branding/common @elastic/appex-sharedux
 src/core/packages/custom-branding/server @elastic/appex-sharedux
-src/core/packages/custom-branding/server-internal @elastic/appex-sharedux
-src/core/packages/custom-branding/server-mocks @elastic/appex-sharedux
 src/core/packages/data-streams/server @elastic/kibana-core
 src/core/packages/deprecations/browser @elastic/kibana-core
 src/core/packages/deprecations/browser-internal @elastic/kibana-core
@@ -190,8 +186,6 @@ src/core/packages/execution-context/browser @elastic/kibana-core
 src/core/packages/execution-context/common @elastic/kibana-core
 src/core/packages/execution-context/server @elastic/kibana-core
 src/core/packages/fatal-errors/browser @elastic/kibana-core
-src/core/packages/fatal-errors/browser-internal @elastic/kibana-core
-src/core/packages/fatal-errors/browser-mocks @elastic/kibana-core
 src/core/packages/feature-flags/browser @elastic/kibana-core
 src/core/packages/feature-flags/server @elastic/kibana-core
 src/core/packages/feature-flags/server-internal @elastic/kibana-core
@@ -216,8 +210,7 @@ src/core/packages/http/server-mocks @elastic/kibana-core
 src/core/packages/http/server-utils @elastic/kibana-core
 src/core/packages/i18n/browser @elastic/kibana-core
 src/core/packages/i18n/server @elastic/kibana-core
-src/core/packages/injected-metadata/browser-internal @elastic/kibana-core
-src/core/packages/injected-metadata/browser-mocks @elastic/kibana-core
+src/core/packages/injected-metadata/browser @elastic/kibana-core
 src/core/packages/injected-metadata/common-internal @elastic/kibana-core
 src/core/packages/integrations/browser @elastic/kibana-core
 src/core/packages/lifecycle/browser @elastic/kibana-core

@@ -1241,18 +1241,12 @@ importers:
       '@kbn/core-custom-branding-browser':
         specifier: workspace:*
         version: link:src/core/packages/custom-branding/browser
-      '@kbn/core-custom-branding-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/custom-branding/browser-internal
       '@kbn/core-custom-branding-common':
         specifier: workspace:*
         version: link:src/core/packages/custom-branding/common
       '@kbn/core-custom-branding-server':
         specifier: workspace:*
         version: link:src/core/packages/custom-branding/server
-      '@kbn/core-custom-branding-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/custom-branding/server-internal
       '@kbn/core-data-streams-server':
         specifier: workspace:*
         version: link:src/core/packages/data-streams/server
@@ -1322,9 +1316,6 @@ importers:
       '@kbn/core-fatal-errors-browser':
         specifier: workspace:*
         version: link:src/core/packages/fatal-errors/browser
-      '@kbn/core-fatal-errors-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/fatal-errors/browser-internal
       '@kbn/core-feature-flags-browser':
         specifier: workspace:*
         version: link:src/core/packages/feature-flags/browser
@@ -1388,9 +1379,9 @@ importers:
       '@kbn/core-i18n-server':
         specifier: workspace:*
         version: link:src/core/packages/i18n/server
-      '@kbn/core-injected-metadata-browser-internal':
+      '@kbn/core-injected-metadata-browser':
         specifier: workspace:*
-        version: link:src/core/packages/injected-metadata/browser-internal
+        version: link:src/core/packages/injected-metadata/browser
       '@kbn/core-injected-metadata-common-internal':
         specifier: workspace:*
         version: link:src/core/packages/injected-metadata/common-internal
@@ -5355,12 +5346,6 @@ importers:
       '@kbn/core-chrome-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/chrome/browser-mocks
-      '@kbn/core-custom-branding-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/custom-branding/browser-mocks
-      '@kbn/core-custom-branding-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/custom-branding/server-mocks
       '@kbn/core-deprecations-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/deprecations/browser-mocks
@@ -5376,9 +5361,6 @@ importers:
       '@kbn/core-elasticsearch-server-mocks':
         specifier: workspace:*
         version: link:src/core/packages/elasticsearch/server-mocks
-      '@kbn/core-fatal-errors-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/fatal-errors/browser-mocks
       '@kbn/core-http-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/http/browser-mocks
@@ -5394,9 +5376,6 @@ importers:
       '@kbn/core-http-server-mocks':
         specifier: workspace:*
         version: link:src/core/packages/http/server-mocks
-      '@kbn/core-injected-metadata-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/injected-metadata/browser-mocks
       '@kbn/core-lifecycle-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/lifecycle/browser-mocks
@@ -7230,17 +7209,13 @@ importers:
 
   src/core/packages/custom-branding/browser: {}
 
-  src/core/packages/custom-branding/browser-internal: {}
 
-  src/core/packages/custom-branding/browser-mocks: {}
 
   src/core/packages/custom-branding/common: {}
 
   src/core/packages/custom-branding/server: {}
 
-  src/core/packages/custom-branding/server-internal: {}
 
-  src/core/packages/custom-branding/server-mocks: {}
 
   src/core/packages/data-streams/server: {}
 
@@ -7309,9 +7284,7 @@ importers:
 
   src/core/packages/fatal-errors/browser: {}
 
-  src/core/packages/fatal-errors/browser-internal: {}
 
-  src/core/packages/fatal-errors/browser-mocks: {}
 
   src/core/packages/feature-flags/browser: {}
 
@@ -7368,9 +7341,8 @@ importers:
 
 
 
-  src/core/packages/injected-metadata/browser-internal: {}
+  src/core/packages/injected-metadata/browser: {}
 
-  src/core/packages/injected-metadata/browser-mocks: {}
 
   src/core/packages/injected-metadata/common-internal: {}
 

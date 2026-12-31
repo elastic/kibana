@@ -32,7 +32,6 @@ dependsOn:
   - '@kbn/test-jest-helpers'
   - '@kbn/monaco'
   - '@kbn/config-schema'
-  - '@kbn/core-custom-branding-browser-mocks'
   - '@kbn/core-custom-branding-browser'
   - '@kbn/shared-ux-router'
   - '@kbn/core-ui-settings-browser-mocks'

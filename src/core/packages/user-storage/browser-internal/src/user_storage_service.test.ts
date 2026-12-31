@@ -9,7 +9,7 @@
 
 import { firstValueFrom, lastValueFrom } from 'rxjs';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
-import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser-mocks';
+import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser/mocks';
 import { UserStorageService } from './user_storage_service';
 
 const buildDeps = (initialValues: Record<string, unknown> = {}, available = true) => {

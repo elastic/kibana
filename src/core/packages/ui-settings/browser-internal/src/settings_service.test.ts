@@ -10,7 +10,7 @@
 import * as Rx from 'rxjs';
 
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
-import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser-mocks';
+import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser/mocks';
 import { SettingsService } from './settings_service';
 
 const httpSetup = httpServiceMock.createSetupContract();

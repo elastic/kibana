@@ -39,7 +39,7 @@ import type { SavedObjectsTableProps, SavedObjectsTableState } from './saved_obj
 import { SavedObjectsTable } from './saved_objects_table';
 import { Flyout, Relationships } from './components';
 import type { SavedObjectWithMetadata } from '../../types';
-import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser-mocks';
+import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser/mocks';
 
 const convertType = (type: string): SavedObjectManagementTypeInfo => ({
   name: type,

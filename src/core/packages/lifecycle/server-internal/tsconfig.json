@@ -31,7 +31,6 @@
     "@kbn/core-status-server-internal",
     "@kbn/core-usage-data-base-server-internal",
     "@kbn/core-usage-data-server",
-    "@kbn/core-custom-branding-server-internal",
     "@kbn/core-custom-branding-server",
     "@kbn/core-user-settings-server",
     "@kbn/core-security-server-internal",

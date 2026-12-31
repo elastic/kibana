@@ -11,7 +11,7 @@ import React from 'react';
 import { of } from 'rxjs';
 
 import { coreMock } from '@kbn/core/public/mocks';
-import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser-mocks';
+import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser/mocks';
 import { I18nProvider } from '@kbn/i18n-react';
 
 import { LoginPage } from './login_page';

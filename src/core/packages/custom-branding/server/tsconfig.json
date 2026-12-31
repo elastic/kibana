@@ -3,18 +3,22 @@
   "compilerOptions": {
     "outDir": "target/types",
     "types": [
-      "node"
+      "node",
+      "jest"
     ]
   },
   "kbn_references": [
     "@kbn/core-custom-branding-common",
     "@kbn/core-http-server",
     "@kbn/utility-types",
+    "@kbn/core-base-server",
+    "@kbn/logging",
+    "@kbn/lazy-object"
   ],
   "include": [
-    "**/*.ts",
+    "**/*.ts"
   ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

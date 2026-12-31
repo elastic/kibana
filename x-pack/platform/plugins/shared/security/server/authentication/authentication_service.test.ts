@@ -42,7 +42,7 @@ import {
   httpServiceMock,
   loggingSystemMock,
 } from '@kbn/core/server/mocks';
-import { customBrandingServiceMock } from '@kbn/core-custom-branding-server-mocks';
+import { customBrandingServiceMock } from '@kbn/core-custom-branding-server/mocks';
 import { AuthStatus } from '@kbn/core-http-server';
 import type { UserActivityServiceStart } from '@kbn/core-user-activity-server';
 import { userActivityServiceMock } from '@kbn/core-user-activity-server/mocks';

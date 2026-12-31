@@ -71,11 +71,11 @@ jest.doMock('@kbn/core-ui-settings-server-internal', () => ({
   UiSettingsService: jest.fn(() => mockUiSettingsService),
 }));
 
-import { customBrandingServiceMock } from '@kbn/core-custom-branding-server-mocks';
+import { customBrandingServiceMock } from '@kbn/core-custom-branding-server/mocks';
 import { coreUsageDataServiceMock } from '@kbn/core-usage-data-server-mocks';
 
 export const mockCustomBrandingService = customBrandingServiceMock.create();
-jest.doMock('@kbn/core-custom-branding-server-internal', () => ({
+jest.doMock('@kbn/core-custom-branding-server/internal', () => ({
   CustomBrandingService: jest.fn(() => mockCustomBrandingService),
 }));
 
