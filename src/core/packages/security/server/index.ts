@@ -10,8 +10,10 @@
 export type { SecurityServiceSetup, SecurityServiceStart } from './src/contracts';
 export type {
   CoreAuthenticationService,
+  CoreUiamAuthentication,
   FakeRequestEnricher,
   FakeRequestUserFields,
+  UiamEphemeralTokenResult,
 } from './src/authc';
 export type { CoreAuditService } from './src/audit';
 export type {

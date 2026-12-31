@@ -17,6 +17,7 @@ export const uiamServiceMock = {
       [ES_CLIENT_AUTHENTICATION_HEADER]: 'some-shared-secret',
     })),
     getClientAuthentication: jest.fn(),
+    createProvenanceAssertion: jest.fn().mockReturnValue('Assertion mock-assertion'),
     getApiKeyCreator: jest.fn().mockResolvedValue(undefined),
     getInternalCallerAttestationHeaders: jest.fn().mockReturnValue({
       [UIAM_INTERNAL_CALLER_ATTESTATION_HEADER]: 'some-internal-caller-attestation',
@@ -32,6 +33,7 @@ export const uiamServiceMock = {
       description: 'mock-api-key-name',
     }),
     exchangeOAuthToken: jest.fn().mockResolvedValue('mock-ephemeral-token'),
+    exchangeSessionAccessToken: jest.fn().mockResolvedValue('essu_mock-ephemeral-token'),
     revokeApiKey: jest.fn().mockResolvedValue(undefined),
     convertApiKeys: jest.fn().mockResolvedValue({ results: [] }),
     exchangeServiceAccountToken: jest

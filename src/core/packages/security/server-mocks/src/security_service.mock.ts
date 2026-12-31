@@ -99,6 +99,9 @@ const createStartMock = (): SecurityStartMock => {
       getPrincipal: jest.fn(),
       getRedactedSessionId: jest.fn().mockResolvedValue(undefined),
       apiKeys: apiKeysMock.create(),
+      uiam: lazyObject({
+        getEphemeralToken: jest.fn().mockResolvedValue({ status: 'missing' }),
+      }),
     }),
     authz: lazyObject({
       uiam: lazyObject({
@@ -146,6 +149,9 @@ const createInternalStartMock = (): InternalSecurityStartMock => {
       getPrincipal: jest.fn(),
       getRedactedSessionId: jest.fn().mockResolvedValue(undefined),
       apiKeys: apiKeysMock.create(),
+      uiam: lazyObject({
+        getEphemeralToken: jest.fn().mockResolvedValue({ status: 'missing' }),
+      }),
     }),
     authz: lazyObject({
       uiam: lazyObject({

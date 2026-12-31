@@ -51,6 +51,11 @@ import {
   getUiamCredentialsFromRequest,
 } from './get_uiam_credentials';
 import { getProtectedResource } from './oauth_protected_resource';
+import {
+  loadProvenanceKeyPair,
+  provenanceAssertionHeader,
+  ProvenanceAssertionSigner,
+} from './provenance_assertion';
 import type {
   ServiceAccountAssumableBy,
   UiamListServiceAccountsResponse,
@@ -345,6 +350,13 @@ export interface UiamServicePublic {
   getClientAuthentication(request?: Pick<KibanaRequest, 'headers'>): ClientAuthentication;
 
   /**
+   * Signs Kibana's provenance assertion over a UIAM credential this process minted, such as the
+   * session access token from SAML login. `credential` is the bare secret. The result is the
+   * `X-Client-Authentication` value `Assertion <jwt>`. Do not pass a caller-supplied credential.
+   */
+  createProvenanceAssertion(credential: string): string;
+
+  /**
    * Refreshes the UIAM user session and returns new access and refresh session tokens. Calls that
    * present the same refresh token within a short window share one refresh and get the same tokens.
    * Throws an `InvalidGrantError` when the user has to log in again to get new tokens.
@@ -398,6 +410,13 @@ export interface UiamServicePublic {
    * @returns The ephemeral token.
    */
   exchangeOAuthToken(accessToken: string, spacePrefix: string): Promise<string>;
+
+  /**
+   * Exchanges the user's UIAM session access token for a short-lived ephemeral token. The session
+   * token is an internal credential, so the call also sends Kibana's shared secret. The session
+   * token is not returned.
+   */
+  exchangeSessionAccessToken(accessToken: string): Promise<string>;
 
   /**
    * Revokes a UIAM API key by its ID. Authenticates the call with the request's own UIAM
@@ -651,6 +670,7 @@ export class UiamService implements UiamServicePublic {
   // Keyed by a hash of the refresh token, so the token itself is never held as a key. It holds
   // the refreshes themselves, so concurrent requests for the same session share one call to UIAM.
   // Expired tokens are removed at once, so they do not stay in memory until the key is read again.
+  #provenanceSigner: ProvenanceAssertionSigner | undefined;
   readonly #sessionTokenRefreshes = new LRUCache<
     string,
     Promise<{ accessToken: string; refreshToken: string }>
@@ -767,6 +787,30 @@ export class UiamService implements UiamServicePublic {
       scheme: 'SharedSecret',
       value: suppliedSharedSecret ?? this.#config.sharedSecret,
     };
+  }
+
+  /**
+   * See {@link UiamServicePublic.createProvenanceAssertion}.
+   */
+  createProvenanceAssertion(credential: string): string {
+    return provenanceAssertionHeader(this.#getProvenanceSigner().sign(credential));
+  }
+
+  #getProvenanceSigner(): ProvenanceAssertionSigner {
+    if (this.#provenanceSigner) {
+      return this.#provenanceSigner;
+    }
+
+    const { certificate, key } = this.#config.ssl;
+    if (!certificate || !key) {
+      throw new Error(
+        'UIAM client certificate and key are required to sign a provenance assertion'
+      );
+    }
+
+    const pair = loadProvenanceKeyPair(certificate, key);
+    this.#provenanceSigner = new ProvenanceAssertionSigner(pair);
+    return this.#provenanceSigner;
   }
 
   /**
@@ -908,6 +952,41 @@ export class UiamService implements UiamServicePublic {
         () => `Failed to exchange OAuth access token: ${getDetailedErrorMessage(err)}`
       );
 
+      throw err;
+    }
+  }
+
+  /**
+   * See {@link UiamServicePublic.exchangeSessionAccessToken}.
+   */
+  async exchangeSessionAccessToken(accessToken: string): Promise<string> {
+    this.#logger.debug('Attempting to exchange a session access token for an ephemeral token.');
+
+    const url = new URL(`${this.#config.url}/uiam/api/v1/authentication/_authenticate`);
+    url.searchParams.set('include_token', 'true');
+
+    try {
+      const response = await UiamService.#parseUiamResponse(
+        await fetch(url.toString(), {
+          method: 'POST',
+          headers: {
+            'User-Agent': this.#userAgentHeader,
+            ...this.getAuthenticationHeaders(accessToken),
+          },
+          // @ts-expect-error Undici `fetch` supports `dispatcher` option, see https://github.com/nodejs/undici/pull/1411.
+          dispatcher: this.#dispatcher,
+        })
+      );
+      if (typeof response?.token !== 'string' || response.token.length === 0) {
+        throw new Error('UIAM did not return an ephemeral token');
+      }
+      return response.token;
+    } catch (err) {
+      this.#logger.error(
+        `Failed to exchange the session access token (HTTP status: ${
+          Boom.isBoom(err) ? err.output.statusCode : 'unavailable'
+        }).`
+      );
       throw err;
     }
   }
