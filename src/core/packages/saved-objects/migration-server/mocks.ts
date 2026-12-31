@@ -7,9 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export {
-  mockKibanaMigrator,
-  migrationMocks,
-  createSavedObjectsMigrationLoggerMock,
-  retryAsync,
-} from './src/mocks';
+export { mockKibanaMigrator } from './src/kibana_migrator.mock';
+export { migrationMocks, createSavedObjectsMigrationLoggerMock } from './src/migration.mocks';
+export { retryAsync } from './src/helpers/retry_async';
