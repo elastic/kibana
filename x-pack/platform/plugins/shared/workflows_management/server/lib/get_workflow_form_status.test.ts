@@ -125,6 +125,17 @@ describe('getWorkflowFormStatus', () => {
     ).resolves.toEqual({ online: false, reasons: ['workflow_private'] });
   });
 
+  it('skips the binding read without an encryption key', async () => {
+    const deps = setup({ canEncrypt: false });
+    deps.serviceAccountBindings.getWorkloadBinding.mockRejectedValue(new Error('no key'));
+
+    await expect(status(deps)).resolves.toEqual({
+      online: false,
+      reasons: ['encryption_unavailable'],
+    });
+    expect(deps.serviceAccountBindings.getWorkloadBinding).not.toHaveBeenCalled();
+  });
+
   it('skips the account read when the binding does not match', async () => {
     const deps = setup({ boundAccountId: 'kibana/other' });
 

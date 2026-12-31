@@ -7,7 +7,7 @@
 
 import type { ServiceAccountWorkloadBinding } from '@kbn/core-security-common';
 import type { FormUsageAttributes } from './get_form_usage_reasons';
-import { getFormUsageReasons } from './get_form_usage_reasons';
+import { FormAccountCheckError, getFormUsageReasons } from './get_form_usage_reasons';
 import type { WorkflowProperties } from '../storage/workflow_storage';
 
 const ACCOUNT = 'kibana/forms';
@@ -33,6 +33,8 @@ const reasons = ({
   isWorkflowsAvailable = true,
   formsEnabled = true,
   attributes = form,
+  canEncrypt = true,
+  getWorkloadBinding = async () => ({ serviceAccountId: ACCOUNT }) as ServiceAccountWorkloadBinding,
 } = {}) => {
   const getWorkflowSource = jest.fn(async () => workflow);
   const result = getFormUsageReasons(
@@ -40,11 +42,10 @@ const reasons = ({
       getWorkflowSource,
       isWorkflowsAvailable,
       areFormsEnabled: async () => formsEnabled,
-      canEncrypt: true,
+      canEncrypt,
       serviceAccountBindings: {
         isEnabled: () => true,
-        getWorkloadBinding: async () =>
-          ({ serviceAccountId: ACCOUNT }) as ServiceAccountWorkloadBinding,
+        getWorkloadBinding,
         getWorkloadServiceAccountSummary: async () => ({
           id: ACCOUNT,
           name: 'forms',
@@ -110,5 +111,29 @@ describe('getFormUsageReasons', () => {
       'workflow_disabled',
       'no_service_account',
     ]);
+  });
+
+  it('reports a missing encryption key for a workflow with a service account, without the binding read', async () => {
+    const getWorkloadBinding = jest.fn().mockRejectedValue(new Error('no key'));
+
+    await expect(reasons({ canEncrypt: false, getWorkloadBinding }).result).resolves.toEqual([
+      'encryption_unavailable',
+    ]);
+    expect(getWorkloadBinding).not.toHaveBeenCalled();
+  });
+
+  it('keeps the reasons it found when the binding read throws', async () => {
+    const workflow = {
+      ...onlineWorkflow,
+      enabled: false,
+      definition: { ...onlineWorkflow.definition, triggers: [{ type: 'manual' }] },
+    } as unknown as WorkflowProperties;
+    const getWorkloadBinding = jest.fn().mockRejectedValue(new Error('boom'));
+
+    const error = await reasons({ workflow, getWorkloadBinding }).result.catch((e) => e);
+
+    expect(error).toBeInstanceOf(FormAccountCheckError);
+    expect(error.reasons).toEqual(['workflow_disabled', 'trigger_missing']);
+    expect(error.message).toBe('Form service account check failed: Error: boom');
   });
 });

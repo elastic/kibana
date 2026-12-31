@@ -17,22 +17,16 @@ export interface GetWorkflowFormStatusDeps {
   serviceAccountBindings: FormServiceAccountBindings;
 }
 
-/**
- * Lists every reason a form does not serve, for authors. The public route stops at the first
- * miss; this reads everything, so the author can fix all of it at once.
- */
-export const getWorkflowFormStatus = async (
-  { areFormsEnabled, canEncrypt, serviceAccountBindings }: GetWorkflowFormStatusDeps,
+type StatusForm = Pick<WorkflowFormDto, 'workflowId' | 'access' | 'enabled'>;
+
+/** Lists the reasons that need no service account read. */
+export const getFormStateReasons = async (
   {
-    form,
-    workflow,
-    spaceId,
-  }: {
-    form: Pick<WorkflowFormDto, 'workflowId' | 'access' | 'enabled'>;
-    workflow: WorkflowProperties;
-    spaceId: string;
-  }
-): Promise<WorkflowFormStatus> => {
+    areFormsEnabled,
+    canEncrypt,
+  }: Pick<GetWorkflowFormStatusDeps, 'areFormsEnabled' | 'canEncrypt'>,
+  { form, workflow }: { form: StatusForm; workflow: WorkflowProperties }
+): Promise<WorkflowFormOfflineReason[]> => {
   const reasons: WorkflowFormOfflineReason[] = [];
   if (!(await areFormsEnabled())) reasons.push('forms_disabled');
   if (!form.access) reasons.push('no_access_level');
@@ -42,10 +36,23 @@ export const getWorkflowFormStatus = async (
   if (!workflow.valid) reasons.push('workflow_invalid');
 
   if (isPrivateWorkflow(workflow)) reasons.push('workflow_private');
+  return reasons;
+};
+
+/**
+ * Lists every reason a form does not serve, for authors. The public route stops at the first
+ * miss; this reads everything, so the author can fix all of it at once.
+ */
+export const getWorkflowFormStatus = async (
+  { serviceAccountBindings, ...stateDeps }: GetWorkflowFormStatusDeps,
+  { form, workflow, spaceId }: { form: StatusForm; workflow: WorkflowProperties; spaceId: string }
+): Promise<WorkflowFormStatus> => {
+  const reasons = await getFormStateReasons(stateDeps, { form, workflow });
   const accountReason = await checkFormServiceAccount(serviceAccountBindings, {
     workflow,
     workflowId: form.workflowId,
     spaceId,
+    canEncrypt: stateDeps.canEncrypt,
   });
   if (accountReason) reasons.push(accountReason);
   return { online: reasons.length === 0, reasons };

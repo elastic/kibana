@@ -24,11 +24,14 @@ export const checkFormServiceAccount = async (
     workflow,
     workflowId,
     spaceId,
-  }: { workflow: WorkflowProperties; workflowId: string; spaceId: string }
+    canEncrypt = true,
+  }: { workflow: WorkflowProperties; workflowId: string; spaceId: string; canEncrypt?: boolean }
 ): Promise<WorkflowFormAccountReason | undefined> => {
   const accountId = workflow.definition?.settings?.run_as;
   if (!accountId) return 'no_service_account';
   if (!serviceAccountBindings.isEnabled()) return 'service_accounts_disabled';
+  // The binding read throws without an encryption key. The caller reports the missing key.
+  if (!canEncrypt) return undefined;
   const coordinates = { workloadType: 'workflow', workloadId: workflowId, spaceId };
   const binding = await serviceAccountBindings.getWorkloadBinding(coordinates);
   if (binding?.serviceAccountId !== accountId) return 'not_bound';

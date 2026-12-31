@@ -25,6 +25,7 @@ import { getAllConditionalFields } from '@kbn/workflows/spec/lib/conditional_inp
 import { WORKFLOW_FORM_SAVED_OBJECT_TYPE } from './form_saved_object';
 import { WORKFLOWS_EXECUTIONS_DATA_STREAM, WORKFLOWS_EXECUTIONS_INDEX } from '../../common';
 import type { WorkflowFormUsageReason } from '../../common/forms';
+import { FormAccountCheckError } from '../lib/get_form_usage_reasons';
 import type { FormUsageAttributes } from '../lib/get_form_usage_reasons';
 import { workflowIndexName } from '../storage/workflow_storage';
 
@@ -42,6 +43,8 @@ const STATUS_CHECK_CONCURRENCY = 10;
 // No check starts after the budget. A started check finishes: its 3 reads end by the request
 // timeout of the Elasticsearch client, which leaves room under the task timeout of 5m.
 const STATUS_CHECK_BUDGET_MS = 2 * 60 * 1000;
+// The run fails, and keeps the last stats, when more than this share of the status checks throw.
+const MAX_FAILED_CHECK_RATIO = 0.5;
 /** One count per JSON Schema type. `other`: a field without one of these types. */
 export interface FormFieldsByType {
   string: number;
@@ -437,19 +440,22 @@ type FormStatusCounts = Pick<
 
 /**
  * Runs the full status check on each published form, until the time budget ends. A check that
- * throws counts as offline with the reason `unknown`, so one form cannot fail the run. No check
- * starts after task manager cancels the run: the run then fails and keeps the last stats.
+ * throws counts as offline with the reason `unknown`, so one form cannot fail the run. The run
+ * fails when most checks throw: the cause is then the backend, not the forms. No check starts
+ * after task manager cancels the run. A run that fails keeps the last stats.
  */
 const countFormStatuses = async ({
   forms,
   checkForm,
   budgetMs,
   signal,
+  logger,
 }: {
   forms: FormUsageObject[];
   checkForm: CheckFormUsage;
   budgetMs: number;
   signal?: AbortSignal;
+  logger: Logger;
 }): Promise<{ counts: FormStatusCounts; onlineForms: FormUsageObject[] }> => {
   const deadline = Date.now() + budgetMs;
   const published = forms.filter(({ attributes }) => attributes.access != null);
@@ -457,6 +463,8 @@ const countFormStatuses = async ({
   const onlineForms: FormUsageObject[] = [];
   let offline = 0;
   let skipped = 0;
+  let failed = 0;
+  let firstError: unknown;
   await pMap(
     published,
     async (form) => {
@@ -466,7 +474,10 @@ const countFormStatuses = async ({
         return;
       }
       const reasons = await checkForm(form.attributes, form.spaceId).catch(
-        (): WorkflowFormUsageReason[] => ['unknown']
+        (error): WorkflowFormUsageReason[] => {
+          if (failed++ === 0) firstError = error;
+          return [...(error instanceof FormAccountCheckError ? error.reasons : []), 'unknown'];
+        }
       );
       if (reasons.length === 0) {
         onlineForms.push(form);
@@ -479,6 +490,12 @@ const countFormStatuses = async ({
     },
     { concurrency: STATUS_CHECK_CONCURRENCY }
   );
+  if (failed > 0) {
+    const checked = published.length - skipped;
+    const message = `${failed} of ${checked} form status checks failed. First error: ${firstError}`;
+    if (failed > checked * MAX_FAILED_CHECK_RATIO) throw new Error(message);
+    logger.warn(message);
+  }
   return {
     onlineForms,
     counts: {
@@ -499,6 +516,7 @@ export const computeFormsUsage = async ({
   checkForm,
   budgetMs = STATUS_CHECK_BUDGET_MS,
   signal,
+  logger,
 }: {
   esClient: ElasticsearchClient;
   repository: ISavedObjectsRepository;
@@ -506,6 +524,7 @@ export const computeFormsUsage = async ({
   budgetMs?: number;
   /** The abort signal of the task run. */
   signal?: AbortSignal;
+  logger: Logger;
 }): Promise<FormsUsageTaskState> => {
   const [submissions, triggers, forms] = await Promise.all([
     getSubmissionsPerWorkflow(esClient, signal),
@@ -517,6 +536,7 @@ export const computeFormsUsage = async ({
     checkForm,
     budgetMs,
     signal,
+    logger,
   });
 
   const counts = [...submissions.values()].sort((a, b) => a - b);
@@ -603,6 +623,7 @@ export const registerFormsUsageTask = ({
               repository: savedObjects.createInternalRepository([WORKFLOW_FORM_SAVED_OBJECT_TYPE]),
               checkForm,
               signal,
+              logger,
             });
             // Spread: task state is a plain record.
             return { state: { ...state } };

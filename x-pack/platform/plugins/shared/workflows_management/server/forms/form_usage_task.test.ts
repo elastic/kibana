@@ -18,6 +18,7 @@ import {
   registerFormsUsageTask,
   scheduleFormsUsageTask,
 } from './form_usage_task';
+import { FormAccountCheckError } from '../lib/get_form_usage_reasons';
 
 const SECRET_LINK = { level: 'secret_link' as const };
 
@@ -76,6 +77,7 @@ const setup = ({
 };
 
 const allOnline: CheckFormUsage = async () => [];
+const logger = loggingSystemMock.createLogger();
 const NO_FIELDS = EMPTY_FORMS_USAGE_TASK_STATE.fields;
 
 describe('computeFormsUsage', () => {
@@ -94,6 +96,7 @@ describe('computeFormsUsage', () => {
     const usage = await computeFormsUsage({
       esClient,
       repository,
+      logger,
       checkForm: async ({ workflowId }) =>
         workflowId === 'quiet-offline' ? ['workflow_disabled'] : [],
     });
@@ -147,7 +150,12 @@ describe('computeFormsUsage', () => {
       ],
     });
 
-    const { fields } = await computeFormsUsage({ esClient, repository, checkForm: allOnline });
+    const { fields } = await computeFormsUsage({
+      esClient,
+      repository,
+      logger,
+      checkForm: allOnline,
+    });
 
     expect(fields).toEqual({
       max: 5,
@@ -174,7 +182,12 @@ describe('computeFormsUsage', () => {
       ],
     });
 
-    const { fields } = await computeFormsUsage({ esClient, repository, checkForm: allOnline });
+    const { fields } = await computeFormsUsage({
+      esClient,
+      repository,
+      logger,
+      checkForm: allOnline,
+    });
 
     expect(fields).toEqual({
       max: 3,
@@ -207,7 +220,7 @@ describe('computeFormsUsage', () => {
       return isFirst ? page(0, 1000) : page(1000, 1);
     });
 
-    const usage = await computeFormsUsage({ esClient, repository, checkForm: allOnline });
+    const usage = await computeFormsUsage({ esClient, repository, logger, checkForm: allOnline });
 
     expect(usage.submissions_30d.forms_with_any).toBe(1001);
     expect(esClient.search).toHaveBeenCalledWith(
@@ -225,15 +238,15 @@ describe('computeFormsUsage', () => {
   it('fails on a partial search result', async () => {
     const { esClient, repository } = setup({ failedShards: 1 });
 
-    await expect(computeFormsUsage({ esClient, repository, checkForm: allOnline })).rejects.toThrow(
-      'Partial search result'
-    );
+    await expect(
+      computeFormsUsage({ esClient, repository, logger, checkForm: allOnline })
+    ).rejects.toThrow('Partial search result');
   });
 
   it('reports zeros without forms', async () => {
     const { esClient, repository } = setup();
 
-    const usage = await computeFormsUsage({ esClient, repository, checkForm: allOnline });
+    const usage = await computeFormsUsage({ esClient, repository, logger, checkForm: allOnline });
 
     expect(usage.submissions_30d.max).toBe(0);
     expect(usage.fields).toEqual(NO_FIELDS);
@@ -241,6 +254,10 @@ describe('computeFormsUsage', () => {
 });
 
 describe('computeFormsUsage form status', () => {
+  beforeEach(() => {
+    logger.warn.mockClear();
+  });
+
   const NO_REASONS = EMPTY_FORMS_USAGE_TASK_STATE.forms_offline_by_reason;
   const published = (workflowId: string, space?: string) => ({
     workflowId,
@@ -277,7 +294,7 @@ describe('computeFormsUsage form status', () => {
       }
     );
 
-    const usage = await computeFormsUsage({ esClient, repository, checkForm });
+    const usage = await computeFormsUsage({ esClient, repository, logger, checkForm });
 
     expect(usage).toEqual(
       expect.objectContaining({
@@ -312,26 +329,54 @@ describe('computeFormsUsage form status', () => {
     );
   });
 
-  it('counts a form whose check throws under unknown, and checks the others', async () => {
-    const { esClient, repository } = setup({ forms: [published('broken'), published('fine')] });
+  it('counts a check that throws under unknown and the reasons it kept, and logs one warning', async () => {
+    const { esClient, repository } = setup({
+      forms: ['broken', 'broken-account', 'fine-1', 'fine-2'].map((id) => published(id)),
+    });
 
     const usage = await computeFormsUsage({
       esClient,
       repository,
+      logger,
       checkForm: async ({ workflowId }) => {
         if (workflowId === 'broken') throw new Error('boom');
+        if (workflowId === 'broken-account') {
+          throw new FormAccountCheckError(['workflow_disabled'], new Error('no binding'));
+        }
         return [];
       },
     });
 
     expect(usage).toEqual(
       expect.objectContaining({
-        forms_checked: 2,
-        forms_online: 1,
-        forms_offline: 1,
-        forms_offline_by_reason: { ...NO_REASONS, unknown: 1 },
+        forms_checked: 4,
+        forms_online: 2,
+        forms_offline: 2,
+        forms_offline_by_reason: { ...NO_REASONS, workflow_disabled: 1, unknown: 2 },
       })
     );
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(
+      '2 of 4 form status checks failed. First error: Error: boom'
+    );
+  });
+
+  it('fails the run when more than half of the checks throw', async () => {
+    const { esClient, repository } = setup({
+      forms: ['broken-1', 'broken-2', 'fine'].map((id) => published(id)),
+    });
+
+    await expect(
+      computeFormsUsage({
+        esClient,
+        repository,
+        logger,
+        checkForm: async ({ workflowId }) => {
+          if (workflowId !== 'fine') throw new Error(`boom ${workflowId}`);
+          return [];
+        },
+      })
+    ).rejects.toThrow('2 of 3 form status checks failed. First error: Error: boom broken-1');
   });
 
   it('starts no check after the run is cancelled', async () => {
@@ -339,7 +384,7 @@ describe('computeFormsUsage form status', () => {
     const checkForm = jest.fn(allOnline);
 
     await expect(
-      computeFormsUsage({ esClient, repository, checkForm, signal: AbortSignal.abort() })
+      computeFormsUsage({ esClient, repository, logger, checkForm, signal: AbortSignal.abort() })
     ).rejects.toThrow();
 
     expect(checkForm).not.toHaveBeenCalled();
@@ -363,7 +408,13 @@ describe('computeFormsUsage form status', () => {
         }
       );
 
-      const usage = await computeFormsUsage({ esClient, repository, checkForm, budgetMs: 500 });
+      const usage = await computeFormsUsage({
+        esClient,
+        repository,
+        logger,
+        checkForm,
+        budgetMs: 500,
+      });
 
       expect(checkForm).toHaveBeenCalledTimes(5);
       expect(usage).toEqual(
@@ -384,15 +435,26 @@ describe('computeFormsUsage form status', () => {
 });
 
 describe('registerFormsUsageTask', () => {
-  const runTask = async (search: () => Promise<never>, signal = new AbortController().signal) => {
+  interface TaskRunOptions {
+    checkForm: CheckFormUsage;
+    repository: ReturnType<typeof setup>['repository'];
+  }
+
+  const runTask = async (
+    search: () => Promise<never>,
+    signal = new AbortController().signal,
+    { checkForm = allOnline, repository }: Partial<TaskRunOptions> = {}
+  ) => {
     const taskManager = taskManagerMock.createSetup();
     const coreStart = coreMock.createStart();
     jest.mocked(coreStart.elasticsearch.client.asInternalUser.search).mockImplementation(search);
+    if (repository) coreStart.savedObjects.createInternalRepository.mockReturnValue(repository);
+    const taskLogger = loggingSystemMock.createLogger();
     registerFormsUsageTask({
       taskManager,
       getStartServices: jest.fn().mockResolvedValue([coreStart, {}, {}]),
-      createCheckForm: async () => allOnline,
-      logger: loggingSystemMock.createLogger(),
+      createCheckForm: async () => checkForm,
+      logger: taskLogger,
     });
     const [[definitions]] = taskManager.registerTaskDefinitions.mock.calls;
     const previous = { ...EMPTY_FORMS_USAGE_TASK_STATE, online_without_submissions_30d: 7 };
@@ -403,6 +465,7 @@ describe('registerFormsUsageTask', () => {
     return {
       result: await runner.run(),
       previous,
+      taskLogger,
       search: coreStart.elasticsearch.client.asInternalUser.search,
     };
   };
@@ -413,6 +476,32 @@ describe('registerFormsUsageTask', () => {
     });
 
     expect(result).toEqual({ state: previous });
+  });
+
+  it('keeps the last stats when most status checks throw, and logs the failure once', async () => {
+    const { esClient, repository } = setup({
+      forms: [
+        { workflowId: 'a', access: SECRET_LINK },
+        { workflowId: 'b', access: SECRET_LINK },
+      ],
+    });
+
+    const { result, previous, taskLogger } = await runTask(
+      esClient.search as unknown as () => Promise<never>,
+      undefined,
+      {
+        repository,
+        checkForm: async () => {
+          throw new Error('backend down');
+        },
+      }
+    );
+
+    expect(result).toEqual({ state: previous });
+    expect(taskLogger.warn).toHaveBeenCalledTimes(1);
+    expect(taskLogger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('2 of 2 form status checks failed. First error: Error: backend down')
+    );
   });
 
   it('passes the abort signal of the run to the searches', async () => {
