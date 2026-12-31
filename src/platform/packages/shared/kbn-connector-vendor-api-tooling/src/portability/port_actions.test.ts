@@ -370,6 +370,29 @@ describe('portActions', () => {
     expect(actions.list.declarative.request.query).toEqual({ filter: '{{ input.filter }}' });
   });
 
+  it('refuses a field the handler adds to the items of an array only for some inputs', async () => {
+    const spec = {
+      metadata: { id: '.test' },
+      actions: {
+        upload: {
+          input: z.object({
+            items: z.array(z.object({ value: z.string(), groups: z.array(z.string()).optional() })),
+          }),
+          handler: (
+            { client }: Context,
+            { items }: { items: Array<{ value: string; groups?: string[] }> }
+          ) =>
+            client.post('https://x.test/items', {
+              items: items.map((item) => (item.groups ? item : { ...item, global: true })),
+            }),
+        },
+      },
+    } as unknown as ConnectorSpec;
+
+    const { skippedActions } = await portActions(spec, ['bearer'], {}, false);
+    expect(skippedActions.upload?.code).toBe('conditional_value');
+  });
+
   it('takes every value of the field that tells the forms of an input apart', async () => {
     const spec = {
       metadata: { id: '.test' },

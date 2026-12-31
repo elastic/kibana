@@ -291,10 +291,13 @@ const render = (value: unknown, inputOf: InputLookup): unknown => {
 };
 
 // A query or form sends numbers and booleans as text, so scalars are compared as such.
-const isSameValue = (a: unknown, b: unknown): boolean =>
-  isRecord(a) || isRecord(b) || a === undefined || b === undefined
-    ? isEqual(a, b)
-    : isEqual(a, b) || String(a) === String(b);
+const isSameValue = (a: unknown, b: unknown): boolean => {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, index) => isSameValue(item, b[index]));
+  }
+  const isScalar = (value: unknown): boolean => value !== undefined && typeof value !== 'object';
+  return isEqual(a, b) || (isScalar(a) && isScalar(b) && String(a) === String(b));
+};
 
 /**
  * Fields of the full run that the required-only run leaves out become optional templates. The
