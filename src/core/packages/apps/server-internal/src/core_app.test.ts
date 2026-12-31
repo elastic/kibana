@@ -11,7 +11,7 @@ import { registerBundleRoutesMock } from './core_app.test.mocks';
 
 import { mockCoreContext } from '@kbn/core-base-server/mocks';
 import type { Request } from '@hapi/hapi';
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import type { UiPlugins } from '@kbn/core-plugins-base-server-internal';
 import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
 import { httpResourcesMock } from '@kbn/core-http-resources-server/mocks';

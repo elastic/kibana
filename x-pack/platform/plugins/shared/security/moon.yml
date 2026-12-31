@@ -99,7 +99,7 @@ dependsOn:
   - '@kbn/security-authorization-core'
   - '@kbn/security-role-management-model'
   - '@kbn/security-ui-components'
-  - '@kbn/core-http-router-server-mocks'
+  - '@kbn/core-http-router-server-internal'
   - '@kbn/security-authorization-core-common'
   - '@kbn/doc-links'
   - '@kbn/core-capabilities-server'

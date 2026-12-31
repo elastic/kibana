@@ -9,7 +9,7 @@
 
 import type { Request } from '@hapi/hapi';
 import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import type { SessionStorageCookieOptions } from '@kbn/core-http-server';
 import { ensureRawRequest } from '@kbn/core-http-router-server-internal';
 import { createCookieSessionStorageFactory } from './cookie_session_storage';

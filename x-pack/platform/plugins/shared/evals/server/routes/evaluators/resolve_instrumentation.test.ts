@@ -6,7 +6,7 @@
  */
 
 import { kibanaResponseFactory } from '@kbn/core/server';
-import type { MockedVersionedRouter } from '@kbn/core-http-router-server-mocks';
+import type { MockedVersionedRouter } from '@kbn/core-http-router-server-internal/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { httpServiceMock } from '@kbn/core/server/mocks';
 import {

@@ -36,11 +36,11 @@ import type { Request } from '@hapi/hapi';
 import type { Mutable } from 'utility-types';
 import { onceCacheOnSuccess } from '@kbn/std';
 import type { InternalRouterRoute, RequestHandlerEnhanced, Router } from './router';
-import { CoreKibanaRequest } from './request';
-import { RequestValidationFailure } from './request_validation_failure';
+import { CoreKibanaRequest } from './request/request';
+import { RequestValidationFailure } from './request/request_validation_failure';
 import { RouteValidator } from './validator';
 import { BASE_PUBLIC_VERSION } from './versioned_router';
-import { kibanaResponseFactory } from './response';
+import { kibanaResponseFactory } from './response/response';
 import {
   getVersionHeader,
   injectVersionHeader,

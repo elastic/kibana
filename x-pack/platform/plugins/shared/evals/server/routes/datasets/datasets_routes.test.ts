@@ -8,7 +8,7 @@
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { coreMock, httpServerMock, httpServiceMock } from '@kbn/core/server/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
-import type { MockedVersionedRouter } from '@kbn/core-http-router-server-mocks';
+import type { MockedVersionedRouter } from '@kbn/core-http-router-server-internal/mocks';
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-internal/mocks';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';

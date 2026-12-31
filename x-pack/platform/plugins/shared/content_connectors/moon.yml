@@ -48,7 +48,7 @@ dependsOn:
   - '@kbn/data-plugin'
   - '@kbn/features-plugin'
   - '@kbn/core-http-server'
-  - '@kbn/core-http-router-server-mocks'
+  - '@kbn/core-http-router-server-internal'
   - '@kbn/search-api-panels'
   - '@kbn/try-in-console'
   - '@kbn/unsaved-changes-prompt'

@@ -25,7 +25,7 @@ dependsOn:
   - '@kbn/logging'
   - '@kbn/core-base-server'
   - '@kbn/core-http-server-internal'
-  - '@kbn/core-http-router-server-mocks'
+  - '@kbn/core-http-router-server-internal'
 tags:
   - shared-server
   - package

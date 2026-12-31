@@ -7,7 +7,7 @@
 
 import { coreMock, httpServerMock, httpServiceMock } from '@kbn/core/server/mocks';
 import type { StartServicesAccessor } from '@kbn/core/server';
-import type { RouterMock } from '@kbn/core-http-router-server-mocks';
+import type { RouterMock } from '@kbn/core-http-router-server-internal/mocks';
 import type { StartPlugins } from '../../plugin';
 import type {
   SecuritySolutionApiRequestHandlerContext,

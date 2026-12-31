@@ -7,7 +7,7 @@
 
 import { coreMock, httpServerMock, httpServiceMock } from '@kbn/core/server/mocks';
 import type { StartServicesAccessor } from '@kbn/core/server';
-import type { RouterMock } from '@kbn/core-http-router-server-mocks';
+import type { RouterMock } from '@kbn/core-http-router-server-internal/mocks';
 import { RouteValidationError } from '@kbn/core-http-server';
 import type { RouteValidationResultFactory } from '@kbn/core-http-server';
 import { loggerMock } from '@kbn/logging-mocks';

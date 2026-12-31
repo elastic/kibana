@@ -4,7 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import type { MaintenanceWindowClientFactoryOpts } from './maintenance_window_client_factory';
 import { MaintenanceWindowClientFactory } from './maintenance_window_client_factory';
 import {

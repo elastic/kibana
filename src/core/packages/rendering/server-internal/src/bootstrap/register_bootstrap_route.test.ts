@@ -8,7 +8,7 @@
  */
 
 import { registerBootstrapRoute } from './register_bootstrap_route';
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 
 describe('registerBootstrapRoute', () => {
   test('register with expected options', () => {

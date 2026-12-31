@@ -44,7 +44,7 @@ import { resolvers } from './handler_resolvers';
 import { prepareVersionedRouteValidation, unwrapVersionedResponseBodyValidation } from './util';
 import type { RequestLike } from './route_version_utils';
 import type { RequestHandlerEnhanced, Router } from '../router';
-import { kibanaResponseFactory as responseFactory } from '../response';
+import { kibanaResponseFactory as responseFactory } from '../response/response';
 import { handleRequestValidationFailure, validateHapiRequest } from '../route';
 import { RouteValidator } from '../validator';
 import { getWarningHeaderMessageFromRouteDeprecation } from '../get_warning_header_message';

@@ -36,7 +36,7 @@ dependsOn:
   - '@kbn/core-execution-context-browser'
   - '@kbn/config-schema'
   - '@kbn/shared-ux-router'
-  - '@kbn/core-http-router-server-mocks'
+  - '@kbn/core-http-router-server-internal'
   - '@kbn/core-ui-settings-browser'
   - '@kbn/shared-ux-page-kibana-template'
   - '@kbn/react-field'

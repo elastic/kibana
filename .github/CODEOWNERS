@@ -185,7 +185,6 @@ src/core/packages/http/rate-limiter-server-internal @elastic/kibana-core
 src/core/packages/http/request-handler-context-server @elastic/kibana-core
 src/core/packages/http/resources-server @elastic/kibana-core
 src/core/packages/http/router-server-internal @elastic/kibana-core
-src/core/packages/http/router-server-mocks @elastic/kibana-core
 src/core/packages/http/server @elastic/kibana-core
 src/core/packages/http/server-internal @elastic/kibana-core
 src/core/packages/http/server-utils @elastic/kibana-core

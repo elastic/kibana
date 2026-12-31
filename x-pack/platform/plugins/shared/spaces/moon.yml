@@ -63,7 +63,7 @@ dependsOn:
   - '@kbn/core-notifications-browser'
   - '@kbn/logging'
   - '@kbn/core-logging-browser'
-  - '@kbn/core-http-router-server-mocks'
+  - '@kbn/core-http-router-server-internal'
   - '@kbn/core-application-browser-internal'
   - '@kbn/ui-theme'
   - '@kbn/core-chrome-browser'

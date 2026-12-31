@@ -8,7 +8,7 @@
 import type { BuildFlavor } from '@kbn/config';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
-import type { MockedVersionedRouter } from '@kbn/core-http-router-server-mocks';
+import type { MockedVersionedRouter } from '@kbn/core-http-router-server-internal/mocks';
 import { KibanaFeature } from '@kbn/features-plugin/common';
 import { featuresPluginMock } from '@kbn/features-plugin/server/mocks';
 import type { LicenseCheck } from '@kbn/licensing-types';

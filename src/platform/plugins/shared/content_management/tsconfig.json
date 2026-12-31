@@ -18,7 +18,7 @@
     "@kbn/content-management-favorites-server",
     "@kbn/usage-collection-plugin",
     "@kbn/object-versioning-utils",
-    "@kbn/core-http-router-server-mocks",
+    "@kbn/core-http-router-server-internal",
     "@kbn/react-query",
     "@kbn/core-http-browser",
   ],

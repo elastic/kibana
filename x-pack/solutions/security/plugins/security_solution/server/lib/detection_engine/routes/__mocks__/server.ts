@@ -12,7 +12,7 @@ import { responseMock as responseFactoryMock } from './response_factory';
 import { requestMock } from '.';
 import { responseAdapter } from './test_adapters';
 import type { SecuritySolutionRequestHandlerContext } from '../../../../types';
-import type { RegisteredVersionedRoute } from '@kbn/core-http-router-server-mocks';
+import type { RegisteredVersionedRoute } from '@kbn/core-http-router-server-internal/mocks';
 import { getRequestValidation } from '@kbn/core-http-server';
 
 interface Route {

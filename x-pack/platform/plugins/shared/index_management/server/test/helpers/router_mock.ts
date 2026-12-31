@@ -6,7 +6,7 @@
  */
 
 import type { IRouter } from '@kbn/core/server';
-import { createVersionedRouterMock } from '@kbn/core-http-router-server-mocks';
+import { createVersionedRouterMock } from '@kbn/core-http-router-server-internal/mocks';
 import { get } from 'lodash';
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';

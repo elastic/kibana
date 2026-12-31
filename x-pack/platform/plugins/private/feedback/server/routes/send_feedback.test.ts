@@ -7,7 +7,7 @@
 
 import { feedbackBodySchema, registerSendFeedbackRoute } from './send_feedback';
 import { httpServerMock, analyticsServiceMock, coreMock } from '@kbn/core/server/mocks';
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import { FEEDBACK_SUBMITTED_EVENT_TYPE } from '../src';
 
 const mockAnalytics = analyticsServiceMock.createAnalyticsServiceSetup();

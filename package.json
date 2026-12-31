@@ -1779,7 +1779,6 @@
     "@kbn/content-list-scout": "workspace:*",
     "@kbn/content-management-storybook": "workspace:*",
     "@kbn/core-chrome-browser-mocks": "workspace:*",
-    "@kbn/core-http-router-server-mocks": "workspace:*",
     "@kbn/core-server-benchmarks": "workspace:*",
     "@kbn/core-test-helpers-kbn-server": "workspace:*",
     "@kbn/core-test-helpers-model-versions": "workspace:*",

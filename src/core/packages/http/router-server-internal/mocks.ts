@@ -7,8 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-module.exports = {
-  preset: '@kbn/jest/jest_node',
-  rootDir: '../../../../..',
-  roots: ['<rootDir>/src/core/packages/http/router-server-mocks'],
-};
+export { mockRouter } from './src/router.mock';
+export { createVersionedRouterMock } from './src/versioned_router.mock';
+export type {
+  MockedVersionedRoute,
+  MockedVersionedRouter,
+  RegisteredVersionedRoute,
+} from './src/versioned_router.mock';
+export type { RouterMock } from './src/router.mock';
+export type { RequestFixtureOptions } from './src/request/request.mock';

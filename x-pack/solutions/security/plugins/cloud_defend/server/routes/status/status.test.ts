@@ -7,7 +7,7 @@
 
 import { defineGetCloudDefendStatusRoute, INDEX_TIMEOUT_IN_MINUTES } from './status';
 import { httpServerMock } from '@kbn/core/server/mocks';
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import type { ESSearchResponse } from '@kbn/es-types';
 import type {
   AgentClient,

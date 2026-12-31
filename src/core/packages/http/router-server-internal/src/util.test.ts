@@ -14,7 +14,7 @@ import {
   prepareResponseValidation,
   prepareRouteConfigValidation,
 } from './util';
-import { kibanaResponseFactory } from './response';
+import { kibanaResponseFactory } from './response/response';
 
 describe('prepareRouteConfigValidation', () => {
   it('preserves static getter options from DI route classes', () => {

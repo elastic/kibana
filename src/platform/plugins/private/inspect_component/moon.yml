@@ -23,7 +23,7 @@ dependsOn:
   - '@kbn/i18n-react'
   - '@kbn/config-schema'
   - '@kbn/repo-info'
-  - '@kbn/core-http-router-server-mocks'
+  - '@kbn/core-http-router-server-internal'
   - '@kbn/test-jest-helpers'
   - '@kbn/developer-toolbar-plugin'
   - '@kbn/shared-ux-utility'

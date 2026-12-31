@@ -14,7 +14,7 @@ import type {
   KibanaRequest,
   RequestHandler,
 } from '@kbn/core-http-server';
-import { kibanaResponseFactory, KibanaResponse } from './response';
+import { kibanaResponseFactory, KibanaResponse } from './response/response';
 import { wrapErrors } from './error_wrapper';
 
 const createHandler =

@@ -10,7 +10,7 @@ import { createRootWithCorePlugins, createTestServers } from '@kbn/core-test-hel
 import type { TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
 import { clearTimeout as nodeClearTimeout, setTimeout as nodeSetTimeout } from 'node:timers';
 import { httpServerMock, httpServiceMock } from '@kbn/core/server/mocks';
-import type { MockedVersionedRouter } from '@kbn/core-http-router-server-mocks';
+import type { MockedVersionedRouter } from '@kbn/core-http-router-server-internal/mocks';
 import type { DataStreamsStart } from '@kbn/core-data-streams-server';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core-logging-server/mocks';

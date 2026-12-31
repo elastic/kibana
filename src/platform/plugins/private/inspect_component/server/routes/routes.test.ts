@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { mockRouter as router } from '@kbn/core-http-router-server-mocks';
+import { mockRouter as router } from '@kbn/core-http-router-server-internal/mocks';
 import type { KibanaRequest } from '@kbn/core/server';
 import { httpResourcesMock, httpServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { registerInspectComponentRoutes } from './routes';

@@ -18,7 +18,7 @@ import { z } from '@kbn/zod/v4';
 import type { Router } from './router';
 import type { RouteAccess } from '@kbn/core-http-server';
 import { createRequest } from './versioned_router/core_versioned_route.test.util';
-import { kibanaResponseFactory } from './response';
+import { kibanaResponseFactory } from './response/response';
 
 describe('handle', () => {
   let handler: jest.Func;

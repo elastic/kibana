@@ -117,7 +117,7 @@
     "@kbn/task-manager-plugin",
     "@kbn/cloud-plugin",
     "@kbn/core-saved-objects-utils-server",
-    "@kbn/core-http-router-server-mocks",
+    "@kbn/core-http-router-server-internal",
     "@kbn/core-elasticsearch-client-server",
     "@kbn/apm-utils",
     "@kbn/tracing-utils",

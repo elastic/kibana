@@ -15,7 +15,7 @@ import type {
   OnPostAuthToolkit,
   OnPreRoutingToolkit,
 } from '@kbn/core-http-server';
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import { lazyObject } from '@kbn/lazy-object';
 
 const createLifecycleResponseFactoryMock = (): jest.Mocked<LifecycleResponseFactory> =>

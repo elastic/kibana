@@ -39,7 +39,10 @@ import {
   createFleetToHostFilesClientMock,
   createMessageSigningServiceMock,
 } from '@kbn/fleet-plugin/server/mocks';
-import type { RequestFixtureOptions, RouterMock } from '@kbn/core-http-router-server-mocks';
+import type {
+  RequestFixtureOptions,
+  RouterMock,
+} from '@kbn/core-http-router-server-internal/mocks';
 import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server/mocks';
 import { casesPluginMock } from '@kbn/cases-plugin/server/mocks';

@@ -15,7 +15,7 @@ import {
   httpServiceMock,
   loggingSystemMock,
 } from '@kbn/core/server/mocks';
-import type { MockedVersionedRouter } from '@kbn/core-http-router-server-mocks';
+import type { MockedVersionedRouter } from '@kbn/core-http-router-server-internal/mocks';
 import type { RouteValidatorConfig } from '@kbn/core-http-server';
 import { getRequestValidation } from '@kbn/core-http-server';
 import { featuresPluginMock } from '@kbn/features-plugin/server/mocks';

@@ -5265,9 +5265,6 @@ importers:
       '@kbn/core-chrome-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/chrome/browser-mocks
-      '@kbn/core-http-router-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/http/router-server-mocks
       '@kbn/core-server-benchmarks':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-core-server-benchmarks
@@ -7139,7 +7136,6 @@ importers:
 
   src/core/packages/http/router-server-internal: {}
 
-  src/core/packages/http/router-server-mocks: {}
 
   src/core/packages/http/server: {}
 

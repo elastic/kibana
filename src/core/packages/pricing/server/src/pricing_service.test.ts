@@ -8,8 +8,8 @@
  */
 
 import { mockCoreContext } from '@kbn/core-base-server/mocks';
-import type { RouterMock } from '@kbn/core-http-router-server-mocks';
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import type { RouterMock } from '@kbn/core-http-router-server-internal/mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import type {
   InternalHttpServicePrebootMock,
   InternalHttpServiceSetupMock,

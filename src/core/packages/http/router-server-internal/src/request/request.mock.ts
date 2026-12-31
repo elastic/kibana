@@ -9,38 +9,19 @@
 
 import { URL } from 'url';
 import { Socket } from 'net';
+import { merge } from 'lodash';
 import qs from 'query-string';
 import { hapiMocks } from '@kbn/hapi-mocks';
 import { schema } from '@kbn/config-schema';
 import {
-  type IRouter,
   type KibanaRequest,
   type RouteMethod,
   type RouteValidationSpec,
   type KibanaRouteOptions,
   type KibanaRequestState,
-  type KibanaResponseFactory,
 } from '@kbn/core-http-server';
-import { kibanaRequestFactory } from '@kbn/core-http-server-utils';
+import { CoreKibanaRequest } from './request';
 import { asSpaceId } from '@kbn/core-spaces-common';
-import { createVersionedRouterMock, type MockedVersionedRouter } from './versioned_router.mock';
-import { lazyObject } from '@kbn/lazy-object';
-
-export type RouterMock = jest.Mocked<IRouter<any>> & { versioned: MockedVersionedRouter };
-
-function createRouterMock({ routerPath = '' }: { routerPath?: string } = {}): RouterMock {
-  return lazyObject({
-    routerPath,
-    get: jest.fn(),
-    post: jest.fn(),
-    delete: jest.fn(),
-    put: jest.fn(),
-    patch: jest.fn(),
-    getRoutes: jest.fn(),
-    handleLegacyErrors: jest.fn().mockImplementation((handler) => handler),
-    versioned: createVersionedRouterMock(),
-  });
-}
 
 /**
  * @internal
@@ -68,7 +49,7 @@ export interface RequestFixtureOptions<P = any, Q = any, B = any> {
   spaceId?: string;
 }
 
-function createKibanaRequestMock<P = any, Q = any, B = any>({
+export function createKibanaRequestMock<P = any, Q = any, B = any>({
   path = '/path',
   headers = { accept: 'something/html' },
   params = {},
@@ -98,42 +79,40 @@ function createKibanaRequestMock<P = any, Q = any, B = any>({
     ? { ...kibanaRequestState, spaceId: asSpaceId(spaceId) }
     : kibanaRequestState;
 
-  return kibanaRequestFactory<P, Q, B>(
-    hapiMocks.createRequest({
-      app: appState,
-      auth,
-      headers,
-      params,
-      query,
-      payload: body,
-      path,
-      method,
-      url,
-      route: {
-        ...(routePath ? { path: routePath } : {}),
-        // @ts-expect-error According to types/hapi__hapi the following settings-fields have problems:
-        // - `auth` can't be a boolean, but it can according to the @hapi/hapi source (https://github.com/hapijs/hapi/blob/v18.4.2/lib/route.js#L139)
-        // - `app` isn't a valid property, but it is and this was fixed in the types in v19.0.1 (https://github.com/DefinitelyTyped/DefinitelyTyped/pull/41968)
-        settings: { tags: routeTags, auth: routeAuth, app: kibanaRouteOptions },
+  const request = hapiMocks.createRequest({
+    app: appState,
+    auth,
+    headers,
+    params,
+    query,
+    payload: body,
+    path,
+    method,
+    url,
+    route: {
+      ...(routePath ? { path: routePath } : {}),
+      settings: { tags: routeTags },
+    },
+    raw: {
+      req: {
+        socket,
+        // these are needed to avoid an error when consuming KibanaRequest.events
+        on: jest.fn(),
+        off: jest.fn(),
       },
-      raw: {
-        req: {
-          socket,
-          // these are needed to avoid an error when consuming KibanaRequest.events
-          on: jest.fn(),
-          off: jest.fn(),
-        },
-      },
-    }),
-    {
-      params: validation.params || schema.any(),
-      body: validation.body || schema.any(),
-      query: validation.query || schema.any(),
-    }
-  );
+    },
+  });
+  // Copy nested options before Core freezes the route so callers can reuse their fixtures.
+  merge(request.route.settings, { auth: routeAuth, app: kibanaRouteOptions });
+
+  return CoreKibanaRequest.from<P, Q, B>(request, {
+    params: validation.params || schema.any(),
+    body: validation.body || schema.any(),
+    query: validation.query || schema.any(),
+  });
 }
 
-function createFakeKibanaRequestMock({
+export function createFakeKibanaRequestMock({
   headers = { accept: 'something/html' },
   spaceId,
 }: {
@@ -146,32 +125,5 @@ function createFakeKibanaRequestMock({
     ...(spaceId ? { spaceId: asSpaceId(spaceId) } : {}),
   };
 
-  return kibanaRequestFactory(fakeRequest);
+  return CoreKibanaRequest.from(fakeRequest);
 }
-
-const createResponseFactoryMock = (): jest.Mocked<KibanaResponseFactory> =>
-  lazyObject({
-    ok: jest.fn(),
-    created: jest.fn(),
-    accepted: jest.fn(),
-    noContent: jest.fn(),
-    multiStatus: jest.fn(),
-    notModified: jest.fn(),
-    custom: jest.fn(),
-    redirected: jest.fn(),
-    badRequest: jest.fn(),
-    unauthorized: jest.fn(),
-    forbidden: jest.fn(),
-    notFound: jest.fn(),
-    conflict: jest.fn(),
-    unprocessableContent: jest.fn(),
-    customError: jest.fn(),
-    file: jest.fn(),
-  });
-
-export const mockRouter = {
-  create: createRouterMock,
-  createKibanaRequest: createKibanaRequestMock,
-  createFakeKibanaRequest: createFakeKibanaRequestMock,
-  createResponseFactory: createResponseFactoryMock,
-};

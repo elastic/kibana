@@ -10,7 +10,7 @@
 import { of } from 'rxjs';
 import type { PackageInfo } from '@kbn/config';
 import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { metricsServiceMock } from '@kbn/core-metrics-server-internal/mocks';
 import { type CoreStatus, ServiceStatusLevels } from '@kbn/core-status-common';

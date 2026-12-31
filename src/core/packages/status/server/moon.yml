@@ -37,7 +37,7 @@ dependsOn:
   - '@kbn/core-saved-objects-server-internal'
   - '@kbn/core-usage-data-base-server-internal'
   - '@kbn/core-http-rate-limiter-server-internal'
-  - '@kbn/core-http-router-server-mocks'
+  - '@kbn/core-http-router-server-internal'
   - '@kbn/config-mocks'
   - '@kbn/core-usage-data-server-internal'
   - '@kbn/core-logging-server'

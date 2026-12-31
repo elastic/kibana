@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import type { AlertsClientFactoryProps } from './alerts_client_factory';
 import { AlertsClientFactory } from './alerts_client_factory';
 import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';

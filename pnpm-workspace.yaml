@@ -398,7 +398,6 @@ packages:
   - 'src/core/packages/http/request-handler-context-server'
   - 'src/core/packages/http/resources-server'
   - 'src/core/packages/http/router-server-internal'
-  - 'src/core/packages/http/router-server-mocks'
   - 'src/core/packages/http/server'
   - 'src/core/packages/http/server-internal'
   - 'src/core/packages/http/server-utils'

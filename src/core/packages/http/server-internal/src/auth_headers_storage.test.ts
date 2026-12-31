@@ -8,7 +8,7 @@
  */
 
 import { AuthHeadersStorage } from './auth_headers_storage';
-import { mockRouter } from '@kbn/core-http-router-server-mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 
 describe('AuthHeadersStorage', () => {
   describe('stores authorization headers', () => {
