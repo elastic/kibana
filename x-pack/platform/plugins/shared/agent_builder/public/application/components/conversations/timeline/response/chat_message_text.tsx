@@ -38,6 +38,7 @@ import {
   renderTagParser,
   createRenderRenderer,
   createConversationMarkdownComponents,
+  type CodeBlockBackground,
 } from './markdown_plugins';
 import { useMarkdownContainerStyles } from './use_markdown_container_styles';
 import { useStepsFromSavedTurns } from '../../../../hooks/use_steps_from_saved_turns';
@@ -57,6 +58,7 @@ interface Props {
   conversationId?: string;
   isStreaming?: boolean;
   readOnly?: boolean;
+  codeBlockBackground?: CodeBlockBackground;
 }
 
 const { tagName, attributes } = renderAttachmentElement;
@@ -76,6 +78,7 @@ export function ChatMessageText({
   conversationId,
   isStreaming = false,
   readOnly = false,
+  codeBlockBackground = 'default',
 }: Props) {
   const content = useMemo(() => ensureBlankLineBeforeTables(rawContent), [rawContent]);
   const { euiTheme } = useEuiTheme();
@@ -147,7 +150,10 @@ export function ChatMessageText({
 
     rehypeToReactOptions.components = {
       ...rehypeToReactOptions.components,
-      ...createConversationMarkdownComponents({ onLinkClick: handleLinkClick }),
+      ...createConversationMarkdownComponents({
+        onLinkClick: handleLinkClick,
+        codeBlockBackground,
+      }),
       cursor: Cursor,
       [visualizationElement.tagName]: visualizationRenderer,
       [renderElement.tagName]: renderRenderer,
@@ -163,7 +169,7 @@ export function ChatMessageText({
       ],
       processingPluginList: processingPlugins,
     };
-  }, [visualizationRenderer, renderRenderer, handleLinkClick]);
+  }, [visualizationRenderer, renderRenderer, handleLinkClick, codeBlockBackground]);
 
   // Skip the splitter until a closed tag appears. A tag it leaves in code stays in the
   // original string, so that reply is not reprinted.

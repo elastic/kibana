@@ -10,7 +10,7 @@
 import type { CustomBrandingFetchFn, CustomBrandingStart } from '@kbn/core-custom-branding-server';
 import type { CustomBranding } from '@kbn/core-custom-branding-common';
 import type { KibanaRequest } from '@kbn/core-http-server';
-import type { CoreContext } from '@kbn/core-base-server-internal';
+import type { CoreContext } from '@kbn/core-base-server/internal';
 import type { Logger } from '@kbn/logging';
 /**
  * @internal

@@ -9,11 +9,13 @@ import { useEffect } from 'react';
 import { isMap, isScalar, parseDocument } from 'yaml';
 import { monaco } from '@kbn/code-editor';
 import { i18n } from '@kbn/i18n';
+import { findRunAsMode } from '@kbn/workflows';
 import type {
   ServiceAccountDirectory,
   WorkflowServiceAccount,
 } from '../../../../entities/service_accounts';
 import { useServiceAccountDirectory } from '../../../../entities/service_accounts';
+import { useKibana } from '../../../../hooks/use_kibana';
 
 interface ServiceAccountReference {
   id: string;
@@ -87,7 +89,8 @@ const createDecoration = (
 /** Keeps the resolved-account badge separate from the YAML and ignores stale lookups. */
 export const registerServiceAccountDecorations = (
   editor: monaco.editor.IStandaloneCodeEditor,
-  directory: ServiceAccountDirectory
+  directory: ServiceAccountDirectory,
+  modesEnabled = false
 ): monaco.IDisposable => {
   const decorations = editor.createDecorationsCollection();
   let revision = 0;
@@ -97,10 +100,11 @@ export const registerServiceAccountDecorations = (
   const update = async (): Promise<void> => {
     const currentRevision = ++revision;
     const model = editor.getModel();
-    const reference = model && directory.isEnabled() ? getReference(model) : null;
+    const reference = model && (directory.isEnabled() || modesEnabled) ? getReference(model) : null;
     if (reference?.id !== requestedId || !reference) decorations.clear();
     requestedId = reference?.id;
     if (!model || !reference) return;
+    if (modesEnabled && findRunAsMode(reference.id)) return;
     if (!reference.id) {
       decorations.set(
         editor.getOption(monaco.editor.EditorOption.readOnly)
@@ -112,9 +116,13 @@ export const registerServiceAccountDecorations = (
                   showIfCollapsed: true,
                   stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
                   before: {
-                    content: i18n.translate('workflows.editor.selectServiceAccountPlaceholder', {
-                      defaultMessage: 'Select service account',
-                    }),
+                    content: modesEnabled
+                      ? i18n.translate('workflows.editor.selectRunAsPlaceholder', {
+                          defaultMessage: 'Choose Run as',
+                        })
+                      : i18n.translate('workflows.editor.selectServiceAccountPlaceholder', {
+                          defaultMessage: 'Select service account',
+                        }),
                     cursorStops: monaco.editor.InjectedTextCursorStops.None,
                     inlineClassName: 'service-account-placeholder',
                   },
@@ -169,9 +177,10 @@ export const useServiceAccountDecorations = ({
   isEditorMounted: boolean;
 }): void => {
   const directory = useServiceAccountDirectory();
+  const modesEnabled = useKibana().services.workflowsManagement?.runAsModesEnabled;
   useEffect(() => {
     if (!editor || !isEditorMounted) return;
-    const registration = registerServiceAccountDecorations(editor, directory);
+    const registration = registerServiceAccountDecorations(editor, directory, modesEnabled);
     return () => registration.dispose();
-  }, [editor, isEditorMounted, directory]);
+  }, [editor, isEditorMounted, directory, modesEnabled]);
 };

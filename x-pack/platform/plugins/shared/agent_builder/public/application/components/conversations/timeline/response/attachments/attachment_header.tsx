@@ -153,7 +153,7 @@ export const AttachmentHeader: React.FC<AttachmentHeaderProps> = ({
 
   return (
     <div ref={setMeasureElement} style={{ width: '100%' }}>
-      <EuiSplitPanel.Inner color={color ?? 'subdued'} css={headerStyles} paddingSize="none">
+      <EuiSplitPanel.Inner color={color ?? 'plain'} css={headerStyles} paddingSize="none">
         {previewBadgeState === 'preview_available' && (
           <EuiBadge iconType="readOnly" css={badgeStyles}>
             {PREVIEW_ONLY_LABEL}

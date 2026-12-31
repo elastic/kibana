@@ -9,6 +9,7 @@ import type { estypes } from '@elastic/elasticsearch';
 import {
   decodeJourneyStep,
   DEFAULT_JOURNEY_DIRECTION,
+  isClickNameSource,
   JOURNEY_ENTRY_NODE_ID,
   JOURNEY_EVIDENCE_SESSIONS,
   JOURNEY_EXIT_NODE_ID,
@@ -21,6 +22,7 @@ import {
   JOURNEY_WATCH_SESSIONS,
   type ApplicationJourneyResponse,
   type ApplicationJourneySignalsResponse,
+  type ApplicationStepSuggestionsResponse,
   type JourneyMoveSignals,
   type JourneyNodeSignals,
   type JourneyProblemPath,
@@ -85,6 +87,7 @@ import {
 export const JOURNEY_SPAN_NAME = 'get_journey';
 export const JOURNEY_COMPARISON_SPAN_NAME = 'get_journey_comparison';
 export const JOURNEY_STEPS_SPAN_NAME = 'get_journey_steps';
+export const JOURNEY_STEP_SUGGESTIONS_SPAN_NAME = 'get_step_suggestions';
 export const JOURNEY_PICKERS_SPAN_NAME = 'get_journey_pickers';
 export const JOURNEY_STEP_SPAN_NAME = 'get_journey_step';
 export const JOURNEY_STEP_EVIDENCE_SPAN_NAME = 'get_journey_step_evidence';
@@ -379,20 +382,21 @@ const readStepDetails = async (
   if (steps.length === 0) {
     return new Map();
   }
-  const { esClient, serviceName, indices } = search;
+  const { esClient, serviceName, filters, indices } = search;
   const rows = await runEsql<StepDetailsRow>(
     esClient,
     JOURNEY_STEP_DETAILS_SPAN_NAME,
-    stepDetailsQuery({ serviceName, indices, steps, ...scope }),
+    stepDetailsQuery({ serviceName, filters, indices, steps, ...scope }),
     filterOf(search)
   );
   const details = new Map<string, JourneyStepDetails>();
-  // The rows come with the most events first, so a step's first row is its most frequent.
-  for (const { step, tag, name, page } of rows) {
+  // A step's rows are its most frequent combinations, the ties in a fixed order: the first is it.
+  for (const { step, tag, name, name_source: nameSource, page } of rows) {
     if (!details.has(step)) {
       details.set(step, {
         ...(tag ? { tagName: tag } : {}),
         ...(name ? { name } : {}),
+        ...(name && isClickNameSource(nameSource) ? { nameSource } : {}),
         ...(page ? { page } : {}),
       });
     }
@@ -586,6 +590,71 @@ export const getJourneySteps = async (
     }),
     ...sessionShareOf(slice?.share),
   };
+};
+
+/** The kinds of step a funnel is built from, each listed apart so that none crowds out another. */
+const SUGGESTION_KINDS = [
+  { type: 'page', key: 'routes' },
+  { type: 'click', key: 'clicks' },
+  { type: 'action', key: 'actions' },
+] as const satisfies ReadonlyArray<{
+  type: JourneyStep['type'];
+  key: keyof Pick<ApplicationStepSuggestionsResponse, 'routes' | 'clicks' | 'actions'>;
+}>;
+
+/**
+ * What a funnel can be built from: the application's pages, clicked elements (named as Journeys
+ * names them) and actions that the most sessions went through, at most `size` of each kind, from
+ * a slice of the sessions when there are more than a read needs.
+ */
+export const getStepSuggestions = async (
+  search: ApplicationSearch,
+  size: number
+): Promise<ApplicationStepSuggestionsResponse> => {
+  const { esClient, serviceName, filters, indices } = search;
+  const slice = await readSessionSlice(
+    search,
+    { serviceName, filters, indices, direction: DEFAULT_JOURNEY_DIRECTION, includeClicks: true },
+    JOURNEY_STEP_SUGGESTIONS_SPAN_NAME
+  );
+  const ranked = await Promise.all(
+    SUGGESTION_KINDS.map(async ({ type }) =>
+      runEsql<JourneyStepRow>(
+        esClient,
+        `${JOURNEY_STEP_SUGGESTIONS_SPAN_NAME}_${type}`,
+        journeyStepsQuery({
+          serviceName,
+          filters,
+          indices,
+          sessionsBelow: slice?.below,
+          type,
+          limit: size,
+        }),
+        filterOf(search)
+      )
+    )
+  );
+  const details = await readStepDetails(
+    search,
+    ranked.flatMap((rows) => rows.map(({ step }) => step)),
+    { sessionsBelow: slice?.below }
+  );
+  const optionsOf = (rows: readonly JourneyStepRow[]): JourneyStepOption[] =>
+    rows.flatMap(({ step, sessions }): JourneyStepOption[] => {
+      const decoded = decodeJourneyStep(step);
+      const stepDetails = details.get(step);
+      return decoded
+        ? [
+            {
+              step: decoded,
+              sessions: estimateFor(sessions, slice),
+              ...(stepDetails && { details: stepDetails }),
+            },
+          ]
+        : [];
+    });
+  const [routes, clicks, actions] = ranked.map(optionsOf);
+  return { serviceName, routes, clicks, actions, ...sessionShareOf(slice?.share) };
 };
 
 const NO_SIGNALS: JourneySignalShares = {

@@ -5,9 +5,8 @@
     "types": ["jest", "node", "@kbn/core-user-settings-types"]
   },
   "kbn_references": [
-    "@kbn/core-base-server-mocks",
+    "@kbn/core-base-server",
     "@kbn/core-http-server",
-    "@kbn/core-base-server-internal",
     "@kbn/logging",
     "@kbn/core-http-server-mocks",
     "@kbn/core-ui-settings-common",

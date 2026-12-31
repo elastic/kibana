@@ -52,7 +52,11 @@ describe('createToolScope', () => {
   it('runs a tool of the run as the agent', async () => {
     const { toolScope, tool } = setup();
     await toolScope.execute({ toolId: 'platform.search', toolParams: { query: 'q' } });
-    expect(tool.execute).toHaveBeenCalledWith({ toolParams: { query: 'q' }, source: 'agent' });
+    expect(tool.execute).toHaveBeenCalledWith({
+      toolParams: { query: 'q' },
+      source: 'agent',
+      storeResults: false,
+    });
   });
 
   it('refuses to run an unknown tool', async () => {
