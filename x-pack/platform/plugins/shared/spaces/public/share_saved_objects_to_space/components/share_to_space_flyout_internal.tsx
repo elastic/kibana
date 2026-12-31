@@ -25,7 +25,10 @@ import { css } from '@emotion/react';
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 
 import type { ToastsStart } from '@kbn/core/public';
-import type { SavedObjectReferenceWithContext } from '@kbn/core-saved-objects-api-server';
+import type {
+  SavedObjectReferenceWithContext,
+  SavedObjectsUpdateObjectsSpacesResponse,
+} from '@kbn/core-saved-objects-api-server';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
@@ -72,6 +75,23 @@ function getSpacesTargetString(spaces: string[]) {
   });
 }
 
+/**
+ * The update objects spaces API can respond with 200 even when some objects were not updated; those objects have an `error`.
+ */
+export const throwIfObjectsFailed = (
+  responses: Array<SavedObjectsUpdateObjectsSpacesResponse | undefined>
+) => {
+  const failedObjects = responses.flatMap((response) =>
+    (response?.objects ?? []).filter(({ error }) => error)
+  );
+  if (failedObjects.length > 0) {
+    const details = failedObjects
+      .map(({ type, id, error }) => `[${type}/${id}] ${error?.message}`)
+      .join('; ');
+    throw new Error(details);
+  }
+};
+
 const arraysAreEqual = (a: unknown[], b: unknown[]) =>
   a.every((x) => b.includes(x)) && b.every((x) => a.includes(x));
 
@@ -117,9 +137,11 @@ function createDefaultChangeSpacesHandler(
           ? spacesManager.updateSavedObjectsSpaces(objectsToUpdate, spacesToAdd, [])
           : undefined;
 
-      await Promise.all([updateTarget, updateRelated]);
+      throwIfObjectsFailed(await Promise.all([updateTarget, updateRelated]));
     } else {
-      await spacesManager.updateSavedObjectsSpaces(objectsToUpdate, spacesToAdd, spacesToRemove);
+      throwIfObjectsFailed([
+        await spacesManager.updateSavedObjectsSpaces(objectsToUpdate, spacesToAdd, spacesToRemove),
+      ]);
     }
 
     const isSharedToAllSpaces = spacesToAdd.includes(ALL_SPACES_ID);

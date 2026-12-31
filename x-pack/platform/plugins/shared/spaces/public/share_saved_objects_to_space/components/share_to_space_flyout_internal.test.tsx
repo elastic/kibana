@@ -20,6 +20,7 @@ import { RelativesFooter } from './relatives_footer';
 import { SelectableSpacesControl } from './selectable_spaces_control';
 import { ShareModeControl } from './share_mode_control';
 import { getShareToSpaceFlyoutComponent } from './share_to_space_flyout';
+import { throwIfObjectsFailed } from './share_to_space_flyout_internal';
 import type { Space } from '../../../common';
 import { ALL_SPACES_ID } from '../../../common/constants';
 import { getSpacesContextProviderWrapper } from '../../spaces_context';
@@ -397,6 +398,33 @@ describe('ShareToSpaceFlyout', () => {
 
     expect(mockSpacesManager.updateSavedObjectsSpaces).toHaveBeenCalled();
     expect(mockToastNotifications.addError).toHaveBeenCalled();
+  });
+
+  it('shows an error and keeps the flyout open when the API reports an error for an object', async () => {
+    const { onClose, mockSpacesManager, mockToastNotifications, savedObjectToShare } =
+      await setup();
+    const { type, id } = savedObjectToShare;
+
+    mockSpacesManager.updateSavedObjectsSpaces.mockResolvedValue({
+      objects: [
+        {
+          type,
+          id,
+          spaces: ['space-1'],
+          error: { error: 'Forbidden', message: 'Unable to update', statusCode: 403 },
+        },
+      ],
+    });
+
+    changeSpaceSelection(['space-1', 'space-2']);
+    await clickButton('save');
+
+    expect(mockSpacesManager.updateSavedObjectsSpaces).toHaveBeenCalled();
+    expect(mockToastNotifications.addSuccess).not.toHaveBeenCalled();
+    expect(mockToastNotifications.addError).toHaveBeenCalledTimes(1);
+    const [[error]] = mockToastNotifications.addError.mock.calls;
+    expect(error.message).toBe(`[${type}/${id}] Unable to update`);
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('allows the form to be filled out to add a space', async () => {
@@ -982,5 +1010,44 @@ describe('ShareToSpaceFlyout', () => {
       changeSpaceSelection(['*']);
       expectButton('continue');
     });
+  });
+});
+
+describe('throwIfObjectsFailed', () => {
+  it('does nothing when no object has an error', () => {
+    expect(() =>
+      throwIfObjectsFailed([
+        { objects: [{ type: 'dashboard', id: '1', spaces: ['default', 'space-2'] }] },
+        undefined,
+      ])
+    ).not.toThrow();
+  });
+
+  it('throws with the details of every failed object', () => {
+    expect(() =>
+      throwIfObjectsFailed([
+        {
+          objects: [
+            { type: 'dashboard', id: '1', spaces: ['default', 'space-2'] },
+            {
+              type: 'index-pattern',
+              id: '2',
+              spaces: ['default'],
+              error: { error: 'Forbidden', message: 'Unable to update', statusCode: 403 },
+            },
+          ],
+        },
+        {
+          objects: [
+            {
+              type: 'visualization',
+              id: '3',
+              spaces: [],
+              error: { error: 'Not Found', message: 'Saved object not found', statusCode: 404 },
+            },
+          ],
+        },
+      ])
+    ).toThrow('[index-pattern/2] Unable to update; [visualization/3] Saved object not found');
   });
 });
