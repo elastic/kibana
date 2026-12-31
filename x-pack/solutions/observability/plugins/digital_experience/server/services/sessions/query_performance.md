@@ -432,18 +432,38 @@ Passing the batch's session ids as a Query DSL `filter: { terms: { ... } }` inst
 `WHERE ... IN (<ids>)` list keeps the statement constant size and skips analyzing and optimizing
 thousands of literal AST nodes across all 7 `FORK` branches (elastic/rum-dev#269). Keeping
 `attributes.session.id != ""` in `WHERE` retains `SingleValueQuery` so multi-valued documents are
-still excluded.
+still excluded (verified on a test index: `IN` = 1, bare `filter` = 2, `filter` + `!= ""` = 1).
 
-Single-node ES 9.7.0-SNAPSHOT (2 GB heap, ~285k synthetic OTel events across 14 indices, query cache
-cleared before every run, medians of 11 alternating wall runs and 5 profiled runs, identical rows):
+3-node ES 9.7.0-SNAPSHOT cluster (1 pure coordinator/ingest node + 2 data nodes, 1.5 GB heap each,
+496,500 synthetic OTel events + summaries across 28 shards evenly split 14/14, query cache cleared
+before every run, medians of 11 alternating wall runs and 5 profiled runs, identical rows):
 
-| Query | Terms | Wall (`IN` / `filter`) | Planning (`IN` / `filter`) | Driver CPU (`IN` / `filter`) |
-| --- | ---: | ---: | ---: | ---: |
-| Browser `sessionSummaryQuery` (5,000 ids) | 5,000 | 532 / 259 ms (−51%) | 257 / 38 ms | 181 / 185 ms |
-| Browser `sessionSummaryQuery` (1,000 ids) | 1,000 | 137 / 88 ms (−36%) | 80 / 42 ms | 43 / 37 ms |
-| Browser `rawSessionCountsQuery` (5,000 ids) | 5,000 | 54 / 26 ms (−52%) | 24 / 2 ms | 17 / 16 ms |
-| Mobile `mobileSessionSummaryQuery` (5,000 ids) | 14,995 | 1,047 / 929 ms (−11%) | 115 / 14 ms | 4,241 / 4,291 ms |
-| Mobile `mobileCrashGroupSummaryQuery` (5,000 ids) | 14,995 | 126 / 24 ms (−81%) | 89 / 6 ms | 12 / 8 ms |
+| Query | Terms | Wall (`IN` / `filter`) | Planning (`IN` / `filter`) | `_field_caps` | Driver CPU (`IN` / `filter`) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Browser `sessionSummaryQuery` (50 ids) | 50 | 91 / 91 ms (0%) | 46 / 43 ms | 2.3 / 2.3 ms | 21 / 25 ms |
+| Browser `sessionSummaryQuery` (500 ids) | 500 | 115 / 88 ms (−24%) | 61 / 41 ms | 2.0 / 2.1 ms | 29 / 28 ms |
+| Browser `sessionSummaryQuery` (1,000 ids) | 1,000 | 152 / 97 ms (−36%) | 79 / 42 ms | 1.9 / 2.0 ms | 40 / 43 ms |
+| Browser `sessionSummaryQuery` (2,500 ids) | 2,500 | 297 / 144 ms (−52%) | 145 / 39 ms | 1.8 / 1.8 ms | 86 / 78 ms |
+| Browser `sessionSummaryQuery` (5,000 ids) | 5,000 | 545 / 214 ms (−61%) | 256 / 39 ms | 1.9 / 1.9 ms | 160 / 169 ms |
+| Browser `rawSessionCountsQuery` (5,000 ids) | 5,000 | 63 / 22 ms (−65%) | 25 / 2 ms | 0.9 / 1.2 ms | 18 / 20 ms |
+| Browser `existingSessionCountsQuery` (5,000 ids) | 5,000 | 18 / 8 ms (−56%) | 8 / 2 ms | 0.7 / 1.0 ms | 4 / 4 ms |
+| Mobile `mobileSessionSummaryQuery` (1,000 ids) | 2,998 | 218 / 184 ms (−16%) | 29 / 12 ms | 1.5 / 1.7 ms | 276 / 275 ms |
+| Mobile `mobileSessionSummaryQuery` (5,000 ids) | 14,995 | 623 / 455 ms (−27%) | 106 / 13 ms | 1.7 / 2.5 ms | 1,382 / 1,379 ms |
+| Mobile `mobileCrashGroupSummaryQuery` (5,000 ids) | 14,995 | 196 / 29 ms (−85%) | 89 / 6 ms | 1.1 / 2.1 ms | 9 / 9 ms |
+
+Concurrent throughput over 4 distinct 5,000-session browser batches (20,000 sessions, medians of 3
+alternating rounds on the 3-node cluster):
+
+| Concurrency | `IN` | `filter` | Delta | Throughput |
+| --- | ---: | ---: | ---: | --- |
+| 2 | 1,395 ms | 720 ms | −48% | 14.3k → 27.8k sessions/s |
+| 4 | 1,035 ms | 597 ms | −42% | 19.3k → 33.5k sessions/s |
+
+Transport serialization of `filter` added 0 to 1.0 ms to `_field_caps` across nodes, while saving
+up to 217 ms of single-threaded coordinator planning per batch (flat ~40 ms regardless of batch
+size). Note: unlike ES|QL `IN` (which auto-rewrites `text` fields to `.keyword`), a Query DSL
+`terms` filter queries the field directly, so `attributes.session.id` must remain mapped as `keyword`
+(as in the OTel templates).
 
 ## Tried and dropped
 
