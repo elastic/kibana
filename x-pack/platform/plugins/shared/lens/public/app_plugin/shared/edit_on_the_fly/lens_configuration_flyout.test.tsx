@@ -27,11 +27,23 @@ import * as getApplicationUserMessagesModule from '../../get_application_user_me
 import { coreContextMock } from '@kbn/core-base-browser/mocks';
 import { CoreEnvContextProvider } from '@kbn/react-kibana-context-env';
 import { trackCreateUiCounterEvents } from '../../../lens_ui_telemetry';
+import { LENS_ESQL_CONVERSION_EVENT_TYPE } from '../../../lens_ui_telemetry/esql_conversion_events';
+import { getLensFeatureFlags } from '../../../get_feature_flags';
+import { useEsqlConversionCheck } from './use_esql_conversion_check';
 
 jest.mock('../../../lens_ui_telemetry', () => ({
   ...jest.requireActual('../../../lens_ui_telemetry'),
   trackCreateUiCounterEvents: jest.fn(),
 }));
+
+jest.mock('../../../get_feature_flags', () => ({
+  getLensFeatureFlags: jest.fn(() => ({ enableEsqlConversion: false })),
+}));
+
+jest.mock('./use_esql_conversion_check', () => {
+  const actual = jest.requireActual('./use_esql_conversion_check');
+  return { ...actual, useEsqlConversionCheck: jest.fn(actual.useEsqlConversionCheck) };
+});
 
 const createAddContextMock = () => {
   return jest.fn().mockImplementation((element) => (
@@ -484,6 +496,229 @@ describe('LensEditConfigurationFlyout', () => {
       );
       await userEvent.click(screen.getByTestId('applyFlyoutButton'));
       expect(trackCreateUiCounterEvents).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('ES|QL conversion telemetry', () => {
+    const convertibleLayers = [
+      {
+        id: 'layer1',
+        icon: 'layers',
+        name: 'Layer layer1',
+        type: LENS_LAYER_TYPES.DATA,
+        query: 'from index1 | limit 10',
+        isConvertibleToEsql: true,
+        conversionData: { esAggsIdMap: {}, partialRows: true },
+      },
+    ];
+    const enabledConversion = {
+      isConvertToEsqlButtonDisabled: false,
+      convertToEsqlButtonTooltip: 'Convert visualization to ES|QL',
+      convertibleLayers,
+      attributes: esqlLensAttributes,
+    };
+    const baseEventProps = {
+      visualization_type: 'testVis',
+      layer_count: 1,
+      has_query_annotations: false,
+      partial_rows: true,
+      is_new_panel: false,
+    };
+    const renderWithAnalytics = async (propsOverrides: Partial<EditConfigPanelProps> = {}) => {
+      const reportEvent = jest.fn();
+      const coreStart = coreMock.createStart();
+      coreStart.analytics.reportEvent = reportEvent;
+      await renderConfigFlyout({ coreStart, displayFlyoutHeader: true, ...propsOverrides });
+      return reportEvent;
+    };
+    const conversionEvents = (reportEvent: jest.Mock) =>
+      reportEvent.mock.calls
+        .filter(([eventType]) => eventType === LENS_ESQL_CONVERSION_EVENT_TYPE)
+        .map(([, params]) => params);
+
+    beforeEach(() => {
+      jest.mocked(getLensFeatureFlags).mockReturnValue({ enableEsqlConversion: true } as never);
+      jest.mocked(useEsqlConversionCheck).mockReturnValue(enabledConversion);
+    });
+
+    afterEach(() => {
+      jest.mocked(getLensFeatureFlags).mockReturnValue({ enableEsqlConversion: false } as never);
+    });
+
+    const funnelSteps = (reportEvent: jest.Mock) =>
+      conversionEvents(reportEvent).map(({ event_name: name }) => name);
+
+    it('reports the funnel steps: opened, initiated, completed and saved', async () => {
+      const reportEvent = await renderWithAnalytics({
+        onApply: jest.fn().mockResolvedValue(esqlLensAttributes),
+      });
+      expect(conversionEvents(reportEvent)).toEqual([
+        { event_name: 'opened', visualization_type: 'testVis', is_new_panel: false },
+      ]);
+
+      await userEvent.click(screen.getByLabelText('Convert to ES|QL'));
+      expect(conversionEvents(reportEvent)[1]).toEqual({
+        ...baseEventProps,
+        event_name: 'initiated',
+      });
+
+      await userEvent.click(screen.getByTestId('confirmModalConfirmButton'));
+      expect(conversionEvents(reportEvent)[2]).toEqual({
+        ...baseEventProps,
+        event_name: 'completed',
+      });
+
+      await userEvent.click(screen.getByTestId('applyFlyoutButton'));
+      await waitFor(() =>
+        expect(funnelSteps(reportEvent)).toEqual(['opened', 'initiated', 'completed', 'saved'])
+      );
+      expect(conversionEvents(reportEvent)[3]).toEqual({ ...baseEventProps, event_name: 'saved' });
+    });
+
+    it('reports a cancelled step when the modal is dismissed', async () => {
+      const reportEvent = await renderWithAnalytics();
+
+      await userEvent.click(screen.getByLabelText('Convert to ES|QL'));
+      await userEvent.click(screen.getByTestId('confirmModalCancelButton'));
+
+      expect(funnelSteps(reportEvent)).toEqual(['opened', 'initiated', 'cancelled']);
+    });
+
+    it('reports not_clicked with the button availability when the flyout is applied without a click', async () => {
+      const reportEvent = await renderWithAnalytics({ isNewPanel: true });
+
+      await userEvent.click(screen.getByTestId('applyFlyoutButton'));
+
+      expect(conversionEvents(reportEvent)).toEqual([
+        { event_name: 'opened', visualization_type: 'testVis', is_new_panel: true },
+        {
+          event_name: 'not_clicked',
+          visualization_type: 'testVis',
+          is_new_panel: true,
+          is_available: true,
+        },
+      ]);
+    });
+
+    it('reports not_clicked when the flyout is cancelled without a click', async () => {
+      const reportEvent = await renderWithAnalytics();
+
+      await userEvent.click(screen.getByTestId('cancelFlyoutButton'));
+
+      expect(funnelSteps(reportEvent)).toEqual(['opened', 'not_clicked']);
+    });
+
+    it('reports not_clicked once when the flyout goes away without Apply or Cancel', async () => {
+      const reportEvent = jest.fn();
+      const coreStart = coreMock.createStart();
+      coreStart.analytics.reportEvent = reportEvent;
+      const { unmount } = await renderConfigFlyout({ coreStart, displayFlyoutHeader: true });
+
+      unmount();
+
+      expect(funnelSteps(reportEvent)).toEqual(['opened', 'not_clicked']);
+    });
+
+    it('reports not_clicked once when the page is hidden, and not again on unmount', async () => {
+      const reportEvent = jest.fn();
+      const coreStart = coreMock.createStart();
+      coreStart.analytics.reportEvent = reportEvent;
+      const { unmount } = await renderConfigFlyout({ coreStart, displayFlyoutHeader: true });
+
+      window.dispatchEvent(new Event('pagehide'));
+      unmount();
+
+      expect(funnelSteps(reportEvent)).toEqual(['opened', 'not_clicked']);
+    });
+
+    it('does not report not_clicked on unmount after the flyout was cancelled', async () => {
+      const reportEvent = jest.fn();
+      const coreStart = coreMock.createStart();
+      coreStart.analytics.reportEvent = reportEvent;
+      const { unmount } = await renderConfigFlyout({ coreStart, displayFlyoutHeader: true });
+
+      await userEvent.click(screen.getByTestId('cancelFlyoutButton'));
+      unmount();
+
+      expect(funnelSteps(reportEvent)).toEqual(['opened', 'not_clicked']);
+    });
+
+    it('does not report not_clicked once the convert button was clicked', async () => {
+      const reportEvent = await renderWithAnalytics();
+
+      await userEvent.click(screen.getByLabelText('Convert to ES|QL'));
+      await userEvent.click(screen.getByTestId('confirmModalCancelButton'));
+      await userEvent.click(screen.getByTestId('cancelFlyoutButton'));
+
+      expect(funnelSteps(reportEvent)).not.toContain('not_clicked');
+    });
+
+    it('does not report a saved step for an ES|QL chart that was not converted in this session', async () => {
+      const reportEvent = await renderWithAnalytics({
+        onApply: jest.fn().mockResolvedValue(esqlLensAttributes),
+      });
+
+      await userEvent.click(screen.getByTestId('applyFlyoutButton'));
+
+      expect(funnelSteps(reportEvent)).toEqual(['opened', 'not_clicked']);
+    });
+
+    it('does not report a saved step when the converted chart is discarded', async () => {
+      const reportEvent = await renderWithAnalytics();
+
+      await userEvent.click(screen.getByLabelText('Convert to ES|QL'));
+      await userEvent.click(screen.getByTestId('confirmModalConfirmButton'));
+      await userEvent.click(screen.getByTestId('cancelFlyoutButton'));
+
+      expect(funnelSteps(reportEvent)).toEqual(['opened', 'initiated', 'completed']);
+    });
+
+    it('reports why the conversion is unavailable once per reason, and again when closing without a click', async () => {
+      jest.mocked(useEsqlConversionCheck).mockReturnValue({
+        isConvertToEsqlButtonDisabled: true,
+        convertToEsqlButtonTooltip: 'Formula operations will be supported in an upcoming update.',
+        convertibleLayers: [],
+        failureReason: 'formula_not_supported',
+      });
+      const reportEvent = await renderWithAnalytics();
+
+      await waitFor(() =>
+        expect(conversionEvents(reportEvent)).toEqual([
+          { event_name: 'opened', visualization_type: 'testVis', is_new_panel: false },
+          {
+            event_name: 'unavailable',
+            visualization_type: 'testVis',
+            is_new_panel: false,
+            failure_reason: 'formula_not_supported',
+          },
+        ])
+      );
+
+      // re-rendering the flyout must not report the same reason again
+      await userEvent.click(screen.getByTestId('applyFlyoutButton'));
+      expect(conversionEvents(reportEvent).slice(2)).toEqual([
+        {
+          event_name: 'not_clicked',
+          visualization_type: 'testVis',
+          is_new_panel: false,
+          is_available: false,
+          failure_reason: 'formula_not_supported',
+        },
+      ]);
+    });
+
+    it('does not report anything when the conversion feature is off', async () => {
+      jest.mocked(getLensFeatureFlags).mockReturnValue({ enableEsqlConversion: false } as never);
+      jest.mocked(useEsqlConversionCheck).mockReturnValue({
+        isConvertToEsqlButtonDisabled: true,
+        convertToEsqlButtonTooltip: '',
+        convertibleLayers: [],
+        failureReason: 'unknown',
+      });
+      const reportEvent = await renderWithAnalytics();
+      await userEvent.click(screen.getByTestId('cancelFlyoutButton'));
+
+      expect(conversionEvents(reportEvent)).toEqual([]);
     });
   });
 

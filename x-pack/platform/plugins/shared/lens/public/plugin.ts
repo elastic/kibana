@@ -160,6 +160,7 @@ import {
   createXYOverlayProviderRegistry,
   type XYOverlayProviderRegistry,
 } from './xy_overlay_providers';
+import { registerEsqlConversionEventType } from './lens_ui_telemetry/esql_conversion_events';
 
 export type { SaveProps } from './app_plugin';
 
@@ -381,6 +382,8 @@ export class LensPlugin {
       contentManagement,
     }: LensPluginSetupDependencies
   ) {
+    registerEsqlConversionEventType(core.analytics);
+
     const startServices = createStartServicesGetter(core.getStartServices);
 
     const getStartServicesForEmbeddable = async (): Promise<LensEmbeddableStartServices> => {

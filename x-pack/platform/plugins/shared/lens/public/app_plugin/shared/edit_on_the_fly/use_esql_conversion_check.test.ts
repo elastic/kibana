@@ -212,6 +212,7 @@ describe('useEsqlConversionCheck', () => {
     expect(result.current.convertToEsqlButtonTooltip).toBe(
       getFailureTooltipText('formula_not_supported')
     );
+    expect(result.current.failureReason).toBe('formula_not_supported');
     expect(convertFormBasedToTextBasedLayer).not.toHaveBeenCalled();
   });
 
@@ -221,6 +222,7 @@ describe('useEsqlConversionCheck', () => {
     const { result } = renderHook(() => useEsqlConversionCheck(true, hookParams, hookServices));
 
     expect(result.current.isConvertToEsqlButtonDisabled).toBe(false);
+    expect(result.current.failureReason).toBeUndefined();
     expect(convertFormBasedToTextBasedLayer).toHaveBeenCalledWith(
       expect.objectContaining({
         layersToConvert: [
@@ -359,6 +361,7 @@ describe('useEsqlConversionCheck', () => {
 
     expect(result.current.isConvertToEsqlButtonDisabled).toBe(true);
     expect(result.current.convertToEsqlButtonTooltip).toBe(getFailureTooltipText(expectedReason));
+    expect(result.current.failureReason).toBe(expectedReason);
   });
 
   it.each(['average', 'formula'])(
