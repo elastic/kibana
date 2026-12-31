@@ -272,6 +272,16 @@ describe('pull_request pipeline generation', () => {
 
   it.each([
     'x-pack/platform/plugins/shared/fleet/server/tasks/version_specific_policy_assignment_task.ts',
+    'x-pack/platform/plugins/shared/fleet/server/services/agent_policy_update.ts',
+    'x-pack/platform/plugins/shared/fleet/server/services/package_policy.ts',
+    'x-pack/platform/plugins/shared/fleet/server/services/package_policies/experimental_datastream_features.ts',
+    'x-pack/platform/plugins/shared/fleet/server/services/epm/packages/install.ts',
+    'x-pack/platform/plugins/shared/fleet/server/services/epm/packages/rollback.ts',
+    'x-pack/platform/plugins/shared/fleet/server/services/spaces/agent_policy.ts',
+    'x-pack/platform/plugins/shared/fleet/server/services/backfill_policy_base_id.ts',
+    'x-pack/platform/plugins/shared/fleet/server/tasks/setup/run_backfill_policy_base_id.ts',
+    'x-pack/platform/plugins/shared/fleet/server/tasks/fleet_policy_revisions_cleanup/sweep_orphaned_fleet_policies.ts',
+    'x-pack/platform/plugins/shared/fleet/server/services/agents/reassign.ts',
     'x-pack/platform/plugins/shared/fleet/server/services/utils/sentinel_policy_version.ts',
     'x-pack/platform/plugins/shared/fleet/common/services/version_specific_policies_utils.ts',
     'x-pack/platform/plugins/shared/fleet/test/scout_fleet_real_agent/api/tests/sentinel_policy_version.spec.ts',
@@ -294,6 +304,23 @@ describe('pull_request pipeline generation', () => {
   it('does not trigger Scout Fleet real agent for an unrelated Fleet plugin change', async () => {
     const changes = [
       { filename: 'x-pack/platform/plugins/shared/fleet/server/services/agents/agent.ts' },
+    ];
+    mockGetPrChangesCached.mockResolvedValue(changes);
+    mockDoAnyChangesMatch.mockImplementation((paths, scopedChanges) =>
+      realDoAnyChangesMatch(paths, scopedChanges ?? changes)
+    );
+    const emitted = waitForEmission();
+
+    await importPipelineModule();
+    const output = await emitted;
+
+    expect(output).not.toContain('scout-fleet-real-agent');
+  });
+
+  it('does not trigger Scout Fleet real agent for a unit test change', async () => {
+    const changes = [
+      { filename: 'x-pack/platform/plugins/shared/fleet/server/services/package_policy.test.ts' },
+      { filename: 'x-pack/platform/plugins/shared/fleet/server/services/agents/reassign.test.ts' },
     ];
     mockGetPrChangesCached.mockResolvedValue(changes);
     mockDoAnyChangesMatch.mockImplementation((paths, scopedChanges) =>

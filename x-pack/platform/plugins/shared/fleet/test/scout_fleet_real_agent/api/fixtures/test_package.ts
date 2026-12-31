@@ -9,8 +9,11 @@ import execa from 'execa';
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
+import type { EsClient } from '@kbn/scout';
 
 const API_VERSION_HEADER = { 'elastic-api-version': '2023-10-31' };
+const UPLOAD_ATTEMPTS = 5;
+const UPLOAD_RETRY_DELAY_MS = 5000;
 
 // The test packages of the Fleet API integration tests. Some are copies of packages of the registry
 // with an agent version condition added, which the packages of the registry do not have (yet).
@@ -31,8 +34,12 @@ interface KbnClientLike {
 export interface UploadedTestPackage {
   name: string;
   version: string;
-  /** Uninstalls the package. The package policies of the package have to be deleted first. */
-  uninstall: () => Promise<void>;
+  /**
+   * Uninstalls the package and deletes the data streams its agents created, which Fleet keeps: an
+   * upload of the package refuses data streams of its datasets that it does not own. The package
+   * policies of the package have to be deleted and the agents stopped first.
+   */
+  uninstall: (esClient: EsClient) => Promise<void>;
 }
 
 /**
@@ -62,12 +69,26 @@ export const uploadTestPackage = async (
       { encoding: null }
     );
 
-    await kbnClient.request({
-      method: 'POST',
-      path: '/api/fleet/epm/packages',
-      headers: { ...API_VERSION_HEADER, 'content-type': 'application/gzip' },
-      body: archive,
-    });
+    // Fleet accepts one upload every 10 seconds: retry while it answers with too many requests
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await kbnClient.request({
+          method: 'POST',
+          path: '/api/fleet/epm/packages',
+          headers: { ...API_VERSION_HEADER, 'content-type': 'application/gzip' },
+          body: archive,
+        });
+        break;
+      } catch (error) {
+        const isTooManyRequests =
+          (error as { status?: number }).status === 429 ||
+          String(error).includes('Too many requests');
+        if (attempt >= UPLOAD_ATTEMPTS || !isTooManyRequests) {
+          throw error;
+        }
+        await new Promise((resolve) => setTimeout(resolve, UPLOAD_RETRY_DELAY_MS));
+      }
+    }
   } finally {
     await fs.rm(workDir, { recursive: true, force: true });
   }
@@ -75,13 +96,24 @@ export const uploadTestPackage = async (
   return {
     name: uploadName,
     version: packageVersion,
-    uninstall: async () => {
-      await kbnClient.request({
-        method: 'DELETE',
-        path: `/api/fleet/epm/packages/${uploadName}/${packageVersion}`,
-        headers: API_VERSION_HEADER,
-        body: { force: true },
-      });
+    uninstall: async (esClient: EsClient) => {
+      try {
+        await kbnClient.request({
+          method: 'DELETE',
+          path: `/api/fleet/epm/packages/${uploadName}/${packageVersion}`,
+          headers: API_VERSION_HEADER,
+          body: { force: true },
+        });
+      } finally {
+        // deleted by name: a wildcard delete is refused by `action.destructive_requires_name`
+        const { data_streams: dataStreams } = await esClient.indices.getDataStream({
+          name: `*-${uploadName}.*`,
+          expand_wildcards: 'all',
+        });
+        if (dataStreams.length > 0) {
+          await esClient.indices.deleteDataStream({ name: dataStreams.map(({ name }) => name) });
+        }
+      }
     },
   };
 };

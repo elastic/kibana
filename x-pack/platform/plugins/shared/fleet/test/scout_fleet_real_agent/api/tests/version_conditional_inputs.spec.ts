@@ -231,7 +231,7 @@ for (const testCase of CASES) {
         agent = await realFleet.enrollAgent(agentPolicyId, { allowUnhealthy: true });
       });
 
-      apiTest.afterAll(async ({ kbnClient }) => {
+      apiTest.afterAll(async ({ esClient, kbnClient }) => {
         await agent?.stop().catch(() => undefined);
         await kbnClient
           .request({
@@ -249,7 +249,7 @@ for (const testCase of CASES) {
             body: { agentPolicyId, force: true },
           })
           .catch(() => undefined);
-        await uploadedPackage?.uninstall().catch(() => undefined);
+        await uploadedPackage?.uninstall(esClient).catch(() => undefined);
       });
 
       apiTest(

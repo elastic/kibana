@@ -7,7 +7,10 @@
 
 import expect from '@kbn/expect';
 
-import { AGENT_POLICY_VERSION_SEPARATOR } from '@kbn/fleet-plugin/common/constants';
+import {
+  AGENT_POLICY_SAVED_OBJECT_TYPE,
+  AGENT_POLICY_VERSION_SEPARATOR,
+} from '@kbn/fleet-plugin/common/constants';
 import { getSentinelVersionPolicyId } from '@kbn/fleet-plugin/common/services';
 import type { FtrProviderContextWithServices } from '../ftr_provider_context';
 import { cleanupAgentDocs, createAgentDoc } from '../helpers';
@@ -17,6 +20,7 @@ export default function (providerContext: FtrProviderContextWithServices) {
   const supertest = getService('supertest');
   const es = getService('es');
   const retry = getService('retry');
+  const kibanaServer = getService('kibanaServer');
   const TASK_INTERVAL = 30000; // as set in the config
 
   let policyId: string;
@@ -563,6 +567,52 @@ export default function (providerContext: FtrProviderContextWithServices) {
           .post('/api/fleet/agent_policies/delete')
           .send({ agentPolicyId: normalPolicyId })
           .set('kbn-xsrf', 'xxxx');
+      }
+    });
+
+    it('should leave agents of managed and agentless policies on the plain policy', async () => {
+      const createPolicy = async (name: string, attributes: Record<string, unknown> = {}) => {
+        const { body } = await supertest
+          .post('/api/fleet/agent_policies')
+          .set('kbn-xsrf', 'xxxx')
+          .send({ name: `${name} ${Date.now()}`, namespace: 'default', ...attributes })
+          .expect(200);
+        return body.item.id as string;
+      };
+      const normalPolicyId = await createPolicy('Sentinel Control Policy');
+      const managedPolicyId = await createPolicy('Managed Policy', { is_managed: true });
+      // `supports_agentless` is only accepted by the API with agentless enabled: set it on the
+      // saved object instead
+      const agentlessPolicyId = await createPolicy('Agentless Policy');
+      await kibanaServer.savedObjects.update({
+        type: AGENT_POLICY_SAVED_OBJECT_TYPE,
+        id: agentlessPolicyId,
+        attributes: { supports_agentless: true },
+      });
+
+      try {
+        await createAgentDoc(providerContext, 'normal-agent', normalPolicyId, '8.18.0');
+        await createAgentDoc(providerContext, 'managed-agent', managedPolicyId, '8.18.0');
+        await createAgentDoc(providerContext, 'agentless-agent', agentlessPolicyId, '8.18.0');
+
+        await waitForTask();
+
+        // the agent of the other policy shows that the task ran
+        await retry.tryForTime(30000, async () => {
+          const agent = await getAgent('normal-agent');
+          expect(agent.policy_id).to.be(getSentinelVersionPolicyId(normalPolicyId));
+        });
+        // managed and agentless agents are enrolled with the plain id, a move breaks their re-enrollment
+        expect((await getAgent('managed-agent')).policy_id).to.be(managedPolicyId);
+        expect((await getAgent('agentless-agent')).policy_id).to.be(agentlessPolicyId);
+      } finally {
+        await cleanupAgentDocs(providerContext);
+        for (const agentPolicyId of [normalPolicyId, managedPolicyId, agentlessPolicyId]) {
+          await supertest
+            .post('/api/fleet/agent_policies/delete')
+            .send({ agentPolicyId, force: true })
+            .set('kbn-xsrf', 'xxxx');
+        }
       }
     });
 

@@ -272,21 +272,36 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
       pipeline.push(renderSteps(fleetCypressSteps(), cancelOnGate));
     }
 
-    // Docker Fleet Server + Elastic Agent: only for the policy version code paths and this suite,
-    // not for every Fleet change.
+    // Docker Fleet Server + Elastic Agent: only for the code paths that build or assign
+    // version-specific policies and this suite, not for every Fleet change.
     if (
       // Scout suite: changes to its own Scout tests must still trigger it.
-      (await doAnyChangesMatch([
-        /^x-pack\/platform\/plugins\/shared\/fleet\/server\/tasks\/version_specific_policy_assignment_task/,
-        /^x-pack\/platform\/plugins\/shared\/fleet\/server\/services\/agent_policy\.ts/,
-        /^x-pack\/platform\/plugins\/shared\/fleet\/server\/services\/agent_policies\//,
-        /^x-pack\/platform\/plugins\/shared\/fleet\/server\/services\/utils\/(version_specific_policies|sentinel_policy_version)/,
-        /^x-pack\/platform\/plugins\/shared\/fleet\/common\/services\/version_specific_polic/,
-        /^x-pack\/platform\/plugins\/shared\/fleet\/test\/scout_fleet_real_agent/,
-        /^src\/platform\/packages\/shared\/kbn-scout\/src\/servers\/configs\/config_sets\/fleet_real_agent/,
-        /^\.buildkite\/pipeline-utils\/step-library\/steps\/scout_fleet_real_agent\.ts/,
-        /^\.buildkite\/scripts\/steps\/test\/scout_fleet_real_agent\.sh/,
-      ])) ||
+      (await doAnyChangesMatch(
+        [
+          /^x-pack\/platform\/plugins\/shared\/fleet\/server\/tasks\/version_specific_policy_assignment_task/,
+          /^x-pack\/platform\/plugins\/shared\/fleet\/server\/services\/agent_policy(_create|_update)?\.ts/,
+          /^x-pack\/platform\/plugins\/shared\/fleet\/server\/services\/agent_policies\//,
+          // integration edits, package install, upgrade and rollback recompile the policy variants
+          /^x-pack\/platform\/plugins\/shared\/fleet\/server\/services\/package_polic(y|ies)/,
+          /^x-pack\/platform\/plugins\/shared\/fleet\/server\/services\/epm\/packages\/(install|update|reinstall|rollback)\.ts/,
+          /^x-pack\/platform\/plugins\/shared\/fleet\/server\/services\/epm\/packages\/install_state_machine\//,
+          // policies in non-default spaces
+          /^x-pack\/platform\/plugins\/shared\/fleet\/server\/services\/spaces\//,
+          // backfills on setup and cleanup of the variant documents
+          /^x-pack\/platform\/plugins\/shared\/fleet\/server\/services\/backfill_policy_base_id\.ts/,
+          /^x-pack\/platform\/plugins\/shared\/fleet\/server\/tasks\/setup\/run_backfill_policy_base_id/,
+          /^x-pack\/platform\/plugins\/shared\/fleet\/server\/tasks\/fleet_policy_revisions_cleanup\//,
+          /^x-pack\/platform\/plugins\/shared\/fleet\/server\/services\/agents\/reassign/,
+          /^x-pack\/platform\/plugins\/shared\/fleet\/server\/services\/utils\/(version_specific_policies|sentinel_policy_version)/,
+          /^x-pack\/platform\/plugins\/shared\/fleet\/common\/services\/version_specific_polic/,
+          /^x-pack\/platform\/plugins\/shared\/fleet\/test\/scout_fleet_real_agent/,
+          /^src\/platform\/packages\/shared\/kbn-scout\/src\/servers\/configs\/config_sets\/fleet_real_agent/,
+          /^\.buildkite\/pipeline-utils\/step-library\/steps\/scout_fleet_real_agent\.ts/,
+          /^\.buildkite\/scripts\/steps\/test\/scout_fleet_real_agent\.sh/,
+        ],
+        // unit tests do not change what the real agents run
+        (await getPrChangesCached()).filter(({ filename }) => !/\.test\.tsx?$/.test(filename))
+      )) ||
       GITHUB_PR_LABELS.includes('ci:scout-fleet-real-agent') ||
       ALL_UI_TEST_SUITES
     ) {
