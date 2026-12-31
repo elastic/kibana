@@ -34,7 +34,10 @@ export interface OwnerProfilePrivilegeChecker {
     atSpace: (
       spaceId: string,
       privileges: { kibana: string[] }
-    ) => Promise<{ hasPrivilegeUids: string[]; errors?: { count: number } }>;
+    ) => Promise<{
+      hasPrivilegeUids: string[];
+      errors?: { count: number; details?: Record<string, { type: string; reason: string }> };
+    }>;
   };
 }
 
@@ -103,7 +106,12 @@ export const getOwnerCredentialParams = (
   };
 };
 
-/** Checks which user profile UIDs are enabled and have workflow execute privileges in `spaceId`. */
+export type OwnerProfileAccess = {
+  allowed: ReadonlySet<string>;
+  unavailable: ReadonlySet<string>;
+} | null;
+
+/** Check profiles in one batch, distinguishing per-UID errors from a failed space-wide check. */
 export const checkOwnerProfilesExecuteAccess = async (
   deps: {
     authz?: OwnerProfilePrivilegeChecker;
@@ -111,7 +119,7 @@ export const checkOwnerProfilesExecuteAccess = async (
   },
   spaceId: string,
   uids: Set<string>
-): Promise<Set<string> | null> => {
+): Promise<OwnerProfileAccess> => {
   const { authz, userProfile } = deps;
   if (!authz) return null;
   try {
@@ -121,11 +129,21 @@ export const checkOwnerProfilesExecuteAccess = async (
         kibana: [authz.actions.api.get(WorkflowsManagementApiActions.execute)],
       }),
     ]);
-    if (result.errors?.count) return null;
-    const allowed = new Set(result.hasPrivilegeUids);
-    return new Set(
-      profiles.filter(({ uid, enabled }) => enabled && allowed.has(uid)).map(({ uid }) => uid)
+    const failedUids = Object.keys(result.errors?.details ?? {});
+    if (
+      failedUids.length !== (result.errors?.count ?? 0) ||
+      failedUids.some((uid) => !uids.has(uid))
+    ) {
+      return null;
+    }
+    const unavailable = new Set(failedUids);
+    const granted = new Set(result.hasPrivilegeUids);
+    const allowed = new Set(
+      profiles
+        .filter(({ uid, enabled }) => enabled && granted.has(uid) && !unavailable.has(uid))
+        .map(({ uid }) => uid)
     );
+    return { allowed, unavailable };
   } catch {
     return null;
   }

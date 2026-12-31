@@ -11,7 +11,7 @@ import supertest from 'supertest';
 import { kibanaPackageJson } from '@kbn/repo-info';
 import type { IRouter, RouteRegistrar } from '@kbn/core-http-server';
 import { contextServiceMock } from '@kbn/core-http-context-server-mocks';
-import { docLinksServiceMock } from '@kbn/core-doc-links-server-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import { createConfigService } from '@kbn/core-http-server-mocks';
 import type { HttpService, HttpServerSetup } from '@kbn/core-http-server-internal';
 import {
@@ -19,7 +19,7 @@ import {
   PROVENANCE_TELEMETRY_COUNTER_TYPE,
 } from '@kbn/core-http-server-internal';
 import { executionContextServiceMock } from '@kbn/core-execution-context-server-mocks';
-import { userActivityServiceMock } from '@kbn/core-user-activity-server-mocks';
+import { userActivityServiceMock } from '@kbn/core-user-activity-server/mocks';
 import { schema } from '@kbn/config-schema';
 import type { IConfigServiceMock } from '@kbn/config-mocks';
 import type { Logger } from '@kbn/logging';

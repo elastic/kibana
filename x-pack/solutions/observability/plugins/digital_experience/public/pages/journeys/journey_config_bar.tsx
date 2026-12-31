@@ -334,7 +334,7 @@ function JourneyOptions({
           <EuiText size="xs" color="subdued">
             {i18n.translate('xpack.digitalExperience.journeys.includeClicks.help', {
               defaultMessage:
-                'Each click on an element is a step, named by its data-otel-action or selector.',
+                'Each click on an element is a step, named by its label or text, its data-otel-action, or its selector.',
             })}
           </EuiText>
         </EuiFlexItem>

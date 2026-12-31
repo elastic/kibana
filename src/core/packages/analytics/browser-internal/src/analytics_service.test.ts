@@ -8,7 +8,7 @@
  */
 
 import { firstValueFrom, Observable } from 'rxjs';
-import { coreContextMock } from '@kbn/core-base-browser-mocks';
+import { coreContextMock } from '@kbn/core-base-browser/mocks';
 import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser-mocks';
 import { analyticsClientMock } from './analytics_service.test.mocks';
 import { AnalyticsService } from './analytics_service';
