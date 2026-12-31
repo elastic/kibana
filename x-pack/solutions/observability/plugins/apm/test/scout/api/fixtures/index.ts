@@ -14,6 +14,14 @@ export { testData } from '../../shared';
 export {
   COMMON_HEADERS,
   SERVICE_GROUPING_MIN_SERVICES,
+  SERVICE_MAP_STATS_BACKEND,
+  SERVICE_MAP_STATS_DATA,
+  SERVICE_MAP_STATS_END_DATE,
+  SERVICE_MAP_STATS_FRONTEND,
+  SERVICE_MAP_STATS_START_DATE,
+  SERVICE_MAP_STATS_WORKER,
+} from './constants';
+export {
   getServiceMapGroupingNamespace,
   SERVICE_MAP_GROUPING_ELSEWHERE,
   SERVICE_MAP_GROUPING_ELSEWHERE_KUBERNETES_NAMESPACE,
@@ -37,13 +45,6 @@ export {
   SERVICE_MAP_GROUPING_TEAMS,
   SERVICE_MAP_GROUPING_WITHOUT_KUBERNETES_NAMESPACE,
   SERVICE_MAP_GROUPING_WITHOUT_NAMESPACE,
-  SERVICE_MAP_STATS_BACKEND,
-  SERVICE_MAP_STATS_DATA,
-  SERVICE_MAP_STATS_END_DATE,
-  SERVICE_MAP_STATS_FRONTEND,
-  SERVICE_MAP_STATS_START_DATE,
-  SERVICE_MAP_STATS_WORKER,
-} from './constants';
+} from '../../shared/constants';
 export { createServiceGroup, getServiceMap, toSourceQuery } from './helpers';
-export { serviceMapGrouping } from './synthtrace/service_map_grouping';
 export { serviceMapStats } from './synthtrace/service_map_stats';

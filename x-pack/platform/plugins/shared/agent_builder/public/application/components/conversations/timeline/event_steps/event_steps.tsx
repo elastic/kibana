@@ -6,7 +6,8 @@
  */
 
 import React from 'react';
-import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, useEuiTheme } from '@elastic/eui';
+import { css } from '@emotion/react';
 import type { ConversationRoundStep } from '@kbn/agent-builder-common/chat/conversation';
 import {
   isBackgroundAgentCompleteStep,
@@ -18,6 +19,7 @@ import type {
   AttachmentVersionRef,
 } from '@kbn/agent-builder-common/attachments';
 import type { CodeBlockBackground } from '../response/markdown_plugins';
+import { useTurnContentInset } from '../turn_content_inset';
 import { StepItem } from './step_item';
 import { ToolCallGroup } from './steps/tool_call_group';
 import { ToolCallStep } from './steps/tool_call_step';
@@ -40,8 +42,20 @@ export const EventSteps: React.FC<EventStepsProps> = ({
   isAborted = false,
   codeBlockBackground,
 }) => {
+  const { euiTheme } = useEuiTheme();
+  const turnContentInset = useTurnContentInset();
   const displayItems = groupSteps(steps);
   if (displayItems.length === 0) return null;
+
+  // The steps sit size.base apart. A read steer gets size.xl above it and nothing below, where its
+  // own footer row is the space, like a person's message before an agent reply. It also reaches
+  // back to the agent's avatar; only the start edge moves, so the right edge stays on the column's.
+  const readSteerItemStyles = css`
+    margin-block-start: calc(${euiTheme.size.xl} - ${euiTheme.size.base});
+    margin-block-end: calc(-1 * ${euiTheme.size.base});
+    margin-inline-start: calc(-1 * ${turnContentInset});
+    inline-size: calc(100% + ${turnContentInset});
+  `;
 
   return (
     <EuiFlexGroup direction="column" data-test-subj="agentBuilderThinkingPanel">
@@ -59,8 +73,14 @@ export const EventSteps: React.FC<EventStepsProps> = ({
                 </EuiFlexItem>
               );
             }
+            // A delivered message step is a steer the agent has read.
+            const isReadSteer = isDeliveredMessageStep(item.step);
             return (
-              <EuiFlexItem grow={false} key={getStepKey(item.step, item.index)}>
+              <EuiFlexItem
+                grow={false}
+                key={getStepKey(item.step, item.index)}
+                css={isReadSteer ? readSteerItemStyles : undefined}
+              >
                 <StepItem
                   step={item.step}
                   steps={steps}

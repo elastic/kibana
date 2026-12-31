@@ -24,7 +24,7 @@ import {
   type Clock,
   type InitialEvent,
   type StateActionMachine,
-} from '@kbn/core-base-server-internal';
+} from '@kbn/core-base-server/internal';
 import { HEALTH_CHECK_REQUEST_TIMEOUT } from './constants';
 
 const MAX_CLOCK_SKEW_MS = 60_000;
