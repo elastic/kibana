@@ -263,6 +263,8 @@ network:
     - mcp.buildkite.com
     - mcp.dropbox.com
     - mcp.monday.com
+    - mcp.pagerduty.com
+    - mcp.supabase.com
     - mcp.tavily.com
     - monitoring.googleapis.com
     - openapi.gitbook.com
