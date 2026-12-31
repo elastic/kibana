@@ -49,7 +49,7 @@ export const ReferenceAppWizard = () => {
         defaultMessage: 'Explore the app',
       }),
       children: (
-        <ExploreApp directory={selectedDemo.directory} thingsToTry={selectedDemo.thingsToTry} />
+        <ExploreApp readmePath={selectedDemo.readmePath} thingsToTry={selectedDemo.thingsToTry} />
       ),
     },
   ];

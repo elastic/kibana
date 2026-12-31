@@ -13,6 +13,7 @@ export interface ReferenceAppDemo {
   description: string;
   features: string[];
   directory: string; // path inside the cloned search-reference repository
+  readmePath: string;
   setupDescription: string;
   thingsToTry: string[];
 }
@@ -43,6 +44,7 @@ const SEMANTIC_DEMO: ReferenceAppDemo = {
     ),
   ],
   directory: 'use-cases/semantic/demo',
+  readmePath: 'use-cases/semantic/README.md',
   setupDescription: i18n.translate(
     'xpack.elasticsearchHome.referenceAppWizard.semantic.setupDescription',
     {
@@ -83,6 +85,7 @@ export const MULTIMODAL_DEMO: ReferenceAppDemo = {
     ),
   ],
   directory: 'use-cases/multimodal/demo',
+  readmePath: 'use-cases/multimodal/README.md',
   setupDescription: i18n.translate(
     'xpack.elasticsearchHome.referenceAppWizard.multimodal.setupDescription',
     {
@@ -130,6 +133,7 @@ export const RAG_DEMO: ReferenceAppDemo = {
     }),
   ],
   directory: 'use-cases/rag/demo',
+  readmePath: 'use-cases/rag/README.md',
   setupDescription: i18n.translate(
     'xpack.elasticsearchHome.referenceAppWizard.rag.setupDescription',
     {

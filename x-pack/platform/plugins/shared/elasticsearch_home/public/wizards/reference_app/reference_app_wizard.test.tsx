@@ -35,14 +35,14 @@ describe('ReferenceAppWizard', () => {
     const setupCommands = () => screen.getByTestId('elasticsearchHomeReferenceAppSetupCommands');
     const makeItYours = () => screen.getByTestId('elasticsearchHomeReferenceAppMakeItYours');
 
-    expect(setupCommands()).toHaveTextContent('cd use-cases/multimodal/demo');
-    expect(makeItYours()).toHaveTextContent('use-cases/multimodal/demo');
+    expect(setupCommands()).toHaveTextContent(`cd ${MULTIMODAL_DEMO.directory}`);
+    expect(makeItYours()).toHaveTextContent(MULTIMODAL_DEMO.readmePath);
     expect(screen.getByText(MULTIMODAL_HINT)).toBeInTheDocument();
 
-    await userEvent.click(screen.getByTestId('elasticsearchHomeReferenceAppDemo-rag'));
+    await userEvent.click(screen.getByTestId(`elasticsearchHomeReferenceAppDemo-${RAG_DEMO.id}`));
 
-    expect(setupCommands()).toHaveTextContent('cd use-cases/rag/demo');
-    expect(makeItYours()).toHaveTextContent('use-cases/rag/demo');
+    expect(setupCommands()).toHaveTextContent(`cd ${RAG_DEMO.directory}`);
+    expect(makeItYours()).toHaveTextContent(RAG_DEMO.readmePath);
     expect(screen.getByText(RAG_HINT)).toBeInTheDocument();
     expect(screen.queryByText(MULTIMODAL_HINT)).not.toBeInTheDocument();
   });

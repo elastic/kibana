@@ -6,29 +6,50 @@
  */
 
 import React from 'react';
-import { EuiPanel, EuiText, EuiTitle, EuiSpacer } from '@elastic/eui';
+import { EuiCode, EuiPanel, EuiText, EuiTitle, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { FormattedMessage } from '@kbn/i18n-react';
 
 interface ExploreAppProps {
-  directory: string;
+  readmePath: string;
   thingsToTry: string[];
 }
 
-export const ExploreApp = ({ directory, thingsToTry }: ExploreAppProps) => {
+export const ExploreApp = ({ readmePath, thingsToTry }: ExploreAppProps) => {
   const bullets = [
-    i18n.translate('xpack.elasticsearchHome.referenceAppWizard.swapIndexDescription', {
-      defaultMessage: 'Open {directory} and swap in your own index name.',
-      values: { directory },
-    }),
-    i18n.translate('xpack.elasticsearchHome.referenceAppWizard.specDescription', {
-      defaultMessage: "Read the demo's SPEC.md for the reasoning behind its application decisions.",
-    }),
-    i18n.translate('xpack.elasticsearchHome.referenceAppWizard.checkDataDescription', {
-      defaultMessage: 'Check the data the demo loaded in Index Management or Discover.',
-    }),
-    i18n.translate('xpack.elasticsearchHome.referenceAppWizard.onboardingSkillDescription', {
-      defaultMessage: 'Continue building with the Elasticsearch onboarding skill.',
-    }),
+    {
+      id: 'useCaseReadme',
+      content: (
+        <FormattedMessage
+          id="xpack.elasticsearchHome.referenceAppWizard.useCaseReadmeDescription"
+          defaultMessage="Read {readmePath} to learn how to adapt this use case to your own data."
+          values={{ readmePath: <EuiCode>{readmePath}</EuiCode> }}
+        />
+      ),
+    },
+    {
+      id: 'spec',
+      content: (
+        <FormattedMessage
+          id="xpack.elasticsearchHome.referenceAppWizard.specDescription"
+          defaultMessage="Read the demo's {fileName} for the reasoning behind its application decisions."
+          values={{ fileName: <EuiCode>SPEC.md</EuiCode> }}
+        />
+      ),
+    },
+    {
+      id: 'checkData',
+      content: i18n.translate('xpack.elasticsearchHome.referenceAppWizard.checkDataDescription', {
+        defaultMessage: 'Check the data the demo loaded in Index Management or Discover.',
+      }),
+    },
+    {
+      id: 'onboardingSkill',
+      content: i18n.translate(
+        'xpack.elasticsearchHome.referenceAppWizard.onboardingSkillDescription',
+        { defaultMessage: 'Continue building with the Elasticsearch onboarding skill.' }
+      ),
+    },
   ];
 
   return (
@@ -55,15 +76,15 @@ export const ExploreApp = ({ directory, thingsToTry }: ExploreAppProps) => {
         <EuiTitle size="xxs">
           <h3>
             {i18n.translate('xpack.elasticsearchHome.referenceAppWizard.makeItYoursTitle', {
-              defaultMessage: 'Point the demo at your own data',
+              defaultMessage: 'Build with your own data',
             })}
           </h3>
         </EuiTitle>
         <EuiSpacer size="s" />
         <EuiText size="s" color="subdued">
           <ul>
-            {bullets.map((bullet) => (
-              <li key={bullet}>{bullet}</li>
+            {bullets.map(({ id, content }) => (
+              <li key={id}>{content}</li>
             ))}
           </ul>
         </EuiText>
