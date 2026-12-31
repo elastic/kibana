@@ -82,8 +82,8 @@ export const useSaveYamlWithConfirmation = (
         }
       } while (getDraftToSave(store.getState()) !== yamlString);
       onSend();
-      await saveYaml({ id: workflowId, yamlString });
-      return true;
+      // Save and run must not continue after a conflict or other rejected write.
+      return (await saveYaml({ id: workflowId, yamlString })) === true;
     },
     [confirmBreakingChange, confirmDisable, saveYaml, store]
   );

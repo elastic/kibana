@@ -7,11 +7,15 @@
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
+import { Provider } from 'react-redux-v7';
 import { monaco } from '@kbn/code-editor';
+import { mockAuthenticatedUser } from '@kbn/core-security-common/mocks';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { securityMock } from '@kbn/security-plugin/public/mocks';
 import { ServiceAccountEditorWidgets } from './service_account_editor_widgets';
+import { createMockStore } from '../../../../entities/workflows/store/__mocks__/store.mock';
+import { setYamlString } from '../../../../entities/workflows/store/workflow_detail/slice';
 import { useKibana } from '../../../../hooks/use_kibana';
 import { createStartServicesMock, createUseKibanaMockValue } from '../../../../mocks';
 import {
@@ -60,7 +64,12 @@ const mouseEvent = (position: monaco.Position | null): monaco.editor.IEditorMous
   },
 });
 
-const setup = (enabled = true, yaml = 'settings:\n  run_as: ', canManage = false) => {
+const setup = (
+  enabled = true,
+  yaml = 'settings:\n  run_as: ',
+  canManage = false,
+  modesEnabled = false
+) => {
   const directory = {
     isEnabled: () => enabled,
     get: jest.fn().mockResolvedValue(account),
@@ -69,6 +78,7 @@ const setup = (enabled = true, yaml = 'settings:\n  run_as: ', canManage = false
   };
   jest.mocked(useServiceAccountEditor).mockReturnValue(createServiceAccountEditor(directory));
   const services = createStartServicesMock();
+  services.workflowsManagement.runAsModesEnabled = modesEnabled;
   services.security.serviceAccounts.isEnabled.mockReturnValue(enabled);
   services.securityUi = securityMock.createUiApiWithComponents({ core: services });
   services.application.capabilities = {
@@ -98,10 +108,14 @@ const setup = (enabled = true, yaml = 'settings:\n  run_as: ', canManage = false
   });
   model.isDisposed = jest.fn(() => false);
   const queryClient = new QueryClient();
+  const store = createMockStore(services);
+  if (modesEnabled) store.dispatch(setYamlString(yaml));
   const result = render(<ServiceAccountEditorWidgets editor={editor} />, {
     wrapper: ({ children }) => (
       <I18nProvider>
-        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        <QueryClientProvider client={queryClient}>
+          <Provider store={store}>{children}</Provider>
+        </QueryClientProvider>
       </I18nProvider>
     ),
   });
@@ -114,10 +128,26 @@ const setup = (enabled = true, yaml = 'settings:\n  run_as: ', canManage = false
       await descriptor.run(editor);
     });
   };
-  return { ...result, editor, model, directory, action, services };
+  return { ...result, editor, model, directory, action, services, store };
 };
 
 describe('ServiceAccountEditorWidgets', () => {
+  it('opens the shared picker without the account directory and defers changing the draft until Apply', async () => {
+    const draft = 'settings:\n  run_as: # inline\nsteps: []';
+    const { action, store, directory, services } = setup(false, draft, false, true);
+    services.security.authc.getCurrentUser.mockResolvedValue(mockAuthenticatedUser());
+    await action('suggest');
+    await waitFor(() => expect(screen.getByTestId('runAsModeOwner')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('runAsModeOwner'));
+    expect(screen.getByTestId('runAsAccessSection')).toBeInTheDocument();
+    expect(store.getState().detail.yamlString).toBe(draft);
+    fireEvent.click(screen.getByTestId('workflowAccessAndRunAsApply'));
+    expect(store.getState().detail.yamlString).toBe(
+      'settings:\n  run_as: owner # inline\nsteps: []'
+    );
+    expect(directory.list).not.toHaveBeenCalled();
+  });
+
   it('shows descriptions and inserts a newly created account into the current draft', async () => {
     const { action, services, editor, directory } = setup(true, 'settings:\n  run_as: ', true);
     services.security.serviceAccounts.canCreate.mockReturnValue(true);

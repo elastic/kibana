@@ -1,0 +1,93 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { isEqual } from 'lodash';
+import { type Document, parseDocument } from 'yaml';
+import type { AccessControlInput } from '@kbn/entity-access-control';
+import type { WorkflowAccessControlRole, WorkflowDetailDto } from '@kbn/workflows';
+import { findRunAsMode } from '@kbn/workflows';
+
+export type WorkflowAccessInput = AccessControlInput<WorkflowAccessControlRole>;
+
+export interface PendingAccess {
+  value: WorkflowAccessInput;
+  ownerMode: boolean;
+}
+
+const toPlainObject = (document: Document): Record<string, unknown> | undefined => {
+  try {
+    const value: unknown = document.toJS({ maxAliasCount: 25 });
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+export const readRunAs = (document: Document): string | undefined => {
+  const raw = document.getIn(['settings', 'run_as']);
+  if (typeof raw === 'string') {
+    return raw ? (findRunAsMode(raw) ?? raw) : undefined;
+  }
+  const settings = toPlainObject(document)?.settings;
+  const value =
+    settings && typeof settings === 'object' && !Array.isArray(settings)
+      ? (settings as Record<string, unknown>).run_as
+      : undefined;
+  return typeof value === 'string' && value ? (findRunAsMode(value) ?? value) : undefined;
+};
+
+export const isOwnerMode = (yaml: string): boolean => readRunAs(parseDocument(yaml)) === 'owner';
+
+/** Determines whether a persisted workflow is in Owner mode, preferring the resolved definition. */
+export const isPersistedOwnerMode = (
+  workflow?: Pick<WorkflowDetailDto, 'definition' | 'yaml'> | null
+): boolean => {
+  if (!workflow) return false;
+  const runAs = workflow.definition?.settings?.run_as;
+  if (typeof runAs === 'string') {
+    return findRunAsMode(runAs) === 'owner';
+  }
+  return isOwnerMode(workflow.yaml);
+};
+
+export const canManageAccess = (workflow?: WorkflowDetailDto): boolean =>
+  !workflow || workflow.permissions?.manage === true;
+
+/** Entering Owner discards old grants too. Only a choice against this default is consent. */
+export const getAccessDefault = (
+  workflow: WorkflowDetailDto | undefined,
+  ownerMode: boolean
+): WorkflowAccessInput => {
+  if (ownerMode && (!workflow || !isPersistedOwnerMode(workflow))) {
+    return { access_mode: 'private', entries: [] };
+  }
+  return {
+    access_mode: workflow?.access_control?.access_mode ?? 'public',
+    entries:
+      workflow?.access_control?.entries.map(({ type, id, role }) => ({ type, id, role })) ?? [],
+  };
+};
+
+export const getPendingAccess = (
+  workflow: WorkflowDetailDto | undefined,
+  ownerMode: boolean,
+  value: WorkflowAccessInput
+): PendingAccess | undefined =>
+  canManageAccess(workflow) && !isEqual(getAccessDefault(workflow, ownerMode), value)
+    ? { ownerMode, value }
+    : undefined;
+
+export const getAccessToSave = (
+  workflow: WorkflowDetailDto | undefined,
+  pending: PendingAccess | undefined,
+  yaml: string
+): WorkflowAccessInput | undefined =>
+  pending && canManageAccess(workflow) && pending.ownerMode === isOwnerMode(yaml)
+    ? pending.value
+    : undefined;

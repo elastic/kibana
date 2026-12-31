@@ -9,6 +9,7 @@ import { createAsyncThunk } from 'redux-toolkit-v1';
 import { i18n } from '@kbn/i18n';
 import { WorkflowApi } from '@kbn/workflows-ui';
 import { loadWorkflowThunk } from './load_workflow_thunk';
+import { loadWorkflowsThunk } from './load_workflows_thunk';
 import { PLUGIN_ID } from '../../../../../../common';
 import { WorkflowsBaseTelemetry } from '../../../../../common/service/telemetry';
 import {
@@ -22,20 +23,22 @@ import type { WorkflowsServices } from '../../../../../types';
 import type { RootState } from '../../types';
 import {
   selectAiAssisted,
+  selectPendingAccess,
   selectRemixTemplate,
   selectWorkflow,
   selectWorkflowDefinition,
   selectWorkflowId,
   selectYamlString,
 } from '../selectors';
-import { setRemixTemplate, setWorkflow, setYamlString } from '../slice';
+import { setPendingAccess, setRemixTemplate, setWorkflow, setYamlString } from '../slice';
+import { getAccessToSave } from '../utils/run_as_access';
 
 /**
  * Without params, saves the current draft of the open workflow. With them, saves `yamlString` to
  * `id`, and saves nothing if another workflow has been opened since.
  */
 export type SaveYamlParams = void | { id: string | undefined; yamlString: string };
-export type SaveYamlResponse = void;
+export type SaveYamlResponse = boolean;
 
 export const saveYamlThunk = createAsyncThunk<
   SaveYamlResponse,
@@ -82,17 +85,23 @@ export const saveYamlThunk = createAsyncThunk<
         return rejectWithValue('No YAML content to save');
       }
 
+      const originalWorkflow = selectWorkflow(state);
+      const pending = selectPendingAccess(state);
+      const modesEnabled = workflowsManagement?.runAsModesEnabled;
+      const access = modesEnabled && getAccessToSave(originalWorkflow, pending, yamlString);
+      const draft = { yaml: yamlString, ...(access && { access_control: access }) };
       let savedAsValid: boolean;
       let savedValidationErrorCount: number | undefined;
       if (id) {
-        const { valid, validationErrors } = await workflowApi.updateWorkflow(id, {
-          yaml: yamlString,
+        const saved = await workflowApi.updateWorkflow(id, {
+          ...draft,
+          ...(modesEnabled && {
+            version: originalWorkflow?.version,
+            if_last_updated_at: originalWorkflow?.lastUpdatedAt,
+          }),
         });
-        savedAsValid = valid;
-        savedValidationErrorCount = validationErrors.length;
-
-        // Get original workflow state for comparison
-        const originalWorkflow = selectWorkflow(state);
+        savedAsValid = saved.valid;
+        savedValidationErrorCount = saved.validationErrors.length;
 
         // Report telemetry for workflow update
         // The telemetry service automatically determines editorType ('yaml' when yaml is in update)
@@ -101,8 +110,8 @@ export const saveYamlThunk = createAsyncThunk<
           workflowUpdate: { yaml: yamlString },
           workflowDefinition: workflowDefinition || undefined,
           originalWorkflow: originalWorkflow?.definition || undefined,
-          hasValidationErrors: !valid,
-          validationErrorCount: validationErrors.length,
+          hasValidationErrors: !saved.valid,
+          validationErrorCount: saved.validationErrors.length,
           isBulkAction: false,
           error: undefined,
           origin: 'workflow_detail',
@@ -110,20 +119,42 @@ export const saveYamlThunk = createAsyncThunk<
           templateOrigin: originalWorkflow,
         });
 
-        // For consistency, dispatch the loadWorkflow thunk to update the workflow in the store to the latest version from the API
-        await dispatch(loadWorkflowThunk({ id }));
+        if (modesEnabled) {
+          if (selectPendingAccess(getState()) === pending && pending) {
+            dispatch(setPendingAccess(undefined));
+          }
+          // Refresh server-derived grants and repair status, never the live editor. Do not
+          // adopt another writer's version as the baseline for an older draft.
+          const refreshed = await workflowApi.getWorkflow(id).catch(() => undefined);
+          if (selectWorkflow(getState()) === originalWorkflow) {
+            if (refreshed && refreshed.lastUpdatedAt === saved.lastUpdatedAt) {
+              dispatch(setWorkflow(refreshed));
+            } else {
+              notifications.toasts.addWarning(
+                i18n.translate('workflows.detail.saveYaml.refreshFailed', {
+                  defaultMessage:
+                    'Workflow saved, but its status changed or could not be refreshed. Reload before saving again.',
+                })
+              );
+            }
+            dispatch(loadWorkflowsThunk());
+          }
+        } else {
+          await dispatch(loadWorkflowThunk({ id }));
+        }
         // Queries under the workflow's key, such as the page status, depend on the saved YAML.
         queryClient.invalidateQueries({ queryKey: ['workflows', id] });
       } else {
         // A draft seeded by "Remix with AI" is saved through the library, which
         // records the template it started from.
         const remixTemplate = selectRemixTemplate(state);
-        const workflow = remixTemplate
-          ? await workflowApi.createWorkflowFromTemplateRemix({
-              yaml: yamlString,
-              template: remixTemplate,
-            })
-          : await workflowApi.createWorkflow({ yaml: yamlString });
+        const workflow =
+          remixTemplate && !access
+            ? await workflowApi.createWorkflowFromTemplateRemix({
+                yaml: yamlString,
+                template: remixTemplate,
+              })
+            : await workflowApi.createWorkflow(draft);
         savedAsValid = workflow.valid;
         dispatch(setRemixTemplate(undefined));
 
@@ -181,9 +212,21 @@ export const saveYamlThunk = createAsyncThunk<
             : undefined,
         });
       }
+      return true;
     } catch (error) {
       // Extract error message from HTTP error body if available
-      const errorMessage = error.body?.message || error.message || 'Failed to save workflow';
+      const errorMessage =
+        workflowsManagement?.runAsModesEnabled &&
+        (error.response?.status === 409 || error.body?.statusCode === 409)
+          ? i18n.translate('workflows.detail.saveYaml.conflict', {
+              defaultMessage:
+                'This workflow changed since you opened it. Your draft is still here. Copy your changes before reloading, then review access and save again.',
+            })
+          : error.body?.message ||
+            error.message ||
+            i18n.translate('workflows.detail.saveYaml.error', {
+              defaultMessage: 'Failed to save workflow',
+            });
       const errorObj = error instanceof Error ? error : new Error(errorMessage);
 
       const errorState = getState();
