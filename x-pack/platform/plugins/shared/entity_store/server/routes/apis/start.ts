@@ -16,6 +16,7 @@ import { wrapMiddlewares } from '../middleware';
 import { ALL_ENTITY_TYPES, EntityType } from '../../../common/domain/definitions/entity_schema';
 import { ENGINE_STATUS } from '../../domain/constants';
 import { pairedQualifies } from './utils/process_status';
+import { enforceEntityStorePrivileges } from './utils/check_entity_store_privileges';
 
 const bodySchema = lazySchema(() =>
   z.object({
@@ -42,6 +43,14 @@ export async function handleStart(
   } = await ctx.entityStore;
   const { entityTypes } = req.body;
   logger.debug('Start API invoked');
+
+  const forbidden = await enforceEntityStorePrivileges(
+    assetManager,
+    req,
+    res,
+    await assetManager.getStoredAdditionalIndexPatterns()
+  );
+  if (forbidden) return forbidden;
 
   const [{ engines }, dualProcess] = await Promise.all([
     assetManager.getStatus(),
