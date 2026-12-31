@@ -12,6 +12,7 @@ import { getAuthModeForAuthTypeId } from '@kbn/connector-specs';
 import { authTypeSpecs } from '@kbn/connector-specs/server';
 import { z, ZodError, lazySchema } from '@kbn/zod/v4';
 import { assertConditionalValuesAreValid } from './conditional_values';
+import { getPatternError, getRequiredGroupErrors, MAX_PATTERN_LENGTH } from './input_constraints';
 import { isExactSpecVersion } from '../resolve_connector_spec_version';
 import { assertSupportedSchemaVersion } from './schema_version';
 import { tokenizeTemplate, TemplateFilterError } from './template_filters';
@@ -59,6 +60,13 @@ const matchesSchemaType = (value: unknown, type: DeclarativeJsonSchema['type']):
   }
 };
 
+const requiredGroupsSchema = lazySchema(() =>
+  z
+    .array(z.object({ required: z.array(z.string()).min(1).max(16) }).strict())
+    .min(2)
+    .max(16)
+);
+
 const jsonSchema: z.ZodType<DeclarativeJsonSchema> = z.lazy(() =>
   z
     .object({
@@ -73,6 +81,11 @@ const jsonSchema: z.ZodType<DeclarativeJsonSchema> = z.lazy(() =>
       maximum: z.number().optional(),
       minLength: z.number().int().nonnegative().optional(),
       maxLength: z.number().int().nonnegative().optional(),
+      pattern: z.string().min(1).max(MAX_PATTERN_LENGTH).optional(),
+      minItems: z.number().int().nonnegative().optional(),
+      maxItems: z.number().int().nonnegative().optional(),
+      oneOf: requiredGroupsSchema.optional(),
+      anyOf: requiredGroupsSchema.optional(),
       enum: z
         .array(z.union([z.string(), z.number(), z.boolean()]))
         .min(1)
@@ -113,6 +126,36 @@ const jsonSchema: z.ZodType<DeclarativeJsonSchema> = z.lazy(() =>
       reportUnsupportedField('format', 'string');
       reportUnsupportedField('minLength', 'string');
       reportUnsupportedField('maxLength', 'string');
+      reportUnsupportedField('pattern', 'string');
+      reportUnsupportedField('minItems', 'array');
+      reportUnsupportedField('maxItems', 'array');
+      reportUnsupportedField('oneOf', 'object');
+      reportUnsupportedField('anyOf', 'object');
+      if (
+        definition.minItems !== undefined &&
+        definition.maxItems !== undefined &&
+        definition.minItems > definition.maxItems
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['minItems'],
+          message: '"minItems" is higher than "maxItems".',
+        });
+      }
+      const patternError =
+        definition.pattern === undefined ? undefined : getPatternError(definition.pattern);
+      if (patternError !== undefined) {
+        context.addIssue({
+          code: 'custom',
+          path: ['pattern'],
+          message: `Not a valid RE2 pattern: ${patternError}`,
+        });
+      }
+      for (const key of ['oneOf', 'anyOf'] as const) {
+        for (const message of getRequiredGroupErrors(definition[key] ?? [], properties)) {
+          context.addIssue({ code: 'custom', path: [key], message });
+        }
+      }
       if (definition.type !== 'number' && definition.type !== 'integer') {
         if (definition.minimum !== undefined) {
           context.addIssue({
@@ -503,6 +546,12 @@ export const parseDeclarativeConnectorSpec = (raw: string): DeclarativeConnector
     const authTypes = normalizeAuth(connector.auth);
     for (const authType of authTypes) {
       assertSupportedAuthType(authType.type);
+    }
+    if (connector.config.oneOf !== undefined || connector.config.anyOf !== undefined) {
+      // The framework adds its own keys to the config schema, which a refined schema can't take.
+      throw new DeclarativeConnectorSpecError(
+        'Declarative connector config does not support "oneOf" or "anyOf".'
+      );
     }
     for (const [actionName, action] of Object.entries(connector.actions)) {
       const requests = getActionRequests(action);

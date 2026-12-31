@@ -31,6 +31,11 @@ export const declarativeFieldMetaSchema = lazySchema(() =>
 
 export type DeclarativeFieldMeta = z.infer<typeof declarativeFieldMetaSchema>;
 
+/** Properties that count as given only when all of them are set. */
+export interface DeclarativeRequiredGroup {
+  required: string[];
+}
+
 export interface DeclarativeJsonSchema {
   type: 'object' | 'string' | 'number' | 'integer' | 'boolean' | 'array';
   properties?: Record<string, DeclarativeJsonSchema>;
@@ -43,6 +48,14 @@ export interface DeclarativeJsonSchema {
   maximum?: number;
   minLength?: number;
   maxLength?: number;
+  /** An RE2 pattern, so without lookaround or backreferences. */
+  pattern?: string;
+  minItems?: number;
+  maxItems?: number;
+  /** Limited to which properties of an object must be given: exactly one group. */
+  oneOf?: DeclarativeRequiredGroup[];
+  /** Like `oneOf`, but at least one group. */
+  anyOf?: DeclarativeRequiredGroup[];
   enum?: Array<string | number | boolean>;
   additionalProperties?: boolean;
   meta?: DeclarativeFieldMeta;

@@ -9,6 +9,7 @@ import type { BaseMetadata } from '@kbn/connector-specs';
 import { setMeta } from '@kbn/connector-specs';
 import { z } from '@kbn/zod/v4';
 import { fromJSONSchema } from '@kbn/zod/v4/from_json_schema';
+import { withPattern, withRequiredGroups } from './input_constraints';
 import type { DeclarativeFieldMeta, DeclarativeJsonSchema } from './types';
 import { DeclarativeConnectorSpecError } from './types';
 
@@ -66,6 +67,7 @@ const convertLeaf = (definition: DeclarativeJsonSchema): z.ZodType => {
   const schemaDefinition = stripFieldMeta(definition);
   const enumValues = definition.enum;
   delete schemaDefinition.enum;
+  delete schemaDefinition.pattern;
   if (
     definition.type === 'string' &&
     (definition.format === 'uri' || definition.format === 'ipv4')
@@ -105,7 +107,7 @@ const convertLeaf = (definition: DeclarativeJsonSchema): z.ZodType => {
     }
     result = enumSchema;
   }
-  return result;
+  return definition.pattern === undefined ? result : withPattern(result, definition.pattern);
 };
 
 /** Converts a declarative JSON Schema object into a Zod schema. */
@@ -125,7 +127,11 @@ export const declarativeJsonSchemaToZod = (definition: DeclarativeJsonSchema): z
     }
     const objectSchema =
       definition.additionalProperties === false ? z.strictObject(shape) : z.looseObject(shape);
-    return applyFieldMeta(objectSchema, definition.meta, definition.description);
+    return applyFieldMeta(
+      withRequiredGroups(objectSchema, definition),
+      definition.meta,
+      definition.description
+    );
   }
 
   if (definition.type === 'array') {
@@ -134,11 +140,14 @@ export const declarativeJsonSchemaToZod = (definition: DeclarativeJsonSchema): z
         'Declarative array schemas require an items definition.'
       );
     }
-    return applyFieldMeta(
-      z.array(declarativeJsonSchemaToZod(definition.items)),
-      definition.meta,
-      definition.description
-    );
+    let arraySchema = z.array(declarativeJsonSchemaToZod(definition.items));
+    if (definition.minItems !== undefined) {
+      arraySchema = arraySchema.min(definition.minItems);
+    }
+    if (definition.maxItems !== undefined) {
+      arraySchema = arraySchema.max(definition.maxItems);
+    }
+    return applyFieldMeta(arraySchema, definition.meta, definition.description);
   }
 
   return applyFieldMeta(convertLeaf(definition), definition.meta, definition.description);

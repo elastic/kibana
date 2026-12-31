@@ -596,4 +596,54 @@ ${bodyYaml}`);
       '"paginate" is only supported for GET requests.'
     );
   });
+
+  describe('input constraints', () => {
+    const request = `      method: GET
+      url: https://example.com/items`;
+    const withInput = (input: string): string =>
+      minimalSpec(request).replace(
+        '      type: object\n      additionalProperties: false\n    request',
+        () => `${input}\n    request`
+      );
+
+    it('accepts pattern, item counts and oneOf', () => {
+      const spec = withInput(`      type: object
+      properties:
+        path: { type: string, pattern: '^/' }
+        ids: { type: array, items: { type: string }, minItems: 1, maxItems: 5 }
+      oneOf:
+        - required: [path]
+        - required: [ids]`);
+      expect(parseDeclarativeConnectorSpec(spec).actions.ping.input).toMatchObject({
+        properties: { path: { pattern: '^/' }, ids: { minItems: 1, maxItems: 5 } },
+        oneOf: [{ required: ['path'] }, { required: ['ids'] }],
+      });
+    });
+
+    it.each([
+      ["{ type: string, pattern: '(?=a)' }", 'Not a valid RE2 pattern'],
+      ["{ type: integer, pattern: 'a' }", 'pattern'],
+      ['{ type: string, minItems: 1 }', 'minItems'],
+      ['{ type: array, items: { type: string }, minItems: 3, maxItems: 1 }', 'higher than'],
+      ['{ type: object, oneOf: [{ required: [a] }, { required: [b] }] }', 'no property definition'],
+      ['{ type: object, oneOf: [{ required: [a] }, { type: object }] }', 'oneOf'],
+    ])('refuses %s', (property, message) => {
+      const spec = withInput(`      type: object
+      properties:
+        value: ${property}`);
+      expect(() => parseDeclarativeConnectorSpec(spec)).toThrow(message);
+    });
+
+    it('refuses oneOf on the connector config', () => {
+      const spec = minimalSpec(request).replace(
+        'config:\n  type: object\n',
+        `config:
+  type: object
+  properties: { a: { type: string }, b: { type: string } }
+  oneOf: [{ required: [a] }, { required: [b] }]
+`
+      );
+      expect(() => parseDeclarativeConnectorSpec(spec)).toThrow('config does not support "oneOf"');
+    });
+  });
 });
