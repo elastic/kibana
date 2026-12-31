@@ -34,8 +34,9 @@ export const ENTITY_RESOLUTION_TITLE = i18n.translate('xpack.securitySolution.en
   defaultMessage: 'Entity resolution',
 });
 export const recordsToEntities = (records: number, entities: number) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.overview.footer.entityResolution.recordsToEntities', {
-    defaultMessage: '{records, plural, one {# record} other {# records}} → {entities, plural, one {# entity} other {# entities}}',
+  i18n.translate(`xpack.securitySolution.entityAnalytics.overview.footer.entityResolution.recordsToEntities`, {
+    defaultMessage:
+      '{records, plural, one {# record} other {# records}} → {entities, plural, one {# entity} other {# entities}}',
     values: { records, entities },
   });
 export const RESOLVE_IN_SETTINGS = i18n.translate('xpack.securitySolution.entityAnalytics.overview.footer.entityResolution.resolveInSettings', {

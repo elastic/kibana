@@ -84,7 +84,9 @@ export const OverviewFooter: React.FC = () => {
       <EuiText
         size="s"
         css={{ fontWeight: euiTheme.font.weight.bold }}
-        color={runState?.status === 'failed' || runState?.status === 'partial' ? 'warning' : undefined}
+        color={
+          runState?.status === 'failed' || runState?.status === 'partial' ? 'warning' : undefined
+        }
       >
         {text}
       </EuiText>

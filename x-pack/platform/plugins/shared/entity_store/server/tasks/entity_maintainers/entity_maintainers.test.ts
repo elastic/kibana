@@ -725,7 +725,9 @@ describe('entity_maintainer task', () => {
         const second = await createRunner(first.state).run();
 
         expect(second.state.metadata.lastRunFailure).toBeUndefined();
-        expect(mockWriteRun).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: 'success' }));
+        expect(mockWriteRun).toHaveBeenLastCalledWith(
+          expect.objectContaining({ outcome: 'success' })
+        );
       });
     });
 
