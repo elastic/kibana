@@ -18,7 +18,15 @@ export default async function ({ readConfigFile }: FtrConfigProviderContext) {
     require.resolve('../../functional/config.base.ts')
   );
 
-  const preconfiguredConnectors = getPreconfiguredConnectorConfig();
+  // Preconfigured connectors hide their config from other plugins unless `exposeConfig` is set.
+  // The inference plugin reads it to pick request parameters, e.g. max_tokens vs
+  // max_completion_tokens from the model behind an Azure OpenAI deployment URL.
+  const preconfiguredConnectors = Object.fromEntries(
+    Object.entries(getPreconfiguredConnectorConfig()).map(([id, connector]) => [
+      id,
+      { ...connector, exposeConfig: true },
+    ])
+  );
 
   return {
     ...xpackFunctionalConfig.getAll(),

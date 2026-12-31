@@ -50,6 +50,7 @@ export interface Config {
   providerConfig?: ProviderConfig;
   contextWindowLength?: number;
   temperature?: number;
+  maxTokens?: number;
   headers?: Map;
 }
 

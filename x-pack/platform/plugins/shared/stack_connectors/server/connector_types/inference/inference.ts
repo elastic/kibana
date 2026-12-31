@@ -227,13 +227,34 @@ export class InferenceConnector extends SubActionConnector<Config, Secrets> {
   }
 
   /**
+   * `config.maxTokens` is a hard ceiling for this connector: it applies when the request sets no
+   * cap and lowers any larger cap, but never raises a smaller one. Callers that execute the
+   * connector directly are covered as well as those that go through the Inference plugin.
+   */
+  private getMaxCompletionTokensOverride(
+    params: UnifiedChatCompleteParams
+  ): { max_completion_tokens: number } | undefined {
+    const connectorCap = this.config.maxTokens;
+    if (typeof connectorCap !== 'number') {
+      return undefined;
+    }
+    const requested = params.body.max_completion_tokens;
+    return {
+      max_completion_tokens:
+        typeof requested === 'number' && requested > 0
+          ? Math.min(requested, connectorCap)
+          : connectorCap,
+    };
+  }
+
+  /**
    * responsible for making a esClient inference method to perform chat completion task endpoint and returning the service response data
    * @param input the text on which you want to perform the inference task.
    * @signal abort signal
    */
   public async performApiUnifiedCompletionStream(params: UnifiedChatCompleteParams) {
     const parentSpan = trace.getActiveSpan();
-    const body = { ...params.body, n: undefined }; // exclude n param for now, constant is used on the inference API side
+    const body = { ...params.body, n: undefined, ...this.getMaxCompletionTokensOverride(params) }; // exclude n param for now, constant is used on the inference API side
     if (parentSpan?.isRecording()) {
       parentSpan.setAttribute('inference.raw_request', JSON.stringify(body));
     }

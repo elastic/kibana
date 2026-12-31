@@ -45,6 +45,7 @@ describe('Inference Schema', () => {
           contextWindowLength: 100000,
           headers: { 'X-Custom-Header': 'value' },
           temperature: 0.7,
+          maxTokens: 2048,
         })
       ).not.toThrow();
     });
@@ -76,14 +77,21 @@ describe('Inference Schema', () => {
       ).toThrow();
     });
 
+    it('rejects maxTokens above the output token limit', () => {
+      expect(() => ConfigSchema.parse({ ...validConfig, maxTokens: 10_000_001 })).toThrow();
+      expect(() => ConfigSchema.parse({ ...validConfig, maxTokens: 10_000_000 })).not.toThrow();
+    });
+
     it('coerces numeric values', () => {
       const result = ConfigSchema.parse({
         ...validConfig,
         contextWindowLength: '100000',
         temperature: '0.7',
+        maxTokens: '2048',
       });
       expect(result.contextWindowLength).toBe(100000);
       expect(result.temperature).toBe(0.7);
+      expect(result.maxTokens).toBe(2048);
     });
   });
 

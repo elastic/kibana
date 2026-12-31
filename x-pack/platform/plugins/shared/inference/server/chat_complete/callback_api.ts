@@ -16,6 +16,7 @@ import {
   getConnectorProvider,
   getConnectorPlatform,
   getConnectorDefaultModel,
+  normalizeMaxTokens,
   type ChatCompleteCompositeResponse,
   MessageRole,
 } from '@kbn/inference-common';
@@ -54,6 +55,7 @@ import {
 import type { InferenceCallbackManager } from '../inference_client/callback_manager';
 import { getRetryFilter } from '../../common/utils/error_retry_filter';
 import type { InferenceEndpointIdCache } from '../util/inference_endpoint_id_cache';
+import { getStackConnectorMaxTokens } from '../util/get_stack_connector_max_tokens';
 import {
   resolveFeatureEndpointOrThrow,
   type ResolvedFeatureEndpoint,
@@ -269,6 +271,7 @@ function createChatCompletePipeline({
         metadata,
         modelName,
         temperature,
+        maxTokens,
         reasoning,
         toolChoice,
         tools,
@@ -278,6 +281,7 @@ function createChatCompletePipeline({
         sessionId,
         template,
       } = callback(callbackContext);
+      const normalizedMaxTokens = normalizeMaxTokens(maxTokens);
 
       const logTokenUsage = tokenUsageLogger
         ? handleTokenUsageLogging({
@@ -333,6 +337,7 @@ function createChatCompletePipeline({
               messages: [],
               template: maskedTemplate,
               temperature,
+              ...(normalizedMaxTokens !== undefined ? { maxTokens: normalizedMaxTokens } : {}),
               reasoning,
               logger,
               functionCalling,
@@ -404,6 +409,7 @@ function createChatCompletePipeline({
                 toolChoice,
                 tools,
                 temperature,
+                ...(normalizedMaxTokens !== undefined ? { maxTokens: normalizedMaxTokens } : {}),
                 reasoning,
                 logger,
                 functionCalling,
@@ -481,11 +487,19 @@ function resolveAndCreatePipeline({
       let resolvedAsInferenceEndpoint = isInferenceEndpoint;
 
       const resolve: () => Promise<ResolvedPipelineContext> = isInferenceEndpoint
-        ? () =>
+        ? async () =>
             resolveInferenceEndpointContext({
               inferenceId: connectorId,
               esClient,
               shouldStreamInferenceEndpoint,
+              // The caller sent the endpoint ID, so the `.inference` stack connector that owns it
+              // is not resolved. Look it up to keep its `config.maxTokens` ceiling.
+              connectorMaxTokens: await getStackConnectorMaxTokens({
+                inferenceId: connectorId,
+                actions,
+                request,
+                logger,
+              }),
             })
         : async () => {
             const executor = await getInferenceExecutor({
@@ -503,6 +517,7 @@ function resolveAndCreatePipeline({
                 inferenceId: connector.connectorId,
                 esClient,
                 shouldStreamInferenceEndpoint,
+                connectorMaxTokens: connector.config?.maxTokens,
               });
             }
 
@@ -577,8 +592,11 @@ async function resolveInferenceEndpointContext({
   inferenceId,
   esClient,
   shouldStreamInferenceEndpoint,
+  connectorMaxTokens,
 }: {
   inferenceId: string;
+  /** `config.maxTokens` of the stack connector this endpoint was resolved from, if any. */
+  connectorMaxTokens?: number;
   esClient: ElasticsearchClient;
   shouldStreamInferenceEndpoint?: (service?: string) => Promise<boolean>;
 }): Promise<ResolvedPipelineContext> {
@@ -606,6 +624,7 @@ async function resolveInferenceEndpointContext({
         executor,
         endpointModelId: endpointMeta.modelId,
         provider: endpointMeta.provider,
+        connectorMaxTokens,
       }),
   };
 }

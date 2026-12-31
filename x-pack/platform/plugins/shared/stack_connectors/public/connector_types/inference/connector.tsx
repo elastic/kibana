@@ -66,6 +66,7 @@ const InferenceAPIConnectorFields: React.FunctionComponent<ActionConnectorFields
         currentSolution,
         allowContextWindowLength: true,
         allowTemperature: true,
+        allowMaxTokens: true,
         reenterSecretsOnEdit: true,
       }}
       http={http}

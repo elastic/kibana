@@ -361,6 +361,54 @@ describe('InferenceConnector', () => {
       );
     });
 
+    describe('config.maxTokens ceiling', () => {
+      const cappedConnector = new InferenceConnector({
+        configurationUtilities: actionsConfigMock.create(),
+        connector: { id: '1', type: OPENAI_CONNECTOR_ID },
+        config: {
+          providerConfig: {},
+          provider: 'elasticsearch',
+          taskType: 'chat_completion',
+          inferenceId: 'test',
+          taskTypeConfig: {},
+          maxTokens: 100,
+        },
+        secrets: { providerSecrets: {} },
+        logger: loggingSystemMock.createLogger(),
+        services,
+      });
+
+      const sentBody = async (maxCompletionTokens?: number) => {
+        mockEsClient.transport.request.mockResolvedValue({
+          body: Readable.from([`data: [DONE]\n\n`]),
+          statusCode: 200,
+        });
+        await cappedConnector.performApiUnifiedCompletionStream({
+          body: {
+            messages: [{ content: 'Hello world', role: 'user' }],
+            ...(maxCompletionTokens !== undefined
+              ? { max_completion_tokens: maxCompletionTokens }
+              : {}),
+          },
+        });
+        return (
+          mockEsClient.transport.request.mock.calls[0][0] as { body: Record<string, unknown> }
+        ).body;
+      };
+
+      it('applies the cap when the request sets none', async () => {
+        expect((await sentBody()).max_completion_tokens).toBe(100);
+      });
+
+      it('lowers a larger request cap', async () => {
+        expect((await sentBody(500)).max_completion_tokens).toBe(100);
+      });
+
+      it('keeps a smaller request cap', async () => {
+        expect((await sentBody(50)).max_completion_tokens).toBe(50);
+      });
+    });
+
     it('signal is properly passed to streamApi', async () => {
       mockEsClient.transport.request.mockResolvedValue({
         body: Readable.from([`data: [DONE]\n\n`]),

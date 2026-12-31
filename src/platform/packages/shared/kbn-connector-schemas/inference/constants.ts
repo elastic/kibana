@@ -58,3 +58,9 @@ export const TASK_TYPE_BY_SUB_ACTION: Record<SUB_ACTION, string> = {
 
 export const DEFAULT_PROVIDER = 'openai';
 export const DEFAULT_TASK_TYPE = 'completion';
+
+/**
+ * Upper bound for an output token cap. Keep in sync with `MAX_OUTPUT_TOKENS` in
+ * `@kbn/inference-common`, which silently drops larger values.
+ */
+export const MAX_OUTPUT_TOKENS = 10_000_000;
