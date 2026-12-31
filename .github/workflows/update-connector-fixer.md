@@ -218,6 +218,7 @@ network:
     - admin.googleapis.com
     - ansible.readthedocs.io
     - api-dashboard.search.brave.com
+    - api-docs.cyberark.com
     - api.catonetworks.com
     - api.github.com
     - api.greynoise.io
