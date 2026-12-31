@@ -7,7 +7,10 @@
 
 import { ACTION_TYPE_SOURCES } from '@kbn/actions-types';
 import { computeTokenHmac } from '@kbn/crypto';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+import { DEFAULT_SPACE_ID, asSpaceId } from '@kbn/core-spaces-common';
+import type { StoredAcl } from '@kbn/ols';
+import type { SavedObject } from '@kbn/core/server';
+import { securityServiceMock } from '@kbn/core/server/mocks';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import { actionsAuthorizationMock } from '../../../../authorization/actions_authorization.mock';
 import type { ActionsAuthorization } from '../../../../authorization/actions_authorization';
@@ -337,5 +340,92 @@ describe('rotateInboundIngress', () => {
         (call: [string, ...unknown[]]) => call[0] === CONNECTOR_INGRESS_CREDENTIAL_SAVED_OBJECT_TYPE
       )
     ).toBe(false);
+  });
+
+  describe('object-level security', () => {
+    const acl: StoredAcl = {
+      version: [1],
+      owner: { type: ['user'], id: ['u_owner'] },
+      general: { access: ['use'] },
+      entries: [],
+    };
+    const restrictedInbound: SavedObject<unknown> & { acl: StoredAcl } = {
+      ...(decryptedInbound as SavedObject<unknown>),
+      acl,
+    };
+    const securityService = securityServiceMock.createStart();
+    const scopedOls = securityServiceMock.createScopedOls();
+    const ols = securityServiceMock.createOls();
+    const olsContext: ActionsClientContext = {
+      ...mockContext,
+      securityService,
+      spaceId: asSpaceId('inbound-space'),
+    };
+    const mintedCredentials = () =>
+      unsecuredSavedObjectsClient.create.mock.calls.filter(
+        (call: [string, ...unknown[]]) => call[0] === CONNECTOR_INGRESS_CREDENTIAL_SAVED_OBJECT_TYPE
+      );
+
+    beforeEach(() => {
+      ols.asScoped.mockReturnValue(scopedOls);
+      securityService.authz.ols = ols;
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValue(
+        restrictedInbound as never
+      );
+    });
+
+    afterEach(() => {
+      securityService.authz.ols = null;
+    });
+
+    it('decides edit in the resolved inbound space with the stored ACL, then rotates', async () => {
+      scopedOls.authorizeObjectAccess.mockResolvedValue(
+        new Map([['connector-id', { status: 'allowed' }]])
+      );
+
+      const result = await rotateInboundIngress({ context: olsContext, id: 'connector-id' });
+
+      expect(scopedOls.authorizeObjectAccess).toHaveBeenCalledWith({
+        type: 'action',
+        spaceId: asSpaceId('inbound-space'),
+        operation: 'edit',
+        objects: [{ id: 'connector-id', acl, name: 'sales-ingress' }],
+      });
+      expect(result.ingestToken).toEqual(expect.any(String));
+      expect(mintedCredentials()).toHaveLength(1);
+    });
+
+    it('mints nothing when the caller cannot edit the connector', async () => {
+      scopedOls.authorizeObjectAccess.mockResolvedValue(
+        new Map([['connector-id', { status: 'forbidden', operation: 'edit' }]])
+      );
+
+      await expect(
+        rotateInboundIngress({ context: olsContext, id: 'connector-id' })
+      ).rejects.toMatchObject({ output: { statusCode: 403 } });
+
+      expect(mintedCredentials()).toHaveLength(0);
+    });
+
+    it('reports a hidden connector as missing and mints nothing', async () => {
+      scopedOls.authorizeObjectAccess.mockResolvedValue(
+        new Map([['connector-id', { status: 'not_found' }]])
+      );
+
+      await expect(
+        rotateInboundIngress({ context: olsContext, id: 'connector-id' })
+      ).rejects.toMatchObject({ output: { statusCode: 404 } });
+
+      expect(mintedCredentials()).toHaveLength(0);
+    });
+
+    it('makes no OLS call while object-level security is disabled', async () => {
+      securityService.authz.ols = null;
+
+      const result = await rotateInboundIngress({ context: olsContext, id: 'connector-id' });
+
+      expect(ols.asScoped).not.toHaveBeenCalled();
+      expect(result.ingestToken).toEqual(expect.any(String));
+    });
   });
 });

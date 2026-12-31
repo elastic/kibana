@@ -37,6 +37,7 @@ import {
   toRawActionIdentityAttributes,
 } from '../../../../inbound/event_identity';
 import { deleteIngressCredentialForConnector } from '../../../../inbound/ingress_credential';
+import { ensureConnectorOperation } from '../../../../lib/connector_access';
 import {
   assertInboundEventsToggleAllowed,
   resolveInboundEventsEnabled,
@@ -110,8 +111,11 @@ export async function update({ context, id, action }: ConnectorUpdateParams): Pr
     );
     throw error;
   }
-  const { attributes, references, version } =
-    await context.unsecuredSavedObjectsClient.get<RawAction>('action', id);
+  const connector = await context.unsecuredSavedObjectsClient.get<RawAction>('action', id);
+  // Reading the connector already required view access. Editing needs more, and is decided before
+  // the pre-save hook or any audit event of the update itself.
+  await ensureConnectorOperation(context, { connector, operation: 'edit' });
+  const { attributes, references, version } = connector;
   const { actionTypeId, authMode } = attributes;
   const {
     name,

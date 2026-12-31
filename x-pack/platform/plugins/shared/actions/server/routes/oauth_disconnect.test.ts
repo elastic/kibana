@@ -35,6 +35,7 @@ const mockEncryptedSavedObjectsClient = {
 const mockActionsClient = {
   get: jest.fn(),
   evictClientPool: jest.fn(),
+  ensureOAuthAccess: jest.fn(),
 };
 
 const createMockCoreSetup = () => ({
@@ -254,6 +255,24 @@ describe('oauthDisconnectRoute', () => {
 
     await expect(handler(context, req, res)).rejects.toThrow('Not found');
 
+    expect(mockConnectorTokenClientInstance.deleteConnectorTokens).not.toHaveBeenCalled();
+  });
+
+  it('stops before any token or client pool side effect when the caller lacks access', async () => {
+    mockActionsClient.get.mockResolvedValue({ id: 'connector-1' });
+    mockActionsClient.ensureOAuthAccess.mockRejectedValue(new Error('Forbidden'));
+
+    const [, handler] = registerRoute();
+    const context = createMockContext();
+    const req = httpServerMock.createKibanaRequest({
+      params: { connectorId: 'connector-1' },
+    });
+    const res = httpServerMock.createResponseFactory();
+
+    await expect(handler(context, req, res)).rejects.toThrow('Forbidden');
+
+    expect(mockActionsClient.ensureOAuthAccess).toHaveBeenCalledWith('connector-1');
+    expect(mockActionsClient.evictClientPool).not.toHaveBeenCalled();
     expect(mockConnectorTokenClientInstance.deleteConnectorTokens).not.toHaveBeenCalled();
   });
 

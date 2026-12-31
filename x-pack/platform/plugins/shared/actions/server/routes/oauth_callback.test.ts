@@ -13,7 +13,13 @@ jest.mock('../lib/user_connector_token_client');
 jest.mock('../lib/request_oauth_authorization_code_token');
 jest.mock('../lib/ears/request_ears_token');
 
-import { httpServiceMock, httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import {
+  httpServiceMock,
+  httpServerMock,
+  loggingSystemMock,
+  securityServiceMock,
+} from '@kbn/core/server/mocks';
+import type { StoredAcl } from '@kbn/ols';
 import { licenseStateMock } from '../lib/license_state.mock';
 import { actionsConfigMock } from '../actions_config.mock';
 import { verifyAccessAndContext } from './verify_access_and_context';
@@ -855,6 +861,169 @@ describe('oauthCallbackRoute', () => {
           location: expect.stringContaining('status_code=400'),
         },
       });
+    });
+  });
+
+  describe('object-level security', () => {
+    const acl: StoredAcl = {
+      version: [1],
+      owner: { type: ['user'], id: ['u_owner'] },
+      general: { access: ['use'] },
+      entries: [],
+    };
+    const securityService = securityServiceMock.createStart();
+    const scopedOls = securityServiceMock.createScopedOls();
+    const ols = securityServiceMock.createOls();
+
+    const createCoreSetupWithSecurity = () => {
+      const coreSetup = createMockCoreSetup();
+      coreSetup.getStartServices.mockResolvedValue([
+        {
+          http: { basePath: { publicBaseUrl: KIBANA_URL } },
+          security: securityService,
+        },
+        {
+          encryptedSavedObjects: mockEncryptedSavedObjectsClient,
+          spaces: { spacesService: mockSpacesService },
+        },
+      ]);
+      return coreSetup;
+    };
+
+    const mockStoredConnector = (authMode?: 'per-user' | 'shared') => {
+      mockOAuthStateClientInstance.get.mockResolvedValue({
+        id: 'state-id',
+        state: 'valid-state',
+        codeVerifier: 'test-verifier',
+        connectorId: 'connector-1',
+        kibanaReturnUrl: 'https://kibana.example.com/app/connectors',
+        spaceId: asSpaceId('space-1'),
+        createdAt: '2025-01-01T00:00:00.000Z',
+        expiresAt: '2025-01-01T00:10:00.000Z',
+        createdBy: 'test-profile-uid',
+      });
+      mockSpacesService.spaceIdToNamespace.mockReturnValue('space-1');
+      const storedConnector = {
+        id: 'connector-1',
+        type: 'action',
+        references: [],
+        attributes: {
+          actionTypeId: '.google_drive',
+          config: { tokenUrl: 'https://provider.example.com/token' },
+          secrets: {
+            clientId: 'client-id',
+            clientSecret: 'client-secret',
+            tokenUrl: 'https://provider.example.com/token',
+          },
+          ...(authMode ? { authMode } : {}),
+        },
+        acl,
+      };
+      mockEncryptedSavedObjectsClient.getClient.mockReturnValue({
+        getDecryptedAsInternalUser: jest.fn().mockResolvedValue(storedConnector),
+      });
+      mockRequestOAuthAuthorizationCodeToken.mockResolvedValue({
+        tokenType: 'Bearer',
+        accessToken: 'new-access-token',
+        refreshToken: 'new-refresh-token',
+        expiresIn: 3600,
+      });
+    };
+
+    const runCallback = async () => {
+      const [, handler] = registerRoute(createCoreSetupWithSecurity());
+      const req = httpServerMock.createKibanaRequest({
+        query: { code: 'auth-code', state: 'valid-state' },
+      });
+      const res = httpServerMock.createResponseFactory();
+      await handler(createMockContext(), req, res);
+      return res;
+    };
+
+    beforeEach(() => {
+      ols.asScoped.mockReturnValue(scopedOls);
+      securityService.authz.ols = ols;
+      scopedOls.authorizeObjectAccess.mockResolvedValue(
+        new Map([['connector-1', { status: 'allowed' }]])
+      );
+    });
+
+    afterEach(() => {
+      securityService.authz.ols = null;
+    });
+
+    it('decides execute in the space of the OAuth state for a per-user connector', async () => {
+      mockStoredConnector('per-user');
+
+      await runCallback();
+
+      expect(scopedOls.authorizeObjectAccess).toHaveBeenCalledWith({
+        type: 'action',
+        spaceId: 'space-1',
+        operation: 'execute',
+        objects: [{ id: 'connector-1', acl }],
+      });
+      expect(mockRequestOAuthAuthorizationCodeToken).toHaveBeenCalled();
+      expect(mockConnectorTokenClientInstance.createWithRefreshToken).toHaveBeenCalled();
+    });
+
+    it('decides edit for a shared connector', async () => {
+      mockStoredConnector('shared');
+
+      await runCallback();
+
+      expect(scopedOls.authorizeObjectAccess).toHaveBeenCalledWith(
+        expect.objectContaining({ operation: 'edit' })
+      );
+    });
+
+    it('requests no token and stores none when the caller cannot use the connector', async () => {
+      mockStoredConnector('per-user');
+      scopedOls.authorizeObjectAccess.mockResolvedValue(
+        new Map([['connector-1', { status: 'forbidden', operation: 'execute' }]])
+      );
+
+      const res = await runCallback();
+
+      expect(mockRequestOAuthAuthorizationCodeToken).not.toHaveBeenCalled();
+      expect(mockRequestEarsToken).not.toHaveBeenCalled();
+      expect(mockConnectorTokenClientInstance.deleteConnectorTokens).not.toHaveBeenCalled();
+      expect(mockConnectorTokenClientInstance.createWithRefreshToken).not.toHaveBeenCalled();
+      expect(res.redirected).toHaveBeenCalledWith({
+        headers: {
+          ...SECURITY_HEADERS,
+          location: expect.stringContaining('status_code=403'),
+        },
+      });
+    });
+
+    it('reports a hidden connector as missing', async () => {
+      mockStoredConnector('shared');
+      scopedOls.authorizeObjectAccess.mockResolvedValue(
+        new Map([['connector-1', { status: 'not_found' }]])
+      );
+
+      const res = await runCallback();
+
+      expect(mockRequestOAuthAuthorizationCodeToken).not.toHaveBeenCalled();
+      expect(mockConnectorTokenClientInstance.createWithRefreshToken).not.toHaveBeenCalled();
+      expect(res.redirected).toHaveBeenCalledWith({
+        headers: {
+          ...SECURITY_HEADERS,
+          location: expect.stringContaining('status_code=404'),
+        },
+      });
+    });
+
+    it('leaves the flow unchanged while object-level security is disabled', async () => {
+      securityService.authz.ols = null;
+      mockStoredConnector('per-user');
+
+      await runCallback();
+
+      expect(ols.asScoped).not.toHaveBeenCalled();
+      expect(mockRequestOAuthAuthorizationCodeToken).toHaveBeenCalled();
+      expect(mockConnectorTokenClientInstance.createWithRefreshToken).toHaveBeenCalled();
     });
   });
 

@@ -245,6 +245,8 @@ async function startOAuthAuthorizationFlow(params: {
 
   const actionsClient = (await context.actions).getActionsClient();
   const { actionTypeId: connectorTypeId } = await actionsClient.get({ id: connectorId });
+  // Starting a flow is decided before the rate limiter or any OAuth state exists.
+  await actionsClient.ensureOAuthAccess(connectorId);
 
   const core = await context.core;
   const currentUser = core.security.authc.getCurrentUser();
