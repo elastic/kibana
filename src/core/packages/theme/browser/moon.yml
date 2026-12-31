@@ -16,6 +16,13 @@ project:
   channel: ''
   owner: '@elastic/kibana-core'
   sourceRoot: src/core/packages/theme/browser
+dependsOn:
+  - '@kbn/core-injected-metadata-browser-internal'
+  - '@kbn/core-injected-metadata-browser-mocks'
+  - '@kbn/core-injected-metadata-common-internal'
+  - '@kbn/ui-theme'
+  - '@kbn/utility-types'
+  - '@kbn/lazy-object'
 tags:
   - shared-browser
   - package
@@ -26,5 +33,6 @@ tags:
 fileGroups:
   src:
     - '**/*.ts'
+    - '**/*.tsx'
     - '!target/**/*'
 tasks: {}

@@ -12,6 +12,7 @@ import { registerGetLinkedRulesRoute } from './get_linked_rules';
 import { registerGetReadableWorkflowIdsRoute } from './get_readable_workflow_ids';
 import { registerGetRemovalImpactRoute } from './get_removal_impact';
 import { registerGetWorkflowHistoryRoute } from './get_workflow_history';
+import { registerRepairRunAsRoute } from './repair_run_as';
 import { registerRestoreWorkflowVersionRoute } from './restore_workflow_version';
 import { registerTriggerEventsLogRoutes } from './trigger_events_log';
 import type { RouteDependencies } from '../types';
@@ -24,6 +25,7 @@ export function registerInternalRoutes(deps: RouteDependencies) {
   registerGetLinkedRulesRoute(deps);
   registerGetDependentsImpactRoute(deps);
   registerGetRemovalImpactRoute(deps);
+  registerRepairRunAsRoute(deps);
   registerRestoreWorkflowVersionRoute(deps);
   registerTriggerEventsLogRoutes(deps);
 }

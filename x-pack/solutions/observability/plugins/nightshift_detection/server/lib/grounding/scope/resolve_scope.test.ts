@@ -373,9 +373,18 @@ describe('resolveScope, source scope', () => {
     expect(await resolve(source({ source_id: 'source-3' }))).toMatchObject({ kind: 'lines' });
   });
 
+  it('suggests a bounded window ending at the requested time without reading the source', async () => {
+    const { resolve, viewOf } = setup();
+    const to = '2026-12-01T11:30:00.000Z';
+    expect(await resolve(source({ to }))).toMatchObject({
+      status: 'window_too_wide',
+      suggested_window: { from: '2026-12-01T10:30:00.000Z', to },
+    });
+    expect(viewOf).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['a source no case names', source({ source_id: 'elsewhere' }), 'unknown_source'],
-    ['a window over the limit', source({ to: '2026-12-01T11:30:00.000Z' }), 'window_too_wide'],
     [
       'a window that ends before it starts',
       source({ to: '2026-12-01T09:00:00.000Z' }),

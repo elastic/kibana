@@ -21,8 +21,8 @@ export const isMarkdownFormat = (
 /**
  * API references published as one static HTML page, by the vendor whose page it is: rendered by
  * Aglio (`threatq-html`), raml2html (`otx-html`) or Slate (`abuseipdb-html`), or written by hand
- * (`duo-html`); Tenable Security Center's (`tenable-sc-html`) and Qualys's (`qualys-reference-html`) are a page per operation, fetched from the `pages` the
- * source lists.
+ * (`duo-html`, `servicenow-markdown`); Tenable Security Center's (`tenable-sc-html`) and Qualys's
+ * (`qualys-reference-html`) are a page per operation, fetched from the `pages` the source lists.
  */
 export const htmlSourceFormatSchema = lazySchema(() =>
   z.enum([
@@ -30,6 +30,7 @@ export const htmlSourceFormatSchema = lazySchema(() =>
     'otx-html',
     'abuseipdb-html',
     'duo-html',
+    'servicenow-markdown',
     'tenable-sc-html',
     'qualys-reference-html',
   ])

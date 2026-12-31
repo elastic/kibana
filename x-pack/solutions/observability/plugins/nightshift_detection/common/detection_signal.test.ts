@@ -71,6 +71,22 @@ describe('detectionSignalSchema', () => {
     );
   });
 
+  it.each([
+    ['breached', { comparison: 'not_compared', outcome: 'new_event', event_id: 'event-1' }, true],
+    ['breached', { comparison: 'not_compared', outcome: 'joined' }, false],
+    ['breached', { comparison: 'not_compared', outcome: 'stale' }, false],
+    ['breached', { comparison: 'not_compared' }, false],
+    ['recovered', { comparison: 'not_compared' }, true],
+    ['no_data', { comparison: 'not_compared', outcome: 'joined' }, false],
+  ])('checks the completed triage shape for %s and %j', (status, triage, valid) => {
+    const result = detectionSignalSchema.safeParse({
+      ...SIGNAL,
+      status,
+      data: { ...SIGNAL.data, triage },
+    });
+    expect(result.success).toBe(valid);
+  });
+
   it('rejects an entity type outside the shared list', () => {
     const host = { ...SIGNAL, data: { ...SIGNAL.data, entity: { type: 'host', name: 'h-1' } } };
 
@@ -101,6 +117,39 @@ describe('detectionSignalSchema', () => {
 });
 
 describe('storedDetectionSignalSchema', () => {
+  it.each([
+    {
+      status: 'breached',
+      triage: { comparison: 'not_compared', outcome: 'future_outcome' },
+    },
+    {
+      status: 'breached',
+      triage: {
+        comparison: 'not_compared',
+        outcome: 'new_event',
+        event_id: 'event-1',
+        outcome_reason: 'future_reason',
+      },
+    },
+    { status: 'breached', triage: { comparison: 'above_normal' } },
+    {
+      status: 'recovered',
+      triage: { comparison: 'not_compared', outcome: 'continued', event_id: 'event-1' },
+    },
+  ])('keeps the measurement when stored triage is incompatible: %j', ({ status, triage }) => {
+    const stored = { ...SIGNAL, status, data: { ...SIGNAL.data, triage } };
+    expect(detectionSignalSchema.safeParse(stored).success).toBe(false);
+    const parsed = storedDetectionSignalSchema.parse(stored);
+    expect(parsed.data.value).toBe(SIGNAL.data.value);
+    expect(parsed.data.triage).toBeUndefined();
+  });
+
+  it('retains recognized triage metadata on a stored signal', () => {
+    const triage = { comparison: 'not_compared', outcome: 'joined', event_id: 'event-1' };
+    const stored = { ...SIGNAL, data: { ...SIGNAL.data, triage } };
+    expect(storedDetectionSignalSchema.parse(stored).data.triage).toEqual(triage);
+  });
+
   it('reads a stored signal that has a field Alerting v2 added, dropping the field', () => {
     const parsed = storedDetectionSignalSchema.parse({ ...SIGNAL, tags: ['added-later'] });
 

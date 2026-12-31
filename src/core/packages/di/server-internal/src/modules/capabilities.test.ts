@@ -9,7 +9,7 @@
 
 import { type Container } from 'inversify';
 import { KibanaContainerModule } from '@kbn/core-di';
-import { capabilitiesServiceMock } from '@kbn/core-capabilities-server-mocks';
+import { capabilitiesServiceMock } from '@kbn/core-capabilities-server/mocks';
 import { injectionServiceMock, setup } from '@kbn/core-di-mocks';
 import {
   CapabilitiesProvider,

@@ -67,6 +67,10 @@ export const fitSampleToBudget = (
 
   // Keep the query only if the preferred rows still fit; mark the omission.
   const preferredRows = Math.min(preferredMinimumRows, cutRows.length);
+  if (meta.field_types && !fits(preferredRows)) {
+    const { field_types: _types, ...rest } = meta;
+    meta = rest;
+  }
   for (const key of ['oldest_query', 'query'] as const) {
     if (fits(preferredRows)) break;
     if (meta[key] === undefined) continue;

@@ -236,7 +236,7 @@ const DiffAttachmentStory: React.FC<DiffAttachmentStoryProps> = ({
   return (
     <div style={{ width: containerWidth, margin: '24px auto' }}>
       <EuiSplitPanel.Outer grow hasShadow={false} hasBorder>
-        <EuiSplitPanel.Inner color="subdued" paddingSize="m">
+        <EuiSplitPanel.Inner color="plain" paddingSize="m">
           <strong>{label}</strong>
         </EuiSplitPanel.Inner>
         <EuiSplitPanel.Inner grow={false} paddingSize="none">
