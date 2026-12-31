@@ -10,7 +10,7 @@ The plugin implementation depends on `@kbn/core-di-server`, which already refere
 
 A missing, disabled or incompatible required dependency can disable its dependants transitively. [PluginsSystem](src/plugins_system.ts) orders required and present optional dependencies before consumers, rejects cycles and supplies the UI plugin order to the [browser](/src/core/packages/plugins/browser-internal/README.md). Preboot and standard plugins have separate systems. Only standard plugins start.
 
-Runtime-only dependencies don't add ordering constraints. The [resolver](src/plugin_contract_resolver.ts) settles queued `onSetup` and `onStart` requests after the corresponding pass. Don't await `onSetup` in `setup` or `onStart` in `start`: the loop can't finish until your method returns.
+Runtime-only dependencies don't add ordering constraints. The [resolver](/src/core/packages/plugins/common/src/plugin_contract_resolver.ts) settles queued `onSetup` and `onStart` requests after the corresponding pass. Don't await `onSetup` in `setup` or `onStart` in `setup` or `start`: the loop can't finish until your method returns.
 
 ## Started versus initialized
 

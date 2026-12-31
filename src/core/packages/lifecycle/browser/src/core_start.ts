@@ -22,7 +22,7 @@ import type { NotificationsStart } from '@kbn/core-notifications-browser';
 import type { ApplicationStart } from '@kbn/core-application-browser';
 import type { ChromeStart } from '@kbn/core-chrome-browser';
 import type { CustomBrandingStart } from '@kbn/core-custom-branding-browser';
-import type { PluginsServiceStart } from '@kbn/core-plugins-contracts-browser';
+import type { PluginsServiceStart } from '@kbn/core-plugins-common';
 import type { PricingServiceStart } from '@kbn/core-pricing-browser';
 import type { SecurityServiceStart } from '@kbn/core-security-browser';
 import type { RenderingService } from '@kbn/core-rendering-browser';

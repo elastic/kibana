@@ -34,7 +34,7 @@
     "@kbn/core-deprecations-browser",
     "@kbn/utility-types",
     "@kbn/core-chrome-browser-internal-types",
-    "@kbn/core-plugins-contracts-browser",
+    "@kbn/core-plugins-common",
     "@kbn/core-security-browser",
     "@kbn/core-user-profile-browser",
     "@kbn/core-di",

@@ -29,7 +29,7 @@ import type { UiSettingsServiceSetup } from '@kbn/core-ui-settings-server';
 import type { CoreUsageDataSetup } from '@kbn/core-usage-data-server';
 import type { CustomBrandingSetup } from '@kbn/core-custom-branding-server';
 import type { UserSettingsServiceSetup } from '@kbn/core-user-settings-server';
-import type { PluginsServiceSetup } from '@kbn/core-plugins-contracts-server';
+import type { PluginsServiceSetup } from '@kbn/core-plugins-common';
 import type { PricingServiceSetup } from '@kbn/core-pricing-server';
 import type { SecurityServiceSetup } from '@kbn/core-security-server';
 import type { UserProfileServiceSetup } from '@kbn/core-user-profile-server';

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { IRuntimePluginContractResolver } from '../plugin_contract_resolver';
+import type { IRuntimePluginContractResolver } from './src/plugin_contract_resolver';
 
 export const createRuntimePluginContractResolverMock =
   (): jest.Mocked<IRuntimePluginContractResolver> => {

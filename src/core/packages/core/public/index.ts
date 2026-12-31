@@ -87,7 +87,7 @@ export type {
   PluginContractResolverResponseItem,
   FoundPluginContractResolverResponseItem,
   NotFoundPluginContractResolverResponseItem,
-} from '@kbn/core-plugins-contracts-browser';
+} from '@kbn/core-plugins-common';
 export type { PluginOpaqueId } from '@kbn/core-base-common';
 
 export type { PackageInfo, EnvironmentMode } from '@kbn/config';

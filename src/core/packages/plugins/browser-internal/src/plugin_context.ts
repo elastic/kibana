@@ -12,9 +12,9 @@ import type { CoreContext } from '@kbn/core-base-browser/internal';
 import type { DiscoveredPlugin, PluginOpaqueId } from '@kbn/core-base-common';
 import type { CoreSetup, CoreStart } from '@kbn/core-lifecycle-browser';
 import type { PluginInitializerContext } from '@kbn/core-plugins-browser';
+import type { IRuntimePluginContractResolver } from '@kbn/core-plugins-common/internal';
 import type { PluginWrapper } from './plugin';
 import type { PluginsServiceSetupDeps, PluginsServiceStartDeps } from './plugins_service';
-import type { IRuntimePluginContractResolver } from './plugin_contract_resolver';
 
 /**
  * Provides a plugin-specific context passed to the plugin's constructor. This is currently

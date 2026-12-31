@@ -10,10 +10,10 @@
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import type { PluginName } from '@kbn/core-base-common';
 import type {
-  PluginContractResolverResponse,
   PluginContractMap,
+  PluginContractResolverResponse,
   PluginContractResolverResponseItem,
-} from '@kbn/core-plugins-contracts-browser';
+} from './contracts';
 
 export type IRuntimePluginContractResolver = PublicMethodsOf<RuntimePluginContractResolver>;
 

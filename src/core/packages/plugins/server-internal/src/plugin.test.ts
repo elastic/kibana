@@ -25,7 +25,7 @@ import { PluginType } from '@kbn/core-base-common';
 import { coreInternalLifecycleMock } from '@kbn/core-lifecycle-server/internal.mocks';
 import { PluginSetup, PluginStart, Setup, Start } from '@kbn/core-di';
 import { CoreSetup, CoreStart, PluginInitializer } from '@kbn/core-di-server';
-import { createRuntimePluginContractResolverMock } from './test_helpers';
+import { createRuntimePluginContractResolverMock } from '@kbn/core-plugins-common/mocks';
 import { PluginWrapper } from './plugin';
 import { PluginsTelemetry } from './plugins_telemetry';
 

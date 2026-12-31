@@ -26,7 +26,7 @@
     "@kbn/core-overlays-browser",
     "@kbn/core-chrome-browser",
     "@kbn/core-custom-branding-browser",
-    "@kbn/core-plugins-contracts-browser",
+    "@kbn/core-plugins-common",
     "@kbn/core-security-browser",
     "@kbn/core-user-profile-browser",
     "@kbn/core-feature-flags-browser",

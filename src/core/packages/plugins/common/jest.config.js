@@ -10,5 +10,5 @@
 module.exports = {
   preset: '@kbn/jest/jest_node',
   rootDir: '../../../../..',
-  roots: ['<rootDir>/src/core/packages/plugins/contracts-browser'],
+  roots: ['<rootDir>/src/core/packages/plugins/common'],
 };

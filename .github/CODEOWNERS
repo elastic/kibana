@@ -208,8 +208,7 @@ src/core/packages/overlays/browser @elastic/appex-sharedux
 src/core/packages/plugins/base-server-internal @elastic/kibana-core
 src/core/packages/plugins/browser @elastic/kibana-core
 src/core/packages/plugins/browser-internal @elastic/kibana-core
-src/core/packages/plugins/contracts-browser @elastic/kibana-core
-src/core/packages/plugins/contracts-server @elastic/kibana-core
+src/core/packages/plugins/common @elastic/kibana-core
 src/core/packages/plugins/server @elastic/kibana-core
 src/core/packages/plugins/server-internal @elastic/kibana-core
 src/core/packages/preboot/server @elastic/kibana-core

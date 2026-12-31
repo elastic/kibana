@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { createRuntimePluginContractResolverMock } from './test_helpers';
+import { createRuntimePluginContractResolverMock } from '@kbn/core-plugins-common/mocks';
 
 export const mockCreatePluginPrebootSetupContext = jest.fn();
 export const mockCreatePluginSetupContext = jest.fn();
@@ -21,7 +21,7 @@ jest.mock('./plugin_context', () => ({
 
 export const runtimeResolverMock = createRuntimePluginContractResolverMock();
 
-jest.doMock('./plugin_contract_resolver', () => {
+jest.doMock('@kbn/core-plugins-common/internal', () => {
   return {
     RuntimePluginContractResolver: jest.fn().mockImplementation(() => runtimeResolverMock),
   };

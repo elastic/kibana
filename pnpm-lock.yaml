@@ -1442,12 +1442,9 @@ importers:
       '@kbn/core-plugins-browser-internal':
         specifier: workspace:*
         version: link:src/core/packages/plugins/browser-internal
-      '@kbn/core-plugins-contracts-browser':
+      '@kbn/core-plugins-common':
         specifier: workspace:*
-        version: link:src/core/packages/plugins/contracts-browser
-      '@kbn/core-plugins-contracts-server':
-        specifier: workspace:*
-        version: link:src/core/packages/plugins/contracts-server
+        version: link:src/core/packages/plugins/common
       '@kbn/core-plugins-server':
         specifier: workspace:*
         version: link:src/core/packages/plugins/server
@@ -7204,9 +7201,7 @@ importers:
   src/core/packages/plugins/browser-internal: {}
 
 
-  src/core/packages/plugins/contracts-browser: {}
-
-  src/core/packages/plugins/contracts-server: {}
+  src/core/packages/plugins/common: {}
 
   src/core/packages/plugins/server: {}
 

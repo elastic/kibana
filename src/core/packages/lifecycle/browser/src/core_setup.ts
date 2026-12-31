@@ -19,7 +19,7 @@ import type { IUiSettingsClient, SettingsStart } from '@kbn/core-ui-settings-bro
 import type { NotificationsSetup } from '@kbn/core-notifications-browser';
 import type { ApplicationSetup } from '@kbn/core-application-browser';
 import type { CustomBrandingSetup } from '@kbn/core-custom-branding-browser';
-import type { PluginsServiceSetup } from '@kbn/core-plugins-contracts-browser';
+import type { PluginsServiceSetup } from '@kbn/core-plugins-common';
 import type { SecurityServiceSetup } from '@kbn/core-security-browser';
 import type { UserProfileServiceSetup } from '@kbn/core-user-profile-browser';
 import type { IUserStorageClient } from '@kbn/core-user-storage-browser';
