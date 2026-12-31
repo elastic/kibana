@@ -259,11 +259,24 @@ export const FlakyTestEntrySchema = lazySchema(() =>
     /**
      * The branch on which the test cleared the thresholds, counted without its breakages; the
      * top-level rate above is diluted by the other branches. Absent in reports written before
-     * thresholds applied per branch.
+     * thresholds applied per branch and for tests that qualify only through their suite's PRs.
      */
     flakiestBranch: z.optional(FlakyTestFlakiestBranchSchema),
     /** Absent only if the test emitted no execution events in the window (should not happen). */
     latestRun: z.optional(FlakyTestLatestRunSchema),
+    /** This test's contribution to its suite's PR rule, after exclusions. */
+    pullRequestFailures: z.optional(
+      z.object({
+        /** Errors from attempts in the builds and setups counted toward the PR rule. */
+        errors: z.optional(z.array(FlakyTestErrorSchema)),
+        headRefs: z.array(z.string().min(1)).min(1),
+        /** Subset with a merge base at most 24 hours old at the time of a failure. */
+        freshHeadRefs: z.optional(z.array(z.string().min(1))),
+        targetBranches: z.array(z.string()),
+        lastFailedAt: z.coerce.date(),
+        skipped: z.boolean(),
+      })
+    ),
     sampleFailures: z.array(FlakyTestSampleFailureSchema),
     /**
      * The test's distinct errors over the window, most failures first. Defaults so that reports
@@ -346,6 +359,11 @@ export const FlakyTestReportThresholdsSchema = lazySchema(() =>
      */
     recentBuilds: z.optional(z.int().min(0)),
     minRecentFailedBuilds: z.optional(z.int().min(0)),
+    /** Distinct PRs that qualify a suite independently of the branch rules. Off if absent or zero. */
+    minFailedPRs: z.optional(z.int().nonnegative()),
+    /** Limit PR evidence to the last N days of the report window. */
+    prLookbackDays: z.optional(z.int().positive()),
+    prRecentHours: z.optional(z.int().nonnegative()),
     /** Maximum number of tests kept per list. */
     maxTests: z.int().min(1),
   })
@@ -424,7 +442,7 @@ export const FlakyTestReportSchema = lazySchema(() =>
       /**
        * Flaky tests by the branch they qualified on (`flakiestBranch.branch`, `main in kibana-fips`
        * for a pipeline judged on its own), largest count first. Empty in reports written before
-       * thresholds applied per branch.
+       * thresholds applied per branch and for tests that qualify only through their suite's PRs.
        */
       flakyByBranch: z.record(z.string(), z.int()).default({}),
     }),

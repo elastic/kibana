@@ -470,6 +470,13 @@ describe('displaySummary', () => {
         1
       )
     ).toContain("Recent builds     : 3 failed of a branch's newest 15 builds qualify a test too");
+    expect(output).not.toContain('PR rule per suite');
+    expect(
+      renderSummary(
+        { ...report, thresholds: { ...report.thresholds, minFailedPRs: 7, prLookbackDays: 5 } },
+        1
+      )
+    ).toContain('7 distinct PRs in 5d, at least 2 with a merge base at most 24h old at failure');
     expect(output).toContain('Max tests         : 200 per list');
     expect(output).toContain('Consistently failing = qualifying test that never passed');
     expect(output).toContain('Flaky                : 2 (jest: 2)');

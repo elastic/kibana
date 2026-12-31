@@ -20,6 +20,10 @@ export interface SetupBuild {
   /** Unique across pipelines, unlike the build number. */
   buildId: string;
   buildNumber: number;
+  /** The head ref of a PR build, usually owner:branch. */
+  headRef?: string;
+  /** A failed execution in this build had a merge base no more than 24 hours old. */
+  freshFailure?: boolean;
   outcome: BuildOutcome;
   /** When the build first ran the test in the setup. */
   ranAt: Date;

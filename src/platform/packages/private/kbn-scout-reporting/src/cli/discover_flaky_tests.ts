@@ -149,6 +149,9 @@ export const discoverFlakyTests: Command<void> = {
       'branches',
       'frameworks',
       'classifications',
+      'minFailedPRs',
+      'prLookbackDays',
+      'prRecentHours',
       'minBuilds',
       'minFailedBuilds',
       'minFailRate',
@@ -167,6 +170,9 @@ export const discoverFlakyTests: Command<void> = {
       esMaxRetries: '1',
       verifyTLSCerts: SCOUT_REPORTER_ES_VERIFY_CERTS,
       lookbackDays: String(DEFAULT_LOOKBACK_DAYS),
+      minFailedPRs: '0',
+      prLookbackDays: '5',
+      prRecentHours: '24',
       pipelines: DEFAULT_PIPELINES,
       classifications: ALL_CLASSIFICATIONS,
       minBuilds: String(DEFAULT_MIN_BUILDS),
@@ -190,6 +196,9 @@ export const discoverFlakyTests: Command<void> = {
     --branches           (optional)  Comma-separated branches; no filter when omitted
     --frameworks         (optional)  Comma-separated subset of ${ALL_FRAMEWORKS} [default: all]
     --classifications    (optional)  Comma-separated subset of ${ALL_CLASSIFICATIONS} [default: all]
+    --minFailedPRs (optional) Minimum distinct failing PRs per suite. At least 2 must have a merge base at most 24h old at failure. 0 disables [default: 0]
+    --prLookbackDays (optional) Days of PR failures to consider, capped at --lookbackDays [default: 5]
+    --prRecentHours (optional) Require a qualifying PR failure within this many hours. 0 disables the recency check [default: 24]
     --minBuilds          (optional)  Builds a branch must have run the test in to qualify it [default: ${DEFAULT_MIN_BUILDS}]
     --minFailedBuilds    (optional)  Builds a branch must have failed the test in to qualify it [default: ${DEFAULT_MIN_FAILED_BUILDS}]
     --minFailRate        (optional)  Fraction (0-1) of its builds a branch must have failed the test in to qualify it; 0 disables [default: ${DEFAULT_MIN_FAIL_RATE}, i.e. 3%]
@@ -217,6 +226,17 @@ export const discoverFlakyTests: Command<void> = {
     const lookbackDays = flagsReader.requiredNumber('lookbackDays');
     if (!Number.isInteger(lookbackDays) || lookbackDays < 1) {
       throw createFlagError('--lookbackDays must be a positive integer');
+    }
+    const minFailedPRs = flagsReader.requiredNumber('minFailedPRs');
+    const prLookbackDays = flagsReader.requiredNumber('prLookbackDays');
+    if (!Number.isSafeInteger(prLookbackDays) || prLookbackDays < 1) {
+      throw createFlagError('--prLookbackDays must be a positive integer');
+    }
+    const prRecentHours = flagsReader.requiredNumber('prRecentHours');
+    if (
+      ![minFailedPRs, prRecentHours].every((value) => Number.isSafeInteger(value) && value >= 0)
+    ) {
+      throw createFlagError('--minFailedPRs and --prRecentHours must be non-negative integers');
     }
     const minFailRate = flagsReader.requiredNumber('minFailRate');
     if (!(minFailRate >= 0 && minFailRate <= 1)) {
@@ -273,6 +293,9 @@ export const discoverFlakyTests: Command<void> = {
           minBuilds: flagsReader.requiredNumber('minBuilds'),
           minFailedBuilds: flagsReader.requiredNumber('minFailedBuilds'),
           minFailRate,
+          minFailedPRs,
+          prLookbackDays,
+          prRecentHours,
           recentBuilds,
           minRecentFailedBuilds,
           maxTests: flagsReader.requiredNumber('maxTests'),
@@ -283,7 +306,6 @@ export const discoverFlakyTests: Command<void> = {
     );
 
     const { data: report } = flakyTests;
-
     log.info(
       `Writing ${report.summary.totalFlaky} flaky and ${report.summary.totalConsistentlyFailing}` +
         ` consistently failing tests to ${outputPath}`

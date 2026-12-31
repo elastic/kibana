@@ -47,6 +47,9 @@ echo "    Frameworks      : ${FLAKY_TESTS_FRAMEWORKS:-all}"
 args=(
   --pipelines "$FLAKY_TESTS_PIPELINES"
   --lookbackDays "$FLAKY_TESTS_LOOKBACK_DAYS"
+  --minFailedPRs "${FLAKY_TESTS_MIN_FAILED_PRS:-0}"
+  --prLookbackDays "${FLAKY_TESTS_PR_LOOKBACK_DAYS:-5}"
+  --prRecentHours "${FLAKY_TESTS_RECENT_FAILURE_HOURS:-24}"
   --classifications "$FLAKY_TESTS_CLASSIFICATIONS"
   --outputPath "$REPORT_PATH"
   --summaryWidth "$FLAKY_TESTS_SUMMARY_WIDTH"
@@ -79,7 +82,11 @@ if [[ "$FLAKY_TESTS_CLASSIFICATIONS" == *consistently-failing* ]]; then
 fi
 
 {
-  echo "${counts} tests on \`${FLAKY_TESTS_PIPELINES}\` over the last ${FLAKY_TESTS_LOOKBACK_DAYS} days."
+  echo "${counts} tests over the last ${FLAKY_TESTS_LOOKBACK_DAYS} days. Branch pipelines: \`${FLAKY_TESTS_PIPELINES}\`."
+  if [[ "${FLAKY_TESTS_MIN_FAILED_PRS:-0}" != 0 && "$FLAKY_TESTS_CLASSIFICATIONS" == *flaky* ]]; then
+    pr_days="$(jq -r '.thresholds.prLookbackDays' "$REPORT_PATH")"
+    echo "Also includes suites failing in at least ${FLAKY_TESTS_MIN_FAILED_PRS} distinct PRs in ${pr_days} days, including 2 with a merge base at most 24h old at failure."
+  fi
   echo
   echo "Report: <a href=\"artifact://${REPORT_PATH}\">${REPORT_PATH}</a>"
 } | buildkite-agent annotate --style info --context flaky-test-report

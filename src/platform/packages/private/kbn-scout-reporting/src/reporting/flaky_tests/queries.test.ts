@@ -53,6 +53,64 @@ const mockEs = (records: unknown[]) => {
   return { client: { helpers: { esql }, search } as any, esql, search };
 };
 
+describe('PR build histories', () => {
+  it('checks skips on the target branch in each setup', () => {
+    const prScope = { ...scope, branches: ['main'], byPullRequestTarget: true };
+    for (const query of [buildBranchStatsQuery, buildBranchSetupsQuery]) {
+      const text = query(prScope, ['playwright'], ['a']);
+      expect(text).toContain('buildkite.target_branch IN ("main")');
+      expect(text).toContain('BY test.id, buildkite.target_branch');
+      expect(text).toContain('buildkite.target_branch AS branch');
+    }
+  });
+
+  it('groups history by target branch and keeps the original head ref for each build', async () => {
+    const { client, esql } = mockEs([
+      {
+        test_id: 'a',
+        branch: 'main',
+        setup: 'stateful',
+        build_id: 'build',
+        build_number: 27,
+        head_ref: 'someone:feature',
+        fresh_failure: 1,
+        failed: 1,
+        passed: 1,
+        ran_at: scope.from.toISOString(),
+        failed_at: scope.from.toISOString(),
+      },
+    ]);
+    const { byTest } = await fetchSetupBuilds(
+      client,
+      {
+        ...scope,
+        pipelines: ['kibana-pull-request'],
+        byPullRequestTarget: true,
+      },
+      [{ testId: 'a', framework: 'playwright' }]
+    );
+    const { query } = esql.mock.calls[0][0];
+    expect(query).toContain('buildkite.branch IS NOT NULL');
+    expect(query).toContain('buildkite.build.number, buildkite.branch');
+    expect(query).toContain(
+      'INLINE STATS setup_failed = MAX(failed) BY test.id, buildkite.target_branch, setup'
+    );
+    expect(query).toContain('buildkite.target_branch AS branch, buildkite.branch AS head_ref');
+    expect(byTest.get('a')?.[0].branch).toBe('main');
+    expect(byTest.get('a')?.[0].builds[0]).toMatchObject({
+      headRef: 'someone:feature',
+      freshFailure: true,
+      outcome: 'recovered',
+    });
+    expect(query).toContain(
+      'fresh_failure = MAX(CASE(failed == 1 AND buildkite.merge_base_timestamp >= @timestamp - 24 hours AND buildkite.merge_base_timestamp <= @timestamp, 1, 0))'
+    );
+    const branchQuery = buildSetupBuildsQuery(scope, ['playwright'], ['a']);
+    expect(branchQuery).not.toContain('head_ref');
+    expect(branchQuery).not.toContain('merge_base_timestamp');
+  });
+});
+
 describe('buildFailingFilesQuery', () => {
   it('scopes by window and pipelines and matches failures of every requested framework', () => {
     const query = buildFailingFilesQuery(scope, ['jest', 'ftr', 'cypress', 'playwright']);
@@ -1303,6 +1361,23 @@ describe('fetchInfraFailureBuilds', () => {
 });
 
 describe('buildTestErrorsQuery', () => {
+  it('limits PR evidence to each test, setup and build before grouping errors', () => {
+    const query = buildTestErrorsQuery(
+      scope,
+      ['playwright'],
+      ['a', 'b'],
+      [
+        { testId: 'a', setup: 'stateful', buildIds: ['1', '2'] },
+        { testId: 'b', setup: 'serverless', buildIds: ['3'] },
+      ]
+    );
+    expect(query).toContain('EVAL setup = CONCAT(COALESCE(buildkite.pipeline.slug');
+    expect(query).toContain(
+      'WHERE (test.id == "a" AND setup == "stateful" AND buildkite.build.id IN ("1", "2")) OR ' +
+        '(test.id == "b" AND setup == "serverless" AND buildkite.build.id IN ("3")) | EVAL lines'
+    );
+  });
+
   it('groups attempt failures with a message by test, normalised head and pipeline, across every pipeline and branch', () => {
     const query = buildTestErrorsQuery(scope, ['jest', 'playwright'], ['j1', 'p1']);
 

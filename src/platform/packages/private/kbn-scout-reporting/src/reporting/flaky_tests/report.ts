@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Client as ESClient } from '@elastic/elasticsearch';
+import { timeoutSignal } from '@kbn/std';
 import type { ToolingLog } from '@kbn/tooling-log';
 import {
   branchCountsWithout,
@@ -22,6 +23,7 @@ import {
 } from './breakages';
 import { ESQL_ROW_LIMIT } from './esql';
 import { describeScope, scopeKey, type JudgedScope } from './judged_scope';
+import { fetchPullRequestTests, pullRequestScope } from './pull_requests';
 import { describeFix, lastFailures, looksFixed } from './recently_fixed';
 import {
   fetchBranchCounts,
@@ -448,7 +450,7 @@ type AggregatedEntry = Omit<
 
 const toEntry = (
   stats: TestStatsRow,
-  flakiestBranch: FlakyTestFlakiestBranch,
+  flakiestBranch: FlakyTestFlakiestBranch | undefined,
   metadata: TestMetadataRow | undefined
 ): AggregatedEntry => ({
   testId: stats.testId,
@@ -526,7 +528,11 @@ const buildReport = async (
     );
   }
 
-  const { thresholds, frameworks } = options;
+  const { frameworks } = options;
+  const thresholds = { ...options.thresholds };
+  if (thresholds.prLookbackDays !== undefined) {
+    thresholds.prLookbackDays = Math.min(thresholds.prLookbackDays, options.lookbackDays);
+  }
   const classifications = new Set<FlakyTestClassification>(options.classifications);
   const to = options.now ?? new Date();
   const from = new Date(to.getTime() - options.lookbackDays * 24 * 60 * 60 * 1000);
@@ -706,7 +712,7 @@ const buildReport = async (
     );
   }
 
-  const flaky: AggregatedEntry[] = [];
+  const flaky = new Map<string, AggregatedEntry>();
   const consistentlyFailing: AggregatedEntry[] = [];
   for (const { row, flakiestBranch } of qualified) {
     if (leftOut.has(row.testId)) continue;
@@ -722,13 +728,44 @@ const buildReport = async (
           metadata.get(row.testId)
         )
       : toEntry(row, flakiestBranch, metadata.get(row.testId));
-    (classifyTest(row) === 'flaky' ? flaky : consistentlyFailing).push(entry);
+    if (classifyTest(row) === 'flaky') {
+      flaky.set(row.testId, entry);
+    } else {
+      consistentlyFailing.push(entry);
+    }
+  }
+
+  const prScope = pullRequestScope(scope, thresholds.prLookbackDays);
+  if (classifications.has('flaky') && thresholds.minFailedPRs) {
+    const signal = timeoutSignal(5 * 60 * 1000);
+    try {
+      const tests = await fetchPullRequestTests(es, { ...prScope, signal }, frameworks, {
+        window: { from, to, lookbackDays: options.lookbackDays },
+        thresholds,
+      });
+      for (const { row, metadata: details, failures } of tests) {
+        const entry = flaky.get(row.testId) ?? toEntry(row, undefined, details);
+        flaky.set(row.testId, { ...entry, pullRequestFailures: failures });
+      }
+      log.info(
+        `${tests.length} tests contributed to suites failing in at least ${thresholds.minFailedPRs} distinct PRs`
+      );
+    } catch (error) {
+      // Keep branch reporting available if PR discovery fails.
+      log.warning(`PR rule unavailable: ${error.message}`);
+    } finally {
+      signal.dispose();
+    }
   }
 
   const cap = (entries: readonly AggregatedEntry[]) => entries.slice(0, thresholds.maxTests);
-  const rankedFlaky = cap(rankTests(flaky));
-  const rankedConsistentlyFailing = cap(rankTests(consistentlyFailing));
+  const rankedFlaky = cap(rankTests([...flaky.values()]));
+  const rankedConsistentlyFailing = cap(
+    rankTests(consistentlyFailing.filter(({ testId }) => !flaky.has(testId)))
+  );
   const admitted = [...rankedFlaky, ...rankedConsistentlyFailing];
+  const branchTests = admitted.filter((entry) => entry.flakiestBranch);
+  const prTests = rankedFlaky.filter((entry) => !entry.flakiestBranch);
 
   // The per-test lookups are independent, so they run concurrently and each logs its own time
   const timed = async <T>(label: string, lookup: Promise<T>): Promise<T> => {
@@ -745,20 +782,38 @@ const buildReport = async (
   let pipelineStats = new Map<string, FlakyTestPipelineStats[]>();
   if (admitted.length > 0) {
     [branchStats, targetStats, samples, errors, pipelineStats] = await Promise.all([
-      timed('per-branch stats', fetchBranchStats(es, scope, admitted)),
-      timed('per-target stats', fetchTargetStats(es, scope, admitted)),
+      timed('per-branch stats', fetchBranchStats(es, scope, branchTests)),
+      timed('per-target stats', fetchTargetStats(es, scope, branchTests)),
       timed(
         'failure samples',
         fetchSampleFailures(
           es,
           scope,
-          admitted.map((entry) => entry.testId),
+          branchTests.map((entry) => entry.testId),
           options.samplesPerTest
         )
       ),
       timed('distinct errors', fetchTestErrors(es, scope, admitted)),
       timed('per-pipeline stats', fetchFilePipelineStats(es, scope, admitted)),
     ]);
+  }
+
+  if (prTests.length > 0) {
+    try {
+      const [targets, failures] = await Promise.all([
+        fetchTargetStats(es, { ...prScope, judgedTogether: [] }, prTests),
+        fetchSampleFailures(
+          es,
+          prScope,
+          prTests.map(({ testId }) => testId),
+          options.samplesPerTest
+        ),
+      ]);
+      for (const [id, rows] of targets) targetStats.set(id, rows);
+      for (const [id, sample] of failures) samples.set(id, sample);
+    } catch (error) {
+      log.warning(`PR targets and samples unavailable: ${error.message}`);
+    }
   }
 
   const judgedBranchStats = (testId: string): FlakyTestBranchStats[] => {

@@ -17,14 +17,18 @@ import { isPullRequestRef } from './markdown';
 const failedBranches = (test: FlakyTestEntry): FlakyTestBranchStats[] =>
   test.byBranch.filter(({ branch, failedBuilds }) => failedBuilds > 0 && !isPullRequestRef(branch));
 
-/**
- * Skipped by every setup on every branch it failed on, pull requests left out; a pipeline judged
- * on its own has its own entry for the branch.
- */
+/** Omit the test only when every rule it qualified under has been skipped. */
 export const isSkippedTest = (test: FlakyTestEntry): boolean => {
+  const { pullRequestFailures } = test;
+  if (pullRequestFailures) {
+    if (!test.flakiestBranch) return pullRequestFailures.skipped;
+    if (!pullRequestFailures.skipped) return false;
+  }
   const failed = failedBranches(test);
   return failed.length > 0 && failed.every(({ skipped }) => skipped === true);
 };
 
 export const skippedBranches = (test: FlakyTestEntry): string[] =>
-  failedBranches(test).map(describeScope);
+  test.pullRequestFailures && !test.flakiestBranch
+    ? test.pullRequestFailures.targetBranches.map((branch) => `PRs targeting ${branch}`)
+    : failedBranches(test).map(describeScope);

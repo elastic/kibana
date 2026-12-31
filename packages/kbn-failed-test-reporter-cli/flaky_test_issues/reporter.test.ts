@@ -169,6 +169,178 @@ const expectNoWrites = (github: ReturnType<typeof createGithubApi>) => {
 };
 
 describe('reportFlakySuiteIssues', () => {
+  const sevenPRs = [1, 2, 3, 4, 5, 6, 7];
+  const prTest = (
+    testId: string,
+    branches: number[],
+    skipped = false,
+    lastFailedAt = GENERATED_AT
+  ) => ({
+    ...flakyTest({ testId, title: testId, byBranch: [], flakiestBranch: undefined }),
+    pullRequestFailures: {
+      headRefs: branches.map((id) => `owner:branch-${id}`),
+      freshHeadRefs: branches.slice(0, 2).map((id) => `owner:branch-${id}`),
+      targetBranches: ['main'],
+      lastFailedAt,
+      skipped,
+    },
+  });
+  const prReport = (...tests: ReturnType<typeof flakyTest>[]) => {
+    const report = flakyReport(tests);
+    report.thresholds.minFailedPRs = 7;
+    report.thresholds.prLookbackDays = 5;
+    return report;
+  };
+
+  it('files one issue for seven distinct PRs across tests without branch failures', async () => {
+    const github = createGithubApi();
+    const report = prReport(prTest('a', [1, 2, 3]), prTest('b', [3, 4, 5, 6, 7]));
+    const summary = await run(github, { report });
+    expect(summary.counts.created).toBe(1);
+    expect(github.createIssue).toHaveBeenCalledTimes(1);
+    const body = github.createIssue.mock.calls[0][1];
+    expect(body).toContain('**7 distinct PRs** over the last 5 days.');
+    expect(body).toContain('In 4 of those PRs, the merge base was at most 24 hours old');
+    expect(body).toContain('No failure messages were recorded for this suite.');
+    expect(readFlakySuiteIssueMetadata(body)).toMatchObject({
+      'suite.testIds': ['a', 'b'],
+      'suite.branches': ['main'],
+      'suite.pipelines': ['kibana-pull-request'],
+    });
+  });
+
+  it('ranks errors by distinct qualifying PRs and links the latest contributing job', async () => {
+    const github = createGithubApi();
+    const [error] = flakyTest().errors;
+    const example = (testId: string, ids: number[], day: number) => {
+      const test = prTest(testId, ids);
+      const shared = {
+        ...error,
+        message: `timeout on ${testId}`,
+        branches: ids.map((id) => `owner:branch-${id}`),
+        lastFailedAt: new Date(`2026-09-0${day}T08:00:00Z`),
+        lastFailedBuildUrl: `https://buildkite.com/elastic/kibana-pull-request/builds/1000${day}`,
+        lastFailedJobId: `job-${testId}`,
+      };
+      return {
+        ...test,
+        errors: [{ ...shared, message: 'unrelated newer failure', lastFailedAt: GENERATED_AT }],
+        pullRequestFailures: {
+          ...test.pullRequestFailures,
+          errors: [
+            { ...shared, key: 'once', branches: ['owner:branch-3'], message: 'one PR' },
+            shared,
+          ],
+        },
+      };
+    };
+    const report = prReport(example('a', [1, 2, 3], 8), example('b', [3, 4, 5, 6, 7], 9));
+    await run(github, { report });
+    const body = github.createIssue.mock.calls[0][1];
+    expect(body).toContain(
+      '### Errors\n\n**Seen in 7 different PRs** · Latest: ' +
+        '[kibana-pull-request #10009](https://buildkite.com/elastic/kibana-pull-request/builds/10009#job-b), 9 Sep.'
+    );
+    expect(body).toContain('timeout on b');
+    expect(body).toContain('<summary>1 more error</summary>\n\n**Seen in 1 PR**');
+    expect(body).not.toContain('unrelated newer failure');
+    expect(body).not.toContain('were excluded');
+  });
+
+  it('keeps additional branch errors and shows a shared error once when both rules qualify', async () => {
+    const github = createGithubApi();
+    const test = prTest('a', sevenPRs);
+    const [error] = test.errors;
+    const report = prReport(
+      {
+        ...test,
+        pullRequestFailures: {
+          ...test.pullRequestFailures,
+          errors: [
+            { ...error, branches: test.pullRequestFailures.headRefs, message: 'shared timeout' },
+          ],
+        },
+      },
+      flakyTest({ errors: [error, { ...error, key: 'other', message: 'branch failure' }] })
+    );
+    await run(github, { report });
+    const body = github.createIssue.mock.calls[0][1];
+    expect(body).toContain('shared timeout');
+    expect(body).toContain('branch failure');
+    expect(body).toContain('<summary>1 more error</summary>');
+    expect(body).not.toContain('were excluded');
+  });
+
+  it('uses qualifying PR failures for comments and reopens after the grace period', async () => {
+    const report = prReport(prTest('a', sevenPRs));
+    for (const state of ['open', 'closed'] as const) {
+      const github = createGithubApi([
+        suiteIssue(42, { state, closed_at: '2026-09-06T09:00:00Z' }),
+      ]);
+      const summary = await run(github, { report });
+      expect(summary.actions).toMatchObject([{ action: 'updated', reopened: state === 'closed' }]);
+      expect(github.createIssue).not.toHaveBeenCalled();
+      expect(github.addIssueComment.mock.calls[0][1]).toContain(
+        '**7 distinct PRs** over the last 5 days. In 2 of those PRs'
+      );
+    }
+    const github = createGithubApi([
+      suiteIssue(42, { state: 'closed', closed_at: '2026-09-09T01:00:00Z' }),
+    ]);
+    await run(github, { report });
+    expectNoWrites(github);
+  });
+
+  it('rechecks the threshold after omissions and keeps independent branch qualifications', async () => {
+    const github = createGithubApi();
+    const report = prReport(prTest('a', [1, 2, 3, 4, 5, 6]), prTest('b', [7], true));
+    const summary = await run(github, { report });
+    expect(summary.actions).toMatchObject([{ action: 'skipped', reason: 'below-pr-threshold' }]);
+    expectNoWrites(github);
+    report.flaky.push(flakyTest());
+    await run(github, { report });
+    expect(github.createIssue).toHaveBeenCalledTimes(1);
+    expect(github.createIssue.mock.calls[0][1]).not.toContain('distinct PRs');
+  });
+
+  it('rechecks distinct PRs with a recent merge base after excluding skipped tests', async () => {
+    const github = createGithubApi();
+    const test = prTest('a', sevenPRs);
+    test.pullRequestFailures.freshHeadRefs = ['owner:branch-1'];
+    const report = prReport(test, prTest('b', [1, 2], true));
+    await run(github, { report });
+    expectNoWrites(github);
+    await run(github, { report, omitSkippedTests: false });
+    expect(github.createIssue.mock.calls[0][1]).toContain('In 2 of those PRs');
+  });
+
+  it('does not refresh an issue when the only recent PR failure was skipped', async () => {
+    const github = createGithubApi([suiteIssue(42)]);
+    const report = prReport(
+      prTest('a', sevenPRs, false, new Date('2026-09-06T09:00:00Z')),
+      prTest('b', [8], true)
+    );
+    await run(github, { report });
+    expectNoWrites(github);
+    await run(github, { report, omitSkippedTests: false });
+    expect(github.addIssueComment.mock.calls[0][1]).toContain('**8 distinct PRs**');
+  });
+
+  it('shares the issue cap and deduplicates suites that qualify both ways', async () => {
+    const github = createGithubApi();
+    const report = prReport(flakyTest(), prTest('a', sevenPRs), {
+      ...prTest('b', [8, 9, 10, 11, 12, 13, 14]),
+      suiteTitle: 'Other',
+    });
+    const summary = await run(github, { report, maxNewIssues: 1 });
+    expect(summary.actions).toMatchObject([
+      { action: 'created' },
+      { action: 'skipped', reason: 'max-new-issues' },
+    ]);
+    expect(github.createIssue).toHaveBeenCalledTimes(1);
+    expect(github.createIssue.mock.calls[0][1]).toContain('**7 distinct PRs**');
+  });
+
   it('lists every open failed-test issue and the closed ones updated since the horizon', async () => {
     const github = createGithubApi([
       githubIssue({ number: 1, state: 'open' }),
@@ -940,6 +1112,49 @@ describe('reportFlakySuiteIssues', () => {
         ...overrides,
         byBranch: [{ ...flakyTest().byBranch[0], skipped: true }],
       });
+
+    const skippedOnMain = (ids: number[], prsSkipped = false) =>
+      skippedTest({
+        pullRequestFailures: {
+          ...prTest('a', ids, prsSkipped).pullRequestFailures,
+          targetBranches: ['9.5'],
+        },
+      });
+
+    it('keeps seven active PRs targeting 9.5 when the same test is skipped on main', async () => {
+      const github = createGithubApi();
+      const report = prReport(skippedOnMain(sevenPRs));
+      const summary = await run(github, { report });
+
+      expect(summary.omittedTests).toBe(0);
+      expect(github.createIssue).toHaveBeenCalledTimes(1);
+      const [, body, labels] = github.createIssue.mock.calls[0];
+      expect(body).toContain('**7 distinct PRs**');
+      expect(readFlakySuiteIssueMetadata(body)?.['suite.branches']).toEqual(['9.5']);
+      expect(labels).not.toContain('impact:high');
+    });
+
+    it('does not fall back to skipped main when the seventh PR was also skipped', async () => {
+      const github = createGithubApi();
+      const report = prReport(skippedOnMain([1, 2, 3, 4, 5, 6]), prTest('b', [7], true));
+      const summary = await run(github, { report });
+
+      expect(summary.actions).toMatchObject([{ action: 'skipped', reason: 'below-pr-threshold' }]);
+      expectNoWrites(github);
+    });
+
+    it('omits a test skipped on both main and its PR targets unless skips are disabled', async () => {
+      const github = createGithubApi();
+      const report = prReport(skippedOnMain(sevenPRs, true));
+      const summary = await run(github, { report });
+      expect(summary.actions).toMatchObject([{ action: 'skipped', reason: 'all-tests-skipped' }]);
+      expectNoWrites(github);
+
+      await run(github, { report, omitSkippedTests: false });
+      expect(
+        readFlakySuiteIssueMetadata(github.createIssue.mock.calls[0][1])?.['suite.branches']
+      ).toEqual(['main', '9.5']);
+    });
 
     it('files no issue for a suite whose every flaky test was skipped, without spending a slot on it', async () => {
       const github = createGithubApi();

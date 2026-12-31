@@ -8,7 +8,12 @@
  */
 
 import { getOwningTeamsForPath, getTeamByGithubHandle } from '@kbn/code-owners';
-import { rankTests, type FlakyTestReport } from '@kbn/scout-reporting';
+import {
+  qualifiesOnPullRequests,
+  rankTests,
+  type FlakyTestEntry,
+  type FlakyTestReport,
+} from '@kbn/scout-reporting';
 import type { ToolingLog } from '@kbn/tooling-log';
 import {
   DEFAULT_GITHUB_REPO,
@@ -138,7 +143,9 @@ export type SkipReason =
   /** Same, for the tracking repository. */
   | 'tracked-upstream'
   /** Every flaky test of the suite was skipped since. */
-  | 'all-tests-skipped';
+  | 'all-tests-skipped'
+  /** After the report cap or skipped tests, the remaining tests no longer qualify together. */
+  | 'below-pr-threshold';
 
 /** The suite an action is about; several suites of one file are told apart by their title. */
 export interface SuiteRef {
@@ -252,10 +259,12 @@ const asWholeFileSuite = (members: readonly FlakySuite[]): FlakySuite => ({
   ),
 });
 
-/** The suite's newest failure on a branch of the report scope, pull requests left out. */
+/** The newest branch failure or qualifying PR failure, including recoveries. */
 const lastFailedAt = (suite: FlakySuite): Date | undefined => {
   let newest: Date | undefined;
   for (const test of suite.tests) {
+    const prFailure = test.pullRequestFailures?.lastFailedAt;
+    if (prFailure && (!newest || prFailure > newest)) newest = prFailure;
     for (const { branch, lastFailedAt: failedAt } of test.byBranch) {
       if (failedAt && !isPullRequestRef(branch) && (!newest || failedAt > newest)) {
         newest = failedAt;
@@ -497,6 +506,30 @@ export const issueLabels = (
   return [...new Set([FAILED_TEST_LABEL, ...teamLabels])];
 };
 
+// Recheck all PR thresholds after skips and the report cap remove contributing tests.
+const eligibleTests = (
+  tests: FlakyTestEntry[],
+  report: FlakyTestReport,
+  omitSkipped: boolean
+): FlakyTestEntry[] => {
+  if (!tests.some((test) => test.pullRequestFailures)) return tests;
+  const failures = tests.flatMap(({ pullRequestFailures: prs }) =>
+    prs && !(omitSkipped && prs.skipped) ? [prs] : []
+  );
+  const qualified = qualifiesOnPullRequests(failures, report);
+  return tests.flatMap((test) => {
+    const { pullRequestFailures: prs, ...branch } = test;
+    if (!prs) return [test];
+    const keepPRs = qualified && failures.includes(prs);
+    if (omitSkipped && branch.flakiestBranch && isSkippedTest(branch)) {
+      // The branch stats and targets describe the skipped runs, not the active PRs.
+      return keepPRs ? [{ ...test, flakiestBranch: undefined, byBranch: [], byTarget: [] }] : [];
+    }
+    if (keepPRs) return [test];
+    return branch.flakiestBranch ? [branch] : [];
+  });
+};
+
 /**
  * Files a GitHub `failed-test` issue for every flaky suite of a report that no issue tracks yet,
  * worst suites first and at most `maxNewIssues` per run, as long as the suite failed in the last
@@ -529,16 +562,22 @@ export const reportFlakySuiteIssues = async (
     dryRun,
   } = options;
   const omitted = omitSkippedTests ? report.flaky.filter(isSkippedTest) : [];
-  const suites = groupIntoSuites(
-    report.flaky.filter((test) => !omitted.includes(test)),
-    report.files
-  );
-  // Suites with no test left
+  const active = report.flaky.filter((test) => !omitted.includes(test));
+  const activeSuites = groupIntoSuites(active, report.files);
+  const belowThreshold: FlakySuite[] = [];
+  const remaining = activeSuites.flatMap((suite) => {
+    const tests = eligibleTests(suite.tests, report, omitSkippedTests);
+    if (!tests.length) belowThreshold.push(suite);
+    return tests;
+  });
+  // Removing the worst test of a suite can change the order for the issue cap.
+  const suites = groupIntoSuites(remaining, report.files);
   const skippedSuites = groupIntoSuites(omitted, report.files).filter(
-    (skipped) => !suites.some((suite) => sameSuite(suite, skipped))
+    (skipped) => !activeSuites.some((suite) => sameSuite(suite, skipped))
   );
+  const suiteCount = activeSuites.length + skippedSuites.length;
   log.info(
-    `${report.flaky.length} flaky tests in ${suites.length + skippedSuites.length} suites` +
+    `${report.flaky.length} flaky tests in ${suiteCount} suites` +
       (omitted.length > 0 ? `, ${omitted.length} of them skipped since and left out` : '') +
       (dryRun ? ' (dry run)' : '')
   );
@@ -576,6 +615,10 @@ export const reportFlakySuiteIssues = async (
     counts[action.action] += 1;
   };
 
+  for (const suite of belowThreshold) {
+    log.info(`skip, remaining tests below the PR threshold: ${describeSuite(suite)}`);
+    record({ action: 'skipped', ...suiteRef(suite), reason: 'below-pr-threshold' });
+  }
   for (const suite of skippedSuites) {
     log.info(`skip, every flaky test was skipped since: ${describeSuite(suite)}`);
     record({ action: 'skipped', ...suiteRef(suite), reason: 'all-tests-skipped' });
@@ -863,7 +906,7 @@ export const reportFlakySuiteIssues = async (
     generatedAt: report.generatedAt,
     dryRun,
     githubRepo,
-    suites: suites.length + skippedSuites.length,
+    suites: suiteCount,
     omittedTests: omitted.length,
     issues: { open, closed, closedSince, ...(tracking ? { tracking } : {}) },
     counts,
