@@ -80,7 +80,7 @@ jobs:
         env:
           # kibanamachine, not GITHUB_TOKEN: events created by GITHUB_TOKEN do not trigger
           # workflows, so a mirror labeled with it would never start Detective Ralph.
-          # Same reason as .github/workflows/failed-test-investigator.md:140-142.
+          # Same reason as `LABEL_TOKEN` in .github/workflows/failed-test-investigator.yml.
           GH_TOKEN: ${{ secrets.KIBANAMACHINE_TOKEN }}
           TARGET_REPO: elastic/observability-error-backlog
           ISSUE_NUMBER: ${{ github.event.issue.number }}

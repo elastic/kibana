@@ -34,7 +34,7 @@ const INSTRUCTION_PATHS = [
   '.github/workflows/shared/flaky-fix-guidelines.md',
   '.github/workflows/flaky-test-fixer.md',
   '.github/workflows/flaky-fix-verifier.md',
-  '.github/workflows/failed-test-investigator.md',
+  '.github/scripts/river/failed_test_investigator_prompt.md',
   '.agents/skills/flaky-test-investigator',
   'docs/extend/testing',
 ];
