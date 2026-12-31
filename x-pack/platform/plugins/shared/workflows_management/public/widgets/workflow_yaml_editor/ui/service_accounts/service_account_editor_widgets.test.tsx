@@ -134,8 +134,16 @@ const setup = (
 describe('ServiceAccountEditorWidgets', () => {
   it('opens the shared picker without the account directory and defers changing the draft until Apply', async () => {
     const draft = 'settings:\n  run_as: # inline\nsteps: []';
-    const { action, store, directory, services } = setup(false, draft, false, true);
-    services.security.authc.getCurrentUser.mockResolvedValue(mockAuthenticatedUser());
+    const { action, store, directory, services, editor, model } = setup(false, draft, false, true);
+    const user = mockAuthenticatedUser();
+    jest.mocked(services.userProfile.getCurrent).mockResolvedValue({
+      uid: user.profile_uid ?? 'uid',
+      user: { ...user, realm_name: user.authentication_realm.name },
+      data: {},
+      labels: {},
+      enabled: true,
+    });
+    services.security.authc.getCurrentUser.mockResolvedValue(user);
     await action('suggest');
     await waitFor(() => expect(screen.getByTestId('runAsModeOwner')).toBeEnabled());
     fireEvent.click(screen.getByTestId('runAsModeOwner'));
@@ -146,6 +154,30 @@ describe('ServiceAccountEditorWidgets', () => {
       'settings:\n  run_as: owner # inline\nsteps: []'
     );
     expect(directory.list).not.toHaveBeenCalled();
+
+    const applied = store.getState().detail.yamlString;
+    Object.assign(model, createMockMonacoModel(applied));
+    jest.useFakeTimers();
+    try {
+      act(() => {
+        jest.mocked(editor.onDidChangeModelContent).mock.calls[0][0]({
+          changes: [],
+          eol: '\n',
+          versionId: 2,
+          isUndoing: false,
+          isRedoing: false,
+          isFlush: false,
+          isEolChange: false,
+          detailedReasonsChangeLengths: [],
+        });
+        jest.advanceTimersByTime(150);
+      });
+      expect(screen.queryByTestId('runAsModeOwner')).not.toBeInTheDocument();
+      await action('suggest');
+      expect(screen.getByTestId('runAsModeOwner')).toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('shows descriptions and inserts a newly created account into the current draft', async () => {

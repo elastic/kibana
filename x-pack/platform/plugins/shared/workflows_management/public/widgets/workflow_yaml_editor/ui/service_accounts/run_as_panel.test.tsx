@@ -97,6 +97,60 @@ describe('Access and Run as', () => {
     }
   );
 
+  it('keeps the legacy owner in the access form when switching to Owner', async () => {
+    setup({ ...workflow, owner_id: 'uid', run_as_owner: undefined });
+    await userEvent.click(screen.getByTestId('runAsModeOwner'));
+    expect(await screen.findByText('Owner (you)')).toBeInTheDocument();
+  });
+
+  it('blocks private access when the current profile cannot be loaded', async () => {
+    mockUserProfile.getCurrent.mockRejectedValue(new Error('unavailable'));
+    setup(undefined, true, 'name: Example');
+    await waitFor(() => expect(screen.getByTestId('runAsModeOwner')).toBeEnabled());
+    await userEvent.click(screen.getByTestId('runAsModeOwner'));
+    expect(screen.getByTestId('entityAccessControlMode')).toHaveTextContent('Private');
+    expect(screen.getByTestId('workflowAccessAndRunAsApply')).toBeDisabled();
+  });
+
+  it('discards hidden grants when switching back to Public on a saved workflow', async () => {
+    const { store } = setup({
+      ...workflow,
+      access_control: {
+        access_mode: 'private',
+        entries: [
+          { type: 'user', id: 'previous-editor', role: 'editor', added_at: workflow.createdAt },
+        ],
+      },
+    });
+    await userEvent.click(screen.getByTestId('entityAccessControlMode'));
+    await userEvent.click(await screen.findByText('Public'));
+    await userEvent.click(screen.getByTestId('workflowAccessAndRunAsApply'));
+    expect(store.getState().detail.pendingAccess?.value).toEqual({
+      access_mode: 'public',
+      entries: [],
+    });
+  });
+
+  it.each([
+    { run_as_needs_repair: false },
+    { run_as_needs_repair: true },
+    { run_as_error: 'unavailable' as const },
+  ])(
+    'keeps saved sharing visible when repairing unreadable Owner YAML with status %j',
+    async (status) => {
+      const { store } = setup({ ...workflow, ...status, yaml: 'settings: [', definition: null });
+      await userEvent.click(screen.getByTestId('runAsModeOwner'));
+      expect(screen.getByTestId('entityAccessControlMode')).toHaveTextContent('Public');
+      await userEvent.click(screen.getByTestId('entityAccessControlMode'));
+      await userEvent.click(await screen.findByText('Private'));
+      await userEvent.click(screen.getByTestId('workflowAccessAndRunAsApply'));
+      expect(store.getState().detail.pendingAccess).toEqual({
+        ownerMode: true,
+        value: { access_mode: 'private', entries: [] },
+      });
+    }
+  );
+
   it('treats selecting public on entry as consent even when the saved workflow was public', async () => {
     const { store } = setup(workflow);
     await userEvent.click(screen.getByTestId('runAsModeOwner'));
@@ -274,7 +328,11 @@ describe('Access and Run as', () => {
     expect(screen.getByTestId('runAsModeOwner')).toBeDisabled();
     expect(screen.getByTestId('runAsModeInitiator')).toBeDisabled();
     await userEvent.click(screen.getByTestId('runAsModeServiceAccount'));
-    expect(screen.getByText('Pick account')).toBeInTheDocument();
+    await userEvent.click(screen.getByText('Pick account'));
+    expect(screen.getByTestId('workflowAccessAndRunAsApply')).toBeEnabled();
+    await userEvent.click(screen.getByTestId('entityAccessControlMode'));
+    await userEvent.click(await screen.findByText('Private'));
+    expect(screen.getByTestId('workflowAccessAndRunAsApply')).toBeDisabled();
   });
 
   it.each(['manual', 'scheduled'])('disables Initiator for new %s workflows', async (trigger) => {

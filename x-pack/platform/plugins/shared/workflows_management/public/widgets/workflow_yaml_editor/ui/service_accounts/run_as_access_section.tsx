@@ -38,20 +38,25 @@ const roles = [
 
 interface AccessProps {
   workflow?: WorkflowDetailDto;
-  ownerMode: boolean;
+  ownerId?: string;
+  currentProfile?: UserProfileWithAvatar;
+  profileError: boolean;
   value: WorkflowAccessInput;
   onChange: (next: WorkflowAccessInput) => void;
 }
 
-const WorkflowAccessForm = ({ workflow, ownerMode, value, onChange }: AccessProps) => {
+const WorkflowAccessForm = ({
+  workflow,
+  ownerId,
+  currentProfile,
+  profileError,
+  value,
+  onChange,
+}: AccessProps) => {
   const { http, userProfile } = useKibana().services;
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search, 200);
   const [pickedProfiles, setPickedProfiles] = useState<UserProfileWithAvatar[]>([]);
-  const { data: currentProfile, isError: profileError } = useQuery({
-    queryKey: ['workflowAccessCurrentProfile'],
-    queryFn: () => userProfile.getCurrent<UserProfileWithAvatar['data']>({ dataPath: 'avatar' }),
-  });
   const { data: profiles = [], isError: profilesError } = useQuery({
     queryKey: ['workflowAccessProfiles', workflow?.id, workflow?.lastUpdatedAt],
     enabled: Boolean(workflow),
@@ -85,10 +90,6 @@ const WorkflowAccessForm = ({ workflow, ownerMode, value, onChange }: AccessProp
     ]);
   }, [suggestedProfiles]);
 
-  const ownerId =
-    ownerMode && workflow
-      ? workflow.run_as_owner?.profile_uid
-      : (workflow?.owner_id ?? (value.access_mode === 'private' ? currentProfile?.uid : undefined));
   return (
     <>
       {(profileError || profilesError || searchError) && (
@@ -103,7 +104,7 @@ const WorkflowAccessForm = ({ workflow, ownerMode, value, onChange }: AccessProp
       <AccessControlForm
         value={value}
         onChange={(next) =>
-          onChange(!workflow && next.access_mode === 'public' ? { ...next, entries: [] } : next)
+          onChange(next.access_mode === 'public' ? { ...next, entries: [] } : next)
         }
         ownerId={ownerId}
         currentUserId={currentProfile?.uid}
@@ -139,8 +140,11 @@ const WorkflowAccessForm = ({ workflow, ownerMode, value, onChange }: AccessProp
   );
 };
 
-export const RunAsAccessSection = (props: AccessProps): React.ReactElement => {
-  const { workflow, ownerMode, value } = props;
+export const RunAsAccessSection = ({
+  ownerMode,
+  ...props
+}: AccessProps & { ownerMode: boolean }): React.ReactElement => {
+  const { workflow, value } = props;
   return (
     <div data-test-subj="runAsAccessSection">
       <EuiTitle size="xxxs">

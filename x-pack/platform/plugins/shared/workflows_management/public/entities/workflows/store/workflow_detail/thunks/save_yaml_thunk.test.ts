@@ -120,6 +120,47 @@ describe('saveYamlThunk', () => {
       });
     });
 
+    it.each(['unavailable', 'newer'])(
+      'warns without a success toast when refresh is %s',
+      async (reason) => {
+        store.dispatch(setWorkflow(original));
+        store.dispatch(setYamlString(ownerYaml));
+        if (reason === 'newer') {
+          mockWorkflowApi.getWorkflow.mockResolvedValueOnce({
+            ...original,
+            lastUpdatedAt: '2030-01-01T00:00:00Z',
+          });
+        } else {
+          mockWorkflowApi.getWorkflow.mockRejectedValueOnce(new Error('offline'));
+        }
+        const result = await store.dispatch(saveYamlThunk());
+        expect(result.payload).toBe(true);
+        expect(mockServices.notifications.toasts.addWarning).toHaveBeenCalledWith(
+          expect.stringContaining('Reload before saving again')
+        );
+        expect(mockServices.notifications.toasts.addSuccess).not.toHaveBeenCalled();
+      }
+    );
+
+    it('passes explicit sharing to the library when saving a remixed workflow', async () => {
+      const template = { slug: 'triage-alerts', version: '1.2.0' };
+      mockWorkflowApi.createWorkflowFromTemplateRemix.mockResolvedValue({
+        ...original,
+        yaml: ownerYaml,
+      });
+      store.dispatch(setRemixTemplate(template));
+      store.dispatch(setYamlString(ownerYaml));
+      store.dispatch(setPendingAccess(pending));
+      await store.dispatch(saveYamlThunk());
+      expect(mockWorkflowApi.createWorkflowFromTemplateRemix).toHaveBeenCalledWith({
+        yaml: ownerYaml,
+        access_control: shared,
+        template,
+      });
+      expect(mockWorkflowApi.createWorkflow).not.toHaveBeenCalled();
+      expect(mockWorkflowApi.updateWorkflow).not.toHaveBeenCalled();
+    });
+
     it('creates a public Owner workflow in one write and clears consent after saving', async () => {
       mockWorkflowApi.createWorkflow.mockResolvedValue({ ...original, yaml: ownerYaml });
       store.dispatch(setYamlString(ownerYaml));

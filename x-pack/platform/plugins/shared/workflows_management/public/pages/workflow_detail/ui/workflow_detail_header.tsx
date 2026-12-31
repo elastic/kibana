@@ -606,11 +606,22 @@ export const WorkflowDetailHeader = React.memo(
     const showRunAsPanel = modesEnabled && (canSaveWorkflow || !canManageAccess);
     const share = useMemo(() => {
       if (showRunAsPanel && !isManagedWorkflow) {
+        const disabledReason = isViewingExecution
+          ? i18n.translate('workflows.accessAndRunAs.viewingExecution', {
+              defaultMessage: 'Return to the editor to change access and Run as.',
+            })
+          : !canSaveWorkflow
+            ? saveWorkflowTooltipContent
+            : !isYamlSynced || isSaving || isLoading
+              ? i18n.translate('workflows.accessAndRunAs.busy', {
+                  defaultMessage: 'Wait for the workflow editor to finish updating.',
+                })
+              : undefined;
         return {
           label: accessAndRunAsTitle,
           onClick: () => setIsAccessOpen(true),
-          isDisabled:
-            !canSaveWorkflow || !isYamlSynced || isViewingExecution || isSaving || isLoading,
+          isDisabled: Boolean(disabledReason),
+          tooltip: disabledReason ? { content: disabledReason } : undefined,
         };
       }
       if (!workflowId || isManagedWorkflow) return undefined;
@@ -634,6 +645,7 @@ export const WorkflowDetailHeader = React.memo(
       };
     }, [
       showRunAsPanel,
+      saveWorkflowTooltipContent,
       canSaveWorkflow,
       isYamlSynced,
       isViewingExecution,

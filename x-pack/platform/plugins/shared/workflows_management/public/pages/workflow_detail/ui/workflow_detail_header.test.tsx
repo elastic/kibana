@@ -571,6 +571,26 @@ describe('WorkflowDetailHeader', () => {
     expect(result.getByRole('button', { name: 'Access and Run as' })).toBeEnabled();
   });
 
+  it('explains why Access and Run as is disabled during execution inspection', async () => {
+    mockUseKibana.mockReturnValue({
+      services: { ...mockUseKibana().services, workflowsManagement: { runAsModesEnabled: true } },
+    });
+    mockUseWorkflowUrlState.mockReturnValue({
+      activeTab: 'executions',
+      isViewingExecution: true,
+      setActiveTab: jest.fn(),
+    });
+    const { getByRole, findByText } = renderWithProviders(
+      <WorkflowDetailHeader {...defaultProps} />
+    );
+    const button = getByRole('button', { name: 'Access and Run as' });
+    expect(button).toBeDisabled();
+    fireEvent.mouseOver(button);
+    expect(
+      await findByText('Return to the editor to change access and Run as.')
+    ).toBeInTheDocument();
+  });
+
   it('enables Save for access-only changes', () => {
     mockUseKibana.mockReturnValue({
       services: { ...mockUseKibana().services, workflowsManagement: { runAsModesEnabled: true } },

@@ -27,6 +27,7 @@ import { batch, useDispatch, useSelector } from 'react-redux-v7';
 import { i18n } from '@kbn/i18n';
 import { useQuery, useQueryClient } from '@kbn/react-query';
 import { KbnInfoCallout } from '@kbn/ui-callout';
+import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
 import type { RunAsPermissions } from '@kbn/workflows';
 import { RunAsAccessSection } from './run_as_access_section';
 import { RunAsModeSelector, type RunAsPickerMode } from './run_as_mode_selector';
@@ -42,6 +43,7 @@ import {
   setYamlString,
 } from '../../../../entities/workflows/store/workflow_detail/slice';
 import {
+  canManageAccess,
   getAccessDefault,
   getPendingAccess,
 } from '../../../../entities/workflows/store/workflow_detail/utils/run_as_access';
@@ -68,12 +70,14 @@ const canApplySelection = (
 export const RunAsPanel = ({
   onClose,
   editorYaml,
+  onApplyYaml,
 }: {
   onClose: () => void;
   editorYaml?: string;
+  onApplyYaml?: (yaml: string) => void;
 }): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
-  const { security, securityUi } = useKibana().services;
+  const { security, securityUi, userProfile } = useKibana().services;
   const queryClient = useQueryClient();
   const dispatch = useDispatch();
   const workflow = useSelector(selectWorkflow);
@@ -106,6 +110,11 @@ export const RunAsPanel = ({
     enabled: !workflow,
     cacheTime: 0,
   });
+  const { data: currentProfile, isError: profileError } = useQuery({
+    enabled: canManageAccess(workflow),
+    queryKey: ['workflowAccessCurrentProfile'],
+    queryFn: () => userProfile.getCurrent<UserProfileWithAvatar['data']>({ dataPath: 'avatar' }),
+  });
   const permissions = getPickerPermissions(
     workflow,
     security.serviceAccounts.isEnabled(),
@@ -113,6 +122,12 @@ export const RunAsPanel = ({
     creator === 'owner'
   );
   const ownerMode = mode === 'owner';
+  const ownerId =
+    (ownerMode ? workflow?.run_as_owner?.profile_uid : undefined) ??
+    workflow?.owner_id ??
+    (access.access_mode === 'private' && (workflow || creator === 'owner')
+      ? currentProfile?.uid
+      : undefined);
   const nextRunAs = mode === 'service_account' ? accountId : mode;
   const modeChanged = nextRunAs !== draft.runAs;
   const changed = modeChanged || !isEqual(initial.access, access);
@@ -123,6 +138,7 @@ export const RunAsPanel = ({
     !saving &&
     changed &&
     !draft.broken &&
+    (!canManageAccess(workflow) || access.access_mode !== 'private' || Boolean(ownerId)) &&
     canApplySelection(mode, nextRunAs, modeChanged, permissions);
 
   const changeMode = (next: RunAsPickerMode) => {
@@ -135,7 +151,11 @@ export const RunAsPanel = ({
   const apply = () => {
     if (!canApply) return;
     batch(() => {
-      if (modeChanged && nextRunAs) dispatch(setYamlString(draft.withRunAs(nextRunAs)));
+      if (modeChanged && nextRunAs) {
+        const nextYaml = draft.withRunAs(nextRunAs);
+        onApplyYaml?.(nextYaml);
+        dispatch(setYamlString(nextYaml));
+      }
       dispatch(setPendingAccess(getPendingAccess(workflow, ownerMode, access)));
     });
     onClose();
@@ -185,6 +205,9 @@ export const RunAsPanel = ({
         <RunAsAccessSection
           workflow={workflow}
           ownerMode={ownerMode}
+          currentProfile={currentProfile}
+          profileError={profileError}
+          ownerId={ownerId}
           value={access}
           onChange={setAccess}
         />

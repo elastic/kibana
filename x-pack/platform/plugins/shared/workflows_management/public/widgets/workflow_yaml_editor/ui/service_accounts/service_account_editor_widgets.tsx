@@ -61,6 +61,7 @@ export const ServiceAccountEditorWidgets = ({
   const closeTimer = useRef<ReturnType<typeof setTimeout>>();
   const closeRef = useRef<() => void>(() => {});
   const retryRef = useRef<() => void>(() => {});
+  const appliedYaml = useRef<string>();
   const dismissRef = useRef<() => void>(() => {});
   const widget = useMemo<monaco.editor.IContentWidget | null>(
     () =>
@@ -357,8 +358,12 @@ export const ServiceAccountEditorWidgets = ({
         queueCompletion();
       }),
       editor.onDidChangeModelContent(({ isFlush, isUndoing, isRedoing }) => {
-        dismissed = false;
-        filterByTypedValue = !isFlush && !isUndoing && !isRedoing;
+        // Redux applies the panel edit to Monaco after the popup has closed.
+        dismissed =
+          appliedYaml.current !== undefined &&
+          editor.getModel()?.getValue() === appliedYaml.current;
+        appliedYaml.current = undefined;
+        filterByTypedValue = !dismissed && !isFlush && !isUndoing && !isRedoing;
         queueCompletion();
       }),
       editor.onDidFocusEditorText(() => {
@@ -375,6 +380,7 @@ export const ServiceAccountEditorWidgets = ({
         }, 150);
       }),
       editor.onDidChangeModel(() => {
+        appliedYaml.current = undefined;
         dismissed = false;
         filterByTypedValue = false;
         close();
@@ -562,6 +568,9 @@ export const ServiceAccountEditorWidgets = ({
           <RunAsPanel
             key={popup.version}
             editorYaml={popup.yaml}
+            onApplyYaml={(yaml) => {
+              appliedYaml.current = yaml;
+            }}
             onClose={() => dismissRef.current()}
           />
         </EuiPanel>

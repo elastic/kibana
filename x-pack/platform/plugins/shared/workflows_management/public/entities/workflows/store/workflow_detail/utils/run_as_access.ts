@@ -44,17 +44,25 @@ export const readRunAs = (document: Document): string | undefined => {
 
 export const isOwnerMode = (yaml: string): boolean => readRunAs(parseDocument(yaml)) === 'owner';
 
-/** Determines whether a persisted workflow is in Owner mode, preferring the resolved definition. */
-export const isPersistedOwnerMode = (
-  workflow?: Pick<WorkflowDetailDto, 'definition' | 'yaml'> | null
-): boolean => {
-  if (!workflow) return false;
-  const runAs = workflow.definition?.settings?.run_as;
-  if (typeof runAs === 'string') {
-    return findRunAsMode(runAs) === 'owner';
+type SavedWorkflow = Pick<
+  WorkflowDetailDto,
+  'definition' | 'yaml' | 'run_as_needs_repair' | 'run_as_error'
+>;
+
+/** Owner status survives unreadable YAML while the activation ID stays server-side. */
+export const getPersistedRunAs = (workflow?: SavedWorkflow | null): string | undefined => {
+  if (!workflow) return;
+  if (
+    !workflow.definition &&
+    (workflow.run_as_needs_repair !== undefined || workflow.run_as_error)
+  ) {
+    return 'owner';
   }
-  return isOwnerMode(workflow.yaml);
+  return workflow.definition?.settings?.run_as ?? readRunAs(parseDocument(workflow.yaml));
 };
+
+export const isPersistedOwnerMode = (workflow?: SavedWorkflow | null): boolean =>
+  findRunAsMode(getPersistedRunAs(workflow) ?? '') === 'owner';
 
 export const canManageAccess = (workflow?: WorkflowDetailDto): boolean =>
   !workflow || workflow.permissions?.manage === true;

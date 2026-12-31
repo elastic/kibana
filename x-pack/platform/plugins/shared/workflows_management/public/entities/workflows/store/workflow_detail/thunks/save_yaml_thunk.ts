@@ -91,6 +91,7 @@ export const saveYamlThunk = createAsyncThunk<
       const access = modesEnabled && getAccessToSave(originalWorkflow, pending, yamlString);
       const draft = { yaml: yamlString, ...(access && { access_control: access }) };
       let savedAsValid: boolean;
+      let refreshFailed = false;
       let savedValidationErrorCount: number | undefined;
       if (id) {
         const saved = await workflowApi.updateWorkflow(id, {
@@ -130,6 +131,7 @@ export const saveYamlThunk = createAsyncThunk<
             if (refreshed && refreshed.lastUpdatedAt === saved.lastUpdatedAt) {
               dispatch(setWorkflow(refreshed));
             } else {
+              refreshFailed = true;
               notifications.toasts.addWarning(
                 i18n.translate('workflows.detail.saveYaml.refreshFailed', {
                   defaultMessage:
@@ -148,13 +150,12 @@ export const saveYamlThunk = createAsyncThunk<
         // A draft seeded by "Remix with AI" is saved through the library, which
         // records the template it started from.
         const remixTemplate = selectRemixTemplate(state);
-        const workflow =
-          remixTemplate && !access
-            ? await workflowApi.createWorkflowFromTemplateRemix({
-                yaml: yamlString,
-                template: remixTemplate,
-              })
-            : await workflowApi.createWorkflow(draft);
+        const workflow = remixTemplate
+          ? await workflowApi.createWorkflowFromTemplateRemix({
+              ...draft,
+              template: remixTemplate,
+            })
+          : await workflowApi.createWorkflow(draft);
         savedAsValid = workflow.valid;
         dispatch(setRemixTemplate(undefined));
 
@@ -191,6 +192,7 @@ export const saveYamlThunk = createAsyncThunk<
         // Navigate to the workflow detail page
         application.navigateToApp(PLUGIN_ID, { path: workflow.id });
       }
+      if (savedAsValid && refreshFailed) return true;
       if (savedAsValid) {
         notifications.toasts.addSuccess(
           i18n.translate('workflows.detail.saveYaml.success', {

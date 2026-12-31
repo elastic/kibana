@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { isMap, isScalar, parseDocument } from 'yaml';
+import { isAlias, isMap, isScalar, parseDocument } from 'yaml';
 import { findRunAsMode } from '@kbn/workflows';
 import type { RunAsPermissions, WorkflowDetailDto } from '@kbn/workflows';
 import { readRunAs } from '../../../../entities/workflows/store/workflow_detail/utils/run_as_access';
@@ -16,6 +16,7 @@ export const getRunAsDraft = (yaml: string) => {
   const document = parseDocument(yaml);
   const settings = document.get('settings', true);
   const value = document.getIn(runAsPath, true);
+  const scalarAlias = isAlias(value) && isScalar(value.resolve(document));
   const runAs = readRunAs(document);
   const mode: keyof RunAsPermissions | undefined = runAs
     ? (findRunAsMode(runAs) ?? 'service_account')
@@ -29,14 +30,13 @@ export const getRunAsDraft = (yaml: string) => {
       (settings !== undefined &&
         !isMap(settings) &&
         !(isScalar(settings) && settings.value === null)) ||
-      (value !== undefined && !isScalar(value)),
+      (value !== undefined && !isScalar(value) && !scalarAlias),
     withRunAs: (next: string): string => {
-      // Keep every byte outside an existing scalar, including comments and unsaved steps.
+      // Keep every byte outside the scalar or alias, including comments and unsaved steps.
       if (
-        isScalar(value) &&
-        value.range &&
-        value.type !== 'BLOCK_FOLDED' &&
-        value.type !== 'BLOCK_LITERAL'
+        ((isScalar(value) && value.type !== 'BLOCK_FOLDED' && value.type !== 'BLOCK_LITERAL') ||
+          scalarAlias) &&
+        value.range
       ) {
         const [start, end] = value.range;
         const prefix = yaml.slice(0, start);
@@ -74,9 +74,6 @@ export const getPickerPermissions = (
   if (!permissions) return;
   return {
     ...permissions,
-    service_account:
-      !accountsEnabled && permissions.service_account.allowed
-        ? { allowed: false }
-        : permissions.service_account,
+    service_account: accountsEnabled ? permissions.service_account : { allowed: false },
   };
 };

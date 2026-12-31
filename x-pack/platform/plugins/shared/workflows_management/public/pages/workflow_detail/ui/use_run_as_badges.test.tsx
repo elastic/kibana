@@ -74,6 +74,14 @@ describe('Run as header badges', () => {
     }
   );
 
+  it('keeps showing the saved identity when the editor changes', () => {
+    const { result, store } = setup();
+    act(() => {
+      store.dispatch(setYamlString('settings: { run_as: kibana/other }'));
+    });
+    expect(result.current[0].label).toBe('Run as: Owner');
+  });
+
   it('hides the Run as mode badge when settings.run_as is omitted', () => {
     const { result } = setup({
       yaml: 'steps: []',

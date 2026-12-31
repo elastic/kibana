@@ -14,12 +14,9 @@ import { findRunAsMode } from '@kbn/workflows';
 import { WorkflowApi } from '@kbn/workflows-ui';
 import { INTERNAL_API_VERSION } from '../../../../common/lib/api_constants';
 import type { RootState } from '../../../entities/workflows/store/types';
-import {
-  selectWorkflow,
-  selectYamlDocument,
-} from '../../../entities/workflows/store/workflow_detail/selectors';
+import { selectWorkflow } from '../../../entities/workflows/store/workflow_detail/selectors';
 import { setWorkflow } from '../../../entities/workflows/store/workflow_detail/slice';
-import { readRunAs } from '../../../entities/workflows/store/workflow_detail/utils/run_as_access';
+import { getPersistedRunAs } from '../../../entities/workflows/store/workflow_detail/utils/run_as_access';
 import { useKibana } from '../../../hooks/use_kibana';
 import { getWorkflowOwnerName } from '../../../shared/ui/owner_access_callout';
 import { runAsLabels } from '../../../widgets/workflow_yaml_editor/ui/service_accounts/run_as_mode_selector';
@@ -42,8 +39,7 @@ export const useRunAsBadges = (enabled: boolean, canEdit: boolean): AppHeaderBad
   const queryClient = useQueryClient();
   const store = useStore<RootState>();
   const workflow = useSelector(selectWorkflow);
-  const document = useSelector(selectYamlDocument);
-  const runAs = enabled && document ? readRunAs(document) : undefined;
+
   const [repairing, setRepairing] = useState(false);
   const repair = useCallback(async () => {
     if (!workflow || repairing) return;
@@ -90,6 +86,7 @@ export const useRunAsBadges = (enabled: boolean, canEdit: boolean): AppHeaderBad
 
   return useMemo(() => {
     if (!enabled) return [];
+    const runAs = getPersistedRunAs(workflow);
     const name = getWorkflowOwnerName(workflow);
     const mode = runAs ? (findRunAsMode(runAs) ?? 'service_account') : undefined;
     const badges: AppHeaderBadge[] = mode
@@ -149,5 +146,5 @@ export const useRunAsBadges = (enabled: boolean, canEdit: boolean): AppHeaderBad
       }
     }
     return badges;
-  }, [enabled, workflow, canEdit, repair, repairing, runAs]);
+  }, [enabled, workflow, canEdit, repair, repairing]);
 };
