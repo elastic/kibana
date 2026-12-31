@@ -118,7 +118,6 @@ const CatalogueContent: React.FC<CatalogueProps & { prereleaseIntegrationsEnable
   const {
     allCards,
     allCategories,
-    isLoading,
     isLoadingAllPackages,
     isLoadingCategories,
     eprPackageLoadingError,
@@ -152,18 +151,21 @@ const CatalogueContent: React.FC<CatalogueProps & { prereleaseIntegrationsEnable
     [selectedCategory]
   );
   // Deprecated integrations and content packs stay hidden, as on the browse page by default.
+  // The search index waits for the packages only, as the grid does, not for the categories.
   const { filteredCards, mainCategories } = useFilteredIntegrationCards({
     allCards: presetCards,
     allCategories,
-    isLoading: !!isLoading,
+    isLoading: isLoadingAllPackages,
     filters,
     categories: selectedCategories,
   });
 
   // Categories without integrations are hidden, so a preset restriction leaves no empty facets.
+  // The selected category stays, so the user sees what the grid is filtered by.
   const categoryFacets = useMemo(
-    () => mainCategories.filter(({ id, count }) => id === '' || count > 0),
-    [mainCategories]
+    () =>
+      mainCategories.filter(({ id, count }) => id === '' || id === selectedCategory || count > 0),
+    [mainCategories, selectedCategory]
   );
 
   const cards = useMemo(
@@ -233,8 +235,10 @@ const CatalogueContent: React.FC<CatalogueProps & { prereleaseIntegrationsEnable
           min-height: 0;
         `}
       >
+        {/* On narrow screens the categories go above the grid, so the cards keep the width. */}
         <EuiFlexGroup
-          gutterSize="l"
+          direction={isWithinMediumBreakpoint ? 'column' : 'row'}
+          gutterSize={isWithinMediumBreakpoint ? 'm' : 'l'}
           responsive={false}
           css={css`
             height: 100%;
@@ -242,10 +246,17 @@ const CatalogueContent: React.FC<CatalogueProps & { prereleaseIntegrationsEnable
         >
           <EuiFlexItem
             grow={false}
-            css={css`
-              width: ${euiTheme.base * 14}px;
-              overflow-y: auto;
-            `}
+            css={
+              isWithinMediumBreakpoint
+                ? css`
+                    max-height: ${euiTheme.base * 10}px;
+                    overflow-y: auto;
+                  `
+                : css`
+                    width: ${euiTheme.base * 14}px;
+                    overflow-y: auto;
+                  `
+            }
             data-test-subj="fleetCatalogueCategories"
           >
             <CategoryFacets
@@ -261,6 +272,7 @@ const CatalogueContent: React.FC<CatalogueProps & { prereleaseIntegrationsEnable
             css={css`
               flex: 1;
               min-width: 0;
+              min-height: 0;
               overflow-y: auto;
             `}
           >

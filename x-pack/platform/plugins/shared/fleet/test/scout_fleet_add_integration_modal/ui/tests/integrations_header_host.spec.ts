@@ -30,7 +30,7 @@ test.describe(
       await page.testSubj.click('integrationsHeaderAddIntegrationButton');
       const modal = page.testSubj.locator('fleetAddIntegrationModal');
       await expect(modal).toBeVisible();
-      await expect(page.testSubj.locator('integration-card:epr:nginx')).toBeVisible();
+      await expect(modal.getByTestId('integration-card:epr:nginx')).toBeVisible();
       await page.keyboard.press('Escape');
 
       await expect(modal).toBeHidden();
@@ -41,7 +41,7 @@ test.describe(
       await page.testSubj.click('integrationsHeaderAddIntegrationButton');
       const modal = page.testSubj.locator('fleetAddIntegrationModal');
       await expect(modal).toBeVisible();
-      await page.testSubj.click('integration-card:epr:apache-logs');
+      await modal.getByTestId('integration-card:epr:apache-logs').click();
 
       await expect(modal).toBeHidden();
       await expect(page).toHaveURL(
@@ -55,7 +55,7 @@ test.describe(
       await page.testSubj.click('integrationsHeaderAddIntegrationButton');
       const modal = page.testSubj.locator('fleetAddIntegrationModal');
       await expect(modal).toBeVisible();
-      await page.testSubj.click('integration-card:epr:nginx');
+      await modal.getByTestId('integration-card:epr:nginx').click();
 
       await expect(modal).toBeHidden();
       await expect(page).toHaveURL(/\/app\/integrations\/detail\/nginx-1\.0\.0\/overview/);

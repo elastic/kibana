@@ -29,13 +29,13 @@ test.describe('Fleet Add integration modal', { tag: ['@local-stateful-classic'] 
     await page.testSubj.click('hostOpenAddIntegration');
     const modal = page.testSubj.locator('fleetAddIntegrationModal');
     await expect(modal).toBeVisible();
-    await expect(page.testSubj.locator('integration-card:epr:nginx')).toBeVisible();
-    await expect(page.testSubj.locator('integration-card:epr:apache-logs')).toBeVisible();
+    await expect(modal.getByTestId('integration-card:epr:nginx')).toBeVisible();
+    await expect(modal.getByTestId('integration-card:epr:apache-logs')).toBeVisible();
 
-    await page.testSubj.fill('fleetCatalogueSearch', 'apache');
-    await expect(page.testSubj.locator('integration-card:epr:nginx')).toBeHidden();
+    await modal.getByTestId('fleetCatalogueSearch').fill('apache');
+    await expect(modal.getByTestId('integration-card:epr:nginx')).toBeHidden();
 
-    await page.testSubj.click('integration-card:epr:apache-logs');
+    await modal.getByTestId('integration-card:epr:apache-logs').click();
 
     await expect(modal).toBeHidden();
     await expect(page.testSubj.locator('hostSelection')).toHaveText(
@@ -48,14 +48,15 @@ test.describe('Fleet Add integration modal', { tag: ['@local-stateful-classic'] 
     const hostUrl = page.url();
 
     await page.testSubj.click('hostOpenAddIntegration');
-    await expect(page.testSubj.locator('integration-card:epr:nginx')).toBeVisible();
+    const modal = page.testSubj.locator('fleetAddIntegrationModal');
+    await expect(modal.getByTestId('integration-card:epr:nginx')).toBeVisible();
 
-    await page.testSubj.click('epmList.categories.datastore');
-    await expect(page.testSubj.locator('integration-card:epr:mysql')).toBeVisible();
-    await expect(page.testSubj.locator('integration-card:epr:nginx')).toBeHidden();
+    await modal.getByTestId('epmList.categories.datastore').click();
+    await expect(modal.getByTestId('integration-card:epr:mysql')).toBeVisible();
+    await expect(modal.getByTestId('integration-card:epr:nginx')).toBeHidden();
 
-    await page.testSubj.click('epmList.categories.');
-    await expect(page.testSubj.locator('integration-card:epr:nginx')).toBeVisible();
+    await modal.getByTestId('epmList.categories.').click();
+    await expect(modal.getByTestId('integration-card:epr:nginx')).toBeVisible();
     expect(page.url()).toBe(hostUrl);
   });
 
@@ -64,16 +65,16 @@ test.describe('Fleet Add integration modal', { tag: ['@local-stateful-classic'] 
 
     await page.testSubj.click('hostOpenAddIntegration');
     const modal = page.testSubj.locator('fleetAddIntegrationModal');
-    await expect(page.testSubj.locator('integration-card:epr:redis')).toBeHidden();
-    await page.testSubj.click('integration-card:collection:redis');
+    await expect(modal.getByTestId('integration-card:epr:redis')).toBeHidden();
+    await modal.getByTestId('integration-card:collection:redis').click();
 
-    await expect(page.testSubj.locator('fleetCatalogueCollection')).toBeVisible();
-    await expect(page.testSubj.locator('collectionVariantRow-epr:redis')).toBeVisible();
-    await page.testSubj.click('fleetCatalogueCollectionBack');
-    await expect(page.testSubj.locator('fleetCatalogueCollection')).toBeHidden();
+    await expect(modal.getByTestId('fleetCatalogueCollection')).toBeVisible();
+    await expect(modal.getByTestId('collectionVariantRow-epr:redis')).toBeVisible();
+    await modal.getByTestId('fleetCatalogueCollectionBack').click();
+    await expect(modal.getByTestId('fleetCatalogueCollection')).toBeHidden();
 
-    await page.testSubj.click('integration-card:collection:redis');
-    await page.testSubj.click('collectionVariantRow-epr:redis_otel');
+    await modal.getByTestId('integration-card:collection:redis').click();
+    await modal.getByTestId('collectionVariantRow-epr:redis_otel').click();
 
     await expect(modal).toBeHidden();
     await expect(page.testSubj.locator('hostSelection')).toHaveText(

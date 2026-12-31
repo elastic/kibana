@@ -363,6 +363,30 @@ describe('Catalogue', () => {
     expect(shownCardIds()).toEqual(['collection:nginx']);
   });
 
+  it('keeps the selected category when the search leaves it empty', () => {
+    renderCatalogue();
+
+    fireEvent.click(categoryButton('security'));
+    fireEvent.change(screen.getByTestId('fleetCatalogueSearch'), { target: { value: 'mysql' } });
+
+    expect(categoryCount('security')).toBe('0');
+    expect(screen.getByTestId('fleetCatalogueEmpty')).toBeInTheDocument();
+  });
+
+  it('searches the integrations while the categories are still loading', () => {
+    mockUseAvailablePackages.mockReturnValue(
+      availablePackages({
+        allCategories: [allCategories[0]],
+        isLoading: true,
+        isLoadingCategories: true,
+      })
+    );
+
+    renderCatalogue({ initialSearch: 'mysql' });
+
+    expect(shownCardIds()).toEqual(['epr:mysql']);
+  });
+
   it('shows a loading state', () => {
     mockUseAvailablePackages.mockReturnValue(
       availablePackages({ allCards: [], isLoading: true, isLoadingAllPackages: true })
