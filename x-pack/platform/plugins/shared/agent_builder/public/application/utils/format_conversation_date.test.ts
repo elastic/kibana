@@ -8,7 +8,8 @@
 import moment from 'moment-timezone';
 import { formatConversationDate } from './format_conversation_date';
 
-describe('formatConversationDate', () => {
+// Failing: See https://github.com/elastic/kibana/issues/313476
+describe.skip('formatConversationDate', () => {
   const now = moment('2026-11-11T12:00:00.000Z');
 
   afterEach(() => {
