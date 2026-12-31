@@ -9,6 +9,7 @@ import React, { createContext, useContext } from 'react';
 import type { CoreStart } from '@kbn/core/public';
 import type { SharePublicStart } from '@kbn/share-plugin/public/plugin';
 import type { LensPublicStart } from '@kbn/lens-plugin/public';
+import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type {
   PluginSetupContract as AlertingPluginPublicSetup,
@@ -39,6 +40,8 @@ export interface ServiceFlyoutContextValue {
     share: SharePublicStart;
     lens: LensPublicStart;
     dataViews: DataViewsPublicPluginStart;
+    /** Runs the ES|QL of the latency map of a service without transaction metrics. */
+    data: DataPublicPluginStart;
     // Union: service map reads alerting from ApmPluginContextValue.plugins (typed as setup deps),
     // while plugin.ts start() has the start contract. Only !!alerting is used inside the flyout.
     alerting?: AlertingPluginPublicSetup | AlertingPluginPublicStart;

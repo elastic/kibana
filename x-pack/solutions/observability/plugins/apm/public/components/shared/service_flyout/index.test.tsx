@@ -137,6 +137,7 @@ const contextProps = {
     share: {} as any,
     lens: {} as any,
     dataViews: {} as any,
+    data: {} as any,
   },
   telemetry: {
     client: { reportServiceFlyoutViewed: mockReportServiceFlyoutViewed },

@@ -9,12 +9,9 @@ import { escapeStringValue } from '@kbn/esql-utils';
 import { LatencyMap } from '@kbn/trace-latency-map';
 import type { LatencyMapSelection, RunEsql, TraceSource } from '@kbn/trace-latency-map';
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
-import {
-  ENVIRONMENT_ALL_VALUE,
-  ENVIRONMENT_NOT_DEFINED_VALUE,
-} from '../../../../common/environment_filter_values';
 import { mergeKueries } from '../../../../common/utils/kuery_utils';
 import { getTimeZone } from '../charts/helper/timezone';
+import { environmentEsqlCondition } from '../latency_map_filters';
 import { useApmPluginContext } from '../../../context/apm_plugin/use_apm_plugin_context';
 import { useTimeRangeId } from '../../../context/time_range_id/use_time_range_id';
 import { useAdHocApmDataView } from '../../../hooks/use_adhoc_apm_data_view';
@@ -160,23 +157,8 @@ export const connectionSelectionCondition = (
 
 /** Span documents of the flyout's environment. The selection condition does not repeat these. */
 export const connectionMapFilters = (environment: string): string[] => {
-  const filters = ['processor.event == "span"'];
-
-  if (!environment || environment === ENVIRONMENT_ALL_VALUE) {
-    return filters;
-  }
-
-  if (environment === ENVIRONMENT_NOT_DEFINED_VALUE) {
-    filters.push(
-      `(service.environment == ${escapeStringValue(
-        ENVIRONMENT_NOT_DEFINED_VALUE
-      )} OR service.environment IS NULL)`
-    );
-    return filters;
-  }
-
-  filters.push(`service.environment == ${escapeStringValue(environment)}`);
-  return filters;
+  const environmentCondition = environmentEsqlCondition(environment);
+  return ['processor.event == "span"', ...(environmentCondition ? [environmentCondition] : [])];
 };
 
 /** The latency map of one service-map edge: that connection's exit spans. */

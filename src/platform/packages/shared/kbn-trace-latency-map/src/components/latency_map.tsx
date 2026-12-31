@@ -67,7 +67,7 @@ import { LatencyMapLegend } from './legend';
 import { MapHeader } from './map_header';
 import { SelectionSummary } from './selection_summary';
 import { SelectionOverlay } from './selection_overlay';
-import { getCountText, getSlowestLabel } from './unit_text';
+import { getCountText, getEmptyText, getSlowestLabel } from './unit_text';
 
 export interface LatencyMapProps {
   /** The traces to map: index pattern, time range and filters. */
@@ -723,13 +723,7 @@ function LatencyMapView({
         data-test-subj="traceLatencyMapEmpty"
       >
         <EuiText size="s" color="subdued">
-          {unit === 'traces'
-            ? i18n.translate('traceLatencyMap.emptyTraces', {
-                defaultMessage: 'No traces in this time range.',
-              })
-            : i18n.translate('traceLatencyMap.emptySpans', {
-                defaultMessage: 'No spans with a duration in this time range.',
-              })}
+          {getEmptyText(unit)}
         </EuiText>
       </EuiFlexGroup>
     );

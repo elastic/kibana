@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import type { ServiceFlyoutTransactionsSection } from '@kbn/apm-ui-shared';
 import type { ServiceFlyoutService } from '..';
@@ -48,8 +48,44 @@ jest.mock('./query_controls', () => ({
   ServiceFlyoutQueryControls: () => <div data-test-subj="queryControlsMock" />,
 }));
 
+const mockLensChart = jest.fn((_props: unknown) => <div data-test-subj="lensChartMock" />);
 jest.mock('./lens_chart', () => ({
-  ServiceFlyoutLensChart: () => <div data-test-subj="lensChartMock" />,
+  ServiceFlyoutLensChart: (props: unknown) => mockLensChart(props),
+}));
+
+const mockLatencyMap = jest.fn();
+jest.mock('./latency_map', () => ({
+  ServiceFlyoutLatencyMap: (props: {
+    onSelectionChange: (selection: unknown) => void;
+    onFailedOnlyChange: (failedOnly: boolean) => void;
+  }) => {
+    mockLatencyMap(props);
+    return (
+      <div data-test-subj="latencyMapMock">
+        <button
+          type="button"
+          data-test-subj="mockSelect"
+          onClick={() =>
+            props.onSelectionChange({
+              from: '2026-09-12T00:00:00.000Z',
+              to: '2026-09-13T00:00:00.000Z',
+              minDuration: 2_000_000,
+              maxDuration: 8_000_000,
+            })
+          }
+        >
+          select
+        </button>
+        <button
+          type="button"
+          data-test-subj="mockFail"
+          onClick={() => props.onFailedOnlyChange(true)}
+        >
+          fail
+        </button>
+      </div>
+    );
+  },
 }));
 
 const mockTransactionDetailFlyoutProps = jest.fn();
@@ -91,12 +127,14 @@ function buildContextValue({
   filters = {},
   preferDocumentBasedCharts,
   transactionType = 'request',
+  latencyMapEnabled = false,
 }: {
   refreshToken?: number;
   schema?: 'ecs' | 'otel' | 'unknown';
   filters?: Record<string, unknown>;
   preferDocumentBasedCharts?: boolean;
   transactionType?: string;
+  latencyMapEnabled?: boolean;
 } = {}) {
   return {
     preferDocumentBasedCharts,
@@ -104,6 +142,7 @@ function buildContextValue({
       core: {
         http: {},
         notifications: { toasts: { addDanger: jest.fn() } },
+        featureFlags: { useBooleanValue: () => latencyMapEnabled },
       } as any,
       share: { url: { locators: { get: jest.fn() } } } as any,
       lens: undefined as any,
@@ -142,14 +181,22 @@ function renderOverview({
   transactionType,
   preferDocumentBasedCharts,
   schema,
+  latencyMapEnabled,
 }: {
   refreshToken?: number;
   transactionType?: string;
   preferDocumentBasedCharts?: boolean;
   schema?: 'ecs' | 'otel' | 'unknown';
+  latencyMapEnabled?: boolean;
 } = {}) {
   mockUseServiceFlyoutContext.mockReturnValue(
-    buildContextValue({ refreshToken, transactionType, preferDocumentBasedCharts, schema })
+    buildContextValue({
+      refreshToken,
+      transactionType,
+      preferDocumentBasedCharts,
+      schema,
+      latencyMapEnabled,
+    })
   );
   return render(
     <IntlProvider locale="en">
@@ -335,6 +382,112 @@ describe('ServiceFlyoutOverview key metrics chart implementation per schema', ()
     expect(mockServiceFlyoutApmCharts).toHaveBeenCalledWith(
       expect.objectContaining({ latencyAggregationType: 'p95' })
     );
+  });
+});
+
+describe('ServiceFlyoutOverview latency map', () => {
+  const renderOverviewWithIndices = (options: Parameters<typeof buildContextValue>[0]) => {
+    mockUseServiceFlyoutContext.mockReturnValue({
+      ...buildContextValue(options),
+      indices: {
+        transaction: 'traces-apm*',
+        span: 'traces-apm*',
+        error: 'logs-apm*',
+        metric: 'metrics-apm*',
+        onboarding: 'apm-*',
+      },
+    });
+    return render(
+      <IntlProvider locale="en">
+        <ServiceFlyoutOverview />
+      </IntlProvider>
+    );
+  };
+
+  beforeEach(() => {
+    mockUseServiceHasSystemMetrics.mockReturnValue({ hasSystemMetrics: true, isLoading: false });
+  });
+
+  it('keeps the key metrics section as it is while the flag is off', () => {
+    renderOverview();
+
+    expect(screen.getByTestId('serviceFlyoutSection-keyMetrics')).toBeInTheDocument();
+    expect(screen.queryByTestId('latencyMapMetricsViewToggle')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('latencyMapMock')).not.toBeInTheDocument();
+    expect(screen.getByTestId('apmChartsMock')).toBeInTheDocument();
+  });
+
+  it('shows the map of the service first, and the key metrics a switch away', () => {
+    renderOverview({ latencyMapEnabled: true });
+
+    expect(screen.getByTestId('latencyMapMetricsViewToggle')).toBeInTheDocument();
+    expect(screen.getByTestId('latencyMapMock')).toBeInTheDocument();
+    expect(screen.queryByTestId('serviceFlyoutSection-keyMetrics')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('apmChartsMock')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('latencyMapKeyMetricsToggle'));
+
+    expect(screen.queryByTestId('latencyMapMock')).not.toBeInTheDocument();
+    expect(screen.getByTestId('apmChartsMock')).toBeInTheDocument();
+  });
+
+  it('swaps the ES|QL key metrics for the map in document-based hosts', () => {
+    renderOverviewWithIndices({ latencyMapEnabled: true, preferDocumentBasedCharts: true });
+
+    expect(screen.getByTestId('latencyMapMock')).toBeInTheDocument();
+    // The infrastructure charts stay: only the key metrics are swapped.
+    expect(mockLensChart).toHaveBeenCalledWith(expect.objectContaining({ id: 'cpuUsage' }));
+    expect(mockLensChart).not.toHaveBeenCalledWith(expect.objectContaining({ id: 'latency' }));
+
+    fireEvent.click(screen.getByTestId('latencyMapKeyMetricsToggle'));
+
+    expect(mockLensChart).toHaveBeenCalledWith(expect.objectContaining({ id: 'latency' }));
+  });
+
+  it('narrows the transactions and the infrastructure metrics to a selection', () => {
+    renderOverviewWithIndices({ latencyMapEnabled: true });
+    expect(transactionsSectionProps?.selection).toBeUndefined();
+
+    fireEvent.click(screen.getByTestId('mockSelect'));
+
+    expect(transactionsSectionProps).toMatchObject({
+      start: '2026-09-12T00:00:00.000Z',
+      end: '2026-09-12T23:59:59.999Z',
+      selection: { minDuration: 2000, maxDuration: 8000 },
+    });
+    expect(mockLensChart).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        rangeFrom: '2026-09-12T00:00:00.000Z',
+        rangeTo: '2026-09-12T23:59:59.999Z',
+      })
+    );
+    expect(mockLatencyMap).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        selection: expect.objectContaining({ from: '2026-09-12T00:00:00.000Z' }),
+      })
+    );
+  });
+
+  it('narrows the transactions to the failed ones without a region', () => {
+    renderOverview({ latencyMapEnabled: true });
+
+    fireEvent.click(screen.getByTestId('mockFail'));
+
+    expect(transactionsSectionProps).toMatchObject({
+      start: '2026-09-11T00:00:00.000Z',
+      end: '2026-09-18T15:20:34.096Z',
+      selection: { failedOnly: true },
+    });
+  });
+
+  it('drops the selection when the key metrics are shown', () => {
+    renderOverview({ latencyMapEnabled: true });
+    fireEvent.click(screen.getByTestId('mockSelect'));
+
+    fireEvent.click(screen.getByTestId('latencyMapKeyMetricsToggle'));
+
+    expect(transactionsSectionProps?.selection).toBeUndefined();
+    expect(transactionsSectionProps?.start).toBe('2026-09-11T00:00:00.000Z');
   });
 });
 

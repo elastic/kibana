@@ -10,6 +10,7 @@ import { dynamic } from '@kbn/shared-ux-utility';
 import type { CoreStart } from '@kbn/core/public';
 import type { SharePublicStart } from '@kbn/share-plugin/public/plugin';
 import type { LensPublicStart } from '@kbn/lens-plugin/public';
+import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { PluginStartContract as AlertingStartContract } from '@kbn/alerting-plugin/public';
 import type { ObservabilityServiceFlyoutFeatureRenderDeps } from '@kbn/discover-shared-plugin/public';
@@ -23,6 +24,7 @@ export function createServiceFlyoutRenderer({
   core,
   lens,
   dataViews,
+  data,
   alerting,
   telemetryClient,
 }: {
@@ -30,6 +32,7 @@ export function createServiceFlyoutRenderer({
   core: CoreStart;
   lens: LensPublicStart;
   dataViews: DataViewsPublicPluginStart;
+  data: DataPublicPluginStart;
   alerting?: AlertingStartContract;
   telemetryClient: ServiceFlyoutTelemetry['client'];
 }) {
@@ -44,6 +47,7 @@ export function createServiceFlyoutRenderer({
         core,
         lens,
         dataViews,
+        data,
         alerting,
       }}
       contextActions={deps.contextActions}

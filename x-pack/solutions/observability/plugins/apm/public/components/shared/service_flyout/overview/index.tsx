@@ -21,29 +21,40 @@ import {
   ServiceFlyoutTransactionsSection,
   type TransactionGroup,
   type TransactionsListChangeMeta,
+  type TransactionsSelection,
 } from '@kbn/apm-ui-shared';
 import type { ServiceSchemaType } from '@kbn/apm-types';
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { OBSERVABILITY_TRACES_LATENCY_MAP_ENABLED_FEATURE_FLAG_KEY } from '../../../../../common/apm_feature_flags';
 import { SERVICE_FLYOUT_EBT_ELEMENTS } from '../ebt_constants';
 import type { LensESQLConfig } from './types';
 import { LatencyAggregationType } from '../../../../../common/latency_aggregation_types';
 import { useServiceFlyoutContext } from '../service_flyout_context';
 import { LatencyAggregationTypeSelect } from '../../charts/latency_chart/latency_aggregation_type_select';
+import { LatencyMapViewToggle } from '../../latency_map_view_toggle';
+import type { MetricsView } from '../../latency_map_view_toggle';
 import { useServiceHasSystemMetrics } from '../hooks/use_service_has_system_metrics';
 import { useProjectRouting } from '../hooks/use_project_routing';
 import { TransactionDetailFlyout } from '../../transaction_detail_flyout';
 import type { TransactionDetailFlyoutFilters } from '../../transaction_detail_flyout/types';
 import { ServiceFlyoutApmCharts } from './apm_charts';
 import { getEsqlKeyMetricCharts, getInfrastructureMetricCharts } from './chart_configs';
+import { ServiceFlyoutLatencyMap } from './latency_map';
 import { ServiceFlyoutLensChart } from './lens_chart';
 import { ServiceFlyoutQueryControls } from './query_controls';
+import { useLatencyMapSelection } from './use_latency_map_selection';
 
 type AppliedTransactionFilters = Omit<
   TransactionDetailFlyoutFilters,
   'serviceName' | 'transactionName'
->;
+> & { selection?: TransactionsSelection };
+
+const toSelectionKey = (selection?: TransactionsSelection): string =>
+  selection
+    ? [selection.minDuration, selection.maxDuration, Boolean(selection.failedOnly)].join('|')
+    : '';
 
 /** Selection + applied filters for the nested flyout (frozen when selection is stale). */
 interface SelectedTransactionDetail {
@@ -70,7 +81,8 @@ function isSameAppliedFilters(a: AppliedTransactionFilters, b: AppliedTransactio
     a.rangeTo === b.rangeTo &&
     a.start === b.start &&
     a.end === b.end &&
-    a.transactionType === b.transactionType
+    a.transactionType === b.transactionType &&
+    toSelectionKey(a.selection) === toSelectionKey(b.selection)
   );
 }
 
@@ -79,12 +91,19 @@ function isSameListFilters(a: AppliedTransactionFilters, b: AppliedTransactionFi
     a.environment === b.environment &&
     a.start === b.start &&
     a.end === b.end &&
-    a.transactionType === b.transactionType
+    a.transactionType === b.transactionType &&
+    toSelectionKey(a.selection) === toSelectionKey(b.selection)
   );
 }
 
 function toListFiltersKey(filters: AppliedTransactionFilters): string {
-  return [filters.environment, filters.start, filters.end, filters.transactionType].join('|');
+  return [
+    filters.environment,
+    filters.start,
+    filters.end,
+    filters.transactionType,
+    toSelectionKey(filters.selection),
+  ].join('|');
 }
 
 const KEY_METRICS_SECTION_TITLE = i18n.translate('xpack.apm.serviceFlyout.keyMetricsSectionTitle', {
@@ -184,7 +203,8 @@ function ServiceFlyoutChartsSection({
   refreshToken,
 }: {
   id: string;
-  title: string;
+  /** Absent when the section is headed by something else, such as the latency map toggle. */
+  title?: string;
   description?: string;
   charts: FlyoutLensChartDefinition[];
   isLoading: boolean;
@@ -197,7 +217,7 @@ function ServiceFlyoutChartsSection({
 
   return (
     <>
-      <ServiceFlyoutSectionTitle id={id} title={title} description={description} />
+      {title && <ServiceFlyoutSectionTitle id={id} title={title} description={description} />}
       {isLoading ? (
         <LensChartsSkeleton
           count={charts.length}
@@ -271,16 +291,51 @@ export function ServiceFlyoutOverview() {
   // so they query the same projects as APM APIs (`x-project-routing`).
   const projectRouting = useProjectRouting();
 
-  const liveTransactionFilters = useMemo(
+  const latencyMapEnabled = core.featureFlags.useBooleanValue(
+    OBSERVABILITY_TRACES_LATENCY_MAP_ENABLED_FEATURE_FLAG_KEY,
+    false
+  );
+  const [metricsView, setMetricsView] = useState<MetricsView>('latencyMap');
+  const mapSelection = useLatencyMapSelection({ start, end });
+  const showLatencyMap = latencyMapEnabled && metricsView === 'latencyMap';
+  const onMetricsViewChange = useCallback(
+    (view: MetricsView) => {
+      setMetricsView(view);
+      if (view === 'metrics') {
+        mapSelection.clear();
+      }
+    },
+    [mapSelection]
+  );
+
+  // The sections follow a selection of the map: its window in place of the range, and what
+  // else narrows the transactions.
+  const {
+    selection: activeSelection,
+    window: selectionWindow,
+    transactionsSelection,
+  } = mapSelection;
+  const sectionRange = useMemo(
+    () =>
+      activeSelection
+        ? {
+            rangeFrom: selectionWindow.start,
+            rangeTo: selectionWindow.end,
+            start: selectionWindow.start,
+            end: selectionWindow.end,
+          }
+        : { rangeFrom, rangeTo, start, end },
+    [activeSelection, selectionWindow, rangeFrom, rangeTo, start, end]
+  );
+
+  const liveTransactionFilters = useMemo<AppliedTransactionFilters>(
     () => ({
       environment,
-      rangeFrom,
-      rangeTo,
-      start,
-      end,
+      ...sectionRange,
       transactionType: transactionType ?? '',
+      ...(transactionsSelection ? { selection: transactionsSelection } : {}),
     }),
-    [environment, rangeFrom, rangeTo, start, end, transactionType]
+    [environment, sectionRange, transactionType, transactionsSelection]
   );
 
   const liveListFiltersKey = useMemo(
@@ -419,7 +474,9 @@ export function ServiceFlyoutOverview() {
           meta.filters.environment === liveTransactionFilters.environment &&
           meta.filters.start === liveTransactionFilters.start &&
           meta.filters.end === liveTransactionFilters.end &&
-          meta.filters.transactionType === liveTransactionFilters.transactionType;
+          meta.filters.transactionType === liveTransactionFilters.transactionType &&
+          toSelectionKey(meta.filters.selection) ===
+            toSelectionKey(liveTransactionFilters.selection);
 
         // Ignore a result that belongs to a different filter generation.
         if (!reportedFiltersMatch) {
@@ -592,10 +649,24 @@ export function ServiceFlyoutOverview() {
       <EuiSpacer size="m" />
       <EuiFlexGroup direction="column" responsive={false} gutterSize="m">
         <EuiFlexItem>
-          {useEsqlKeyMetrics ? (
+          {latencyMapEnabled ? (
+            <>
+              <LatencyMapViewToggle view={metricsView} onChange={onMetricsViewChange} />
+              <EuiSpacer size="s" />
+            </>
+          ) : (
+            <ServiceFlyoutSectionTitle id="keyMetrics" title={KEY_METRICS_SECTION_TITLE} />
+          )}
+          {showLatencyMap ? (
+            <ServiceFlyoutLatencyMap
+              selection={mapSelection.selection}
+              failedOnly={mapSelection.failedOnly}
+              onSelectionChange={mapSelection.setSelection}
+              onFailedOnlyChange={mapSelection.setFailedOnly}
+            />
+          ) : useEsqlKeyMetrics ? (
             <ServiceFlyoutChartsSection
               id="keyMetrics"
-              title={KEY_METRICS_SECTION_TITLE}
               charts={esqlKeyMetrics}
               isLoading={indices === undefined}
               hasError={indices === null}
@@ -604,14 +675,11 @@ export function ServiceFlyoutOverview() {
               refreshToken={refreshToken}
             />
           ) : (
-            <>
-              <ServiceFlyoutSectionTitle id="keyMetrics" title={KEY_METRICS_SECTION_TITLE} />
-              <ServiceFlyoutApmCharts
-                key={refreshToken}
-                latencyAggregationType={latencyAggregationType}
-                setLatencyAggregationType={setLatencyAggregationType}
-              />
-            </>
+            <ServiceFlyoutApmCharts
+              key={refreshToken}
+              latencyAggregationType={latencyAggregationType}
+              setLatencyAggregationType={setLatencyAggregationType}
+            />
           )}
         </EuiFlexItem>
         {capabilities.overview?.infraMetrics &&
@@ -630,8 +698,8 @@ export function ServiceFlyoutOverview() {
                 charts={infrastructureMetrics}
                 isLoading={indices === undefined}
                 hasError={indices === null}
-                rangeFrom={rangeFrom}
-                rangeTo={rangeTo}
+                rangeFrom={sectionRange.rangeFrom}
+                rangeTo={sectionRange.rangeTo}
                 refreshToken={refreshToken}
               />
             </EuiFlexItem>
@@ -645,8 +713,8 @@ export function ServiceFlyoutOverview() {
               locators={share.url.locators}
               serviceName={service.name}
               environment={environment}
-              start={start}
-              end={end}
+              start={sectionRange.start}
+              end={sectionRange.end}
               transactionType={transactionType ?? ''}
               latencyAggregationType={latencyAggregationType}
               refreshToken={refreshToken}
@@ -654,6 +722,7 @@ export function ServiceFlyoutOverview() {
               isTransactionExpanded={isTransactionExpanded}
               onTransactionsChange={onTransactionsChange}
               projectRouting={projectRouting}
+              selection={transactionsSelection}
             />
           </EuiFlexItem>
         )}

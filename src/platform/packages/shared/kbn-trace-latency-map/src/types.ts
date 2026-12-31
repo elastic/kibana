@@ -30,8 +30,11 @@ export interface TraceSource {
   contextKey?: string;
 }
 
-/** Whether the map counts every span, or traces, each at its root span. */
-export type LatencyMapUnit = 'spans' | 'traces';
+/**
+ * Whether the map counts every span, traces, each at its root span, or transactions: the
+ * requests of one service, as spans that its host has already narrowed to them.
+ */
+export type LatencyMapUnit = 'spans' | 'traces' | 'transactions';
 
 /** Duration statistics of a time range, in nanoseconds. */
 export interface DurationStats {

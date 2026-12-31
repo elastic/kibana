@@ -256,7 +256,7 @@ function GraphInner({
 }: GraphProps) {
   const { services } = useKibana<ApmPluginStartDeps & ApmServices>();
   const { telemetry } = services;
-  const { core, share, lens, dataViews, plugins, observabilityAgentBuilder } =
+  const { core, share, lens, dataViews, data, plugins, observabilityAgentBuilder } =
     useApmPluginContext();
   const ServiceMapInvestigateButton = useMemo(
     () => observabilityAgentBuilder?.getServiceMapInvestigateButton(),
@@ -1243,7 +1243,7 @@ function GraphInner({
               <ServiceFlyout
                 key={flyoutProps.service.name}
                 service={flyoutProps.service}
-                deps={{ core, share, lens, dataViews, alerting: plugins.alerting }}
+                deps={{ core, share, lens, dataViews, data, alerting: plugins.alerting }}
                 filters={flyoutProps.filters}
                 telemetry={{ client: telemetry, source: flyoutSource }}
                 onClose={handlePopoverClose}

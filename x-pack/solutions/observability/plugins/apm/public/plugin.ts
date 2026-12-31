@@ -563,6 +563,7 @@ export class ApmPlugin implements Plugin<ApmPluginSetup, ApmPluginStart> {
         core,
         lens: plugins.lens,
         dataViews: plugins.dataViews,
+        data: plugins.data,
         alerting: plugins.alerting,
         telemetryClient: this.telemetry.start(),
       }),
