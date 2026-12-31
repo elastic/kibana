@@ -8,7 +8,8 @@
 import React from 'react';
 import type { Parent } from 'unist';
 import type { MutableNode } from './markdown_plugins';
-import { render, screen } from '@testing-library/react';
+import { render, renderHook, screen } from '@testing-library/react';
+import { EuiProvider, useEuiTheme } from '@elastic/eui';
 import {
   ToolResultType,
   type EsqlResults,
@@ -35,6 +36,9 @@ import type { AgentBuilderStartDependencies } from '../../../../../types';
 import { setWith } from '@kbn/safer-lodash-set';
 import { ChartType } from '@kbn/visualization-utils';
 import dedent from 'dedent';
+
+// In Jest, `@elastic/eui` is a fake version without styles. Use the real one to check colors.
+jest.mock('@elastic/eui', () => jest.requireActual('@elastic/eui/lib'));
 
 jest.mock('./attachments/inline_attachment_with_actions', () => {
   // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
@@ -474,6 +478,55 @@ describe('chat_message_text', () => {
 
       expect(container.querySelectorAll('table')).toHaveLength(1);
       expect(screen.getByText('Open (3)')).toBeInTheDocument();
+    });
+
+    describe('code block background', () => {
+      const getTheme = () =>
+        renderHook(() => useEuiTheme(), { wrapper: EuiProvider }).result.current;
+      const getCodeBlock = (language: string) =>
+        screen.getByText(`${language} code block:`).closest('.euiCodeBlock');
+
+      it.each([
+        ['generic', '```js\nconst x = 1;\n```', 'text'],
+        ['ES|QL', '```esql\nFROM logs-* | LIMIT 10\n```', 'esql'],
+      ])('paints %s code blocks plain when asked, for agent answers', (_, content, language) => {
+        const { euiTheme } = getTheme();
+        render(<ChatMessageText content={content} steps={[]} codeBlockBackground="plain" />, {
+          wrapper: EuiProvider,
+        });
+
+        expect(getCodeBlock(language)).toHaveStyle({
+          backgroundColor: euiTheme.colors.backgroundBasePlain,
+        });
+      });
+
+      it.each([
+        ['generic', '```js\nconst x = 1;\n```', 'text'],
+        ['ES|QL', '```esql\nFROM logs-* | LIMIT 10\n```', 'esql'],
+      ])('keeps the EUI background for %s code blocks by default', (_, content, language) => {
+        const { euiTheme } = getTheme();
+        render(<ChatMessageText content={content} steps={[]} />, { wrapper: EuiProvider });
+
+        expect(getCodeBlock(language)).toHaveStyle({
+          backgroundColor: euiTheme.components.codeBackground,
+        });
+      });
+
+      it('keeps the inline code chip look in agent answers', () => {
+        const { euiTheme } = getTheme();
+        render(
+          <ChatMessageText
+            content={'Use `FROM logs-*` here.'}
+            steps={[]}
+            codeBlockBackground="plain"
+          />,
+          { wrapper: EuiProvider }
+        );
+
+        expect(screen.getByText('FROM logs-*')).toHaveStyle({
+          backgroundColor: euiTheme.components.codeInlineBackground,
+        });
+      });
     });
 
     it('renders VisualizeESQL for visualization tags with matching tool results', () => {

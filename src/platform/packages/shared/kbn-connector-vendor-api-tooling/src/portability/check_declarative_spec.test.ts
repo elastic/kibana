@@ -10,6 +10,7 @@
 import { readFileSync } from 'fs';
 import { REPO_ROOT } from '@kbn/repo-info';
 import { join } from 'path';
+import { parse, stringify } from 'yaml';
 import { checkDeclarativeSpec } from './check_declarative_spec';
 
 const FIXTURES = join(
@@ -26,5 +27,16 @@ describe('checkDeclarativeSpec', () => {
   it('reports why Kibana refuses a spec', () => {
     const result = checkDeclarativeSpec('metadata: {}');
     expect(result).toEqual({ valid: false, error: expect.any(String) });
+  });
+
+  it('names the action of a spec that parses but that Kibana can not build', () => {
+    const spec = parse(readFileSync(join(FIXTURES, 'abuseipdb-1.1.yaml'), 'utf8'));
+    const [name] = Object.keys(spec.actions).slice(-1);
+    spec.actions[name].input.properties.fields = { type: 'array' };
+    const yaml = stringify(spec).replace(/^version: .*$/m, 'version: 1.1');
+    expect(checkDeclarativeSpec(yaml)).toEqual({
+      valid: false,
+      error: `Action "${name}" can't be built: Declarative array schemas require an items definition.`,
+    });
   });
 });

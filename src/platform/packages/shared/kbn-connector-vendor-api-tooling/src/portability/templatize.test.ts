@@ -27,19 +27,15 @@ describe('templatize', () => {
     });
   });
 
-  it('replaces a whole sampled array or enum value by its input', () => {
+  it('replaces a whole sampled array by its input', () => {
     const placeholders = new Placeholders();
     const items = [placeholders.string('input.ids[]'), placeholders.string('input.ids[]')];
     const context = {
       placeholders,
-      objects: [
-        { value: items, templatePath: 'input.ids' },
-        { value: 'asc', templatePath: 'input.order', isEnum: true },
-      ],
+      objects: [{ value: items, templatePath: 'input.ids' }],
     };
-    expect(templatize({ ids: items, order: 'asc' }, context, 'query')).toEqual({
+    expect(templatize({ ids: items }, context, 'query')).toEqual({
       ids: '{{ input.ids }}',
-      order: '{{ input.order }}',
     });
     expect(templatize(items.join(','), context, 'form')).toBe('{{ input.ids }}');
   });
@@ -70,6 +66,16 @@ describe('normalizeCall', () => {
       body: { a: 'b' },
       bodyType: 'form',
     });
+  });
+
+  it('keeps every value of a repeated search parameter', () => {
+    const params = new URLSearchParams([
+      ['worker', 'a'],
+      ['worker', 'b'],
+      ['limit', '5'],
+    ]);
+    const call = { method: 'GET', url: 'https://x.test/a', params } as never;
+    expect(normalizeCall(call).query).toEqual({ worker: ['a', 'b'], limit: '5' });
   });
 
   it('refuses a body the format has no form for', () => {

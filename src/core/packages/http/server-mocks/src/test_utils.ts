@@ -13,11 +13,11 @@ import { REPO_ROOT } from '@kbn/repo-info';
 import { ByteSizeValue } from '@kbn/config-schema';
 import { Env, type BuildFlavor } from '@kbn/config';
 import { getEnvOptions, configServiceMock } from '@kbn/config-mocks';
-import type { CoreContext } from '@kbn/core-base-server-internal';
+import type { CoreContext } from '@kbn/core-base-server/internal';
 import { contextServiceMock } from '@kbn/core-http-context-server-mocks';
-import { docLinksServiceMock } from '@kbn/core-doc-links-server-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import { executionContextServiceMock } from '@kbn/core-execution-context-server-mocks';
-import { userActivityServiceMock } from '@kbn/core-user-activity-server-mocks';
+import { userActivityServiceMock } from '@kbn/core-user-activity-server/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { IRouter } from '@kbn/core-http-server';
 import {

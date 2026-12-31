@@ -107,7 +107,7 @@ describe('admitted profile', () => {
     });
   });
 
-  it('enforces private access without persisting admittedProfileUid before the reader strip rolls out', async () => {
+  it('stores the admitted profile on the execution document for a private workflow', async () => {
     mockGetWorkflow.mockResolvedValue({
       id: workflow.id,
       enabled: true,
@@ -120,11 +120,11 @@ describe('admitted profile', () => {
 
     expect(mockCreateWorkflowExecution).toHaveBeenCalledWith(
       expect.objectContaining({
+        admittedProfileUid: 'u_alice',
         executedByUser: { name: 'api-key-user', username: 'api-key-user' },
       }),
       expect.anything()
     );
-    expect(mockCreateWorkflowExecution.mock.calls[0][0]).not.toHaveProperty('admittedProfileUid');
   });
 
   it('stores no admitted profile for a workflow without access control', async () => {
