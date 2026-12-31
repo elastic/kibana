@@ -40,7 +40,6 @@
     "@kbn/core-pubsub-server",
     "@kbn/core-user-activity-server",
     "@kbn/core-user-storage-server",
-    "@kbn/core-http-context-server",
     "@kbn/core-http-server-internal",
     "@kbn/core-elasticsearch-server-internal",
     "@kbn/core-environment-server",

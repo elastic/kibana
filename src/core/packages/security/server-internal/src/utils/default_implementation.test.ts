@@ -8,7 +8,7 @@
  */
 
 import type { CoreSecurityDelegateContract } from '@kbn/core-security-server';
-import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import { getDefaultSecurityImplementation } from './default_implementation';
 
 describe('getDefaultSecurityImplementation', () => {
@@ -75,7 +75,7 @@ describe('getDefaultSecurityImplementation', () => {
 
     it('create rejects', async () => {
       await expect(
-        implementation.serviceAccounts.create(httpServerMock.createKibanaRequest(), {
+        implementation.serviceAccounts.create(mockRouter.createKibanaRequest(), {
           name: 'my-service-account',
           roles: ['viewer'],
         })

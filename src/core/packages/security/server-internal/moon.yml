@@ -23,7 +23,7 @@ dependsOn:
   - '@kbn/core-base-server'
   - '@kbn/core-http-server'
   - '@kbn/logging-mocks'
-  - '@kbn/core-http-server-internal'
+  - '@kbn/core-http-router-server-internal'
   - '@kbn/config'
   - '@kbn/core-logging-server'
   - '@kbn/config-mocks'

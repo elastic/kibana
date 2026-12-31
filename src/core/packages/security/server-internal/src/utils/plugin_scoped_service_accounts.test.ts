@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { httpServerMock } from '@kbn/core-http-server-internal/mocks';
+import { mockRouter } from '@kbn/core-http-router-server-internal/mocks';
 import type { ServiceAccountsServiceContract } from '@kbn/core-security-server';
 import { WorkloadTypeRegistry } from '../workload_type_registry';
 import { createPluginScopedServiceAccounts } from './plugin_scoped_service_accounts';
@@ -64,7 +64,7 @@ describe('createPluginScopedServiceAccounts', () => {
 
   describe('for a registered workload type', () => {
     it('binds with the plugin id first', async () => {
-      const request = httpServerMock.createKibanaRequest();
+      const request = mockRouter.createKibanaRequest();
       const params = { ...WORKLOAD, serviceAccountId: 'sa-1' };
       const binding = { pluginId: 'alerting' } as never;
       delegate.bindWorkload.mockResolvedValue(binding);
@@ -74,14 +74,14 @@ describe('createPluginScopedServiceAccounts', () => {
     });
 
     it('unbinds with the plugin id first', async () => {
-      const request = httpServerMock.createKibanaRequest();
+      const request = mockRouter.createKibanaRequest();
 
       await scopedTo('alerting').unbindWorkload(request, WORKLOAD);
       expect(delegate.unbindWorkload).toHaveBeenCalledWith('alerting', request, WORKLOAD);
     });
 
     it('bulk updates bindings with the plugin id first', async () => {
-      const request = httpServerMock.createKibanaRequest();
+      const request = mockRouter.createKibanaRequest();
       const changes = [
         { op: 'bind' as const, ...WORKLOAD, serviceAccountId: 'sa-1' },
         { op: 'unbind' as const, workloadType: 'rule', workloadId: 'other-rule-id' },
@@ -111,7 +111,7 @@ describe('createPluginScopedServiceAccounts', () => {
       ];
 
       await scopedTo('alerting').bulkUpdateWorkloadBindings(
-        httpServerMock.createKibanaRequest(),
+        mockRouter.createKibanaRequest(),
         changes
       );
 
@@ -131,7 +131,7 @@ describe('createPluginScopedServiceAccounts', () => {
       });
 
       await scopedTo('alerting').bulkUpdateWorkloadBindings(
-        httpServerMock.createKibanaRequest(),
+        mockRouter.createKibanaRequest(),
         changes
       );
 
@@ -140,7 +140,7 @@ describe('createPluginScopedServiceAccounts', () => {
     });
 
     it('passes an empty bulk update through', async () => {
-      const request = httpServerMock.createKibanaRequest();
+      const request = mockRouter.createKibanaRequest();
       delegate.bulkUpdateWorkloadBindings.mockResolvedValue([]);
 
       await expect(scopedTo('alerting').bulkUpdateWorkloadBindings(request, [])).resolves.toEqual(
@@ -157,7 +157,7 @@ describe('createPluginScopedServiceAccounts', () => {
       }));
 
       await scopedTo('alerting').bulkUpdateWorkloadBindings(
-        httpServerMock.createKibanaRequest(),
+        mockRouter.createKibanaRequest(),
         changes
       );
       expect(delegate.bulkUpdateWorkloadBindings).toHaveBeenCalledTimes(1);
@@ -236,7 +236,7 @@ describe('createPluginScopedServiceAccounts', () => {
       [
         'bindWorkload',
         (scoped: ReturnType<typeof scopedTo>) =>
-          scoped.bindWorkload(httpServerMock.createKibanaRequest(), {
+          scoped.bindWorkload(mockRouter.createKibanaRequest(), {
             ...unregistered,
             serviceAccountId: 'sa-1',
           }),
@@ -244,12 +244,12 @@ describe('createPluginScopedServiceAccounts', () => {
       [
         'unbindWorkload',
         (scoped: ReturnType<typeof scopedTo>) =>
-          scoped.unbindWorkload(httpServerMock.createKibanaRequest(), unregistered),
+          scoped.unbindWorkload(mockRouter.createKibanaRequest(), unregistered),
       ],
       [
         'bulkUpdateWorkloadBindings',
         (scoped: ReturnType<typeof scopedTo>) =>
-          scoped.bulkUpdateWorkloadBindings(httpServerMock.createKibanaRequest(), [
+          scoped.bulkUpdateWorkloadBindings(mockRouter.createKibanaRequest(), [
             { op: 'unbind', ...WORKLOAD },
             { op: 'bind', ...unregistered, serviceAccountId: 'sa-1' },
           ]),
@@ -287,7 +287,7 @@ describe('createPluginScopedServiceAccounts', () => {
         [
           'bindWorkload',
           (scoped: ReturnType<typeof scopedTo>) =>
-            scoped.bindWorkload(httpServerMock.createKibanaRequest(), {
+            scoped.bindWorkload(mockRouter.createKibanaRequest(), {
               ...WORKLOAD,
               workloadId,
               serviceAccountId: 'sa-1',
@@ -296,7 +296,7 @@ describe('createPluginScopedServiceAccounts', () => {
         [
           'unbindWorkload',
           (scoped: ReturnType<typeof scopedTo>) =>
-            scoped.unbindWorkload(httpServerMock.createKibanaRequest(), {
+            scoped.unbindWorkload(mockRouter.createKibanaRequest(), {
               ...WORKLOAD,
               workloadId,
             }),
@@ -304,7 +304,7 @@ describe('createPluginScopedServiceAccounts', () => {
         [
           'bulkUpdateWorkloadBindings',
           (scoped: ReturnType<typeof scopedTo>) =>
-            scoped.bulkUpdateWorkloadBindings(httpServerMock.createKibanaRequest(), [
+            scoped.bulkUpdateWorkloadBindings(mockRouter.createKibanaRequest(), [
               { op: 'bind', ...WORKLOAD, workloadId, serviceAccountId: 'sa-1' },
             ]),
         ],
@@ -369,7 +369,7 @@ describe('createPluginScopedServiceAccounts', () => {
         [
           'bindWorkload',
           (scoped: ReturnType<typeof scopedTo>) =>
-            scoped.bindWorkload(httpServerMock.createKibanaRequest(), {
+            scoped.bindWorkload(mockRouter.createKibanaRequest(), {
               ...WORKLOAD,
               serviceAccountId,
             } as never),
@@ -377,7 +377,7 @@ describe('createPluginScopedServiceAccounts', () => {
         [
           'bulkUpdateWorkloadBindings',
           (scoped: ReturnType<typeof scopedTo>) =>
-            scoped.bulkUpdateWorkloadBindings(httpServerMock.createKibanaRequest(), [
+            scoped.bulkUpdateWorkloadBindings(mockRouter.createKibanaRequest(), [
               { op: 'unbind', workloadType: 'rule', workloadId: 'other-rule-id' },
               { op: 'bind', ...WORKLOAD, serviceAccountId } as never,
             ]),
@@ -413,7 +413,7 @@ describe('createPluginScopedServiceAccounts', () => {
     it('accepts an ID of exactly 1024 characters', async () => {
       const params = { ...WORKLOAD, serviceAccountId: 'x'.repeat(1024) };
 
-      await scopedTo('alerting').bindWorkload(httpServerMock.createKibanaRequest(), params);
+      await scopedTo('alerting').bindWorkload(mockRouter.createKibanaRequest(), params);
       expect(delegate.bindWorkload).toHaveBeenCalledWith('alerting', expect.anything(), params);
     });
   });
@@ -450,7 +450,7 @@ describe('createPluginScopedServiceAccounts', () => {
     ])('rejects %s without reaching the delegate', async (_name, changes, expectedMessage) => {
       await expect(
         scopedTo('alerting').bulkUpdateWorkloadBindings(
-          httpServerMock.createKibanaRequest(),
+          mockRouter.createKibanaRequest(),
           changes as never
         )
       ).rejects.toThrow(expectedMessage);
@@ -460,7 +460,7 @@ describe('createPluginScopedServiceAccounts', () => {
     it('accepts the same workload ID under two workload types', async () => {
       workloadTypes.register('alerting', { type: 'backfill', name: 'Alerting backfill' });
 
-      await scopedTo('alerting').bulkUpdateWorkloadBindings(httpServerMock.createKibanaRequest(), [
+      await scopedTo('alerting').bulkUpdateWorkloadBindings(mockRouter.createKibanaRequest(), [
         { op: 'unbind', workloadType: 'rule', workloadId: 'shared-id' },
         { op: 'unbind', workloadType: 'backfill', workloadId: 'shared-id' },
       ]);

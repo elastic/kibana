@@ -28,3 +28,7 @@ export {
   type HttpIntegrationServiceStartContractMock,
   type HttpIntegrationServiceStopContractMock,
 } from './src/test_utils.mock';
+
+export type { ContextContainerMock } from './src/context/context_container.mock';
+export { contextMock } from './src/context/context_container.mock';
+export { contextServiceMock } from './src/context/context_service.mock';

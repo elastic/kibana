@@ -19,11 +19,14 @@ import { loggingSystemMock } from '@kbn/core-logging-server/mocks';
 import { userActivityServiceMock } from '@kbn/core-user-activity-server/mocks';
 import { executionContextServiceMock } from '@kbn/core-execution-context-server/mocks';
 import type { CoreContext } from '@kbn/core-base-server/internal';
-import { contextServiceMock } from '@kbn/core-http-context-server/mocks';
+import {
+  contextServiceMock,
+  httpServerMock,
+  createConfigService,
+} from '@kbn/core-http-server-internal/mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import { ensureRawRequest } from '@kbn/core-http-router-server-internal';
 import { HttpService, createCookieSessionStorageFactory } from '@kbn/core-http-server-internal';
-import { httpServerMock, createConfigService } from '@kbn/core-http-server-internal/mocks';
 
 let server: HttpService;
 

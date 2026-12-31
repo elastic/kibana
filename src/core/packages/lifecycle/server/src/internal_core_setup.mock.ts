@@ -15,9 +15,8 @@ import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-interna
 import { environmentServiceMock } from '@kbn/core-environment-server/mocks';
 import { executionContextServiceMock } from '@kbn/core-execution-context-server/mocks';
 import { userActivityServiceMock } from '@kbn/core-user-activity-server/mocks';
-import { contextServiceMock } from '@kbn/core-http-context-server/mocks';
+import { contextServiceMock, httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import { httpResourcesMock } from '@kbn/core-http-resources-server/mocks';
-import { httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-server/mocks';
 import { loggingServiceMock } from '@kbn/core-logging-server/mocks';
 import { metricsServiceMock } from '@kbn/core-metrics-server-internal/mocks';

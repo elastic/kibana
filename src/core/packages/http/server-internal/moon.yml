@@ -27,7 +27,6 @@ dependsOn:
   - '@kbn/core-execution-context-server'
   - '@kbn/core-http-common'
   - '@kbn/core-http-server'
-  - '@kbn/core-http-context-server'
   - '@kbn/core-http-router-server-internal'
   - '@kbn/core-logging-server'
   - '@kbn/dev-utils'

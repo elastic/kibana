@@ -4,7 +4,7 @@ Plugins use [Core's security contract](/src/core/packages/security/server/src/co
 
 ## Why this package is separate
 
-Security tests use HTTP server mocks, which depend on the HTTP server implementation. HTTP already references the public Security contract. Moving the Security implementation and its tests into the contract package would create a TypeScript project cycle: Security → HTTP test doubles → HTTP server → Security.
+Security tests use the [HTTP router mocks](/src/core/packages/http/router-server-internal/mocks.ts). The router project already references the public Security contract. Moving the Security implementation and its tests into the contract package would create a TypeScript project cycle: Security → HTTP router → Security.
 
 ## Request scope and plugin scope
 

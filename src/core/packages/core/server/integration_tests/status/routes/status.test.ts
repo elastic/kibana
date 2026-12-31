@@ -11,8 +11,8 @@ import { BehaviorSubject, firstValueFrom } from 'rxjs';
 import supertest from 'supertest';
 import { omit } from 'lodash';
 
-import { ContextService } from '@kbn/core-http-context-server/internal';
-import { createCoreContext } from '@kbn/core-http-server-internal/mocks';
+import { ContextService } from '@kbn/core-http-server-internal';
+import { createCoreContext, contextServiceMock } from '@kbn/core-http-server-internal/mocks';
 import type { HttpService, InternalHttpServiceSetup } from '@kbn/core-http-server-internal';
 import type { RequestHandlerContext } from '@kbn/core-http-request-handler-context-server';
 import { metricsServiceMock } from '@kbn/core-metrics-server-internal/mocks';
@@ -22,7 +22,6 @@ import { ServiceStatusLevels } from '@kbn/core-status-common';
 import { statusServiceMock } from '@kbn/core-status-server/mocks';
 import { executionContextServiceMock } from '@kbn/core-execution-context-server/mocks';
 import { userActivityServiceMock } from '@kbn/core-user-activity-server/mocks';
-import { contextServiceMock } from '@kbn/core-http-context-server/mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { registerStatusRoute } from '@kbn/core-status-server/internal';
