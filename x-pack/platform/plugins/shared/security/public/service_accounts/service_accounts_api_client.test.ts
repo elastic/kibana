@@ -16,7 +16,7 @@ describe('ServiceAccountsAPIClient', () => {
       const created = { id: 'service-account-id', name: 'nightshift-relay', roles: ['viewer'] };
       http.post.mockResolvedValue(created);
 
-      const params = { name: 'nightshift-relay', roles: ['viewer'] };
+      const params = { name: 'nightshift-relay', fullName: 'nightshift-relay', roles: ['viewer'] };
 
       await expect(new ServiceAccountsAPIClient(http).create(params)).resolves.toBe(created);
 

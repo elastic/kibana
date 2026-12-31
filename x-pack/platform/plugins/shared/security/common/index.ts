@@ -48,4 +48,9 @@ export type {
   UserProfileLabels,
   UserProfileUserInfoWithSecurity,
 } from '@kbn/security-plugin-types-common';
-export { serviceAccountIdSchema, serviceAccountNameSchema } from './service_accounts';
+export {
+  getServiceAccountLabel,
+  serviceAccountFullNameSchema,
+  serviceAccountIdSchema,
+  serviceAccountNameSchema,
+} from './service_accounts';

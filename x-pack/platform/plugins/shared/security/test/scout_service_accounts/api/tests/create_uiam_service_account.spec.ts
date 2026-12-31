@@ -26,6 +26,7 @@ apiTest.describe(
         expect(created).toStrictEqual({
           id: created.id,
           name,
+          fullName: name,
           roles: ['viewer', 'editor'],
         });
 
@@ -36,6 +37,31 @@ apiTest.describe(
         expect(stored).toHaveStatusCode(200);
         expect(stored.body).toMatchObject({ id: created.id, name, enabled: true });
         expect([...stored.body.roles].sort()).toStrictEqual(['editor', 'viewer']);
+      }
+    );
+
+    apiTest(
+      'persists the full name as the UIAM name, and reports it as both the name and the full name',
+      async ({ apiClient, uiamServiceAccounts }) => {
+        const fullName = `Scout SA ${randomUUID()}`;
+        const created = await uiamServiceAccounts.create({
+          name: 'ignored-by-uiam',
+          fullName,
+          roles: ['viewer'],
+        });
+        expect(created).toStrictEqual({
+          id: created.id,
+          name: fullName,
+          fullName,
+          roles: ['viewer'],
+        });
+
+        const stored = await apiClient.get(serviceAccountPath(created.id), {
+          headers,
+          responseType: 'json',
+        });
+        expect(stored).toHaveStatusCode(200);
+        expect(stored.body).toMatchObject({ id: created.id, name: fullName, fullName });
       }
     );
 
@@ -51,6 +77,7 @@ apiTest.describe(
         expect(created).toStrictEqual({
           id: created.id,
           name,
+          fullName: name,
           roles: ['viewer'],
           description: 'Relays the nightshift alerts.',
         });

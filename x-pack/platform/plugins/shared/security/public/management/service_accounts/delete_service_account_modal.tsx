@@ -31,6 +31,7 @@ import { i18n } from '@kbn/i18n';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 
 import { BoundWorkloadsTable } from './bound_workloads_table';
+import { getServiceAccountLabel } from '../../../common/service_accounts';
 import type {
   ServiceAccountDirectoryEntry,
   ServiceAccountsAPIClient,
@@ -45,7 +46,7 @@ export type DeleteServiceAccountOutcome =
   | { status: 'already_deleted' };
 
 export interface DeleteServiceAccountModalProps {
-  serviceAccount: Pick<ServiceAccountDirectoryEntry, 'id' | 'name'>;
+  serviceAccount: Pick<ServiceAccountDirectoryEntry, 'id' | 'name' | 'fullName'>;
   serviceAccountsAPIClient: Pick<
     PublicMethodsOf<ServiceAccountsAPIClient>,
     'delete' | 'listWorkloads'
@@ -88,12 +89,14 @@ const getBoundWorkloads = (error: unknown): ServiceAccountBoundWorkload[] | unde
  * warning that they stop running when there are any.
  */
 export const DeleteServiceAccountModal = ({
-  serviceAccount: { id, name },
+  serviceAccount,
   serviceAccountsAPIClient,
   onClose,
   onDeleted,
   onError,
 }: DeleteServiceAccountModalProps) => {
+  const { id } = serviceAccount;
+  const name = getServiceAccountLabel(serviceAccount);
   const [state, setState] = useState<ModalState>({ status: 'loading' });
   const [isDeleting, setIsDeleting] = useState(false);
   const isMounted = useMountedState();

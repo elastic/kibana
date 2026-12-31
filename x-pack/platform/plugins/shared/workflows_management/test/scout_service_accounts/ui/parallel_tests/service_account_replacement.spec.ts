@@ -23,7 +23,9 @@ test.describe('Changing a saved workflow service account', { tag: tags.stateful.
     const editor = pageObjects.workflowEditor;
     await editor.gotoWorkflow(boundWorkflowId);
     await editor.openExistingServiceAccountPicker(serviceAccount.id);
-    await editor.selectServiceAccount(`${replacementServiceAccount.name} viewer`);
+    await editor.selectServiceAccount(
+      `${replacementServiceAccount.name} ${replacementServiceAccount.id} viewer`
+    );
     await editor.saveWorkflow();
     const replaced = await apiServices.workflows.getWorkflow(boundWorkflowId);
     expect(parse(replaced.yaml).settings.run_as).toBe(replacementServiceAccount.id);
@@ -31,14 +33,18 @@ test.describe('Changing a saved workflow service account', { tag: tags.stateful.
     await editor.gotoWorkflow(boundWorkflowId);
     await expect
       .poll(() => editor.getServiceAccountBadgeText())
-      .toBe(`✓ ${replacementServiceAccount.name}`);
+      .toBe(`✓ ${editor.serviceAccountBadgeLabel(replacementServiceAccount.name)}`);
     await editor.openServiceAccountPicker(workflowYaml);
     await editor.typeServiceAccountSearch(serviceAccount.name);
-    await expect(editor.serviceAccountOption(`${serviceAccount.name} viewer`)).toBeVisible();
     await expect(
-      editor.serviceAccountOption(`${replacementServiceAccount.name} viewer`)
+      editor.serviceAccountOption(`${serviceAccount.name} ${serviceAccount.id} viewer`)
+    ).toBeVisible();
+    await expect(
+      editor.serviceAccountOption(
+        `${replacementServiceAccount.name} ${replacementServiceAccount.id} viewer`
+      )
     ).toBeHidden();
-    await editor.selectServiceAccount(`${serviceAccount.name} viewer`);
+    await editor.selectServiceAccount(`${serviceAccount.name} ${serviceAccount.id} viewer`);
     await editor.saveWorkflow();
     const restored = await apiServices.workflows.getWorkflow(boundWorkflowId);
     expect(parse(restored.yaml).settings.run_as).toBe(serviceAccount.id);

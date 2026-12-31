@@ -8,6 +8,7 @@
 import { EuiBadge, EuiButtonIcon, EuiCopy, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import React from 'react';
 import { i18n } from '@kbn/i18n';
+import { getServiceAccountLabel } from '@kbn/security-plugin/public';
 import { useServiceAccount } from '../model/use_service_account_directory';
 
 const getShortName = (id: string): string => id.slice(id.lastIndexOf('/') + 1) || id;
@@ -32,7 +33,7 @@ export const ServiceAccountName = ({ id }: { id: string }) => {
     if (available) {
       return (
         <EuiBadge color="success" iconType="check" data-test-subj="workflowServiceAccountResolved">
-          {account.name}
+          {getServiceAccountLabel(account)}
         </EuiBadge>
       );
     }
@@ -42,7 +43,7 @@ export const ServiceAccountName = ({ id }: { id: string }) => {
         iconType="warning"
         data-test-subj="workflowServiceAccountUnavailable"
       >
-        {account.name}
+        {getServiceAccountLabel(account)}
       </EuiBadge>
     );
   };

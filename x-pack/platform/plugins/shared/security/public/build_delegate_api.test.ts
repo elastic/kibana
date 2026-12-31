@@ -98,7 +98,7 @@ describe('buildSecurityApi', () => {
   });
 
   describe('serviceAccounts.create', () => {
-    const params = { name: 'nightshift-relay', roles: ['viewer'] };
+    const params = { name: 'nightshift-relay', fullName: 'nightshift-relay', roles: ['viewer'] };
 
     it('properly delegates to the API client', async () => {
       await api.serviceAccounts.create(params);

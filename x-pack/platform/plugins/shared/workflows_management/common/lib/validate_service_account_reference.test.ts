@@ -120,6 +120,23 @@ describe('validateServiceAccountReference', () => {
     ]);
   });
 
+  it.each([
+    ['its full name when it has one', { ...account, fullName: 'Night Runner' }, 'Night Runner'],
+    ['its name when it has no full name', account, 'Workflow runner'],
+  ])('names the account by %s in the warning', async (_, named, expectedName) => {
+    const results = await validate(workflowYaml('runner'), async () => ({
+      status: 'found',
+      account: { ...named, enabled: false, assumable: true },
+    }));
+
+    expect(results).toEqual([
+      expect.objectContaining({
+        ruleId: 'serviceAccountUnavailable',
+        message: `Service account "${expectedName}" is disabled or cannot be assumed. The workflow cannot run as this account.`,
+      }),
+    ]);
+  });
+
   it('reports nothing when the lookup cannot tell', async () => {
     const results = await validate(workflowYaml('runner'), async () => ({ status: 'unknown' }));
 

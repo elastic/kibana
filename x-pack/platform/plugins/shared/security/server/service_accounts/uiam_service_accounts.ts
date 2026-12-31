@@ -104,7 +104,9 @@ const toDirectoryEntry = (
   { id, name, description, role_assignments: roleAssignments, creator }: UiamServiceAccountDetails
 ): ServiceAccountDirectoryEntry => ({
   id,
+  // UIAM has one name. It is both `name` and `fullName` here, so readers of either keep working.
   name,
+  fullName: name,
   roles: readApplicationRoles(cloudProjectContext, roleAssignments),
   ...toDescriptionField(description),
   enabled: true,
@@ -251,10 +253,19 @@ export class UiamServiceAccounts implements ServiceAccountsBackend {
       );
     }
 
-    const { name, roles, description, platformAssumers } = parseCreateServiceAccountParams(
-      params,
-      UIAM_SERVICE_ACCOUNT_ROLE_LIMITS
-    );
+    const {
+      name: requestedName,
+      fullName: requestedFullName,
+      roles,
+      description,
+      platformAssumers,
+    } = parseCreateServiceAccountParams(params, UIAM_SERVICE_ACCOUNT_ROLE_LIMITS);
+    // The parameters carry at least one of the two. UIAM has only one name, so the display name
+    // wins, and a caller that passed only `name` gets that.
+    const fullName = requestedFullName ?? requestedName;
+    if (fullName === undefined) {
+      throw Boom.badRequest('Cannot create a service account: `fullName` or `name` is required');
+    }
 
     const authorization = getUiamAuthorizationHeaderFromRequest(request);
 
@@ -268,7 +279,7 @@ export class UiamServiceAccounts implements ServiceAccountsBackend {
         auditLogger.log(
           serviceAccountAuditEvent({
             action: ServiceAccountAuditAction.CREATE,
-            serviceAccount: { name },
+            serviceAccount: { name: fullName },
             platformAssumers,
             error,
           })
@@ -283,7 +294,7 @@ export class UiamServiceAccounts implements ServiceAccountsBackend {
         authorization,
         {
           organization_id: this.cloudProjectContext.organizationId,
-          name,
+          name: fullName,
           ...toDescriptionField(description),
           project_type: this.cloudProjectContext.projectType,
           project_id: this.cloudProjectContext.projectId,
@@ -299,9 +310,9 @@ export class UiamServiceAccounts implements ServiceAccountsBackend {
       );
     } catch (e) {
       this.logger.error(
-        `Failed to create service account [${name}]: ${getDetailedErrorMessage(e)}`
+        `Failed to create service account [${fullName}]: ${getDetailedErrorMessage(e)}`
       );
-      throw getCreateRefusal(e) ?? e;
+      throw getNameConflict(fullName, e) ?? getCreateRefusal(e) ?? e;
     }
 
     // By this point the account exists, so the response is taken as typed rather than re-checked:
@@ -320,6 +331,7 @@ export class UiamServiceAccounts implements ServiceAccountsBackend {
     return {
       id: result.id,
       name: result.name,
+      fullName: result.name,
       roles,
       ...toDescriptionField(result.description),
     };
@@ -438,8 +450,11 @@ export class UiamServiceAccounts implements ServiceAccountsBackend {
       return null;
     }
 
-    const { name, enabled, assumable } = toDirectoryEntry(this.cloudProjectContext, account);
-    return { id: account.id, name, enabled, assumable };
+    const { name, fullName, enabled, assumable } = toDirectoryEntry(
+      this.cloudProjectContext,
+      account
+    );
+    return { id: account.id, name, fullName, enabled, assumable };
   }
 
   /**
@@ -665,6 +680,21 @@ const getCreateRefusal = (error: unknown): Boom.Boom | null => {
   const parsed = uiamErrorResponseSchema.safeParse(error.output.payload);
   const reason = parsed.success ? CREATE_REFUSALS[parsed.data.error.code] : undefined;
   return reason ? Boom.badRequest(`Cannot create a service account: ${reason}`) : null;
+};
+
+/**
+ * Turns UIAM's refusal of a name that another account in the project already uses into the 409 the
+ * Elasticsearch backend gives, with a message the create form can show as it is. It returns `null`
+ * for anything else, so the original error propagates unchanged.
+ */
+const getNameConflict = (name: string, error: unknown): Boom.Boom | null => {
+  if (!Boom.isBoom(error)) {
+    return null;
+  }
+  const parsed = uiamErrorResponseSchema.safeParse(error.output.payload);
+  return parsed.success && parsed.data.error.code === UIAM_ERROR_CODES.SA_NAME_ALREADY_EXISTS
+    ? Boom.conflict(`A service account named [${name}] already exists`)
+    : null;
 };
 
 /**

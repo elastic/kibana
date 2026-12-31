@@ -7,12 +7,15 @@
 
 import {
   SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH,
+  SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH,
   SERVICE_ACCOUNT_MAX_STRING_FIELD_LENGTH,
   SERVICE_ACCOUNT_NAME_MAX_LENGTH,
 } from './constants';
 import {
+  getCreateServiceAccountParamsSchema,
   getServiceAccountRolesSchema,
   serviceAccountDescriptionSchema,
+  serviceAccountFullNameSchema,
   serviceAccountIdSchema,
   serviceAccountNameSchema,
 } from './schemas';
@@ -109,6 +112,84 @@ describe('service account schemas', () => {
 
     it.each([null, 123, ['a']])('rejects %j', (description) => {
       expect(serviceAccountDescriptionSchema.safeParse(description).success).toBe(false);
+    });
+  });
+
+  describe('serviceAccountFullNameSchema', () => {
+    const max = 'a'.repeat(SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH);
+
+    it('trims leading and trailing whitespace', () => {
+      expect(serviceAccountFullNameSchema.parse('  Night Operator\n')).toBe('Night Operator');
+    });
+
+    it('keeps free text as typed', () => {
+      expect(serviceAccountFullNameSchema.parse('Alert Zero: Worker #1 (日本語)')).toBe(
+        'Alert Zero: Worker #1 (日本語)'
+      );
+    });
+
+    it.each(['', ' ', '   ', '\n\t'])('rejects the blank value %j', (fullName) => {
+      expect(serviceAccountFullNameSchema.safeParse(fullName).success).toBe(false);
+    });
+
+    it('enforces the length boundary on the raw input', () => {
+      expect(serviceAccountFullNameSchema.safeParse(max).success).toBe(true);
+      expect(serviceAccountFullNameSchema.safeParse(`${max}a`).success).toBe(false);
+      // Whitespace counts toward the cap, so the body limit on the route holds for every valid input.
+      expect(serviceAccountFullNameSchema.safeParse(`${max} `).success).toBe(false);
+    });
+
+    it('counts UTF-16 code units, so an emoji counts as two', () => {
+      expect(serviceAccountFullNameSchema.safeParse(`${max.slice(2)}🙂`).success).toBe(true);
+      expect(serviceAccountFullNameSchema.safeParse(`${max.slice(1)}🙂`).success).toBe(false);
+      expect(serviceAccountFullNameSchema.safeParse('🙂'.repeat(100)).success).toBe(false);
+    });
+
+    it.each([null, 123, ['a']])('rejects %j', (fullName) => {
+      expect(serviceAccountFullNameSchema.safeParse(fullName).success).toBe(false);
+    });
+  });
+
+  describe('getCreateServiceAccountParamsSchema', () => {
+    const schema = getCreateServiceAccountParamsSchema({ maxRoles: 3, maxRoleNameLength: 8 });
+    const params = { name: 'nightshift-relay', fullName: 'Night Operator', roles: ['viewer'] };
+
+    it('trims the full name', () => {
+      expect(schema.parse({ ...params, fullName: ' Night Operator ' })).toEqual(params);
+    });
+
+    it('does not require a full name, so a caller that has only a name keeps working', () => {
+      expect(schema.parse({ name: params.name, roles: params.roles })).toEqual({
+        name: params.name,
+        roles: params.roles,
+      });
+    });
+
+    it('refuses parameters with neither a name nor a full name', () => {
+      const result = schema.safeParse({ roles: params.roles });
+
+      expect(result.success).toBe(false);
+      expect(result.error?.issues).toEqual([
+        expect.objectContaining({ message: 'must include `name` or `fullName`' }),
+      ]);
+    });
+
+    it('does not require a name, but still refuses an invalid one', () => {
+      expect(schema.parse({ fullName: params.fullName, roles: params.roles })).toEqual({
+        fullName: params.fullName,
+        roles: params.roles,
+      });
+      expect(schema.safeParse({ ...params, name: 'not valid!' }).success).toBe(false);
+    });
+
+    it('refuses a blank or over-long full name', () => {
+      expect(schema.safeParse({ ...params, fullName: '  ' }).success).toBe(false);
+      expect(
+        schema.safeParse({
+          ...params,
+          fullName: 'a'.repeat(SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH + 1),
+        }).success
+      ).toBe(false);
     });
   });
 });

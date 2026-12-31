@@ -20,6 +20,7 @@ import { SERVICE_ACCOUNT_LIST_MAX_PAGE_SIZE } from '../../../common/service_acco
 import type { ServiceAccountsAPIClient } from '../../service_accounts';
 
 export interface ServiceAccountsPageProps {
+  isServerless: boolean;
   canCreate: boolean;
   serviceAccountsAPIClient: Pick<PublicMethodsOf<ServiceAccountsAPIClient>, 'list'>;
   onCreateAccount: () => void;
@@ -30,6 +31,7 @@ export interface ServiceAccountsPageProps {
 }
 
 export const ServiceAccountsPage = ({
+  isServerless,
   canCreate,
   serviceAccountsAPIClient,
   onCreateAccount,
@@ -174,6 +176,7 @@ export const ServiceAccountsPage = ({
           <>
             <EuiSpacer size="l" />
             <ServiceAccountsTable
+              isServerless={isServerless}
               serviceAccounts={serviceAccounts}
               hasMore={nextPage !== undefined}
               isLoadingMore={isLoadingMore}

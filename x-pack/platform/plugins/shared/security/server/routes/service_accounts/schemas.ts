@@ -13,6 +13,7 @@ import type { ServiceAccountRoleLimits } from '../../../common/service_accounts'
 import {
   getCreateServiceAccountParamsSchema,
   SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH,
+  SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH,
   SERVICE_ACCOUNT_LIST_MAX_PAGE_SIZE,
   SERVICE_ACCOUNT_MAX_STRING_FIELD_LENGTH,
   SERVICE_ACCOUNT_NAME_MAX_LENGTH,
@@ -39,6 +40,10 @@ const BODY_FRAMING_BYTES = 64;
 const DESCRIPTION_FRAMING_BYTES = ',"description":""'.length;
 /** The length of a `\uXXXX` escape. */
 const DESCRIPTION_CHARACTER_BYTES = 6;
+/** The key, the quotes and the comma around the full name. */
+const FULL_NAME_FRAMING_BYTES = ',"fullName":""'.length;
+/** The length of a `\uXXXX` escape. */
+const FULL_NAME_CHARACTER_BYTES = 6;
 
 /**
  * The largest create body a request within `limits` can produce, used as the route's body cap so
@@ -49,7 +54,8 @@ const DESCRIPTION_CHARACTER_BYTES = 6;
  * is limited to ASCII letters, digits, hyphens and underscores, so one byte each.
  *
  * Each description character is counted as six bytes. The description cap counts UTF-16 code
- * units, and JSON writes control characters and lone surrogates as `\uXXXX` escapes.
+ * units, and JSON writes control characters and lone surrogates as `\uXXXX` escapes. The full name
+ * is counted the same way.
  */
 export const getCreateServiceAccountMaxBodyBytes = ({
   maxRoles,
@@ -59,6 +65,8 @@ export const getCreateServiceAccountMaxBodyBytes = ({
   SERVICE_ACCOUNT_NAME_MAX_LENGTH +
   DESCRIPTION_CHARACTER_BYTES * SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH +
   DESCRIPTION_FRAMING_BYTES +
+  FULL_NAME_CHARACTER_BYTES * SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH +
+  FULL_NAME_FRAMING_BYTES +
   BODY_FRAMING_BYTES;
 
 export const getCreateServiceAccountBodySchema = (limits: ServiceAccountRoleLimits) =>

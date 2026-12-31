@@ -28,7 +28,7 @@ test.describe(
         const editor = pageObjects.workflowEditor;
         await editor.gotoWorkflow(workflowId);
         await editor.openServiceAccountPicker(workflowYaml, format);
-        await editor.selectServiceAccount(`${serviceAccount.name} viewer`);
+        await editor.selectServiceAccount(`${serviceAccount.name} ${serviceAccount.id} viewer`);
         await expect
           .poll(async () => parse(await editor.getYamlEditorValue()).settings.run_as)
           .toBe(serviceAccount.id);
@@ -48,7 +48,7 @@ test.describe(
         await editor.gotoWorkflow(workflowId);
         await expect
           .poll(() => editor.getServiceAccountBadgeText())
-          .toBe(`✓ ${serviceAccount.name}`);
+          .toBe(`✓ ${editor.serviceAccountBadgeLabel(serviceAccount.name)}`);
         await editor.hoverServiceAccountBadge();
         await expect(editor.serviceAccountPopup).toContainText(serviceAccount.name);
         await expect(editor.serviceAccountPopup).toContainText(`ID: ${serviceAccount.id}`);
@@ -79,11 +79,13 @@ test.describe(
         if (input === 'keyboard') await editor.acceptSelectedServiceAccount();
         else await editor.selectServiceAccount('Load more service accounts');
 
-        await expect(editor.serviceAccountOption(`${serviceAccount.name} viewer`)).toBeVisible();
+        await expect(
+          editor.serviceAccountOption(`${serviceAccount.name} ${serviceAccount.id} viewer`)
+        ).toBeVisible();
         expect(paginatedDirectory.requestedCursors).toStrictEqual([null, 'second-page']);
         expect(await editor.getYamlEditorValue()).toBe(before);
         await expect(more).toBeHidden();
-        await editor.selectServiceAccount(`${serviceAccount.name} viewer`);
+        await editor.selectServiceAccount(`${serviceAccount.name} ${serviceAccount.id} viewer`);
         await expect
           .poll(async () => parse(await editor.getYamlEditorValue()).settings.run_as)
           .toBe(serviceAccount.id);

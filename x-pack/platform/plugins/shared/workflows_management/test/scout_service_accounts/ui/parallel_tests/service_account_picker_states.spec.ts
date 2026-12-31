@@ -72,13 +72,14 @@ test.describe('Service account picker states', { tag: tags.stateful.classic }, (
     );
     directoryState.set('ready');
     await editor.retryServiceAccounts();
-    await expect(editor.serviceAccountOption(`${serviceAccount.name} viewer`)).toBeVisible();
-    await editor.selectServiceAccount(`${serviceAccount.name} viewer`);
+    await expect(
+      editor.serviceAccountOption(`${serviceAccount.name} ${serviceAccount.id} viewer`)
+    ).toBeVisible();
+    await editor.selectServiceAccount(`${serviceAccount.name} ${serviceAccount.id} viewer`);
     await editor.openExistingServiceAccountPicker(serviceAccount.id);
-    await expect(editor.serviceAccountOption(`${serviceAccount.name} viewer`)).toHaveAttribute(
-      'aria-current',
-      'true'
-    );
+    await expect(
+      editor.serviceAccountOption(`${serviceAccount.name} ${serviceAccount.id} viewer`)
+    ).toHaveAttribute('aria-current', 'true');
   });
 
   test('shows a genuinely empty directory without permission guidance', async ({
@@ -147,11 +148,15 @@ test.describe('Service account picker states', { tag: tags.stateful.classic }, (
     });
     expect(directory.data.description).toBe(description);
     await editor.openExistingServiceAccountPicker(account.id);
-    await expect(editor.serviceAccountOption(`${name} ${description} viewer`)).toBeVisible();
+    await expect(
+      editor.serviceAccountOption(`${name} ${account.id} ${description} viewer`)
+    ).toBeVisible();
     await expect(
       editor.serviceAccountPopup.getByRole('button', { name: 'Create account' })
     ).toBeInViewport();
-    await expect.poll(() => editor.getServiceAccountBadgeText()).toContain(name);
+    await expect
+      .poll(() => editor.getServiceAccountBadgeText())
+      .toContain(editor.serviceAccountBadgeLabel(name));
     await expect(
       editor.yamlEditor.getByText('Select service account', { exact: true })
     ).toBeHidden();

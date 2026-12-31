@@ -16,9 +16,11 @@ const picker = security.uiApi.components.getServiceAccountPicker({
 ```
 
 Render the returned element inside the product's popover or panel. The host controls opening and
-closing. `search` optionally filters loaded accounts by name, ID, or description; the picker offers
-pagination when more accounts exist. Selection returns a directory entry with the stable `id`, not
-just its display name.
+closing. `search` optionally filters loaded accounts by full name, name, ID, or description; the
+picker offers pagination when more accounts exist. Selection returns a directory entry with the
+stable `id`, not just its display name. Store the `id`. To show the account somewhere else, use
+`getServiceAccountLabel(account)` from `@kbn/security-plugin/public`: it gives the full name when
+the account has one and its name otherwise.
 
 The picker uses the current user's directory endpoint, hides disabled/unassumable accounts, and
 renders nothing when service accounts are disabled. Manage and Create account follow the user's

@@ -427,7 +427,12 @@ export class WorkflowEditorPage {
 
   async fillServiceAccount(name: string, description: string): Promise<void> {
     const flyout = this.page.testSubj.locator('createServiceAccountFlyout');
-    await this.page.testSubj.locator('serviceAccountNameInput').fill(name);
+    // The full name input is on both backends. The name input is only on Elasticsearch.
+    await this.page.testSubj.locator('serviceAccountFullNameInput').fill(name);
+    const nameInput = this.page.testSubj.locator('serviceAccountNameInput');
+    if ((await nameInput.count()) > 0) {
+      await nameInput.fill(name);
+    }
     await this.page.testSubj.locator('createServiceAccountDescription').fill(description);
     await this.page.components
       .comboBox('serviceAccountRolesSelector', flyout)
@@ -488,6 +493,15 @@ export class WorkflowEditorPage {
 
   async acceptSelectedServiceAccount(): Promise<void> {
     await this.page.keyboard.press('Enter');
+  }
+
+  /**
+   * What the inline badge shows of a label. It keeps 32 characters, the last one an ellipsis when
+   * the label is longer, and the hover panel shows the whole label.
+   */
+  serviceAccountBadgeLabel(label: string): string {
+    const characters = Array.from(label);
+    return characters.length > 32 ? `${characters.slice(0, 31).join('')}…` : label;
   }
 
   async getServiceAccountBadgeText(): Promise<string> {

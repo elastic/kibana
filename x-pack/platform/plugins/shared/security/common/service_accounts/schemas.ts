@@ -10,6 +10,7 @@ import { lazySchema, z } from '@kbn/zod';
 
 import {
   SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH,
+  SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH,
   SERVICE_ACCOUNT_NAME_MAX_LENGTH,
   SERVICE_ACCOUNT_NAME_REGEX,
 } from './constants';
@@ -50,6 +51,23 @@ export const serviceAccountDescriptionSchema = z
   .transform((description) => (description === '' ? undefined : description));
 
 /**
+ * The name people read wherever the account is shown. The cap applies to the raw input, before the
+ * trim, so the body limit on the route covers every valid full name. A blank full name is refused
+ * rather than dropped.
+ */
+export const serviceAccountFullNameSchema = lazySchema(() =>
+  z
+    .string()
+    .max(SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH, { abort: true })
+    // `.max()` counts code points; the route body cap and the UI `maxLength` assume UTF-16 code units.
+    .refine((fullName) => fullName.length <= SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH, {
+      message: `Too big: expected string to have <=${SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH} characters`,
+    })
+    .trim()
+    .min(1, 'must not be blank')
+);
+
+/**
  * The role list an account is created with, held to one backend's `limits`. What Kibana reads
  * back from a backend is bounded by that backend's own limits too, but validated separately,
  * since accounts can be written there without Kibana.
@@ -73,12 +91,22 @@ export const getServiceAccountRolesSchema = ({
  * places: the route body, and again inside the backend, since callers of the server contract never
  * pass through the route. Both use the backend's own limits.
  *
+ * `name` and `fullName` are each optional, but one of them is required: a caller that only knows
+ * the short `name` keeps working, and a caller that only has a display name need not invent one.
+ * Each backend decides what a missing one means: see `CreateServiceAccountParams` in
+ * `@kbn/core-security-common`.
+ *
  * `roles` is required and non-empty. There is no "derive them from the creator" default: see
  * `CreateServiceAccountParams` in `@kbn/core-security-common`.
  */
 export const getCreateServiceAccountParamsSchema = (limits: ServiceAccountRoleLimits) =>
-  z.object({
-    name: serviceAccountNameSchema,
-    description: serviceAccountDescriptionSchema.optional(),
-    roles: getServiceAccountRolesSchema(limits),
-  });
+  z
+    .object({
+      name: serviceAccountNameSchema.optional(),
+      fullName: serviceAccountFullNameSchema.optional(),
+      description: serviceAccountDescriptionSchema.optional(),
+      roles: getServiceAccountRolesSchema(limits),
+    })
+    .refine(({ name, fullName }) => name !== undefined || fullName !== undefined, {
+      message: 'must include `name` or `fullName`',
+    });

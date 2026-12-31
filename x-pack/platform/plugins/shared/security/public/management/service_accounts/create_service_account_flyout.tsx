@@ -39,10 +39,12 @@ import { ServiceAccountRoleSelector } from './service_account_role_selector';
 import {
   ES_SERVICE_ACCOUNT_MAX_ROLES,
   SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH,
+  SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH,
   SERVICE_ACCOUNT_NAME_MAX_LENGTH,
   SERVICE_ACCOUNT_NAME_REGEX,
   UIAM_SERVICE_ACCOUNT_MAX_ROLES,
 } from '../../../common/service_accounts/constants';
+import { toServiceAccountName } from '../../../common/service_accounts/to_service_account_name';
 import type { ServiceAccountsAPIClient } from '../../service_accounts';
 import type { RolesAPIClient } from '../roles';
 
@@ -69,10 +71,14 @@ export const CreateServiceAccountFlyout = ({
   onError,
 }: Props) => {
   const [nameTouched, setNameTouched] = useState(false);
+  const [fullNameTouched, setFullNameTouched] = useState(false);
+  const [usingCustomName, setUsingCustomName] = useState(false);
   const titleId = useGeneratedHtmlId({ prefix: 'createServiceAccountTitle' });
   const formId = useGeneratedHtmlId({ prefix: 'createServiceAccountForm' });
   const nameId = useGeneratedHtmlId({ prefix: 'createServiceAccountName' });
+  const fullNameId = useGeneratedHtmlId({ prefix: 'createServiceAccountFullName' });
   const rolesId = useGeneratedHtmlId({ prefix: 'createServiceAccountRoles' });
+  const [fullName, setFullName] = useState('');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [roles, setRoles] = useState<string[]>([]);
@@ -118,14 +124,56 @@ export const CreateServiceAccountFlyout = ({
             defaultMessage: 'Select at least one role.',
           });
   const normalizedName = name.trim();
+  // A UIAM account has no name: the one field the form shows there is the full name.
   const isNameInvalid =
-    !SERVICE_ACCOUNT_NAME_REGEX.test(normalizedName) ||
-    normalizedName.length > SERVICE_ACCOUNT_NAME_MAX_LENGTH;
+    !isServerless &&
+    (!SERVICE_ACCOUNT_NAME_REGEX.test(normalizedName) ||
+      normalizedName.length > SERVICE_ACCOUNT_NAME_MAX_LENGTH);
+  const normalizedFullName = fullName.trim();
+  const isFullNameInvalid =
+    normalizedFullName.length === 0 || fullName.length > SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH;
+  const fullNameLabel = isServerless
+    ? i18n.translate('xpack.security.management.serviceAccounts.create.nameLabel', {
+        defaultMessage: 'Name',
+      })
+    : i18n.translate('xpack.security.management.serviceAccounts.create.fullNameLabel', {
+        defaultMessage: 'Name',
+      });
+  const fullNameError = isServerless
+    ? i18n.translate(
+        'xpack.security.management.serviceAccounts.create.serverlessNameErrorMessage',
+        {
+          defaultMessage: 'Enter a name of up to {maxLength} characters.',
+          values: { maxLength: SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH },
+        }
+      )
+    : i18n.translate('xpack.security.management.serviceAccounts.create.fullNameErrorMessage', {
+        defaultMessage: 'Enter a name of up to {maxLength} characters.',
+        values: { maxLength: SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH },
+      });
+
+  // The name follows the full name until the user types a name of their own, as the URL
+  // identifier follows the name in the Spaces form. It follows again once they type the derived
+  // value back.
+  const onFullNameChange = (value: string) => {
+    setFullName(value);
+    if (!isServerless && !usingCustomName) setName(toServiceAccountName(value));
+  };
+  const onNameChange = (value: string) => {
+    setName(value);
+    setUsingCustomName(value !== toServiceAccountName(fullName));
+  };
 
   const submit = async () => {
     if (saving.current) return;
     setHasSubmitted(true);
-    if (isNameInvalid || isRolesInvalid || availableRoles.loading || availableRoles.error) {
+    if (
+      isFullNameInvalid ||
+      isNameInvalid ||
+      isRolesInvalid ||
+      availableRoles.loading ||
+      availableRoles.error
+    ) {
       return;
     }
     saving.current = true;
@@ -134,7 +182,8 @@ export const CreateServiceAccountFlyout = ({
     let account: ServiceAccount;
     try {
       account = await serviceAccountsAPIClient.create({
-        name: normalizedName,
+        ...(isServerless ? {} : { name: normalizedName }),
+        fullName: normalizedFullName,
         roles,
         ...(description.trim() ? { description: description.trim() } : {}),
       });
@@ -145,7 +194,7 @@ export const CreateServiceAccountFlyout = ({
           error,
           i18n.translate('xpack.security.management.serviceAccounts.create.createErrorTitle', {
             defaultMessage: 'Unable to create "{name}"',
-            values: { name: normalizedName },
+            values: { name: normalizedFullName },
           })
         );
         return;
@@ -204,32 +253,52 @@ export const CreateServiceAccountFlyout = ({
           error={saveError}
         >
           <EuiFormRow
-            id={nameId}
+            id={fullNameId}
             fullWidth
-            label={i18n.translate('xpack.security.management.serviceAccounts.create.nameLabel', {
-              defaultMessage: 'Name',
-            })}
-            isInvalid={(hasSubmitted || nameTouched) && isNameInvalid}
-            error={i18n.translate(
-              'xpack.security.management.serviceAccounts.create.nameErrorMessage',
-              {
-                defaultMessage:
-                  'Enter a name of up to {maxLength} characters, starting with a letter or digit and containing only letters, digits, hyphens, or underscores.',
-                values: { maxLength: SERVICE_ACCOUNT_NAME_MAX_LENGTH },
-              }
-            )}
+            label={fullNameLabel}
+            isInvalid={(hasSubmitted || fullNameTouched) && isFullNameInvalid}
+            error={fullNameError}
           >
             <EuiFieldText
-              onBlur={() => setNameTouched(true)}
+              onBlur={() => setFullNameTouched(true)}
               fullWidth
-              value={name}
-              maxLength={SERVICE_ACCOUNT_NAME_MAX_LENGTH}
-              onChange={(event) => setName(event.target.value)}
-              isInvalid={(hasSubmitted || nameTouched) && isNameInvalid}
+              value={fullName}
+              maxLength={SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH}
+              onChange={(event) => onFullNameChange(event.target.value)}
+              isInvalid={(hasSubmitted || fullNameTouched) && isFullNameInvalid}
               disabled={isSaving}
-              data-test-subj="serviceAccountNameInput"
+              data-test-subj="serviceAccountFullNameInput"
             />
           </EuiFormRow>
+          {!isServerless && (
+            <EuiFormRow
+              id={nameId}
+              fullWidth
+              label={i18n.translate('xpack.security.management.serviceAccounts.create.idLabel', {
+                defaultMessage: 'ID',
+              })}
+              isInvalid={(hasSubmitted || nameTouched) && isNameInvalid}
+              error={i18n.translate(
+                'xpack.security.management.serviceAccounts.create.nameErrorMessage',
+                {
+                  defaultMessage:
+                    'Enter an ID of up to {maxLength} characters, starting with a letter or digit and containing only letters, digits, hyphens, or underscores.',
+                  values: { maxLength: SERVICE_ACCOUNT_NAME_MAX_LENGTH },
+                }
+              )}
+            >
+              <EuiFieldText
+                onBlur={() => setNameTouched(true)}
+                fullWidth
+                value={name}
+                maxLength={SERVICE_ACCOUNT_NAME_MAX_LENGTH}
+                onChange={(event) => onNameChange(event.target.value)}
+                isInvalid={(hasSubmitted || nameTouched) && isNameInvalid}
+                disabled={isSaving}
+                data-test-subj="serviceAccountNameInput"
+              />
+            </EuiFormRow>
+          )}
           <EuiFormRow
             fullWidth
             label={i18n.translate(
@@ -363,6 +432,7 @@ export const CreateServiceAccountFlyout = ({
               form={formId}
               isLoading={isSaving}
               isDisabled={
+                isFullNameInvalid ||
                 isNameInvalid ||
                 isRolesInvalid ||
                 availableRoles.loading ||

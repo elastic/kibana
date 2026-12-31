@@ -86,8 +86,14 @@ export interface CoreServiceAccountsService {
    * the provided request. Requires the `manage_security` cluster privilege.
    *
    * @param request The request whose user the service account is created on behalf of.
-   * @param params The name and roles for the new service account, and any platform services that
-   * may also assume it.
+   * Keep the `id` of the result. It is the only key that finds the account again, and it is what a
+   * workload binding and `run_as` refer to. Do not rebuild it from `name`. See
+   * {@link ServiceAccount} for what `id`, `name` and `fullName` mean on each backend.
+   *
+   * @param params A `name`, a `fullName` or both, the roles for the new service account, and any
+   * platform services that may also assume it. Elasticsearch needs a `name`, because it becomes
+   * part of the ID. UIAM needs one of the two, and assigns the ID itself. Pass both to work on
+   * either backend and to give people a readable name.
    */
   create(request: KibanaRequest, params: CreateServiceAccountServerParams): Promise<ServiceAccount>;
 
@@ -178,8 +184,9 @@ export interface CoreServiceAccountsService {
   ): Promise<ServiceAccountWorkloadBinding | null>;
 
   /**
-   * Returns the name and status of the account a workload is bound to, so that a user who can see
+   * Returns the names and status of the account a workload is bound to, so that a user who can see
    * the workload can see which account it runs as without having to manage service accounts.
+   * Show `fullName` when it is present, and `name` otherwise.
    *
    * Resolves `null` when the workload has no binding, or when the account no longer exists.
    * Rejects when the workload type was not registered by the calling plugin, the workload ID is

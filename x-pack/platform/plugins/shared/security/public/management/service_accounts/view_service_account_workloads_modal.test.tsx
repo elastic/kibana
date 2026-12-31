@@ -29,14 +29,17 @@ const workload = (workloadId: string): ServiceAccountBoundWorkload => ({
 describe('ServiceAccountWorkloadsModal', () => {
   jest.setTimeout(30_000);
 
-  const renderModal = (listWorkloads: jest.Mock) => {
+  const renderModal = (
+    listWorkloads: jest.Mock,
+    account: { id: string; name: string; fullName?: string } = serviceAccount
+  ) => {
     const onClose = jest.fn();
     const onError = jest.fn();
 
     const { unmount } = renderWithI18n(
       <EuiProvider>
         <ServiceAccountWorkloadsModal
-          serviceAccount={serviceAccount}
+          serviceAccount={account}
           serviceAccountsAPIClient={{ listWorkloads }}
           onClose={onClose}
           onError={onError}
@@ -73,6 +76,18 @@ describe('ServiceAccountWorkloadsModal', () => {
     // Viewing is not deleting, so none of the delete wording or actions show up.
     expect(modal).not.toHaveTextContent('Removing it means');
     expect(screen.queryByTestId('serviceAccountForceDeleteButton')).not.toBeInTheDocument();
+  });
+
+  it('names the account by its full name when it has one', async () => {
+    renderModal(jest.fn().mockResolvedValue({ workloads: [] }), {
+      ...serviceAccount,
+      fullName: 'Workflow Runner',
+    });
+
+    expect(screen.getByTestId('serviceAccountWorkloadsModal')).toHaveTextContent(
+      'Workloads bound to "Workflow Runner"'
+    );
+    await screen.findByTestId('serviceAccountBoundWorkloadsEmpty');
   });
 
   it('says so when the workloads were unbound since the table was loaded', async () => {

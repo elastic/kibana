@@ -69,6 +69,7 @@ export const ServiceAccountsApp = ({
     <>
       <ServiceAccountsPage
         key={refreshKey}
+        isServerless={isServerless}
         canCreate={canCreate}
         serviceAccountsAPIClient={serviceAccountsAPIClient}
         onCreateAccount={() => history.push('/create')}

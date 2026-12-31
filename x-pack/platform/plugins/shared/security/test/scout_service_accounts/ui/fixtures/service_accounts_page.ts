@@ -133,8 +133,16 @@ export class ServiceAccountsPage {
     await this.flyout.waitFor({ state: 'visible', timeout: PAGE_LOAD_TIMEOUT_MS });
   }
 
+  /**
+   * Fills every name input the form shows. The full name input is on both backends. The name input
+   * is only on Elasticsearch, and serverless has no such field.
+   */
   async setName(name: string) {
-    await this.page.testSubj.fill('serviceAccountNameInput', name);
+    await this.page.testSubj.fill('serviceAccountFullNameInput', name);
+    const nameInput = this.page.testSubj.locator('serviceAccountNameInput');
+    if ((await nameInput.count()) > 0) {
+      await nameInput.fill(name);
+    }
   }
 
   async openRoles() {

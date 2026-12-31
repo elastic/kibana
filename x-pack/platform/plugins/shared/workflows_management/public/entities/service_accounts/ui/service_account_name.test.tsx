@@ -44,6 +44,24 @@ describe('ServiceAccountName', () => {
     expect(screen.getByRole('button', { name: 'Copy service account ID' })).toBeInTheDocument();
   });
 
+  it('shows the full name in place of the name, and still resolves the account', async () => {
+    services.http.get.mockResolvedValue({
+      id: 'opaque-id',
+      name: 'investigation-reader',
+      fullName: 'Investigation Reader',
+      enabled: true,
+      assumable: true,
+    });
+    render(<ServiceAccountName id="opaque-id" />, {
+      wrapper: createQueryClientWrapper(queryClient),
+    });
+    expect(await screen.findByText('Investigation Reader')).toBeInTheDocument();
+    expect(screen.queryByText('investigation-reader')).not.toBeInTheDocument();
+    expect(
+      document.querySelector('[data-test-subj=workflowServiceAccountResolved]')
+    ).toBeInTheDocument();
+  });
+
   it.each([
     { enabled: false, assumable: true },
     { enabled: true, assumable: false },

@@ -25,13 +25,14 @@ import { i18n } from '@kbn/i18n';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 
 import { BoundWorkloadsTable } from './bound_workloads_table';
+import { getServiceAccountLabel } from '../../../common/service_accounts';
 import type {
   ServiceAccountDirectoryEntry,
   ServiceAccountsAPIClient,
 } from '../../service_accounts';
 
 export interface ServiceAccountWorkloadsModalProps {
-  serviceAccount: Pick<ServiceAccountDirectoryEntry, 'id' | 'name'>;
+  serviceAccount: Pick<ServiceAccountDirectoryEntry, 'id' | 'name' | 'fullName'>;
   serviceAccountsAPIClient: Pick<PublicMethodsOf<ServiceAccountsAPIClient>, 'listWorkloads'>;
   onClose: () => void;
   onError: (error: Error, title: string) => void;
@@ -39,11 +40,13 @@ export interface ServiceAccountWorkloadsModalProps {
 
 /** Lists the workloads bound to one service account. */
 export const ServiceAccountWorkloadsModal = ({
-  serviceAccount: { id, name },
+  serviceAccount,
   serviceAccountsAPIClient,
   onClose,
   onError,
 }: ServiceAccountWorkloadsModalProps) => {
+  const { id } = serviceAccount;
+  const name = getServiceAccountLabel(serviceAccount);
   const [workloads, setWorkloads] = useState<ServiceAccountBoundWorkload[]>();
   const callbacks = useLatest({ onClose, onError });
   const titleId = useGeneratedHtmlId({ prefix: 'serviceAccountWorkloadsModalTitle' });

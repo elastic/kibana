@@ -29,7 +29,9 @@ export interface CoreServiceAccountsService {
    * Create a service account with the given roles, bounded by the privileges of the current
    * user.
    *
-   * @param params The name and roles for the new service account.
+   * @param params A `name`, a `fullName` or both, and the roles for the new service account.
+   * Elasticsearch needs a `name`, because it becomes part of the ID. UIAM needs one of the two.
+   * See {@link ServiceAccount} for what `id`, `name` and `fullName` mean on each backend.
    */
   create(params: CreateServiceAccountParams): Promise<ServiceAccount>;
 }

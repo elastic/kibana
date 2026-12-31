@@ -62,6 +62,7 @@ describe('UiamServiceAccounts', () => {
   const createdAccount = {
     id: 'service-account-id',
     name: 'nightshift-relay',
+    fullName: 'nightshift-relay',
     roles: ['viewer', 'editor'],
   };
 
@@ -166,6 +167,51 @@ describe('UiamServiceAccounts', () => {
         },
         undefined
       );
+    });
+
+    it("sends the full name as UIAM's name when both are given, and answers with UIAM's name for both", async () => {
+      mockUiam.createServiceAccount.mockResolvedValue({ ...validResponse, name: 'Night Relay' });
+
+      const created = await serviceAccounts.create(createMockRequest('Bearer essu_my_token'), {
+        ...createParams,
+        name: 'kibana-name',
+        fullName: ' Night Relay ',
+      });
+
+      expect(mockUiam.createServiceAccount).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ name: 'Night Relay' }),
+        undefined
+      );
+      expect(created).toEqual({ ...createdAccount, name: 'Night Relay', fullName: 'Night Relay' });
+    });
+
+    it('creates an account from a full name alone, which is all UIAM needs', async () => {
+      mockUiam.createServiceAccount.mockResolvedValue({ ...validResponse, name: 'Night Relay' });
+
+      await expect(
+        serviceAccounts.create(createMockRequest('Bearer essu_my_token'), {
+          fullName: 'Night Relay',
+          roles: createParams.roles,
+        })
+      ).resolves.toEqual({ ...createdAccount, name: 'Night Relay', fullName: 'Night Relay' });
+      expect(mockUiam.createServiceAccount).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ name: 'Night Relay' }),
+        undefined
+      );
+    });
+
+    it('rejects a create with neither a name nor a full name before calling UIAM', async () => {
+      await expect(
+        serviceAccounts.create(createMockRequest('Bearer essu_my_token'), {
+          roles: createParams.roles,
+        })
+      ).rejects.toMatchObject({
+        output: { statusCode: 400 },
+        message: expect.stringContaining('must include `name` or `fullName`'),
+      });
+      expect(mockUiam.createServiceAccount).not.toHaveBeenCalled();
     });
 
     it('appends the named platform assumers to `assumable_by` after the project', async () => {
@@ -523,10 +569,35 @@ describe('UiamServiceAccounts', () => {
       );
     });
 
-    // A duplicate name is already a 409 from UIAM, the same answer the Elasticsearch backend gives,
-    // so there is nothing to reword.
+    // UIAM refuses a name that another account in the project already uses with a 409. Kibana
+    // words it as the Elasticsearch backend does, so that the form can show it as it is.
+    it('rewords a duplicate name as a 409 that names the account', async () => {
+      mockUiam.createServiceAccount.mockRejectedValue(uiamRefusal('0xF448ED', 409));
+
+      await expect(
+        serviceAccounts.create(createMockRequest('Bearer essu_my_token'), createParams)
+      ).rejects.toMatchObject({
+        output: { statusCode: 409 },
+        message: 'A service account named [nightshift-relay] already exists',
+      });
+    });
+
+    it('names the full name in a duplicate name conflict when the caller gave one', async () => {
+      mockUiam.createServiceAccount.mockRejectedValue(uiamRefusal('0xF448ED', 409));
+
+      await expect(
+        serviceAccounts.create(createMockRequest('Bearer essu_my_token'), {
+          ...createParams,
+          fullName: 'Nightshift relay',
+        })
+      ).rejects.toMatchObject({
+        output: { statusCode: 409 },
+        message: 'A service account named [Nightshift relay] already exists',
+      });
+    });
+
     it('leaves other UIAM refusals as they are', async () => {
-      const error = uiamRefusal('0xF448ED', 409); // CREATE_SA_NAME_ALREADY_EXISTS
+      const error = uiamRefusal('0xAAAAAA', 409);
       mockUiam.createServiceAccount.mockRejectedValue(error);
 
       await expect(
@@ -711,6 +782,7 @@ describe('UiamServiceAccounts', () => {
     const expectedEntry = {
       id: validResponse.id,
       name: validResponse.name,
+      fullName: validResponse.name,
       roles: ['viewer', 'editor'],
       enabled: true,
       assumable: true,
@@ -962,6 +1034,7 @@ describe('UiamServiceAccounts', () => {
       ).resolves.toEqual({
         id: validResponse.id,
         name: validResponse.name,
+        fullName: validResponse.name,
         roles: ['viewer', 'editor'],
         enabled: true,
         assumable: true,
@@ -1082,6 +1155,7 @@ describe('UiamServiceAccounts', () => {
       await expect(serviceAccounts.getSummary('service-account-id')).resolves.toEqual({
         id: validResponse.id,
         name: validResponse.name,
+        fullName: validResponse.name,
         enabled: true,
         assumable: true,
       });

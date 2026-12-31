@@ -31,6 +31,7 @@ import React, { useMemo, useState } from 'react';
 
 import { i18n } from '@kbn/i18n';
 
+import { getServiceAccountLabel } from '../../../common/service_accounts';
 import type {
   ServiceAccountDirectoryCreator,
   ServiceAccountDirectoryEntry,
@@ -39,6 +40,7 @@ import type {
 export type ServiceAccountTableItem = ServiceAccountDirectoryEntry;
 
 export interface ServiceAccountsTableProps {
+  isServerless: boolean;
   serviceAccounts: ServiceAccountTableItem[];
   hasMore: boolean;
   isLoadingMore: boolean;
@@ -161,6 +163,7 @@ const getCreatorLabel = (creator?: ServiceAccountDirectoryCreator) => {
 };
 
 export const ServiceAccountsTable = ({
+  isServerless,
   serviceAccounts,
   hasMore,
   isLoadingMore,
@@ -214,20 +217,34 @@ export const ServiceAccountsTable = ({
     [roleOptions]
   );
 
+  // The ID column shows the account's ID on both backends: an Elasticsearch ID is its namespace and
+  // its name, and the list holds accounts of any namespace, so the name alone would not tell two
+  // accounts apart. A UIAM account's ID is the one that UIAM assigned.
+  const rowHeaderField = isServerless ? 'fullName' : 'id';
+
   const columns = useMemo<Array<EuiBasicTableColumn<ServiceAccountTableItem>>>(
     () => [
       {
-        field: 'name',
+        field: 'fullName',
         name: i18n.translate('xpack.security.management.serviceAccounts.table.nameColumn', {
           defaultMessage: 'Name',
         }),
         sortable: true,
-        render: (name: string, { enabled }: ServiceAccountTableItem) =>
-          enabled ? (
-            name
+        render: (fullName?: string) => fullName || unavailableValue(),
+      },
+      {
+        field: 'id',
+        name: i18n.translate('xpack.security.management.serviceAccounts.table.idColumn', {
+          defaultMessage: 'ID',
+        }),
+        sortable: true,
+        render: (_id: string | undefined, serviceAccount: ServiceAccountTableItem) => {
+          const label = serviceAccount.id;
+          return serviceAccount.enabled ? (
+            label
           ) : (
             <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap>
-              <EuiFlexItem grow={false}>{name}</EuiFlexItem>
+              <EuiFlexItem grow={false}>{label}</EuiFlexItem>
               <EuiFlexItem grow={false}>
                 <EuiToolTip
                   content={i18n.translate(
@@ -244,7 +261,8 @@ export const ServiceAccountsTable = ({
                 </EuiToolTip>
               </EuiFlexItem>
             </EuiFlexGroup>
-          ),
+          );
+        },
       },
       {
         field: 'description',
@@ -260,8 +278,8 @@ export const ServiceAccountsTable = ({
           defaultMessage: 'Roles',
         }),
         sortable: ({ roles }) => [...roles].sort().join(','),
-        render: (roles: string[], { name }: ServiceAccountTableItem) => (
-          <ServiceAccountRoles roles={roles} name={name} />
+        render: (roles: string[], serviceAccount: ServiceAccountTableItem) => (
+          <ServiceAccountRoles roles={roles} name={getServiceAccountLabel(serviceAccount)} />
         ),
       },
       {
@@ -287,6 +305,8 @@ export const ServiceAccountsTable = ({
         name: i18n.translate('xpack.security.management.serviceAccounts.table.workloadsColumn', {
           defaultMessage: 'Workloads',
         }),
+        // A count and a View link, so this column stays narrow and leaves the room to the others.
+        width: '110px',
         render: (workloadCount: number | undefined, serviceAccount: ServiceAccountTableItem) => {
           if (workloadCount === undefined) {
             return (
@@ -322,7 +342,7 @@ export const ServiceAccountsTable = ({
                       'xpack.security.management.serviceAccounts.table.viewWorkloadsAriaLabel',
                       {
                         defaultMessage: 'View the workloads bound to {name}',
-                        values: { name: serviceAccount.name },
+                        values: { name: getServiceAccountLabel(serviceAccount) },
                       }
                     )}
                     data-test-subj="serviceAccountViewWorkloads"
@@ -351,6 +371,8 @@ export const ServiceAccountsTable = ({
       name: i18n.translate('xpack.security.management.serviceAccounts.table.actionsColumn', {
         defaultMessage: 'Actions',
       }),
+      // One icon button, so this column stays narrow and leaves the room to the others.
+      width: '80px',
       actions: [
         {
           name: i18n.translate('xpack.security.management.serviceAccounts.table.deleteAction', {
@@ -381,7 +403,7 @@ export const ServiceAccountsTable = ({
             defaultMessage: 'Service accounts',
           }
         )}
-        rowHeader="name"
+        rowHeader={rowHeaderField}
         columns={columnsWithActions}
         items={serviceAccounts}
         pagination={{ pageIndex, initialPageSize: 10, pageSizeOptions: [10, 25, 50] }}
@@ -389,7 +411,7 @@ export const ServiceAccountsTable = ({
           setPageIndex(page.index)
         }
         search={search}
-        sorting={{ sort: { field: 'name', direction: 'asc' } }}
+        sorting={{ sort: { field: rowHeaderField, direction: 'asc' } }}
         data-test-subj="serviceAccountsTable"
       />
       {(hasMore || hasLoadMoreError) && (
