@@ -18,12 +18,29 @@ import type { RouteOptions } from '@hapi/hapi';
 import { hapiMocks } from '@kbn/hapi-mocks';
 import type { FakeRawRequest, RouteSecurity } from '@kbn/core-http-server';
 import { CoreKibanaRequest } from './request';
+import { createKibanaRequestMock } from './request.mock';
 import { schema } from '@kbn/config-schema';
 import {
   ELASTIC_HTTP_VERSION_HEADER,
   ELASTIC_INTERNAL_ORIGIN_QUERY_PARAM,
   X_ELASTIC_INTERNAL_ORIGIN_REQUEST,
 } from '@kbn/core-http-common';
+
+describe('createKibanaRequestMock', () => {
+  it('isolates route options when a test reuses its security fixture', () => {
+    const requiredPrivileges = ['read'];
+    const request = createKibanaRequestMock({
+      kibanaRouteOptions: {
+        access: 'internal',
+        xsrfRequired: true,
+        security: { authz: { requiredPrivileges } },
+      },
+    });
+
+    requiredPrivileges.push('write');
+    expect(request.route.options.security).toEqual({ authz: { requiredPrivileges: ['read'] } });
+  });
+});
 
 describe('CoreKibanaRequest', () => {
   describe('using real requests', () => {

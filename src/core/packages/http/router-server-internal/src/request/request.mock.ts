@@ -9,6 +9,7 @@
 
 import { URL } from 'url';
 import { Socket } from 'net';
+import { merge } from 'lodash';
 import qs from 'query-string';
 import { hapiMocks } from '@kbn/hapi-mocks';
 import { schema } from '@kbn/config-schema';
@@ -101,8 +102,8 @@ export function createKibanaRequestMock<P = any, Q = any, B = any>({
       },
     },
   });
-  // Hapi adds app and the normalized auth setting to the resolved route.
-  Object.assign(request.route.settings, { auth: routeAuth, app: kibanaRouteOptions });
+  // Copy nested options before Core freezes the route so callers can reuse their fixtures.
+  merge(request.route.settings, { auth: routeAuth, app: kibanaRouteOptions });
 
   return CoreKibanaRequest.from<P, Q, B>(request, {
     params: validation.params || schema.any(),
