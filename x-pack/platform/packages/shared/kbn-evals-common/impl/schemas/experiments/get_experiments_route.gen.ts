@@ -59,9 +59,11 @@ export const GetEvaluationExperimentsRequestQuery = lazySchema(() =>
      */
     model_id: z.string().max(256).optional().describe('Filter by task model ID'),
     /**
-     * Filter by the reasoning effort
+     * Filter by the reasoning effort the task model ran with
      */
-    reasoning_effort: ReasoningEffort.optional().describe('Filter by the reasoning effort'),
+    reasoning_effort: ReasoningEffort.optional().describe(
+      'Filter by the reasoning effort the task model ran with'
+    ),
     /**
      * Filter by git branch
      */
