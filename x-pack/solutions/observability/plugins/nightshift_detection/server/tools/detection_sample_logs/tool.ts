@@ -15,7 +15,7 @@ import { resolveScope } from '../../lib/grounding/scope/resolve_scope';
 import { sampleLogs } from '../../lib/grounding/sample/sample_logs';
 import { groundingScopeSchema } from '../../lib/grounding/scope/scope_schema';
 import type { GroundingOutcome, SampledRows } from '../../lib/grounding/types';
-import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
+import type { DetectionCaseBuilder } from '../../lib/triager_case/detection_case_builder';
 
 /** In the protected `platform.nightshift` namespace, so only this plugin can register the id. */
 export const DETECTION_SAMPLE_LOGS_TOOL_ID = 'platform.nightshift.detection_sample_logs';

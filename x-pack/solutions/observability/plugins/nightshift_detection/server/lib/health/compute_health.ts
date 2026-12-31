@@ -31,9 +31,9 @@ export interface HealthInputs {
   isSetUp: boolean;
   /** Always false until #2086 can pause a space. */
   isPaused: boolean;
-  /** Judge calls since midnight UTC. */
-  judgeCallsToday: number;
-  /** Judge cost since midnight UTC, in US dollars. */
+  /** Triager calls since midnight UTC. */
+  triagerCallsToday: number;
+  /** Triager cost since midnight UTC, in US dollars. */
   costTodayUsd: number;
 }
 
@@ -149,7 +149,7 @@ export const computeHealth = ({
   processedUntil,
   isSetUp,
   isPaused,
-  judgeCallsToday,
+  triagerCallsToday,
   costTodayUsd,
 }: HealthInputs): EngineHealth => {
   const evaluated = descriptors.map((descriptor) => ({
@@ -204,7 +204,7 @@ export const computeHealth = ({
     ],
     last_run_at: latest?.started_at ?? null,
     events_opened_last_hour: summaries.reduce((sum, { events }) => sum + (events?.opened ?? 0), 0),
-    judge_calls_today: judgeCallsToday,
+    triager_calls_today: triagerCallsToday,
     cost_today_usd: costTodayUsd,
     strategies,
   };

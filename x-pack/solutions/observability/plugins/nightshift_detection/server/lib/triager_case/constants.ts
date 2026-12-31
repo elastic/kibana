@@ -9,15 +9,15 @@
 export const SIGNAL_EVIDENCE_ID = 'E1';
 
 /**
- * Every bound of the judge's case, in one place until a settings store exists. The numbers are
+ * Every bound of the triager's case, in one place until a settings store exists. The numbers are
  * starting points, not measured values.
  */
-export const JUDGE_CASE_SETTINGS = {
+export const TRIAGER_CASE_SETTINGS = {
   /** Candidate events kept in a join case; the rest are counted in `omitted`. */
   max_candidates: 3,
   /** Members of one event whose evidence is read, so a large event does not fill the case. */
   members_per_event: 2,
-  /** Titles of an event's other members, the ones whose evidence is not read, so the judge knows what the event holds. */
+  /** Titles of an event's other members, the ones whose evidence is not read, so the triager knows what the event holds. */
   unread_member_titles_per_event: 10,
   /** Reasons kept per candidate. */
   max_reasons: 5,

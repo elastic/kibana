@@ -6,7 +6,7 @@
  */
 
 import { buildCase } from './build_case';
-import type { CaseCandidate, CaseEvent, CaseMember, CaseSignal } from './judge_case_types';
+import type { CaseCandidate, CaseEvent, CaseMember, CaseSignal } from './triager_case_types';
 
 const BUCKET_END = Date.UTC(2026, 11, 1, 10, 31);
 
@@ -131,7 +131,7 @@ describe('buildCase', () => {
     expect(JSON.stringify(result.signal)).not.toContain('per_hour');
   });
 
-  it('keeps what the judge does not read in the diagnostics, not in the case', () => {
+  it('keeps what the triager does not read in the diagnostics, not in the case', () => {
     const { case: result } = buildCase({ ...base, kind: 'new_event' });
 
     expect(Object.keys(result).sort()).toEqual(['evidence', 'kind', 'signal']);
@@ -389,7 +389,7 @@ describe('buildCase', () => {
     expect(result.signal.title).toBe(long);
   });
 
-  it('shows the judge how many ranked candidates the case leaves out, the ask’s and its own', () => {
+  it('shows the triager how many ranked candidates the case leaves out, the ask’s and its own', () => {
     const candidates = [1, 2, 3, 4].map((n) => candidate(event(`ev${n}`, [member(`m${n}`)])));
     const join = { ...base, kind: 'join' as const };
 

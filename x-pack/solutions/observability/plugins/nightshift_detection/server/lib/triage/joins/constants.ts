@@ -34,7 +34,7 @@ export const JOIN_SETTINGS: JoinSettings = {
 
 /**
  * Nothing joins on its own: the same entity inside a window does not show the same problem, so the
- * judge picks. `accept_relations` is what would join with acceptance on, and what `would_join`
+ * triager picks. `accept_relations` is what would join with acceptance on, and what `would_join`
  * reports. `source_wide_event` is left out of it until a replay on real data shows it is needed:
  * it links a service to a source-level event with no node in common.
  */

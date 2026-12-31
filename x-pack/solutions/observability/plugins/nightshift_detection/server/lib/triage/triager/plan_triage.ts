@@ -7,7 +7,7 @@
 
 import { TRIAGER_BATCH_MAX } from '../../../../common/detection_triager_answer';
 import type { JoinDecision } from '../../../../common/join_decision';
-import type { JudgeCase } from '../../judge_case/judge_case_types';
+import type { TriagerCase } from '../../triager_case/triager_case_types';
 import type { TriageBatch, TriageCandidate } from './types';
 
 /** Oldest first; equal times break by `caseId`, so the order never depends on input order. */
@@ -129,7 +129,7 @@ export const planBatches = ({
 };
 
 /** What happened to the signal: a case kind, or `continued` for a signal of a series with an open event. */
-export type TriageTrigger = JudgeCase['kind'] | 'continued';
+export type TriageTrigger = TriagerCase['kind'] | 'continued';
 
 export interface NeedsTriageInput {
   kind: TriageTrigger;

@@ -7,6 +7,7 @@
 
 import React from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
 import {
   EuiBadge,
   EuiBasicTable,
@@ -23,6 +24,18 @@ const STATUS_COLOR: Record<TickResult['status'], string> = {
   completed: 'success',
   busy: 'warning',
   unavailable: 'danger',
+};
+
+const STOP_LABEL = {
+  deadline: i18n.translate('xpack.nightshiftDetection.inspector.tickTriageDeadline', {
+    defaultMessage: 'Triage stopped at the tick deadline',
+  }),
+  cancelled: i18n.translate('xpack.nightshiftDetection.inspector.tickTriageCancelled', {
+    defaultMessage: 'Triage was cancelled',
+  }),
+  lock_lost: i18n.translate('xpack.nightshiftDetection.inspector.tickTriageLockLost', {
+    defaultMessage: 'Triage stopped when the tick lost its lock',
+  }),
 };
 
 const STRATEGY_COLUMNS: Array<EuiBasicTableColumn<StrategyRunResult>> = [
@@ -73,6 +86,7 @@ interface TickResultViewProps {
 
 /** One tick: its status and run id, then what each due strategy covered and wrote. */
 export function TickResultView({ result, signalsHref }: TickResultViewProps) {
+  const triage = result.status === 'completed' ? result.triage : undefined;
   return (
     <div data-test-subj="nightshiftDetectionInspectorTick">
       <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
@@ -103,6 +117,18 @@ export function TickResultView({ result, signalsHref }: TickResultViewProps) {
         )}
       </EuiFlexGroup>
       <EuiSpacer size="s" />
+      {triage && (
+        <EuiText size="s">
+          <p>
+            {i18n.translate('xpack.nightshiftDetection.inspector.tickPublishedSignals', {
+              defaultMessage:
+                '{count, plural, one {# signal published} other {# signals published}}',
+              values: { count: triage.published_signals },
+            })}
+          </p>
+          {triage.stopped && <p>{STOP_LABEL[triage.stopped]}</p>}
+        </EuiText>
+      )}
       {result.strategies.length === 0 ? (
         <EuiText size="s" color="subdued">
           <p>No strategy was due.</p>

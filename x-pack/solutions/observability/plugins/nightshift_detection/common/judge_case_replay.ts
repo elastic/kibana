@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { CaseDiagnostics, JudgeCase } from '../server/lib/judge_case/judge_case_types';
+import type { CaseDiagnostics, TriagerCase } from '../server/lib/triager_case/triager_case_types';
 import type { BaselineComparison, BaselineComparisonResult } from './baseline_comparison';
 import { DETECTION_ENGINE_API_PATH } from './constants';
 import type { IdentityResult } from './identity';
@@ -111,12 +111,12 @@ interface JudgeCaseReplaySignalRef {
 export type JudgeCaseReplayEntry = JudgeCaseReplaySignalRef &
   (
     | {
-        case: JudgeCase;
-        /** How the case was built; for this replay and the UI, not part of what the judge reads. */
+        case: TriagerCase;
+        /** How the case was built; for this replay and the UI, not part of what the triager reads. */
         diagnostics: CaseDiagnostics;
         /**
          * Characters of the case serialized as JSON, without the diagnostics. An evidence item is a
-         * planned query: the judge reads its data with the grounding tools, so none is in the case.
+         * planned query: the triager reads its data with the grounding tools, so none is in the case.
          */
         size_chars: number;
       }

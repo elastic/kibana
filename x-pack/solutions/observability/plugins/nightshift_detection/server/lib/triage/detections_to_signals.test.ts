@@ -109,7 +109,7 @@ describe('detectionsToSignals', () => {
     expect(data.evidence_esql).toContain('service.name == "checkout"');
     expect(data.evidence_esql).toContain(new Date(BUCKET_START).toISOString());
     // The series counts the same query per minute from the hour before the change point through
-    // the bucket, so the judge reads the level before the change.
+    // the bucket, so the triager reads the level before the change.
     expect(data.evidence_series_esql).toContain('service.name == "checkout"');
     expect(data.evidence_series_esql).toContain(
       `BUCKET(@timestamp, 1 minutes, "${new Date(BUCKET_START - 60 * MINUTE).toISOString()}", "${new Date(

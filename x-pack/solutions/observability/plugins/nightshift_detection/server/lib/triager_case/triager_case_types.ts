@@ -9,7 +9,7 @@ import type { DetectionSignal } from '../../../common/detection_signal';
 import type { JoinCandidate } from '../../../common/join_candidates';
 import type { BaselineComparisonResult } from '../../../common/baseline_comparison';
 
-/** The signal the judge decides on: a reading as stored, with its query in `data.evidence_esql`. */
+/** The signal the triager decides on: a reading as stored, with its query in `data.evidence_esql`. */
 export type CaseSignal = DetectionSignal;
 
 /** The signal's engine ids and internals, which the case leaves out. */
@@ -47,7 +47,7 @@ type KeptDataField = 'title' | 'description' | 'importance' | 'entity' | 'strate
  * engine's ids and internals are left out. An entity named by an id is
  * given the source's title (which `details.source_title` then no longer repeats). `details` is as
  * stored, whatever the strategy, except that `details.ki_id` is the `ki_id` of the evidence item
- * E1; `details.linked_feature_ids` stays for the judge's tools and for join scoring, which reads
+ * E1; `details.linked_feature_ids` stays for the triager's tools and for join scoring, which reads
  * it as the signal's nodes.
  */
 export type CaseSignalView = Omit<CaseSignal, DroppedSignalField | 'data'> &
@@ -70,7 +70,7 @@ export interface CaseMember {
   title: string;
   /** The query that reproduces the member's reading; it becomes an evidence item's query. */
   evidence_esql: string;
-  /** The source the member was read from; the judge tells a cross-source join from a same-name one by it. */
+  /** The source the member was read from; the triager tells a cross-source join from a same-name one by it. */
   source_id: string;
   entity: DetectionSignal['data']['entity'];
   strategy: string;
@@ -78,6 +78,8 @@ export interface CaseMember {
   importance: number;
   /** Populate from the event working set when triage is wired into the engine. */
   measure?: CaseMeasure;
+  /** The bucket from which this member's evidence was planned. */
+  window?: CaseSignalView['window'];
   baseline?: BaselineComparisonResult;
   /** The knowledge indicator the member's reading came from; it becomes its evidence item's `ki_id`. */
   ki_id?: string;
@@ -108,18 +110,21 @@ export type CaseEventSummary = Omit<CaseEvent, 'members'> & {
   unread_member_titles?: string[];
 };
 
+/** An unranked working-set offer has no join score or relation timing. */
+type CaseCandidateRelation =
+  | (Omit<JoinCandidate, 'event_id' | 'relation'> & {
+      relation: JoinCandidate['relation'] | 'linked_signals';
+    })
+  | { relation: 'working_set'; reasons: string[] };
+
 /**
- * An existing event the signal could join: join scoring's candidate with the event it names. The
- * judge needs `via` and `minutes_apart` to tell a cascade from a coincidence.
+ * An existing event the signal could join. A ranked candidate includes `via` and `minutes_apart`
+ * to help the triager tell a cascade from a coincidence.
  */
-export type CaseCandidate = Omit<JoinCandidate, 'event_id' | 'relation'> & {
-  /** `linked_signals`: every service between the two has a signal in the batch. Join scoring never gives it. */
-  relation: JoinCandidate['relation'] | 'linked_signals';
-  event: CaseEvent;
-};
+export type CaseCandidate = CaseCandidateRelation & { event: CaseEvent };
 
 /** A candidate as the case shows it. */
-export type CaseCandidateSummary = Omit<CaseCandidate, 'event'> & { event: CaseEventSummary };
+export type CaseCandidateSummary = CaseCandidateRelation & { event: CaseEventSummary };
 
 /** Where an evidence item of a batch was first planned. */
 export interface EvidenceLocation {
@@ -128,8 +133,8 @@ export interface EvidenceLocation {
 }
 
 /**
- * One evidence item: a query the judge can ground a claim in, planned and never run by the case. The
- * judge reads the data with `detection_summarize_logs` and `detection_sample_logs`, by the item's id.
+ * One evidence item: a query the triager can ground a claim in, planned and never run by the case. The
+ * triager reads the data with `detection_summarize_logs` and `detection_sample_logs`, by the item's id.
  */
 export interface CaseEvidence {
   /** `E1` is the signal's own evidence; `E2` to `En` are the members', in candidate and member order. */
@@ -160,17 +165,19 @@ export interface CaseEvidence {
 /** An evidence item as stored; one dropped for the size budget has no query. */
 export type PlannedEvidence = Omit<CaseEvidence, 'query'> & { query?: string };
 
-/** What the case left out, per kind; for the replay and the UI, not for the judge. */
+/** What the case left out, per kind; for the replay and the UI, not for the triager. */
 export interface CaseOmitted {
   candidates: number;
   members: number;
   reasons: number;
 }
 
-/** What the judge reads for one signal. */
-export interface JudgeCase {
+/** What the triager reads for one signal. */
+export interface TriagerCase {
   kind: 'new_event' | 'join' | 'new_episode';
   signal: CaseSignalView;
+  /** The resolver's event assignment, which a grounded refutation can still prevent. */
+  assigned_event?: { event_id: string; relationship: 'joined' | 'reopened' };
   /** Candidate events, for a `join` case; absent when there are none. */
   candidates?: CaseCandidateSummary[];
   /**
@@ -184,14 +191,14 @@ export interface JudgeCase {
   evidence: CaseEvidence[];
 }
 
-/** How the case was built, for the replay and the UI; the judge does not read it. */
+/** How the case was built, for the replay and the UI; the triager does not read it. */
 export interface CaseDiagnostics {
   omitted: CaseOmitted;
 }
 
-/** What `buildCase` returns: the case the judge reads, and how it was built. */
+/** What `buildCase` returns: the case the triager reads, and how it was built. */
 export interface BuiltCase {
-  case: JudgeCase;
+  case: TriagerCase;
   diagnostics: CaseDiagnostics;
 }
 

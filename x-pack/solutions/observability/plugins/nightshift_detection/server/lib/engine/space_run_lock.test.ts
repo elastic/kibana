@@ -97,4 +97,57 @@ describe('SpaceRunLock', () => {
       'boom'
     );
   });
+
+  describe('lease', () => {
+    const lock = (token: string) => ({ createdAt: '', expiresAt: '', metadata: {}, token });
+    const lostWhenAborted = (lease?: AbortSignal) =>
+      new Promise<string>((resolve) =>
+        lease?.addEventListener('abort', () => resolve(String(lease.reason)), { once: true })
+      );
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      withLockMock.mockImplementation(async (_options, callback) => callback());
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it.each([
+      ['the lock document is gone', undefined],
+      ['another holder has the lock', lock('other-run')],
+    ])('aborts when %s', async (_name, current) => {
+      getLockMock.mockResolvedValueOnce(lock('this-run')).mockResolvedValue(current);
+
+      const run = createLock().run({ spaceId: 'space-a', callback: lostWhenAborted });
+      await jest.advanceTimersByTimeAsync(10_000);
+
+      expect(await run).toEqual({ ran: true, result: 'the run lock was lost' });
+    });
+
+    it('aborts when the lock cannot be confirmed for a whole TTL', async () => {
+      getLockMock.mockResolvedValueOnce(lock('this-run')).mockRejectedValue(new Error('timeout'));
+
+      const run = createLock().run({ spaceId: 'space-a', callback: lostWhenAborted });
+      await jest.advanceTimersByTimeAsync(40_000);
+
+      expect(await run).toEqual({ ran: true, result: 'the run lock could not be confirmed' });
+    });
+
+    it('keeps the lease while the lock stays ours', async () => {
+      getLockMock.mockResolvedValue(lock('this-run'));
+
+      const run = createLock().run({
+        spaceId: 'space-a',
+        callback: async (lease) => {
+          await new Promise((resolve) => setTimeout(resolve, 60_000));
+          return lease?.aborted;
+        },
+      });
+      await jest.advanceTimersByTimeAsync(60_000);
+
+      expect(await run).toEqual({ ran: true, result: false });
+    });
+  });
 });

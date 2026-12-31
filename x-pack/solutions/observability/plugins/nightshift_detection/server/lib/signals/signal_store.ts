@@ -10,21 +10,16 @@ import type { DetectionSignal } from '../../../common/detection_signal';
 import type { SeriesId } from '../strategies/series_key';
 import type { DetectionSignalReading } from '../strategies/types';
 
-/** The result of writing a batch of signals. */
-export interface WriteSignalsResult {
-  written: number;
-  /** Signals the store rejected, so the run can report them. */
-  failures: Array<{ fingerprint: string; reason: string }>;
+export interface PublishSignalParams {
+  detectionSignal: DetectionSignal;
+  readingId: string;
+  recovering?: boolean;
 }
 
 /** Where detection signals are kept. */
 export interface DetectionSignalStore {
-  /**
-   * Writes the signals. A rejected signal is reported, not thrown. A write has no document id, so
-   * a window written again, after a crash, stores its signals again; readers must count a reading
-   * once per series and bucket start, as `readHistory` does.
-   */
-  write(signals: DetectionSignal[]): Promise<WriteSignalsResult>;
+  /** Publishes one final triage reading, reusing a successful write after a retry. */
+  publish(params: PublishSignalParams): Promise<void>;
 
   /**
    * The readings of one strategy at one version in one space for the given series, whose bucket

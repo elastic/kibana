@@ -36,12 +36,12 @@ const signalOf = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-const caseOf = (judgeCase: Record<string, unknown> = {}) =>
-  triageCase(triageCandidate('a'), { signal: signalOf(), ...judgeCase }).judgeCase;
+const caseOf = (triagerCase: Record<string, unknown> = {}) =>
+  triageCase(triageCandidate('a'), { signal: signalOf(), ...triagerCase }).triagerCase;
 
 describe('buildTemplate', () => {
   it('names the signal, its entity and its value, and says no model wrote it', () => {
-    const { title, summary, severity } = buildTemplate({ judgeCase: caseOf() });
+    const { title, summary, severity } = buildTemplate({ triagerCase: caseOf() });
 
     expect(title).toBe('Error spike (api)');
     expect(summary).toContain('Error spike on service api: 12 errors (errors per minute)');
@@ -50,7 +50,7 @@ describe('buildTemplate', () => {
   });
 
   it('shows the value against normal when the baseline is given', () => {
-    const { summary } = buildTemplate({ judgeCase: caseOf(), baseline: baseline() });
+    const { summary } = buildTemplate({ triagerCase: caseOf(), baseline: baseline() });
 
     expect(summary).toContain('above normal, normal is about 2 errors and up to 6');
   });
@@ -58,15 +58,16 @@ describe('buildTemplate', () => {
   it('says what it knows when there is too little history or no baseline', () => {
     expect(
       buildTemplate({
-        judgeCase: caseOf(),
+        triagerCase: caseOf(),
         baseline: baseline({ comparison: 'warming_up', median: null, threshold: null }),
       }).summary
     ).toContain('too little history to say what is normal)');
-    expect(buildTemplate({ judgeCase: caseOf() }).summary).toContain('normal not available');
+    expect(buildTemplate({ triagerCase: caseOf() }).summary).toContain('normal not available');
   });
 
-  it('names the worst member of the signal and the related events, with its service', () => {
-    const judgeCase = caseOf({
+  it('names the most important member of the assigned event, with its service', () => {
+    const triagerCase = caseOf({
+      assigned_event: { event_id: 'event-1', relationship: 'joined' },
       candidates: [
         {
           event: {
@@ -85,38 +86,39 @@ describe('buildTemplate', () => {
       ],
     });
 
-    const { title, summary } = buildTemplate({ judgeCase });
+    const { title, summary } = buildTemplate({ triagerCase });
 
     expect(title).toBe('Database saturated (db)');
     expect(summary).toContain(
       'Database saturated (db): 12 errors (above normal, normal is about 2 errors and up to 6)'
     );
     expect(summary).toContain('Slow checkout (web): measurement not available');
-    expect(summary).toContain('The join was not confirmed.');
+    expect(summary).toContain('Triage joined the signal to the event.');
   });
 
   it('prefers the signal when a member ties its importance', () => {
-    const judgeCase = caseOf({
+    const triagerCase = caseOf({
+      assigned_event: { event_id: 'e', relationship: 'joined' },
       candidates: [{ event: { id: 'e', title: 'Event', members: [memberOf('Other', 'db', 50)] } }],
     });
 
-    expect(buildTemplate({ judgeCase }).title).toBe('Error spike (api)');
+    expect(buildTemplate({ triagerCase }).title).toBe('Error spike (api)');
   });
 
   it('counts the members it does not list', () => {
     const members = Array.from({ length: 8 }, (_, index) => memberOf(`m${index}`, `s${index}`, 1));
-    const judgeCase = caseOf({ candidates: [{ event: { id: 'e', title: 'Event', members } }] });
+    const triagerCase = caseOf({ candidates: [{ event: { id: 'e', title: 'Event', members } }] });
 
-    expect(buildTemplate({ judgeCase }).summary).toContain('and 3 more');
+    expect(buildTemplate({ triagerCase }).summary).toContain('and 3 more');
   });
 
   it('says no data for a signal without a value and has no relation line without events', () => {
-    const judgeCase = caseOf({
+    const triagerCase = caseOf({
       candidates: undefined,
       signal: signalOf({ measure: { unit: 'errors' } }),
     });
 
-    const { summary } = buildTemplate({ judgeCase });
+    const { summary } = buildTemplate({ triagerCase });
 
     expect(summary).toContain('no data');
     expect(summary).not.toContain('may relate');
@@ -124,7 +126,7 @@ describe('buildTemplate', () => {
 
   it('keeps the service and disclosure when truncating long template text', () => {
     const longTitle = 'x'.repeat(1_000);
-    const judgeCase = caseOf({
+    const triagerCase = caseOf({
       signal: signalOf({ title: longTitle }),
       candidates: ['db', 'cache'].map((service) => ({
         event: {
@@ -135,7 +137,7 @@ describe('buildTemplate', () => {
       })),
     });
 
-    const { title, summary } = buildTemplate({ judgeCase });
+    const { title, summary } = buildTemplate({ triagerCase });
     expect(title).toHaveLength(80);
     expect(title).toMatch(/ \(api\)$/);
     expect(summary).toHaveLength(TRIAGER_ANSWER_LIMITS.summary_max_length);

@@ -9,8 +9,8 @@ import type { KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { createEsqlClient, tableOf } from '../../../test_utils/esql_client';
 import { attachmentsOf, detectionBatchData } from '../../../test_utils/triager_case';
-import type { DetectionCaseData } from '../../judge_case/detection_case_builder';
-import type { DetectionCaseBuilder } from '../../judge_case/detection_case_builder';
+import type { DetectionCaseData } from '../../triager_case/detection_case_builder';
+import type { DetectionCaseBuilder } from '../../triager_case/detection_case_builder';
 import { resolveScope } from './resolve_scope';
 import type { GroundingScope } from './scope_schema';
 

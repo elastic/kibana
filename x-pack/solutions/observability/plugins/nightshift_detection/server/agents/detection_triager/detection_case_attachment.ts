@@ -27,9 +27,9 @@ import {
 } from '../../lib/error_messages';
 import type { HistoryRead } from '../../lib/grounding/types';
 import { EvidencePlanMismatchError } from '../../lib/errors/evidence_plan_mismatch_error';
-import { UNMAPPED_REASON_MAX_LENGTH } from '../../lib/judge_case/detection_case_builder';
-import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
-import type { CaseEvidence, JudgeCase } from '../../lib/judge_case/judge_case_types';
+import { UNMAPPED_REASON_MAX_LENGTH } from '../../lib/triager_case/detection_case_builder';
+import type { DetectionCaseBuilder } from '../../lib/triager_case/detection_case_builder';
+import type { CaseEvidence, TriagerCase } from '../../lib/triager_case/triager_case_types';
 
 /** One case, with its planned evidence queries, and the answer schema fit under it. */
 const MAX_CASE_CONTENT_LENGTH = 120_000;
@@ -49,10 +49,16 @@ const getHistoryStatus = (
  * A case as the builder writes it: a kind, a signal and evidence items with an id and a query.
  * `query` is optional because an item skipped for the budget in an earlier attachment has none.
  */
-const judgeCaseShape = lazySchema(() =>
+const triagerCaseShape = lazySchema(() =>
   z.looseObject({
     kind: z.string().max(64),
     signal: z.looseObject({}),
+    assigned_event: z
+      .object({
+        event_id: z.string().min(1).max(TRIAGER_ANSWER_LIMITS.event_id_max_length),
+        relationship: z.enum(['joined', 'reopened']),
+      })
+      .optional(),
     candidates: z
       .array(
         z.looseObject({
@@ -101,7 +107,7 @@ const judgeCaseShape = lazySchema(() =>
   })
 );
 
-type AttachedJudgeCase = Omit<JudgeCase, 'evidence'> & {
+type AttachedTriagerCase = Omit<TriagerCase, 'evidence'> & {
   evidence: Array<{
     same_as?: CaseEvidence['same_as'];
     id: string;
@@ -115,14 +121,29 @@ const detectionCaseDataSchema = lazySchema(() =>
   z.object({
     source_id: z.string().min(1).max(MAX_ID_LENGTH).optional(),
     detection_id: z.string().min(1).max(TRIAGER_ANSWER_LIMITS.event_id_max_length),
-    case: z.custom<AttachedJudgeCase>((value) => judgeCaseShape.safeParse(value).success, {
-      message: 'case is not a judge case',
+    case: z.custom<AttachedTriagerCase>((value) => triagerCaseShape.safeParse(value).success, {
+      message: 'case is not a triager case',
     }),
   })
 );
 
 const caseDetectionsSchema = lazySchema(() =>
   z.array(caseDetectionSchema).min(1).max(TRIAGER_BATCH_MAX)
+);
+
+const signalEvidenceRefSchema = lazySchema(() =>
+  z.object({
+    caseId: z.string().min(1).max(TRIAGER_ANSWER_LIMITS.event_id_max_length),
+    strategy: z.string().min(1).max(MAX_TEXT_LENGTH),
+    strategyVersion: z.number().int().min(1),
+    fingerprint: z.string().min(1).max(MAX_TEXT_LENGTH),
+    source_id: z.string().min(1).max(MAX_ID_LENGTH).optional(),
+    bucketStart: z.number().int(),
+    fromQueue: z
+      .literal(true)
+      .optional()
+      .describe('Read a pending engine signal from its space’s triage queue.'),
+  })
 );
 
 const detectionBatchDataSchema = lazySchema(() =>
@@ -132,19 +153,8 @@ const detectionBatchDataSchema = lazySchema(() =>
         .union([
           z.object({ detections: caseDetectionsSchema, asOf: z.number().int().nonnegative() }),
           z.object({
-            signals: z
-              .array(
-                z.object({
-                  caseId: z.string().min(1).max(TRIAGER_ANSWER_LIMITS.event_id_max_length),
-                  strategy: z.string().min(1).max(MAX_TEXT_LENGTH),
-                  strategyVersion: z.number().int().min(1),
-                  fingerprint: z.string().min(1).max(MAX_TEXT_LENGTH),
-                  source_id: z.string().min(1).max(MAX_ID_LENGTH).optional(),
-                  bucketStart: z.number().int(),
-                })
-              )
-              .min(1)
-              .max(TRIAGER_BATCH_MAX),
+            signals: z.array(signalEvidenceRefSchema).min(1).max(TRIAGER_BATCH_MAX),
+            memberSignals: z.array(signalEvidenceRefSchema).max(TRIAGER_BATCH_MAX).optional(),
           }),
         ])
         .optional(),
@@ -256,12 +266,12 @@ export const createDetectionCaseAttachmentType = ({
           task: `Triage ${data.cases.length} cases. Use attached summaries and follow same_as to shared evidence. Use the native log tools with the case's detection_id for gaps.`,
           version: 1,
           cases: parsed.data.cases.map(
-            ({ detection_id: detectionId, source_id: sourceId, case: judgeCase }) => ({
+            ({ detection_id: detectionId, source_id: sourceId, case: triagerCase }) => ({
               detection_id: detectionId,
               source_id: sourceId,
               case: {
-                ...judgeCase,
-                evidence: judgeCase.evidence.map((item) => {
+                ...triagerCase,
+                evidence: triagerCase.evidence.map((item) => {
                   const { series: _series, history, query, ...metadata } = item;
                   const summary = summaries.get(item);
                   const historyRead = summary && 'history' in summary ? summary.history : undefined;

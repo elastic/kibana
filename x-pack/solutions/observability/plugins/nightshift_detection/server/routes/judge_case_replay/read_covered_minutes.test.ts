@@ -8,7 +8,7 @@
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { MINUTE_MS } from '../../../common/time';
 import { ACTIVITY_DATA_STREAM } from '../../lib/activity/activity_data_stream';
-import { readCoveredMinutes } from './read_covered_minutes';
+import { readCoveredMinutes } from '../../lib/triage/baseline/read_covered_minutes';
 
 const T0 = Date.parse('2026-01-01T12:00:00.000Z');
 
@@ -86,5 +86,31 @@ describe('readCoveredMinutes', () => {
         to: T0 + 10 * MINUTE_MS,
       })
     ).rejects.toThrow('501 covered windows');
+  });
+
+  it('leaves old truncated windows out of sparse-series coverage', async () => {
+    const esClient = setup([]);
+    esClient.search.mockResolvedValue({
+      hits: {
+        hits: [
+          { _source: { window: { from: T0, to: T0 + MINUTE_MS } } },
+          {
+            _source: {
+              window: { from: T0 + MINUTE_MS, to: T0 + 2 * MINUTE_MS },
+              notes: ['known_failures: reading stopped at a cap, so the window is partly covered'],
+            },
+          },
+        ],
+      },
+    } as never);
+    await expect(
+      readCoveredMinutes({
+        esClient,
+        spaceId: 'default',
+        strategy: 'known_failures',
+        from: T0,
+        to: T0 + 2 * MINUTE_MS,
+      })
+    ).resolves.toEqual([T0]);
   });
 });

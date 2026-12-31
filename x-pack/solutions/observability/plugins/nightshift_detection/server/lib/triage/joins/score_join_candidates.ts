@@ -319,7 +319,7 @@ const getCandidate = ({
 
 /**
  * Lists the open events a breached signal could join, best first, using exact relations within the
- * signal's own source; it decides nothing (#2075 and the judge do).
+ * signal's own source; it decides nothing (#2075 and the triager do).
  */
 export const scoreJoinCandidates = ({
   signal,

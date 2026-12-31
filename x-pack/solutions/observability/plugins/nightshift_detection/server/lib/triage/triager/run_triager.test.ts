@@ -16,7 +16,7 @@ import type { AgentRunOutput, TriageCandidate, TriageCase, TriagerAgentRunner } 
 const SPACE = 'default';
 
 const settingsValues = {
-  mode: 'judge',
+  mode: 'triager',
   maxCallsPerRun: 8,
   maxCallsPerDay: 500,
   timeoutMs: 60_000,
@@ -47,12 +47,12 @@ interface Setup {
 
 const setup = ({
   outputs = [],
-  mode = 'judge',
+  mode = 'triager',
   callsToday = 0,
   now = 0,
 }: {
   outputs?: Array<AgentRunOutput | Error>;
-  mode?: 'judge' | 'template';
+  mode?: 'triager' | 'template';
   callsToday?: number;
   now?: number;
 } = {}): Setup => {
@@ -77,7 +77,7 @@ const setup = ({
     budget,
     breaker,
     deps: {
-      judge: { runner: agentRunner, ensureAgent },
+      triager: { runner: agentRunner, ensureAgent },
       settings: createTriagerSettings({ ...values, spaceModes: {} }),
       budget,
       breaker,
@@ -135,7 +135,7 @@ describe('runTriager', () => {
 
     expect(activity.recorded.map(({ action }) => action)).toEqual(['call', 'answered']);
     expect(activity.recorded[0].cost).toMatchObject({ model: 'm', prompt_tokens: 10 });
-    expect(activity.recorded[1].judge).toMatchObject({
+    expect(activity.recorded[1].triager).toMatchObject({
       instructions_version: 'v1',
       shipped_instructions_version: 'shipped',
       case_kind: 'new_event',
@@ -163,8 +163,8 @@ describe('runTriager', () => {
       ['b', 'budget'],
     ]);
     expect(activity.recorded.slice(-2)).toMatchObject([
-      { step: 'cap', action: 'judge_call_cap' },
-      { step: 'judge', action: 'template_fallback' },
+      { step: 'cap', action: 'triager_call_cap' },
+      { step: 'triager', action: 'template_fallback' },
     ]);
   });
 
@@ -361,8 +361,8 @@ describe('runTriager', () => {
     await runTriager(params([[a]]), deps);
 
     expect(activity.recorded).toEqual([
-      expect.objectContaining({ step: 'judge', action: 'call', count: 1 }),
-      expect.objectContaining({ step: 'judge', action: 'template_fallback' }),
+      expect.objectContaining({ step: 'triager', action: 'call', count: 1 }),
+      expect.objectContaining({ step: 'triager', action: 'template_fallback' }),
     ]);
     expect(activity.recorded[0].message).toContain('timeout');
   });

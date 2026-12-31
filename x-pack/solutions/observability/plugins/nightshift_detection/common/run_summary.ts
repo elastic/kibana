@@ -43,8 +43,10 @@ export interface RunSummary {
   strategies: StrategyRunSummary[];
   /** Signals per triage outcome. Stored, never searched. */
   outcomes?: Record<string, number>;
+  published_signals?: number;
+  triage_stop?: 'deadline' | 'cancelled' | 'lock_lost';
   events?: { opened: number; changed: number; closed: number };
-  judge?: { calls: number; template_fallbacks: number };
+  triager?: { calls: number; template_fallbacks: number };
   tokens?: { prompt_tokens: number; cached_tokens: number; completion_tokens: number };
   cost?: { usd: number };
 }

@@ -8,7 +8,7 @@
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server';
 import type { DependencyGraph, DependencyGraphEdge } from '../../../common/dependency_map';
-import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
+import type { DetectionCaseBuilder } from '../../lib/triager_case/detection_case_builder';
 import {
   attachmentsOf,
   detectionBatchData,

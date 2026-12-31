@@ -58,7 +58,7 @@ describe('createTriagerBudget', () => {
 describe('createTriagerSettings', () => {
   it('uses the deployment default except in spaces with an override', () => {
     const values = {
-      mode: 'judge',
+      mode: 'triager',
       maxCallsPerRun: 2,
       maxCallsPerDay: 10,
       timeoutMs: 5_000,

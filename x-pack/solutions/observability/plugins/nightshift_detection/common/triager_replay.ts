@@ -5,7 +5,9 @@
  * 2.0.
  */
 
-import type { ActivityJudge, ActivityRecord } from './activity';
+import type { BaselineComparison } from './baseline_comparison';
+import type { SignalTriage } from './signal_triage';
+import type { ActivityTriager, ActivityRecord } from './activity';
 import { DETECTION_ENGINE_API_PATH } from './constants';
 import type { FallbackReason, TriagerMode, TriagerResult } from './detection_triage';
 
@@ -22,12 +24,15 @@ export interface TriagerToolUsage {
   shorterHistoryAttempts: number;
 }
 
+export type GroundingFailure = 'plan_mismatch' | 'unavailable';
+
 export type TriagerActivityContext =
   | { caseId: string; reason?: FallbackReason }
   | {
       batch: {
         caseIds: string[];
         status: 'completed' | 'timeout' | 'error';
+        groundingFailure?: GroundingFailure;
         elapsedMs: number;
         modelCalls?: number;
         lastCallInputTokens?: number;
@@ -35,9 +40,9 @@ export type TriagerActivityContext =
       };
     };
 
-type TriagerReplayActivity = Omit<ActivityRecord, 'judge'> & {
-  judge?: Omit<ActivityJudge, 'answer'>;
-} & TriagerActivityContext;
+type TriagerReplayActivity = Omit<ActivityRecord, 'triager'> & {
+  triager?: Omit<ActivityTriager, 'answer'>;
+} & (TriagerActivityContext | { caseId?: never; batch?: never });
 
 /** What `_triager_replay` made of the newest stored signals of the space. */
 export interface TriagerReplayResponse {
@@ -47,10 +52,37 @@ export interface TriagerReplayResponse {
   failures: Array<{ caseId: string; reason: string }>;
   /** Older candidates of a series whose latest is planned; they are not triaged. */
   superseded: string[];
-  /** Judge batches attempted, each of which can make multiple model calls. */
+  /** Triager batches attempted, each of which can make multiple model calls. */
   calls: number;
   /** One result per planned candidate, in batch order. */
   results: TriagerResult[];
   /** The replay timeline. Full answers are in `results`. */
+  activity: TriagerReplayActivity[];
+}
+
+/** Completed outcomes and simulated events from a sequential replay that writes no signals or events. */
+export interface SequentialTriageReplayResponse {
+  mode: TriagerMode;
+  calls: number;
+  stopped?: 'deadline';
+  signals: Array<{
+    caseId: string;
+    title: string;
+    bucketStart: number;
+    comparison?: BaselineComparison;
+    decision:
+      | 'complete'
+      | 'skip'
+      | 'join'
+      | 'new_event'
+      | 'new_episode'
+      | 'dismissal_pending'
+      | 'error';
+    error?: 'baseline_read_failed';
+    triage?: SignalTriage;
+    skipReason?: string;
+    triagerResult?: TriagerResult;
+  }>;
+  events: Array<{ id: string; title: string; members: string[] }>;
   activity: TriagerReplayActivity[];
 }

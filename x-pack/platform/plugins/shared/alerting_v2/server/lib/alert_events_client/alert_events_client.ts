@@ -219,7 +219,7 @@ export class AlertEventsClient {
    */
   public async createSignalEvent(
     event: CreateSignalEventData,
-    { abortSignal }: { abortSignal?: AbortSignal } = {}
+    { abortSignal, documentId }: { abortSignal?: AbortSignal; documentId?: string } = {}
   ): Promise<CreateSignalEventResponse> {
     await this.ensureResourcesReady(abortSignal);
 
@@ -245,15 +245,18 @@ export class AlertEventsClient {
       ...(event.severity != null ? { severity: event.severity } : {}),
     };
 
-    // No `refresh: 'wait_for'` as in Create Alert: that is there so the next episode lookup
-    // sees the write, and a signal has no lookup.
+    // ID-based callers reconcile writes via search before retrying across rollover.
     const { errors } = await this.storageService.bulkIndexDocs({
       index: ALERT_EVENTS_DATA_STREAM,
       docs: [doc],
+      ...(documentId && { getId: () => documentId }),
     });
 
     if (errors.length > 0) {
       const first = errors[0];
+      if (documentId && first.code === 'version_conflict_engine_exception') {
+        return { group_hash: groupHash };
+      }
       throw Boom.badData(`Failed to persist signal event: ${first.message}`, {
         code: first.code,
         details: first.details,

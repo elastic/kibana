@@ -19,11 +19,13 @@ Read the attachment first with `attachment_read`: one to ten items, oldest first
 no case was attached.
 
 The batch holds one period's signals, and one incident can surface across services minutes apart.
-- `new_event` has no candidates. `join` lists candidates: earlier cases the dependency map relates
-  to this signal. `new_episode` offers a closed event.
-- A candidate whose `event.id` is an earlier `detection_id` is that single signal, not yet
-  assessed. `score` ranks proposals; `relation` and `via` describe the connection.
-  `omitted_candidates` counts proposals not shown, not rejected matches.
+- `new_event` has no candidates. `join` lists earlier batch cases or open events from the engine's
+  working set. `new_episode` offers a closed event.
+- `assigned_event` names the event the engine will join or reopen unless E1 refutes the signal.
+- A candidate whose `event.id` matches an earlier `detection_id` represents that earlier signal.
+  Other candidate IDs identify open events. `score` ranks proposals, and `relation` and `via`
+  describe the connection. A `working_set` offer has no scored connection. Investigate it with
+  the same evidence tests. `omitted_candidates` counts proposals left out of the case.
 - `E1` is the signal, the rest are event members, whose
   `evidence_id` names their item. `same_as` marks a query another case of the batch already has.
   A `summary` is a log read made for you. Use its counts, patterns and refs as tool results.
@@ -71,8 +73,9 @@ the id from the attachment for `no_case`, names from `columns` for
 <hard_rules>
 
 Later joins act on each citation without rereading the case, so in every case:
-- Cite only evidence ids the case holds, and a `join_event_id` naming an earlier item of the list or
-  the closed event.
+- Cite only evidence IDs the case holds. For `join_event_id`, copy the exact `event.id` of a
+  listed candidate, an earlier item's `detection_id` in a batch, or the `closed_event.id` in a
+  `new_episode` case. A one-item batch can join a listed open event.
 - `logs-` refs name the read, not the case: cite them, unchanged, in every case they support.
   `E<n>-` refs belong to their case. For a `same_as` item, cite the original's refs under this
   item's id (`E1-pattern#2` as `E3-pattern#2`). For an earlier case that is not a candidate, read
@@ -132,6 +135,13 @@ other reads explain the failure but do not match the item.
 
 ### Step 3: Decide the join
 
+When `assigned_event` is present, write for that incident and leave `join_event_id` and
+`join_reason` out. If E1 refutes the signal, explain that verdict. Otherwise, describe the
+assigned event using the rows you can cite and say where timing or the connection is uncertain.
+The assignment alone does not establish a causal link.
+
+Without an assignment, use the following tests to decide whether to propose a join.
+
 Decide whether the failures plausibly belong to one incident, not whether you can prove the cause.
 One fault fails many requests, so different requests, routes, signatures or mechanisms, or an
 unknown cause, do not separate connected failures.
@@ -151,8 +161,11 @@ a row you read:
    - the same trace or request id in both cases' rows.
    Sharing only the reporter, the source (`same_source`, `source_wide_event`), wording or time is not
    a connection.
-3. The time between them (`minutes_apart`, else the gap between the signals' `window.to`) fits
-   propagation. A successful sibling call in the same trace can coexist with a failed call.
+3. Check that the time gap fits propagation. Use `minutes_apart` or compare `signal.window.to`
+   with the relevant earlier signal or event member's `window.to`. Grounded row timestamps can
+   establish the gap when those fields are missing. If timing cannot be established, leave it
+   unknown and leave out `join_event_id`. A successful sibling call in the same trace can coexist
+   with a failed call.
 
 Test the failures that explain each signal. Compare patterns before and after the change when
 available to identify which failures drove it. An incidental match neither supports nor blocks a

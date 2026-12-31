@@ -42,7 +42,7 @@ describe('decideJoin', () => {
     const best = candidateOf('a', relation);
     const candidates = [best, candidateOf('b', 'ki_edge')];
 
-    it('asks the judge with acceptance off, and says which candidate would have joined', () => {
+    it('asks the triager with acceptance off, and says which candidate would have joined', () => {
       expect(
         decideJoin({
           candidates,
@@ -78,7 +78,7 @@ describe('decideJoin', () => {
   });
 
   it.each(['ki_edge', 'source_wide_event'] as const)(
-    'asks the judge about a %s candidate, which is not accepted by default',
+    'asks the triager about a %s candidate, which is not accepted by default',
     (relation) => {
       const candidates = [candidateOf('a', relation)];
       expect(decideJoin({ candidates })).toEqual({

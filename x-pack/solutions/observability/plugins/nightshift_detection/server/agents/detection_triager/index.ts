@@ -39,7 +39,9 @@ export const detectionTriagerAgentType = {
   baseConfiguration: {
     instructions: `${instructions}\n\n${TRIAGER_SENSITIVE_VALUES_RULE}\n`,
     skill_ids: [],
-    // The tool set is explicit and read-only: the generic platform tools only add noise.
+    // The tool set is explicit and read-only: the generic platform tools only add noise. No tool
+    // persists: the answer is validated and written by the engine, whose writes keep one owner
+    // per event field.
     enable_elastic_capabilities: false,
     // `enable_elastic_capabilities` does not cover these, so set them explicitly. The cases arrive
     // as an attachment, and a model sees an attachment's content only through `attachment_read`:

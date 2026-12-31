@@ -39,12 +39,12 @@ export const replayCases = ({
     };
 
     try {
-      const { case: judgeCase, diagnostics } = buildCase({ kind: 'new_event', signal });
+      const { case: triagerCase, diagnostics } = buildCase({ kind: 'new_event', signal });
       entries.push({
         ...ref,
-        case: judgeCase,
+        case: triagerCase,
         diagnostics,
-        size_chars: JSON.stringify(judgeCase).length,
+        size_chars: JSON.stringify(triagerCase).length,
       });
     } catch (error) {
       entries.push({ ...ref, error: getErrorMessage(error) });

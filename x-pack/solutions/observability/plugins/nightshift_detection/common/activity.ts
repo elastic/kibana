@@ -8,7 +8,7 @@
 /**
  * Every step of a run that records activity, in run order. `rules`, `generate` and `write` record
  * today, and `cap` records the evidence a case lost to the query cap and the new events a
- * strategy's daily cap stopped (`new_event_cap`); `judge` records the triager's answers and the
+ * strategy's daily cap stopped (`new_event_cap`); `triager` records the triager's answers and the
  * cases that got the template (`template_fallback`). Each later step records its own entries from
  * the PR that builds it.
  */
@@ -18,7 +18,7 @@ export const ACTIVITY_STEPS = [
   'compare',
   'identity',
   'join',
-  'judge',
+  'triager',
   'severity',
   'cap',
   'lifecycle',
@@ -29,8 +29,8 @@ export const ACTIVITY_STEPS = [
 /** A step of a run; clients should tolerate steps added later. */
 export type ActivityStep = (typeof ACTIVITY_STEPS)[number];
 
-/** What the judge was asked and answered, filled by the judge's PR. */
-export interface ActivityJudge {
+/** What the triager was asked and answered, filled by the triager's PR. */
+export interface ActivityTriager {
   case_kind: string;
   instructions_version?: string;
   shipped_instructions_version?: string;
@@ -63,7 +63,7 @@ export interface ActivityRecord {
   /** How many items the decision is about: readings generated, signals stored or dropped. */
   count?: number;
   notes?: string[];
-  judge?: ActivityJudge;
+  triager?: ActivityTriager;
   cost?: ActivityCost;
 }
 

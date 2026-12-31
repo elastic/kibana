@@ -17,7 +17,7 @@ import type {
 import { DEPENDENCY_MAP_SETTINGS, joinKey } from '../../lib/dependency_map/constants';
 import { GROUNDING_BOUNDS } from '../../lib/grounding/grounding_limits';
 import { getNamedSourceIds } from '../../lib/grounding/scope/resolve_scope';
-import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
+import type { DetectionCaseBuilder } from '../../lib/triager_case/detection_case_builder';
 
 /** In the protected `platform.nightshift` namespace, so only this plugin can register the id. */
 export const LOOKUP_SERVICE_TOPOLOGY_TOOL_ID = 'platform.nightshift.lookup_service_topology';

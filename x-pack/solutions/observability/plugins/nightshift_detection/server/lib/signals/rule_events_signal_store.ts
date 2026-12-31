@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { createHash } from 'crypto';
 import { ALERT_EVENTS_DATA_STREAM } from '@kbn/alerting-v2-constants';
 import type { AlertingServerStart } from '@kbn/alerting-v2-plugin/server';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
@@ -19,17 +20,19 @@ import {
   type DetectionSignal,
 } from '../../../common/detection_signal';
 import { DetectionEngineSystemClient } from '../engine/tokens';
-import { getErrorMessage } from '../errors/get_error_message';
 import { getSeriesKey, type SeriesId } from '../strategies/series_key';
 import type { DetectionSignalReading } from '../strategies/types';
-import type { DetectionSignalStore, WriteSignalsResult } from './signal_store';
+import type { DetectionSignalStore, PublishSignalParams } from './signal_store';
 import { getSeriesFingerprint } from './wrap_reading';
+
+type SignalEventsWriter = Pick<
+  Awaited<ReturnType<AlertingServerStart['getAlertEventsClientWithRequest']>>,
+  'createSignalEvent'
+>;
 
 const BUCKET_START_FIELD = 'signal.bucket_start';
 /** One history read returns at most this many readings, the newest. */
 const MAX_HISTORY_READINGS = 10_000;
-/** Signals written at the same time; Alerting v2 takes one signal per call. */
-const WRITE_CONCURRENCY = 10;
 
 /** Matches the signals of the given series: the fingerprint, and the source or no source at all. */
 function getSeriesFilter(series: SeriesId[]): QueryDslQueryContainer {
@@ -56,82 +59,76 @@ function getSeriesFilter(series: SeriesId[]): QueryDslQueryContainer {
  * back with the engine's system client. Alerting v2 owns the data stream, its template and its
  * retention; this store installs nothing.
  *
- * A write has no document id, so a window read again after a crash stores its signals twice. The
- * read counts a reading once per series and bucket start, which makes that harmless.
+ * Triage publishes with a stable ID for the reading.
  */
 @injectable()
 export class RuleEventsSignalStore implements DetectionSignalStore {
   constructor(
     @inject(Request) private readonly request: KibanaRequest,
     @inject(PluginStart<AlertingServerStart>('alertingVTwo'))
-    private readonly alerting: AlertingServerStart,
-    @inject(PluginStart<SpacesPluginStart>('spaces')) private readonly spaces: SpacesPluginStart,
+    private readonly alerting: {
+      getAlertEventsClientWithRequest(request: KibanaRequest): Promise<SignalEventsWriter>;
+    },
+    @inject(PluginStart<SpacesPluginStart>('spaces'))
+    private readonly spaces: {
+      spacesService: Pick<SpacesPluginStart['spacesService'], 'getSpaceId'>;
+    },
     @inject(DetectionEngineSystemClient) private readonly esClient: ElasticsearchClient,
     @inject(CoreLogger) private readonly logger: Logger
   ) {}
 
-  /**
-   * Writes the signals, at most {@link WRITE_CONCURRENCY} at a time, and reports the ones that
-   * failed. Alerting v2 stores a signal in the space of the request, so a batch with a signal of
-   * another space is refused before anything is written. A signal stored under another series
-   * than the one it was wrapped for still counts as failed, as a last check.
-   */
-  public async write(signals: DetectionSignal[]): Promise<WriteSignalsResult> {
-    const failures: WriteSignalsResult['failures'] = [];
-    if (signals.length === 0) {
-      return { written: 0, failures };
+  public async publish({
+    detectionSignal: signal,
+    readingId,
+    recovering = false,
+  }: PublishSignalParams): Promise<void> {
+    const spaceId = this.spaces.spacesService.getSpaceId(this.request);
+    if (signal.space_id !== spaceId) {
+      throw new Error('Triage signal belongs to another space');
     }
-
-    const failAll = (reason: string): WriteSignalsResult => ({
-      written: 0,
-      failures: signals.map((signal) => ({ fingerprint: signal.data.fingerprint, reason })),
-    });
-
-    let requestSpaceId: string;
-    let client: Awaited<ReturnType<AlertingServerStart['getAlertEventsClientWithRequest']>>;
-    try {
-      requestSpaceId = this.spaces.spacesService.getSpaceId(this.request);
-      client = await this.alerting.getAlertEventsClientWithRequest(this.request);
-    } catch (error) {
-      // The run reports failures per signal; a throw here would lose the batch's list.
-      return failAll(`could not reach Alerting v2: ${getErrorMessage(error)}`);
-    }
-
-    if (signals.some((signal) => signal.space_id !== requestSpaceId)) {
-      return failAll(`the request is in space ${requestSpaceId}, and a signal of the batch is not`);
-    }
-
-    for (let start = 0; start < signals.length; start += WRITE_CONCURRENCY) {
-      const batch = signals.slice(start, start + WRITE_CONCURRENCY);
-      const reasons = await Promise.all(
-        batch.map(async (signal) => {
-          try {
-            const { group_hash: groupHash } = await client.createSignalEvent({
-              source: signal.source,
-              fingerprint: getSeriesFingerprint(signal.data),
-              status: signal.status,
-              severity: signal.severity,
-              timestamp: signal.scheduled_timestamp,
-              data: signal.data,
-            });
-
-            return groupHash === signal.group_hash
-              ? undefined
-              : `stored in series ${groupHash}, not ${signal.group_hash}: the request is not in the space of the signal`;
-          } catch (error) {
-            return getErrorMessage(error);
-          }
-        })
-      );
-
-      reasons.forEach((reason, index) => {
-        if (reason !== undefined) {
-          failures.push({ fingerprint: batch[index].data.fingerprint, reason });
-        }
+    const documentId = createHash('sha256')
+      .update(JSON.stringify([signal.source, spaceId, readingId]))
+      .digest('hex');
+    if (recovering) {
+      const { _shards: shards } = await this.esClient.indices.refresh({
+        index: ALERT_EVENTS_DATA_STREAM,
+        ignore_unavailable: true,
       });
+      if ((shards?.failed ?? 0) > 0) {
+        throw new Error('Could not refresh the published signals before retrying');
+      }
     }
-
-    return { written: signals.length - failures.length, failures };
+    const { hits, timed_out: timedOut } = await this.esClient.search({
+      index: ALERT_EVENTS_DATA_STREAM,
+      ignore_unavailable: true,
+      allow_partial_search_results: false,
+      size: 1,
+      _source: false,
+      query: {
+        bool: { filter: [{ ids: { values: [documentId] } }, { term: { space_id: spaceId } }] },
+      },
+    });
+    if (timedOut) {
+      throw new Error('Could not verify whether the triage signal was published');
+    }
+    if (hits.hits.length > 0) {
+      return;
+    }
+    const client = await this.alerting.getAlertEventsClientWithRequest(this.request);
+    const { group_hash: groupHash } = await client.createSignalEvent(
+      {
+        source: signal.source,
+        fingerprint: getSeriesFingerprint(signal.data),
+        status: signal.status,
+        severity: signal.severity,
+        timestamp: signal.scheduled_timestamp,
+        data: signal.data,
+      },
+      { documentId }
+    );
+    if (groupHash !== signal.group_hash) {
+      throw new Error('Alerting v2 published the signal under a different series');
+    }
   }
 
   /** Reads one strategy's readings back, keyed by series, oldest first. */

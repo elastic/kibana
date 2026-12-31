@@ -8,6 +8,8 @@
 import { alertEventSchema } from '@kbn/alerting-v2-schemas';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { DETECTION_SIGNAL_SOURCE } from './constants';
+import { signalTriageSchema } from './signal_triage';
+import type { SignalTriage } from './signal_triage';
 
 /**
  * Longest free-text value in `data`. `data` is `flattened`, so each string is indexed as one
@@ -89,7 +91,7 @@ export const detectionSignalReadingSchema = lazySchema(() =>
     /** 0 to 100. */
     importance: z.number().min(0).max(100),
     /**
-     * The ES|QL query that reproduces the reading. Required: the judge cites only rows the engine
+     * The ES|QL query that reproduces the reading. Required: the triager cites only rows the engine
      * ran, and a reading without a query could never be confirmed, only marked inconclusive. It
      * carries its own absolute time bounds and never uses `NOW()`, so running it later reads the
      * window the reading was about.
@@ -97,14 +99,14 @@ export const detectionSignalReadingSchema = lazySchema(() =>
     evidence_esql: z.string().min(1).max(MAX_TEXT_LENGTH),
     /**
      * The matches per minute of the same query from before the reading, through its window and up
-     * to an hour past it, for a reading whose evidence is lines: the judge reads the level before
+     * to an hour past it, for a reading whose evidence is lines: the triager reads the level before
      * the change and the current status from it. Absent when the strategy's evidence already
      * counts per bucket, or the query cannot be counted.
      */
     evidence_series_esql: z.string().min(1).max(MAX_TEXT_LENGTH).optional(),
     /**
      * The matches per hour of the same query over whole hours only: from up to 7 days before the
-     * hour that holds the change to the start of that hour. The judge reads the normal level
+     * hour that holds the change to the start of that hour. The triager reads the normal level
      * from it. Absent when the query cannot be counted or is longer than a signal stores.
      */
     evidence_history_esql: z.string().min(1).max(MAX_TEXT_LENGTH).optional(),
@@ -117,7 +119,7 @@ export const detectionSignalReadingSchema = lazySchema(() =>
     evidence_history_start_esql: z.string().min(1).max(MAX_TEXT_LENGTH).optional(),
     /** A supporting reading may join an open event but never opens one. */
     role: z.enum(['primary', 'supporting']),
-    /** Whether the judge should compare the reading with what is normal for the series. */
+    /** Whether the triager should compare the reading with what is normal for the series. */
     compare_with_normal: z.boolean(),
     /**
      * Minutes without a breached reading after which the series counts as recovered. Set by a
@@ -125,7 +127,7 @@ export const detectionSignalReadingSchema = lazySchema(() =>
      */
     quiet_period_minutes: z.number().int().min(1).optional(),
     /**
-     * Strategy-specific detail for the judge, kept as reported. Engine code never reads it. At most
+     * Strategy-specific detail for the triager, kept as reported. Engine code never reads it. At most
      * {@link MAX_TEXT_LENGTH} characters serialized and {@link MAX_DETAILS_DEPTH} levels deep.
      */
     details: z.record(z.string(), z.unknown()).refine(isStorableDetails, {
@@ -143,6 +145,7 @@ const signalObjectSchema = lazySchema(() =>
       strategy: z.string().min(1).max(MAX_TEXT_LENGTH),
       /** `version` of the strategy's descriptor when the reading was made. */
       strategy_version: z.number().int().min(1),
+      triage: signalTriageSchema.optional(),
     }),
   })
 );
@@ -164,6 +167,21 @@ function withReadingChecks<
     });
 }
 
+function hasCompatibleTriage({
+  status,
+  data: { triage },
+}: {
+  status: string;
+  data: { triage?: SignalTriage };
+}): boolean {
+  if (!triage) {
+    return true;
+  }
+  return status === 'breached'
+    ? triage.outcome !== undefined
+    : triage.comparison === 'not_compared' && triage.outcome === undefined;
+}
+
 /**
  * A detection signal in the `.rule-events` shape: the alert event schema narrowed to what the
  * engine writes. It has no `rule`, and no `@timestamp` until `.rule-events` sets it from the schedule time.
@@ -172,15 +190,33 @@ function withReadingChecks<
  * Strict, so an engine bug that adds a field fails here instead of being stored.
  */
 export const detectionSignalSchema = lazySchema(() =>
-  withReadingChecks(signalObjectSchema.strict())
+  withReadingChecks(signalObjectSchema.strict()).refine(hasCompatibleTriage, {
+    message: 'a triaged breach needs an outcome, and other readings are not compared',
+    path: ['data', 'triage'],
+  })
 );
 
 /**
  * A detection signal as read back from `.rule-events`. Unlike {@link detectionSignalSchema} it
  * drops unknown fields instead of failing: Alerting v2 owns the document, and a field it adds to
- * every stored signal must not make the history read skip all of them.
+ * every stored signal must not make the history read skip all of them. Unknown or incompatible
+ * triage metadata is dropped so history consumers still get the measurement.
  */
-export const storedDetectionSignalSchema = lazySchema(() => withReadingChecks(signalObjectSchema));
+export const storedDetectionSignalSchema = lazySchema(() =>
+  withReadingChecks(
+    signalObjectSchema.extend({
+      data: signalObjectSchema.shape.data.extend({
+        triage: signalTriageSchema.optional().catch(undefined),
+      }),
+    })
+  ).transform((signal): typeof signal => {
+    if (hasCompatibleTriage(signal)) {
+      return signal;
+    }
+    const { triage: _triage, ...data } = signal.data;
+    return { ...signal, data };
+  })
+);
 
 /** One reading of one series in one bucket, as stored. */
 export type DetectionSignal = z.infer<typeof detectionSignalSchema>;

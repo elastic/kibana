@@ -31,8 +31,8 @@ export const FALLBACK_REASONS = [
 
 export type FallbackReason = (typeof FALLBACK_REASONS)[number];
 
-/** `judge` asks the triager; `template` writes every case without a model. */
-export const TRIAGER_MODES = ['judge', 'template'] as const;
+/** `triager` asks the triager; `template` writes every case without a model. */
+export const TRIAGER_MODES = ['triager', 'template'] as const;
 
 export type TriagerMode = (typeof TRIAGER_MODES)[number];
 
