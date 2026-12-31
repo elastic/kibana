@@ -29,7 +29,7 @@ const DEFAULT_TRACKING_REPO = DEFAULT_GITHUB_REPO;
  */
 const DEFAULT_CLOSED_SINCE_DAYS = 365;
 const DEFAULT_MAX_NEW_ISSUES = 10;
-/** A daily report would otherwise comment on a suite failing every day each morning. */
+/** The report would otherwise comment on a suite failing every day on each of its runs. */
 const DEFAULT_COMMENT_COOLDOWN_DAYS = 3;
 /** Covers builds running pre-fix code: in flight at the merge, Cloud images, pending backports. */
 const DEFAULT_REOPEN_GRACE_HOURS = 24;
@@ -163,7 +163,7 @@ export function runReportFlakyTestIssuesCli() {
         single test without one is enough for the suite issue to be filed, which links the closed
         issues it replaces. Flaky tests skipped since are left out. A suite
         with an issue of its own in --github-repo has it refreshed: the body's metadata records
-        this report, a comment with its numbers is posted when the suite failed since the issue
+        one report a day, a comment with its numbers is posted when the suite failed since the issue
         was filed or last commented on, and that was --comment-cooldown-days ago at least, and
         an issue closed before such a failure is reopened, unless the failure came within
         --reopen-grace-hours of the close. The body's text stays as filed. With

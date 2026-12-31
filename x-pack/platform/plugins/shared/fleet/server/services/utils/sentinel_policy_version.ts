@@ -20,10 +20,6 @@ import { appContextService } from '../app_context';
  * Runtime activation is the LaunchDarkly flag `fleet.enableSentinelPolicyVersion` (fallback false).
  */
 export const isSentinelPolicyVersionEnabled = async (): Promise<boolean> => {
-  if (!appContextService.getExperimentalFeatures().enableVersionSpecificPolicies) {
-    return false;
-  }
-
   const featureFlags = appContextService.getFeatureFlags();
   if (!featureFlags) {
     return false;

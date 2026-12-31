@@ -124,6 +124,10 @@ export const PresentationPanelHoverActions = ({
   // frequently changing action subscriptions (e.g. Edit) are not reflected.
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const dragHandleRef = useRef<HTMLButtonElement | null>(null);
+  // Latest subscription result per frequently changing quick action; it wins over older snapshots.
+  const latestQuickActionCompatibility = useRef(
+    new Map<string, { action: Action<EmbeddableApiContext>; isCompatible: boolean }>()
+  );
 
   const { euiTheme } = useEuiTheme();
 
@@ -167,11 +171,14 @@ export const PresentationPanelHoverActions = ({
 
     const apiContext = { embeddable: api };
     const subscriptions = new Subscription();
+    const latestCompatibility = latestQuickActionCompatibility.current;
+    latestCompatibility.clear();
     const handleActionCompatibilityChange = (
       isCompatible: boolean,
       action: Action<EmbeddableApiContext>
     ) => {
       if (canceled) return;
+      latestCompatibility.set(action.id, { action, isCompatible });
       setQuickActions((currentActions) => {
         const newActions = currentActions?.filter((current) => current.id !== action.id);
         if (isCompatible) return [...newActions, action];
@@ -213,6 +220,7 @@ export const PresentationPanelHoverActions = ({
     return () => {
       canceled = true;
       subscriptions.unsubscribe();
+      latestCompatibility.clear();
     };
   }, [api, quickActionIds]);
 
@@ -259,9 +267,24 @@ export const PresentationPanelHoverActions = ({
         closeMenu: onClose,
       });
       setContextMenuPanels(menuPanels);
-      setQuickActions(
-        compatibleActions.filter(({ id }) => (quickActionIds as readonly string[]).includes(id))
+
+      const latestCompatibility = latestQuickActionCompatibility.current;
+      const nextQuickActions = compatibleActions.filter(
+        ({ id }) =>
+          (quickActionIds as readonly string[]).includes(id) &&
+          latestCompatibility.get(id)?.isCompatible !== false
       );
+      for (const { action, isCompatible } of latestCompatibility.values()) {
+        if (
+          isCompatible &&
+          (quickActionIds as readonly string[]).includes(action.id) &&
+          (!actionPredicate || actionPredicate(action.id)) &&
+          !nextQuickActions.some(({ id }) => id === action.id)
+        ) {
+          nextQuickActions.push(action);
+        }
+      }
+      setQuickActions(nextQuickActions);
       setIsLoading(false);
     })();
 

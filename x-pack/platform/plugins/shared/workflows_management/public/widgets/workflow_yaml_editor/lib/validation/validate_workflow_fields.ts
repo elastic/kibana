@@ -7,6 +7,11 @@
 
 import { buildFieldsZodValidator } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
 import {
+  getAllConditionalFields,
+  hasConditionalRules,
+  resolveConditionalSchema,
+} from '@kbn/workflows/spec/lib/conditional_inputs';
+import {
   type NormalizableFieldSchema,
   normalizeFieldsToJsonSchema,
 } from '@kbn/workflows/spec/lib/field_conversion';
@@ -24,7 +29,10 @@ export interface WorkflowFieldValidationError {
  */
 export function makeWorkflowFieldsValidator(fields: NormalizableFieldSchema) {
   const normalized = normalizeFieldsToJsonSchema(fields);
-  if (normalized?.properties && Object.keys(normalized.properties).length > 0) {
+  if (
+    (normalized?.properties && Object.keys(normalized.properties).length > 0) ||
+    hasConditionalRules(normalized)
+  ) {
     return buildFieldsZodValidator(normalized);
   }
   return z.object({}) as z.ZodObject<Record<string, z.ZodType>>;
@@ -48,7 +56,11 @@ export function validateWorkflowFields(
   }
 
   const normalized = normalizeFieldsToJsonSchema(targetFields);
-  if (!normalized?.properties || Object.keys(normalized.properties).length === 0) {
+  if (
+    !normalized ||
+    (!hasConditionalRules(normalized) &&
+      (!normalized.properties || Object.keys(normalized.properties).length === 0))
+  ) {
     return { isValid: true, errors: [] };
   }
 
@@ -72,6 +84,9 @@ export function validateWorkflowFields(
   const result = validator.safeParse(values);
 
   if (!result.success) {
+    // The fields and the required list that the `if`/`then`/`else` rules give for these values.
+    const resolved = resolveConditionalSchema(normalized, values);
+    const allFields = getAllConditionalFields(normalized);
     const errors: WorkflowFieldValidationError[] = result.error.issues.map((issue) => {
       const fieldName = (issue.path[0] as string) || '';
       let message = issue.message;
@@ -79,8 +94,8 @@ export function validateWorkflowFields(
       // Remove "Invalid input: " prefix if present (Zod's default prefix)
       message = message.replace(/^Invalid input:\s*/, '');
 
-      const fieldSchema = normalized.properties?.[fieldName];
-      const isRequired = normalized.required?.includes(fieldName) ?? false;
+      const fieldSchema = allFields.properties?.[fieldName];
+      const isRequired = resolved.required?.includes(fieldName) ?? false;
       const fieldType =
         fieldSchema && typeof fieldSchema === 'object' && 'type' in fieldSchema
           ? (fieldSchema as { type?: string }).type

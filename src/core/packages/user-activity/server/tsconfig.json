@@ -10,7 +10,18 @@
   "include": [
     "**/*.ts"
   ],
-  "kbn_references": [],
+  "kbn_references": [
+    "@kbn/config",
+    "@kbn/config-mocks",
+    "@kbn/config-schema",
+    "@kbn/core-base-server",
+    "@kbn/logging",
+    "@kbn/core-logging-server",
+    "@kbn/core-logging-server-internal",
+    "@kbn/core-logging-server-mocks",
+    "@kbn/core-saved-objects-base-server-mocks",
+    "@kbn/core-saved-objects-server",
+  ],
   "exclude": [
     "target/**/*"
   ]

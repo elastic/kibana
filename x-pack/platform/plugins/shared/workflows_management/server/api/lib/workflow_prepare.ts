@@ -14,10 +14,11 @@ import {
   IGNORED_KIBANA_FETCHER_SETTING_MESSAGE,
   transformWorkflowYamlJsontoEsWorkflow,
 } from '@kbn/workflows';
-import type { EsWorkflow, EsWorkflowCreate, WorkflowYaml } from '@kbn/workflows';
+import type { EsWorkflow, EsWorkflowCreate, RunAsMode, WorkflowYaml } from '@kbn/workflows';
 import {
   findSecretUses,
   InvalidYamlSchemaError,
+  isRecord,
   parseYamlToJSONWithoutValidation,
 } from '@kbn/workflows-yaml';
 import type { z } from '@kbn/zod/v4';
@@ -82,23 +83,41 @@ export const workflowYamlDeclaresTopLevelEnabled = (yamlString: string): boolean
 
 export { getRunAsModeUnavailableMessage };
 
+export type YamlRunAsReadResult =
+  | { readable: true; value: string | undefined }
+  | { readable: false };
+
 /**
- * Refuses YAML whose `settings.run_as` names a Run as mode. Other schema errors save the workflow
- * as an invalid draft; this one must store nothing, because versions without Run as modes read any
- * `settings.run_as` value as a service account id.
+ * Distinguishes unparseable YAML (`readable: false`) from parseable YAML that omits
+ * `settings.run_as` (`readable: true, value: undefined`).
  */
-export const assertRunAsModeAvailable = (yamlString: string): void => {
+export const readYamlRunAsState = (yamlString: string): YamlRunAsReadResult => {
   const parsed = parseYamlToJSONWithoutValidation(yamlString);
-  if (!parsed.success || parsed.json == null || typeof parsed.json !== 'object') {
-    return;
+  // When the YAML document has syntax errors, the error-tolerant parser can return
+  // truncated, misquoted, or duplicate-key values rather than an intentional Run as change.
+  if (!parsed.success || parsed.document.errors.length > 0) return { readable: false };
+  if (isRecord(parsed.json) && isRecord(parsed.json.settings)) {
+    const value = parsed.json.settings.run_as;
+    if (typeof value === 'string') {
+      return { readable: true, value };
+    }
   }
-  const { settings } = parsed.json as Record<string, unknown>;
-  if (settings == null || typeof settings !== 'object') {
-    return;
-  }
-  const { run_as: runAs } = settings as Record<string, unknown>;
-  const mode = typeof runAs === 'string' ? findRunAsMode(runAs) : undefined;
-  if (mode) {
+  return { readable: true, value: undefined };
+};
+
+/** Invalid drafts have no definition but their YAML still records the selected mode. */
+export const readYamlRunAs = (yamlString: string): string | undefined => {
+  const result = readYamlRunAsState(yamlString);
+  return result.readable ? result.value : undefined;
+};
+
+/** System installs have no authenticated creator who can consent to a mode. */
+export const assertRunAsModeAvailable = (
+  yamlString: string,
+  availableModes?: readonly RunAsMode[]
+): void => {
+  const mode = findRunAsMode(readYamlRunAs(yamlString) ?? '');
+  if (mode && !availableModes?.includes(mode)) {
     throw new InvalidYamlSchemaError(getRunAsModeUnavailableMessage(mode));
   }
 };
@@ -142,6 +161,8 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
   logger?: Logger;
   /** Preserved across a full-document rewrite. Assigned when omitted. */
   workflowUid?: string;
+  /** User saves compare destinations against the OCC revision at write time. */
+  compareRunAsOnWrite?: boolean;
   /** Whether the document is a managed workflow: `managed_only` steps make other workflows invalid. */
   isManaged: boolean;
   /** Whether the secret rules check the YAML: set while secrets are enabled. */
@@ -162,7 +183,7 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
     secretsEnabled,
   } = params;
 
-  assertRunAsModeAvailable(yaml);
+  if (!params.compareRunAsOnWrite) assertRunAsModeAvailable(yaml);
 
   const looseMetadata = extractLooseMetadataFields(yaml);
   let workflowToCreate: EsWorkflowCreate = {

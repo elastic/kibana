@@ -171,7 +171,7 @@ export const GraphView = memo(
             scopeId={scopeId}
             entityId={entityId}
             entryPoint={entryPoint}
-            aiSummaryMode={mode === 'resolved' ? 'resolved' : 'single'}
+            entityViewMode={mode === 'resolved' ? 'resolved' : 'single'}
             onShowDocument={onShowDocument}
             onShowEntity={onShowEntity}
             onShowNetwork={onShowNetwork}

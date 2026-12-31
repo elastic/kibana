@@ -13,7 +13,10 @@ export {
   OTEL_NATIVE_JAVA_TEMPLATE_NAME,
 } from './synthtrace/metrics_services';
 export { awsLambda } from './synthtrace/aws_lambda';
+export { serviceMapGrouping } from './synthtrace/service_map_grouping';
 export {
+  disableServiceMapGrouping,
   enableServiceMapGrouping,
   removeServiceMapGroupingOverride,
 } from './service_map_grouping_flag';
+export { enableTracesLatencyMap, removeTracesLatencyMapOverride } from './traces_latency_map_flag';

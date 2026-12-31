@@ -19,7 +19,7 @@ import {
   setAlertingV2EnabledSetting,
   unsetAlertingV2EnabledSetting,
 } from '../../../scout/ui/fixtures/alerting_v2_setting';
-import { deleteInboxEpisode, seedInboxEpisode } from '../../../scout/ui/fixtures/inbox_episode';
+import { deleteInboxAlert, seedInboxAlert } from '../../../scout/ui/fixtures/inbox_alert';
 
 const suffix = randomUUID();
 const alertId = `nightshift-v2-alert-${suffix}`;
@@ -32,11 +32,11 @@ test.describe(
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
     let nativeRuleId: string;
-    let nativeEpisodeId: string;
+    let nativeAlertId: string;
 
     test.beforeAll(async ({ esClient, kbnClient }) => {
       await setAlertingV2EnabledSetting(kbnClient, true);
-      ({ ruleId: nativeRuleId, episodeId: nativeEpisodeId } = await seedInboxEpisode(
+      ({ ruleId: nativeRuleId, alertId: nativeAlertId } = await seedInboxAlert(
         esClient,
         kbnClient
       ));
@@ -74,7 +74,7 @@ test.describe(
     });
 
     test.afterAll(async ({ esClient, kbnClient }) => {
-      await deleteInboxEpisode(esClient, kbnClient, { ruleId: nativeRuleId });
+      await deleteInboxAlert(esClient, kbnClient, { ruleId: nativeRuleId });
       await esClient.deleteByQuery({
         index: alertIndex,
         query: { ids: { values: [alertId] } },
@@ -92,7 +92,7 @@ test.describe(
       const alerting = pageObjects.observabilityAlerting;
       await alerting.gotoInboxFilteredByRule(ruleId);
       await expect(alerting.pageTitle).toHaveText('Alerts', { timeout: 30_000 });
-      await expect(alerting.episodesListPage).toBeVisible();
+      await expect(alerting.alertsListPage).toBeVisible();
 
       const menuButton = page
         .getByRole('row')
@@ -138,14 +138,14 @@ test.describe(
       releaseStart();
     });
 
-    test('triggers investigation for a native v2 episode using its episode id', async ({
+    test('triggers investigation for a native v2 alert using its alert id', async ({
       page,
       pageObjects,
     }) => {
       const alerting = pageObjects.observabilityAlerting;
       await alerting.gotoInboxFilteredByRule(nativeRuleId);
       await expect(alerting.pageTitle).toHaveText('Alerts', { timeout: 30_000 });
-      await expect(alerting.episodesTableLoading).toBeHidden();
+      await expect(alerting.alertsTableLoading).toBeHidden();
 
       const menuButton = page.getByRole('button', { name: 'Additional actions' });
       await expect(menuButton).toBeVisible({ timeout: 30_000 });
@@ -159,7 +159,7 @@ test.describe(
       await page.testSubj.locator('investigateAlert').click();
 
       expect((await requestPromise).postDataJSON()).toMatchObject({
-        subject: { type: 'alert', ids: [nativeEpisodeId] },
+        subject: { type: 'alert', ids: [nativeAlertId] },
       });
     });
 
@@ -168,8 +168,8 @@ test.describe(
       pageObjects,
     }, testInfo) => {
       const alerting = pageObjects.observabilityAlerting;
-      await mockNightshiftApis(page, nativeEpisodeId);
-      await alerting.gotoEpisodeDetails(nativeEpisodeId);
+      await mockNightshiftApis(page, nativeAlertId);
+      await alerting.gotoAlertDetails(nativeAlertId);
       await expect(alerting.detailsInvestigateButton).toBeVisible();
       await testInfo.attach('universal-investigate-header', {
         body: await page.screenshot(),
@@ -183,7 +183,7 @@ test.describe(
       );
       await alerting.investigateFromDetails();
       expect((await requestPromise).postDataJSON()).toMatchObject({
-        subject: { type: 'alert', ids: [nativeEpisodeId] },
+        subject: { type: 'alert', ids: [nativeAlertId] },
       });
       await expect(alerting.detailsInvestigateButton).toBeDisabled();
       await expect(alerting.detailsInvestigateButton).toHaveText('Investigating…');
@@ -194,7 +194,7 @@ test.describe(
         'href',
         /NIGHTSHIFT_INVESTIGATION_LOCATOR/
       );
-      await expect(page).toHaveURL(new RegExp(`/alerts/${nativeEpisodeId}$`));
+      await expect(page).toHaveURL(new RegExp(`/alerts/${nativeAlertId}$`));
       await testInfo.attach('universal-view-header', {
         body: await page.screenshot(),
         contentType: 'image/png',
@@ -211,17 +211,17 @@ test.describe(
         inProgress ? 'running' : 'finished'
       } investigation from Universal details`, async ({ page, pageObjects }) => {
         const alerting = pageObjects.observabilityAlerting;
-        await mockNightshiftApis(page, nativeEpisodeId, { inProgress });
-        await alerting.gotoEpisodeDetails(nativeEpisodeId);
+        await mockNightshiftApis(page, nativeAlertId, { inProgress });
+        await alerting.gotoAlertDetails(nativeAlertId);
         await expect(alerting.detailsViewInvestigationButton).toBeVisible();
         await expect(alerting.detailsInvestigateButton).toBeHidden();
         await alerting.viewInvestigationFromDetails();
         await expect(page).toHaveURL(/\/app\/nightshift\?investigationId=investigation-1$/);
 
-        await alerting.gotoEpisodeDetails(nativeEpisodeId);
+        await alerting.gotoAlertDetails(nativeAlertId);
         await expect(alerting.detailsViewInvestigationButton).toBeVisible();
         await alerting.openDetailsOverflow();
-        const reinvestigate = page.testSubj.locator('episodeDetailsReinvestigate');
+        const reinvestigate = page.testSubj.locator('alertingV2AlertDetailsReinvestigate');
         await expect(reinvestigate).toHaveCount(reinvestigateCount);
       });
     }
@@ -231,14 +231,14 @@ test.describe(
       pageObjects,
     }) => {
       const alerting = pageObjects.observabilityAlerting;
-      await mockNightshiftApis(page, nativeEpisodeId, { inProgress: true });
-      await alerting.gotoEpisodeDetails(nativeEpisodeId);
+      await mockNightshiftApis(page, nativeAlertId, { inProgress: true });
+      await alerting.gotoAlertDetails(nativeAlertId);
       await expect(alerting.detailsViewInvestigationButton).toBeVisible();
       const newTabPromise = page.context().waitForEvent('page');
       await alerting.viewInvestigationFromDetailsInNewTab();
       const newTab = await newTabPromise;
       await expect(newTab).toHaveURL(/\/app\/nightshift\?investigationId=investigation-1$/);
-      await expect(page).toHaveURL(new RegExp(`/alerts/${nativeEpisodeId}$`));
+      await expect(page).toHaveURL(new RegExp(`/alerts/${nativeAlertId}$`));
       await newTab.close();
     });
 
@@ -246,9 +246,9 @@ test.describe(
       page,
       pageObjects,
     }) => {
-      await mockNightshiftApis(page, nativeEpisodeId, { available: false });
+      await mockNightshiftApis(page, nativeAlertId, { available: false });
       const alerting = pageObjects.observabilityAlerting;
-      await alerting.gotoEpisodeDetails(nativeEpisodeId);
+      await alerting.gotoAlertDetails(nativeAlertId);
       await expect(alerting.viewRuleDetailsLink).toBeVisible();
       await expect(alerting.detailsInvestigateButton).toBeHidden();
       await expect(alerting.detailsViewInvestigationButton).toBeHidden();
@@ -295,7 +295,7 @@ test.describe(
       const alerting = pageObjects.observabilityAlerting;
       await alerting.gotoInboxFilteredByRule(ruleId);
       await expect(alerting.pageTitle).toHaveText('Alerts', { timeout: 30_000 });
-      await expect(alerting.episodesListPage).toBeVisible();
+      await expect(alerting.alertsListPage).toBeVisible();
 
       const menuButton = page
         .getByRole('row')

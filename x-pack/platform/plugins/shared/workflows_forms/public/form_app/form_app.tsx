@@ -30,6 +30,7 @@ import type {
   WorkflowFormDefinition,
   WorkflowFormSubmitErrorAttributes,
 } from '@kbn/workflows/common/forms';
+import { WORKFLOW_FORM_BODY_MAX_BYTES } from '@kbn/workflows/common/forms';
 import type { WorkflowFormData } from '@kbn/workflows-form-renderer';
 import { toErrorSchema, WorkflowFormContent } from '@kbn/workflows-form-renderer';
 import type { WorkflowFormTarget } from '../../common';
@@ -58,6 +59,10 @@ const POWERED_BY = i18n.translate('workflowsForms.poweredBy', {
 
 const SUBMIT_FAILED_MESSAGE = i18n.translate('workflowsForms.submitFailed', {
   defaultMessage: 'The form was not sent. Try again later.',
+});
+
+const ANSWERS_TOO_LONG_MESSAGE = i18n.translate('workflowsForms.answersTooLong', {
+  defaultMessage: 'Your answers are too long in total. Shorten them and try again.',
 });
 
 const getSubmitIssues = (
@@ -159,14 +164,17 @@ export const FormApp = ({
       if (!apiRequest) {
         return;
       }
-      setIsSubmitting(true);
       setSubmitError(undefined);
       setServerErrors(undefined);
+      const body = JSON.stringify(submitted);
+      // The server counts bytes, so text outside Latin script reaches the limit sooner.
+      if (new TextEncoder().encode(body).length > WORKFLOW_FORM_BODY_MAX_BYTES) {
+        setSubmitError(ANSWERS_TOO_LONG_MESSAGE);
+        return;
+      }
+      setIsSubmitting(true);
       try {
-        await http.post(apiRequest.path, {
-          query: apiRequest.query,
-          body: JSON.stringify(submitted),
-        });
+        await http.post(apiRequest.path, { query: apiRequest.query, body });
         setIsSubmitted(true);
       } catch (error) {
         const issues = getSubmitIssues(error);
@@ -176,7 +184,8 @@ export const FormApp = ({
           // The link went offline, was used, or expired after the form loaded.
           setLoadState({ status: 'not_found' });
         } else {
-          setSubmitError(SUBMIT_FAILED_MESSAGE);
+          const isTooLarge = (error as IHttpFetchError).response?.status === 413;
+          setSubmitError(isTooLarge ? ANSWERS_TOO_LONG_MESSAGE : SUBMIT_FAILED_MESSAGE);
         }
       } finally {
         setIsSubmitting(false);

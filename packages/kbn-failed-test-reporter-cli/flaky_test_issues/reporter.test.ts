@@ -1071,14 +1071,61 @@ describe('reportFlakySuiteIssues', () => {
     });
 
     it('refreshes the issue without a comment when the suite has not failed since the last report', async () => {
-      // the fixture's newest failure is at 06:12, before that report
-      const github = createGithubApi([suiteIssue(42, {}, new Date('2026-09-09T07:00:00.000Z'))]);
+      // filed the day before, after the suite's newest failure
+      const github = createGithubApi([suiteIssue(42, {}, new Date('2026-09-08T07:00:00.000Z'))]);
 
-      const summary = await run(github, { report: report() });
+      const summary = await run(github, {
+        report: flakyReport([lastFailed('2026-09-08T06:12:00.000Z')]),
+      });
 
       expect(github.editIssue).toHaveBeenCalledTimes(1);
       expect(github.addIssueComment).not.toHaveBeenCalled();
       expect(summary.actions[0]).toMatchObject({ action: 'updated', commented: false });
+    });
+
+    it('leaves an issue with a report of the day alone when there is nothing to post', async () => {
+      // filed earlier in the day, after the fixture's newest failure at 06:12
+      const github = createGithubApi([suiteIssue(42, {}, new Date('2026-09-09T07:00:00.000Z'))]);
+
+      const summary = await run(github, { report: report() });
+
+      expectNoWrites(github);
+      expect(summary.actions).toEqual([
+        {
+          action: 'skipped',
+          filePath: SUITE_PATH,
+          suiteTitle: 'Default status alert',
+          reason: 'tracked',
+          issue: expect.objectContaining({ number: 42 }),
+          match: 'suite',
+        },
+      ]);
+    });
+
+    it('comments on an issue with a report of the day once a comment is due, without another snapshot', async () => {
+      const issue = suiteIssue(42);
+      const earlier = createGithubApi([issue]);
+      // the day's first report records its snapshot, the cooldown is not up yet
+      await run(earlier, {
+        report: { ...report(), generatedAt: new Date('2026-09-09T01:04:41.000Z') },
+        commentCooldownDays: 30,
+      });
+      const [[, { body: recorded }]] = earlier.editIssue.mock.calls;
+      const github = createGithubApi([{ ...issue, body: recorded }]);
+
+      await run(github, { report: report() });
+
+      expect(github.addIssueComment).toHaveBeenCalledTimes(1);
+      const [[, { body }]] = github.editIssue.mock.calls;
+      expect(readFlakySuiteIssueMetadata(body)).toMatchObject({
+        'report.generatedAt': GENERATED_AT.toISOString(),
+        'report.commentedAt': GENERATED_AT.toISOString(),
+        'report.count': 2,
+        'report.history': [
+          { generatedAt: '2026-09-01T09:00:00.000Z' },
+          { generatedAt: '2026-09-09T01:04:41.000Z' },
+        ],
+      });
     });
 
     it('leaves an issue that already has the report alone, e.g. when the build is retried', async () => {
