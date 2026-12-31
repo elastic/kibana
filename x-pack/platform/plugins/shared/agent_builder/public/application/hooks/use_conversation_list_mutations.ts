@@ -7,7 +7,7 @@
 
 import { useCallback, useMemo } from 'react';
 import { useQueryClient } from '@kbn/react-query';
-import produce from 'immer-v9';
+import { produce } from 'immer';
 import { i18n } from '@kbn/i18n';
 import type { Conversation } from '@kbn/agent-builder-common';
 

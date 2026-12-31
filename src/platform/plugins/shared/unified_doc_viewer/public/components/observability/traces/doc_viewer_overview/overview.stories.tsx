@@ -8,7 +8,7 @@
  */
 
 import type { Decorator, Meta, StoryObj } from '@storybook/react';
-import { produce } from 'immer-v9';
+import { produce } from 'immer';
 import React from 'react';
 import type { UnifiedDocViewerStorybookArgs } from '../../../../../.storybook/preview';
 import minimalAPMFixture from '../../../../__fixtures__/span_apm_minimal.json';

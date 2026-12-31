@@ -6,7 +6,7 @@
  */
 
 import type { InfiniteData, QueryClient } from '@kbn/react-query';
-import { produce } from 'immer-v9';
+import { produce } from 'immer';
 import { isThread, type Conversation, type Thread } from '@kbn/agent-builder-common';
 import type {
   ListConversationsResponse,

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { castDraft, produce } from 'immer-v9';
+import { castDraft, produce } from 'immer';
 import type { ExpandedState, RowSelectionState } from '@tanstack/react-table';
 import { getLeafIdFromCacheKey } from '../lib/utils';
 import type { CascadeTableState } from '../lib/core/table/table_features';
