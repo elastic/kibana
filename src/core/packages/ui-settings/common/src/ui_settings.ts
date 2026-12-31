@@ -10,7 +10,7 @@
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { Type } from '@kbn/config-schema';
 import type { UiCounterMetricType } from '@kbn/analytics';
-import type { SolutionId } from '@kbn/core-chrome-browser';
+import type { KibanaProject } from '@kbn/projects-solutions-groups';
 
 /**
  * UI element type to represent the settings.
@@ -64,7 +64,7 @@ export interface GetUiSettingsContext {
   request?: KibanaRequest;
 }
 
-export type UiSettingsSolutions = Array<SolutionId | 'classic'>;
+export type UiSettingsSolutions = Array<KibanaProject | 'classic'>;
 
 /**
  * Base UiSettings parameters shared by all settings.

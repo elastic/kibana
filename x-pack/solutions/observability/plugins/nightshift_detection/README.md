@@ -41,7 +41,8 @@ event or another case of the batch, the severity, and the title, summary, hypoth
 impact. It is registered at setup and installed in the default space at start, only when the plugin
 is enabled (`xpack.nightshiftDetection.enabled`), so it never exists by default. Agent Builder is an
 optional dependency: without it the engine runs and the triager, its attachment type and its tools
-are not registered. An install does not overwrite a user's edits to the profile.
+are not registered. Setup binds the saved profile to the detection account. Editing a bound
+profile requires `manage_security`.
 
 It is a plain Agent Builder agent: its input is a `platform.nightshift_detection_case` attachment
 on the conversation, and its answer is one JSON object, `{ "answers": [...] }`, with one element per
@@ -50,7 +51,10 @@ nothing.
 
 ### The detection case attachment
 
-A caller attaches detections by reference: the attachment's `origin` is a JSON array of up to
+Inspector replay builds cases from stored signals in `.rule-events` and uses those signals to
+verify planned evidence.
+
+For callers replaying older Discovery detections, the attachment's `origin` is a JSON array of up to
 `TRIAGER_BATCH_MAX` (10) significant-events detections as stored in
 `.significant_events-detections`, the input Discovery reads, or one detection (a batch of one). The
 attachment type sorts them oldest first, rejects an empty batch, more than the cap or a repeated
@@ -70,15 +74,21 @@ attachment type sorts them oldest first, rejects an empty batch, more than the c
   bucket, split at the bucket's start. The history is per whole hour over the 7 days before the hour
   of the change; hours before the source had data are dropped. The first summary of E1 reads both and
   returns their digests, never the hourly buckets; a summary of a named `field` reads neither again.
-  A rise is `since_change.per_hour` (the matches since the change, scaled to an hour) well above the
-  history's highest hour, and still running within 5 minutes of `window_end`. Under 60 minutes since
-  the change the raw `since_change.matches` is compared instead, against the history's highest hour
-  or, with no whole hour measured, `since_change.before_same_minutes` (the highest earlier minute
-  over the same minutes), since a rate scaled up from a few minutes overstates an ordinary hour.
-  Both come back even when the bucket has no lines (a drop to zero) or the
-  lines read failed, and a history that could not be read is `not_measured`, with a `reason`. When
-  the history `timed_out`, the agent retries it once over one day with `history_days`, which returns
-  the history alone. Every query the tools send must have a start and an end on `@timestamp`, or it
+  For a sustained rise, compare the hourly rate with the highest historical hour. For a rise
+  under an hour, compare the raw count. Without hourly history, use the actual preceding hour
+  or the same number of preceding minutes for shorter rises. The fallback requires complete
+  minute buckets and a match at or before the comparison starts. An older document elsewhere
+  in the index cannot establish coverage for the indicator.
+  The series and history digests come back even when the bucket has no lines (a drop to zero) or the
+  lines read failed. For Known Failures signals, the attachment advertises history without reading
+  or embedding it. On demand, the triager requests three days by default (seven maximum)
+  and retries once with one day after a timeout. Empty buckets can reflect ingestion gaps.
+  Recurrence needs evidence of a separate earlier episode of the same failure.
+  Measure reach for the affected operation before relying on a rise. The same ongoing failure
+  can appear in the comparison window. A rise across unrelated failures cannot establish
+  severity for one path.
+  A read that could not measure history returns `not_measured` and a reason. Every query
+  the tools send must have a start and an end on `@timestamp`, or it
   is not sent. A query that cannot be counted, or whose series is too long to store, plans no series, the signal still maps,
   and the server log names it at debug level.
 - Knowledge indicators and the dependency map are read as the space's detection service account,
@@ -116,7 +126,7 @@ The three tools are read-only and read the conversation's cases. An evidence sco
 names the `detection_id` of its case, because evidence ids (`E1`) repeat across cases. A source scope
 and the topology tool name a `source_id` instead, so cases on one source share those reads:
 
-- `platform.nightshift.detection_summarize_logs`: the total, first and last seen, up to 10 message patterns (count, span, an example and a ref) and, for a series item or an item planned with a series, its digest. The digest replaces the single buckets, which the model would pay for on every later call; a summary of a narrower window reads any part again. A source scope matches a column's whole value or, with `match: "phrase"`, words inside an analyzed text column. Use `match: "substring"` for literal character matching inside text or keyword values. Cite `reach_ref` for the measurement of `failing` over `total`. The `CATEGORIZE` grouping needs a platinum or trial license; without one the summary falls back to examples. Each example can carry `service.name`, `trace.id`, `transaction.id` and `http.request.id` from that same row. These values do not describe the whole pattern. Column discovery requests names, not values, from the newest 20 rows. The summary suggests up to 20 populated names and reports `columns_omitted`.
+- `platform.nightshift.detection_summarize_logs`: the total, first and last seen, up to 10 message patterns (count, span, an example and a ref) and, for a series item or an item planned with a series, its digest. The digest replaces the single buckets, which the model would pay for on every later call; a summary of a narrower window reads any part again. A source scope matches a column's whole value or, with `match: "phrase"`, words inside an analyzed text column. Use `match: "substring"` for literal character matching inside text or keyword values. Cite `reach_ref` for the measurement of `failing` over `total`. With `group_by`, one or two mapped columns give up to ten groups by count, including zero-failure groups. Multivalued groups may overlap. The `CATEGORIZE` grouping needs a platinum or trial license; without one the summary falls back to examples. Each example can carry `service.name`, `trace.id`, `transaction.id` and `http.request.id` from that same row. These values do not describe the whole pattern. Column discovery requests names, not values, from the newest 20 rows. The summary suggests up to 20 populated names and reports `columns_omitted`.
 - `platform.nightshift.detection_sample_logs`: up to 20 rows of the named columns, newest or oldest first, each with a ref the triager cites in `row_refs`. Omit `fields` to preview up to 10 populated fields per row after the indicator's projection. The preview favors fields that tell the rows apart (held by some rows only, or with values that repeat) over ids and constants, and reports `fields_omitted` when it leaves out populated fields. Use explicit names to focus a follow-up; names that do not exist come back in `unknown_fields` beside the rows. A `logs-` ref hashes the query, so one read serves every case on its source.
 - `platform.nightshift.lookup_service_topology`: what the dependency map of a source links to up to 10 names, each edge once, and whether each name is in the topology. It follows one hop unless `depth` asks for more. It runs as the detection service account, under the same privilege check as the case.
 
@@ -148,7 +158,7 @@ another through services that have no signal. So candidates are a shortlist, not
 triager may name any earlier case of the batch in `join_event_id`, when rows it read for the case,
 such as a source read filtered by a trace or request id both cases carry, show the failures are
 connected. The time gap then comes from the two signals' windows, since `minutes_apart` exists
-only on a candidate. Nothing validates the id yet.
+only on a candidate.
 
 Both ends of a failing path can come before its middle, and then neither end relates to the other. A
 signal with no earlier `same_entity` or `ki_edge` candidate is also offered the earlier signals it
@@ -157,15 +167,48 @@ them; the rest take the places its weaker candidates leave.
 Every step must be a `same_entity` or `ki_edge` relation between two signals, so a service without a
 signal links nothing. The engine's own scoring does not do this.
 
-The engine does not call the triager. A `/converse` reply is chat text: Agent Builder's system
-prompt asks the model to write for a person, in Markdown with JSON in code blocks, while the
-triager's instructions ask for the JSON object alone, and `/converse` cannot bind a reply to a
-schema. A model may still put text or a code fence around the answer, so a caller takes the JSON
-object that holds `answers`; only a run through `executeAgent` with an output schema guarantees the
-shape. The answers are unvalidated: checking
-them against the case and the rows the run read, and storing them, are left to the caller. The cap
-of 10 cases per batch is provisional until a full batch is measured against the 120,000-character
-limit per case.
+#### The triager service
+
+**Triage → Run batch triage** runs the judge on the current space's signals through
+`POST /internal/nightshift/detection/_triager_replay`. Replay waits under Agent Builder's limits
+and returns validated answers in `results` and diagnostics in `activity`. Scheduled ticks still
+generate signals. Replay uses GPT-6 Luna by default, like Discovery. To select a different endpoint
+for replay, use **Model management > Feature settings > Nightshift > Detection triager**.
+With **Default connector only** on, replay runs only when the default connector is GPT-6 Luna.
+With any other default, the model is blocked and every case gets the template.
+Only the connector saved for Detection triager is used: its saved reasoning effort is not applied.
+
+The service batches up to ten cases, keeps the newest case per series, and falls back to a
+medium-severity template when the judge cannot answer or exceeds its budget.
+
+**Triage → Run sequential triage (dry run)** on `/app/nightshiftDetectionDebug` replays
+the latest stored signal per series, up to ten series,
+oldest minute first and highest importance first within a minute. It starts with an empty working
+set and applies each outcome before judging the next signal. Like batch replay, it waits under
+Agent Builder's limits. Each replay starts its judge and new-event counts at zero. The result
+shows the signal outcomes and simulated event membership.
+Expand **Raw response** to inspect judge answers and activity, or use **Cancel dry run** to stop
+an in-progress replay. The replay writes no signals or events.
+
+Both replay modes ground cases against stored readings in the current space and use the space's
+bound detection agent.
+
+Setup returns `triagerBindingWarning` if judge binding fails. The engine stays enabled and replay
+uses the template until the judge is bound. An Agent Builder admin with `manage_security` and
+profile write access can rerun setup to bind the judge.
+An unbound profile must be system-owned, unmodified and Shared without explicit grants.
+For an edited unbound profile, save any changes, delete it in Agent Builder, and rerun setup to
+reinstall and bind it. Deleting the profile removes its saved configuration.
+
+```yaml
+xpack.nightshiftDetection.triager:
+  mode: judge
+  spaceModes:
+    evals: template
+  maxCallsPerRun: 8
+  maxCallsPerDay: 500
+  timeoutMs: 60000
+```
 
 The instructions are `server/agents/detection_triager/instructions/detection_triager.md.text`.
 
@@ -200,6 +243,18 @@ Two clients, two identities:
   `SpaceRunLock` takes in `.kibana_locks` (`@kbn/lock-manager`). The engine's data streams are
   registered with Core, which installs a stream's template only on its first `initializeClient`, so
   their writes go through Core's data stream client: the same kibana_system user.
+
+Events live in `.rule-events`. The hidden `.nightshift-detection_engine-triage-queue` data stream
+retains immutable queue revisions for 30 days. Core scopes writes and searches to the run's space.
+Each series and bucket progresses from pending to decided to published. A delayed enqueue cannot
+outrank a saved decision or publication. Resume the saved decision on retry.
+
+Deduplicate `queue_id` across pages within each tick. After rollover, replaying a reading with a
+different priority can place it on another page. Deferred entries stay eligible for later ticks.
+
+Run triage under the existing `SpaceRunLock`. Concurrent appends cannot enforce exclusive ownership.
+Before tick integration, verify the replay window fits retention and handle ambiguous publication
+acknowledgements.
 
 ## Activity log
 

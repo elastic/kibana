@@ -51,7 +51,7 @@ export const EpisodeActionPolicyHistoryTab = ({ episodeId, episodeStart }: Props
     perPage,
     search: searchParam,
     outcomes: outcomesParam,
-    episodeIds: [episodeId],
+    alertIds: [episodeId],
     from: episodeStart,
   });
 
@@ -115,7 +115,7 @@ export const EpisodeActionPolicyHistoryTab = ({ episodeId, episodeStart }: Props
             onChangeItemsPerPage={onChangeItemsPerPage}
             onPolicyClick={setPolicyToViewId}
             noItemsMessage={isFiltered ? <FilteredEmptyState /> : <PoliciesEmptyState />}
-            showEpisodeColumns={false}
+            showAlertColumns={false}
             showRulesColumn={false}
           />
         </>

@@ -15,9 +15,15 @@ import { TRIAGER_BATCH_MAX } from '../../../common/detection_triager_answer';
 import { DependencyMap } from '../dependency_map/tokens';
 import type { AccountScope } from '../engine/account_scope';
 import { KnowledgeIndicators, Sources } from '../engine/tokens';
+import { EvidencePlanMismatchError } from '../errors/evidence_plan_mismatch_error';
 import { GROUNDING_BOUNDS } from '../grounding/grounding_limits';
 import type { DetectionAccountService } from '../service_account/detection_account';
 import { summarizeLogs } from '../grounding/summarize/summarize_logs';
+import { DetectionSignalStore } from '../signals/signal_store';
+import { wrapReading } from '../signals/wrap_reading';
+import { getSeriesKey } from '../strategies/series_key';
+import type { DetectionSignalReading } from '../strategies/types';
+import { buildCase } from './build_case';
 import { groundBatchEvidence } from './ground_batch_evidence';
 import { DetectionCaseBuilder } from './detection_case_builder';
 
@@ -158,10 +164,12 @@ const setup = ({
     edgesOf: jest.fn().mockResolvedValue({ edges, coverage: 'complete', in_topology: true }),
     neighborhoodOf: jest.fn(),
   };
+  const readHistory = jest.fn();
   const tokens = new Map<unknown, unknown>([
     [KnowledgeIndicators, knowledge],
     [DependencyMap, dependencyMap],
     [Sources, { list: async () => [{ id: 'source-1', view_name: '$.view-1' }] }],
+    [DetectionSignalStore, { readHistory }],
   ]);
   const accountScope = {
     run: jest.fn(({ fn }) => fn({ get: (token: unknown) => tokens.get(token) })),
@@ -176,10 +184,140 @@ const setup = ({
     loggingSystemMock.createLogger(),
     elasticsearch
   );
-  return { builder, request, elasticsearch, asDetectionEngineAccount, dependencyMap };
+  return {
+    builder,
+    request,
+    elasticsearch,
+    asDetectionEngineAccount,
+    dependencyMap,
+    readHistory,
+    knowledge,
+  };
 };
 
 describe('DetectionCaseBuilder', () => {
+  it('grounds a join case only when its signal and member evidence match stored readings', async () => {
+    const { builder, request, readHistory } = setup();
+    const start = Date.parse('2026-11-13T10:00:00.000Z');
+    const reading: DetectionSignalReading = {
+      fingerprint: 'checkout-errors',
+      status: 'breached',
+      entity: { type: 'service', name: 'checkout' },
+      bucket_start: start,
+      bucket_end: start + 60_000,
+      value: 10,
+      unit: 'matches',
+      title: 'Checkout errors',
+      description: '',
+      importance: 50,
+      evidence_esql:
+        'FROM checkout-logs | WHERE @timestamp >= "2026-11-13T10:00:00.000Z" AND @timestamp < "2026-11-13T10:01:00.000Z"',
+      role: 'primary',
+      compare_with_normal: false,
+      details: {},
+    };
+    const signal = wrapReading({
+      reading,
+      spaceId: 'default',
+      strategyId: 'known_failures',
+      strategyVersion: 1,
+      scheduledMinute: reading.bucket_end,
+    });
+    if (signal.dropped) throw new Error(signal.note);
+    const caseId = signal.signal.group_hash;
+    const member: DetectionSignalReading = {
+      ...reading,
+      fingerprint: 'search-errors',
+      bucket_start: start - 60_000,
+      bucket_end: start,
+      evidence_esql:
+        'FROM search-logs | WHERE @timestamp >= "2026-11-13T09:59:00.000Z" AND @timestamp < "2026-11-13T10:00:00.000Z"',
+    };
+    const memberSignal = wrapReading({
+      reading: member,
+      spaceId: 'default',
+      strategyId: 'known_failures',
+      strategyVersion: 1,
+      scheduledMinute: member.bucket_end,
+    });
+    if (memberSignal.dropped) throw new Error(memberSignal.note);
+    const { case: judgeCase } = buildCase({
+      kind: 'join',
+      signal: signal.signal,
+      candidates: [
+        {
+          relation: 'working_set',
+          reasons: [],
+          event: {
+            id: 'existing-event',
+            title: member.title,
+            summary: member.description,
+            status: 'active',
+            members: [
+              {
+                group_hash: memberSignal.signal.group_hash,
+                title: member.title,
+                entity: member.entity,
+                evidence_esql: member.evidence_esql,
+                source_id: 'source-1',
+                strategy: 'known_failures',
+                unit: member.unit,
+                importance: member.importance,
+              },
+            ],
+          },
+        },
+      ],
+    });
+    const params = {
+      request,
+      spaceId: 'default',
+      cases: [{ detection_id: caseId, case: judgeCase }],
+      plan: {
+        signals: [
+          {
+            caseId,
+            strategy: 'known_failures',
+            strategyVersion: 1,
+            fingerprint: reading.fingerprint,
+            bucketStart: start,
+          },
+        ],
+        memberSignals: [
+          {
+            caseId: memberSignal.signal.group_hash,
+            strategy: 'known_failures',
+            strategyVersion: 1,
+            fingerprint: member.fingerprint,
+            bucketStart: member.bucket_start,
+          },
+        ],
+      },
+    };
+    const readings = new Map([
+      [getSeriesKey(reading), [reading]],
+      [getSeriesKey(member), [member]],
+    ]);
+    readHistory.mockResolvedValue(readings);
+    const read = jest.mocked(summarizeLogs).mockReset().mockResolvedValue({ status: 'empty' });
+
+    await builder.groundBatch(params);
+
+    expect(read).toHaveBeenCalledTimes(2);
+    read.mockClear();
+    const alteredCases = structuredClone(params.cases);
+    alteredCases[0].case.evidence[1].query = 'FROM unrelated-logs';
+    await expect(builder.groundBatch({ ...params, cases: alteredCases })).rejects.toThrow(
+      EvidencePlanMismatchError
+    );
+
+    readings.set(getSeriesKey(reading), [
+      { ...reading, evidence_esql: 'FROM updated-checkout-logs' },
+    ]);
+    await expect(builder.groundBatch(params)).rejects.toThrow(EvidencePlanMismatchError);
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it("builds the detection's case with its evidence planned as a query, and runs none", async () => {
     const { builder, request } = setup();
 
@@ -228,6 +366,18 @@ describe('DetectionCaseBuilder', () => {
     );
     expect(summaries.get(original)).toEqual({ status: 'empty' });
     expect(summaries.has(shared)).toBe(false);
+  });
+
+  it('treats a rule removed after planning as an evidence plan mismatch', async () => {
+    const { builder, request, knowledge } = setup();
+    const params = { request, spaceId: 'default', detections: [detection()] };
+    const batch = await builder.buildBatch(params);
+    knowledge.listQueries.mockResolvedValue([]);
+
+    await expect(builder.groundBatch({ ...params, ...batch })).rejects.toThrow(
+      EvidencePlanMismatchError
+    );
+    await expect(builder.buildBatch(params)).rejects.toMatchObject({ statusCode: 400 });
   });
 
   it('checks read privileges again and refuses altered side queries before reading logs', async () => {
