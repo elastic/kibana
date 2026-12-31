@@ -15,7 +15,7 @@ The Model Context Protocol (MCP) connector communicates with remote [MCP](https:
 Before you create an MCP connector:
 
 - On {{serverless-full}}, you need a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder or Workflows, which use this connector. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
-- On {{stack}} deployments or clusters, you need an [Enterprise subscription](https://www.elastic.co/subscriptions). With a lower subscription, the connector fails with `Action type .mcp is disabled because your basic license does not support it`.
+- On {{stack}} deployments or clusters, you need an [Enterprise subscription](https://www.elastic.co/subscriptions). With a lower subscription, the connector fails with an error that names your current license, such as `Action type .mcp is disabled because your basic license does not support it`.
 - The MCP server must support the [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#streamable-http) transport. The connector doesn't support the older HTTP+SSE transport or stdio. A server that only supports HTTP+SSE fails with an error such as `Method Not Allowed`. To use a stdio server, put a proxy in front of it that exposes a Streamable HTTP endpoint.
 
 ## Create connectors in {{kib}} [define-mcp-ui]
