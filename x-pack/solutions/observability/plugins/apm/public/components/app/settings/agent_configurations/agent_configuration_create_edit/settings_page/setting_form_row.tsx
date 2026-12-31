@@ -25,6 +25,7 @@ import {
   amountAndUnitToString,
   amountAndUnitToObject,
 } from '../../../../../../../common/agent_configuration/amount_and_unit';
+import { DeclarativeInstrumentation } from './declarative_instrumentation';
 import { SelectWithPlaceholder } from '../../../../../shared/select_with_placeholder';
 
 function FormRow({
@@ -36,6 +37,15 @@ function FormRow({
   value?: string;
   onChange: ({ key, value }: { key: string; value: string }) => void;
 }) {
+  if (setting.key === 'declarative_instrumentation') {
+    return (
+      <DeclarativeInstrumentation
+        value={value}
+        onChange={(next) => onChange({ key: setting.key, value: next })}
+      />
+    );
+  }
+
   switch (setting.type) {
     case 'float':
     case 'text': {

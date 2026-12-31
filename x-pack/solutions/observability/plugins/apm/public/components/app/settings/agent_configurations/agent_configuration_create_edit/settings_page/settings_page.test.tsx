@@ -6,8 +6,9 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { saveConfig } from './save_config';
 import { SettingsPage } from './settings_page';
 import { FETCH_STATUS } from '../../../../../../hooks/use_fetcher';
 import type { AgentConfigurationIntake } from '../../../../../../../common/agent_configuration/configuration_types';
@@ -29,10 +30,8 @@ jest.mock('../../../../../../context/apm_plugin/use_apm_plugin_context', () => (
 }));
 
 jest.mock('@kbn/observability-shared-plugin/public', () => ({
-  BottomBarActions: ({ children, ...props }: any) => (
-    <div data-test-subj="bottom-bar-actions" {...props}>
-      {children}
-    </div>
+  BottomBarActions: ({ onSave, saveLabel }: { onSave: () => void; saveLabel: string }) => (
+    <button onClick={onSave}>{saveLabel}</button>
   ),
   useUiTracker: () => jest.fn(),
 }));
@@ -41,25 +40,15 @@ jest.mock('./save_config', () => ({
   saveConfig: jest.fn(),
 }));
 
-// Mock setting definitions to provide test data
-jest.mock('../../../../../../../common/agent_configuration/setting_definitions', () => ({
-  settingDefinitions: [
-    {
-      key: 'transaction_sample_rate',
-      type: 'float',
-      category: 'Performance',
-      label: 'Transaction sample rate',
-    },
-    {
-      key: 'span_compression_enabled',
-      type: 'boolean',
-      category: 'Performance',
-      label: 'Span compression enabled',
-    },
-  ],
-  filterByAgent: () => (setting: any) => true,
-  validateSetting: () => ({ isValid: true }),
-}));
+jest.mock('../../../../../../../common/agent_configuration/setting_definitions', () => {
+  const definitions = jest.requireActual<typeof import('@kbn/apm-common')>('@kbn/apm-common');
+  return {
+    ...definitions,
+    settingDefinitions: definitions.settingDefinitions.filter(({ key }) =>
+      ['logging_level', 'declarative_instrumentation'].includes(key)
+    ),
+  };
+});
 
 jest.mock('@kbn/elastic-agent-utils', () => ({
   ...jest.requireActual('@kbn/elastic-agent-utils'),
@@ -113,6 +102,57 @@ describe('SettingsPage - Advanced Configuration', () => {
     mockedIsRumOrMobileAgentName.mockReturnValue(false);
   });
 
+  it('edits declarative instrumentation targets outside Advanced Configuration and omits the key when restoring local settings', async () => {
+    const initialSettings = {
+      declarative_instrumentation: '{"app:checkout":{"events":["CALL"]}}',
+      logging_level: 'info',
+    };
+    function EditPage() {
+      const [newConfig, setNewConfig] = React.useState<AgentConfigurationIntake>({
+        ...defaultProps.newConfig,
+        agent_name: 'opentelemetry/python/elastic',
+        settings: initialSettings,
+      });
+      return (
+        <SettingsPage
+          {...defaultProps}
+          isEditMode
+          newConfig={newConfig}
+          setNewConfig={setNewConfig}
+          unsavedChanges={newConfig.settings}
+        />
+      );
+    }
+    render(
+      <MemoryRouter>
+        <IntlProvider locale="en">
+          <EditPage />
+        </IntlProvider>
+      </MemoryRouter>
+    );
+    expect(
+      screen.queryByTestId('apmSettingsAdvancedConfigurationKeyField')
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('Declarative instrumentation')).toBeInTheDocument();
+    expect(screen.getByText('app:OrderService.checkout_*')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Saving targets here replaces the entire local target list/)
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit app:checkout' }));
+    fireEvent.keyPress(screen.getByLabelText('Target reference'), { key: 'Enter', charCode: 13 });
+    expect(saveConfig).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use local settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save configuration' }));
+    await waitFor(() =>
+      expect(saveConfig).toHaveBeenCalledWith(
+        expect.objectContaining({
+          config: expect.objectContaining({ settings: { logging_level: 'info' } }),
+        })
+      )
+    );
+  });
+
   describe('when agent is EDOT agent', () => {
     it('should show advanced configuration section', () => {
       renderSettingsPage({
@@ -122,6 +162,7 @@ describe('SettingsPage - Advanced Configuration', () => {
         },
       });
 
+      expect(screen.queryByText('Declarative instrumentation')).not.toBeInTheDocument();
       // Advanced Configuration section should be visible
       expect(screen.getByText('Advanced Configuration')).toBeInTheDocument();
       expect(
@@ -137,11 +178,11 @@ describe('SettingsPage - Advanced Configuration', () => {
           ...defaultProps.newConfig,
           agent_name: 'opentelemetry/dotnet/elastic', // Real EDOT agent name
           settings: {
-            // These are custom settings (not in the mocked predefined list)
+            // These are custom settings
             'custom.otel.setting': 'custom-value',
             'my.custom.config': 'another-value',
             // This is a predefined setting (should not show in advanced config)
-            transaction_sample_rate: '0.5',
+            logging_level: 'info',
           },
         },
       });

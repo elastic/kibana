@@ -88,6 +88,11 @@ Array [
     "validationType": "string",
   },
   Object {
+    "key": "declarative_instrumentation",
+    "type": "text",
+    "validationType": "string",
+  },
+  Object {
     "key": "dedot_custom_metrics",
     "type": "boolean",
     "validationType": "union",

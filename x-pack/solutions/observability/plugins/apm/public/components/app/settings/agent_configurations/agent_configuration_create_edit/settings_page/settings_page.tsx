@@ -227,7 +227,12 @@ export function SettingsPage({
         <form
           onKeyPress={(e) => {
             const didClickEnter = e.which === 13;
-            if (didClickEnter && isFormValid) {
+            if (
+              didClickEnter &&
+              e.target instanceof HTMLInputElement &&
+              e.target.form === e.currentTarget &&
+              isFormValid
+            ) {
               e.preventDefault();
               handleSubmitEvent();
             }
