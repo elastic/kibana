@@ -9,7 +9,7 @@
 
 import type { TypeOf } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
-import { tiersConfigSchema } from '@kbn/core-pricing-common/src/pricing_tiers_config';
+import { tiersConfigSchema } from '@kbn/core-pricing-common/internal';
 
 export const pricingConfig = {
   path: 'pricing',

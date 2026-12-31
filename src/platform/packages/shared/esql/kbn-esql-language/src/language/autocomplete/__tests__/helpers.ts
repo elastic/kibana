@@ -14,7 +14,7 @@ import {
   type EsqlFieldType,
   esqlFieldTypes,
 } from '@kbn/esql-types';
-import type { PricingProduct } from '@kbn/core-pricing-common/src/types';
+import type { PricingProduct } from '@kbn/core-pricing-common';
 import {
   type FunctionParameterType,
   type FunctionReturnType,

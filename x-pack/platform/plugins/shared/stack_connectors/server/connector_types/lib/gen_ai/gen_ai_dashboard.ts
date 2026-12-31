@@ -6,7 +6,7 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import type { SavedObject } from '@kbn/core-saved-objects-common/src/server_types';
+import type { SavedObject } from '@kbn/core-saved-objects-common/server';
 import {
   CONNECTOR_NAME as BEDROCK_TITLE,
   CONNECTOR_ID as BEDROCK_CONNECTOR_ID,

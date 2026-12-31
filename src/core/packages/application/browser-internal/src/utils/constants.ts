@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { AppDeepLinkLocations } from '@kbn/core-application-browser/src/application';
+import type { AppDeepLinkLocations } from '@kbn/core-application-browser';
 
 export const DEFAULT_APP_VISIBILITY: AppDeepLinkLocations[] = [
   'globalSearch',

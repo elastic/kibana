@@ -8,7 +8,7 @@ import expect from 'expect';
 import {
   ELASTIC_HTTP_VERSION_HEADER,
   X_ELASTIC_INTERNAL_ORIGIN_REQUEST,
-} from '@kbn/core-http-common/src/constants';
+} from '@kbn/core-http-common';
 import {
   API_VERSIONS,
   MONITORING_ENGINE_INIT_URL,

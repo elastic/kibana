@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { SavedObjectReference } from '@kbn/core-saved-objects-common/src/server_types';
+import type { SavedObjectReference } from '@kbn/core-saved-objects-common/server';
 import type { SavedObjectAttachmentType, SupportedSavedObjectType } from './helpers';
 import type { AttachmentUIV2 } from '../../../../../common/ui/types';
 

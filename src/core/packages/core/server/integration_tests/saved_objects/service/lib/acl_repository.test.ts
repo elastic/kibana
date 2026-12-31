@@ -11,7 +11,7 @@ import { URL } from 'url';
 import type { AccessPolicy, GeneralAccess } from '@kbn/ols';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import type { ISavedObjectsRepository } from '@kbn/core-saved-objects-api-server';
-import { createFailClosedOlsExtension } from '@kbn/core-saved-objects-api-server-internal/src/lib/fail_closed_ols_extension';
+import { createFailClosedOlsExtension } from '@kbn/core-saved-objects-api-server-internal';
 import { MAIN_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
 import type { Root } from '@kbn/core-root-server/internal';
 import {

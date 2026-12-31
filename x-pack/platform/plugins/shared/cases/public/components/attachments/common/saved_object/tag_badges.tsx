@@ -7,7 +7,7 @@
 
 import React, { useMemo } from 'react';
 import { EuiBadge, EuiBadgeGroup, EuiToolTip } from '@elastic/eui';
-import type { SavedObjectReference } from '@kbn/core-saved-objects-common/src/server_types';
+import type { SavedObjectReference } from '@kbn/core-saved-objects-common/server';
 import type { SavedObjectsTaggingApi } from '@kbn/saved-objects-tagging-oss-plugin/public';
 import * as i18n from './translations';
 

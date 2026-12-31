@@ -23,17 +23,26 @@ describe('Core package entry points', () => {
     expect(classify('src/node_service.ts').visibility).toBe('private');
   });
 
-  it.each(['config/server', 'http/browser'])(
-    'shares %s test helpers without exposing the service',
-    (pkg) => {
-      const dir = resolve(REPO_ROOT, 'src/core/packages', pkg);
-      expect(classifier.classify(resolve(dir, 'test_helpers.ts'))).toMatchObject({
-        visibility: 'shared',
-        type: 'tests or mocks',
-      });
-      expect(classifier.classify(resolve(dir, 'internal.ts')).visibility).toBe('private');
-    }
-  );
+  it('keeps source private even for a contract-only project', () => {
+    const notifications = resolve(REPO_ROOT, 'src/core/packages/notifications/browser');
+    expect(classifier.classify(resolve(notifications, 'index.ts')).visibility).toBe('shared');
+    expect(
+      classifier.classify(resolve(notifications, 'src/notifications_contracts.ts')).visibility
+    ).toBe('private');
+  });
+
+  it.each([
+    ['config/server', 'internal.ts'],
+    ['http/browser', 'internal.ts'],
+    ['notifications/browser-internal', 'index.ts'],
+  ])('shares %s test helpers without exposing the service', (pkg, service) => {
+    const dir = resolve(REPO_ROOT, 'src/core/packages', pkg);
+    expect(classifier.classify(resolve(dir, 'test_helpers.ts'))).toMatchObject({
+      visibility: 'shared',
+      type: 'tests or mocks',
+    });
+    expect(classifier.classify(resolve(dir, service)).visibility).toBe('private');
+  });
 
   it.each(['data-streams', 'lifecycle', 'user-storage'])(
     'keeps %s internal mocks private',

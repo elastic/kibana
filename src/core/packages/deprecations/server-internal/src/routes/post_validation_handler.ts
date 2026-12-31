@@ -12,7 +12,7 @@ import { ensureRawRequest, type CoreKibanaRequest } from '@kbn/core-http-router-
 import type { InternalHttpServiceSetup } from '@kbn/core-http-server-internal';
 import type { PostValidationMetadata } from '@kbn/core-http-server';
 import type { Logger } from '@kbn/logging';
-import { getEcsResponseLog } from '@kbn/core-http-server-internal/src/logging';
+import { getEcsResponseLog } from '@kbn/core-http-server-internal/logging';
 import { buildApiDeprecationId } from '../deprecations';
 import { getIsRouteApiDeprecation, getIsAccessApiDeprecation } from '../deprecations';
 

@@ -73,7 +73,7 @@ export {
   USAGE_COUNTERS_SAVED_OBJECT_INDEX,
   ALL_SAVED_OBJECT_INDICES,
   SEARCH_SOLUTION_SAVED_OBJECT_INDEX,
-} from './src/saved_objects_index_pattern';
+} from './indices';
 export {
   MAX_SAVED_OBJECT_TYPE_LENGTH,
   MAX_SAVED_OBJECT_ID_LENGTH,
@@ -112,6 +112,8 @@ export type {
   AuthorizationTypeEntry,
   AuthorizationTypeMap,
   CheckAuthorizationResult,
+  GetObjectsRequiringPrivilegeCheckResult,
+  ObjectRequiringPrivilegeCheckResult,
   RedactNamespacesParams,
   ISavedObjectsSecurityExtension,
   AuthorizeCreateObject,

@@ -19,7 +19,7 @@ import {
   getCreateAlertSummarySchemaMock,
 } from '../../__mocks__/alert_summary.mock';
 import type { AuthenticatedUser } from '@kbn/core-security-common';
-import { mockAuthenticatedUser } from '@kbn/core-security-common/src/authentication/authenticated_user.mock';
+import { mockAuthenticatedUser } from '@kbn/core-security-common/mocks';
 
 const mockEsSearchResponse = getAlertSummarySearchEsMock();
 const mockAlertSummaryUpdateProps = getUpdateAlertSummarySchemaMock();

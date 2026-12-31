@@ -14,7 +14,7 @@ import {
   SECURITY_SOLUTION_OWNER,
 } from '@kbn/cases-plugin/common/constants';
 import { constructFileKindIdByOwner } from '@kbn/cases-plugin/common/files';
-import { ALERTING_CASES_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server/src/saved_objects_index_pattern';
+import { ALERTING_CASES_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server/indices';
 import { FILE_SO_TYPE } from '@kbn/files-plugin/common';
 import type { AttachmentRequestV2 } from '@kbn/cases-plugin/common/types/api';
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';

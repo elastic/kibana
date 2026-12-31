@@ -57,3 +57,4 @@ export {
   type DocumentsTransformFailed,
   type DocumentsTransformSuccess,
 } from './src/core';
+export { getOutdatedDocumentsQuery } from './src/zdt/utils';

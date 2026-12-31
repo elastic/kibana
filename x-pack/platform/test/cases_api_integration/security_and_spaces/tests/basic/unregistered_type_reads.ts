@@ -11,7 +11,7 @@ import {
   LEGACY_ML_ANOMALY_SWIMLANE_ATTACHMENT_TYPE,
   ML_ANOMALY_SWIMLANE_ATTACHMENT_TYPE,
 } from '@kbn/cases-plugin/common/constants';
-import { ALERTING_CASES_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server/src/saved_objects_index_pattern';
+import { ALERTING_CASES_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server/indices';
 import type { FtrProviderContext } from '../../../common/ftr_provider_context';
 import { postCaseReq } from '../../../common/lib/mock';
 import {

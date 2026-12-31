@@ -12,6 +12,7 @@ import type {
   EvaluationContext,
   FeatureFlagsSetup,
   FeatureFlagsStart,
+  InitialFeatureFlagsGetter,
   MultiContextEvaluationContext,
 } from '@kbn/core-feature-flags-server';
 import type { Logger } from '@kbn/logging';
@@ -45,7 +46,6 @@ import {
   debounceTime,
 } from 'rxjs';
 import { get } from 'lodash';
-import type { InitialFeatureFlagsGetter } from '@kbn/core-feature-flags-server/src/contracts';
 import type { IRouter } from '@kbn/core-http-server';
 import type { InternalHttpServiceSetup } from '@kbn/core-http-server-internal';
 import type { ISavedObjectsRepository } from '@kbn/core-saved-objects-api-server';

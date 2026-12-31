@@ -12,7 +12,7 @@ import type {
   CheckAuthorizationResult,
   GetObjectsRequiringPrivilegeCheckResult,
   ObjectRequiringPrivilegeCheckResult,
-} from '@kbn/core-saved-objects-server/src/extensions/security';
+} from '@kbn/core-saved-objects-server';
 import type { AuthenticatedUser } from '@kbn/security-plugin-types-common';
 
 import { SecurityAction } from '.';

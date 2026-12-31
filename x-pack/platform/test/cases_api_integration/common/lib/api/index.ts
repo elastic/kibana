@@ -8,7 +8,7 @@
 import expect from '@kbn/expect';
 import type { Client, estypes, TransportResult } from '@elastic/elasticsearch';
 import type { GetResponse } from '@elastic/elasticsearch/lib/api/types';
-import { ALERTING_CASES_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server/src/saved_objects_index_pattern';
+import { ALERTING_CASES_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server/indices';
 
 import type SuperTest from 'supertest';
 import {

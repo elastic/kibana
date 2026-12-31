@@ -274,15 +274,8 @@ export class RepoSourceClassifier {
 
     // Core entry points can have different visibility even when they share a package.
     if (path.getRepoRel().startsWith('src/core/packages/')) {
-      const pkg = path.getPkgInfo();
-      const entry = pkg?.rel;
-      if (
-        entry === 'internal.ts' ||
-        entry === 'internal.mocks.ts' ||
-        (pkg &&
-          entry?.startsWith('src/') &&
-          this.resolver.resolve('./internal', pkg.pkgDir)?.type === 'file')
-      ) {
+      const entry = path.getPkgInfo()?.rel;
+      if (entry === 'internal.ts' || entry === 'internal.mocks.ts' || entry?.startsWith('src/')) {
         return 'private';
       }
       if (entry === 'mocks.ts' || entry === 'test_helpers.ts') {

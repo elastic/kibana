@@ -53,7 +53,6 @@ export const CORE_PRIVATE_IMPORTERS: ReadonlySet<string> = new Set([
   'src/platform/test/functional/page_objects/solution_navigation.ts',
   'src/platform/test/functional/services/global_nav.ts',
   'src/platform/test_plugins/plugin_functional/core_plugin_deep_links/public/plugin.tsx',
-  'x-pack/platform/plugins/private/intercepts/public/prompter/service/intercept_dialog_service.test.tsx',
   'x-pack/platform/plugins/private/reporting/public/management/components/create_scheduled_report_form.tsx',
   'x-pack/platform/plugins/private/reporting/public/management/components/edit_scheduled_report_flyout.tsx',
   'x-pack/platform/plugins/shared/alerting/server/saved_objects/partially_update_rule.ts',

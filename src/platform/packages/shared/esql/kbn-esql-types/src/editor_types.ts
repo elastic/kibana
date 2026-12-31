@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import type { ILicense } from '@kbn/licensing-types';
-import type { PricingProduct } from '@kbn/core-pricing-common/src/types';
+import type { PricingProduct } from '@kbn/core-pricing-common';
 import type { RecommendedField, RecommendedQuery } from './extensions_autocomplete_types';
 import type {
   ESQLSourceResult,

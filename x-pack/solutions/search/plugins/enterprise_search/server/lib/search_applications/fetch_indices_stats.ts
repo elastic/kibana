@@ -6,7 +6,7 @@
  */
 
 import type { MsearchRequestItem, SearchTotalHits } from '@elastic/elasticsearch/lib/api/types';
-import type { IScopedClusterClient } from '@kbn/core-elasticsearch-server/src/client/scoped_cluster_client';
+import type { IScopedClusterClient } from '@kbn/core-elasticsearch-server';
 
 import type { EnterpriseSearchApplicationIndex } from '../../../common/types/search_applications';
 

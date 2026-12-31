@@ -5,5 +5,8 @@
     "@elastic/appex-sharedux"
   ],
   "group": "platform",
-  "visibility": "private"
+  "visibility": "private",
+  "build": {
+    "extraExcludes": ["test_helpers.ts"]
+  }
 }

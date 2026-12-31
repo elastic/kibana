@@ -3,5 +3,8 @@
   "id": "@kbn/app-header",
   "owner": "@elastic/appex-sharedux",
   "group": "platform",
-  "visibility": "shared"
+  "visibility": "shared",
+  "build": {
+    "extraExcludes": ["test_helpers.ts"]
+  }
 }

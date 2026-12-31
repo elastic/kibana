@@ -15,8 +15,10 @@ import { errors } from '@elastic/elasticsearch';
 import numeral from '@elastic/numeral';
 import type { Logger } from '@kbn/logging';
 import { isMaximumResponseSizeExceededError, type ElasticsearchErrorDetails } from '@kbn/es-errors';
-import type { ElasticsearchApiToRedactInLogs } from '@kbn/core-elasticsearch-server';
-import type { ElasticsearchRequestLoggingOptions } from '@kbn/core-elasticsearch-server/src/client/client';
+import type {
+  ElasticsearchApiToRedactInLogs,
+  ElasticsearchRequestLoggingOptions,
+} from '@kbn/core-elasticsearch-server';
 import { getEcsResponseLog } from './get_ecs_response_log';
 
 /**
