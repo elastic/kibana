@@ -99,6 +99,7 @@ const createMockMessageEditor = (): {
       focus: jest.fn(),
       getContent: jest.fn(() => ''),
       setContent: jest.fn(),
+      replaceText: jest.fn(),
       insertText: jest.fn(),
       insertAttachmentPlaceholder: jest.fn(),
       isEmpty: false,

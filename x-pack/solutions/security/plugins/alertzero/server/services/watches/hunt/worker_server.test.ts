@@ -9,6 +9,7 @@ import { httpServerMock } from '@kbn/core/server/mocks';
 import { getPackageReportStepDefinition } from '../../../step_types/package_report';
 import { WORKER_SERVER_DEFINITIONS } from '../../../workers';
 import { createWorkerServerContextMock } from '../../../workers/worker_server_context.mock';
+import { MATCH_VALIDATION_FEATURE_FLAG } from './validation/validate_unlinked_matches';
 import { continuousThreatHuntServerDefinition } from './worker_server';
 
 jest.mock('../../../step_types/package_report', () => {
@@ -22,6 +23,26 @@ jest.mock('../../../step_types/package_report', () => {
 describe('continuousThreatHuntServerDefinition', () => {
   it('is listed in WORKER_SERVER_DEFINITIONS, so its steps are registered', () => {
     expect(WORKER_SERVER_DEFINITIONS).toContain(continuousThreatHuntServerDefinition);
+  });
+
+  it('declares the match validation flag, on unless the flag provider says otherwise', () => {
+    expect({
+      flag: MATCH_VALIDATION_FEATURE_FLAG,
+      declared: continuousThreatHuntServerDefinition.featureFlags,
+    }).toEqual({
+      flag: { key: 'alertzero.hunt.matchValidation.enabled', fallback: true },
+      declared: [MATCH_VALIDATION_FEATURE_FLAG],
+    });
+  });
+
+  it('serves the match validation flag fallback to its Hunt services before any flag value arrives', () => {
+    const context = createWorkerServerContextMock({ assertStarted: jest.fn() });
+    continuousThreatHuntServerDefinition.getStepDefinitions?.(context);
+    const [deps] = jest.mocked(getPackageReportStepDefinition).mock.lastCall ?? [];
+    if (!deps) throw new Error('getPackageReportStepDefinition was not called');
+
+    expect(deps.getHuntServices().isMatchValidationEnabled()).toBe(true);
+    expect(context.getFeatureFlag).toHaveBeenCalledWith(MATCH_VALIDATION_FEATURE_FLAG);
   });
 
   it('builds its packaging step without resolving any service before start', () => {

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import apm from 'elastic-apm-node';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import {
@@ -23,12 +24,20 @@ import type { WorkflowsExecutionEngineConfig } from '../config';
 import { emitWorkflowExecutionFailedEventIfFailed } from '../lib/emit_workflow_execution_failed_event';
 import { emitWorkflowStartFailureEvent } from '../lib/emit_workflow_start_failure_event';
 import { hasExecutionAccess } from '../lib/has_workflow_access';
-import { toWorkflowIdentityTaskError } from '../lib/workflow_identity_task_error';
+import {
+  assertOwnerRunCurrent,
+  isOwnerRun,
+  type StoredWorkflow,
+} from '../lib/resolve_owner_request';
+import {
+  getWorkflowIdentityFailure,
+  toWorkflowIdentityTaskError,
+} from '../lib/workflow_identity_task_error';
 import type { WorkflowsMeteringService } from '../metering';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import {
-  getExecutionServiceAccountId,
+  isPermanentMintFailure,
   withWorkflowExecutionIdentity,
 } from '../service_account_execution';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
@@ -39,10 +48,12 @@ import type {
 import type { ContextDependencies } from '../workflow_context_manager/types';
 import { workflowExecutionLoop } from '../workflow_execution_loop';
 import { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
+import { throwIfWorkflowTaskAborted } from '../workflow_task_shutdown';
 
 export interface RunWorkflowResult {
   /** Dormant queued `workflow:run` tasks must be deleted by Task Manager after handling. */
   shouldDeleteTask?: boolean;
+  retryOwnerVerification?: boolean;
 }
 
 async function runWorkflowWithRequest({
@@ -59,6 +70,7 @@ async function runWorkflowWithRequest({
   internalResumeWorkflowExecution,
   workflowExecutionRepository,
   stepExecutionRepository,
+  ownerWorkflow,
 }: {
   inlineExecution?: boolean;
   workflowRunId: string;
@@ -73,6 +85,7 @@ async function runWorkflowWithRequest({
   internalResumeWorkflowExecution?: InternalResumeWorkflowExecution;
   workflowExecutionRepository: WorkflowExecutionRepository;
   stepExecutionRepository: StepExecutionRepository;
+  ownerWorkflow?: StoredWorkflow;
 }): Promise<RunWorkflowResult | void> {
   // Span for setup/initialization phase
   const setupSpan = apm.startSpan('workflow setup', 'workflow', 'setup');
@@ -132,10 +145,15 @@ async function runWorkflowWithRequest({
     return;
   }
 
-  const currentWorkflow = await new WorkflowRepository({
-    esClient: dependencies.coreStart.elasticsearch.client.asInternalUser,
-    logger,
-  }).getWorkflow(execution.workflowId, spaceId, { includeGlobal: true, includeDeleted: true });
+  const currentWorkflow =
+    ownerWorkflow ??
+    (await new WorkflowRepository({
+      esClient: dependencies.coreStart.elasticsearch.client.asInternalUser,
+      logger,
+    }).getWorkflow(execution.workflowId, spaceId, {
+      includeGlobal: true,
+      includeDeleted: true,
+    }));
   // Older test executions have no isEphemeral flag and still require edit access.
   // Saved debug runs also require edit access, even when isEphemeral is false.
   const isDebugRun =
@@ -327,7 +345,10 @@ async function runWorkflowWithRequest({
 }
 
 export const runWorkflow = async (
-  params: Parameters<typeof runWorkflowWithRequest>[0]
+  params: Omit<Parameters<typeof runWorkflowWithRequest>[0], 'ownerWorkflow'> & {
+    /** Only workflow:run has a task to reschedule. Inline callers must finish the execution. */
+    canDeferOwnerVerification?: boolean;
+  }
 ): ReturnType<typeof runWorkflowWithRequest> => {
   const execution = await params.workflowExecutionRepository.getWorkflowExecutionById(
     params.workflowRunId,
@@ -345,7 +366,27 @@ export const runWorkflow = async (
     return;
   }
   let enteredExecution = false;
+  const ownerRun = isOwnerRun(execution);
   try {
+    if (ownerRun) {
+      const { dependencies, logger, spaceId, fakeRequest } = params;
+      throwIfWorkflowTaskAborted(params.signal);
+      const current = await new WorkflowRepository({
+        esClient: dependencies.coreStart.elasticsearch.client.asInternalUser,
+        logger,
+      }).getWorkflow(execution.workflowId, spaceId);
+      if (!current || execution.spaceId !== spaceId) {
+        throw Boom.conflict('This workflow owner activation is no longer current.');
+      }
+      throwIfWorkflowTaskAborted(params.signal);
+      await assertOwnerRunCurrent(current, execution, fakeRequest, dependencies);
+      throwIfWorkflowTaskAborted(params.signal);
+      enteredExecution = true;
+      return await runWorkflowWithRequest({
+        ...params,
+        ownerWorkflow: current,
+      });
+    }
     return await withWorkflowExecutionIdentity(
       params.dependencies.coreStart,
       execution,
@@ -356,23 +397,25 @@ export const runWorkflow = async (
       }
     );
   } catch (error) {
-    const isUnsupportedUserIdentity = execution.effectiveIdentity?.type === 'user';
-    if (
-      !enteredExecution &&
-      (getExecutionServiceAccountId(execution) || isUnsupportedUserIdentity)
-    ) {
-      const executionError = {
-        type: isUnsupportedUserIdentity
-          ? 'UnsupportedRunAsModeError'
-          : 'ServiceAccountExecutionError',
-        message: error instanceof Error ? error.message : String(error),
-      };
+    if (enteredExecution) throw error;
+    const transientOwnerFailure = ownerRun && !isPermanentMintFailure(error);
+    if (transientOwnerFailure && params.canDeferOwnerVerification && !execution.cancelRequested) {
+      throwIfWorkflowTaskAborted(params.signal);
+      return { retryOwnerVerification: true };
+    }
+    const executionError = ownerRun
+      ? {
+          type: 'OwnerExecutionError',
+          message: Boom.isBoom(error) ? error.message : 'Could not verify workflow owner access.',
+        }
+      : getWorkflowIdentityFailure(execution, error);
+    if (executionError) {
       const failedExecution = await finalizeWorkflowStartFailure({
         ...params,
         error: executionError,
       });
       if (!failedExecution) throw toWorkflowIdentityTaskError(error);
-      if (failedExecution.status === ExecutionStatus.FAILED) {
+      if (!ownerRun && failedExecution.status === ExecutionStatus.FAILED) {
         await emitWorkflowStartFailureEvent({
           execution: failedExecution,
           request: params.fakeRequest,
@@ -386,6 +429,8 @@ export const runWorkflow = async (
         workflowTaskManager: new WorkflowTaskManager(params.dependencies.taskManager),
         cloudSetup: params.dependencies.cloudSetup,
       });
+      // Once the task has exhausted its deferrals, a retry can only find the terminal run.
+      if (transientOwnerFailure && params.canDeferOwnerVerification !== undefined) return;
       throw toWorkflowIdentityTaskError(error);
     }
     throw error;

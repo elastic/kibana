@@ -19,7 +19,7 @@ project:
 dependsOn:
   - '@kbn/config'
   - '@kbn/shared-ux-utility'
-  - '@kbn/core-theme-browser-internal-types'
+  - '@kbn/core-theme-browser'
 tags:
   - shared-browser
   - package
