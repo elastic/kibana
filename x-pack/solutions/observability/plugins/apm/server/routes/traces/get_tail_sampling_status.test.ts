@@ -142,13 +142,15 @@ describe('getTailSamplingStatus', () => {
   });
 
   it.each([
-    [true, true],
-    [false, false],
-    [undefined, false],
-  ])('follows the managed tail sampling when stored enabled=%p', async (enabled, expected) => {
-    getStore.mockResolvedValue({
-      get: async () => (enabled === undefined ? undefined : { enabled }),
-    });
+    ['enabled and synced', { enabled: true, policyState: 'synced' }, true],
+    ['enabled and pending', { enabled: true, policyState: 'pending' }, true],
+    ['disabled and synced', { enabled: false, policyState: 'synced' }, false],
+    // Disabling failed or has not finished, so the collector may still be sampling.
+    ['disabled but the disable failed', { enabled: false, policyState: 'failed' }, true],
+    ['disabled but the disable is pending', { enabled: false, policyState: 'pending' }, true],
+    ['never saved', undefined, false],
+  ])('follows the managed tail sampling when it is %s', async (_, stored, expected) => {
+    getStore.mockResolvedValue({ get: async () => stored });
     expect(await getTailSamplingStatus(getResources({ managedFlag: true }))).toEqual({
       tailSamplingEnabled: expected,
     });

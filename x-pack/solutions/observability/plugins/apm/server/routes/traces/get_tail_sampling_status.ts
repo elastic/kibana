@@ -49,7 +49,12 @@ async function hasManagedTailSampling(resources: Resources): Promise<boolean> {
     return false;
   }
   const stored = await (await getTailSamplingStore(resources)).get();
-  return stored?.enabled === true;
+  if (!stored) {
+    return false;
+  }
+  // Disabling saves it as off but 'pending', and 'synced' only once the collector has dropped
+  // the policy: a failed or unfinished disable leaves it sampling.
+  return stored.enabled || stored.policyState !== 'synced';
 }
 
 /**
