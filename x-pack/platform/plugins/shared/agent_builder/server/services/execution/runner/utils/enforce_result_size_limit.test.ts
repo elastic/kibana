@@ -5,8 +5,9 @@
  * 2.0.
  */
 
-import { ToolResultType } from '@kbn/agent-builder-common';
+import { isNonInteractiveDeclinedResult, ToolResultType } from '@kbn/agent-builder-common';
 import type { ToolResult } from '@kbn/agent-builder-common';
+import { createNonInteractiveDeclinedResult } from '@kbn/agent-builder-server';
 import {
   enforceResultSizeLimit,
   hasSizeLimitedResult,
@@ -29,8 +30,8 @@ const serializedBytes = (results: ToolResult[]): number =>
   Buffer.byteLength(JSON.stringify({ results }), 'utf8');
 
 describe('enforceResultSizeLimit', () => {
-  it('limits a tool call to 128 KB', () => {
-    expect(MAX_TOOL_RESULT_BYTES).toBe(128 * 1024);
+  it('limits a tool call to 200 KB', () => {
+    expect(MAX_TOOL_RESULT_BYTES).toBe(200 * 1024);
   });
 
   it('returns the results unchanged when within the byte limit', () => {
@@ -53,7 +54,7 @@ describe('enforceResultSizeLimit', () => {
     expect(capped[0].type).toBe(ToolResultType.other);
     const content = (capped[0].data as { content: string }).content;
     expect(content).toContain('Tool result truncated');
-    expect(content).toContain('exceeded the 128 KB storage limit');
+    expect(content).toContain('exceeded the 200 KB storage limit');
     expect(content).toContain('call the tool again with a narrower request');
     // Soft ceiling: content is around the limit (notice + wrapper add a little on top).
     expect(Buffer.byteLength(content, 'utf8')).toBeLessThan(MAX_TOOL_RESULT_BYTES + 1024);
@@ -104,6 +105,19 @@ describe('enforceResultSizeLimit', () => {
 
     expect(capped[0].type).toBe(ToolResultType.error);
     expect((capped[0].data as { message: string }).message.length).toBeLessThan(2_000);
+  });
+
+  it('keeps an oversized error marked as an auto-declined prompt', () => {
+    const { results: capped } = enforceResultSizeLimit([
+      createNonInteractiveDeclinedResult('needs the user to confirm it', {
+        path: 'x'.repeat(MAX_TOOL_RESULT_BYTES),
+      }),
+    ]);
+
+    expect(capped).toHaveLength(1);
+    expect(isNonInteractiveDeclinedResult(capped[0])).toBe(true);
+    expect(hasSizeLimitedResult(capped)).toBe(true);
+    expect((capped[0].data as { message: string }).message).toBe('needs the user to confirm it');
   });
 
   it('caps errors mixed with other results into one `other` result', () => {

@@ -5,9 +5,17 @@
  * 2.0.
  */
 
-import type { ToolResult } from '@kbn/agent-builder-common';
-import { isErrorResult, isOtherResult } from '@kbn/agent-builder-common/tools';
-import { createErrorResult, createOtherResult } from '@kbn/agent-builder-server';
+import type { ErrorResult, ToolResult } from '@kbn/agent-builder-common';
+import {
+  isErrorResult,
+  isNonInteractiveDeclinedResult,
+  isOtherResult,
+} from '@kbn/agent-builder-common/tools';
+import {
+  createErrorResult,
+  createNonInteractiveDeclinedResult,
+  createOtherResult,
+} from '@kbn/agent-builder-server';
 import { truncateBytes } from '@kbn/agent-builder-genai-utils/tools/utils/token_count';
 
 /**
@@ -16,7 +24,7 @@ import { truncateBytes } from '@kbn/agent-builder-genai-utils/tools/utils/token_
  * persisted in full into the conversation and execution documents. This is a fixed
  * infrastructure limit and is deliberately NOT per-tool tunable.
  */
-export const MAX_TOOL_RESULT_BYTES = 128 * 1024;
+export const MAX_TOOL_RESULT_BYTES = 200 * 1024;
 
 const MAX_ERROR_MESSAGE_LENGTH = 1_000;
 
@@ -49,15 +57,23 @@ export const enforceResultSizeLimit = (results: ToolResult[]): SizeLimitedResult
   return {
     results: [
       isErrorResult(firstResult) && results.every(isErrorResult)
-        ? createErrorResult({
-            message: firstResult.data.message.slice(0, MAX_ERROR_MESSAGE_LENGTH),
-            metadata: truncatedData,
-          })
+        ? createTruncatedError(firstResult, truncatedData)
         : createOtherResult(truncatedData),
     ],
     originalBytes,
     truncated: true,
   };
+};
+
+/** Keeps what consumers read from an error: its message and its auto-declined marker. */
+const createTruncatedError = (
+  error: ErrorResult,
+  metadata: Record<string, unknown>
+): ErrorResult => {
+  const message = error.data.message.slice(0, MAX_ERROR_MESSAGE_LENGTH);
+  return isNonInteractiveDeclinedResult(error)
+    ? createNonInteractiveDeclinedResult(message, metadata)
+    : createErrorResult({ message, metadata });
 };
 
 /** Whether `results` were cut by {@link enforceResultSizeLimit}, so what is stored is partial. */
