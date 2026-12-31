@@ -679,6 +679,80 @@ describe('healthRoute', () => {
     });
   });
 
+  it('returns an error status if the stats are stale while only task runs are failing on Elasticsearch', async () => {
+    const router = httpServiceMock.createRouter();
+    const coldTimestamp = new Date(Date.now() - 3001).toISOString();
+    summarizeMonitoringStats.mockReturnValue({
+      last_update: coldTimestamp,
+      stats: {
+        workload: {
+          timestamp: coldTimestamp,
+          value: {},
+          status: 'OK',
+        },
+        capacity_estimation: {
+          status: 'OK',
+          timestamp: coldTimestamp,
+          value: {},
+        },
+      },
+    });
+
+    const stats$ = new Subject<MonitoringStats>();
+
+    const { serviceStatus$ } = healthRoute({
+      router,
+      monitoringStats$: stats$,
+      logger,
+      taskManagerId: uuidv4(),
+      config: getTaskManagerConfig({
+        monitored_stats_required_freshness: 1000,
+        monitored_aggregated_stats_refresh_rate: 60000,
+      }),
+      getIsSecurityDisabled: () => false,
+      kibanaIndexName: '.kibana',
+      getClusterClient: getPrivilegedClusterClient,
+      usageCounter: mockUsageCounter,
+      shouldRunTasks: true,
+      docLinks,
+      numOfKibanaInstances$: new BehaviorSubject(1),
+    });
+
+    const serviceStatus = firstValueFrom(serviceStatus$);
+
+    const [, handler] = router.get.mock.calls[0];
+
+    const [context, req, res] = mockHandlerArguments({}, {}, ['ok']);
+
+    await sleep(0);
+
+    stats$.next(
+      mockHealthStats({
+        last_update: coldTimestamp,
+        stats: {
+          utilization: {
+            timestamp,
+            value: {
+              load: 0,
+              es_backpressure_active: 1,
+              es_backpressure_reason: 'task_run_es_errors',
+            },
+          },
+        },
+      })
+    );
+
+    expect(await handler(context, req, res)).toMatchObject({
+      body: { status: 'error' },
+    });
+
+    expect(await serviceStatus).toMatchObject({
+      level: ServiceStatusLevels.degraded,
+      summary:
+        'Task Manager is unhealthy - Reason: setting HealthStatus.Error because of expired hot timestamps',
+    });
+  });
+
   it('returns a error status if the workload stats have not been updated within the required cold freshness', async () => {
     const coldTimestamp = new Date(Date.now() - 120000).toISOString();
     const router = httpServiceMock.createRouter();

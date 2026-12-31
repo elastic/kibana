@@ -7,6 +7,7 @@
 
 import sinon from 'sinon';
 import { Subject } from 'rxjs';
+import { errors as EsErrors } from '@elastic/elasticsearch';
 
 import type { TaskLifecycleEvent } from './polling_lifecycle';
 import { TaskPollingLifecycle, claimAvailableTasks } from './polling_lifecycle';
@@ -20,15 +21,16 @@ import type {
   TaskClaiming as TaskClaimingClass,
   ClaimOwnershipResult,
 } from './queries/task_claiming';
-import { TaskManagerRunner } from './task_running';
+import { TaskManagerRunner, TaskRunResult } from './task_running';
 import type { ConcreteTaskInstance } from './task';
 import type { Err, Ok } from './lib/result_type';
-import { asOk, isErr, isOk } from './lib/result_type';
+import { asErr, asOk, isErr, isOk } from './lib/result_type';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import {
   ADJUST_THROUGHPUT_INTERVAL,
   BACKPRESSURE_HOLD_INTERVALS,
 } from './lib/create_managed_configuration';
+import { TASK_RUN_ES_PRESSURE_WINDOW_MS } from './lib/task_run_es_pressure';
 import { BulkUpdateError } from './lib/errors';
 import { FillPoolResult } from './lib/fill_pool';
 import { executionContextServiceMock } from '@kbn/core/server/mocks';
@@ -38,7 +40,7 @@ import { ApiKeyType, CLAIM_STRATEGY_MGET, DEFAULT_KIBANAS_PER_PARTITION } from '
 import { TaskPartitioner } from './lib/task_partitioner';
 import type { KibanaDiscoveryService } from './kibana_discovery_service';
 import type { TaskManagerBackpressure } from './task_events';
-import { TaskEventType } from './task_events';
+import { TaskEventType, TaskPersistence, asTaskRunEvent } from './task_events';
 import { EsApiKeyStrategy } from './api_key_strategy';
 import { resetInFlightTasksOwnedByThisNode } from './lib/task_reconciliation';
 import type { TaskManagerClaimNudgeService } from './claim_nudge/claim_nudge_service';
@@ -182,6 +184,71 @@ describe('TaskPollingLifecycle', () => {
   });
 
   afterEach(() => clock.restore());
+
+  interface TaskRunOptions {
+    taskType?: string;
+    persistence?: TaskPersistence;
+  }
+
+  const buildTask = (id: string, taskType = 'bar'): ConcreteTaskInstance => ({
+    id,
+    taskType,
+    runAt: new Date(),
+    scheduledAt: new Date(),
+    startedAt: new Date(),
+    retryAt: null,
+    attempts: 0,
+    params: {},
+    state: {},
+    status: 'running' as ConcreteTaskInstance['status'],
+    ownerId: null,
+    traceparent: '',
+  });
+
+  const captureTaskRunEmitters = (lifecycle: TaskPollingLifecycle) => {
+    (
+      lifecycle as unknown as {
+        createTaskRunnerForTask: (instance: ConcreteTaskInstance) => void;
+      }
+    ).createTaskRunnerForTask(buildTask('runner'));
+    const [{ onTaskEvent }] = (TaskManagerRunner as jest.Mock).mock.calls[0];
+    const emitTaskEvent = onTaskEvent as (event: TaskLifecycleEvent) => void;
+
+    const runSucceeded = (
+      id: string,
+      { taskType, persistence = TaskPersistence.Recurring }: TaskRunOptions = {}
+    ) =>
+      emitTaskEvent(
+        asTaskRunEvent(
+          id,
+          asOk({
+            task: buildTask(id, taskType),
+            persistence,
+            result: TaskRunResult.Success,
+            isExpired: false,
+          })
+        )
+      );
+    const runFailed = (
+      id: string,
+      error: Error,
+      { taskType, persistence = TaskPersistence.Recurring }: TaskRunOptions = {}
+    ) =>
+      emitTaskEvent(
+        asTaskRunEvent(
+          id,
+          asErr({
+            task: buildTask(id, taskType),
+            persistence,
+            result: TaskRunResult.Failed,
+            isExpired: false,
+            error,
+          })
+        )
+      );
+
+    return { runSucceeded, runFailed };
+  };
 
   describe('start', () => {
     taskManagerOpts.definitions.registerTaskDefinitions({
@@ -1131,6 +1198,32 @@ describe('TaskPollingLifecycle', () => {
       expect(claimCalls()).toBe(baseline + 1);
     });
 
+    test('keeps nudges working while task runs fail on Elasticsearch', async () => {
+      const { claimNudgeSubject, lifecycle } = await startLifecycleWithNudge();
+      const backpressureEvents: TaskManagerBackpressure[] = [];
+      lifecycle.events.subscribe((event) => {
+        if (event.type === TaskEventType.TASK_MANAGER_BACKPRESSURE) {
+          backpressureEvents.push(event as TaskManagerBackpressure);
+        }
+      });
+      const { runFailed } = captureTaskRunEmitters(lifecycle);
+      const esTimeout = () => new EsErrors.TimeoutError('Request timed out');
+
+      runFailed('rule-1', esTimeout());
+      runFailed('rule-2', esTimeout());
+      runFailed('rule-3', esTimeout());
+      clock.tick(ADJUST_THROUGHPUT_INTERVAL);
+      await flushPromises();
+      expect(backpressureEvents.pop()?.event).toEqual(
+        asOk({ active: true, reason: 'task_run_es_errors' })
+      );
+
+      const baseline = claimCalls();
+      claimNudgeSubject.next();
+      await flushPromises();
+      expect(claimCalls()).toBe(baseline + 1);
+    });
+
     test('keeps nudges disabled when interval recovery outlasts capacity recovery', async () => {
       const { errors$, claimNudgeSubject, lifecycle } = await startLifecycleWithNudge({
         ...taskManagerOpts.config,
@@ -1446,6 +1539,210 @@ describe('TaskPollingLifecycle', () => {
         .filter((snapshot): snapshot is NonNullable<typeof snapshot> => snapshot !== undefined)
         .pop();
       expect(last).toMatchObject({ active: false, reason: null });
+    });
+
+    describe('task runs failing on Elasticsearch', () => {
+      const createLifecycle = () => {
+        const errors$ = new Subject<Error>();
+        const store = taskStoreMock.create({});
+        (store as unknown as { errors$: Subject<Error> }).errors$ = errors$;
+        const lifecycle = new TaskPollingLifecycle({
+          ...taskManagerOpts,
+          taskStore: store,
+          elasticsearchAndSOAvailability$: new Subject<boolean>(),
+        });
+
+        return { errors$, lifecycle, ...captureTaskRunEmitters(lifecycle) };
+      };
+
+      const snapshotsOf = (events: TaskManagerBackpressure[]) =>
+        events
+          .map((event) => (isOk(event.event) ? event.event.value : undefined))
+          .filter((snapshot): snapshot is NonNullable<typeof snapshot> => snapshot !== undefined);
+
+      const ruleTimeout = () =>
+        new Error('Request timed out', { cause: new EsErrors.TimeoutError('Request timed out') });
+      const esTimeout = () => new EsErrors.TimeoutError('Request timed out');
+
+      test('reports task_run_es_errors without reducing capacity while its own requests succeed', () => {
+        const { lifecycle, runFailed } = createLifecycle();
+        const events = collectBackpressureEvents(lifecycle);
+        const capacities: number[] = [];
+        lifecycle.capacityConfiguration$.subscribe((capacity) => capacities.push(capacity));
+
+        runFailed('rule-1', ruleTimeout());
+        runFailed('rule-2', ruleTimeout());
+        runFailed('rule-3', ruleTimeout());
+        clock.tick(ADJUST_THROUGHPUT_INTERVAL * 3);
+
+        expect(snapshotsOf(events).pop()).toEqual({ active: true, reason: 'task_run_es_errors' });
+        expect(capacities.every((capacity) => capacity === taskManagerOpts.startingCapacity)).toBe(
+          true
+        );
+      });
+
+      test('keeps reporting task_run_es_errors when later runs are cancelled at their timeout', () => {
+        const { lifecycle, runFailed } = createLifecycle();
+        const events = collectBackpressureEvents(lifecycle);
+        const cancelledSearch = () =>
+          new Error('Search has been aborted due to cancelled execution');
+
+        runFailed('rule-1', ruleTimeout());
+        runFailed('rule-2', ruleTimeout());
+        runFailed('rule-3', ruleTimeout());
+        clock.tick(ADJUST_THROUGHPUT_INTERVAL);
+        runFailed('rule-1', cancelledSearch());
+        runFailed('rule-2', cancelledSearch());
+        runFailed('rule-3', cancelledSearch());
+        clock.tick(ADJUST_THROUGHPUT_INTERVAL);
+
+        expect(snapshotsOf(events).pop()).toEqual({ active: true, reason: 'task_run_es_errors' });
+      });
+
+      test('stays inactive when task runs only succeed', () => {
+        const { lifecycle, runSucceeded } = createLifecycle();
+        const events = collectBackpressureEvents(lifecycle);
+
+        for (let i = 0; i < 50; i++) {
+          runSucceeded(`task-${i}`);
+        }
+        clock.tick(ADJUST_THROUGHPUT_INTERVAL);
+
+        expect(snapshotsOf(events).some((snapshot) => snapshot.active)).toBe(false);
+      });
+
+      test('stays inactive when task runs fail without Elasticsearch-pressure errors', () => {
+        const { lifecycle, runFailed } = createLifecycle();
+        const events = collectBackpressureEvents(lifecycle);
+
+        runFailed('rule-1', new Error('rule failed'));
+        runFailed('rule-2', createEsResponseError(400));
+        runFailed('rule-3', new EsErrors.RequestAbortedError('Request aborted'));
+        clock.tick(ADJUST_THROUGHPUT_INTERVAL);
+
+        expect(snapshotsOf(events).some((snapshot) => snapshot.active)).toBe(false);
+      });
+
+      test("keeps the reason of Task Manager's own errors, then falls back to task_run_es_errors", () => {
+        const { errors$, lifecycle, runFailed } = createLifecycle();
+        const events = collectBackpressureEvents(lifecycle);
+
+        errors$.next(createEsResponseError(429));
+        runFailed('rule-1', ruleTimeout());
+        runFailed('rule-2', ruleTimeout());
+        runFailed('rule-3', ruleTimeout());
+        clock.tick(ADJUST_THROUGHPUT_INTERVAL);
+
+        expect(snapshotsOf(events).pop()).toEqual({ active: true, reason: 'too_many_requests' });
+
+        for (let i = 0; i < BACKPRESSURE_HOLD_INTERVALS + 2; i++) {
+          clock.tick(ADJUST_THROUGHPUT_INTERVAL);
+        }
+
+        expect(snapshotsOf(events).pop()).toEqual({ active: true, reason: 'task_run_es_errors' });
+      });
+
+      test('ignores one-off task runs, which get a new id per run', () => {
+        const { lifecycle, runFailed } = createLifecycle();
+        const events = collectBackpressureEvents(lifecycle);
+        const actionRun = {
+          taskType: 'actions:.webhook',
+          persistence: TaskPersistence.NonRecurring,
+        };
+
+        runFailed('action-1', esTimeout(), actionRun);
+        runFailed('action-2', esTimeout(), actionRun);
+        runFailed('action-3', esTimeout(), actionRun);
+        clock.tick(ADJUST_THROUGHPUT_INTERVAL);
+
+        expect(snapshotsOf(events).some((snapshot) => snapshot.active)).toBe(false);
+      });
+
+      test('does not let one-off task runs dilute the share of failing recurring tasks', () => {
+        const { lifecycle, runFailed, runSucceeded } = createLifecycle();
+        const events = collectBackpressureEvents(lifecycle);
+
+        for (let i = 0; i < 100; i++) {
+          runSucceeded(`action-${i}`, {
+            taskType: 'actions:.webhook',
+            persistence: TaskPersistence.NonRecurring,
+          });
+        }
+        runFailed('rule-1', ruleTimeout());
+        runFailed('rule-2', ruleTimeout());
+        runFailed('rule-3', ruleTimeout());
+        clock.tick(ADJUST_THROUGHPUT_INTERVAL);
+
+        expect(snapshotsOf(events).pop()).toEqual({ active: true, reason: 'task_run_es_errors' });
+      });
+
+      describe('for non-rule tasks on long schedules', () => {
+        const ONE_HOUR_MS = 60 * 60 * 1000;
+        const deleteUnenrolledAgents = { taskType: 'fleet:delete-unenrolled-agents-task' };
+        const automaticAgentUpgrade = { taskType: 'fleet:automatic-agent-upgrade-task' };
+        const entityStoreResilience = { taskType: 'entity_store:v2:resilience_task' };
+
+        test('reports task_run_es_errors when their Elasticsearch client requests fail', () => {
+          const { lifecycle, runFailed } = createLifecycle();
+          const events = collectBackpressureEvents(lifecycle);
+
+          runFailed('fleet-1', esTimeout(), deleteUnenrolledAgents);
+          runFailed('fleet-2', createEsResponseError(429), automaticAgentUpgrade);
+          runFailed(
+            'entity-store-1',
+            new EsErrors.ConnectionError('connect ECONNREFUSED'),
+            entityStoreResilience
+          );
+          clock.tick(ADJUST_THROUGHPUT_INTERVAL);
+
+          expect(snapshotsOf(events).pop()).toEqual({
+            active: true,
+            reason: 'task_run_es_errors',
+          });
+        });
+
+        test('reports each round of failures for the window only, then again on the next run', () => {
+          const { lifecycle, runFailed } = createLifecycle();
+          const events = collectBackpressureEvents(lifecycle);
+          const failAll = () => {
+            runFailed('fleet-1', esTimeout(), deleteUnenrolledAgents);
+            runFailed('fleet-2', esTimeout(), automaticAgentUpgrade);
+            runFailed('entity-store-1', esTimeout(), entityStoreResilience);
+          };
+
+          failAll();
+          clock.tick(ADJUST_THROUGHPUT_INTERVAL);
+          expect(snapshotsOf(events).pop()).toEqual({
+            active: true,
+            reason: 'task_run_es_errors',
+          });
+
+          clock.tick(TASK_RUN_ES_PRESSURE_WINDOW_MS);
+          expect(snapshotsOf(events).pop()).toEqual({ active: false, reason: null });
+
+          clock.tick(ONE_HOUR_MS - TASK_RUN_ES_PRESSURE_WINDOW_MS - ADJUST_THROUGHPUT_INTERVAL);
+          failAll();
+          clock.tick(ADJUST_THROUGHPUT_INTERVAL);
+          expect(snapshotsOf(events).pop()).toEqual({
+            active: true,
+            reason: 'task_run_es_errors',
+          });
+        });
+
+        test('does not add up failures that are further apart than the window', () => {
+          const { lifecycle, runFailed } = createLifecycle();
+          const events = collectBackpressureEvents(lifecycle);
+
+          runFailed('fleet-1', esTimeout(), deleteUnenrolledAgents);
+          clock.tick(TASK_RUN_ES_PRESSURE_WINDOW_MS);
+          runFailed('fleet-2', esTimeout(), automaticAgentUpgrade);
+          clock.tick(TASK_RUN_ES_PRESSURE_WINDOW_MS);
+          runFailed('entity-store-1', esTimeout(), entityStoreResilience);
+          clock.tick(ADJUST_THROUGHPUT_INTERVAL);
+
+          expect(snapshotsOf(events).some((snapshot) => snapshot.active)).toBe(false);
+        });
+      });
     });
   });
 });

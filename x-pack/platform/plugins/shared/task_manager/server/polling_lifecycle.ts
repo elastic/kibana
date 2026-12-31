@@ -9,6 +9,7 @@ import type { Observable, Subscription } from 'rxjs';
 import { Subject, withLatestFrom, BehaviorSubject, combineLatest } from 'rxjs';
 import {
   distinctUntilChanged,
+  filter,
   startWith,
   pairwise,
   map as rxMap,
@@ -24,7 +25,7 @@ import type { Logger, ExecutionContextStart } from '@kbn/core/server';
 import type { FakeRequestEnricher } from '@kbn/core-security-server';
 
 import type { Result } from './lib/result_type';
-import { asErr, mapErr, asOk, map, mapOk, isOk } from './lib/result_type';
+import { asErr, mapErr, asOk, map, mapOk, isOk, unwrap } from './lib/result_type';
 import type { TaskManagerConfig } from './config';
 import {
   CLAIM_STRATEGY_MGET,
@@ -47,6 +48,8 @@ import {
   asTaskPollingCycleEvent,
   asTaskManagerStatEvent,
   asTaskManagerBackpressureEvent,
+  isTaskRunEvent,
+  TaskPersistence,
 } from './task_events';
 import type { TimedFillPoolResult } from './lib/fill_pool';
 import { fillPool, FillPoolResult } from './lib/fill_pool';
@@ -75,6 +78,9 @@ import {
   isBackpressureActive,
 } from './lib/create_managed_configuration';
 import type { BackpressureReason } from './lib/backpressure_reason';
+import { isTaskRunEsPressureError } from './lib/backpressure_reason';
+import type { TaskRunOutcome } from './lib/task_run_es_pressure';
+import { createTaskRunEsPressure$ } from './lib/task_run_es_pressure';
 import { createRunningAveragedStat } from './monitoring/task_run_calculators';
 import { resetInFlightTasksOwnedByThisNode } from './lib/task_reconciliation';
 import { recordTaskRun, TaskManagerCapacityMetrics } from './otel/capacity_telemetry';
@@ -248,26 +254,53 @@ export class TaskPollingLifecycle implements ITaskEventEmitter<TaskLifecycleEven
       startWith({ windowsSinceError: BACKPRESSURE_HOLD_INTERVALS, reason: null })
     );
 
+    // One-off tasks get a new id per run, so only recurring tasks can be counted as distinct tasks.
+    const taskRunEsPressure$ = createTaskRunEsPressure$(
+      this.events$.pipe(
+        filter(isTaskRunEvent),
+        filter(({ event }) => unwrap(event).persistence === TaskPersistence.Recurring),
+        rxMap(({ event }): TaskRunOutcome => {
+          if (isOk(event)) {
+            return { taskId: event.value.task.id, outcome: 'success' };
+          }
+          const { task, error } = event.error;
+          return {
+            taskId: task.id,
+            outcome: isTaskRunEsPressureError(error) ? 'es_failure' : 'failure',
+          };
+        })
+      )
+    );
+
     const normalPollInterval =
       claimStrategy === CLAIM_STRATEGY_MGET
         ? Math.max(pollInterval, LOW_UTILIZATION_POLL_INTERVAL)
         : pollInterval;
     // `active` is the current managed-config state OR a recent ES-pressure error,
     // so a sustained block reads as one period; distinctUntilChanged emits on change.
+    // Task runs failing on Elasticsearch also raise `active`, without throttling or
+    // suppressing nudges.
     const backpressureState$ = combineLatest([
       this.capacityConfiguration$,
       this.pollIntervalConfiguration$,
       recentBackpressure$,
+      taskRunEsPressure$,
     ]).pipe(
-      rxMap(([capacity, currentPollInterval, recent]) => {
-        const active =
+      rxMap(([capacity, currentPollInterval, recent, taskRunEsPressure]) => {
+        const managedActive =
           isBackpressureActive(capacity, startingCapacity, currentPollInterval) ||
           recent.windowsSinceError < BACKPRESSURE_HOLD_INTERVALS;
+        const active = managedActive || taskRunEsPressure;
+        const reason: BackpressureReason | null = managedActive
+          ? recent.reason
+          : taskRunEsPressure
+            ? 'task_run_es_errors'
+            : null;
         return {
           active,
-          reason: active ? recent.reason : null,
+          reason,
           // Nudges also wait for the error-raised poll interval to recover.
-          suppressNudges: active || currentPollInterval > normalPollInterval,
+          suppressNudges: managedActive || currentPollInterval > normalPollInterval,
         };
       }),
       shareReplay({ bufferSize: 1, refCount: true })

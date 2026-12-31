@@ -397,6 +397,7 @@ function getMockMonitoredUtilization(overrides = {}): MonitoredUtilization {
       value: {
         load: 6,
         es_backpressure_active: 0,
+        es_backpressure_reason: null,
         adhoc: {
           created: {
             counter: 5,

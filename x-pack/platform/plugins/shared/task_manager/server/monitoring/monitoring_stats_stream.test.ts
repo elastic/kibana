@@ -7,7 +7,9 @@
 
 import { of, Subject } from 'rxjs';
 import { take, bufferCount } from 'rxjs';
-import { createMonitoringStatsStream } from './monitoring_stats_stream';
+import type { MonitoringStats } from './monitoring_stats_stream';
+import { createMonitoringStatsStream, isEsBackpressureActive } from './monitoring_stats_stream';
+import type { BackgroundTaskUtilizationStat } from './background_task_utilization_statistics';
 import type { JsonValue } from '@kbn/utility-types';
 import type { AggregatedStat } from '../lib/runtime_statistics_aggregator';
 
@@ -147,5 +149,61 @@ describe('createMonitoringStatsStream', () => {
 
       resolve();
     });
+  });
+});
+
+describe('isEsBackpressureActive', () => {
+  const serviceTime = { actual: 0, adjusted: 0, task_counter: 0 };
+  const withBackpressure = (
+    backpressure: Pick<
+      BackgroundTaskUtilizationStat,
+      'es_backpressure_active' | 'es_backpressure_reason'
+    >
+  ): MonitoringStats => ({
+    last_update: new Date().toISOString(),
+    stats: {
+      utilization: {
+        timestamp: new Date().toISOString(),
+        value: {
+          load: 0,
+          adhoc: { created: { counter: 0 }, ran: { service_time: serviceTime } },
+          recurring: { ran: { service_time: serviceTime } },
+          ...backpressure,
+        },
+      },
+    },
+  });
+
+  it.each(['too_many_requests', 'cluster_block', null] as const)(
+    'is true while Task Manager throttles itself (reason %s)',
+    (reason) => {
+      expect(
+        isEsBackpressureActive(
+          withBackpressure({ es_backpressure_active: 1, es_backpressure_reason: reason })
+        )
+      ).toBe(true);
+    }
+  );
+
+  it('is false while only task runs are failing on Elasticsearch', () => {
+    expect(
+      isEsBackpressureActive(
+        withBackpressure({
+          es_backpressure_active: 1,
+          es_backpressure_reason: 'task_run_es_errors',
+        })
+      )
+    ).toBe(false);
+  });
+
+  it('is false without backpressure or utilization stats', () => {
+    expect(
+      isEsBackpressureActive(
+        withBackpressure({ es_backpressure_active: 0, es_backpressure_reason: null })
+      )
+    ).toBe(false);
+    expect(isEsBackpressureActive({ last_update: new Date().toISOString(), stats: {} })).toBe(
+      false
+    );
   });
 });

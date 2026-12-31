@@ -132,8 +132,10 @@ export function createMonitoringStatsStream(
   );
 }
 
+/** Whether Task Manager is throttling itself because of Elasticsearch-driven backpressure, which delays its stats on purpose. */
 export const isEsBackpressureActive = ({ stats: { utilization } }: MonitoringStats): boolean =>
-  utilization?.value.es_backpressure_active === 1;
+  utilization?.value.es_backpressure_active === 1 &&
+  utilization.value.es_backpressure_reason !== 'task_run_es_errors';
 
 export function summarizeMonitoringStats(
   logger: HealthStatusLogger,
