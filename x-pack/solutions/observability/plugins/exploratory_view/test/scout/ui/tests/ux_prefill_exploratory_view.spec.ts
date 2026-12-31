@@ -45,8 +45,10 @@ test.describe(
 
       await test.step('go to the UX app', async () => {
         await browserAuth.loginAsAdmin();
-        await page.gotoApp('ux', { params: { rangeFrom, rangeTo } });
-        await expect(page.testSubj.locator('uxAnalyzeBtn')).toBeVisible();
+        await page.gotoApp('ux', {
+          params: { rangeFrom, rangeTo },
+          readyWhen: page.testSubj.locator('uxAnalyzeBtn'),
+        });
       });
 
       await test.step('open Exploratory View via "Explore data"', async () => {
