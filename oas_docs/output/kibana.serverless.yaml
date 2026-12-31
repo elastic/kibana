@@ -155838,6 +155838,35 @@ components:
         - updatedAt
       title: Case observable
       type: object
+    Cases_case_response_assignees:
+      description: An array containing users that are assigned to the case. The server fills in `username`, `full_name`, and `email` from the user profile when the assignee is saved. A field is null when the user profile has no value for it. All three fields are missing if the assignee was saved before Kibana 9.5.1, while `xpack.cases.assigneeIdentity.enabled` was `false`, or when the user profile could not be found.
+      items:
+        type: object
+        properties:
+          email:
+            description: The email address of the assignee.
+            example: null
+            nullable: true
+            type: string
+          full_name:
+            description: The full name of the assignee.
+            example: null
+            nullable: true
+            type: string
+          uid:
+            description: A unique identifier for the user profile. These identifiers can be found by using the suggest user profile API.
+            example: u_0wpfV1MqYDaXzLtRVY-gLMrddKDEmfz51Fszhj7hWC8_0
+            type: string
+          username:
+            description: The username of the assignee.
+            example: elastic
+            nullable: true
+            type: string
+        required:
+          - uid
+      maxItems: 10
+      nullable: true
+      type: array
     Cases_case_response_closed_by_properties:
       nullable: true
       properties:
@@ -155890,7 +155919,7 @@ components:
         Case details returned by the get case API. The comments property is not included in the response. Use the find case comments API to retrieve comments. totalComment reflects the actual number of user comments.
       properties:
         assignees:
-          $ref: '#/components/schemas/Cases_assignees'
+          $ref: '#/components/schemas/Cases_case_response_assignees'
         category:
           description: The case category.
           nullable: true
@@ -156060,7 +156089,7 @@ components:
       type: object
       properties:
         assignees:
-          $ref: '#/components/schemas/Cases_assignees'
+          $ref: '#/components/schemas/Cases_case_response_assignees'
         category:
           description: The case category.
           nullable: true
