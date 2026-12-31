@@ -21,11 +21,7 @@ import type {
   PublicAppInfo,
   AppMountParameters,
 } from '@kbn/core-application-browser';
-import type {
-  ApplicationService,
-  InternalApplicationStart,
-  InternalApplicationSetup,
-} from '@kbn/core-application-browser-internal';
+import type { ApplicationService, InternalApplicationStart, InternalApplicationSetup } from '..';
 import { lazyObject } from '@kbn/lazy-object';
 
 type ApplicationServiceContract = PublicMethodsOf<ApplicationService>;

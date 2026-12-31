@@ -9,7 +9,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Alert } from '@kbn/alerting-types';
-import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
+import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { CasesCell } from './cases_cell';
 import type { AdditionalContext, CellComponentProps, RenderContext } from '../types';

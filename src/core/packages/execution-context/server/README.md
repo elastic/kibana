@@ -1,39 +1,34 @@
 # @kbn/core-execution-context-server
 
-Server-side execution context helps Kibana correlate **server work** with a meaningful “origin” (app/page/entity/background task). Core uses it to enrich Elasticsearch `x-opaque-id`, which is useful for tracing expensive searches in Elasticsearch slow logs.
+Execution context connects an Elasticsearch request to the Kibana page or background task that issued it. In a route handler, Core already propagates the [browser context](/src/core/packages/execution-context/browser/README.md). You don't need to forward headers yourself.
 
-This package contains the **public contract types** for `core.executionContext` on the server. The common data shape is `KibanaExecutionContext` from [`@kbn/core-execution-context-common`](../common).
+[Core HTTP](/src/core/packages/http/server-internal/src/http_server.ts) reads `x-kbn-context` and stores the decoded context and request ID in [AsyncLocalStorage](src/execution_context_service.ts). The [Elasticsearch transport](/src/core/packages/elasticsearch/client-server-internal/src/create_transport.ts) uses the resulting `x-opaque-id` unless the caller supplies an `opaqueId`.
 
-## Request handling (typical case)
+In Elasticsearch slow logs, look for the request ID followed by `;kibana:` and a [compact `type:name:id` entry](src/execution_context_container.ts) for the parent and each child, separated by semicolons. Without a context, Core sends just the request ID. See [Trace an Elasticsearch query in Kibana](https://www.elastic.co/docs/troubleshoot/kibana/trace-elasticsearch-query-to-the-origin-in-kibana).
 
-For HTTP requests initiated from the browser, Core’s HTTP layer parses the incoming `x-kbn-context` header and installs it into request-scoped async context. In a normal route handler you generally **do not need to do anything**—Elasticsearch client calls will automatically include the derived `x-opaque-id`.
+## Background work
 
-For more context on how `x-opaque-id` is used to trace slow searches, see Elastic docs: [`Trace an Elasticsearch query in Kibana`](https://www.elastic.co/docs/troubleshoot/kibana/trace-elasticsearch-query-to-the-origin-in-kibana).
+[Task Manager](/x-pack/platform/plugins/shared/task_manager/server/task_running/task_runner.ts) already sets the task name and ID for each run. Inside a task, use `withContext` only to identify more specific work, such as evaluating an individual rule.
 
-## Background/server-only work (use `withContext`)
-
-For work that doesn’t originate from an incoming browser request (task manager, background sync, scheduled jobs, etc.), wrap your work with `core.executionContext.withContext(...)`:
+For background work outside Task Manager, supply the [context](/src/core/packages/execution-context/common/src/types.ts) yourself:
 
 ```ts
 import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';
 
 const ctx: KibanaExecutionContext = {
   type: 'task',
-  name: 'myPlugin',
+  name: 'myPluginSync',
   id: taskId,
-  page: 'run',
-  description: 'sync something',
 };
 
-return core.executionContext.withContext(ctx, async () => {
-  // Any Elasticsearch calls made from here will include the derived x-opaque-id
-  await esClient.asInternalUser.ping();
-});
+return core.executionContext.withContext(ctx, runTask);
 ```
+
+Async work started inside the callback inherits the context. If a parent is already active, the new context replaces its `child` within that scope. Without a request ID, the opaque ID starts with `unknownId`.
 
 ## Debugging
 
-To see stored execution context in Kibana logs, enable debug logging for the `execution_context` logger:
+If context is missing, check [`execution_context.enabled`](src/execution_context_config.ts) (default `true`). When disabled, `withContext` still runs the callback but Core doesn't generate an opaque ID. To inspect the full context, including fields omitted from the opaque ID, enable debug logging in `kibana.yml`:
 
 ```yml
 logging:
@@ -41,3 +36,5 @@ logging:
     - name: execution_context
       level: debug
 ```
+
+The [package root](index.ts) exports the public contract types. Core uses [`/internal`](internal.ts); tests can import `executionContextServiceMock` from [`@kbn/core-execution-context-server/mocks`](mocks.ts).

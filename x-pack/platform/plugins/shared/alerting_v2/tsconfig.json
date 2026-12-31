@@ -134,7 +134,7 @@
     "@kbn/core-ui-settings-browser",
     "@kbn/management-settings-ids",
     "@kbn/core-logging-server-mocks",
-    "@kbn/core-application-browser-mocks",
+    "@kbn/core-application-browser-internal",
     "@kbn/alerts-ui-shared",
     "@kbn/es-types",
     "@kbn/resizable-layout",

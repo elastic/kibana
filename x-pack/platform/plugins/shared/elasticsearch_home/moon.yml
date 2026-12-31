@@ -52,7 +52,7 @@ dependsOn:
   - '@kbn/file-upload-plugin'
   - '@kbn/ui-actions-plugin'
   - '@kbn/ui-callout'
-  - '@kbn/core-application-browser-mocks'
+  - '@kbn/core-application-browser-internal'
   - '@kbn/core-chrome-browser-mocks'
   - '@kbn/core-doc-links-browser'
   - '@kbn/core-feature-flags-browser'

@@ -7,7 +7,7 @@
 
 import { renderHook } from '@testing-library/react';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
-import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
+import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { getESQLSources, getEsqlColumns, getProjectRoutingFromEsqlQuery } from '@kbn/esql-utils';
 import { cpsPluginMock } from '@kbn/cps/public/mocks';
 import { useEsqlCallbacks } from './use_esql_callbacks';

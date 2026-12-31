@@ -8,7 +8,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
-import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
+import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import type { HttpSetup } from '@kbn/core-http-browser';
 import { InferenceConnectorType, type ApiInferenceConnector } from '@kbn/inference-common';
 import { toAIConnector } from '../load_connectors';

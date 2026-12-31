@@ -11,9 +11,13 @@
     "**/*.ts"
   ],
   "kbn_references": [
-    "@kbn/core-execution-context-common"
+    "@kbn/core-execution-context-common",
+    "@kbn/config-schema",
+    "@kbn/logging",
+    "@kbn/core-base-server",
+    "@kbn/core-logging-server-mocks",
   ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

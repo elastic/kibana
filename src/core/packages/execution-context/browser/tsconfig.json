@@ -11,9 +11,13 @@
     "**/*.ts"
   ],
   "kbn_references": [
-    "@kbn/core-execution-context-common"
+    "@kbn/core-execution-context-common",
+    "@kbn/core-base-browser",
+    "@kbn/core-analytics-browser",
+    "@kbn/utility-types",
+    "@kbn/lazy-object"
   ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

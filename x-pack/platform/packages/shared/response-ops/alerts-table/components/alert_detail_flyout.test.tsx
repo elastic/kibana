@@ -11,7 +11,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fieldFormatsMock } from '@kbn/field-formats-plugin/common/mocks';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
-import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
+import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import type { Alert } from '@kbn/alerting-types';
 import type { AdditionalContext, RenderContext } from '../types';

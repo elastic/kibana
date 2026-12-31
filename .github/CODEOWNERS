@@ -122,7 +122,6 @@ src/core/packages/analytics/browser @elastic/kibana-core
 src/core/packages/analytics/server @elastic/kibana-core
 src/core/packages/application/browser @elastic/kibana-core
 src/core/packages/application/browser-internal @elastic/kibana-core
-src/core/packages/application/browser-mocks @elastic/kibana-core
 src/core/packages/application/common @elastic/kibana-core
 src/core/packages/apps/browser @elastic/kibana-core
 src/core/packages/apps/server-internal @elastic/kibana-core
@@ -188,12 +187,8 @@ src/core/packages/elasticsearch/server-mocks @elastic/kibana-core
 src/core/packages/elasticsearch/server-utils @elastic/kibana-core
 src/core/packages/environment/server @elastic/kibana-core
 src/core/packages/execution-context/browser @elastic/kibana-core
-src/core/packages/execution-context/browser-internal @elastic/kibana-core
-src/core/packages/execution-context/browser-mocks @elastic/kibana-core
 src/core/packages/execution-context/common @elastic/kibana-core
 src/core/packages/execution-context/server @elastic/kibana-core
-src/core/packages/execution-context/server-internal @elastic/kibana-core
-src/core/packages/execution-context/server-mocks @elastic/kibana-core
 src/core/packages/fatal-errors/browser @elastic/kibana-core
 src/core/packages/fatal-errors/browser-internal @elastic/kibana-core
 src/core/packages/fatal-errors/browser-mocks @elastic/kibana-core

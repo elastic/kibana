@@ -8,7 +8,7 @@
 import React, { type ReactElement } from 'react';
 import { act, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
-import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
+import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import type { ISessionService } from '@kbn/data-plugin/public';
 import type { EntityAnalyticsDashboardAttachment } from './entity_analytics_dashboard_attachment';
 import { createEntityAnalyticsDashboardAttachmentDefinition } from './entity_analytics_dashboard_attachment';

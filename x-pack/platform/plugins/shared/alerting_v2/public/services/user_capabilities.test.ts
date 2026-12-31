@@ -6,7 +6,7 @@
  */
 
 import type { ApplicationStart } from '@kbn/core/public';
-import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
+import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { UserCapabilities } from './user_capabilities';
 
 const buildService = (capabilities: Record<string, Record<string, boolean>>) => {

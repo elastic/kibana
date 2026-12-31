@@ -8,7 +8,7 @@
   "kbn_references": [
     "@kbn/as-code-shared-schemas",
     "@kbn/core-application-browser",
-    "@kbn/core-application-browser-mocks",
+    "@kbn/core-application-browser-internal",
     "@kbn/core-http-browser",
     "@kbn/core-notifications-browser",
     "@kbn/core-notifications-browser-mocks",

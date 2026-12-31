@@ -10,7 +10,7 @@ import { screen } from '@testing-library/react';
 import type { MockAuthenticatedUserProps } from '@kbn/core-security-common/mocks';
 import type { CloudStart } from '@kbn/cloud-plugin/public';
 import { cloudMock } from '@kbn/cloud-plugin/public/mocks';
-import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
+import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';
 import { securityServiceMock } from '@kbn/core-security-browser-mocks';

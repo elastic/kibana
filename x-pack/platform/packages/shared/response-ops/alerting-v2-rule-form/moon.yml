@@ -34,7 +34,7 @@ dependsOn:
   - '@kbn/alerting-v2-constants'
   - '@kbn/alerting-v2-utils'
   - '@kbn/yaml-rule-editor'
-  - '@kbn/core-application-browser-mocks'
+  - '@kbn/core-application-browser-internal'
   - '@kbn/react-hooks'
   - '@kbn/field-types'
   - '@kbn/lens-plugin'

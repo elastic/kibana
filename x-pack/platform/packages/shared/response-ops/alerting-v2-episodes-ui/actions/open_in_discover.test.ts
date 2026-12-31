@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
+import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { sharePluginMock } from '@kbn/share-plugin/public/mocks';

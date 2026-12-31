@@ -11,7 +11,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { BehaviorSubject, of } from 'rxjs';
 import { coreMock } from '@kbn/core/public/mocks';
-import { scopedHistoryMock } from '@kbn/core-application-browser-mocks';
+import { scopedHistoryMock } from '@kbn/core-application-browser-internal/mocks';
 import { ManagementApp } from './management_app';
 import { ManagementSection } from '../../utils';
 import type { SectionsServiceStart, NavigationCardsSubject } from '../../types';

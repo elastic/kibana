@@ -33,7 +33,7 @@ import type {
   SavedObjectsServiceStart,
 } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers, SPACES_EXTENSION_ID } from '@kbn/core/server';
-import { executionContextServiceMock } from '@kbn/core-execution-context-server-mocks';
+import { executionContextServiceMock } from '@kbn/core-execution-context-server/mocks';
 
 import { TaskTypeDictionary } from './task_type_dictionary';
 import { createEsResponseError, mockLogger } from './test_utils';

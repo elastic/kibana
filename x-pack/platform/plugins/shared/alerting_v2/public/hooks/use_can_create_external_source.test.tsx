@@ -6,7 +6,7 @@
  */
 
 import { renderHook } from '@testing-library/react';
-import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
+import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { CoreStart } from '@kbn/core-di-browser';
 import { ALERTING_V2_FEATURES, ALERTING_V2_UI_CAPABILITIES } from '../../common/feature_privileges';
 import { UserCapabilities } from '../services/user_capabilities';

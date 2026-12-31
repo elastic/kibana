@@ -8,7 +8,7 @@
  */
 
 import { coreContextMock } from '@kbn/core-base-browser/mocks';
-import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
+import { applicationServiceMock } from '@kbn/core-application-browser-internal/mocks';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser-mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
