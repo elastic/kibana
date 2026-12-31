@@ -107,6 +107,24 @@ export const scoutOverrides: OxlintOverride[] = [
     },
   },
   {
+    // Security login selector API tests present a client certificate, which `apiClient` cannot do, so they
+    // call the endpoints through the certificate fixtures
+    files: ['x-pack/platform/plugins/shared/security/test/scout_login_selector/api/**/*.ts'],
+    rules: {
+      '@kbn/eslint/scout_require_api_client_in_api_test': [
+        'error',
+        {
+          alternativeFixtures: [
+            'esClient',
+            'sessionClient',
+            'http1Client',
+            'connectWithClientCertificate',
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Agent Builder API tests authenticate through role-scoped API client fixtures
     files: [
       'x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/*/api/**/*.ts',

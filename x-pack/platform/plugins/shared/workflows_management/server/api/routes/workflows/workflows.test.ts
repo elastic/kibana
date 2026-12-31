@@ -22,6 +22,7 @@ import type { RouteDependencies } from '../types';
 import { handleRouteError } from '../utils/route_error_handlers';
 import {
   WORKFLOW_CLONE_SECURITY,
+  WORKFLOW_CREATE_SECURITY,
   WORKFLOW_READ_WITH_EXECUTION_EXTENDED_SECURITY,
   WORKFLOW_READ_WITH_MANAGED_SECURITY,
   WORKFLOW_UPDATE_SECURITY,
@@ -70,11 +71,12 @@ const createRequest: typeof httpServerMock.createKibanaRequest = (options = {}) 
   httpServerMock.createKibanaRequest({ spaceId: asSpaceId('default-space'), ...options });
 
 describe('Workflow routes', () => {
-  let routeHandlers: Record<string, { handler: (...args: any[]) => Promise<any> }>;
+  let routeHandlers: Record<string, { config?: any; handler: (...args: any[]) => Promise<any> }>;
   let routeSecurity: Record<string, unknown>;
   let mockApi: Record<string, jest.Mock>;
   const getTriggerQuotaUsage = jest.fn();
   let mockBulkGetProfiles: jest.Mock;
+  const mockSuggestProfiles = jest.fn();
   let mockAudit: ReturnType<typeof createWorkflowManagementAuditLogMock>;
   let mockLogger: ReturnType<typeof loggingSystemMock.createLogger>;
 
@@ -104,6 +106,7 @@ describe('Workflow routes', () => {
       createWorkflow: jest.fn(),
       updateWorkflow: jest.fn(),
       updateAccessControl: jest.fn(),
+      assertWorkflowAccess: jest.fn(),
       deleteWorkflows: jest.fn(),
       bulkCreateWorkflows: jest.fn(),
       cloneWorkflow: jest.fn(),
@@ -117,8 +120,9 @@ describe('Workflow routes', () => {
     const createVersionedRoute = (method: string, path: string) => ({
       addVersion: jest
         .fn()
-        .mockImplementation((_config: unknown, handler: (...args: any[]) => Promise<any>) => {
+        .mockImplementation((config: unknown, handler: (...args: any[]) => Promise<any>) => {
           routeHandlers[`${method}:${path}`] = {
+            config,
             handler: async (context, request, response) => {
               request.authzResult ??= defaultAuthzResult;
               return handler(context, request, response);
@@ -151,7 +155,15 @@ describe('Workflow routes', () => {
             routeHandlers[`PUT:${config.path}`] = { handler };
           }
         ),
-      post: jest.fn(),
+      post: jest.fn(
+        (
+          config: Parameters<IRouter['post']>[0],
+          handler: (typeof routeHandlers)[string]['handler']
+        ) => {
+          routeSecurity[`POST:${config.path}`] = config.security;
+          routeHandlers[`POST:${config.path}`] = { handler };
+        }
+      ),
       versioned: {
         get: jest.fn().mockImplementation((config: { path: string; security?: unknown }) => {
           routeSecurity[`GET:${config.path}`] = config.security;
@@ -177,14 +189,53 @@ describe('Workflow routes', () => {
       api: mockApi as any,
       workflowsService: {
         getWorkflowsExecutionEngine: jest.fn().mockResolvedValue({ getTriggerQuotaUsage }),
-        getCoreStart: jest
-          .fn()
-          .mockResolvedValue({ userProfile: { bulkGet: mockBulkGetProfiles } }),
+        getCoreStart: jest.fn().mockResolvedValue({
+          userProfile: { bulkGet: mockBulkGetProfiles, suggest: mockSuggestProfiles },
+        }),
+        getPluginsStart: jest.fn().mockResolvedValue({
+          security: { authz: { actions: { api: { get: (action: string) => `api:${action}` } } } },
+        }),
       },
-      config: { import: {} },
+      config: { import: {}, runAsModes: { enabled: true } },
       logger: mockLogger,
       audit: mockAudit,
     } as unknown as RouteDependencies);
+  });
+
+  it('requires create access and suggests only Workflows readers in the draft space', async () => {
+    const key = 'POST:/internal/workflows/_suggest_user_profiles';
+    const body = { name: 'bob', size: 20, dataPath: 'avatar' };
+    const profiles = [{ uid: 'bob-uid' }];
+    mockSuggestProfiles.mockResolvedValueOnce(profiles);
+    const response = mockResponse();
+    expect(routeSecurity[key]).toEqual(WORKFLOW_CREATE_SECURITY);
+    await routeHandlers[key].handler(createLicensingContext(), createRequest({ body }), response);
+    expect(mockSuggestProfiles).toHaveBeenCalledWith({
+      ...body,
+      requiredPrivileges: {
+        spaceId: 'default-space',
+        privileges: { kibana: [`api:${WorkflowsManagementApiActions.read}`] },
+      },
+    });
+    expect(response.ok).toHaveBeenCalledWith({ body: profiles });
+    expect(mockApi.getWorkflow).not.toHaveBeenCalled();
+    expect(mockApi.createWorkflow).not.toHaveBeenCalled();
+  });
+
+  it('still checks manage access before suggesting users on a saved workflow', async () => {
+    const key = 'POST:/internal/workflows/{id}/_suggest_user_profiles';
+    const request = createRequest({ params: { id: 'saved' }, body: { name: 'bob' } });
+    mockApi.assertWorkflowAccess.mockRejectedValueOnce(new Error('denied'));
+    expect(routeSecurity[key]).toEqual(WORKFLOW_UPDATE_SECURITY);
+    await routeHandlers[key].handler(createLicensingContext(), request, mockResponse());
+    expect(mockApi.assertWorkflowAccess).toHaveBeenCalledWith(
+      'saved',
+      'default-space',
+      'manage',
+      request,
+      { auditOverride: false }
+    );
+    expect(mockSuggestProfiles).not.toHaveBeenCalled();
   });
 
   describe('GET:/api/workflows', () => {
@@ -377,7 +428,9 @@ describe('Workflow routes', () => {
 
       await routeHandlers[key].handler(context, request, response);
 
-      expect(mockApi.getWorkflow).toHaveBeenCalledWith('wf-1', 'default-space', request);
+      expect(mockApi.getWorkflow).toHaveBeenCalledWith('wf-1', 'default-space', request, {
+        includeRunAsStatus: true,
+      });
       expect(response.ok).toHaveBeenCalledWith({ body: workflow });
     });
 
@@ -610,6 +663,13 @@ describe('Workflow routes', () => {
 
     it('should register route handler', () => {
       expect(routeHandlers[key]).toBeDefined();
+    });
+
+    it('should omit access_control from the managed update body schema', () => {
+      const bodySchema = routeHandlers[key].config.validate.request.body;
+      expect(bodySchema.shape).not.toHaveProperty('access_control');
+      expect(bodySchema.shape).toHaveProperty('version');
+      expect(bodySchema.shape).toHaveProperty('if_last_updated_at');
     });
 
     it('should call api.updateWorkflow with managed mutation enabled', async () => {

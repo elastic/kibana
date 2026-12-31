@@ -28,6 +28,7 @@ import { buildReverseDependencyMap, computeEffectiveRebuildSet } from './depende
 import {
   writeArtifactsState,
   readArtifactsState,
+  readFreshScopedProjects,
   checkForExistingBuildArtifacts,
   invalidateTsBuildInfoFiles,
   getChangedInvalidationFiles,
@@ -170,8 +171,13 @@ function toServerProjectPaths(absoluteTypeCheckPaths: string[]): string[] {
  */
 export async function resolveRestoreStrategy(
   log: SomeDevLog,
-  tsProjects: TsProject[]
+  tsProjects: TsProject[],
+  options?: {
+    /** When set (for `--project` runs), restrict staleness checks and invalidation to this closure. */
+    projectScope?: ReadonlySet<string>;
+  }
 ): Promise<RestoreStrategy> {
+  const projectScope = options?.projectScope;
   const gcsFs = new GcsFileSystem(log);
 
   // Phase 1: fast local checks + cache server availability probe run in parallel.
@@ -375,12 +381,30 @@ export async function resolveRestoreStrategy(
   }
 
   const reverseDeps = buildReverseDependencyMap(tsProjects);
-  const effectiveRebuildSet = computeEffectiveRebuildSet(stale, reverseDeps);
+  const repoEffectiveRebuildSet = computeEffectiveRebuildSet(stale, reverseDeps);
+  const freshScopedProjects = currentSha
+    ? await readFreshScopedProjects(currentSha)
+    : new Set<string>();
+  const effectiveRebuildSet = new Set<string>();
+  for (const projectPath of repoEffectiveRebuildSet) {
+    if (projectScope && !projectScope.has(projectPath)) continue;
+    if (freshScopedProjects.has(projectPath)) continue;
+    effectiveRebuildSet.add(projectPath);
+  }
   const shortSha = localStateSha.slice(0, 12);
+
+  if (effectiveRebuildSet.size === 0) {
+    log.info(
+      projectScope
+        ? `[Cache check] ✓ All artifacts in project closure are already up-to-date at HEAD.`
+        : `[Cache check] ✓ All stale projects were already rebuilt at HEAD.`
+    );
+    return { shouldRestore: false, bestSha: undefined };
+  }
 
   log.info(
     `[Cache check] ${stale.size} stale project(s) affect ${effectiveRebuildSet.size} project(s) ` +
-      `in total (including dependents) since ${shortSha}.`
+      `in total (including dependents${projectScope ? ', scoped to --project' : ''}) since ${shortSha}.`
   );
 
   if (effectiveRebuildSet.size <= STALE_RESTORE_THRESHOLD) {
@@ -439,7 +463,16 @@ export async function resolveRestoreStrategy(
       sourceConfigPaths: tsProjects.map((p) => p.path),
     });
 
-    gcsEffectiveCount = computeEffectiveRebuildSet(gcsStale, reverseDeps).size;
+    const gcsRebuildSet = computeEffectiveRebuildSet(gcsStale, reverseDeps);
+    if (projectScope) {
+      let count = 0;
+      for (const projectPath of gcsRebuildSet) {
+        if (projectScope.has(projectPath)) count++;
+      }
+      gcsEffectiveCount = count;
+    } else {
+      gcsEffectiveCount = gcsRebuildSet.size;
+    }
   } catch {
     // If the GCS SHA is not in local git history we can't compare; assume the
     // restore is beneficial and proceed.

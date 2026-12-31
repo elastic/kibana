@@ -31,7 +31,7 @@ import type { RenderingService as IRenderingService } from '@kbn/core-rendering-
 import type { LayoutService } from '@kbn/core-chrome-layout';
 import { GridLayout } from '@kbn/core-chrome-layout/layouts/grid';
 import { GlobalRedirectAppLink } from '@kbn/global-redirect-app-links';
-import type { CoreEnv } from '@kbn/core-base-browser-internal';
+import type { CoreEnv } from '@kbn/core-base-browser/internal';
 import ReactDOM from 'react-dom';
 import { createRoot } from 'react-dom/client';
 

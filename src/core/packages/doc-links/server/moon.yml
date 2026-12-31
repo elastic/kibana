@@ -18,6 +18,8 @@ project:
   sourceRoot: src/core/packages/doc-links/server
 dependsOn:
   - '@kbn/doc-links'
+  - '@kbn/core-base-server'
+  - '@kbn/utility-types'
 tags:
   - shared-server
   - package
