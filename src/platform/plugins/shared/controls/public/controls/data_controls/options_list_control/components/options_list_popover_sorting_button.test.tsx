@@ -123,6 +123,38 @@ describe('Options list sorting button', () => {
     expect(optionsText).toEqual(['By document count', 'Numerically']);
   });
 
+  describe('changing the sort', () => {
+    const mountKeywordControl = async (sort: {
+      by: '_count' | '_key';
+      direction: 'asc' | 'desc';
+    }) => {
+      const contextMock = getOptionsListContextMock();
+      contextMock.testOnlyMethods.setField({
+        name: 'Test keyword field',
+        type: 'keyword',
+      } as DataViewField);
+      contextMock.componentApi.setSort(sort);
+      const component = await mountComponent(contextMock);
+      return { component, sort$: contextMock.componentApi.sort$ };
+    };
+
+    test('selecting a sorting type updates the sort and keeps the direction', async () => {
+      const { component, sort$ } = await mountKeywordControl({ by: '_count', direction: 'asc' });
+
+      await userEvent.click(component.getByTestId('optionsList__sortBy__key'));
+
+      expect(sort$.getValue()).toEqual({ by: '_key', direction: 'asc' });
+    });
+
+    test('selecting a sort direction updates the sort and keeps the sorting type', async () => {
+      const { component, sort$ } = await mountKeywordControl({ by: '_key', direction: 'asc' });
+
+      await userEvent.click(component.getByTestId('optionsList__sortOrder_desc'));
+
+      expect(sort$.getValue()).toEqual({ by: '_key', direction: 'desc' });
+    });
+  });
+
   test('when isInteractive is false, disables the sorting button', () => {
     const contextMock = getOptionsListContextMock();
     const component = render(
