@@ -15,6 +15,9 @@ describe('replaceSlackEmoji', () => {
     ['thumbsup', '👍'],
     ['skin-tone-2', '🏻'],
     ['fire', '🔥'],
+    ['female-technologist', '👩\u200D💻'],
+    ['skin-tone-4', '🏽'],
+    ['v', '✌\uFE0F'],
   ]);
 
   it('replaces standard shortcodes with their emoji', () => {
@@ -29,6 +32,16 @@ describe('replaceSlackEmoji', () => {
 
   it('replaces a run of shortcodes, such as an emoji and its skin tone', () => {
     expect(replaceSlackEmoji('nice :thumbsup::skin-tone-2:', table)).toBe('nice 👍🏻');
+  });
+
+  it('puts a skin tone on the person in a joined emoji, not after it', () => {
+    expect(replaceSlackEmoji(':female-technologist::skin-tone-4:', table)).toBe('👩🏽\u200D💻');
+    expect(replaceSlackEmoji(':v::skin-tone-4:', table)).toBe('✌🏽');
+  });
+
+  it('drops a skin tone after a dropped name or after another tone', () => {
+    expect(replaceSlackEmoji(':custom::skin-tone-4: x', table)).toBe('x');
+    expect(replaceSlackEmoji(':thumbsup::skin-tone-2::skin-tone-4:', table)).toBe('👍🏻');
   });
 
   it('leaves colons between letters or digits alone', () => {

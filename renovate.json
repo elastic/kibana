@@ -148,7 +148,8 @@
       "minimumReleaseAge": "14 days"
     },
     {
-      "groupName": "@elastic/nightshift dependencies",
+      "groupName": "slack-emoji-data",
+      "matchManagers": ["custom.regex"],
       "matchDepNames": ["iamcal/emoji-data"],
       "reviewers": ["team:nightshift"],
       "matchBaseBranches": ["main"],

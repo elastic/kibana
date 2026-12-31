@@ -15,6 +15,41 @@ export type SlackEmojiTable = ReadonlyMap<string, string>;
 const SHORTCODE_RUN =
   /(```[\s\S]*?```|`[^`\n]+`)|(?<![\p{L}\p{N}])((?::[a-z0-9_+'-]{1,100}:)+)(?![\p{L}\p{N}])/gu;
 const SHORTCODE = /:([^:]+):/g;
+const SKIN_TONE = /^skin-tone-[2-6]$/;
+
+/**
+ * Puts a skin tone right after the emoji's first code point, where Unicode places it, so
+ * `👩‍💻` with `🏽` becomes `👩🏽‍💻` and not `👩‍💻🏽`. A variation selector there is dropped.
+ */
+const applySkinTone = (emoji: string, tone: string): string => {
+  const [first, ...rest] = Array.from(emoji);
+  return `${first}${tone}${(rest[0] === '\uFE0F' ? rest.slice(1) : rest).join('')}`;
+};
+
+/**
+ * A run of shortcodes as emoji. A skin tone applies to the emoji right before it. It is dropped
+ * after a dropped name or after another tone, so it never shows as a stray swatch.
+ */
+const resolveRun = (run: string, table: SlackEmojiTable): string => {
+  const resolved: string[] = [];
+  let previous: 'emoji' | 'toned' | 'dropped' | undefined;
+  for (const [, name] of run.matchAll(SHORTCODE)) {
+    const emoji = table.get(name);
+    if (SKIN_TONE.test(name) && previous !== undefined) {
+      if (previous === 'emoji' && emoji !== undefined) {
+        const last = resolved.length - 1;
+        resolved[last] = applySkinTone(resolved[last], emoji);
+        previous = 'toned';
+      }
+    } else if (emoji === undefined) {
+      previous = 'dropped';
+    } else {
+      resolved.push(emoji);
+      previous = 'emoji';
+    }
+  }
+  return resolved.join('');
+};
 
 /** Whether `text` has a Slack emoji shortcode outside code spans. */
 export const hasSlackShortcode = (text: string): boolean => {
@@ -32,9 +67,7 @@ export const hasSlackShortcode = (text: string): boolean => {
 export const replaceSlackEmoji = (text: string, table: SlackEmojiTable): string =>
   text
     .replace(SHORTCODE_RUN, (match, code: string | undefined, run: string | undefined) =>
-      code !== undefined || run === undefined
-        ? match
-        : run.replace(SHORTCODE, (_, name: string) => table.get(name) ?? '')
+      code !== undefined || run === undefined ? match : resolveRun(run, table)
     )
     .replace(/\s+/g, ' ')
     .trim();

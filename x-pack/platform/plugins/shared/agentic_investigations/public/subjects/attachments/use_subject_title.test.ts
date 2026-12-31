@@ -7,7 +7,7 @@
 
 import { renderHook, waitFor } from '@testing-library/react';
 import { getLoadedSlackEmoji, loadSlackEmoji } from '@kbn/slack-emoji';
-import type { SubjectRowData } from './subject_title';
+import { getSubjectTitle, type SubjectRowData } from './subject_title';
 import { useSubjectTitle } from './use_subject_title';
 
 jest.mock('@kbn/slack-emoji', () => ({
@@ -56,6 +56,27 @@ describe('useSubjectTitle', () => {
 
     await waitFor(() => expect(mockLoadSlackEmoji).toHaveBeenCalled());
     expect(result.current).toBe('Kibana ECH migration failed');
+  });
+
+  it('falls back to the channel when the summary is only dropped shortcodes', async () => {
+    mockLoadSlackEmoji.mockResolvedValue(new Map([['rotating_light', '🚨']]));
+    const onlyCustom = {
+      ...slackThread,
+      summary: ':custom-alert:',
+      slack: { channel: 'oncall', thread_ts: '1' },
+    };
+    const onlyStandard = { ...onlyCustom, summary: ':rotating_light:' };
+    const channelTitle = getSubjectTitle({ ...onlyCustom, summary: undefined });
+
+    const { result: custom } = renderHook(() => useSubjectTitle(onlyCustom));
+    const { result: standard } = renderHook(() => useSubjectTitle(onlyStandard));
+
+    expect(channelTitle).not.toBe('');
+    // Before the table loads, the standard emoji is dropped too, so both show the channel.
+    expect(custom.current).toBe(channelTitle);
+    expect(standard.current).toBe(channelTitle);
+    await waitFor(() => expect(standard.current).toBe('🚨'));
+    expect(custom.current).toBe(channelTitle);
   });
 
   it('leaves other titles alone without loading the table', () => {
