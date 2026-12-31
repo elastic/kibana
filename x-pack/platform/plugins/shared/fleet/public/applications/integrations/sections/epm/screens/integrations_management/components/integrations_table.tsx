@@ -138,22 +138,9 @@ export const IntegrationsTable: React.FunctionComponent<{
       name: i18n.translate('xpack.fleet.integrationsManagement.versionColumn', {
         defaultMessage: 'Version',
       }),
-      // Several packages each have their own version: one line per package (open in #108).
-      render: (row: IntegrationRow) =>
-        row.packages.map((pkg) => (
-          <EuiFlexGroup key={pkg.name} gutterSize="xs" alignItems="center" responsive={false}>
-            {row.packages.length > 1 && (
-              <EuiFlexItem grow={false}>
-                <EuiText size="xs" color="subdued">
-                  {pkg.name}
-                </EuiText>
-              </EuiFlexItem>
-            )}
-            <EuiFlexItem grow={false}>
-              <InstallationVersionStatus item={pkg} />
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        )),
+      // The integration row shows its upgrade (or failure) through the package that most needs
+      // attention. Each collection config row shows its own deployed version.
+      render: (row: IntegrationRow) => <InstallationVersionStatus item={row.statusPackage} />,
     },
     {
       name: i18n.translate('xpack.fleet.integrationsManagement.collectionConfigsColumn', {

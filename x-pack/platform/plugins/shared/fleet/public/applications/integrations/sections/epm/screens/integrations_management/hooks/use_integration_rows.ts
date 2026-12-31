@@ -23,6 +23,8 @@ export type IntegrationRow = InstalledIntegrationMatch<InstalledPackageUIPackage
   title: string;
   /** The status of the member package that most needs attention. */
   status: InstalledPackagesUIInstallationStatus;
+  /** The member package with that status, whose version and upgrade the row shows. */
+  statusPackage: InstalledPackageUIPackageListItem;
   /** Integration policies across member packages, until collection config counts exist. */
   policyCount: number;
 };
@@ -42,19 +44,22 @@ const STATUS_ORDER: InstalledPackagesUIInstallationStatus[] = [
   'not_installed',
 ];
 
-const worstStatus = (
+const getStatusPackage = (
   packages: InstalledPackageUIPackageListItem[]
-): InstalledPackagesUIInstallationStatus =>
-  packages
-    .map((pkg) => pkg.ui.installation_status)
-    .sort((a, b) => STATUS_ORDER.indexOf(a) - STATUS_ORDER.indexOf(b))[0];
+): InstalledPackageUIPackageListItem =>
+  [...packages].sort(
+    (a, b) =>
+      STATUS_ORDER.indexOf(a.ui.installation_status) -
+      STATUS_ORDER.indexOf(b.ui.installation_status)
+  )[0];
 
 const SCHEMA_LABELS = { ecs: 'ECS', otel: 'OTel' } as const;
 
 /**
  * Integration rows for the management page: today's filtered installed packages, grouped by group
- * and schema, then paginated. Filters still apply per package, so a search for `aws_mq` shows the
- * AWS (ECS) row with that one package.
+ * and schema, then paginated. Search and the custom filter still apply per package, so a search for
+ * `aws_mq` shows the AWS (ECS) row with that one package. The status filter and its counts apply to
+ * rows, by the status of the row.
  */
 export const useIntegrationRows = (
   filters: InstalledIntegrationsFilter,
@@ -64,23 +69,27 @@ export const useIntegrationRows = (
   rollingbackIntegrations?: InstalledPackageUIPackageListItem[],
   prereleaseIntegrationsEnabled?: boolean
 ) => {
-  const { filteredPackages, ...rest } = useFilteredInstalledIntegrations(
-    filters,
-    upgradingIntegrations,
-    uninstallingIntegrations,
-    rollingbackIntegrations,
-    prereleaseIntegrationsEnabled
-  );
+  const { installationStatus, ...packageFilters } = filters;
+  const { filteredPackages, customIntegrationsCount, isLoading, isInitialLoading } =
+    useFilteredInstalledIntegrations(
+      packageFilters,
+      upgradingIntegrations,
+      uninstallingIntegrations,
+      rollingbackIntegrations,
+      prereleaseIntegrationsEnabled
+    );
 
   const allRows: IntegrationRow[] = useMemo(
     () =>
       groupInstalledIntegrations(filteredPackages).map((match) => {
         const baseTitle = match.group?.title ?? match.representative.title;
+        const statusPackage = getStatusPackage(match.packages);
         return {
           ...match,
           // Schema only where the technology has more than one, as with grouped packages.
           title: match.groupId ? `${baseTitle} (${SCHEMA_LABELS[match.schema]})` : baseTitle,
-          status: worstStatus(match.packages),
+          status: statusPackage.ui.installation_status,
+          statusPackage,
           policyCount: match.packages.reduce(
             (sum, pkg) => sum + (pkg.packagePoliciesInfo?.count ?? 0),
             0
@@ -90,10 +99,35 @@ export const useIntegrationRows = (
     [filteredPackages]
   );
 
+  const filteredRows = useMemo(
+    () =>
+      installationStatus
+        ? allRows.filter((row) => installationStatus.includes(row.status))
+        : allRows,
+    [allRows, installationStatus]
+  );
+
+  // Counts rows, like the summary cards of the management design ("one for each technology").
+  const countPerStatus = useMemo(
+    () =>
+      filteredRows.reduce<{ [k: string]: number | undefined }>((acc, row) => {
+        acc[row.status] = (acc[row.status] ?? 0) + 1;
+        return acc;
+      }, {}),
+    [filteredRows]
+  );
+
   const rows = useMemo(() => {
     const startAt = (pagination.currentPage - 1) * pagination.pageSize;
-    return allRows.slice(startAt, startAt + pagination.pageSize);
-  }, [allRows, pagination.currentPage, pagination.pageSize]);
+    return filteredRows.slice(startAt, startAt + pagination.pageSize);
+  }, [filteredRows, pagination.currentPage, pagination.pageSize]);
 
-  return { rows, total: allRows.length, ...rest };
+  return {
+    rows,
+    total: filteredRows.length,
+    countPerStatus,
+    customIntegrationsCount,
+    isLoading,
+    isInitialLoading,
+  };
 };
