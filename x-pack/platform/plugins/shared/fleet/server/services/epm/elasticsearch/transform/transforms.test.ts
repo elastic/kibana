@@ -1778,9 +1778,7 @@ _meta:
     };
 
     it('repairs it with the installing user privileges for an uploaded package', async () => {
-      const scopedClient = appContextMock.elasticsearch.client.asScoped(
-        httpServerMock.createKibanaRequest()
-      ).asCurrentUser;
+      const scopedClient = appContextMock.elasticsearch.client.asScoped().asCurrentUser;
       scopedClient.indices.getSettings.mockResolvedValue(emptyDefaultPipeline);
 
       await installUploadedTransform('upload');
@@ -1794,9 +1792,7 @@ _meta:
     });
 
     it('repairs it before the transform is created', async () => {
-      const scopedClient = appContextMock.elasticsearch.client.asScoped(
-        httpServerMock.createKibanaRequest()
-      ).asCurrentUser;
+      const scopedClient = appContextMock.elasticsearch.client.asScoped().asCurrentUser;
       scopedClient.indices.getSettings.mockResolvedValue(emptyDefaultPipeline);
 
       await installUploadedTransform('upload');
