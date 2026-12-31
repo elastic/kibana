@@ -32,12 +32,7 @@ export function calculateMinInterval(
     return search.aggs.parseInterval(minTimeBarInterval)?.as('milliseconds');
   }
   if (!isTimeVis) {
-    const histogramInterval = datatableUtilities.getNumberHistogramInterval(xColumn);
-    if (typeof histogramInterval === 'number') {
-      return histogramInterval;
-    } else {
-      return undefined;
-    }
+    return datatableUtilities.getNumberHistogramMeta(xColumn)?.interval;
   }
   const dateInterval = datatableUtilities.getDateHistogramMeta(xColumn)?.interval;
   if (!dateInterval) return;

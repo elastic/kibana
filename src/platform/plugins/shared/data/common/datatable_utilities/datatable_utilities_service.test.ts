@@ -232,7 +232,7 @@ describe('DatatableUtilitiesService', () => {
       } satisfies DatatableColumn;
 
       expect(datatableUtilitiesService.getDateHistogramMeta(column)?.interval).toBe('3M');
-      expect(datatableUtilitiesService.getNumberHistogramInterval(column)).toBeUndefined();
+      expect(datatableUtilitiesService.getNumberHistogramMeta(column)).toBeUndefined();
     });
 
     it('ignores a malformed computedDomain on an ES|QL column', () => {
@@ -287,10 +287,10 @@ describe('DatatableUtilitiesService', () => {
     });
   });
 
-  describe('getNumberHistogramInterval', () => {
+  describe('getNumberHistogramMeta', () => {
     it('should return nothing on column from other data source', () => {
       expect(
-        datatableUtilitiesService.getNumberHistogramInterval({
+        datatableUtilitiesService.getNumberHistogramMeta({
           id: 'test',
           name: 'test',
           meta: {
@@ -303,7 +303,7 @@ describe('DatatableUtilitiesService', () => {
 
     it('should return nothing on non histogram column', () => {
       expect(
-        datatableUtilitiesService.getNumberHistogramInterval({
+        datatableUtilitiesService.getNumberHistogramMeta({
           id: 'test',
           name: 'test',
           meta: {
@@ -319,7 +319,7 @@ describe('DatatableUtilitiesService', () => {
 
     it('should return interval on resolved auto interval', () => {
       expect(
-        datatableUtilitiesService.getNumberHistogramInterval({
+        datatableUtilitiesService.getNumberHistogramMeta({
           id: 'test',
           name: 'test',
           meta: {
@@ -334,12 +334,12 @@ describe('DatatableUtilitiesService', () => {
             },
           },
         })
-      ).toEqual(20);
+      ).toEqual({ interval: 20 });
     });
 
     it('should return interval on fixed interval', () => {
       expect(
-        datatableUtilitiesService.getNumberHistogramInterval({
+        datatableUtilitiesService.getNumberHistogramMeta({
           id: 'test',
           name: 'test',
           meta: {
@@ -354,12 +354,12 @@ describe('DatatableUtilitiesService', () => {
             },
           },
         })
-      ).toEqual(7);
+      ).toEqual({ interval: 7 });
     });
 
     it('should return `undefined` if information is not available', () => {
       expect(
-        datatableUtilitiesService.getNumberHistogramInterval({
+        datatableUtilitiesService.getNumberHistogramMeta({
           id: 'test',
           name: 'test',
           meta: {
@@ -376,7 +376,7 @@ describe('DatatableUtilitiesService', () => {
 
     it('should return interval for a bucketed ES|QL column (non-esaggs source)', () => {
       expect(
-        datatableUtilitiesService.getNumberHistogramInterval({
+        datatableUtilitiesService.getNumberHistogramMeta({
           id: 'test',
           name: 'test',
           meta: {
@@ -388,7 +388,21 @@ describe('DatatableUtilitiesService', () => {
             },
           },
         } as DatatableColumn)
-      ).toEqual(50);
+      ).toEqual({ interval: 50 });
+    });
+
+    it('should return the interval and domain of an ES|QL numeric bucket', () => {
+      expect(
+        datatableUtilitiesService.getNumberHistogramMeta({
+          id: 'test',
+          name: 'test',
+          meta: {
+            type: 'number',
+            esMeta: { bucket: { interval: 1000 } },
+            sourceParams: { computedDomain: { min: 0, max: 19000 } },
+          },
+        })
+      ).toEqual({ interval: 1000, domain: { min: 0, max: 19000 } });
     });
   });
 

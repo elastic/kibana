@@ -21,12 +21,15 @@ import {
 import { BUCKET_TYPES } from '../search/aggs/buckets/bucket_agg_types';
 import type { TimeRange } from '../types';
 
-interface DateHistogramMeta {
-  interval?: string;
+interface HistogramMeta<Interval extends string | number> {
+  interval: Interval;
+  domain?: { min: number; max: number };
+}
+
+interface DateHistogramMeta extends HistogramMeta<string> {
   timeZone?: string;
   timeRange?: TimeRange;
   dropPartials?: boolean;
-  domain?: { min: number; max: number };
 }
 
 interface HistogramDSLParams {
@@ -218,16 +221,16 @@ export class DatatableUtilitiesService {
   }
 
   /**
-   * Returns the used interval for a numeric histogram column.
+   * Returns the used interval and the domain for a numeric histogram column.
    * "auto" will get expanded to the actually used interval.
    * Handles both esaggs histogram columns and ES|QL numeric BUCKET columns
    * (esMeta.bucket without a date unit). Returns undefined for any other column.
    */
-  getNumberHistogramInterval(column: DatatableColumn): number | undefined {
+  getNumberHistogramMeta(column: DatatableColumn): HistogramMeta<number> | undefined {
     // ES|QL path: a numeric bucket has an interval but no date unit.
     const bucket = getEsqlBucket(column);
     if (bucket && (!bucket.unit || !isESQLUnit(bucket.unit))) {
-      return bucket.interval;
+      return { interval: bucket.interval, domain: getDomain(column) };
     }
 
     // esaggs path
@@ -247,7 +250,7 @@ export class DatatableUtilitiesService {
       return;
     }
 
-    return params.used_interval;
+    return { interval: params.used_interval };
   }
 
   getTotalCount(table: Datatable): number | undefined {
