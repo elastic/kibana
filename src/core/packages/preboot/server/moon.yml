@@ -16,6 +16,16 @@ project:
   channel: ''
   owner: '@elastic/kibana-core'
   sourceRoot: src/core/packages/preboot/server
+dependsOn:
+  - '@kbn/logging'
+  - '@kbn/core-base-server'
+  - '@kbn/core-base-common'
+  - '@kbn/config'
+  - '@kbn/config-mocks'
+  - '@kbn/core-logging-server-mocks'
+  - '@kbn/repo-info'
+  - '@kbn/utility-types'
+  - '@kbn/lazy-object'
 tags:
   - shared-server
   - package

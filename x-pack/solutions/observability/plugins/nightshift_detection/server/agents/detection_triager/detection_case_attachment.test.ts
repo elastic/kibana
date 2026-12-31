@@ -110,12 +110,17 @@ describe('detection case attachment', () => {
   it.each([
     { planned: false, timedOut: false, expected: 'no_plan' },
     { planned: true, timedOut: true, expected: 'timed_out' },
+    { planned: true, timedOut: false, expected: 'available' },
   ])('reports $expected on the original evidence item', async ({ planned, timedOut, expected }) => {
     const { attachmentType, request, groundBatch } = setup();
     const data = detectionBatchData();
     const [item] = data.cases[0].case.evidence;
     item.history = planned
-      ? { query: 'FROM hourly_history', data_start_query: 'FROM first_seen' }
+      ? {
+          query: 'FROM hourly_history',
+          data_start_query: 'FROM first_seen',
+          ...(expected === 'available' && { on_demand: true as const }),
+        }
       : undefined;
     data.cases[0].case.evidence = [
       item,
@@ -145,6 +150,7 @@ describe('detection case attachment', () => {
     if (representation?.type !== 'text') throw new Error('Expected text');
     const [original, alias] = JSON.parse(representation.value).cases[0].case.evidence;
     expect(original).toMatchObject({ history_status: expected, summary: { total: 7 } });
+    expect(representation.value).not.toContain('FROM hourly_history');
     expect(alias).not.toHaveProperty('history_status');
     expect(alias).toHaveProperty('same_as.evidence_id', item.id);
   });

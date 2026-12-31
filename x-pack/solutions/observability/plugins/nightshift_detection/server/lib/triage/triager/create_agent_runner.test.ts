@@ -35,6 +35,7 @@ const roundEvent = (round: Record<string, unknown>) => ({
 });
 
 const setup = (events$: Observable<unknown> | Error, abortSignal?: AbortSignal) => {
+  const resolveConnectorId = jest.fn().mockResolvedValue('triager-connector');
   const executeAgent = jest.fn(async () => {
     if (events$ instanceof Error) {
       throw events$;
@@ -55,11 +56,16 @@ const setup = (events$: Observable<unknown> | Error, abortSignal?: AbortSignal) 
     } as never,
     request: httpServerMock.createKibanaRequest(),
     expectedServiceAccountId: 'kibana/nightshift_detection',
+    resolveConnectorId,
     abortSignal,
     getBatchData: () => batchData,
     logger: loggingSystemMock.createLogger(),
   });
-  return { executeAgent, run: (timeoutMs = 60_000) => runner.run({ cases, timeoutMs }) };
+  return {
+    executeAgent,
+    resolveConnectorId,
+    run: (timeoutMs = 60_000) => runner.run({ cases, timeoutMs }),
+  };
 };
 
 describe('createTriagerAgentRunner', () => {
@@ -85,6 +91,61 @@ describe('createTriagerAgentRunner', () => {
         }),
       })
     );
+  });
+
+  it('distinguishes parallel reads, changed retries and repeated reads', async () => {
+    const read = (group: string, from: string, status: string, intent: string) => ({
+      type: 'tool_call',
+      tool_id: 'platform.nightshift.detection_summarize_logs',
+      tool_call_group_id: group,
+      params: {
+        scope: { type: 'source', source_id: 'logs', from, to: '2026-12-01T11:00:00Z' },
+        _intent: intent,
+      },
+      results: [{ type: 'other', data: { status } }],
+    });
+    const steps = [
+      read('one', '2026-12-01T09:00:00Z', 'window_too_wide', 'measure'),
+      read('one', '2026-12-01T10:00:00Z', 'found', 'compare'),
+      read('two', '2026-12-01T10:55:00Z', 'found', 'narrow'),
+      read('three', '2026-12-01T10:55:00Z', 'found', 'check again'),
+    ];
+    const { run } = setup(of(roundEvent({ steps })));
+    expect(await run()).toMatchObject({
+      tools: {
+        attempts: 4,
+        explorationRounds: 3,
+        refusals: 1,
+        possibleRetries: 1,
+        repeatedReads: 1,
+      },
+    });
+  });
+
+  it('recognizes a shorter history read after a timeout in a successful response', async () => {
+    const steps = [3, 1].map((days) => ({
+      type: 'tool_call',
+      tool_id: 'platform.nightshift.detection_summarize_logs',
+      tool_call_group_id: String(days),
+      params: {
+        scope: { type: 'evidence', detection_id: 'a', evidence_id: 'E1' },
+        history_days: days,
+      },
+      results: [
+        {
+          type: 'other',
+          data: {
+            status: 'found',
+            history:
+              days === 3 ? { not_measured: true, reason: 'timed_out' } : { digest: { hours: 24 } },
+          },
+        },
+      ],
+    }));
+    const { run } = setup(of(roundEvent({ steps })));
+    expect(await run()).toMatchObject({
+      tools: { failures: 0, historyAttempts: 2, possibleRetries: 1, repeatedReads: 0 },
+    });
   });
 
   it('returns the answers, the refs each grounding call returned and the usage', async () => {
@@ -197,6 +258,13 @@ describe('createTriagerAgentRunner', () => {
     expect(await setup(of(none)).run()).toMatchObject({ status: 'error' });
   });
 
+  it('reports an unavailable connector without calling Agent Builder', async () => {
+    const { executeAgent, resolveConnectorId, run } = setup(NEVER);
+    resolveConnectorId.mockRejectedValue(new Error('connector unavailable'));
+    expect(await run()).toMatchObject({ status: 'error', message: 'connector unavailable' });
+    expect(executeAgent).not.toHaveBeenCalled();
+  });
+
   it('aborts a run that outlasts the timeout and reports a timeout', async () => {
     const { run } = setup(NEVER);
 
@@ -224,9 +292,14 @@ describe('createTriagerAgentRunner', () => {
   it('forwards caller cancellation to Agent Builder and stops waiting', async () => {
     const caller = new AbortController();
     const { executeAgent, run } = setup(NEVER, caller.signal);
+    const started = new Promise<void>((resolve) => {
+      executeAgent.mockImplementationOnce(async () => {
+        resolve();
+        return { executionId: 'run-1', events$: NEVER };
+      });
+    });
     const result = run();
-    await Promise.resolve();
-    await Promise.resolve();
+    await started;
 
     caller.abort();
 

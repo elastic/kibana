@@ -23,7 +23,7 @@ dependsOn:
   - '@kbn/i18n'
   - '@kbn/crypto'
   - '@kbn/config-schema'
-  - '@kbn/core-base-server-internal'
+  - '@kbn/core-base-server'
   - '@kbn/core-status-common'
   - '@kbn/core-analytics-server'
   - '@kbn/core-http-server'

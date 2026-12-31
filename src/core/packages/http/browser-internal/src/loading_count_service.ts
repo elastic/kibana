@@ -10,7 +10,7 @@
 import type { Observable } from 'rxjs';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { distinctUntilChanged, endWith, map, pairwise, startWith, takeUntil, tap } from 'rxjs';
-import type { CoreService } from '@kbn/core-base-browser-internal';
+import type { CoreService } from '@kbn/core-base-browser/internal';
 import type { FatalErrorsSetup } from '@kbn/core-fatal-errors-browser';
 
 /** @public */

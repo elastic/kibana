@@ -9,4 +9,5 @@
 
 export { default as anthropicIcon } from '../../../assets/anthropic.svg';
 export { default as cursorIcon } from '../../../assets/cursor.svg';
+export { default as openaiIcon } from '../../../assets/openai.svg';
 export { default as visualStudioCodeIcon } from '../../../assets/visual_studio_code.svg';

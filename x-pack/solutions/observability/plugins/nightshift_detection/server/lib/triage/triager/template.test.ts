@@ -65,8 +65,9 @@ describe('buildTemplate', () => {
     expect(buildTemplate({ judgeCase: caseOf() }).summary).toContain('normal not available');
   });
 
-  it('names the worst member of the signal and the related events, with its service', () => {
+  it('names the most important member of the assigned event, with its service', () => {
     const judgeCase = caseOf({
+      assigned_event: { event_id: 'event-1', relationship: 'joined' },
       candidates: [
         {
           event: {
@@ -92,11 +93,12 @@ describe('buildTemplate', () => {
       'Database saturated (db): 12 errors (above normal, normal is about 2 errors and up to 6)'
     );
     expect(summary).toContain('Slow checkout (web): measurement not available');
-    expect(summary).toContain('The join was not confirmed.');
+    expect(summary).toContain('Triage joined the signal to the event.');
   });
 
   it('prefers the signal when a member ties its importance', () => {
     const judgeCase = caseOf({
+      assigned_event: { event_id: 'e', relationship: 'joined' },
       candidates: [{ event: { id: 'e', title: 'Event', members: [memberOf('Other', 'db', 50)] } }],
     });
 

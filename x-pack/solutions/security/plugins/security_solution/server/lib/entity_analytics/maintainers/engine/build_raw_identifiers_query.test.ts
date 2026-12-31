@@ -64,6 +64,30 @@ describe('buildRawIdentifiersEsqlQuery', () => {
     );
   });
 
+  it('lowercases the raw value before CONCAT when matchLowercase is set', () => {
+    const query = buildRawIdentifiersEsqlQuery({
+      relationshipKey: 'administers',
+      rules: [{ field: 'host.name', euidType: 'host', matchLowercase: true }],
+      namespace: 'default',
+    });
+    // Expand first so each value is lowercased on its own. The original casing is dropped.
+    expect(query).toContain(
+      'MV_EXPAND rawKey0\n' +
+        '| EVAL rawKey0 = TO_LOWER(rawKey0)\n' +
+        '| EVAL t0 = CONCAT("host:", rawKey0)'
+    );
+    expect(query).not.toContain('MV_APPEND');
+  });
+
+  it('does not lowercase the raw value when matchLowercase is not set', () => {
+    const query = buildRawIdentifiersEsqlQuery({
+      relationshipKey: 'owns',
+      rules: [{ field: 'host.id', euidType: 'host' }],
+      namespace: 'default',
+    });
+    expect(query).not.toContain('TO_LOWER');
+  });
+
   it('is generic over the relationship key (field path + STATS column reflect it)', () => {
     const query = buildRawIdentifiersEsqlQuery({
       relationshipKey: 'depends_on',

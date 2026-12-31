@@ -23,6 +23,80 @@ const casesResult: ActionResult = {
 };
 
 describe('ResultCard', () => {
+  it('shows sequential outcomes and final event membership', () => {
+    render(
+      <ResultCard
+        result={{
+          ...casesResult,
+          label: 'Triage dry run',
+          outcome: {
+            view: 'sequentialTriage',
+            response: {
+              mode: 'judge',
+              calls: 2,
+              signals: [
+                {
+                  caseId: 'signal-1',
+                  title: 'Checkout errors',
+                  bucketStart: 0,
+                  comparison: 'not_compared',
+                  decision: 'new_event',
+                  triage: {
+                    comparison: 'not_compared',
+                    outcome: 'new_event',
+                    event_id: 'event-1',
+                    outcome_reason: 'agent_error',
+                  },
+                  judgeResult: {
+                    caseId: 'signal-1',
+                    severity: 'medium',
+                    reason: 'agent_error',
+                    template: { title: 'Checkout errors', summary: 'Template', severity: 'medium' },
+                  },
+                },
+                {
+                  caseId: 'signal-2',
+                  title: 'Payment errors',
+                  bucketStart: 60_000,
+                  comparison: 'above_normal',
+                  decision: 'join',
+                  triage: { comparison: 'above_normal', outcome: 'joined', event_id: 'event-1' },
+                },
+              ],
+              events: [
+                {
+                  id: 'event-1',
+                  title: 'Checkout outage',
+                  members: ['Checkout errors', 'Payment errors'],
+                },
+              ],
+              activity: [
+                {
+                  step: 'judge',
+                  action: 'call',
+                  message: 'Judge call failed',
+                  batch: {
+                    caseIds: ['signal-1'],
+                    status: 'error',
+                    groundingFailure: 'plan_mismatch',
+                    elapsedMs: 200,
+                  },
+                },
+              ],
+            },
+          },
+        }}
+      />
+    );
+
+    expect(screen.getByText('joined')).toBeInTheDocument();
+    expect(screen.getByText('Template fallback')).toBeInTheDocument();
+    expect(screen.getByText('Evidence plan mismatch')).toBeInTheDocument();
+    expect(screen.getByText('Checkout errors, Payment errors')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Raw response'));
+    expect(screen.getByText(/"groundingFailure": "plan_mismatch"/)).toBeInTheDocument();
+  });
+
   it('builds the raw response only once it is opened', () => {
     render(<ResultCard result={casesResult} />);
 
@@ -31,5 +105,41 @@ describe('ResultCard', () => {
     fireEvent.click(screen.getByText('Raw response'));
 
     expect(screen.getByText(/"cases": \[\]/)).toBeInTheDocument();
+  });
+
+  it('distinguishes configured templates from judge fallbacks', () => {
+    render(
+      <ResultCard
+        result={{
+          ...casesResult,
+          outcome: {
+            view: 'sequentialTriage',
+            response: {
+              mode: 'template',
+              calls: 0,
+              signals: [
+                {
+                  caseId: 'signal-1',
+                  title: 'Checkout errors',
+                  bucketStart: 0,
+                  decision: 'new_event',
+                  judgeResult: {
+                    caseId: 'signal-1',
+                    severity: 'medium',
+                    reason: 'mode',
+                    template: { title: 'Checkout errors', summary: 'Template', severity: 'medium' },
+                  },
+                },
+              ],
+              events: [],
+              activity: [],
+            },
+          },
+        }}
+      />
+    );
+
+    expect(screen.getByText('Configured template')).toBeInTheDocument();
+    expect(screen.queryByText(/template fallback/i)).not.toBeInTheDocument();
   });
 });

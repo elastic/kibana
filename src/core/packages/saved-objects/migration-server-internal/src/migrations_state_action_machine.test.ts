@@ -8,7 +8,7 @@
  */
 
 import { migrationStateActionMachine } from './migrations_state_action_machine';
-import { docLinksServiceMock } from '@kbn/core-doc-links-server-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { LoggerAdapter } from '@kbn/core-logging-server-internal';
 import { typeRegistryMock } from '@kbn/core-saved-objects-base-server-mocks';
