@@ -670,26 +670,36 @@ describe('parseAndVerifyDataStreams', () => {
       },
     });
 
-  it.each(['invalid', 'logs-*'])('should throw when data stream type is %s', (type) => {
-    expect(() =>
-      parseDataStreamManifest(`
-          title: Custom Logs
-          type: '${type}'
-          dataset: ds`)
-    ).toThrow(`Invalid manifest for data stream 'stream1': invalid type '${type}'`);
-  });
-
-  it.each(['*', 'foo-bar', 'Upper', '_hidden', '.hidden', 'foo@package', 'foo bar'])(
-    'should throw when data stream dataset is %s',
-    (dataset) => {
+  it.each(['logs-*', 'logs*', 'Logs', 'logs-foo', '_logs'])(
+    'should throw when data stream type is %s',
+    (type) => {
       expect(() =>
         parseDataStreamManifest(`
           title: Custom Logs
-          type: logs
-          dataset: '${dataset}'`)
-      ).toThrow(`Invalid manifest for data stream 'stream1': invalid dataset '${dataset}'`);
+          type: '${type}'
+          dataset: ds`)
+      ).toThrow(`Invalid manifest for data stream 'stream1': invalid type '${type}'`);
     }
   );
+
+  it.each([
+    '*',
+    'logs*',
+    'foo,bar',
+    'foo:bar',
+    'Upper',
+    '_hidden',
+    '.hidden',
+    'foo@package',
+    'foo bar',
+  ])('should throw when data stream dataset is %s', (dataset) => {
+    expect(() =>
+      parseDataStreamManifest(`
+          title: Custom Logs
+          type: logs
+          dataset: '${dataset}'`)
+    ).toThrow(`Invalid manifest for data stream 'stream1': invalid dataset '${dataset}'`);
+  });
 
   it('should throw when data stream dataset is not a string', () => {
     expect(() =>
@@ -699,6 +709,24 @@ describe('parseAndVerifyDataStreams', () => {
           dataset:
             nested: value`)
     ).toThrow("Invalid manifest for data stream 'stream1': invalid dataset");
+  });
+
+  it('should allow the integration type stored by custom integrations', () => {
+    expect(
+      parseDataStreamManifest(`
+          title: Custom Logs
+          type: integration
+          dataset: my-custom-integration`)
+    ).toEqual([expect.objectContaining({ type: 'integration' })]);
+  });
+
+  it('should allow hyphens in data stream dataset', () => {
+    expect(
+      parseDataStreamManifest(`
+          title: Custom Logs
+          type: logs
+          dataset: my-custom-integration`)
+    ).toEqual([expect.objectContaining({ dataset: 'my-custom-integration' })]);
   });
 
   it('should default dataset to package name and data stream path', () => {

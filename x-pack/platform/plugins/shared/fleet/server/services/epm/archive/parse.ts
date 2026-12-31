@@ -37,7 +37,6 @@ import {
   RegistryStreamKeys,
   RegistryDataStreamKeys,
 } from '../../../../common/types';
-import { isValidDataset, isValidDataStreamType } from '../../../../common/services';
 import { PackageInvalidArchiveError } from '../../../errors';
 import { getErrorMessage } from '../../../errors/utils';
 import { pkgToPkgKey } from '../registry';
@@ -54,6 +53,19 @@ export const KIBANA_FOLDER_NAME = 'kibana';
 export const TAGS_NAME = 'tags.yml';
 
 const DEFAULT_RELEASE_VALUE = 'ga';
+
+// Characters a data stream type or dataset must not contain, as they end up in index template and
+// data stream names. This is looser than the upload validation: custom integrations can be created
+// with hyphenated dataset names, and store the package type `integration` as data stream type.
+const INVALID_DATA_STREAM_NAME_CHARACTERS = /[*?\\/"<>|\s,#:@]/;
+
+const isValidDataStreamNamePart = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  value.length > 0 &&
+  value === value.toLowerCase() &&
+  !value.startsWith('_') &&
+  !value.startsWith('.') &&
+  !INVALID_DATA_STREAM_NAME_CHARACTERS.test(value);
 
 // Ingest pipelines are specified in a `data_stream/<name>/elasticsearch/ingest_pipeline/` directory where a `default`
 // ingest pipeline should be specified by one of these filenames.
@@ -461,23 +473,16 @@ export function parseAndVerifyDataStreams(opts: {
       );
     }
 
-    const typeValidation = isValidDataStreamType(String(type));
-    if (!typeValidation.valid) {
+    if (!isValidDataStreamNamePart(type) || type.includes('-')) {
       throw new PackageInvalidArchiveError(
-        `Invalid manifest for data stream '${dataStreamPath}': invalid type '${type}': ${typeValidation.error}`
+        `Invalid manifest for data stream '${dataStreamPath}': invalid type '${type}'`
       );
     }
 
     const resolvedDataset = dataset || `${pkgName}.${dataStreamPath}`;
-    const datasetValidation =
-      typeof resolvedDataset === 'string'
-        ? isValidDataset(resolvedDataset)
-        : { valid: false, error: 'Dataset must be a string' };
-    if (!datasetValidation.valid || resolvedDataset.includes('@')) {
+    if (!isValidDataStreamNamePart(resolvedDataset)) {
       throw new PackageInvalidArchiveError(
-        `Invalid manifest for data stream '${dataStreamPath}': invalid dataset '${resolvedDataset}'${
-          datasetValidation.error ? `: ${datasetValidation.error}` : ''
-        }`
+        `Invalid manifest for data stream '${dataStreamPath}': invalid dataset '${resolvedDataset}'`
       );
     }
 
