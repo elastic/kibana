@@ -12,6 +12,8 @@ export interface FakeInvestigation {
   alertIds: string[];
   open?: boolean;
   inProgress?: boolean;
+  /** How the latest run ended, when it did not succeed. */
+  lastRunStatus?: 'failed' | 'timed_out' | 'cancelled';
   updatedAt?: string;
 }
 
@@ -20,11 +22,13 @@ export const toInvestigationSummary = ({
   alertIds,
   open = true,
   inProgress = false,
+  lastRunStatus,
   updatedAt = '2026-11-04T10:00:00.000Z',
 }: FakeInvestigation) => ({
   id,
   metadata: { status: open ? 'open' : 'closed' },
   in_progress: inProgress,
+  ...(lastRunStatus && { last_run_status: lastRunStatus }),
   updated_at: updatedAt,
   subjects: alertIds.map((alertId) => ({ type: 'alert', id: alertId })),
 });

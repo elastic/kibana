@@ -29,6 +29,7 @@ import type {
   AgenticInvestigationsPublicStartDependencies,
   ImpactEntityOpener,
   InvestigationOverviewCallout,
+  InvestigationRetry,
   AlertFlyoutRegistration,
   ViaFlyoutRegistration,
 } from './types';
@@ -66,6 +67,7 @@ export class AgenticInvestigationsPublicPlugin implements Plugin<
   private readonly alertFlyouts = new Map<string, AlertFlyoutRegistration>();
   private readonly viaFlyouts = new Map<string, ViaFlyoutRegistration>();
   private readonly overviewCallouts = new Map<string, InvestigationOverviewCallout>();
+  private readonly retries = new Map<string, InvestigationRetry>();
 
   constructor(context: PluginInitializerContext<AgenticInvestigationsPublicConfig>) {
     this.escalationsEnabled = context.config.get().escalations.enabled;
@@ -140,6 +142,7 @@ export class AgenticInvestigationsPublicPlugin implements Plugin<
         groupedAttachments: this.groupedAttachments,
         getImpactEntityOpener: () => this.impactEntityOpener,
         getOverviewCallout: (agentId) => this.overviewCallouts.get(agentId),
+        getRetry: (agentId) => this.retries.get(agentId),
         templates: this.escalationsEnabled
           ? [investigationTemplate, escalationTemplate]
           : [investigationTemplate],
@@ -154,6 +157,14 @@ export class AgenticInvestigationsPublicPlugin implements Plugin<
         return () => {
           if (this.overviewCallouts.get(agentId) === callout) {
             this.overviewCallouts.delete(agentId);
+          }
+        };
+      },
+      registerInvestigationRetry: (agentId, retry) => {
+        this.retries.set(agentId, retry);
+        return () => {
+          if (this.retries.get(agentId) === retry) {
+            this.retries.delete(agentId);
           }
         };
       },

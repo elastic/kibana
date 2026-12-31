@@ -484,6 +484,7 @@ describe('AlertZeroPublicPlugin Serverless entitlement', () => {
         agenticInvestigations: {
           registerImpactEntityOpener: jest.fn(),
           registerInvestigationOverviewCallout: jest.fn(() => jest.fn()),
+          registerInvestigationRetry: jest.fn(() => jest.fn()),
           InvestigationCard: () => null,
         },
         proposals: {},

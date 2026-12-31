@@ -45,8 +45,13 @@ const getAlertSubjectIds = ({ subjects }: InvestigationSummary): string[] =>
 
 const isOpen = ({ metadata }: InvestigationSummary): boolean => metadata.status === 'open';
 
-const toState = ({ in_progress: inProgress }: InvestigationSummary): 'in_progress' | 'completed' =>
-  inProgress ? 'in_progress' : 'completed';
+const toState = ({
+  in_progress: inProgress,
+  last_run_status: lastRunStatus,
+}: InvestigationSummary): 'in_progress' | 'failed' | 'completed' => {
+  if (inProgress) return 'in_progress';
+  return lastRunStatus ? 'failed' : 'completed';
+};
 
 const pickInvestigation = (candidates: InvestigationSummary[]): InvestigationSummary | undefined =>
   [...candidates].sort((left, right) => {
@@ -127,7 +132,7 @@ export interface InvestigationStateSets extends InvestigationEpisodes {
   truncated: boolean;
 }
 
-/** The episodes with a running investigation and the ones without, from the newest alert-subject investigations. */
+/** The episodes with a running, a failed and a finished investigation, from the newest alert-subject investigations. */
 export const listInvestigationStateSets = async ({
   agenticInvestigations,
   request,
@@ -188,13 +193,16 @@ export const listInvestigationStateSets = async ({
   }
 
   const inProgress: string[] = [];
+  const failed: string[] = [];
   const completed: string[] = [];
+  const episodesByState = { in_progress: inProgress, failed, completed };
   for (const [episodeId, summary] of byEpisode) {
-    (toState(summary) === 'in_progress' ? inProgress : completed).push(episodeId);
+    episodesByState[toState(summary)].push(episodeId);
   }
   // The investigations client caps `total` at the listing cap, so reaching the cap also means truncated.
   return {
     inProgress,
+    failed,
     completed,
     truncated: total > loaded || loaded >= MAX_LISTED_INVESTIGATIONS,
   };

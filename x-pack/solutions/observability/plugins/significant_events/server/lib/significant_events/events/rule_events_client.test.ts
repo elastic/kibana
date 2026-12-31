@@ -1061,7 +1061,11 @@ describe('RuleEventsClient', () => {
     });
 
     describe('investigation state filter', () => {
-      const filterQuery = async (episodes: { inProgress: string[]; completed: string[] }) => {
+      const filterQuery = async (episodes: {
+        inProgress: string[];
+        failed: string[];
+        completed: string[];
+      }) => {
         const { client, query } = createClient(async (request) =>
           request.query.includes('STATS total') ? countResponse(0) : sourceResponse([])
         );
@@ -1072,10 +1076,14 @@ describe('RuleEventsClient', () => {
       };
 
       it('derives the state from the episode id of the current revision', async () => {
-        const q = await filterQuery({ inProgress: ['ep-1'], completed: ['ep-2', 'ep-3'] });
+        const q = await filterQuery({
+          inProgress: ['ep-1'],
+          failed: ['ep-4'],
+          completed: ['ep-2', 'ep-3'],
+        });
 
         expect(q).toContain(
-          'EVAL investigation_state = CASE(`alert.id` IN ("ep-1"), "in_progress", `alert.id` IN ("ep-2", "ep-3"), "completed", "not_started")'
+          'EVAL investigation_state = CASE(`alert.id` IN ("ep-1"), "in_progress", `alert.id` IN ("ep-4"), "failed", `alert.id` IN ("ep-2", "ep-3"), "completed", "not_started")'
         );
         expect(q).toContain('WHERE investigation_state IN ("in_progress")');
       });
@@ -1083,17 +1091,22 @@ describe('RuleEventsClient', () => {
       it.each([
         {
           name: 'only running episodes',
-          episodes: { inProgress: ['ep-1'], completed: [] },
+          episodes: { inProgress: ['ep-1'], failed: [], completed: [] },
           expected: 'CASE(`alert.id` IN ("ep-1"), "in_progress", "not_started")',
         },
         {
+          name: 'only failed episodes',
+          episodes: { inProgress: [], failed: ['ep-4'], completed: [] },
+          expected: 'CASE(`alert.id` IN ("ep-4"), "failed", "not_started")',
+        },
+        {
           name: 'only finished episodes',
-          episodes: { inProgress: [], completed: ['ep-2'] },
+          episodes: { inProgress: [], failed: [], completed: ['ep-2'] },
           expected: 'CASE(`alert.id` IN ("ep-2"), "completed", "not_started")',
         },
         {
           name: 'no episodes at all',
-          episodes: { inProgress: [], completed: [] },
+          episodes: { inProgress: [], failed: [], completed: [] },
           expected: 'EVAL investigation_state = "not_started"',
         },
       ])('builds valid ES|QL for $name', async ({ episodes, expected }) => {
@@ -1323,9 +1336,13 @@ describe('RuleEventsClient', () => {
         status: ['active'],
         investigation: {
           states: ['completed'],
-          episodes: { inProgress: ['ep-1'], completed: ['ep-2'] },
+          episodes: { inProgress: ['ep-1'], failed: [], completed: ['ep-2'] },
         },
-        investigationEpisodes: Promise.resolve({ inProgress: ['ep-1'], completed: ['ep-2'] }),
+        investigationEpisodes: Promise.resolve({
+          inProgress: ['ep-1'],
+          failed: [],
+          completed: ['ep-2'],
+        }),
       });
 
       expect(facets.severity).toEqual({ critical: 0, high: 3, medium: 0, low: 0 });

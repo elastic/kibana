@@ -120,10 +120,15 @@ export interface ConversationPublicClient {
     options?: { access?: 'owner' | 'converse'; refresh?: 'wait_for' }
   ): Promise<{ conversation: Conversation; changedFields: string[] }>;
   /**
-   * Update the conversation's title. Requires the caller to be the conversation owner.
+   * Update the conversation's title. Defaults to `owner` access, so only the owner can rename it.
+   * Pass `{ access: 'converse' }` to let members and anyone who can converse in a public
+   * conversation write it, as `patchMetadata` does by default.
    * Metadata writes must go through patchMetadata so they are validated against the template.
    */
-  update(request: ConversationUpdatePublicRequest): Promise<Conversation>;
+  update(
+    request: ConversationUpdatePublicRequest,
+    options?: { access?: 'owner' | 'converse' }
+  ): Promise<Conversation>;
   /**
    * Permanently delete a conversation and cascade to its persistent sub-agent conversations.
    * Requires `delete` access (the owner, or a principal the ACL grants it to). Resolves `false`

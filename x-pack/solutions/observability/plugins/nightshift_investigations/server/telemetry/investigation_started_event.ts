@@ -41,7 +41,8 @@ const investigationStartedSchema: RootSchema<InvestigationStartedEvent> = {
   entry_point: {
     type: 'keyword',
     _meta: {
-      description: 'What started the run: start_api, automation, slack or alert_recovery.',
+      description:
+        'What started the run: start_api, automation, slack or alert_recovery. A retry reports the entry point of the run it retries, or unknown when that run recorded none.',
     },
   },
   subject_type: {
@@ -50,7 +51,10 @@ const investigationStartedSchema: RootSchema<InvestigationStartedEvent> = {
   },
   is_follow_up: {
     type: 'boolean',
-    _meta: { description: 'Whether the run adds a round to an existing investigation.' },
+    _meta: {
+      description:
+        'Whether the run adds a round to an existing investigation. Always true for a retry.',
+    },
   },
   automation_id: {
     type: 'keyword',

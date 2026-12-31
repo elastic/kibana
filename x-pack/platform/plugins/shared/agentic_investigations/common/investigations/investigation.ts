@@ -172,6 +172,9 @@ export interface InvestigationProposalSummary {
   decided_at?: string;
 }
 
+/** The terminal statuses of a run that did not finish its work. */
+export type InvestigationRunFailureStatus = 'failed' | 'timed_out' | 'cancelled';
+
 /** An investigation in a list: the conversation, its metadata, subjects, and impact. */
 export interface InvestigationSummary {
   /** The conversation id. */
@@ -192,6 +195,13 @@ export interface InvestigationSummary {
    * a terminal status, and neither it nor a run below it in its sub-workflow chain waits for input.
    */
   in_progress: boolean;
+  last_run_status?: InvestigationRunFailureStatus;
+  /**
+   * The error the latest unsuccessful run recorded. Absent when it recorded none. A listing reads
+   * it only for investigations that have no title yet and for runs a timeout may have cancelled,
+   * so use a single read for the reason.
+   */
+  failure_reason?: string;
   subjects: InvestigationSubjectResponse[];
   impact?: InvestigationImpactResponse;
   /**
@@ -213,5 +223,15 @@ export interface ListInvestigationsResponse {
   pagination: { total: number; page: number; per_page: number };
 }
 
-/** Filtered investigations per severity. Investigations without a severity are not counted. */
-export type InvestigationSeverityCounts = Record<InvestigationSeverity, number>;
+/** Investigations per severity. */
+export type SeverityTierCounts = Record<InvestigationSeverity, number>;
+
+/**
+ * Filtered investigations per severity. Investigations without a severity are not counted.
+ * `failed` and `incomplete` count, among them, those whose latest run did not succeed, split as
+ * `getInvestigationFailure` reads them.
+ */
+export type InvestigationSeverityCounts = SeverityTierCounts & {
+  failed: SeverityTierCounts;
+  incomplete: SeverityTierCounts;
+};

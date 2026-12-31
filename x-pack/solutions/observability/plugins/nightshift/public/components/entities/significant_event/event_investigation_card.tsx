@@ -7,7 +7,10 @@
 
 import React, { useCallback } from 'react';
 import { EuiAvatar, EuiFlexGroup, EuiFlexItem, EuiPanel, EuiText } from '@elastic/eui';
-import type { Investigation } from '@kbn/agentic-investigations-plugin/common';
+import type {
+  Investigation,
+  InvestigationFailure,
+} from '@kbn/agentic-investigations-plugin/common';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import type { InvestigationStatus } from '@kbn/investigation-output';
@@ -19,9 +22,18 @@ import {
 import { useKibana } from '../../../hooks/use_kibana';
 import { SIGNIFICANT_EVENT_INVESTIGATION_STATE_LABELS } from './significant_event_status';
 
+const FAILURE_LABELS: Record<InvestigationFailure, string> = {
+  failed: SIGNIFICANT_EVENT_INVESTIGATION_STATE_LABELS.failed,
+  incomplete: i18n.translate('xpack.nightshift.flyout.investigationCardIncompleteLabel', {
+    defaultMessage: 'Incomplete',
+  }),
+};
+
 interface EventInvestigationCardProps {
   /** A worker is still running for the investigation (the shared list API's `in_progress`). */
   inProgress: boolean;
+  /** The latest run did not finish: it recorded nothing (`failed`) or only part (`incomplete`). */
+  failure?: InvestigationFailure;
   investigation?: Investigation;
   status: InvestigationStatus;
   /** Called when the user opens the investigation from the card. */
@@ -30,6 +42,7 @@ interface EventInvestigationCardProps {
 
 export const EventInvestigationCard = ({
   inProgress,
+  failure,
   investigation,
   status,
   onOpen,
@@ -57,8 +70,9 @@ export const EventInvestigationCard = ({
     onOpen?.();
     void agentBuilder.openConversationDetails({ conversationId });
   }, [agentBuilder, analytics, conversationId, investigation, onOpen]);
-  const statusLabel =
-    SIGNIFICANT_EVENT_INVESTIGATION_STATE_LABELS[inProgress ? 'in_progress' : 'completed'];
+  const statusLabel = failure
+    ? FAILURE_LABELS[failure]
+    : SIGNIFICANT_EVENT_INVESTIGATION_STATE_LABELS[inProgress ? 'in_progress' : 'completed'];
 
   const content = (
     <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>

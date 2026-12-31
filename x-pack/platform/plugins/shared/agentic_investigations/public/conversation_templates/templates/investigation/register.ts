@@ -52,6 +52,7 @@ export const investigationTemplate: TemplateDefinition = {
     renderStatus,
     getImpactEntityOpener,
     getOverviewCallout,
+    getRetry,
   }) => {
     const { agentBuilder, proposals } = startDeps;
 
@@ -123,6 +124,9 @@ export const investigationTemplate: TemplateDefinition = {
             onOpenEntity: getImpactEntityOpener(),
             callout: props.conversation.agent_id
               ? getOverviewCallout?.(props.conversation.agent_id)
+              : undefined,
+            retry: props.conversation.agent_id
+              ? getRetry?.(props.conversation.agent_id)
               : undefined,
           });
         return Overview;

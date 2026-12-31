@@ -8,6 +8,7 @@
 import { startInvestigationRoute } from './start_investigation';
 import { emitLifecycleEventRoute } from './emit_lifecycle_event';
 import { ensureInvestigationRoute } from './ensure_investigation';
+import { retryInvestigationRoute } from './retry_investigation';
 import { findOrCreateSlackThreadInvestigationRoute } from './find_or_create_slack_thread_investigation';
 import { getInvestigationAvailabilityRoute } from './get_investigation_availability';
 import { getSlackDeliveriesRoute } from './get_slack_deliveries';
@@ -63,6 +64,7 @@ export const nightshiftInvestigationsRouteRepository = {
   ...startInvestigationRoute,
   ...emitLifecycleEventRoute,
   ...ensureInvestigationRoute,
+  ...retryInvestigationRoute,
   ...findOrCreateSlackThreadInvestigationRoute,
   ...getInvestigationAvailabilityRoute,
   ...getSlackDeliveriesRoute,

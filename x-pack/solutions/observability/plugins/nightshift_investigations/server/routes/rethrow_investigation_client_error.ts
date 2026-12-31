@@ -20,6 +20,7 @@ import {
 } from '@kbn/significant-events-schema';
 import {
   InvestigationNotFoundError,
+  InvestigationNotRetryableError,
   InvestigationQuotaDeniedError,
   InvestigationUnavailableError,
   InvalidInvestigationContextError,
@@ -55,6 +56,9 @@ export function rethrowInvestigationClientError(error: unknown): never {
   }
   if (error instanceof InvestigationNotFoundError) {
     throw notFound(error.message);
+  }
+  if (error instanceof InvestigationNotRetryableError) {
+    throw conflict(error.message);
   }
   if (error instanceof InvestigationQuotaDeniedError) {
     throw tooManyRequests(error.message);

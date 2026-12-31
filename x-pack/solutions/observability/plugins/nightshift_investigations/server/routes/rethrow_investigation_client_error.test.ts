@@ -14,6 +14,7 @@ import {
 import {
   InvalidNotificationDestinationError,
   InvestigationNotFoundError,
+  InvestigationNotRetryableError,
   InvestigationQuotaDeniedError,
   InvestigationUnavailableError,
 } from '../client/errors';
@@ -38,6 +39,7 @@ describe('rethrowInvestigationClientError', () => {
       400,
     ],
     ['InvestigationNotFoundError', new InvestigationNotFoundError('investigation-1'), 404],
+    ['InvestigationNotRetryableError', new InvestigationNotRetryableError('investigation-1'), 409],
     ['InvestigationUnavailableError', new InvestigationUnavailableError('Unavailable'), 503],
     ['InvestigationQuotaDeniedError', new InvestigationQuotaDeniedError('all'), 429],
     ['NightshiftModelNotFoundError', new NightshiftModelNotFoundError('missing-model'), 400],

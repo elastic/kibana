@@ -19,6 +19,7 @@ import type {
   AgenticInvestigationsPublicStartDependencies,
   ImpactEntityOpener,
   InvestigationOverviewCallout,
+  InvestigationRetry,
 } from '../../types';
 
 export type TemplateStartDependencies = AgenticInvestigationsPublicStartDependencies & {
@@ -64,6 +65,7 @@ export interface TemplateRegistrationContext {
   /** Read at render time: a solution registers the opener from its own start, after this plugin's. */
   getImpactEntityOpener: () => ImpactEntityOpener | undefined;
   getOverviewCallout?: (agentId: string) => InvestigationOverviewCallout | undefined;
+  getRetry?: (agentId: string) => InvestigationRetry | undefined;
 }
 
 /** A conversation template whose details flyout UI this plugin registers with Agent Builder. */

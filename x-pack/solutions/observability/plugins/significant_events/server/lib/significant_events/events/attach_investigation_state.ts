@@ -19,9 +19,11 @@ import type { EventsFilterOptions, InvestigationEpisodes } from './types';
 
 export const toEpisodes = ({
   inProgress,
+  failed,
   completed,
 }: InvestigationStateSets): InvestigationEpisodes => ({
   inProgress,
+  failed,
   completed,
 });
 
@@ -55,9 +57,11 @@ export const attachInvestigationState = async ({
 }): Promise<SignificantEventResponse[]> => {
   if (sets) {
     const inProgress = new Set(sets.inProgress);
+    const failed = new Set(sets.failed);
     const completed = new Set(sets.completed);
     const stateOf = (episodeId?: string): EventInvestigationState => {
       if (episodeId && inProgress.has(episodeId)) return 'in_progress';
+      if (episodeId && failed.has(episodeId)) return 'failed';
       if (episodeId && completed.has(episodeId)) return 'completed';
       return 'not_started';
     };

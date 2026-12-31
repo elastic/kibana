@@ -7,16 +7,21 @@
 
 import { serverUnavailable } from '@hapi/boom';
 import { z } from '@kbn/zod/v4';
+import type { ExecutionStatus } from '@kbn/workflows';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { SLACK_MESSAGE_EVENT_ID } from '@kbn/connector-specs';
 import { getWorkflowsManagementUnavailableMessage } from '../error_messages';
 import { MANUAL_AUTOMATION_TRIGGER_SOURCE } from '../../../common/automation_run';
 import { mapRunStatus, SKIP_REASONS } from './map_run_status';
-import { TRIGGER_STEP_IDS } from './count_skipped_runs';
+import { TRIGGER_STEP_IDS } from './trigger_run_outcomes';
 import { createNightshiftInvestigationsServerRoute } from '../create_server_route';
 import { NIGHTSHIFT_AUTOMATION_SO_TYPE } from '../../saved_objects/automation_saved_object';
 import type { NightshiftAutomationAttributes } from '../../lib/automations/types';
 import { readAutomationUsage } from '../../lib/automations/automation_budget';
+import {
+  findUnsuccessfulInvestigationExecutions,
+  readInvestigationFailureReason,
+} from './investigation_run_outcome';
 
 const MAX_ERROR_LENGTH = 200;
 
@@ -111,7 +116,7 @@ export const listAutomationRunsRoute = createNightshiftInvestigationsServerRoute
       ({ results }) => new Map(results.map((step) => [step.workflowRunId, step]))
     );
 
-    const runs = executions.results.map((exec) => {
+    const dispatchRuns = executions.results.map((exec) => {
       const startedStep =
         (exec.triggeredBy === 'alerting.v1.alertStatusChanged'
           ? (alertSteps.get(exec.id) ?? legacyAlertSteps.get(exec.id))
@@ -159,6 +164,38 @@ export const listAutomationRunsRoute = createNightshiftInvestigationsServerRoute
         error: status === 'failed' ? exec.error?.message.slice(0, MAX_ERROR_LENGTH) : undefined,
       };
     });
+
+    // The dispatch run only starts the investigation and finishes, so it reads as succeeded even
+    // when the investigation it started did not finish. Follow the investigation to report that.
+    const unsuccessfulInvestigations = await findUnsuccessfulInvestigationExecutions({
+      management: workflowsManagement.management,
+      executionIds: dispatchRuns.flatMap(({ status, investigationExecutionId }) =>
+        status === 'succeeded' && investigationExecutionId ? [investigationExecutionId] : []
+      ),
+      request,
+      spaceId,
+    }).catch((error) => {
+      logger.debug(`Failed to read automation run investigation outcomes: ${error.message}`);
+      return new Map<string, ExecutionStatus>();
+    });
+    const runs = await Promise.all(
+      dispatchRuns.map(async (run) => {
+        const { investigationExecutionId: executionId } = run;
+        const investigationStatus =
+          executionId === undefined ? undefined : unsuccessfulInvestigations.get(executionId);
+        if (executionId === undefined || investigationStatus === undefined) {
+          return run;
+        }
+        const reason = await readInvestigationFailureReason({
+          management: workflowsManagement.management,
+          executionId,
+          status: investigationStatus,
+          request,
+          spaceId,
+        });
+        return { ...run, status: 'failed' as const, error: reason?.slice(0, MAX_ERROR_LENGTH) };
+      })
+    );
 
     // Resolve only executors of manual runs the caller was authorized to read.
     const profileUids = new Set(

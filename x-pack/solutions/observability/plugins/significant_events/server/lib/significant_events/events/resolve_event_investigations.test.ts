@@ -66,6 +66,27 @@ describe('resolveEventInvestigations', () => {
     });
   });
 
+  it('reads an investigation whose latest run did not succeed as failed', async () => {
+    const { reader } = createReader({
+      investigations: [
+        { id: 'failed', lastRunStatus: 'failed', alertIds: ['ep-1'] },
+        { id: 'timed-out', lastRunStatus: 'timed_out', alertIds: ['ep-2'] },
+        { id: 'cancelled', lastRunStatus: 'cancelled', alertIds: ['ep-3'] },
+        { id: 'done', alertIds: ['ep-4'] },
+      ],
+    });
+
+    const resolved = await resolve(reader, ['ep-1', 'ep-2', 'ep-3', 'ep-4']);
+
+    expect([...resolved].map(([episode, { state }]) => [episode, state])).toEqual([
+      ['ep-1', 'failed'],
+      ['ep-2', 'failed'],
+      ['ep-3', 'failed'],
+      ['ep-4', 'completed'],
+    ]);
+    expect(resolved.get('ep-1')?.investigationId).toBe('failed');
+  });
+
   it('reads an episode with no investigation as not_started', async () => {
     const { reader } = createReader({ investigations: [{ id: 'other', alertIds: ['ep-2'] }] });
 
@@ -204,6 +225,7 @@ describe('listInvestigationStateSets', () => {
 
     expect(sets).toEqual({
       inProgress: expect.arrayContaining(['ep-running', 'ep-closed-then-open']),
+      failed: [],
       completed: ['ep-done'],
       truncated: false,
     });
@@ -214,6 +236,25 @@ describe('listInvestigationStateSets', () => {
         sort_order: 'desc',
       })
     );
+  });
+
+  it('puts the episodes of investigations whose latest run did not succeed in the failed set', async () => {
+    const { reader } = createLister([
+      [
+        { id: 'a', lastRunStatus: 'failed', alertIds: ['ep-failed'] },
+        { id: 'b', inProgress: true, alertIds: ['ep-running'] },
+        { id: 'c', alertIds: ['ep-done'] },
+      ],
+    ]);
+
+    expect(
+      await listInvestigationStateSets({ agenticInvestigations: reader, request, logger })
+    ).toEqual({
+      inProgress: ['ep-running'],
+      failed: ['ep-failed'],
+      completed: ['ep-done'],
+      truncated: false,
+    });
   });
 
   it('stops at 1,000 investigations and says the window was full', async () => {
@@ -281,7 +322,7 @@ describe('listInvestigationStateSets', () => {
 
     expect(
       await listInvestigationStateSets({ agenticInvestigations: reader, request, logger })
-    ).toMatchObject({ inProgress: ['ep-1'], completed: [] });
+    ).toMatchObject({ inProgress: ['ep-1'], failed: [], completed: [] });
   });
 
   it('is unavailable when the whole listing outlasts its deadline, not only one page', async () => {
