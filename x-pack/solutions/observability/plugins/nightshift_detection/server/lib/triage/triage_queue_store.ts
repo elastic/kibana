@@ -306,8 +306,13 @@ export class TriageQueueStore<Decision extends object> {
           bool: { filter: [{ ids: { values: [scopedId] } }, { term: { _index: backingIndex } }] },
         },
       });
-      if (existing.timed_out || existing.hits.hits[0]?._source?.revision_id !== revisionId) {
-        throw new StateConflictError(queueId);
+      // No retry here: the caller owns the policy and must not wait while it holds the space lock.
+      const stored = existing.hits.hits[0]?._source?.revision_id;
+      if (existing.timed_out || stored === undefined) {
+        throw new StateConflictError(queueId, 'not_visible');
+      }
+      if (stored !== revisionId) {
+        throw new StateConflictError(queueId, 'revision_mismatch');
       }
     }
     return queueId;

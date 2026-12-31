@@ -7,6 +7,7 @@
 
 import type { ActivityLog } from '../activity/activity_log';
 import type { EventStore, StoredEvent } from '../events/event_store';
+import { StateConflictError } from '../errors/state_conflict_error';
 import type { DetectionSignalStore } from '../signals/signal_store';
 import { persistTriageDecision } from './persist_triage_decision';
 import type { TriagePublication, TriageQueue } from './triage_queue_store';
@@ -78,6 +79,40 @@ export async function publishTriageQueue({
   let processed = 0;
   const seen = new Set<string>();
 
+  /**
+   * A conflict with a reason means the entry's stored state is unknown to this run: another
+   * writer's identical write is not searchable yet (`not_visible`), or a different revision won
+   * (`revision_mismatch`). Neither is settled by waiting here, because the tick holds the space
+   * lock. The entry stays in the queue, counts as waiting, and the next tick reads the winning
+   * revision, so a saved decision is resumed and never replaced. Nothing is persisted for it now.
+   */
+  const transition = async (
+    entry: QueueEntry,
+    action: Parameters<typeof queue.transition>[1]
+  ): Promise<boolean> => {
+    try {
+      await queue.transition(entry, action, { refresh: false });
+      return true;
+    } catch (error) {
+      if (!(error instanceof StateConflictError) || !error.reason) {
+        throw error;
+      }
+      counts.waiting++;
+      activity.record({
+        step: 'write',
+        action: 'queue_conflict',
+        message: `Queue entry left for the next run: ${
+          error.reason === 'not_visible'
+            ? 'a concurrent write is not visible yet'
+            : 'another run saved a different revision'
+        }.`,
+        strategy: entry.signal.data.strategy,
+        signal_group_hash: entry.signal.group_hash,
+      });
+      return false;
+    }
+  };
+
   for (const phase of ['decided', 'pending'] as const) {
     let after: QueuePage['after'];
     do {
@@ -103,7 +138,9 @@ export async function publishTriageQueue({
           }
           if (processed >= READINGS_PER_TICK) {
             if (reading.status === 'breached' && retries + 1 < MAX_ATTEMPTS) {
-              await queue.transition(entry, { type: 'defer', runId }, { refresh: false });
+              if (!(await transition(entry, { type: 'defer', runId }))) {
+                continue;
+              }
               counts.waiting++;
               activity.record({
                 step: 'cap',
@@ -141,7 +178,9 @@ export async function publishTriageQueue({
               return counts;
             }
           }
-          await queue.transition(entry, { type: 'decide', decision }, { refresh: false });
+          if (!(await transition(entry, { type: 'decide', decision }))) {
+            continue;
+          }
         }
         if (abortSignal.aborted) {
           return counts;
@@ -181,11 +220,7 @@ export async function publishTriageQueue({
         if (abortSignal.aborted) {
           return counts;
         }
-        await queue.transition(
-          { ...entry, status: { phase: 'decided', decision } },
-          { type: 'publish' },
-          { refresh: false }
-        );
+        await transition({ ...entry, status: { phase: 'decided', decision } }, { type: 'publish' });
         processed++;
       }
       after = page.after;
