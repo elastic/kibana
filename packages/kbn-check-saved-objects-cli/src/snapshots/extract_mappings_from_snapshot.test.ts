@@ -8,7 +8,7 @@
  */
 
 import type { SavedObjectsTypeMappingDefinition } from '@kbn/core-saved-objects-server';
-import { extractMigrationInfo } from '@kbn/core-test-helpers-test-utils/so_type_serializer';
+import { extractMigrationInfo } from '@kbn/core-test-helpers-so-type-serializer';
 import { getFlattenedObject } from '@kbn/std';
 import {
   extractMappingsFromSnapshot,

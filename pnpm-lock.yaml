@@ -5280,6 +5280,12 @@ importers:
       '@kbn/core-test-helpers-model-versions':
         specifier: workspace:*
         version: link:src/core/test-helpers/model-versions
+      '@kbn/core-test-helpers-so-type-serializer':
+        specifier: workspace:*
+        version: link:src/core/packages/test-helpers/so-type-serializer
+      '@kbn/core-test-helpers-test-utils':
+        specifier: workspace:*
+        version: link:src/core/packages/test-helpers/test-utils
       '@kbn/cypress-config':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-cypress-config
@@ -7290,6 +7296,8 @@ importers:
   src/core/packages/status/common: {}
 
   src/core/packages/status/server: {}
+
+  src/core/packages/test-helpers/so-type-serializer: {}
 
   src/core/packages/test-helpers/test-utils: {}
 

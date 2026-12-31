@@ -2,7 +2,9 @@
 
 The [Kibana server](/src/core/packages/root/server/src/server.ts) waits for plugin discovery before [validating configuration](src/ensure_valid_configuration.ts). A key can be unknown because the plugin that declares it is missing, even if the spelling is correct.
 
-Preboot checks the configuration without logging deprecations. Setup checks it again because the configuration may have changed, and reports deprecations then.
+Preboot validates without logging deprecations unless `core.lifecycle.disablePreboot` is `true`, in which case it skips this check. Setup always validates the current configuration and reports deprecations.
+
+The unknown-key check ignores paths under `dev.` and `elastic.apm.`. If strict validation fails during setup, the [Serverless workaround](/src/core/packages/root/server/src/core_config.ts) `core.enableStripUnknownConfigWorkaround` lets Kibana retry with unknown keys stripped. It is off by default and does not apply during preboot.
 
 ## Testing a configuration change
 

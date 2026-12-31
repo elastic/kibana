@@ -1784,6 +1784,8 @@
     "@kbn/core-server-benchmarks": "workspace:*",
     "@kbn/core-test-helpers-kbn-server": "workspace:*",
     "@kbn/core-test-helpers-model-versions": "workspace:*",
+    "@kbn/core-test-helpers-so-type-serializer": "workspace:*",
+    "@kbn/core-test-helpers-test-utils": "workspace:*",
     "@kbn/cypress-config": "workspace:*",
     "@kbn/cypress-test-helper": "workspace:*",
     "@kbn/dependency-ownership": "workspace:*",

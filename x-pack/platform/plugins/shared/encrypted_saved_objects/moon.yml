@@ -31,7 +31,7 @@ dependsOn:
   - '@kbn/core-saved-objects-utils-server'
   - '@kbn/core-root-server'
   - '@kbn/core-test-helpers-kbn-server'
-  - '@kbn/core-test-helpers-test-utils'
+  - '@kbn/core-test-helpers-so-type-serializer'
   - '@kbn/std'
   - '@kbn/ols'
   - '@kbn/test'

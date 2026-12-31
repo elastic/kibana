@@ -163,7 +163,7 @@ ruleTester.run('@kbn/eslint/no_unsafe_hash', rule, {
       `,
       filename: path.resolve(
         KIBANA_ROOT,
-        'src/core/packages/test-helpers/test-utils/src/get_migration_hash.ts'
+        'src/core/packages/test-helpers/so-type-serializer/src/get_migration_hash.ts'
       ),
       errors: [
         {

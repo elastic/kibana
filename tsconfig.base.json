@@ -757,6 +757,8 @@
       "@kbn/core-test-helpers-kbn-server/*": ["./src/core/test-helpers/kbn-server/*"],
       "@kbn/core-test-helpers-model-versions": ["./src/core/test-helpers/model-versions"],
       "@kbn/core-test-helpers-model-versions/*": ["./src/core/test-helpers/model-versions/*"],
+      "@kbn/core-test-helpers-so-type-serializer": ["./src/core/packages/test-helpers/so-type-serializer"],
+      "@kbn/core-test-helpers-so-type-serializer/*": ["./src/core/packages/test-helpers/so-type-serializer/*"],
       "@kbn/core-test-helpers-test-utils": ["./src/core/packages/test-helpers/test-utils"],
       "@kbn/core-test-helpers-test-utils/*": ["./src/core/packages/test-helpers/test-utils/*"],
       "@kbn/core-theme-browser": ["./src/core/packages/theme/browser"],
