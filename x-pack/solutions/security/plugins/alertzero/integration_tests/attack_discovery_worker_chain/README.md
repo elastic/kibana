@@ -43,7 +43,7 @@ node scripts/jest_integration.js \
   --runInBand
 ```
 
-32 chain tests, plus 7 contract tests for `workflow_chain_runner.ts`.
+32 chain tests, plus 7 contract tests for the fixture's chain-run seam.
 
 ## Files
 
@@ -55,10 +55,9 @@ node scripts/jest_integration.js \
   that inserts each `workflow.execute` child's PENDING row into the SAME
   shared execution repository the parent reads from — this is what turns the
   isolated single-workflow fixture into a multi-workflow CHAIN harness.
-- `workflow_chain_runner.ts` — multi-execution runner over the fixture's public
-  surface (`runExecution`, `runExistingExecution`, `resumeExecution`,
-  `getExecution`), kept here so the platform fixture needs no change; pinned by
-  `workflow_chain_runner.test.ts`.
+- `workflow_run_fixture_chain.test.ts` — pins the fixture's chain-run seam
+  (`runExecution`, `runExistingExecution`, `resumeExecution`, `getExecution`)
+  that the chain fixture drives.
 - `chain_step_registry.ts` — fake step definitions for `ai.agent`,
   `ai.conversation.create/metadata.read/metadata.patch`, `ai.attachment.add/
   read/update`, `security.setAttackStatus`, `security.setAlertTags`,
