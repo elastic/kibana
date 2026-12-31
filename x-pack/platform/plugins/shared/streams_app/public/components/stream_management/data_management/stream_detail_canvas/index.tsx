@@ -42,11 +42,7 @@ import {
   readLineOrigin,
   readLineTarget,
 } from './build_unit_connection_edges';
-import {
-  CanvasContextMenu,
-  type CanvasContextMenuTarget,
-  type ContextMenuPosition,
-} from './canvas_context_menu';
+import { CanvasContextMenu, type CanvasContextMenuTarget } from './canvas_context_menu';
 import { CanvasEmptyState } from './canvas_empty_state';
 import { FlowHighlightProvider, useHoveredFlow } from './canvas_flow_highlight';
 import {
@@ -57,6 +53,8 @@ import {
 import { UnitReviewModal } from './unit_review_modal';
 import { useUnitReviewCheck } from './use_unit_review_check';
 import { UnitDiscardModal } from './unit_discard_modal';
+import { SavedUnitChangedCallout } from './saved_unit_changed_callout';
+import { isSavedUnitReloadBusy, useSavedUnitWarning } from './use_saved_unit_watch';
 import { CanvasSaveArea } from './canvas_save_area';
 import { getUnitProblems } from '../../../../services/unit_problems';
 import { applyCanvasSearch, resolveCanvasSearch } from './canvas_search';
@@ -71,6 +69,7 @@ import { CanvasReadOnlyProvider } from './canvas_read_only_context';
 import { UnitReadOnlyCallout } from '../../../streams_layout/unit_read_only_callout';
 import { applyLayout } from './layout';
 import { useCanvasKeyboardShortcuts } from './use_canvas_a11y';
+import { useCanvasContextMenu } from './use_canvas_context_menu';
 import { useCanvasHistory } from './use_canvas_history';
 import { useCloseRemovedDestinationFlyout } from './use_close_removed_destination_flyout';
 import { useSyncCanvasGraph } from './use_sync_canvas_graph';
@@ -96,11 +95,14 @@ import {
   useCanvasEvents,
   useCanvasUnitChanges,
   useCanvasRoutingSignalEdits,
+  useCanvasCanWatchSavedUnit,
+  useCanvasSaveConflict,
   useCanvasSaveDiagnostics,
   useCanvasSaveError,
   useCanvasDiscardError,
   useCanvasIsDiscarding,
   useCanvasIsInitializing,
+  useCanvasIsReloading,
   useCanvasIsSaving,
   useCanvasFlyoutStagedUnit,
   useCanvasIsUnitUnavailable,
@@ -116,7 +118,7 @@ import {
   useCanvasUnitSaveRequest,
 } from './state_management';
 import { discardBeforeLeaving } from './state_management/wait_for_unit_settled';
-import { useUnitReview } from './use_unit_review';
+import { useUnitReload, useUnitReview } from './use_unit_review';
 import type { CanvasEditSnapshot } from './state_management/types';
 import {
   useSourceApiKeyGenerationDeps,
@@ -185,11 +187,6 @@ const SOURCE_TYPE_ICONS: Record<SourceType, IconType> = {
   es_prometheus_remote_write: 'logoPrometheus',
 };
 
-interface CanvasContextMenuState {
-  position: ContextMenuPosition;
-  target: CanvasContextMenuTarget;
-}
-
 /**
  * Renders unit sources and destinations wired by each source pipeline.
  */
@@ -226,14 +223,23 @@ export function StreamsCanvas() {
     >
       <StatsManagerProvider unitId={unitId} pollIntervalMs={STATS_POLL_INTERVAL_MS}>
         <CanvasUnsavedMarksProvider>
-          <StreamsCanvasInner validateUnit={unitDefinitionRepository.validate} />
+          <StreamsCanvasInner
+            validateUnit={unitDefinitionRepository.validate}
+            getStoredUnitChange={unitDefinitionRepository.getStoredUnitChange}
+          />
         </CanvasUnsavedMarksProvider>
       </StatsManagerProvider>
     </CanvasStateContextProvider>
   );
 }
 
-function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['validate'] }) {
+function StreamsCanvasInner({
+  validateUnit,
+  getStoredUnitChange,
+}: {
+  validateUnit: UnitRepository['validate'];
+  getStoredUnitChange: UnitRepository['getStoredUnitChange'];
+}) {
   useSyncStatsWithSavedUnit();
   const { euiTheme } = useEuiTheme();
   const {
@@ -251,6 +257,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     restoreNodePositions,
     saveUnit,
     discardUnit,
+    reloadUnit,
     changeUnitConnection,
     restoreUnit,
     openProcessingFlyout,
@@ -261,6 +268,12 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
   const unitChanges = useCanvasUnitChanges();
   const hasUnsavedChanges = unitChanges.length > 0;
   const isSaving = useCanvasIsSaving();
+  const isReloading = useCanvasIsReloading();
+  const isEditLocked = isSaving || isReloading;
+  const canWatchSavedUnit = useCanvasCanWatchSavedUnit();
+  const saveConflict = useCanvasSaveConflict();
+  const saveError = useCanvasSaveError();
+  const savedUnit = useCanvasPersistedUnit();
   const leaveDiscardUnit = useCallback(
     () => discardBeforeLeaving(service, discardUnit),
     [discardUnit, service]
@@ -268,18 +281,23 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
   const {
     isReviewOpen,
     reviewSaveStarted,
+    reviewSaveError,
+    refusedConflict,
     openReview,
     closeReview,
     saveFromReview,
+    saveAnywayFromReview,
     reviewBeforeLeaving,
     leaveDiscard,
   } = useUnitReview({
     saveUnit,
     isSaving,
     hasUnsavedChanges,
+    savedUnit,
+    saveConflict,
+    saveError,
     discardBeforeLeaving: leaveDiscardUnit,
   });
-  const saveError = useCanvasSaveError();
   const saveDiagnostics = useCanvasSaveDiagnostics();
   const reviewProblems = useMemo(
     () => (isReviewOpen ? getUnitProblems(unitDefinition) : []),
@@ -294,6 +312,12 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     request: unitSaveRequest,
     validate: validateUnit,
     onDiagnostics: markCheckDiagnostics,
+  });
+  const { isReloadConfirmOpen, requestReload, confirmReload, cancelReload } = useUnitReload({
+    hasUnsavedChanges,
+    isReloading,
+    reloadUnit,
+    closeReview,
   });
   const [isDiscardOpen, setIsDiscardOpen] = useState(false);
   const [discardStarted, setDiscardStarted] = useState(false);
@@ -366,14 +390,21 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     [openFlyout]
   );
 
-  // Stats describe the deployed unit, so the saved unit decides which destinations are requested.
-  const savedUnit = useCanvasPersistedUnit();
+  const { savedUnitChange, reviewConflict } = useSavedUnitWarning({
+    getStoredUnitChange,
+    savedUnit,
+    canWatchSavedUnit,
+    isReviewOpen,
+    reviewCheck,
+    refusedConflict,
+  });
   usePageLeavePrompt({
     hasUnsavedChanges: hasUnsavedChanges && !readOnly,
     changeCount: unitChanges.length,
     reviewAndSave: reviewBeforeLeaving,
     discard: leaveDiscard,
   });
+  // Stats reflect the published destinations, even while the draft changes.
   const savedConnectedDestinationIds = useMemo(
     () =>
       new Set(
@@ -433,8 +464,6 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
   const [edges, setEdges, onEdgesChange] = useEdgesState(graph.edges);
   const liveNodesRef = useRef(nodes);
   liveNodesRef.current = nodes;
-  const [contextMenu, setContextMenu] = useState<CanvasContextMenuState | null>(null);
-
   const { hoveredFlow, onNodeMouseEnter, onNodeMouseLeave, clearHoveredFlow } =
     useHoveredFlow(graph);
   const searchedFlow = useMemo(() => resolveCanvasSearch(graph, query), [graph, query]);
@@ -442,7 +471,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     () => applyCanvasSearch(nodes, edges, searchedFlow),
     [nodes, edges, searchedFlow]
   );
-  const canEditConnections = !readOnly && !isSaving;
+  const canEditConnections = !readOnly && !isEditLocked;
   // A per-edge `reconnectable` overrides the canvas-wide `edgesReconnectable`, so lock each edge.
   const visibleEdges = useMemo(
     () =>
@@ -554,37 +583,29 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     [applyNodesChange, record, updateNodePositions]
   );
 
-  const closeContextMenu = useCallback(() => setContextMenu(null), []);
-
-  // A single node has no tidy action, so suppress the native menu without
-  // opening ours. Should be updated once we have more actions
-  const onNodeContextMenu = useCallback<NodeMouseHandler<ClassicCanvasNode>>(
-    (event) => {
-      event.preventDefault();
-      closeContextMenu();
+  // Record one undo step for the entire layout change.
+  const tidyUp = useCallback(
+    (target: CanvasContextMenuTarget) => {
+      record();
+      setNodes((current) => {
+        if (target === 'pane') {
+          return applyLayout(current, edges);
+        }
+        const selectedIds = new Set(current.filter((node) => node.selected).map((node) => node.id));
+        return applyLayout(current, edges, { onlyIds: selectedIds });
+      });
     },
-    [closeContextMenu]
+    [record, setNodes, edges]
   );
-
-  const onPaneContextMenu = useCallback((event: MouseEvent | React.MouseEvent) => {
-    event.preventDefault();
-    setContextMenu({ position: { x: event.clientX, y: event.clientY }, target: 'pane' });
-  }, []);
-
-  // React Flow fires this (instead of onNodeContextMenu) when the right-click
-  // lands on the multi-selection overlay. Only offer "Tidy up selection" for a
-  // genuine multi-selection (two or more nodes).
-  const onSelectionContextMenu = useCallback(
-    (event: React.MouseEvent, selectedNodes: ClassicCanvasNode[]) => {
-      event.preventDefault();
-      if (selectedNodes.length < 2) {
-        closeContextMenu();
-        return;
-      }
-      setContextMenu({ position: { x: event.clientX, y: event.clientY }, target: 'selection' });
-    },
-    [closeContextMenu]
-  );
+  const {
+    contextMenu,
+    closeContextMenu,
+    onNodeContextMenu,
+    onPaneContextMenu,
+    onSelectionContextMenu,
+    reopenContextMenu,
+    onTidyUp,
+  } = useCanvasContextMenu({ isLocked: isEditLocked, tidyUp });
 
   const {
     pendingConnection,
@@ -704,12 +725,12 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
 
   const stageComponentDeletes = useCallback(
     (sourceIds: readonly string[], destinationIds: readonly string[]): void => {
-      if (isSaving || (sourceIds.length === 0 && destinationIds.length === 0)) {
+      if (isEditLocked || (sourceIds.length === 0 && destinationIds.length === 0)) {
         return;
       }
       stageUserEdit(withoutDeletedComponents(unitDefinition, sourceIds, destinationIds, savedUnit));
     },
-    [isSaving, savedUnit, stageUserEdit, unitDefinition]
+    [isEditLocked, savedUnit, stageUserEdit, unitDefinition]
   );
 
   const onNodesDelete = useCallback<OnNodesDelete<ClassicCanvasNode>>(
@@ -737,17 +758,23 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
       }
       if (node.type === PROCESSING_NODE_TYPE && !event.shiftKey) {
         event.preventDefault();
-        openProcessingFlyout(node.data.ref);
+        if (!isReloading) {
+          openProcessingFlyout(node.data.ref);
+        }
         return;
       }
       if (node.type === ROUTING_NODE_TYPE && !event.shiftKey) {
         event.preventDefault();
-        openRoutingFlyout({ kind: 'pipeline', pipelineId: node.data.pipelineId }, readOnly);
+        if (!isReloading) {
+          openRoutingFlyout({ kind: 'pipeline', pipelineId: node.data.pipelineId }, readOnly);
+        }
         return;
       }
       if (node.type === SOURCE_NODE_TYPE && node.data.sourceId && !event.shiftKey) {
         event.preventDefault();
-        openSourceFlyout(node.data.sourceId);
+        if (!isReloading) {
+          openSourceFlyout(node.data.sourceId);
+        }
         return;
       }
       if (node.type === DESTINATION_NODE_TYPE && node.data.destinationId && !event.shiftKey) {
@@ -755,46 +782,30 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
         openDestinationFlyout(node.data.destinationId);
       }
     },
-    [openDestinationFlyout, openProcessingFlyout, openRoutingFlyout, openSourceFlyout, readOnly]
+    [
+      isReloading,
+      openDestinationFlyout,
+      openProcessingFlyout,
+      openRoutingFlyout,
+      openSourceFlyout,
+      readOnly,
+    ]
   );
-
-  const reopenContextMenu = useCallback(
-    (position: ContextMenuPosition) => setContextMenu({ position, target: 'pane' }),
-    []
-  );
-
-  // Tidy the whole graph (pane) or just the current multi-selection, snapshotting
-  // first so it undoes as one step.
-  const onTidyUp = useCallback(() => {
-    if (!contextMenu) {
-      return;
-    }
-    const { target } = contextMenu;
-    record();
-    setNodes((current) => {
-      if (target === 'pane') {
-        return applyLayout(current, edges);
-      }
-      const selectedIds = new Set(current.filter((node) => node.selected).map((node) => node.id));
-      return applyLayout(current, edges, { onlyIds: selectedIds });
-    });
-    closeContextMenu();
-  }, [contextMenu, record, setNodes, edges, closeContextMenu]);
 
   // Guarded so keyboard shortcuts do not fire when there is nothing to undo/redo.
   const handleUndo = useCallback(() => {
-    if (!canUndo || isSaving) {
+    if (!canUndo || isEditLocked) {
       return;
     }
     undo();
-  }, [canUndo, isSaving, undo]);
+  }, [canUndo, isEditLocked, undo]);
 
   const handleRedo = useCallback(() => {
-    if (!canRedo || isSaving) {
+    if (!canRedo || isEditLocked) {
       return;
     }
     redo();
-  }, [canRedo, isSaving, redo]);
+  }, [canRedo, isEditLocked, redo]);
 
   const addSource = useCallback(() => {
     openCreateModal();
@@ -819,13 +830,13 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     // Disregard if more than one node is selected for whatever reason.
     if (selected.length === 1) {
       const selectedNode = selected[0];
-      if (selectedNode.type === PROCESSING_NODE_TYPE) {
+      if (selectedNode.type === PROCESSING_NODE_TYPE && !isReloading) {
         openProcessingFlyout(selectedNode.data.ref);
       }
-      if (selectedNode.type === ROUTING_NODE_TYPE) {
+      if (selectedNode.type === ROUTING_NODE_TYPE && !isReloading) {
         openRoutingFlyout({ kind: 'pipeline', pipelineId: selectedNode.data.pipelineId }, readOnly);
       }
-      if (selectedNode.type === SOURCE_NODE_TYPE && selectedNode.data.sourceId) {
+      if (selectedNode.type === SOURCE_NODE_TYPE && selectedNode.data.sourceId && !isReloading) {
         openSourceFlyout(selectedNode.data.sourceId);
       }
       if (selectedNode.type === DESTINATION_NODE_TYPE && selectedNode.data.destinationId) {
@@ -833,6 +844,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
       }
     }
   }, [
+    isReloading,
     nodes,
     openDestinationFlyout,
     openProcessingFlyout,
@@ -863,6 +875,20 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     isSourceEnvironmentLoading ||
     ((!hasReceivedUnit || !hasReceivedDestinationsUnit) && !isUnitUnavailable);
 
+  const isUnitBusy =
+    isSaving ||
+    isDiscarding ||
+    sourcesController.isCreatingSource ||
+    sourcesController.isGeneratingApiKey ||
+    destinationsController.isCreatingDestination ||
+    destinationsController.isCheckingDestination;
+  const isReloadBusy = isSavedUnitReloadBusy({
+    isUnitBusy,
+    canWatchSavedUnit,
+    readOnly,
+    hasRoutingOrProcessingFlyout: routingFlyout !== undefined || processingFlyout !== undefined,
+  });
+
   const renderSearchBar = (append?: ReactNode) => (
     <CanvasSearchBar query={query ?? ''} onQueryChange={changeSearchQuery} append={append} />
   );
@@ -887,6 +913,10 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
       ? destinations.find((destination) => destination.id === flyoutName)
       : undefined;
   const flyoutIndexName = resolvedFlyoutKind === 'index' ? flyoutName : null;
+  const calloutRowStyles = css`
+    flex: 0 0 auto;
+    padding: 0 ${euiTheme.size.base} ${euiTheme.size.base};
+  `;
 
   return (
     <div css={canvasColumnStyles}>
@@ -894,14 +924,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
         readOnly ? undefined : (
           <CanvasSaveArea
             changeCount={unitChanges.length}
-            isBusy={
-              isSaving ||
-              isDiscarding ||
-              sourcesController.isCreatingSource ||
-              sourcesController.isGeneratingApiKey ||
-              destinationsController.isCreatingDestination ||
-              destinationsController.isCheckingDestination
-            }
+            isBusy={isUnitBusy}
             isSaving={isSaving}
             onDiscard={openDiscard}
             onSave={openReview}
@@ -909,13 +932,17 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
         )
       )}
       {readOnly && (
-        <div
-          css={css`
-            flex: 0 0 auto;
-            padding: 0 ${euiTheme.size.base} ${euiTheme.size.base};
-          `}
-        >
+        <div css={calloutRowStyles}>
           <UnitReadOnlyCallout />
+        </div>
+      )}
+      {savedUnitChange !== undefined && (
+        <div css={calloutRowStyles}>
+          <SavedUnitChangedCallout
+            hasUnsavedChanges={hasUnsavedChanges}
+            isBusy={isReloadBusy}
+            onReload={requestReload}
+          />
         </div>
       )}
       {isReviewOpen && (
@@ -925,11 +952,16 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
           unsavedUnit={unitDefinition}
           problems={reviewProblems}
           isSaving={isSaving}
-          error={reviewSaveStarted ? saveError : undefined}
+          isReloading={isReloading}
+          isReloadBusy={isReloadBusy}
+          error={reviewSaveError}
           diagnostics={reviewSaveStarted ? saveDiagnostics : []}
           check={reviewCheck}
+          conflict={reviewConflict}
           onCancel={closeReview}
           onSave={saveFromReview}
+          onSaveAnyway={saveAnywayFromReview}
+          onReload={requestReload}
         />
       )}
       {isDiscardOpen && (
@@ -939,6 +971,15 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
           error={discardStarted ? discardError : undefined}
           onCancel={closeDiscard}
           onDiscard={confirmDiscard}
+        />
+      )}
+      {isReloadConfirmOpen && (
+        <UnitDiscardModal
+          mode="reload"
+          changeCount={unitChanges.length}
+          isDiscarding={isReloading}
+          onCancel={cancelReload}
+          onDiscard={confirmReload}
         />
       )}
       <CanvasReadOnlyProvider value={readOnly}>
@@ -952,7 +993,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
               onNodesDelete={onNodesDelete}
               deleteKeyCode={
                 readOnly ||
-                isSaving ||
+                isEditLocked ||
                 sourcesController.isCreatingSource ||
                 destinationsController.isCreatingDestination
                   ? null
@@ -967,7 +1008,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
               isValidConnection={isValidConnection}
               nodesConnectable={canEditConnections}
               edgesReconnectable={canEditConnections}
-              nodesDraggable={!readOnly && !isSaving}
+              nodesDraggable={!readOnly && !isEditLocked}
               zoomControlsDisabled={isSaving}
               connectionLineStyle={{ stroke: euiTheme.colors.primary, strokeWidth: 1 }}
               onNodeClick={onNodeClick}
@@ -993,7 +1034,9 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
                   })}
                 />
               )}
-              {nodes.length === 0 && <CanvasEmptyState onAddSource={addSource} />}
+              {nodes.length === 0 && (
+                <CanvasEmptyState onAddSource={addSource} isDisabled={isEditLocked} />
+              )}
               <CanvasSearchOverlay flow={searchedFlow} />
               <CanvasConnectionTip
                 connection={pendingConnection}
@@ -1014,7 +1057,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
                   onShowDestinationDetail={destinationsController.showDestinationDetail}
                   onHideDestinationDetail={destinationsController.hideDestinationDetail}
                   onClose={closeFlyout}
-                  isDeleteDisabled={isSaving}
+                  isDeleteDisabled={isEditLocked}
                   readOnly={readOnly}
                   onIndexClick={openIndexFlyout}
                   onDelete={() => stageComponentDeletes([], [flyoutDestination.id])}
@@ -1035,7 +1078,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
                   source={selectedSource}
                   onClose={closeSourceFlyout}
                   onDelete={(id) => stageComponentDeletes([id], [])}
-                  isDeleteDisabled={isSaving}
+                  isDeleteDisabled={isEditLocked}
                   readOnly={readOnly}
                   isUnsaved={!savedUnit.unit.sources.some(({ id }) => id === selectedSource.id)}
                 />
@@ -1083,9 +1126,9 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
                   onRedo={handleRedo}
                   onAddSource={addSource}
                   onAddDestination={addDestination}
-                  canUndo={canUndo && !isSaving}
-                  canRedo={canRedo && !isSaving}
-                  canAdd={!isSaving}
+                  canUndo={canUndo && !isEditLocked}
+                  canRedo={canRedo && !isEditLocked}
+                  canAdd={!isEditLocked}
                 />
               )}
               <CanvasContextMenu

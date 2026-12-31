@@ -19,6 +19,7 @@ jest.mock('@xyflow/react', () => ({
 }));
 
 jest.mock('../state_management', () => ({
+  useCanvasIsReloading: () => false,
   useCanvasEvents: () => ({
     openRoutingFlyout: jest.fn(),
     openProcessingFlyout: jest.fn(),

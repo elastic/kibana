@@ -9,12 +9,17 @@ import { tags, type ScoutPage } from '@kbn/scout';
 import { OBSERVABILITY_STREAMS_ENABLE_CANVAS } from '@kbn/management-settings-ids';
 import { expect } from '@kbn/scout/ui';
 import type { StreamsUnit } from '@kbn/streams-schema';
-import { mockUnitValidate } from '../../../scout/common/ui/fixtures/unit_validate_mocks';
+import {
+  mockUnitRevision,
+  mockUnitValidate,
+  type MockedUnitResponse,
+} from '../../../scout/common/ui/fixtures/unit_validate_mocks';
 import { test } from '../fixtures';
 
 const SOURCE_NAME = 'OTLP';
 const DESTINATION_NAME = 'Elasticsearch';
 const SUPPORTED_TELEMETRY = ['logs', 'metrics', 'traces'];
+const LOADED_REVISION = mockUnitRevision(1);
 
 /**
  * Unit writes go through the config distributor, which the test stack does not
@@ -63,7 +68,7 @@ const mockUnitDefinition = async (page: ScoutPage) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(MOCK_UNIT),
+      body: JSON.stringify({ ...MOCK_UNIT, revision: LOADED_REVISION }),
     });
   });
   await page.route('**/internal/streams/unit/*/_resolve_indices?**', async (route) => {
@@ -267,14 +272,28 @@ test.describe('Stream map', { tag: tags.serverless.observability.complete }, () 
     pageObjects: { streams },
   }) => {
     const writes: StreamsUnit.GetResponse[] = [];
-    // Registered after the GET mock, so it answers the PUT and hands every other request back.
+    const sentRevisions: Array<StreamsUnit.Revision | undefined> = [];
+    let saved: MockedUnitResponse | undefined;
+    // This handler takes precedence over the initial GET mock.
     await page.route('**/internal/streams/unit/default', async (route) => {
-      if (route.request().method() !== 'PUT') {
+      const method = route.request().method();
+      if (method === 'GET' && saved) {
+        await route.fulfill({ json: saved });
+        return;
+      }
+      if (method !== 'PUT') {
         await route.fallback();
         return;
       }
-      writes.push(route.request().postDataJSON());
-      await route.fulfill({ json: { acknowledged: true } });
+      const {
+        unit,
+        ui_metadata: uiMetadata,
+        expected_revision: expectedRevision,
+      }: StreamsUnit.UpsertRequest = route.request().postDataJSON();
+      sentRevisions.push(expectedRevision);
+      writes.push({ unit, ui_metadata: uiMetadata });
+      saved = { unit, ui_metadata: uiMetadata, revision: mockUnitRevision(2) };
+      await route.fulfill({ json: { acknowledged: true, revision: saved.revision } });
     });
     // Registered after the shared mock, so only a review that ran the check shows this warning.
     const checkWarning = 'Checked by the review in the leave-and-save test';
@@ -300,6 +319,7 @@ test.describe('Stream map', { tag: tags.serverless.observability.complete }, () 
     await streams.canvasReviewSave.click();
     await expect(page).toHaveURL(/\/v2\/unit\/default\/sources(\?|$)/);
     expect(writes).toHaveLength(1);
+    expect(sentRevisions).toStrictEqual([LOADED_REVISION]);
     const [{ unit }] = writes;
     expect(unit.sources).toStrictEqual([]);
     expect(unit.pipelines).toStrictEqual([]);

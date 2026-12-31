@@ -7,10 +7,41 @@
 
 import {
   STREAMS_DEFAULT_UNIT_ID,
+  UNIT_CHANGED_CODE,
   UNIT_REJECTED_BEFORE_WRITE_CODE,
 } from '@kbn/streams-plugin/common';
 import type { StreamsUnit } from '@kbn/streams-schema';
-import { createDefaultUnit, createUnitRepository, isKibanaErrorResponse } from './unit_repository';
+import {
+  createDefaultUnit,
+  createUnitRepository,
+  getUnitConflict,
+  isKibanaErrorResponse,
+  type UnitRepository,
+} from './unit_repository';
+
+const R1 = '1'.repeat(64);
+const R2 = '2'.repeat(64);
+const R3 = '3'.repeat(64);
+const MALFORMED_REVISION = 'A'.repeat(64);
+
+const PUT = 'PUT /internal/streams/unit/{id}';
+const VALIDATE = 'POST /internal/streams/unit/{id}/_validate';
+const CHANGED_MESSAGE = 'The saved Map has changed. Reload the page and try again.';
+const UNKNOWN_REVISION_MESSAGE =
+  'Kibana could not confirm which version of the Map is saved. Reload the page and try again.';
+const VALID_VERDICT: StreamsUnit.ValidateResponse = { valid: true, diagnostics: [] };
+
+const httpError = (statusCode: number, data?: object, message = 'Unavailable') =>
+  Object.assign(new Error(message), {
+    name: 'HttpFetchError',
+    request: {},
+    body: { statusCode, error: 'Error', message, attributes: { data } },
+  });
+
+const unitChangedError = (currentRevision: unknown) =>
+  httpError(409, { code: UNIT_CHANGED_CODE, current_revision: currentRevision }, CHANGED_MESSAGE);
+
+const abortError = (): Error => Object.assign(new Error('Aborted'), { name: 'AbortError' });
 
 const createNotFoundError = (): Error =>
   Object.assign(new Error('Streams unit [default] not found.'), {
@@ -60,6 +91,54 @@ const storedUnit: StreamsUnit.GetResponse = {
   ui_metadata: { nodes: { 'add-env': { x: 1, y: 2 } } },
 };
 
+const storedResponse = (revision: unknown) => ({ ...storedUnit, revision });
+const savedResponse = (revision: unknown, response: object = {}) => ({
+  acknowledged: true,
+  revision,
+  ...response,
+});
+
+const queue = (fetch: jest.Mock, ...results: unknown[]): jest.Mock => {
+  for (const result of results) {
+    fetch.mockImplementationOnce(async () => {
+      if (result instanceof Error) {
+        throw result;
+      }
+      return result;
+    });
+  }
+  return fetch;
+};
+
+// Inspect revisions without printing request bodies containing secrets.
+const sentRevisions = (fetch: jest.Mock): unknown[] =>
+  fetch.mock.calls
+    .filter(([endpoint]: [string]) => endpoint === PUT || endpoint === VALIDATE)
+    .map(([, { params }]) =>
+      'expected_revision' in params.body ? params.body.expected_revision : 'omitted'
+    );
+
+const countPuts = (fetch: jest.Mock): number =>
+  fetch.mock.calls.filter(([endpoint]: [string]) => endpoint === PUT).length;
+
+const loadRepository = async (
+  fetch: jest.Mock,
+  overrides: Partial<Parameters<typeof createUnitRepository>[0]> = {}
+): Promise<UnitRepository> => {
+  fetch.mockResolvedValueOnce(storedResponse(R1));
+  const repository = createRepository(fetch, overrides);
+  await repository.load();
+  return repository;
+};
+
+const createDeferred = () => {
+  let settle: (value: unknown) => void = () => {};
+  const promise = new Promise((resolve) => {
+    settle = resolve;
+  });
+  return { promise, resolve: (value: unknown) => settle(value) };
+};
+
 describe('unit repository', () => {
   it('loads a default unit when none is stored', async () => {
     const fetch = jest.fn().mockRejectedValue(createNotFoundError());
@@ -84,25 +163,35 @@ describe('unit repository', () => {
     });
   });
 
-  it('puts the unit as the request body', async () => {
-    const fetch = jest.fn().mockResolvedValue({ acknowledged: true });
+  it('loads the stored unit without its revision', async () => {
+    const fetch = jest.fn().mockResolvedValue(storedResponse(R1));
     const repository = createRepository(fetch);
+
+    const loaded = await repository.load();
+
+    expect(loaded).toEqual(storedUnit);
+    expect(loaded).not.toHaveProperty('revision');
+  });
+
+  it('puts the unit as the request body', async () => {
+    const fetch = jest.fn().mockResolvedValue(savedResponse(R2));
+    const repository = await loadRepository(fetch);
 
     await expect(repository.persist(storedUnit)).resolves.toEqual(storedUnit);
 
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(fetch).toHaveBeenCalledWith('PUT /internal/streams/unit/{id}', {
+    expect(countPuts(fetch)).toBe(1);
+    expect(fetch).toHaveBeenLastCalledWith(PUT, {
       params: {
         path: { id: STREAMS_DEFAULT_UNIT_ID },
-        body: storedUnit,
+        body: { ...storedUnit, expected_revision: R1 },
       },
       signal: null,
     });
   });
 
   it('publishes a component save without the routing rule a user left unhooked', async () => {
-    const fetch = jest.fn().mockResolvedValue({ acknowledged: true });
-    const repository = createRepository(fetch);
+    const fetch = jest.fn().mockResolvedValue(savedResponse(R2));
+    const repository = await loadRepository(fetch);
     const routedUnit: StreamsUnit.GetResponse = {
       ...storedUnit,
       unit: {
@@ -141,15 +230,18 @@ describe('unit repository', () => {
     };
 
     await expect(repository.persist(routedUnit)).resolves.toEqual(published);
-    expect(fetch).toHaveBeenCalledWith('PUT /internal/streams/unit/{id}', {
-      params: { path: { id: STREAMS_DEFAULT_UNIT_ID }, body: published },
+    expect(fetch).toHaveBeenCalledWith(PUT, {
+      params: {
+        path: { id: STREAMS_DEFAULT_UNIT_ID },
+        body: { ...published, expected_revision: R1 },
+      },
       signal: null,
     });
   });
 
   it('narrows a routing pipeline to the signals its routes deliver', async () => {
-    const fetch = jest.fn().mockResolvedValue({ acknowledged: true });
-    const repository = createRepository(fetch);
+    const fetch = jest.fn().mockResolvedValue(savedResponse(R2));
+    const repository = await loadRepository(fetch);
     const routedUnit: StreamsUnit.GetResponse = {
       ...storedUnit,
       unit: {
@@ -179,19 +271,17 @@ describe('unit repository', () => {
         ],
       },
     ]);
-    expect(fetch).toHaveBeenCalledWith('PUT /internal/streams/unit/{id}', {
-      params: { path: { id: STREAMS_DEFAULT_UNIT_ID }, body: saved },
+    expect(fetch).toHaveBeenCalledWith(PUT, {
+      params: { path: { id: STREAMS_DEFAULT_UNIT_ID }, body: { ...saved, expected_revision: R1 } },
       signal: null,
     });
   });
 
   it('warns when API keys for removed components may still be active', async () => {
     const addWarning = jest.fn();
-    const fetch = jest
-      .fn()
-      .mockResolvedValueOnce({ acknowledged: true })
-      .mockResolvedValueOnce({ acknowledged: true, api_keys_may_remain: true });
-    const repository = createRepository(fetch, { toasts: { addWarning } as never });
+    const fetch = jest.fn();
+    const repository = await loadRepository(fetch, { toasts: { addWarning } as never });
+    queue(fetch, savedResponse(R2), savedResponse(R3, { api_keys_may_remain: true }));
 
     await repository.persist(storedUnit);
     expect(addWarning).not.toHaveBeenCalled();
@@ -204,6 +294,7 @@ describe('unit repository', () => {
     const addWarning = jest.fn();
     const fetch = jest.fn().mockResolvedValue({
       acknowledged: true,
+      revision: R2,
       remote_destinations_unverified: [
         {
           destination_id: 'r1',
@@ -214,7 +305,7 @@ describe('unit repository', () => {
         { destination_id: 'r2', host: 'def.elastic.cloud', reason: 'timeout' },
       ],
     });
-    const repository = createRepository(fetch, { toasts: { addWarning } as never });
+    const repository = await loadRepository(fetch, { toasts: { addWarning } as never });
 
     await repository.persist(storedUnit);
 
@@ -268,13 +359,16 @@ describe('unit repository', () => {
   });
 
   it('sends secrets in the PUT envelope when given', async () => {
-    const fetch = jest.fn().mockResolvedValue({ acknowledged: true });
-    const repository = createRepository(fetch);
+    const fetch = jest.fn().mockResolvedValue(savedResponse(R2));
+    const repository = await loadRepository(fetch);
     const secrets = { 'es-prod-api-key': 'plaintext' };
 
     await expect(repository.persist(storedUnit, secrets)).resolves.toEqual(storedUnit);
-    expect(fetch).toHaveBeenCalledWith('PUT /internal/streams/unit/{id}', {
-      params: { path: { id: STREAMS_DEFAULT_UNIT_ID }, body: { ...storedUnit, secrets } },
+    expect(fetch).toHaveBeenCalledWith(PUT, {
+      params: {
+        path: { id: STREAMS_DEFAULT_UNIT_ID },
+        body: { ...storedUnit, secrets, expected_revision: R1 },
+      },
       signal: null,
     });
   });
@@ -314,14 +408,218 @@ describe('unit repository', () => {
   });
 });
 
-describe('isKibanaErrorResponse', () => {
-  const httpError = (statusCode: number, data?: object) =>
-    Object.assign(new Error('Unavailable'), {
-      name: 'HttpFetchError',
-      request: {},
-      body: { statusCode, error: 'Error', message: 'Unavailable', attributes: { data } },
-    });
+describe('unit repository baseline', () => {
+  it('checks against the loaded revision, then the one returned even if the layout write failed', async () => {
+    const fetch = queue(
+      jest.fn(),
+      storedResponse(R1),
+      VALID_VERDICT,
+      savedResponse(R2, { ui_metadata_not_persisted: true }),
+      savedResponse(R3)
+    );
+    const repository = createRepository(fetch);
+    const loaded = await repository.load();
+    await repository.validate(loaded, {}, new AbortController().signal);
+    await repository.persist(loaded);
+    await repository.persist(loaded);
+    expect(sentRevisions(fetch)).toEqual([R1, R1, R2]);
+  });
+  it('expects no stored unit on review and save when the default unit is missing', async () => {
+    const fetch = queue(jest.fn(), createNotFoundError(), VALID_VERDICT, savedResponse(R1));
+    const repository = createRepository(fetch);
 
+    const loaded = await repository.load();
+    await repository.validate(loaded, {}, new AbortController().signal);
+    await repository.persist(loaded);
+
+    expect(loaded).toEqual(createDefaultUnit());
+    expect(sentRevisions(fetch)).toEqual([null, null]);
+  });
+
+  it('keeps the loaded revision after a poll, a stale review verdict and a refused save', async () => {
+    const staleVerdict = { ...VALID_VERDICT, unit_changed: true, current_revision: R2 };
+    const fetch = queue(
+      jest.fn(),
+      storedResponse(R1),
+      storedResponse(R2),
+      staleVerdict,
+      unitChangedError(R2),
+      savedResponse(R3)
+    );
+    const repository = createRepository(fetch);
+    const { signal } = new AbortController();
+
+    const loaded = await repository.load();
+    await expect(repository.getStoredUnitChange(signal)).resolves.toEqual({
+      currentRevision: R2,
+    });
+    await expect(repository.validate(loaded, {}, signal)).resolves.toEqual(staleVerdict);
+    await expect(repository.persist(loaded)).rejects.toThrow(CHANGED_MESSAGE);
+    await repository.persist(loaded);
+
+    expect(fetch).toHaveBeenNthCalledWith(2, 'GET /internal/streams/unit/{id}', {
+      params: { path: { id: STREAMS_DEFAULT_UNIT_ID } },
+      signal,
+    });
+    expect(sentRevisions(fetch)).toEqual([R1, R1, R1]);
+  });
+
+  it.each([
+    [
+      'a revision is held and the default unit is missing',
+      storedResponse(R1),
+      createNotFoundError(),
+      null,
+    ],
+    [
+      'the default unit was missing and is now stored',
+      createNotFoundError(),
+      storedResponse(R2),
+      R2,
+    ],
+  ])('reports a change when %s', async (_, loadResult, pollResult, currentRevision) => {
+    const repository = createRepository(queue(jest.fn(), loadResult, pollResult));
+
+    await repository.load();
+
+    await expect(repository.getStoredUnitChange(new AbortController().signal)).resolves.toEqual({
+      currentRevision,
+    });
+  });
+
+  it('sends a confirmed revision once and keeps the loaded one after a refusal', async () => {
+    const fetch = queue(jest.fn(), storedResponse(R1), unitChangedError(R3), savedResponse(R2));
+    const repository = createRepository(fetch);
+
+    const loaded = await repository.load();
+    await expect(repository.persist(loaded, undefined, { confirmedRevision: R2 })).rejects.toThrow(
+      CHANGED_MESSAGE
+    );
+    await repository.persist(loaded);
+
+    expect(sentRevisions(fetch)).toEqual([R2, R1]);
+  });
+
+  it.each([R2, null])(
+    'adopts only the revision a save confirmed against %s returns',
+    async (confirmedRevision) => {
+      const fetch = queue(jest.fn(), storedResponse(R1), savedResponse(R3), savedResponse(R3));
+      const repository = createRepository(fetch);
+
+      const loaded = await repository.load();
+      await repository.persist(loaded, undefined, { confirmedRevision });
+      await repository.persist(loaded);
+
+      expect(sentRevisions(fetch)).toEqual([confirmedRevision, R3]);
+    }
+  );
+
+  it('keeps the loaded revision after a lost save response, a failed reload or an aborted poll', async () => {
+    const fetch = queue(
+      jest.fn(),
+      storedResponse(R1),
+      new TypeError('Failed to fetch'),
+      httpError(500),
+      abortError(),
+      savedResponse(R2)
+    );
+    const repository = createRepository(fetch);
+    const controller = new AbortController();
+    controller.abort();
+
+    const loaded = await repository.load();
+    await expect(repository.persist(loaded)).rejects.toThrow('Failed to fetch');
+    await expect(repository.load()).rejects.toThrow('Unavailable');
+    await expect(repository.getStoredUnitChange(controller.signal)).rejects.toThrow('Aborted');
+    await repository.persist(loaded);
+
+    expect(sentRevisions(fetch)).toEqual([R1, R1]);
+  });
+
+  it('ignores a load that settles after a newer save', async () => {
+    const lateLoad = createDeferred();
+    const fetch = queue(jest.fn(), storedResponse(R1));
+    fetch.mockReturnValueOnce(lateLoad.promise);
+    queue(fetch, savedResponse(R3), savedResponse(R3));
+    const repository = createRepository(fetch);
+
+    const loaded = await repository.load();
+    const olderLoad = repository.load();
+    await repository.persist(loaded);
+    lateLoad.resolve(storedResponse(R2));
+    await olderLoad;
+    await repository.persist(loaded);
+
+    expect(sentRevisions(fetch)).toEqual([R1, R3]);
+  });
+
+  it('refuses to save before a revision is loaded, even a confirmed save', async () => {
+    const fetch = jest.fn();
+    const repository = createRepository(fetch);
+
+    await expect(repository.persist(storedUnit)).rejects.toThrow(UNKNOWN_REVISION_MESSAGE);
+    await expect(
+      repository.persist(storedUnit, undefined, { confirmedRevision: R1 })
+    ).rejects.toThrow(UNKNOWN_REVISION_MESSAGE);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['without a revision', storedUnit],
+    ['with a malformed revision', storedResponse(MALFORMED_REVISION)],
+  ])('fails a load answered %s and saves nothing', async (_, response) => {
+    const fetch = queue(jest.fn(), response);
+    const repository = createRepository(fetch);
+
+    await expect(repository.load()).rejects.toThrow(UNKNOWN_REVISION_MESSAGE);
+    await expect(repository.persist(storedUnit)).rejects.toThrow(UNKNOWN_REVISION_MESSAGE);
+    expect(countPuts(fetch)).toBe(0);
+  });
+
+  it.each([
+    ['without a revision', { acknowledged: true }],
+    ['with a malformed revision', savedResponse(MALFORMED_REVISION)],
+  ])(
+    'acknowledges a save answered %s, then requires a reload before the next save',
+    async (_, response) => {
+      const fetch = queue(
+        jest.fn(),
+        storedResponse(R1),
+        response,
+        VALID_VERDICT,
+        storedResponse(R3),
+        savedResponse(R2)
+      );
+      const repository = createRepository(fetch);
+
+      const loaded = await repository.load();
+      await expect(repository.persist(loaded)).resolves.toEqual(loaded);
+      await expect(repository.persist(loaded)).rejects.toThrow(UNKNOWN_REVISION_MESSAGE);
+      await repository.validate(loaded, {}, new AbortController().signal);
+      await repository.load();
+      await repository.persist(loaded);
+
+      expect(sentRevisions(fetch)).toEqual([R1, 'omitted', R3]);
+    }
+  );
+});
+
+describe('getUnitConflict', () => {
+  it.each([R2, null])('reads the stored revision %s from a refused save', (currentRevision) => {
+    expect(getUnitConflict(unitChangedError(currentRevision))).toEqual({ currentRevision });
+  });
+
+  it.each([
+    ['another 409', httpError(409, { code: 'version_conflict', current_revision: R2 })],
+    ['a refusal without the stored revision', httpError(409, { code: UNIT_CHANGED_CODE })],
+    ['a malformed stored revision', unitChangedError(MALFORMED_REVISION)],
+    ['the code on a 503', httpError(503, { code: UNIT_CHANGED_CODE, current_revision: R2 })],
+  ])('offers no replacement for %s', (_, error) => {
+    expect(getUnitConflict(error)).toBeUndefined();
+  });
+});
+
+describe('isKibanaErrorResponse', () => {
   it('counts a 503 Kibana sent before any write as its answer', () => {
     expect(isKibanaErrorResponse(httpError(503, { code: UNIT_REJECTED_BEFORE_WRITE_CODE }))).toBe(
       true

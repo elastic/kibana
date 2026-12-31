@@ -12,16 +12,24 @@ import { isHttpFetchError } from '@kbn/server-route-repository-client';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import {
   getRemoteClusterUncheckedText,
+  isUnitRevision,
+  type UnitConflict,
   type UnitRepository,
 } from '../../../../services/unit_repository';
 import type { UnitSaveRequest } from './state_management/unit_save_request';
 
-/** The server check the review runs before Save. Only `invalid` blocks Save. */
+/** A rejected request blocks saving but gives no verdict on the stored revision. */
 export type UnitReviewCheck =
   | { status: 'idle' }
   | { status: 'running' }
-  | { status: 'valid'; warnings: string[] }
-  | { status: 'invalid'; errors: string[]; warnings: string[] }
+  | { status: 'valid'; warnings: string[]; conflict?: UnitConflict }
+  | {
+      status: 'invalid';
+      errors: string[];
+      warnings: string[];
+      conflict?: UnitConflict;
+      requestRejected?: true;
+    }
   | { status: 'unavailable' };
 
 const IDLE: UnitReviewCheck = { status: 'idle' };
@@ -39,20 +47,30 @@ const unique = (messages: string[]): string[] => [...new Set(messages)];
 
 const isError = ({ severity }: StreamsUnit.Diagnostic): boolean => severity === 'error';
 
-const toCheck = ({
-  valid,
-  diagnostics,
-  remote_destinations_unverified: unverified = [],
-}: StreamsUnit.ValidateResponse): UnitReviewCheck => {
+const toConflict = ({
+  unit_changed: unitChanged,
+  current_revision: currentRevision,
+}: StreamsUnit.ValidateResponse): { conflict?: UnitConflict } =>
+  unitChanged === true && (currentRevision === null || isUnitRevision(currentRevision))
+    ? { conflict: { currentRevision } }
+    : {};
+
+const toCheck = (response: StreamsUnit.ValidateResponse): UnitReviewCheck => {
+  const { valid, diagnostics, remote_destinations_unverified: unverified = [] } = response;
   const warnings = unique([
     ...diagnostics.filter((diagnostic) => !isError(diagnostic)).map(({ message }) => message),
     ...unverified.map(getRemoteClusterUncheckedText),
   ]);
   if (valid) {
-    return { status: 'valid', warnings };
+    return { status: 'valid', warnings, ...toConflict(response) };
   }
   const errors = unique(diagnostics.filter(isError).map(({ message }) => message));
-  return { status: 'invalid', errors: errors.length ? errors : [INVALID_FALLBACK], warnings };
+  return {
+    status: 'invalid',
+    errors: errors.length ? errors : [INVALID_FALLBACK],
+    warnings,
+    ...toConflict(response),
+  };
 };
 
 // The PUT refuses the same body with the same 400, 403 or 413, so these block Save. A proxy can
@@ -64,9 +82,14 @@ const toFailedCheck = (error: Error): UnitReviewCheck => {
   switch (error.response?.status ?? error.body?.statusCode) {
     case 400:
     case 403:
-      return { status: 'invalid', errors: [error.body?.message ?? error.message], warnings: [] };
+      return {
+        status: 'invalid',
+        errors: [error.body?.message ?? error.message],
+        warnings: [],
+        requestRejected: true,
+      };
     case 413:
-      return { status: 'invalid', errors: [TOO_LARGE], warnings: [] };
+      return { status: 'invalid', errors: [TOO_LARGE], warnings: [], requestRejected: true };
     default:
       return { status: 'unavailable' };
   }

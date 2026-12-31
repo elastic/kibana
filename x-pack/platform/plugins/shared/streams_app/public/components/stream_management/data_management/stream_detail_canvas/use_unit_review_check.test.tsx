@@ -10,7 +10,7 @@ import { STREAMS_DEFAULT_UNIT_ID } from '@kbn/streams-plugin/common';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import { createUnitRepository, type Unit } from '../../../../services/unit_repository';
 import type { UnitSaveRequest } from './state_management/unit_save_request';
-import { useUnitReviewCheck } from './use_unit_review_check';
+import { useUnitReviewCheck, type UnitReviewCheck } from './use_unit_review_check';
 
 const unit: Unit = {
   unit: {
@@ -37,6 +37,8 @@ const httpError = (statusCode: number, message: string) =>
   });
 
 const routeError = { severity: 'error', code: 'E050', message: 'bad condition' } as const;
+
+const R2 = '2'.repeat(64);
 
 const renderCheck = (
   validate: jest.Mock,
@@ -127,6 +129,7 @@ describe('useUnitReviewCheck', () => {
         status: 'invalid',
         errors: ['Credential [local-es-api-key] has no secret.'],
         warnings: [],
+        requestRejected: true,
       })
     );
     expect(onDiagnostics).not.toHaveBeenCalled();
@@ -141,6 +144,7 @@ describe('useUnitReviewCheck', () => {
         status: 'invalid',
         errors: ['Missing privileges'],
         warnings: [],
+        requestRejected: true,
       })
     );
   });
@@ -157,6 +161,7 @@ describe('useUnitReviewCheck', () => {
         status: 'invalid',
         errors: ['The map is too large to save. Remove some components and try again.'],
         warnings: [],
+        requestRejected: true,
       })
     );
   });
@@ -167,6 +172,45 @@ describe('useUnitReviewCheck', () => {
   ])('leaves the check to Save after %s', async (_, error) => {
     const { result } = renderCheck(jest.fn().mockRejectedValue(error));
     await waitFor(() => expect(result.current).toEqual({ status: 'unavailable' }));
+  });
+
+  describe('a saved Map that changed since the Map loaded it', () => {
+    it.each<{ name: string; response: StreamsUnit.ValidateResponse; check: UnitReviewCheck }>([
+      {
+        name: 'valid',
+        response: { valid: true, diagnostics: [], unit_changed: true, current_revision: R2 },
+        check: { status: 'valid', warnings: [], conflict: { currentRevision: R2 } },
+      },
+      {
+        name: 'invalid',
+        response: {
+          valid: false,
+          diagnostics: [routeError],
+          unit_changed: true,
+          current_revision: R2,
+        },
+        check: {
+          status: 'invalid',
+          errors: ['bad condition'],
+          warnings: [],
+          conflict: { currentRevision: R2 },
+        },
+      },
+    ])('carries the saved revision of a stale $name verdict', async ({ response, check }) => {
+      const { result } = renderCheck(verdict(response));
+      await waitFor(() => expect(result.current).toStrictEqual(check));
+    });
+
+    it.each<[string, StreamsUnit.ValidateResponse]>([
+      ['no revision', { valid: true, diagnostics: [], unit_changed: true }],
+      [
+        'a malformed revision',
+        { valid: true, diagnostics: [], unit_changed: true, current_revision: 'not-a-revision' },
+      ],
+    ])('offers no revision to confirm for a stale verdict with %s', async (_, response) => {
+      const { result } = renderCheck(verdict(response));
+      await waitFor(() => expect(result.current).toStrictEqual({ status: 'valid', warnings: [] }));
+    });
   });
 
   it('aborts the request when the review closes', async () => {

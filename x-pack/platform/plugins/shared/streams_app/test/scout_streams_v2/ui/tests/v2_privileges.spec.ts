@@ -9,6 +9,7 @@ import type { ElasticsearchRoleDescriptor, KibanaRole, ScoutPage } from '@kbn/sc
 import { tags } from '@kbn/scout';
 import { OBSERVABILITY_STREAMS_ENABLE_CANVAS } from '@kbn/management-settings-ids';
 import { expect } from '@kbn/scout/ui';
+import { mockUnitRevision } from '../../../scout/common/ui/fixtures/unit_validate_mocks';
 import { test } from '../fixtures';
 
 const SUPPORTED_TELEMETRY = ['logs', 'metrics', 'traces'];
@@ -94,7 +95,7 @@ const mockUnit = async (page: ScoutPage) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(MOCK_UNIT),
+      body: JSON.stringify({ ...MOCK_UNIT, revision: mockUnitRevision(1) }),
     });
   });
   await page.route('**/internal/streams/unit/*/_resolve_indices?**', async (route) => {

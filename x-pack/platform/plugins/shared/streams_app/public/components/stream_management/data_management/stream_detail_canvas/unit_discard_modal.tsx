@@ -43,6 +43,7 @@ export const DiscardErrorCallout = ({
 );
 
 export interface UnitDiscardModalProps {
+  mode?: 'discard' | 'reload';
   changeCount: number;
   isDiscarding: boolean;
   error?: Error;
@@ -51,6 +52,7 @@ export interface UnitDiscardModalProps {
 }
 
 export function UnitDiscardModal({
+  mode = 'discard',
   changeCount,
   isDiscarding,
   error,
@@ -76,9 +78,14 @@ export function UnitDiscardModal({
       <EuiModalBody>
         <EuiText size="s">
           <p>
-            {i18n.translate('xpack.streams.canvas.discardModal.body', {
-              defaultMessage: 'The map goes back to how it was last saved.',
-            })}
+            {mode === 'reload'
+              ? i18n.translate('xpack.streams.canvas.discardModal.reloadBody', {
+                  defaultMessage:
+                    'Reloading the Map discards your unsaved changes and loads the latest saved Map.',
+                })
+              : i18n.translate('xpack.streams.canvas.discardModal.body', {
+                  defaultMessage: 'The map goes back to how it was last saved.',
+                })}
           </p>
         </EuiText>
         {error ? (
@@ -106,9 +113,13 @@ export function UnitDiscardModal({
             ? i18n.translate('xpack.streams.canvas.discardModal.tryAgain', {
                 defaultMessage: 'Try again',
               })
-            : i18n.translate('xpack.streams.canvas.discardModal.confirm', {
-                defaultMessage: 'Discard changes',
-              })}
+            : mode === 'reload'
+              ? i18n.translate('xpack.streams.canvas.discardModal.reloadConfirm', {
+                  defaultMessage: 'Discard and reload',
+                })
+              : i18n.translate('xpack.streams.canvas.discardModal.confirm', {
+                  defaultMessage: 'Discard changes',
+                })}
         </EuiButton>
       </EuiModalFooter>
     </EuiModal>

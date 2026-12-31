@@ -6,9 +6,9 @@
  */
 
 import React from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
-import type { Unit } from '../../../../services/unit_repository';
+import type { Unit, UnitConflict } from '../../../../services/unit_repository';
 import { diffUnits, type UnitChange, type UnitChangeOp } from '../../../../services/unit_changes';
 import type { RouteRule } from '../../../../services/unit_pipeline';
 import type { ProcessingNodeRef } from '../../../../services/unit_graph';
@@ -38,9 +38,13 @@ const changes: UnitChange[] = [
 ];
 
 const renderModal = (props: Partial<UnitReviewModalProps> = {}) => {
-  const onSave = jest.fn();
-  const onCancel = jest.fn();
-  render(
+  const handlers = {
+    onSave: jest.fn(),
+    onCancel: jest.fn(),
+    onSaveAnyway: jest.fn(),
+    onReload: jest.fn(),
+  };
+  const modal = (overrides: Partial<UnitReviewModalProps>) => (
     <I18nProvider>
       <UnitReviewModal
         changes={changes}
@@ -48,15 +52,20 @@ const renderModal = (props: Partial<UnitReviewModalProps> = {}) => {
         unsavedUnit={unit}
         problems={[]}
         isSaving={false}
+        isReloading={false}
+        isReloadBusy={false}
         diagnostics={[]}
         check={{ status: 'idle' }}
-        onCancel={onCancel}
-        onSave={onSave}
-        {...props}
+        {...handlers}
+        {...overrides}
       />
     </I18nProvider>
   );
-  return { onSave, onCancel };
+  const { rerender } = render(modal(props));
+  return {
+    ...handlers,
+    rerender: (next: Partial<UnitReviewModalProps>) => rerender(modal({ ...props, ...next })),
+  };
 };
 
 const rowsOf = (testSubj: string) =>
@@ -340,6 +349,104 @@ describe('UnitReviewModal', () => {
         'streamsCanvasReviewAdded',
       ]);
       expect(saveButton()).toBeDisabled();
+    });
+  });
+
+  describe('saved Map changed', () => {
+    const conflictAt = (digit: string): UnitConflict => ({ currentRevision: digit.repeat(64) });
+    const staleCheck = (conflict: UnitConflict): UnitReviewCheck => ({
+      status: 'valid',
+      warnings: [],
+      conflict,
+    });
+    const warning = () => screen.getByTestId('streamsCanvasReviewSavedUnitChanged');
+    const saveButton = () => screen.getByTestId('streamsCanvasReviewSave');
+    const reloadButton = () => screen.getByTestId('streamsCanvasReviewReload');
+
+    it('keeps the changes and offers Cancel, Reload Map and Save anyway', () => {
+      const conflict = conflictAt('2');
+      const { onSave, onSaveAnyway, onReload } = renderModal({
+        conflict,
+        check: staleCheck(conflict),
+      });
+
+      expect(within(warning()).getByText('The saved Map has changed')).toBeInTheDocument();
+      expect(screen.getByTestId('streamsCanvasReviewCancel')).toBeEnabled();
+      expect(reloadButton()).toHaveTextContent('Reload Map');
+      expect(saveButton()).toHaveTextContent('Save anyway');
+      expect(saveButton()).toBeEnabled();
+
+      fireEvent.click(saveButton());
+      expect(onSaveAnyway).toHaveBeenCalledTimes(1);
+      expect(onSaveAnyway.mock.calls[0][0]).toBe(conflict);
+      expect(onSave).not.toHaveBeenCalled();
+
+      fireEvent.click(reloadButton());
+      expect(onReload).toHaveBeenCalledWith();
+    });
+
+    it('names and announces each further change and asks for another click', () => {
+      const [r2, r3, r4] = [conflictAt('2'), conflictAt('3'), conflictAt('4')];
+      const { onSaveAnyway, rerender } = renderModal({ conflict: r2, check: staleCheck(r2) });
+      fireEvent.click(saveButton());
+      const first = warning();
+
+      rerender({ conflict: r3 });
+      expect(
+        within(warning()).getByText('The Map changed again. Confirm before saving.')
+      ).toBeInTheDocument();
+      // Remounting the callout announces each subsequent conflict.
+      expect(warning()).not.toBe(first);
+      expect(onSaveAnyway).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(saveButton());
+      const second = warning();
+      rerender({ conflict: r4 });
+      expect(warning()).not.toBe(second);
+      expect(onSaveAnyway.mock.calls.map(([conflict]) => conflict)).toEqual([r2, r3]);
+    });
+
+    it.each<{ name: string; props: Partial<UnitReviewModalProps> }>([
+      {
+        name: 'the browser checks fail',
+        props: { problems: [{ message: 'Source IDs must be unique.' }] },
+      },
+      { name: 'the server check runs', props: { check: { status: 'running' } } },
+      {
+        name: 'the stale verdict has errors',
+        props: {
+          check: {
+            status: 'invalid',
+            errors: ['bad condition'],
+            warnings: [],
+            conflict: conflictAt('2'),
+          },
+        },
+      },
+    ])('keeps Save anyway disabled and Reload available when $name', ({ props }) => {
+      renderModal({ conflict: conflictAt('2'), ...props });
+
+      expect(warning()).toBeInTheDocument();
+      expect(saveButton()).toHaveTextContent('Save anyway');
+      expect(saveButton()).toBeDisabled();
+      expect(reloadButton()).toBeEnabled();
+    });
+
+    it('holds every choice while a Save runs', () => {
+      const conflict = conflictAt('2');
+      renderModal({ conflict, check: staleCheck(conflict), isSaving: true });
+
+      expect(saveButton()).toBeDisabled();
+      expect(reloadButton()).toBeDisabled();
+      expect(screen.getByTestId('streamsCanvasReviewCancel')).toBeDisabled();
+    });
+
+    it('holds Reload whenever the Reload of the Map warning waits', () => {
+      const conflict = conflictAt('2');
+      renderModal({ conflict, check: staleCheck(conflict), isReloadBusy: true });
+
+      expect(reloadButton()).toBeDisabled();
+      expect(saveButton()).toBeEnabled();
     });
   });
 });

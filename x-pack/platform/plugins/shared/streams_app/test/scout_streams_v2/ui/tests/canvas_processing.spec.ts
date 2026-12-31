@@ -14,7 +14,11 @@ import {
   CATALOGUE_SNAPSHOT,
   mockComponentCatalogue,
 } from '../../../scout/common/ui/fixtures/component_catalogue_mocks';
-import { mockUnitValidate } from '../../../scout/common/ui/fixtures/unit_validate_mocks';
+import {
+  mockUnitRevision,
+  mockUnitValidate,
+  type MockedUnitResponse,
+} from '../../../scout/common/ui/fixtures/unit_validate_mocks';
 
 const SOURCE_ID = 'canvas-processing-source';
 const DESTINATION_ID = 'canvas-processing-destination';
@@ -65,22 +69,27 @@ const MOCK_UNIT: StreamsUnit.GetResponse = {
 };
 
 const mockUnit = async (page: ScoutPage, writes: StreamsUnit.GetResponse[]) => {
+  let stored: MockedUnitResponse = { ...MOCK_UNIT, revision: mockUnitRevision(1) };
   await page.route('**/internal/streams/unit/default', async (route) => {
     const method = route.request().method();
     if (method === 'GET') {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify(writes.at(-1) ?? MOCK_UNIT),
+        body: JSON.stringify(stored),
       });
       return;
     }
     if (method === 'PUT') {
-      writes.push(route.request().postDataJSON());
+      const { unit, ui_metadata: uiMetadata }: StreamsUnit.UpsertRequest = route
+        .request()
+        .postDataJSON();
+      writes.push({ unit, ui_metadata: uiMetadata });
+      stored = { unit, ui_metadata: uiMetadata, revision: mockUnitRevision(writes.length + 1) };
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ acknowledged: true }),
+        body: JSON.stringify({ acknowledged: true, revision: stored.revision }),
       });
       return;
     }

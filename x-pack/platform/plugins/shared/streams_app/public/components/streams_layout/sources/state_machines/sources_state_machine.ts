@@ -219,26 +219,45 @@ const pruneBySourceIds = <T>(
 const rebuildSourceSidecars = (
   context: Pick<
     SourcesStateContext,
-    'metadataBySourceId' | 'apiKeysBySourceId' | 'sourceEnvironment' | 'selectedSourceId'
+    | 'unitDefinition'
+    | 'metadataBySourceId'
+    | 'apiKeysBySourceId'
+    | 'sourceEnvironment'
+    | 'selectedSourceId'
   >,
   unitDefinition: Unit
 ) => {
   const configuredSources = getConfiguredSources(unitDefinition);
   const sourceIds = new Set(configuredSources.map(({ id }) => id));
   const destinationLabels = connectedDestinationLabels(unitDefinition);
+  // A source ID can survive a change of type or signals.
+  const previousTypes = new Map(
+    getConfiguredSources(context.unitDefinition).map(({ id, type }) => [id, type])
+  );
+  const keysStillValid = new Set(
+    configuredSources
+      .filter(
+        ({ id, type }) => previousTypes.get(id) === undefined || previousTypes.get(id) === type
+      )
+      .map(({ id }) => id)
+  );
   return {
     unitDefinition,
     metadataBySourceId: Object.fromEntries(
-      configuredSources.map((source) => [
-        source.id,
-        {
-          ...(context.metadataBySourceId[source.id] ??
-            createRuntimeMetadata(source, context.sourceEnvironment)),
-          destinations: destinationLabels[source.id] ?? [],
-        },
-      ])
+      configuredSources.map((source) => {
+        const { endpoint, endpoints } = createRuntimeMetadata(source, context.sourceEnvironment);
+        return [
+          source.id,
+          {
+            ...context.metadataBySourceId[source.id],
+            endpoint,
+            endpoints,
+            destinations: destinationLabels[source.id] ?? [],
+          },
+        ];
+      })
     ),
-    apiKeysBySourceId: pruneBySourceIds(context.apiKeysBySourceId, sourceIds),
+    apiKeysBySourceId: pruneBySourceIds(context.apiKeysBySourceId, keysStillValid),
     selectedSourceId:
       context.selectedSourceId && sourceIds.has(context.selectedSourceId)
         ? context.selectedSourceId
@@ -699,14 +718,22 @@ export const sourcesStateMachine = setup({
         context.creationContext?.createdSource?.endpoint !== undefined
       );
     },
-    loadedUnitRemovedViewedSource: ({ context, event }) =>
-      (event.type === 'unit.loaded' || event.type === 'unit.persisted') &&
-      Boolean(
-        context.selectedSourceId &&
-        !getConfiguredSources(event.unitDefinition).some(
-          ({ id }) => id === context.selectedSourceId
-        )
-      ),
+    loadedUnitReplacedViewedSource: ({ context, event }) => {
+      if (event.type !== 'unit.loaded' && event.type !== 'unit.persisted') {
+        return false;
+      }
+      const { selectedSourceId, unitDefinition } = context;
+      if (!selectedSourceId) {
+        return false;
+      }
+      const loaded = getConfiguredSources(event.unitDefinition).find(
+        ({ id }) => id === selectedSourceId
+      );
+      const previous = getConfiguredSources(unitDefinition).find(
+        ({ id }) => id === selectedSourceId
+      );
+      return loaded === undefined || (previous !== undefined && previous.type !== loaded.type);
+    },
     viewsUnsavedSource: ({ context, event }) =>
       event.type === 'source.view' && !hasSource(context.persistedUnitDefinition, event.sourceId),
     loadedUnitPersistedViewedSource: ({ context, event }) =>
@@ -893,7 +920,7 @@ export const sourcesStateMachine = setup({
           actions: ['deleteSource', 'notifyParentDelete', 'closeFlyout'],
         },
         'unit.loaded': {
-          guard: 'loadedUnitRemovedViewedSource',
+          guard: 'loadedUnitReplacedViewedSource',
           target: '.closed',
           actions: ['syncLoadedUnit', 'closeFlyout'],
         },

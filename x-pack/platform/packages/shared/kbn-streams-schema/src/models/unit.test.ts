@@ -116,6 +116,32 @@ describe('streams unit schema', () => {
   });
 });
 
+describe('streams unit expected revision', () => {
+  const REVISION = '0123456789abcdef'.repeat(4);
+  const upsert = { unit: { sources: validUnit.sources }, ui_metadata: {} };
+
+  it('accepts an omitted, null or lowercase SHA-256 hex expected_revision on upsert', () => {
+    expect(streamsUnitUpsertRequestSchema.parse(upsert)).not.toHaveProperty('expected_revision');
+    expect(
+      streamsUnitUpsertRequestSchema.parse({ ...upsert, expected_revision: null }).expected_revision
+    ).toBeNull();
+    expect(
+      streamsUnitUpsertRequestSchema.parse({ ...upsert, expected_revision: REVISION })
+        .expected_revision
+    ).toBe(REVISION);
+  });
+
+  it.each([
+    ['short', REVISION.slice(1)],
+    ['uppercase', REVISION.toUpperCase()],
+    ['overlong', `${REVISION}0`],
+  ])('rejects an expected_revision that is %s', (_, value) => {
+    expect(
+      streamsUnitUpsertRequestSchema.safeParse({ ...upsert, expected_revision: value }).success
+    ).toBe(false);
+  });
+});
+
 describe('streams unit stats request schema', () => {
   const timeRange = { start: '2026-10-16T12:00:00.000Z', end: '2026-10-16T12:15:00.000Z' };
 

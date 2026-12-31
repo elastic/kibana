@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { streamsUnitSecretsSchema, streamsUnitUiMetadataSchema } from '@kbn/streams-schema';
+import {
+  streamsUnitRevisionSchema,
+  streamsUnitSecretsSchema,
+  streamsUnitUiMetadataSchema,
+} from '@kbn/streams-schema';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import type { z } from '@kbn/zod/v4';
 import YAML from 'yaml';
@@ -51,6 +55,7 @@ export interface ParsedUnitPutBody {
   unit: StreamsUnit.Configuration;
   ui_metadata?: StreamsUnit.UiMetadata;
   secrets?: StreamsUnit.Secrets;
+  expected_revision?: StreamsUnit.Revision;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -111,6 +116,10 @@ const parseJsonUpsert = (value: unknown): ParsedUnitPutBody => {
     parsed.secrets = value.secrets as StreamsUnit.Secrets;
   }
 
+  if (value.expected_revision !== undefined) {
+    parsed.expected_revision = value.expected_revision as StreamsUnit.Revision;
+  }
+
   return parsed;
 };
 
@@ -126,17 +135,7 @@ const parseJsonRaw = (raw: string): ParsedUnitPutBody => {
   return parseJsonUpsert(parsed);
 };
 
-/**
- * PUT `/internal/streams/unit/{id}` accepts:
- * - `application/json`: the `{ unit, ui_metadata?, secrets? }` envelope
- * - YAML (`application/yaml`, `text/yaml`, …): the authored unit document itself
- *
- * Content type only chooses how to decode the body. The config distributor
- * validates the unit document. YAML cannot carry `ui_metadata` or `secrets`;
- * those fields are omitted so a YAML push keeps the stored canvas layout and
- * credentials. Omitted JSON `ui_metadata` is also omitted (it is not defaulted
- * to `{}`).
- */
+/** JSON wraps the unit and optional save fields. YAML contains only the unit and saves unconditionally. */
 export const parseUnitPutBody = ({
   body,
   contentType,
@@ -183,19 +182,16 @@ export const parseUnitPutBody = ({
   );
 };
 
-/**
- * Checks the unit is an object and checks Kibana-only `ui_metadata` and `secrets`,
- * before credential references are scanned and the distributor validates the unit.
- */
+/** Validate Kibana fields before the distributor validates the unit. */
 export const assertUnitPutEnvelope = (
   parsed: ParsedUnitPutBody
-): Pick<ParsedUnitPutBody, 'ui_metadata' | 'secrets'> => {
+): Pick<ParsedUnitPutBody, 'ui_metadata' | 'secrets' | 'expected_revision'> => {
   // Only the shape needed to scan references. Semantic validation stays with the distributor.
   if (!isRecord(parsed.unit)) {
     throw new StatusError('Invalid Streams unit: the unit must be an object.', 400);
   }
 
-  const envelope: Pick<ParsedUnitPutBody, 'ui_metadata' | 'secrets'> = {};
+  const envelope: Pick<ParsedUnitPutBody, 'ui_metadata' | 'secrets' | 'expected_revision'> = {};
 
   if (parsed.ui_metadata !== undefined) {
     envelope.ui_metadata = parseEnvelopeField(
@@ -207,6 +203,14 @@ export const assertUnitPutEnvelope = (
 
   if (parsed.secrets !== undefined) {
     envelope.secrets = parseEnvelopeField('secrets', streamsUnitSecretsSchema, parsed.secrets);
+  }
+
+  if (parsed.expected_revision !== undefined) {
+    envelope.expected_revision = parseEnvelopeField(
+      'expected_revision',
+      streamsUnitRevisionSchema.nullable(),
+      parsed.expected_revision
+    );
   }
 
   return envelope;

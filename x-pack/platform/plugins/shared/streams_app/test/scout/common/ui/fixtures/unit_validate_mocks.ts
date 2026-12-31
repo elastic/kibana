@@ -10,6 +10,10 @@ import type { StreamsUnit } from '@kbn/streams-schema';
 
 const VALID: StreamsUnit.ValidateResponse = { valid: true, diagnostics: [] };
 
+export type MockedUnitResponse = StreamsUnit.GetResponse & { revision: string };
+
+export const mockUnitRevision = (version: number): string => version.toString(16).padStart(64, '0');
+
 /**
  * The review checks the unit it would save. Specs serve that unit from a mock, so the real
  * `_validate` route must not check the stored unit instead.

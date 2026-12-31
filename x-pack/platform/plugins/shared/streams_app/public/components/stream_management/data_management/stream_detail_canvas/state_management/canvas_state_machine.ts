@@ -36,7 +36,9 @@ import {
 } from '../../../../streams_layout/sources/state_machines/sources_state_machine';
 import {
   createDefaultUnit,
+  getUnitConflict,
   isKibanaErrorResponse,
+  type UnitPersistOptions,
   type UnitRepository,
 } from '../../../../../services/unit_repository';
 import { diffUnits } from '../../../../../services/unit_changes';
@@ -103,9 +105,15 @@ const APPLY_PROCESSING_DRAFT = [
   'raiseUnitEdited',
 ] as const;
 
+const SAVE_TRANSITION = {
+  guard: 'canSaveUnit',
+  target: 'validating',
+  actions: 'storeSaveOptions',
+} as const;
+
 const SAVE_FAILURE_TRANSITION = {
   target: 'saveFailed',
-  actions: ['storeUnitFailure', 'storeSaveDiagnostics', 'notifyUnitFailure'],
+  actions: ['storeUnitFailure', 'storeSaveDiagnostics', 'clearSaveOptions', 'notifyUnitFailure'],
 } as const;
 
 const FINISH_DISCARD = [
@@ -132,6 +140,12 @@ const DISCARD_TRANSITIONS = [
 
 const RESYNC_TRANSITION = { guard: 'shouldResyncSavedUnit', target: 'resyncing' } as const;
 
+const RELOAD_TRANSITION = { guard: 'isDestinationKeyIdle', target: 'reloading' } as const;
+
+export interface UnitPersistInput extends UnitSaveRequest {
+  options?: UnitPersistOptions;
+}
+
 /** Whether the Map has changes that Save would store or Discard would drop. */
 export const hasUnitChanges = ({ unit, nextUnit, routingSignalEdits }: CanvasState): boolean =>
   diffUnits(unit, nextUnit, { routingSignalEdits }).length > 0;
@@ -147,6 +161,7 @@ const contextForStoredUnit = ({ unit }: CanvasSaveResult): Partial<CanvasState> 
   routingSignalEdits: undefined,
   saveOutcomeUnknown: undefined,
   savedUnitChangedOnDiscard: undefined,
+  saveConflict: undefined,
   error: undefined,
 });
 
@@ -248,6 +263,11 @@ export const canvasStateMachine = setup({
           }
         : {}
     ),
+    storeSaveOptions: assign(({ event }) => ({
+      saveOptions: event.type === 'unit.save' ? event.options : undefined,
+    })),
+    clearSaveOptions: assign({ saveOptions: undefined }),
+    clearSavedUnitChange: assign({ savedUnitChangedOnDiscard: undefined }),
     storeDiscardedUnitChange: assign(({ context, event }) =>
       event.type === 'xstate.done.actor.loadUnitDefinition'
         ? { savedUnitChangedOnDiscard: isEqual(event.output, context.unit) ? undefined : true }
@@ -270,6 +290,7 @@ export const canvasStateMachine = setup({
         routingSignalEdits: undefined,
         saveOutcomeUnknown: undefined,
         discardError: undefined,
+        saveConflict: undefined,
         error: undefined,
       };
     }),
@@ -288,6 +309,7 @@ export const canvasStateMachine = setup({
       routingSignalEdits: undefined,
       discardError: undefined,
       savedUnitChangedOnDiscard: undefined,
+      saveConflict: undefined,
       error: undefined,
     })),
     clearDiscardError: assign({ discardError: undefined }),
@@ -313,8 +335,9 @@ export const canvasStateMachine = setup({
               // Without a Kibana error response the PUT may still land. A later rejected save
               // does not undo an earlier one that may have landed.
               saveOutcomeUnknown: context.saveOutcomeUnknown || !isKibanaErrorResponse(error),
+              saveConflict: getUnitConflict(error),
             }
-          : {}),
+          : { saveConflict: undefined }),
       };
     }),
     storeCheckDiagnostics: assign(({ context, event }) =>
@@ -466,6 +489,7 @@ export const canvasStateMachine = setup({
       not(stateIn({ ready: { unit: 'reloading' } })),
       not(stateIn({ ready: { unit: 'resyncing' } })),
     ]),
+    canOpenFlyout: not(stateIn({ ready: { unit: 'reloading' } })),
     isSourceCreate: ({ event }) =>
       event.type === 'unit.changed' && event.intent === 'create' && 'sourceIds' in event,
     isDestinationCreate: ({ event }) =>
@@ -590,7 +614,9 @@ export const canvasStateMachine = setup({
             raise({ type: 'url.sync', replace: true }),
           ],
         },
+        // Reload would close a newly opened flyout and lose its edits.
         'routing.open': {
+          guard: 'canOpenFlyout',
           actions: [...CLOSE_ROUTING_FLYOUT, 'openRoutingFlyout'],
         },
         'routing.close': {
@@ -615,6 +641,7 @@ export const canvasStateMachine = setup({
           { actions: 'rejectBusyRoutingSave' },
         ],
         'processing.open': {
+          guard: 'canOpenFlyout',
           actions: [...CLOSE_PROCESSING_FLYOUT, 'openProcessingFlyout'],
         },
         'processing.close': {
@@ -667,12 +694,9 @@ export const canvasStateMachine = setup({
               on: {
                 'unit.changed': COMPONENT_CHANGE_TRANSITIONS,
                 'unit.edited': RESYNC_TRANSITION,
-                'unit.save': {
-                  guard: 'canSaveUnit',
-                  target: 'validating',
-                },
+                'unit.save': SAVE_TRANSITION,
                 'unit.discard': DISCARD_TRANSITIONS,
-                'unit.reload': { target: 'reloading' },
+                'unit.reload': RELOAD_TRANSITION,
               },
             },
             // An edit back to the saved unit after an unanswered Save. Not a Discard: a failure
@@ -701,24 +725,9 @@ export const canvasStateMachine = setup({
                 src: 'loadUnitDefinition',
                 onDone: {
                   target: 'ready',
-                  actions: [
-                    'storeLoadedUnitDefinition',
-                    'syncNextUnitToSources',
-                    'syncNextUnitToDestinations',
-                    'resetHistory',
-                  ],
+                  actions: ['storeLoadedUnitDefinition', 'clearSavedUnitChange', ...FINISH_DISCARD],
                 },
-                onError: {
-                  target: 'reloadFailed',
-                  actions: ['storeUnitFailure', 'notifyUnitFailure'],
-                },
-              },
-            },
-            reloadFailed: {
-              entry: ['notifySourcesUnitSaveFinished', 'notifyDestinationsUnitSaveFinished'],
-              on: {
-                'unit.reload': { target: 'reloading' },
-                'unit.changed': COMPONENT_CHANGE_TRANSITIONS,
+                onError: { target: 'ready', actions: 'notifyUnitFailure' },
               },
             },
             validating: {
@@ -737,11 +746,15 @@ export const canvasStateMachine = setup({
               invoke: {
                 id: 'persistUnitDefinition',
                 src: 'persistUnitDefinition',
-                input: ({ context }) => getUnitSaveRequest(context),
+                input: ({ context }): UnitPersistInput => ({
+                  ...getUnitSaveRequest(context),
+                  options: context.saveOptions,
+                }),
                 onDone: {
                   target: 'ready',
                   actions: [
                     'storePersistedUnitDefinition',
+                    'clearSaveOptions',
                     'syncNextUnitToSources',
                     'syncNextUnitToDestinations',
                     'notifyUnitSaved',
@@ -777,12 +790,9 @@ export const canvasStateMachine = setup({
               on: {
                 'unit.changed': COMPONENT_CHANGE_TRANSITIONS,
                 'unit.edited': RESYNC_TRANSITION,
-                'unit.save': {
-                  guard: 'canSaveUnit',
-                  target: 'validating',
-                },
+                'unit.save': SAVE_TRANSITION,
                 'unit.discard': DISCARD_TRANSITIONS,
-                'unit.reload': { target: 'reloading' },
+                'unit.reload': RELOAD_TRANSITION,
               },
             },
           },
@@ -924,15 +934,17 @@ function createPersistUnitDefinitionActor({
 }: Pick<CanvasStateServiceDeps, 'persistUnitDefinition'>) {
   return fromPromise(
     async ({
-      input: { unit, secrets },
+      input: { unit, secrets, options },
     }: {
-      input: UnitSaveRequest;
-    }): Promise<CanvasSaveResult> => ({
-      unit: await persistUnitDefinition(
-        unit,
-        Object.keys(secrets).length > 0 ? secrets : undefined
-      ),
-    })
+      input: UnitPersistInput;
+    }): Promise<CanvasSaveResult> => {
+      const sentSecrets = Object.keys(secrets).length > 0 ? secrets : undefined;
+      return {
+        unit: await (options === undefined
+          ? persistUnitDefinition(unit, sentSecrets)
+          : persistUnitDefinition(unit, sentSecrets, options)),
+      };
+    }
   );
 }
 
@@ -968,6 +980,13 @@ function createNotifySavedUnitChangedAction({ core }: Pick<CanvasStateServiceDep
 
 function createNotifyUnitFailureAction({ core }: Pick<CanvasStateServiceDeps, 'core'>) {
   return ({ event }: ActionArgs<CanvasState, CanvasUrlEvent, CanvasUrlEvent>) => {
+    // Review handles revision conflicts without a duplicate toast.
+    if (
+      event.type === 'xstate.error.actor.persistUnitDefinition' &&
+      getUnitConflict(event.error) !== undefined
+    ) {
+      return;
+    }
     if (
       event.type === 'xstate.error.actor.loadUnitDefinition' ||
       event.type === 'xstate.error.actor.validateUnitDefinition' ||

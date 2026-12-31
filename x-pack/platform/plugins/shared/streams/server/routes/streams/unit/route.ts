@@ -11,6 +11,7 @@ import { streamsUnitIdentifierSchema } from '@kbn/streams-schema';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { STREAMS_V2_API_PRIVILEGES } from '../../../../common/constants';
 import { StreamsUnitService } from '../../../lib/saved_objects/streams_unit_service';
+import { getUnitRevision } from '../../../lib/saved_objects/unit_revision';
 import type { RemoteDestinationUnverified } from '../../../lib/unit_config/types';
 import { createServerRoute } from '../../create_server_route';
 import {
@@ -81,7 +82,7 @@ export const getStreamsUnitRoute = createServerRoute({
     request,
     getScopedClients,
     logger,
-  }): Promise<StreamsUnit.GetResponse> => {
+  }): Promise<StreamsUnit.GetResponse & { revision: string }> => {
     const { unitSoClient, uiSettingsClient } = await getScopedClients({
       request,
     });
@@ -95,7 +96,7 @@ export const getStreamsUnitRoute = createServerRoute({
 
     const { unit, ui_metadata: uiMetadata } = await streamsUnitService.getUnit(params.path.id);
 
-    return { unit, ui_metadata: uiMetadata };
+    return { unit, ui_metadata: uiMetadata, revision: getUnitRevision(unit) };
   },
 });
 
@@ -119,6 +120,7 @@ export const putStreamsUnitRoute = createServerRoute({
     unitConfigHooks,
   }): Promise<{
     acknowledged: true;
+    revision: string;
     compiled_config?: string;
     api_keys_may_remain?: true;
     ui_metadata_not_persisted?: true;
@@ -140,7 +142,11 @@ export const putStreamsUnitRoute = createServerRoute({
       contentType: request.headers['content-type'],
     });
 
-    const { ui_metadata: uiMetadata, secrets } = assertUnitPutEnvelope(parsed);
+    const {
+      ui_metadata: uiMetadata,
+      secrets,
+      expected_revision: expectedRevision,
+    } = assertUnitPutEnvelope(parsed);
 
     const streamsUnitService = new StreamsUnitService({
       soClient: unitSoClient,
@@ -166,10 +172,12 @@ export const putStreamsUnitRoute = createServerRoute({
       unit: parsed.unit,
       ui_metadata: uiMetadata,
       secrets,
+      expectedRevision,
     });
 
     return {
       acknowledged: true,
+      revision: getUnitRevision(parsed.unit),
       ...(compiledConfig !== undefined ? { compiled_config: compiledConfig } : {}),
       ...(apiKeysMayRemain ? { api_keys_may_remain: true } : {}),
       ...(uiMetadataNotPersisted ? { ui_metadata_not_persisted: true } : {}),
@@ -219,7 +227,7 @@ export const validateStreamsUnitRoute = createServerRoute({
     });
 
     // ui_metadata is checked as in the PUT, then ignored.
-    const { secrets } = assertUnitPutEnvelope(parsed);
+    const { secrets, expected_revision: expectedRevision } = assertUnitPutEnvelope(parsed);
 
     // No publish, revoke or mint hooks: the dry run must not reach them. It only checks that the
     // user may create the destination keys the save would mint.
@@ -246,6 +254,7 @@ export const validateStreamsUnitRoute = createServerRoute({
       unitId: params.path.id,
       unit: parsed.unit,
       secrets,
+      expectedRevision,
       signal: getRequestAbortSignal(request),
     });
   },

@@ -19,6 +19,7 @@ import {
   STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE,
   STREAMS_METADATA_REFERENCE_NAME,
   STREAMS_UI_METADATA_SAVED_OBJECT_TYPE,
+  UNIT_CHANGED_CODE,
   UNIT_REJECTED_BEFORE_WRITE_CODE,
   getStreamsUiMetadataSavedObjectId,
 } from '../../../common/constants';
@@ -64,6 +65,7 @@ import {
 import { isPublishRejectedByDistributor } from '../unit_config/config_distributor_client';
 import { getUnitValidationDiagnostics } from '../unit_config/validation_verdict';
 import type { InvalidateApiKeysAsInternalUser, UnitApiKey } from '../unit_config/unit_api_keys';
+import { getUnitRevision } from './unit_revision';
 
 const isNotFoundError = (error: unknown): boolean => {
   return SavedObjectsErrorHelpers.isNotFoundError(error as Error);
@@ -108,6 +110,68 @@ const emptyUnit = (): StreamsUnit.Configuration => ({
  */
 const isKeyOnly = (attributes: StreamsConfigurationSavedObjectAttributes): boolean =>
   attributes.key_only === true;
+
+const UNIT_CHANGED_MESSAGE = 'The saved Map has changed. Reload the page and try again.';
+const CREDENTIALS_CHANGED_MESSAGE =
+  'The stored credentials changed. Reload the page and try again.';
+
+const getStoredRevision = (
+  stored: SavedObject<StreamsConfigurationSavedObjectAttributes> | undefined
+): StreamsUnit.Revision =>
+  stored === undefined || isKeyOnly(stored.attributes)
+    ? null
+    : getUnitRevision(stored.attributes.unit);
+
+interface UnitChange {
+  unit_changed: true;
+  current_revision: StreamsUnit.Revision;
+}
+
+const findUnitChange = (
+  expectedRevision: StreamsUnit.Revision | undefined,
+  stored: SavedObject<StreamsConfigurationSavedObjectAttributes> | undefined
+): UnitChange | undefined => {
+  if (expectedRevision === undefined) {
+    return undefined;
+  }
+  const currentRevision = getStoredRevision(stored);
+  return expectedRevision !== currentRevision
+    ? { unit_changed: true, current_revision: currentRevision }
+    : undefined;
+};
+
+const assertUnitUnchanged = (
+  expectedRevision: StreamsUnit.Revision | undefined,
+  stored: SavedObject<StreamsConfigurationSavedObjectAttributes> | undefined
+): void => {
+  const change = findUnitChange(expectedRevision, stored);
+  if (change === undefined) {
+    return;
+  }
+  const error = new StatusError(UNIT_CHANGED_MESSAGE, 409);
+  error.data = { code: UNIT_CHANGED_CODE, current_revision: change.current_revision };
+  throw error;
+};
+
+// Revisions exclude credentials. A retry must not restore a rotated secret,
+// but explicitly supplied values still take precedence.
+const hasStoredCredentialChanged = ({
+  prepared,
+  current,
+  referencedNames,
+  suppliedNames,
+}: {
+  prepared: SavedObject<StreamsConfigurationSavedObjectAttributes> | undefined;
+  current: SavedObject<StreamsConfigurationSavedObjectAttributes> | undefined;
+  referencedNames: ReadonlySet<string>;
+  suppliedNames: ReadonlySet<string>;
+}): boolean => {
+  const preparedSecrets = prepared?.attributes.secrets ?? emptySecrets();
+  const currentSecrets = current?.attributes.secrets ?? emptySecrets();
+  return [...referencedNames].some(
+    (name) => !suppliedNames.has(name) && preparedSecrets[name] !== currentSecrets[name]
+  );
+};
 
 const pruneStaleNodeMetadata = (
   metadata: StreamsUnit.UiMetadata,
@@ -519,11 +583,13 @@ export class StreamsUnitService {
     unit,
     ui_metadata: uiMetadata,
     secrets,
+    expectedRevision,
   }: {
     unitId: string;
     unit: StreamsUnit.Configuration;
     ui_metadata?: StreamsUnit.UiMetadata;
     secrets?: StreamsUnit.Secrets;
+    expectedRevision?: StreamsUnit.Revision;
   }): Promise<
     UnitValidationResult & {
       /** Keys the saved unit no longer uses could not all be revoked. */
@@ -545,6 +611,7 @@ export class StreamsUnitService {
       unit,
       secrets,
       canMint: mintDestinationApiKey !== undefined,
+      expectedRevision,
     });
     const unverified = unverifiedField(remoteDestinationsUnverified);
 
@@ -590,11 +657,34 @@ export class StreamsUnitService {
       // A conflict means keys were recorded meanwhile: re-read so they are kept.
       // A minting save re-reads before its first write, so the keys it recorded are kept.
       let written: WrittenConfiguration = { apiKeys: [] };
+      const referencedNames = new Set(collectCredentialReferences(unit).keys());
+      const suppliedNames = new Set(Object.keys(secrets ?? {}));
       await this.retryOnConflict(async (attempt) => {
-        const current =
-          attempt === 1 && mintedKeys.length === 0
-            ? existingConfiguration
+        const isFirstRead = attempt === 1 && mintedKeys.length === 0;
+        // Ordinary saved object reads hide the credentials needed for the retry check.
+        const current = isFirstRead
+          ? existingConfiguration
+          : expectedRevision !== undefined
+            ? await this.getDecryptedConfigurationSavedObject(unitId)
             : await this.getConfigurationSavedObject(unitId);
+        assertUnitUnchanged(expectedRevision, current);
+        if (
+          !isFirstRead &&
+          expectedRevision !== undefined &&
+          hasStoredCredentialChanged({
+            prepared: existingConfiguration,
+            current,
+            referencedNames,
+            suppliedNames,
+          })
+        ) {
+          throw new StatusError(CREDENTIALS_CHANGED_MESSAGE, 409);
+        }
+        if (expectedRevision !== undefined && current !== undefined && !current.version) {
+          throw new Error(
+            `Cannot save Streams unit [${unitId}] against its expected revision: the stored document has no version.`
+          );
+        }
         const apiKeys = current?.attributes.api_keys ?? [];
         // A save removes a key from the registry once it revoked it, so storing it would publish a dead key.
         const currentKeyIds = new Set(apiKeys.map(({ key_id: keyId }) => keyId));
@@ -681,25 +771,29 @@ export class StreamsUnitService {
     unitId,
     unit,
     secrets,
+    expectedRevision,
     signal,
   }: {
     unitId: string;
     unit: StreamsUnit.Configuration;
     secrets?: StreamsUnit.Secrets;
+    expectedRevision?: StreamsUnit.Revision;
     signal?: AbortSignal;
   }): Promise<StreamsUnit.ValidateResponse> {
     // Never mints: a key to mint is validated with a placeholder, as the save does.
-    const { credentials, remoteDestinationsUnverified, keysToMint } = await this.prepareUpsert({
-      unitId,
-      unit,
-      secrets,
-      canMint: true,
-      signal,
-    });
+    const { existingConfiguration, credentials, remoteDestinationsUnverified, keysToMint } =
+      await this.prepareUpsert({
+        unitId,
+        unit,
+        secrets,
+        canMint: true,
+        signal,
+      });
     if (keysToMint.length > 0 && this.assertCanMintDestinationApiKeys) {
       await this.assertCanMintDestinationApiKeys(keysToMint);
     }
     const unverified = unverifiedField(remoteDestinationsUnverified);
+    const unitChange = findUnitChange(expectedRevision, existingConfiguration);
 
     try {
       const { diagnostics = [] } = await this.validateUnit({
@@ -707,13 +801,13 @@ export class StreamsUnitService {
         credentials,
         signal,
       });
-      return { valid: true, diagnostics, ...unverified };
+      return { valid: true, diagnostics, ...unverified, ...unitChange };
     } catch (error) {
       const diagnostics = getUnitValidationDiagnostics(error);
       if (!diagnostics) {
         throw error;
       }
-      return { valid: false, diagnostics, ...unverified };
+      return { valid: false, diagnostics, ...unverified, ...unitChange };
     }
   }
 
@@ -726,6 +820,7 @@ export class StreamsUnitService {
     unit,
     secrets,
     canMint,
+    expectedRevision,
     signal,
   }: {
     unitId: string;
@@ -733,6 +828,7 @@ export class StreamsUnitService {
     secrets?: StreamsUnit.Secrets;
     /** Whether a local Elasticsearch destination with no secret for its key may pass. */
     canMint: boolean;
+    expectedRevision?: StreamsUnit.Revision;
     signal?: AbortSignal;
   }): Promise<
     PreparedCredentials & {
@@ -767,6 +863,8 @@ export class StreamsUnitService {
     }
 
     const existingConfiguration = await this.getDecryptedConfigurationSavedObject(unitId);
+    // Reject stale saves before probing destinations with stored credentials.
+    assertUnitUnchanged(expectedRevision, existingConfiguration);
     const previousSecrets = existingConfiguration?.attributes.secrets ?? emptySecrets();
     // GET omits secrets, and the UI only sends newly entered ones. Merge
     // those secrets with the stored secrets, do not replace them. Stored

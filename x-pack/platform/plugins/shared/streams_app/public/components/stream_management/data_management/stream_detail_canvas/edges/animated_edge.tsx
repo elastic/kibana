@@ -18,7 +18,7 @@ import {
 } from '@elastic/eui';
 import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, type EdgeProps } from '@xyflow/react';
 import { useBoolean, useDebounceFn } from '@kbn/react-hooks';
-import { useCanvasEvents } from '../state_management';
+import { useCanvasEvents, useCanvasIsReloading } from '../state_management';
 import { usePendingConnectionContext } from '../canvas_connection_highlight';
 import { getFlowDimStyles, useFlowHighlightState } from '../canvas_flow_highlight';
 import { UNSAVED_EDGE_DASH, useIsUnsaved } from '../canvas_unsaved_marks';
@@ -84,6 +84,7 @@ export function AnimatedEdge({
 }: EdgeProps<ClassicCanvasEdge>) {
   const { openRoutingFlyout, openProcessingFlyout, openLineProcessingFlyout } = useCanvasEvents();
   const readOnly = useCanvasReadOnly();
+  const isReloading = useCanvasIsReloading();
   const edgeMenuId = useGeneratedHtmlId();
   const { euiTheme } = useEuiTheme();
   const [isHovered, hover] = useBoolean();
@@ -278,7 +279,7 @@ export function AnimatedEdge({
           style={PATH_OPACITY}
         />
       ) : null}
-      {isActive && !readOnly ? (
+      {isActive && !readOnly && !isReloading ? (
         <EdgeLabelRenderer>
           <div className="nopan nodrag" style={labelPositionStyle}>
             <EuiPopover

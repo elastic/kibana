@@ -100,6 +100,15 @@ describe('destinationsTableStateMachine', () => {
         body: { statusCode: 403, message: 'Missing privileges' },
       }),
     ],
+    [
+      'supplyingConfiguration',
+      'conflicts with another save',
+      Object.assign(new Error('Conflict'), {
+        name: 'HttpFetchError',
+        request: {},
+        body: { statusCode: 409, message: 'The saved Map has changed.' },
+      }),
+    ],
     ['failed', 'gets no answer', new Error('Failed to fetch')],
   ] as const)('sends the create form to %s when the save %s', async (configuring, _, error) => {
     persist.mockRejectedValueOnce(error);

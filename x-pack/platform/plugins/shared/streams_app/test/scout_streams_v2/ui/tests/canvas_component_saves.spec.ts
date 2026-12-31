@@ -11,24 +11,31 @@ import { expect } from '@kbn/scout/ui';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import { mockComponentCatalogue } from '../../../scout/common/ui/fixtures/component_catalogue_mocks';
 import type { StreamsApp } from '../../../scout/common/ui/fixtures/page_objects/streams_app';
-import { mockUnitValidate } from '../../../scout/common/ui/fixtures/unit_validate_mocks';
+import {
+  mockUnitRevision,
+  mockUnitValidate,
+  type MockedUnitResponse,
+} from '../../../scout/common/ui/fixtures/unit_validate_mocks';
 import { test } from '../fixtures';
 
 const SOURCE = 'intake';
 const FIRST = 'primary';
 const SECOND = 'backup';
 const CREATED = 'archive';
+const MAP_URL = /\/v2\/unit\/default\/map(\?|$)/;
+
+const toDestination = (id: string): StreamsUnit.GetResponse['unit']['destinations'][number] => ({
+  id,
+  name: id,
+  type: 'elasticsearch',
+  supported_telemetry: ['logs'],
+  config: [{ name: 'index', value: `logs-${id}.otel-default` }],
+});
 
 const initialUnit: StreamsUnit.GetResponse = {
   unit: {
     sources: [{ id: SOURCE, name: SOURCE, type: 'otlp', supported_telemetry: ['logs'] }],
-    destinations: [FIRST, SECOND].map((id) => ({
-      id,
-      name: id,
-      type: 'elasticsearch',
-      supported_telemetry: ['logs'],
-      config: [{ name: 'index', value: `logs-${id}.otel-default` }],
-    })),
+    destinations: [FIRST, SECOND].map(toDestination),
     pipelines: [
       {
         id: 'p-intake',
@@ -42,6 +49,13 @@ const initialUnit: StreamsUnit.GetResponse = {
   },
   ui_metadata: {},
 };
+
+const unitChangedError = (currentRevision: StreamsUnit.Revision) => ({
+  statusCode: 409,
+  error: 'Conflict',
+  message: 'The saved Map has changed. Reload the page and try again.',
+  attributes: { data: { code: 'unit_changed', current_revision: currentRevision } },
+});
 
 const stageLine = async (page: ScoutPage, streams: StreamsApp) => {
   const source = page.getByLabel(/^Source: intake\b/);
@@ -71,6 +85,21 @@ const createDestination = async (page: ScoutPage, streams: StreamsApp) => {
 
 test.describe('Stream map component saves', { tag: tags.serverless.observability.complete }, () => {
   let writes: StreamsUnit.GetResponse[];
+  let sentRevisions: Array<StreamsUnit.Revision | undefined>;
+  let stored: MockedUnitResponse;
+  let version: number;
+  let failedLoads: number;
+
+  const saveElsewhere = (destinationId: string): string => {
+    version += 1;
+    const { unit, ui_metadata: uiMetadata } = stored;
+    stored = {
+      unit: { ...unit, destinations: [...unit.destinations, toDestination(destinationId)] },
+      ui_metadata: uiMetadata,
+      revision: mockUnitRevision(version),
+    };
+    return stored.revision;
+  };
 
   let restoreCanvasSetting: (() => Promise<void>) | undefined;
 
@@ -90,17 +119,40 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
 
   test.beforeEach(async ({ browserAuth, page, pageObjects: { streams } }) => {
     writes = [];
+    sentRevisions = [];
+    version = 1;
+    stored = { ...initialUnit, revision: mockUnitRevision(version) };
+    failedLoads = 0;
     await browserAuth.loginAsAdmin();
     await mockComponentCatalogue(page);
     await mockUnitValidate(page);
     await page.route('**/internal/streams/unit/default', async (route) => {
-      if (route.request().method() === 'PUT') {
-        writes.push(route.request().postDataJSON());
-        await route.fulfill({ json: { acknowledged: true } });
-      } else {
-        const { unit, ui_metadata } = writes.at(-1) ?? initialUnit;
-        await route.fulfill({ json: { unit, ui_metadata } });
+      if (route.request().method() !== 'PUT') {
+        if (failedLoads > 0) {
+          failedLoads -= 1;
+          await route.fulfill({
+            status: 500,
+            json: { statusCode: 500, error: 'Internal Server Error', message: 'Load failed' },
+          });
+          return;
+        }
+        await route.fulfill({ json: stored });
+        return;
       }
+      const {
+        unit,
+        ui_metadata: uiMetadata,
+        expected_revision: expectedRevision,
+      }: StreamsUnit.UpsertRequest = route.request().postDataJSON();
+      sentRevisions.push(expectedRevision);
+      if (expectedRevision !== undefined && expectedRevision !== stored.revision) {
+        await route.fulfill({ status: 409, json: unitChangedError(stored.revision) });
+        return;
+      }
+      version += 1;
+      stored = { unit, ui_metadata: uiMetadata, revision: mockUnitRevision(version) };
+      writes.push({ unit, ui_metadata: uiMetadata });
+      await route.fulfill({ json: { acknowledged: true, revision: stored.revision } });
     });
     await page.route('**/internal/streams/unit/*/_stats', (route) =>
       route.fulfill({
@@ -208,5 +260,102 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
     await expect(streams.canvasUnsavedCount).toBeEmpty();
     await expect(streams.canvasSaveChanges).toBeDisabled();
     expect(writes).toHaveLength(0);
+  });
+
+  test('asks again before replacing a saved Map that changed during the review', async ({
+    page,
+    pageObjects: { streams },
+  }) => {
+    const unsavedLine = streams.getCanvasEdge(`unit-connection-${SOURCE}->${SECOND}`);
+    const savedUnitChanged = page.testSubj.locator('streamsCanvasReviewSavedUnitChanged');
+    const loadedRevision = stored.revision;
+    await stageLine(page, streams);
+    await streams.canvasSaveChanges.click();
+    await expect(streams.canvasReviewSave).toBeEnabled();
+    await expect(streams.canvasReviewSave).toHaveText('Save changes');
+
+    const otherRevision = saveElsewhere(CREATED);
+    await streams.canvasReviewSave.click();
+    await expect(savedUnitChanged).toContainText('The saved Map has changed');
+    await expect(streams.canvasReviewModal.getByTestId('streamsCanvasReviewAdded')).toBeVisible();
+    await expect(streams.canvasReviewCancel).toBeEnabled();
+    await expect(page.testSubj.locator('streamsCanvasReviewReload')).toBeEnabled();
+    await expect(streams.canvasReviewSave).toHaveText('Save anyway');
+    await expect(page.testSubj.locator('streamsCanvasReviewSaveError')).toHaveCount(0);
+    await expect(unsavedLine).toHaveAttribute('data-unsaved', 'true');
+    expect(sentRevisions).toStrictEqual([loadedRevision]);
+
+    const newerRevision = saveElsewhere('standby');
+    await streams.canvasReviewSave.click();
+    await expect(savedUnitChanged).toContainText('The Map changed again. Confirm before saving.');
+    await expect(streams.canvasReviewSave).toHaveText('Save anyway');
+    await expect(unsavedLine).toHaveAttribute('data-unsaved', 'true');
+    expect(sentRevisions).toStrictEqual([loadedRevision, otherRevision]);
+
+    await streams.canvasReviewSave.click();
+    await expect(streams.canvasReviewModal).toBeHidden();
+    await expect(streams.canvasSaveChanges).toBeDisabled();
+    await expect(page.testSubj.locator('streamsCanvasSavedUnitChanged')).toBeHidden();
+    expect(sentRevisions).toStrictEqual([loadedRevision, otherRevision, newerRevision]);
+    expect(writes).toHaveLength(1);
+    expect(writes[0].unit.destinations.map(({ id }) => id)).toStrictEqual([FIRST, SECOND]);
+
+    await page.reload();
+    await expect(unsavedLine).toBeVisible();
+    await expect(streams.getCanvasDestinationNode(CREATED)).toBeHidden();
+    await expect(streams.canvasSaveChanges).toBeDisabled();
+  });
+
+  test('Reload from the review keeps the draft until the saved Map loads', async ({
+    page,
+    pageObjects: { streams },
+  }) => {
+    const unsavedLine = streams.getCanvasEdge(`unit-connection-${SOURCE}->${SECOND}`);
+    const toastList = page.components.toast();
+    const reloadFromReview = async () => {
+      await streams.canvasSaveChanges.click();
+      await expect(page.testSubj.locator('streamsCanvasReviewSavedUnitChanged')).toBeVisible();
+      await page.testSubj.locator('streamsCanvasReviewReload').click();
+      await expect(streams.canvasReviewModal).toBeHidden();
+      await expect(streams.canvasDiscardModal).toContainText('loads the latest saved Map');
+    };
+    const expectDraft = async () => {
+      await expect(streams.canvasDiscardModal).toBeHidden();
+      await expect(unsavedLine).toHaveAttribute('data-unsaved', 'true');
+      await expect(streams.canvasUnsavedCount).toHaveText('1 unsaved change');
+      await expect(streams.canvasSaveChanges).toBeEnabled();
+      await expect(page).toHaveURL(MAP_URL);
+    };
+
+    await stageLine(page, streams);
+    const otherRevision = saveElsewhere(CREATED);
+    await mockUnitValidate(page, {
+      valid: true,
+      diagnostics: [],
+      unit_changed: true,
+      current_revision: otherRevision,
+    });
+
+    await reloadFromReview();
+    await page.testSubj.locator('streamsCanvasDiscardCancel').click();
+    await expectDraft();
+
+    await reloadFromReview();
+    failedLoads = 1;
+    await streams.canvasDiscardConfirm.click();
+    await expect(
+      toastList.toasts.filter({ hasText: 'Unable to update the Map configuration' })
+    ).toBeVisible();
+    await expectDraft();
+    await toastList.closeAll();
+
+    await reloadFromReview();
+    await streams.canvasDiscardConfirm.click();
+    await expect(streams.canvasDiscardModal).toBeHidden();
+    await expect(streams.getCanvasDestinationNode(CREATED)).toBeVisible();
+    await expect(unsavedLine).toBeHidden();
+    await expect(streams.canvasSaveChanges).toBeDisabled();
+    await expect(page).toHaveURL(MAP_URL);
+    expect(sentRevisions).toHaveLength(0);
   });
 });

@@ -11,24 +11,39 @@ import { i18n } from '@kbn/i18n';
 import { isHttpFetchError } from '@kbn/server-route-repository-client';
 import {
   STREAMS_DEFAULT_UNIT_ID,
+  UNIT_CHANGED_CODE,
   UNIT_REJECTED_BEFORE_WRITE_CODE,
 } from '@kbn/streams-plugin/common';
 import type { APIReturnType, StreamsRepositoryClient } from '@kbn/streams-plugin/public/api';
-import type { StreamsUnit } from '@kbn/streams-schema';
+import { isRecord, streamsUnitRevisionSchema, type StreamsUnit } from '@kbn/streams-schema';
 import { DEFAULT_SUPPORTED_TELEMETRY, PIPELINE_ENTRY } from './unit_pipeline';
 import { toPublishedUnit } from './unit_connections';
 
 export type Unit = StreamsUnit.GetResponse;
 
+export interface UnitConflict {
+  currentRevision: StreamsUnit.Revision;
+}
+
+/** Save anyway confirms exactly one observed revision. */
+export interface UnitPersistOptions {
+  confirmedRevision: StreamsUnit.Revision;
+}
+
 export interface UnitRepository {
   load: () => Promise<Unit>;
-  persist: (unit: Unit, secrets?: StreamsUnit.Secrets) => Promise<Unit>;
+  persist: (
+    unit: Unit,
+    secrets?: StreamsUnit.Secrets,
+    options?: UnitPersistOptions
+  ) => Promise<Unit>;
   /** Runs the checks of a Save on the server without storing anything. */
   validate: (
     unit: Unit,
     secrets: StreamsUnit.Secrets,
     signal: AbortSignal
   ) => Promise<StreamsUnit.ValidateResponse>;
+  getStoredUnitChange: (signal: AbortSignal) => Promise<UnitConflict | undefined>;
 }
 
 const DEFAULT_SOURCE_ID = 'nop-input';
@@ -74,6 +89,38 @@ export const createDefaultUnit = (): Unit => ({
   ui_metadata: {},
 });
 
+export const isUnitRevision = (value: unknown): value is string =>
+  streamsUnitRevisionSchema.safeParse(value).success;
+
+const createUnknownRevisionError = (): Error =>
+  new Error(
+    i18n.translate('xpack.streams.unitRepository.unknownRevisionErrorMessage', {
+      defaultMessage:
+        'Kibana could not confirm which version of the Map is saved. Reload the page and try again.',
+    })
+  );
+
+// Remote destination validation can run before the first load.
+const getValidateBody = (
+  unit: Unit,
+  secrets: StreamsUnit.Secrets | undefined,
+  expectedRevision: StreamsUnit.Revision | undefined
+): StreamsUnit.UpsertRequest => ({
+  unit: unit.unit,
+  ui_metadata: unit.ui_metadata,
+  ...(secrets ? { secrets } : {}),
+  ...(expectedRevision !== undefined ? { expected_revision: expectedRevision } : {}),
+});
+
+const getPersistBody = (
+  unit: Unit,
+  secrets: StreamsUnit.Secrets | undefined,
+  expectedRevision: StreamsUnit.Revision
+): StreamsUnit.UpsertRequest => ({
+  ...getValidateBody(unit, secrets, undefined),
+  expected_revision: expectedRevision,
+});
+
 export const createUnitRepository = ({
   streamsRepositoryClient,
   unitId,
@@ -82,68 +129,113 @@ export const createUnitRepository = ({
   streamsRepositoryClient: StreamsRepositoryClient;
   unitId: string;
   toasts?: ToastsStart;
-}): UnitRepository => ({
-  load: async () => {
+}): UnitRepository => {
+  // undefined means never loaded or unknown. null means confirmed absent.
+  let revision: StreamsUnit.Revision | undefined;
+  let lastRequest = 0;
+  let acceptedRequest = 0;
+
+  // Late responses must not replace a newer baseline.
+  const accept = (request: number, nextRevision: StreamsUnit.Revision | undefined): void => {
+    if (request > acceptedRequest) {
+      acceptedRequest = request;
+      revision = nextRevision;
+    }
+  };
+
+  const readStoredUnit = async (
+    signal: AbortSignal | null
+  ): Promise<{ unit: Unit; revision: StreamsUnit.Revision }> => {
+    let response: APIReturnType<'GET /internal/streams/unit/{id}'>;
     try {
-      return await streamsRepositoryClient.fetch('GET /internal/streams/unit/{id}', {
+      response = await streamsRepositoryClient.fetch('GET /internal/streams/unit/{id}', {
         params: { path: { id: unitId } },
-        signal: null,
+        signal,
       });
     } catch (error) {
       // Only the default unit may be missing before its first save, any other id is not found.
       if (isNotFoundError(error) && unitId === STREAMS_DEFAULT_UNIT_ID) {
-        return createDefaultUnit();
+        return { unit: createDefaultUnit(), revision: null };
       }
       throw error;
     }
-  },
-  persist: async (stagedUnit, secrets) => {
-    // Lines may be unhooked in the staged unit, so only its published form is sent and returned.
-    const unit = toPublishedUnit(stagedUnit);
-    const response = await streamsRepositoryClient.fetch('PUT /internal/streams/unit/{id}', {
-      params: {
-        path: { id: unitId },
-        body: secrets ? { ...unit, secrets } : unit,
-      },
-      signal: null,
-    });
-
-    if (response.api_keys_may_remain && toasts) {
-      notifyApiKeysMayRemain(toasts);
+    const { unit, ui_metadata: uiMetadata, revision: storedRevision } = response;
+    if (!isUnitRevision(storedRevision)) {
+      throw createUnknownRevisionError();
     }
+    return { unit: { unit, ui_metadata: uiMetadata }, revision: storedRevision };
+  };
 
-    if (response.ui_metadata_not_persisted) {
-      toasts?.addWarning({
-        title: i18n.translate('xpack.streams.unitRepository.uiMetadataNotPersistedTitle', {
-          defaultMessage: 'Map layout could not be saved',
-        }),
-        text: i18n.translate('xpack.streams.unitRepository.uiMetadataNotPersistedText', {
-          defaultMessage:
-            'The unit was published, but the canvas layout could not be stored. Node positions may reset the next time the map loads.',
-        }),
+  return {
+    load: async () => {
+      const request = ++lastRequest;
+      const stored = await readStoredUnit(null);
+      accept(request, stored.revision);
+      return stored.unit;
+    },
+    persist: async (stagedUnit, secrets, options) => {
+      const expectedRevision = options ? options.confirmedRevision : revision;
+      // Omitting expected_revision would allow a blind overwrite.
+      if (revision === undefined || expectedRevision === undefined) {
+        throw createUnknownRevisionError();
+      }
+      const request = ++lastRequest;
+      // Publish only connected lines.
+      const unit = toPublishedUnit(stagedUnit);
+      const response = await streamsRepositoryClient.fetch('PUT /internal/streams/unit/{id}', {
+        params: {
+          path: { id: unitId },
+          body: getPersistBody(unit, secrets, expectedRevision),
+        },
+        signal: null,
       });
-    }
+      accept(request, isUnitRevision(response.revision) ? response.revision : undefined);
 
-    for (const unverified of response.remote_destinations_unverified ?? []) {
-      toasts?.addWarning({
-        title: i18n.translate('xpack.streams.unitRepository.remoteClusterUnverifiedTitle', {
-          defaultMessage: 'Could not verify the remote cluster',
-        }),
-        text: getRemoteClusterUnverifiedText(unverified),
-      });
-    }
+      if (response.api_keys_may_remain && toasts) {
+        notifyApiKeysMayRemain(toasts);
+      }
 
-    return unit;
-  },
-  validate: async (stagedUnit, secrets, signal) =>
-    streamsRepositoryClient.fetch('POST /internal/streams/unit/{id}/_validate', {
-      params: {
-        path: { id: unitId },
-        body: { ...toPublishedUnit(stagedUnit), secrets },
-      },
-      signal,
-    }),
-});
+      if (response.ui_metadata_not_persisted) {
+        toasts?.addWarning({
+          title: i18n.translate('xpack.streams.unitRepository.uiMetadataNotPersistedTitle', {
+            defaultMessage: 'Map layout could not be saved',
+          }),
+          text: i18n.translate('xpack.streams.unitRepository.uiMetadataNotPersistedText', {
+            defaultMessage:
+              'The unit was published, but the canvas layout could not be stored. Node positions may reset the next time the map loads.',
+          }),
+        });
+      }
+
+      for (const unverified of response.remote_destinations_unverified ?? []) {
+        toasts?.addWarning({
+          title: i18n.translate('xpack.streams.unitRepository.remoteClusterUnverifiedTitle', {
+            defaultMessage: 'Could not verify the remote cluster',
+          }),
+          text: getRemoteClusterUnverifiedText(unverified),
+        });
+      }
+
+      return unit;
+    },
+    validate: async (stagedUnit, secrets, signal) =>
+      streamsRepositoryClient.fetch('POST /internal/streams/unit/{id}/_validate', {
+        params: {
+          path: { id: unitId },
+          body: getValidateBody(toPublishedUnit(stagedUnit), secrets, revision),
+        },
+        signal,
+      }),
+    getStoredUnitChange: async (signal) => {
+      const baseline = revision;
+      if (baseline === undefined) {
+        throw createUnknownRevisionError();
+      }
+      const { revision: storedRevision } = await readStoredUnit(signal);
+      return storedRevision === baseline ? undefined : { currentRevision: storedRevision };
+    },
+  };
+};
 
 const notifyApiKeysMayRemain = (toasts: ToastsStart): void => {
   toasts.addWarning({
@@ -232,3 +324,17 @@ export const isKibanaErrorResponse = (error: unknown): boolean => {
 
 export const isNotFoundError = (error: unknown): boolean =>
   isHttpFetchError(error) && error.body?.statusCode === 404;
+
+export const getUnitConflict = (error: unknown): UnitConflict | undefined => {
+  if (!isHttpFetchError(error) || error.body?.statusCode !== 409) {
+    return undefined;
+  }
+  const data: unknown = get(error.body, 'attributes.data');
+  if (!isRecord(data) || data.code !== UNIT_CHANGED_CODE) {
+    return undefined;
+  }
+  const { current_revision: currentRevision } = data;
+  return currentRevision === null || isUnitRevision(currentRevision)
+    ? { currentRevision }
+    : undefined;
+};

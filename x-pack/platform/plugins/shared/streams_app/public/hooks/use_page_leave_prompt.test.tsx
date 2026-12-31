@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import React from 'react';
 import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
 import { createMemoryHistory, createPath } from 'history';
 import type { LocationDescriptorObject } from 'history';
@@ -13,14 +14,19 @@ import { createActor, createMachine, waitFor as waitForState } from 'xstate';
 import type { MountPoint, OverlayRef, ScopedHistory } from '@kbn/core/public';
 import { coreMock } from '@kbn/core/public/mocks';
 import { i18n } from '@kbn/i18n';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
-import { STREAMS_DEFAULT_UNIT_ID } from '@kbn/streams-plugin/common';
+import { createKbnUrlStateStorage, type IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
+import { STREAMS_DEFAULT_UNIT_ID, UNIT_CHANGED_CODE } from '@kbn/streams-plugin/common';
+import { createStreamsRepositoryClient } from '@kbn/streams-plugin/public/api';
 import { createDefaultUnit, type Unit } from '../services/unit_repository';
 import {
   getUnitSources,
   withUnitSources,
 } from '../components/streams_layout/sources/source_models';
 import type { DestinationApiKeyGenerationDeps } from '../components/streams_layout/destinations/destination_api_keys';
+import {
+  getUnitDestinations,
+  withUnitDestinations,
+} from '../components/streams_layout/destinations/destination_models';
 import type { destinationsStateMachine } from '../components/streams_layout/destinations/state_machines/destinations_state_machine';
 import type { sourcesStateMachine } from '../components/streams_layout/sources/state_machines/sources_state_machine';
 import {
@@ -29,6 +35,21 @@ import {
 } from '../components/stream_management/data_management/stream_detail_canvas/state_management/canvas_state_machine';
 import { defaultCanvasUrlState } from '../components/stream_management/data_management/stream_detail_canvas/state_management/types';
 import { discardBeforeLeaving } from '../components/stream_management/data_management/stream_detail_canvas/state_management/wait_for_unit_settled';
+import {
+  CanvasStateContextProvider,
+  useCanvasCanWatchSavedUnit,
+  useCanvasEvents,
+  useCanvasIsReloading,
+  useCanvasIsSaving,
+  useCanvasPersistedUnit,
+  useCanvasSaveConflict,
+  useCanvasSaveError,
+  useCanvasUnitChanges,
+} from '../components/stream_management/data_management/stream_detail_canvas/state_management/use_canvas_state';
+import {
+  useUnitReload,
+  useUnitReview,
+} from '../components/stream_management/data_management/stream_detail_canvas/use_unit_review';
 import { useKibana } from './use_kibana';
 import { usePageLeavePrompt, type PageLeaveChoices } from './use_page_leave_prompt';
 
@@ -67,10 +88,7 @@ type PromptProps = PageLeaveChoices & { hasUnsavedChanges: boolean };
 
 const openModals = new Set<() => void>();
 
-const renderPrompt = ({
-  basePath = '/rs',
-  ...props
-}: Partial<PromptProps> & { basePath?: string } = {}) => {
+const mockKibana = (basePath: string) => {
   const history = createScopedHistory(basePath);
   const core = coreMock.createStart({ basePath });
   const modal = { close: jest.fn(), isOpen: false };
@@ -101,6 +119,14 @@ const renderPrompt = ({
   jest
     .mocked(useKibana)
     .mockReturnValue({ appParams: { history }, core } as unknown as ReturnType<typeof useKibana>);
+  return { history, core, modal };
+};
+
+const renderPrompt = ({
+  basePath = '/rs',
+  ...props
+}: Partial<PromptProps> & { basePath?: string } = {}) => {
+  const { history, core, modal } = mockKibana(basePath);
   const initialProps: PromptProps = {
     hasUnsavedChanges: true,
     changeCount: 2,
@@ -301,6 +327,200 @@ describe('usePageLeavePrompt', () => {
       expect(modal.isOpen).toBe(false);
       expect(core.application.navigateToUrl).not.toHaveBeenCalled();
       canvas.stop();
+    });
+  });
+
+  describe('leaving the Map during a save', () => {
+    const R2 = '2'.repeat(64);
+    const saved = createDefaultUnit();
+    const edited = withUnitDestinations(saved, [
+      ...getUnitDestinations(saved),
+      { id: 'archive', type: 'elasticsearch', supported_telemetry: ['logs'] },
+    ]);
+    const conflictError = () =>
+      Object.assign(new Error('Conflict'), {
+        name: 'HttpFetchError',
+        request: {},
+        body: {
+          statusCode: 409,
+          error: 'Conflict',
+          message: 'The saved Map has changed. Reload the page and try again.',
+          attributes: { data: { code: UNIT_CHANGED_CODE, current_revision: R2 } },
+        },
+      });
+
+    const useMapLeave = () => {
+      const { service, changeUnitConnection, saveUnit, discardUnit, reloadUnit } =
+        useCanvasEvents();
+      const hasUnsavedChanges = useCanvasUnitChanges().length > 0;
+      const isSaving = useCanvasIsSaving();
+      const isReloading = useCanvasIsReloading();
+      const saveConflict = useCanvasSaveConflict();
+      const saveError = useCanvasSaveError();
+      const savedUnit = useCanvasPersistedUnit();
+      const isIdle = useCanvasCanWatchSavedUnit();
+      const review = useUnitReview({
+        saveUnit,
+        isSaving,
+        hasUnsavedChanges,
+        savedUnit,
+        saveConflict,
+        saveError,
+        discardBeforeLeaving: () => discardBeforeLeaving(service, discardUnit),
+      });
+      const reload = useUnitReload({
+        hasUnsavedChanges,
+        isReloading,
+        reloadUnit,
+        closeReview: review.closeReview,
+      });
+      usePageLeavePrompt({
+        hasUnsavedChanges,
+        changeCount: 1,
+        reviewAndSave: review.reviewBeforeLeaving,
+        discard: review.leaveDiscard,
+      });
+      return { review, reload, changeUnitConnection, hasUnsavedChanges, isIdle };
+    };
+
+    const renderMapLeave = async (persist: jest.Mock) => {
+      const { history, core } = mockKibana('/rs');
+      core.http.fetch.mockResolvedValue({ destinations: {} });
+      const load = jest.fn(async (): Promise<Unit> => saved);
+      const wrapper = ({ children }: React.PropsWithChildren) => (
+        <CanvasStateContextProvider
+          core={core}
+          urlStateStorageContainer={createKbnUrlStateStorage({
+            history: createMemoryHistory(),
+            useHash: false,
+          })}
+          apiKeyGenerationDeps={{
+            streamsRepositoryClient: createStreamsRepositoryClient(core),
+            unitId: STREAMS_DEFAULT_UNIT_ID,
+          }}
+          timeState={{
+            timeRange: { from: 'now-15m', to: 'now' },
+            asAbsoluteTimeRange: {
+              from: '2026-01-01T00:00:00.000Z',
+              to: '2026-01-01T00:15:00.000Z',
+              mode: 'absolute',
+            },
+            start: Date.parse('2026-01-01T00:00:00.000Z'),
+            end: Date.parse('2026-01-01T00:15:00.000Z'),
+          }}
+          timeState$={EMPTY}
+          loadUnitDefinition={load}
+          persistUnitDefinition={persist}
+        >
+          {children}
+        </CanvasStateContextProvider>
+      );
+      const { result } = renderHook(useMapLeave, { wrapper });
+      await waitFor(() => expect(result.current.isIdle).toBe(true));
+      act(() => result.current.changeUnitConnection(edited));
+      return { result, history, core, load };
+    };
+
+    const leaveWithRefusedSave = async () => {
+      const persist = jest.fn(async (unit: Unit) => unit);
+      persist.mockRejectedValueOnce(conflictError());
+      const { result, history, core, load } = await renderMapLeave(persist);
+
+      history.push(SOURCES_PATH);
+      fireEvent.click(screen.getByTestId('streamsCanvasLeaveSave'));
+      expect(result.current.review.isReviewOpen).toBe(true);
+      act(() => result.current.review.saveFromReview());
+      await waitFor(() =>
+        expect(result.current.review.refusedConflict).toEqual({ currentRevision: R2 })
+      );
+      return { result, core, load, persist };
+    };
+
+    it('stays on the map after the refusal and leaves once Save anyway lands', async () => {
+      const { result, core, persist } = await leaveWithRefusedSave();
+
+      expect(result.current.review.isReviewOpen).toBe(true);
+      expect(result.current.review.reviewSaveError).toBeUndefined();
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(core.application.navigateToUrl).not.toHaveBeenCalled();
+
+      const { refusedConflict } = result.current.review;
+      if (refusedConflict === undefined) {
+        throw new Error('Expected the refused Save to keep its conflict');
+      }
+      act(() => result.current.review.saveAnywayFromReview(refusedConflict));
+
+      await waitFor(() =>
+        expect(core.application.navigateToUrl).toHaveBeenCalledWith(
+          `/rs${APP_BASE_PATH}${SOURCES_PATH}`,
+          { state: undefined }
+        )
+      );
+      expect(persist).toHaveBeenCalledTimes(2);
+      expect(persist.mock.calls[1]).toEqual([edited, undefined, { confirmedRevision: R2 }]);
+    });
+
+    it('stays on the map with the draft when Reload is cancelled or its load fails', async () => {
+      const { result, core, load, persist } = await leaveWithRefusedSave();
+
+      act(() => result.current.reload.requestReload());
+      expect(result.current.review.isReviewOpen).toBe(false);
+      expect(result.current.reload.isReloadConfirmOpen).toBe(true);
+      act(() => result.current.reload.cancelReload());
+      expect(result.current.reload.isReloadConfirmOpen).toBe(false);
+      expect(result.current.hasUnsavedChanges).toBe(true);
+
+      load.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      act(() => result.current.reload.requestReload());
+      act(() => result.current.reload.confirmReload());
+      await waitFor(() => expect(result.current.reload.isReloadConfirmOpen).toBe(false));
+
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(result.current.hasUnsavedChanges).toBe(true);
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(core.application.navigateToUrl).not.toHaveBeenCalled();
+    });
+    const discardWhileSaving = async () => {
+      let answer: { resolve: (unit: Unit) => void; reject: (error: Error) => void } | undefined;
+      const persist = jest.fn(
+        (unit: Unit) =>
+          new Promise<Unit>((resolve, reject) => {
+            answer = { resolve: () => resolve(unit), reject };
+          })
+      );
+      const { history, core, result } = await renderMapLeave(persist);
+      history.push(SOURCES_PATH);
+      fireEvent.click(screen.getByTestId('streamsCanvasLeaveSave'));
+      act(() => result.current.review.saveFromReview());
+      await waitFor(() => expect(persist).toHaveBeenCalledTimes(1));
+      history.push(SOURCES_PATH);
+      fireEvent.click(await screen.findByTestId('streamsCanvasLeaveDiscard'));
+      await screen.findByTestId('streamsCanvasLeaveDiscardError');
+      return { result, core, answer: () => answer };
+    };
+
+    it('shows the refusal of a late unit_changed and keeps the draft', async () => {
+      const { result, core, answer } = await discardWhileSaving();
+      expect(result.current.review.isReviewOpen).toBe(true);
+      expect(result.current.review.reviewSaveStarted).toBe(true);
+      act(() => answer()?.reject(conflictError()));
+      await waitFor(() =>
+        expect(result.current.review.refusedConflict).toEqual({ currentRevision: R2 })
+      );
+      expect(result.current.review.isReviewOpen).toBe(true);
+      expect(result.current.review.reviewSaveError).toBeUndefined();
+      expect(result.current.hasUnsavedChanges).toBe(true);
+      expect(core.application.navigateToUrl).not.toHaveBeenCalled();
+    });
+
+    it('does not leave when the Save lands after the refused Discard', async () => {
+      const { result, core, answer } = await discardWhileSaving();
+
+      act(() => answer()?.resolve(edited));
+
+      await waitFor(() => expect(result.current.hasUnsavedChanges).toBe(false));
+      await waitFor(() => expect(result.current.review.isReviewOpen).toBe(false));
+      expect(core.application.navigateToUrl).not.toHaveBeenCalled();
     });
   });
 

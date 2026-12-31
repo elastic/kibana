@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { css } from '@emotion/react';
 import {
   EuiButton,
@@ -30,7 +30,7 @@ import {
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnWarningCallout } from '@kbn/ui-callout';
-import type { Unit } from '../../../../services/unit_repository';
+import type { Unit, UnitConflict } from '../../../../services/unit_repository';
 import {
   endpointRefKey,
   toEndpointRef,
@@ -54,12 +54,17 @@ export interface UnitReviewModalProps {
   unsavedUnit: Unit;
   problems: readonly UnitProblem[];
   isSaving: boolean;
+  isReloading: boolean;
+  isReloadBusy: boolean;
   error?: Error;
   diagnostics: readonly string[];
   /** The server check, which runs only once the browser checks pass. */
   check: UnitReviewCheck;
+  conflict?: UnitConflict;
   onCancel: () => void;
   onSave: () => void;
+  onSaveAnyway: (conflict: UnitConflict) => void;
+  onReload: () => void;
 }
 
 const PROBLEMS_TITLE = i18n.translate('xpack.streams.canvas.reviewModal.problemsTitle', {
@@ -397,6 +402,34 @@ const MIXED_WARNINGS_TITLE = i18n.translate(
   { defaultMessage: 'Warnings' }
 );
 
+const SAVED_UNIT_CHANGED_TITLE = i18n.translate(
+  'xpack.streams.canvas.reviewModal.savedUnitChangedTitle',
+  { defaultMessage: 'The saved Map has changed' }
+);
+
+const SAVED_UNIT_CHANGED_AGAIN_TITLE = i18n.translate(
+  'xpack.streams.canvas.reviewModal.savedUnitChangedAgainTitle',
+  { defaultMessage: 'The Map changed again. Confirm before saving.' }
+);
+
+const SAVED_UNIT_CHANGED_TEXT = i18n.translate(
+  'xpack.streams.canvas.reviewModal.savedUnitChangedText',
+  {
+    defaultMessage:
+      'Someone else may have saved changes, or an earlier save of yours may have gone through. Save anyway replaces the saved Map with your version. Reload Map lets you discard your changes and load the saved Map.',
+  }
+);
+
+const useShownConflictCount = (conflict: UnitConflict | undefined): number => {
+  const [shown, setShown] = useState({ conflict, count: conflict === undefined ? 0 : 1 });
+  if (conflict === undefined || conflict === shown.conflict) {
+    return shown.count;
+  }
+  const next = { conflict, count: shown.count + 1 };
+  setShown(next);
+  return next.count;
+};
+
 const ErrorCallout = (props: Omit<EuiCallOutProps, 'color' | 'iconType' | 'size'>) => (
   <EuiCallOut announceOnMount color="danger" iconType="crossCircle" size="s" {...props} />
 );
@@ -467,11 +500,16 @@ export function UnitReviewModal({
   unsavedUnit,
   problems,
   isSaving,
+  isReloading,
+  isReloadBusy,
   error,
   diagnostics,
   check,
+  conflict,
   onCancel,
   onSave,
+  onSaveAnyway,
+  onReload,
 }: UnitReviewModalProps) {
   const titleId = useGeneratedHtmlId({ prefix: 'streamsCanvasReviewTitle' });
   const { nameEnd, neighbourOf } = useMemo(() => {
@@ -485,6 +523,7 @@ export function UnitReviewModal({
   // A rejected Save's message already joins its diagnostics with "; ".
   const errorMessages = error?.message.split('; ') ?? [];
   const unlistedDiagnostics = diagnostics.filter((message) => !errorMessages.includes(message));
+  const shownConflictCount = useShownConflictCount(conflict);
 
   return (
     <EuiModal
@@ -519,6 +558,22 @@ export function UnitReviewModal({
                 <MessageList messages={unlistedDiagnostics} />
               ) : null}
             </ErrorCallout>
+            <EuiSpacer size="m" />
+          </>
+        ) : null}
+        {conflict !== undefined ? (
+          <>
+            {/* A new key mounts a new callout, so a further change is announced too. */}
+            <KbnWarningCallout
+              key={shownConflictCount}
+              announceOnMount
+              size="s"
+              title={
+                shownConflictCount > 1 ? SAVED_UNIT_CHANGED_AGAIN_TITLE : SAVED_UNIT_CHANGED_TITLE
+              }
+              text={SAVED_UNIT_CHANGED_TEXT}
+              data-test-subj="streamsCanvasReviewSavedUnitChanged"
+            />
             <EuiSpacer size="m" />
           </>
         ) : null}
@@ -557,11 +612,23 @@ export function UnitReviewModal({
             defaultMessage: 'Cancel',
           })}
         </EuiButtonEmpty>
+        {conflict !== undefined ? (
+          <EuiButton
+            onClick={() => onReload()}
+            isDisabled={isSaving || isReloading || isReloadBusy}
+            data-test-subj="streamsCanvasReviewReload"
+          >
+            {i18n.translate('xpack.streams.canvas.reviewModal.reloadButton', {
+              defaultMessage: 'Reload Map',
+            })}
+          </EuiButton>
+        ) : null}
         <EuiButton
           fill
-          onClick={onSave}
+          onClick={() => (conflict === undefined ? onSave() : onSaveAnyway(conflict))}
           isLoading={isSaving || check.status === 'running'}
           isDisabled={
+            isReloading ||
             problems.length > 0 ||
             changes.length === 0 ||
             check.status === 'running' ||
@@ -569,9 +636,13 @@ export function UnitReviewModal({
           }
           data-test-subj="streamsCanvasReviewSave"
         >
-          {i18n.translate('xpack.streams.canvas.reviewModal.save', {
-            defaultMessage: 'Save changes',
-          })}
+          {conflict === undefined
+            ? i18n.translate('xpack.streams.canvas.reviewModal.save', {
+                defaultMessage: 'Save changes',
+              })
+            : i18n.translate('xpack.streams.canvas.reviewModal.saveAnywayButton', {
+                defaultMessage: 'Save anyway',
+              })}
         </EuiButton>
       </EuiModalFooter>
     </EuiModal>

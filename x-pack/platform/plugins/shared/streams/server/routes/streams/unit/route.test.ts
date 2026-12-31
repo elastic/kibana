@@ -6,12 +6,16 @@
  */
 
 import { Subject } from 'rxjs';
-import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import type { CoreSetup } from '@kbn/core/server';
+import { kibanaResponseFactory, SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { elasticsearchServiceMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
+import { registerRoutes } from '@kbn/server-route-repository';
 import type { StreamsUnit } from '@kbn/streams-schema';
+import { UNIT_CHANGED_CODE } from '../../../../common/constants';
 import type { UnitConfigHooks } from '../../../lib/unit_config/types';
 import { unitValidationError } from '../../../lib/unit_config/validation_verdict';
+import { getUnitRevision } from '../../../lib/saved_objects/unit_revision';
 import { getStreamsUnitRoute, putStreamsUnitRoute, validateStreamsUnitRoute } from './route';
 
 const getRoute = getStreamsUnitRoute['GET /internal/streams/unit/{id}'];
@@ -236,7 +240,7 @@ describe('POST /internal/streams/unit/{id}/_validate', () => {
 
 describe('PUT and GET /internal/streams/unit/{id}', () => {
   /** Both routes on one in-memory store, so a PUT is read back by the GET. */
-  const setupStore = () => {
+  const setupStore = ({ failMetadataWrite = false }: { failMetadataWrite?: boolean } = {}) => {
     let configuration: { attributes: unknown; version: string } | undefined;
     let version = 0;
     const unitSoClient = savedObjectsClientMock.create();
@@ -248,6 +252,9 @@ describe('PUT and GET /internal/streams/unit/{id}', () => {
       return { id, type, references: [], ...configuration };
     });
     unitSoClient.create.mockImplementation(async (type: string, attributes) => {
+      if (failMetadataWrite && type === 'streams-ui-metadata') {
+        throw new Error('metadata write failed');
+      }
       if (type === 'streams-configuration') {
         configuration = { attributes, version: `v${++version}` };
       }
@@ -267,10 +274,7 @@ describe('PUT and GET /internal/streams/unit/{id}', () => {
       })),
       probeRemoteDestination: jest.fn(),
     };
-    const context = {
-      params: { path: { id: 'default' } },
-      request: { headers: { 'content-type': 'application/json' } },
-      logger: loggerMock.create(),
+    const dependencies = {
       telemetry: {
         startTrackingEndpointLatency: jest.fn().mockReturnValue(jest.fn()),
         reportStreamsStateError: jest.fn(),
@@ -281,15 +285,27 @@ describe('PUT and GET /internal/streams/unit/{id}', () => {
         encryptedSavedObjectsClient,
         canEncrypt: true,
         invalidateApiKeysAsInternalUser: jest.fn(),
+        scopedClusterClient: elasticsearchServiceMock.createScopedClusterClient(),
+        isSecurityEnabled: true,
       }),
       unitConfigHooks,
     };
+    const aborted$ = new Subject<void>();
+    const context = {
+      ...dependencies,
+      params: { path: { id: 'default' } },
+      request: { headers: { 'content-type': 'application/json' }, events: { aborted$ } },
+      logger: loggerMock.create(),
+    };
+    const withBody = (body: unknown) => ({
+      ...context,
+      params: { ...context.params, body: jsonBody(body) },
+    });
     return {
-      put: (body: unknown) =>
-        putRoute.handler({
-          ...context,
-          params: { ...context.params, body: jsonBody(body) },
-        } as never),
+      unitConfigHooks,
+      dependencies,
+      put: (body: unknown) => putRoute.handler(withBody(body) as never),
+      callValidate: (body: unknown) => validateRoute.handler(withBody(body) as never),
       get: () => getRoute.handler(context as never),
     };
   };
@@ -302,5 +318,119 @@ describe('PUT and GET /internal/streams/unit/{id}', () => {
 
     expect(created).toMatchObject({ acknowledged: true });
     expect(loaded).not.toHaveProperty('metadata');
+    expect(loaded).not.toHaveProperty('secrets');
+  });
+
+  const secrets = { 'es-out': SECRET };
+
+  it('returns the same revision for GET and PUT regardless of layout and secrets', async () => {
+    const { put, get } = setupStore();
+
+    const created = await put({ unit, ui_metadata: {}, secrets });
+    const loaded = await get();
+
+    expect(created.revision).toMatch(/^[0-9a-f]{64}$/);
+    expect(created.revision).toBe(loaded.revision);
+    expect(loaded.revision).toBe(getUnitRevision(loaded.unit));
+    const updated = await put({
+      unit,
+      ui_metadata: { nodes: { app: { x: 1, y: 2 } } },
+      secrets: { 'es-out': 'ANOTHER-MADE-UP-SECRET' },
+    });
+    expect(updated.revision).toBe(created.revision);
+  });
+
+  it('returns the revision of the saved unit when the metadata write fails', async () => {
+    const { put, get } = setupStore({ failMetadataWrite: true });
+
+    const created = await put({ unit, secrets });
+    const loaded = await get();
+
+    expect(created).toMatchObject({ acknowledged: true, ui_metadata_not_persisted: true });
+    expect(created.revision).toMatch(/^[0-9a-f]{64}$/);
+    expect(created.revision).toBe(loaded.revision);
+  });
+
+  describe('expected_revision', () => {
+    const changed: StreamsUnit.Configuration = {
+      ...unit,
+      sources: [...unit.sources, { id: 'web', type: 'otlp', supported_telemetry: ['logs'] }],
+    };
+
+    it('sends the refusal data to the HTTP client as attributes.data', async () => {
+      const { put, get, dependencies, unitConfigHooks } = setupStore();
+      await put({ unit, secrets, expected_revision: null });
+      const router = { put: jest.fn() };
+      registerRoutes({
+        core: { http: { createRouter: () => router } } as unknown as CoreSetup,
+        repository: putStreamsUnitRoute,
+        logger: loggerMock.create(),
+        dependencies,
+        runDevModeChecks: false,
+      });
+      const [[, httpHandler]] = router.put.mock.calls;
+
+      const response = await httpHandler(
+        {},
+        {
+          params: { id: 'default' },
+          query: {},
+          body: jsonBody({ unit: changed, secrets, expected_revision: null }),
+          headers: { 'content-type': 'application/json' },
+          events: { aborted$: new Subject<void>() },
+        },
+        kibanaResponseFactory
+      );
+
+      expect(response.status).toBe(409);
+      expect(response.payload.attributes.data).toEqual({
+        code: UNIT_CHANGED_CODE,
+        current_revision: getUnitRevision(unit),
+      });
+      expect((await get()).unit).toEqual(unit);
+      expect(unitConfigHooks.publish).toHaveBeenCalledTimes(1);
+    });
+
+    it('saves a PUT that expects the stored revision and one that omits the field', async () => {
+      const { put, get } = setupStore();
+      const { revision } = await put({ unit, secrets });
+
+      await expect(
+        put({ unit: changed, secrets, expected_revision: revision })
+      ).resolves.toMatchObject({ acknowledged: true, revision: getUnitRevision(changed) });
+      await expect(put({ unit, secrets })).resolves.toMatchObject({ acknowledged: true });
+      expect((await get()).unit).toEqual(unit);
+    });
+
+    it('answers 400 for an expected_revision that is not a revision, without writing', async () => {
+      const { put, unitConfigHooks } = setupStore();
+
+      await expect(put({ unit, secrets, expected_revision: 'ABC' })).rejects.toMatchObject({
+        output: { statusCode: 400 },
+      });
+      expect(unitConfigHooks.validate).not.toHaveBeenCalled();
+      expect(unitConfigHooks.publish).not.toHaveBeenCalled();
+    });
+
+    it('answers a stale dry run with the conflict fields and a current one without them', async () => {
+      const { put, callValidate, unitConfigHooks } = setupStore();
+      const { revision } = await put({ unit, secrets });
+
+      await expect(callValidate({ unit: changed, expected_revision: null })).resolves.toEqual({
+        valid: true,
+        diagnostics: [],
+        unit_changed: true,
+        current_revision: revision,
+      });
+      await expect(callValidate({ unit: changed, expected_revision: revision })).resolves.toEqual({
+        valid: true,
+        diagnostics: [],
+      });
+      await expect(callValidate({ unit: changed })).resolves.toEqual({
+        valid: true,
+        diagnostics: [],
+      });
+      expect(unitConfigHooks.publish).toHaveBeenCalledTimes(1);
+    });
   });
 });
