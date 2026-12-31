@@ -48013,7 +48013,7 @@ paths:
       tags:
         - Elastic Agent actions
       x-space-isolated: false
-      x-state: Experimental
+      x-state: Generally available
   /api/fleet/agents/{agentId}/rollback:
     post:
       description: |-
@@ -49485,7 +49485,7 @@ paths:
       tags:
         - Elastic Agent actions
       x-space-isolated: false
-      x-state: Experimental
+      x-state: Generally available
   /api/fleet/agents/bulk_rollback:
     post:
       description: |-
