@@ -67,7 +67,7 @@ export const useTrackReview = ({
       hasReportedBlocked.current = true;
       safeTrack(() =>
         telemetryClient.trackConfigSaveFailed({
-          stage: 'validate',
+          stage: 'review',
           error_codes: toClientProblemCodes(problems),
           error_count: problems.length,
           surface: 'canvas',
@@ -77,7 +77,7 @@ export const useTrackReview = ({
       hasReportedBlocked.current = true;
       safeTrack(() =>
         telemetryClient.trackConfigSaveFailed({
-          stage: 'validate',
+          stage: 'review',
           error_codes: getCheckErrorCodes(check),
           error_count: Math.max(check.errorCount, 1),
           surface: 'canvas',

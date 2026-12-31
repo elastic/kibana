@@ -107,7 +107,8 @@ export const createTrackSaveFailedAction =
       if (event.type === 'xstate.error.actor.persistUnitDefinition') {
         const codes = getErrorDiagnosticCodes(event.error);
         telemetryClient.trackConfigSaveFailed({
-          stage: 'persist',
+          // The server validates the unit too, and answers with error diagnostics.
+          stage: codes.length > 0 ? 'validate' : 'persist',
           error_codes:
             codes.length > 0
               ? toDiagnosticCodes(codes)

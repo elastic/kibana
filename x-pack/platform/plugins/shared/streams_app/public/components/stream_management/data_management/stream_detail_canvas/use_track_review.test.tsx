@@ -65,7 +65,7 @@ describe('useTrackReview', () => {
     expect(opened).toHaveBeenCalledTimes(2);
   });
 
-  it('reports the opening before the validate failure of a blocked review', () => {
+  it('reports the opening before the review failure of a blocked review', () => {
     const problem: UnitProblem = { code: 'duplicate_source_ids', message: 'private message' };
     renderReview({ problems: [problem] });
 
@@ -73,7 +73,7 @@ describe('useTrackReview', () => {
     expect(failed.mock.calls).toEqual([
       [
         {
-          stage: 'validate',
+          stage: 'review',
           surface: 'canvas',
           error_codes: ['duplicate_source_ids'],
           error_count: 1,
@@ -95,7 +95,7 @@ describe('useTrackReview', () => {
     expect(failed.mock.calls).toEqual([
       [
         {
-          stage: 'validate',
+          stage: 'review',
           surface: 'canvas',
           error_codes: ['E034_SCHEMA_VIOLATION', 'other'],
           error_count: 2,

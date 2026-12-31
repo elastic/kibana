@@ -90,7 +90,8 @@ export type StreamsConfigSaveAttemptedProps = StreamsConfigChangeProps;
 export type StreamsConfigSavedProps = StreamsConfigChangeProps;
 
 export interface StreamsConfigSaveFailedProps {
-  stage: 'validate' | 'persist';
+  /** Blocked before Save, a Save that failed validation, or a Save that failed otherwise. */
+  stage: 'review' | 'validate' | 'persist';
   error_codes: string[];
   error_count: number;
   surface: 'canvas';

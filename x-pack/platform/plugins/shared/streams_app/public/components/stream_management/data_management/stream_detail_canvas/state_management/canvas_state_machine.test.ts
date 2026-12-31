@@ -1590,7 +1590,7 @@ describe('canvas saves and discards with local destinations and new sources', ()
     it('counts a blocked review with no attempt', () => {
       openReview([{ code: 'rule_without_target', message: 'private message' }]);
 
-      expect(counts()).toEqual({ opened: 1, attempted: 0, failed: ['validate'], saved: 0 });
+      expect(counts()).toEqual({ opened: 1, attempted: 0, failed: ['review'], saved: 0 });
     });
   });
 
@@ -1985,7 +1985,7 @@ describe('canvas save diagnostics', () => {
       body: { statusCode: 400, attributes: { data: { valid: false, diagnostics } } },
     });
 
-  it('reports only allowlisted error codes when persistence fails', async () => {
+  it('reports a save the server finds invalid as validate, with only allowlisted codes', async () => {
     const persist = jest.fn().mockRejectedValueOnce(
       rejected([
         { severity: 'error', code: 'E034_SCHEMA_VIOLATION', message: 'private text' },
@@ -2000,7 +2000,7 @@ describe('canvas save diagnostics', () => {
     await waitFor(canvas, failed);
     expect(reported('streams-config-save-failed')).toEqual([
       {
-        stage: 'persist',
+        stage: 'validate',
         error_codes: ['E034_SCHEMA_VIOLATION', 'other'],
         error_count: 2,
         surface: 'canvas',

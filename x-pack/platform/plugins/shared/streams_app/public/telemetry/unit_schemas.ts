@@ -148,7 +148,9 @@ export const streamsConfigSavedSchema: RootSchema<StreamsConfigSavedProps> =
   configChangeSchema('save');
 
 export const streamsConfigSaveFailedSchema: RootSchema<StreamsConfigSaveFailedProps> = {
-  stage: keyword('The stage that failed: validate or persist'),
+  stage: keyword(
+    'The stage that failed: review (blocked before Save), validate (a Save failed validation) or persist (a Save failed for another reason)'
+  ),
   error_codes: keywordArray(
     'The unique sorted error codes. Client problem codes, allowlisted server diagnostic codes, request_failed, no_response or other',
     'An error code from the client checks, an allowlisted server diagnostic, request_failed, no_response or other'
