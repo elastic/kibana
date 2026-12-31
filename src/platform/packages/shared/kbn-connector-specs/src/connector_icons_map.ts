@@ -625,6 +625,10 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconCiscoFmc" */ './specs/cisco_fmc/icon')),
   ],
   [
+    '.f5_big_ip',
+    lazy(() => import(/* webpackChunkName: "connectorIconf5bigip" */ './specs/f5_big_ip/icon')),
+  ],
+  [
     '.cisco_ftd',
     lazy(() => import(/* webpackChunkName: "connectorIconCiscoFtd" */ './specs/cisco_ftd/icon')),
   ],
@@ -645,6 +649,10 @@ export const ConnectorIconsMap: Map<
     ),
   ],
   ['.cato', lazy(() => import(/* webpackChunkName: "connectorIconcato" */ './specs/cato/icon'))],
+  [
+    '.tenable_sc',
+    lazy(() => import(/* webpackChunkName: "connectorIcontenablesc" */ './specs/tenable_sc/icon')),
+  ],
   [
     '.tenable_vm',
     lazy(() => import(/* webpackChunkName: "connectorIconTenableVm" */ './specs/tenable_vm/icon')),
@@ -679,7 +687,40 @@ export const ConnectorIconsMap: Map<
     ),
   ],
   [
+    '.palo_alto_scm',
+    lazy(
+      () => import(/* webpackChunkName: "connectorIconPaloAltoScm" */ './specs/palo_alto_scm/icon')
+    ),
+  ],
+  [
+    '.microsoft_exchange_online',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconmicrosoftexchangeonline" */ './specs/microsoft_exchange_online/icon'
+        )
+    ),
+  ],
+  [
     '.cloudflare',
     lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
+  ],
+  [
+    '.qualys',
+    lazy(() => import(/* webpackChunkName: "connectorIconqualys" */ './specs/qualys/icon')),
+  ],
+  ['.nvd', lazy(() => import(/* webpackChunkName: "connectorIconNvd" */ './specs/nvd/icon'))],
+  [
+    '.check_point_firewall',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconCheckPointFirewall" */ './specs/check_point_firewall/icon'
+        )
+    ),
+  ],
+  [
+    '.upwind',
+    lazy(() => import(/* webpackChunkName: "connectorIconUpwind" */ './specs/upwind/icon')),
   ],
 ]);

@@ -16,6 +16,7 @@ import {
   EuiTableRowCell,
   type getDefaultEuiMarkdownProcessingPlugins,
 } from '@elastic/eui';
+import { PlainCodeBlock } from '@kbn/agent-builder-browser';
 
 /** Class of the spacer rendered after block elements (code blocks, tables). */
 export const MARKDOWN_BLOCK_SPACER_CLASS_NAME = 'agentBuilderMarkdownBlockSpacer';
@@ -26,15 +27,22 @@ type ConversationMarkdownComponents = ReturnType<
   typeof getDefaultEuiMarkdownProcessingPlugins
 >[1][1]['components'];
 
+/** `plain` uses `PlainCodeBlock`. `default` uses `EuiCodeBlock`. */
+export type CodeBlockBackground = 'default' | 'plain';
+
 interface CreateConversationMarkdownComponentsArgs {
   onLinkClick: (href: string, e: React.MouseEvent<HTMLAnchorElement>) => void;
+  codeBlockBackground?: CodeBlockBackground;
 }
 
 /** Renderers shared by agent responses and user messages. */
 export const createConversationMarkdownComponents = ({
   onLinkClick,
-}: CreateConversationMarkdownComponentsArgs) =>
-  ({
+  codeBlockBackground = 'default',
+}: CreateConversationMarkdownComponentsArgs) => {
+  const CodeBlock = codeBlockBackground === 'plain' ? PlainCodeBlock : EuiCodeBlock;
+
+  return {
     a: ({
       href,
       children,
@@ -57,15 +65,15 @@ export const createConversationMarkdownComponents = ({
     ),
     codeBlock: ({ value }: { value: string }) => (
       <>
-        <EuiCodeBlock>{value}</EuiCodeBlock>
+        <CodeBlock>{value}</CodeBlock>
         <BlockSpacer />
       </>
     ),
     esql: ({ value }: { value: string }) => (
       <>
-        <EuiCodeBlock language="esql" isCopyable>
+        <CodeBlock language="esql" isCopyable>
           {value}
-        </EuiCodeBlock>
+        </CodeBlock>
         <BlockSpacer />
       </>
     ),
@@ -98,4 +106,5 @@ export const createConversationMarkdownComponents = ({
         {children}
       </EuiTableRowCell>
     ),
-  }) satisfies ConversationMarkdownComponents;
+  } satisfies ConversationMarkdownComponents;
+};

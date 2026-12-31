@@ -445,6 +445,31 @@ describe('buildMatchReviewComment', () => {
     expect(lines[lines.length - 1]).toBe(`- and ${matches.length - listed.length} more matches.`);
   });
 
+  it('reads a match a model read as an attack as a Suspected hit at its severity, and says what that means', () => {
+    const comment = buildMatchReviewComment([
+      { ...match(1), suspectedSeverity: 'critical' },
+      match(2),
+    ]);
+
+    expect(comment).toBe(
+      [
+        '**Action:** Analyst follow-up. No automated action is proposed.',
+        '',
+        '**Why**',
+        "- Each query below matched rows that nothing ties to this report: it filters on no indicator the report names, and no row is on a host or user where IOC Hunt matched one. The hunt cannot tell from the rows alone whether they are this report's activity.",
+        '- A Suspected hit is a match where a model read at least one row as attack activity. Nothing ties the rows to this report, so it is not confirmed.',
+        '',
+        '**Matches**',
+        '- Technique number 1 with a fairly long descriptive name (T1001): Suspected hit, critical, 2 rows on host-a, host-b, host-c.',
+        '- Technique number 2 with a fairly long descriptive name (T1002): Needs review, 3 rows on host-a, host-b, host-c.',
+      ].join('\n')
+    );
+  });
+
+  it('says nothing about Suspected hits when there is none', () => {
+    expect(buildMatchReviewComment([match(1), match(2)])).not.toContain('Suspected hit');
+  });
+
   it('says "1 more match" when a single match is left out', () => {
     const matches = Array.from({ length: 150 }, (_, index) => match(index));
     const fitting = buildMatchReviewComment(matches)

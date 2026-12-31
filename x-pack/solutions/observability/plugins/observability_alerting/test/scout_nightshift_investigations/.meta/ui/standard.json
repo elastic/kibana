@@ -1,5 +1,5 @@
 {
-  "sha1": "00a39280bb25d606bee2e56e8180884e161d67e4",
+  "sha1": "63a465edde4b03d7dc9cc12c4e8c62e43b47c9db",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -21,8 +21,8 @@
       }
     },
     {
-      "id": "05b5ab071a3f4c7-1c078edfd00472e",
-      "title": "Observability Alerting v2 Inbox investigation actions triggers investigation for a native v2 episode using its episode id",
+      "id": "05b5ab071a3f4c7-21238b5c9e4383c",
+      "title": "Observability Alerting v2 Inbox investigation actions triggers investigation for a native v2 alert using its alert id",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",

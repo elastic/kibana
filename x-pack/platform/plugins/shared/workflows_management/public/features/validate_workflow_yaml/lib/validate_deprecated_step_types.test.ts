@@ -86,6 +86,53 @@ describe('validateDeprecatedStepTypes', () => {
     ]);
   });
 
+  it.each(['slack', 'slack_api.postMessage'])(
+    'returns a migration warning for deprecated Slack V1 step type %s',
+    (stepType) => {
+      const slackStep = createStepInfo({
+        stepId: 'send_slack',
+        stepType,
+        propInfos: {
+          type: createPropInfo(['type'], stepType, [10, 20, 20]),
+        },
+      });
+
+      const results = validateDeprecatedStepTypes(
+        createWorkflowLookup([slackStep]),
+        mockLineCounter
+      );
+
+      expect(results[0]).toMatchObject({
+        owner: 'deprecated-step-validation',
+        severity: 'warning',
+        message:
+          'This step uses a legacy Slack connector. Use the current Slack connector instead.',
+      });
+    }
+  );
+
+  it.each([
+    ['teams', 'Microsoft Teams', 'Microsoft Teams (v2)'],
+    ['pagerduty', 'PagerDuty', 'PagerDuty (MCP)'],
+    ['servicenow', 'ServiceNow', 'current ServiceNow'],
+    ['servicenow-sir.pushToService', 'ServiceNow', 'current ServiceNow'],
+  ])('returns a migration warning for legacy step type %s', (stepType, legacyName, name) => {
+    const step = createStepInfo({
+      stepId: 'respond',
+      stepType,
+      propInfos: { type: createPropInfo(['type'], stepType, [10, 20, 20]) },
+    });
+
+    const results = validateDeprecatedStepTypes(createWorkflowLookup([step]), mockLineCounter);
+
+    expect(results).toEqual([
+      expect.objectContaining({
+        severity: 'warning',
+        message: `This step uses a legacy ${legacyName} connector. Use the ${name} connector instead.`,
+      }),
+    ]);
+  });
+
   it('returns no warnings for non-deprecated step types', () => {
     const currentStep = createStepInfo({
       stepId: 'create_case',

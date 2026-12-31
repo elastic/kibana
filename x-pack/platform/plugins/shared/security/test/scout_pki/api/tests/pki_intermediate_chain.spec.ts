@@ -38,7 +38,7 @@ apiTest.describe(
       async ({ connectWithClientCertificate, esClient }) => {
         await apiTest.step('reject the leaf certificate without its intermediate CA', async () => {
           const leafOnly = await connectWithClientCertificate(testData.LEAF_ONLY_CLIENT);
-          const response = await leafOnly.request('/security/account');
+          const response = await leafOnly.get('/security/account');
           expect(response.statusCode).toBe(302);
           expect(response.headers['set-cookie']).toBeUndefined();
         });
@@ -46,13 +46,13 @@ apiTest.describe(
         const client = await connectWithClientCertificate(testData.INTERMEDIATE_CLIENT);
 
         const sidCookie = await apiTest.step('log in with no existing session', async () => {
-          const response = await client.request('/security/account');
+          const response = await client.get('/security/account');
           expect(response.statusCode).toBe(200);
           return findSessionCookie(response.headers['set-cookie']).cookieString();
         });
 
         const profileUid = await apiTest.step('use the new session', async () => {
-          const response = await client.request('/internal/security/me', {
+          const response = await client.get('/internal/security/me', {
             ...testData.COMMON_HEADERS,
             cookie: sidCookie,
           });

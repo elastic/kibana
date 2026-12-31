@@ -11,6 +11,7 @@ import { timeoutSignal } from '@kbn/std';
 import { createTracedEsClient } from '@kbn/traced-es-client';
 import { cutText } from '../../../utils/string_utils';
 import { getErrorMessage } from '../../errors/get_error_message';
+import { hasTimeRange } from '../../strategies/esql_command_semantics';
 import { GROUNDING_BOUNDS } from '../grounding_limits';
 import type { GroundingRefusal, ResolvedScope } from '../types';
 import { composeColumns } from './compose_queries';
@@ -96,7 +97,8 @@ const getErrorType = (error: unknown): string | undefined => {
  * Runs one ES|QL query and never throws: a failure, a timeout and an abort are results. A shard
  * failure fails the query (`allow_partial_results: false`). A skipped remote cluster or linked
  * project does not: its response is marked partial, and the table comes back with `partial: true`,
- * so a caller can tell the data is not complete.
+ * so a caller can tell the data is not complete. A query without a start and an end on `@timestamp`
+ * is not sent, so no tool can scan a whole source.
  */
 export const runEsqlQuery = async ({
   columnsOnly,
@@ -123,6 +125,10 @@ export const runEsqlQuery = async ({
   const abortQuery = () => controller.abort();
 
   try {
+    const query = toQuery();
+    if (!hasTimeRange(query)) {
+      throw new Error(`${label} not sent: it has no start and end on @timestamp`);
+    }
     abortSignal?.addEventListener('abort', abortQuery, { once: true });
     timeout.addEventListener('abort', abortQuery, { once: true });
     // The client binds its signal when it is made, so each query has its own.
@@ -134,7 +140,7 @@ export const runEsqlQuery = async ({
     });
     const { is_partial: isPartial, ...table }: EsqlTable & { is_partial?: boolean } =
       await traced.esql(label, {
-        query: toQuery(),
+        query,
         allow_partial_results: false,
         ...(columnsOnly ? { filter_path: ['columns.name', 'is_partial'] } : {}),
       });

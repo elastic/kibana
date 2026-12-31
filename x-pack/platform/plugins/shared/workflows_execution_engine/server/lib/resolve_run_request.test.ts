@@ -5,9 +5,16 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core/server/mocks';
+import { coreMock, elasticsearchServiceMock, httpServerMock } from '@kbn/core/server/mocks';
+import { securityMock } from '@kbn/security-plugin/server/mocks';
+import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import type { WorkflowExecutionEngineModel } from '@kbn/workflows';
-import { resolveRunRequest } from './resolve_run_request';
+import { type StoredWorkflow, withBulkOwnerRequests } from './resolve_owner_request';
+import { withRunRequest } from './resolve_run_request';
+import type { ContextDependencies } from '../workflow_context_manager/types';
+
+const resolveRunRequest = (args: Parameters<typeof withRunRequest>[0]) =>
+  withRunRequest(args, async (result) => result);
 
 const workflowWith = (runAs?: string): WorkflowExecutionEngineModel => ({
   id: 'workflow-1',
@@ -32,6 +39,20 @@ describe('resolveRunRequest', () => {
     const result = await resolveRunRequest({ starterRequest, workflow: workflowWith() });
 
     expect(result).toEqual({ starterRequest, runRequest: starterRequest });
+  });
+
+  it.each(['owner', 'initiator'])('refuses %s even with an inherited account', async (mode) => {
+    await expect(
+      resolveRunRequest({
+        starterRequest,
+        workflow: workflowWith(` ${mode.toUpperCase()} `),
+        inheritedIdentity: {
+          type: 'service_account',
+          id: 'kibana/parent',
+          inheritedFrom: { workloadId: 'parent-workflow' },
+        },
+      })
+    ).rejects.toThrow(`Run as ${mode} isn't supported on this path yet.`);
   });
 
   it('starts a service account run with the starter, acting as the service account', async () => {
@@ -77,4 +98,104 @@ describe('resolveRunRequest', () => {
       ).rejects.toMatchObject({ output: { statusCode: 400 } });
     }
   );
+
+  it('consumes pre-validated bulkOwnerResolved entries without repeating parent privilege checks', async () => {
+    const ownerWorkflow = workflowWith('owner');
+    const stored: StoredWorkflow = {
+      enabled: true,
+      definition: ownerWorkflow.definition,
+      workflowUid: 'uid-1',
+      run_as_activation_id: 'act-1',
+      run_as_owner: { profile_uid: 'u_alice', username: 'alice', realm: 'native' },
+      owner_id: 'u_alice',
+      spaceId: 'default',
+    };
+    const ownerRequest = httpServerMock.createKibanaRequest({ spaceId: 'default' });
+    const effectiveIdentity = {
+      type: 'user' as const,
+      mode: 'owner' as const,
+      username: 'alice',
+      realm: 'native',
+      profileUid: 'u_alice',
+      activationId: 'act-1',
+    };
+    const { authz } = securityMock.createStart();
+    const dependencies = {
+      coreStart: coreMock.createStart(),
+      authz,
+    } as unknown as ContextDependencies;
+
+    const result = await resolveRunRequest({
+      starterRequest,
+      workflow: ownerWorkflow,
+      admission: {
+        stored,
+        spaceId: 'default',
+        dependencies,
+        context: { triggeredBy: 'workflow_step' },
+        bulkOwnerResolved: new Map([[stored, { runRequest: ownerRequest, effectiveIdentity }]]),
+      },
+    });
+
+    expect(result).toEqual({
+      starterRequest,
+      runRequest: ownerRequest,
+      effectiveIdentity,
+    });
+    expect(authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
+  });
+
+  it('does not replay the bulk callback when the callback throws an application error', async () => {
+    const stored: StoredWorkflow = {
+      enabled: true,
+      definition: workflowWith('owner').definition,
+      workflowUid: 'uid-1',
+      run_as_activation_id: 'act-1',
+      run_as_owner: { profile_uid: 'u_alice', username: 'alice', realm: 'native' },
+      owner_id: 'u_alice',
+      spaceId: 'default',
+    };
+    const coreStart = coreMock.createStart();
+    const { authz } = securityMock.createStart();
+    const atSpace = jest.fn().mockResolvedValue({ hasPrivilegeUids: ['u_alice'] });
+    authz.checkUserProfilesPrivileges.mockReturnValue({ atSpace });
+    coreStart.userProfile.bulkGet.mockResolvedValue([
+      { uid: 'u_alice', enabled: true, user: { username: 'alice' }, data: {} },
+    ]);
+    const scoped = elasticsearchServiceMock.createScopedClusterClient();
+    scoped.asCurrentUser.security.authenticate.mockResolvedValue({
+      username: 'alice',
+      enabled: true,
+    } as never);
+    jest.spyOn(coreStart.elasticsearch.client, 'asScoped').mockReturnValue(scoped);
+
+    const ownerCredentials = taskManagerMock.createCredentialClient();
+    const ownerRequest = httpServerMock.createKibanaRequest({ spaceId: 'default' });
+    const closed = jest.fn();
+    ownerCredentials.withRequest.mockImplementation(async (id, _expected, cb) => {
+      try {
+        return await cb(ownerRequest);
+      } finally {
+        closed(id);
+      }
+    });
+
+    const callback = jest.fn(async () => {
+      expect(closed).not.toHaveBeenCalled();
+      throw new Error('bulk schedule boom');
+    });
+
+    await expect(
+      withBulkOwnerRequests(
+        [
+          { workflow: stored, spaceId: 'default' },
+          { workflow: { ...stored, workflowUid: 'uid-2' }, spaceId: 'default' },
+        ],
+        { coreStart, authz, ownerCredentials },
+        callback
+      )
+    ).rejects.toThrow('bulk schedule boom');
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(closed).toHaveBeenCalledTimes(2);
+  });
 });

@@ -18,14 +18,14 @@ import { isWorkflowGraphSetupError } from './workflow_graph_setup_error';
 import type { WorkflowsExecutionEngineConfig } from '../config';
 import { emitWorkflowExecutionFailedEventIfFailed } from '../lib/emit_workflow_execution_failed_event';
 import { emitWorkflowStartFailureEvent } from '../lib/emit_workflow_start_failure_event';
-import { toWorkflowIdentityTaskError } from '../lib/workflow_identity_task_error';
+import {
+  getWorkflowIdentityFailure,
+  toWorkflowIdentityTaskError,
+} from '../lib/workflow_identity_task_error';
 import type { WorkflowsMeteringService } from '../metering';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
-import {
-  getExecutionServiceAccountId,
-  withWorkflowExecutionIdentity,
-} from '../service_account_execution';
+import { withWorkflowExecutionIdentity } from '../service_account_execution';
 import type {
   InternalResumeWorkflowExecution,
   WorkflowsExecutionEnginePluginStart,
@@ -286,17 +286,8 @@ export const resumeWorkflow = async (
       }
     );
   } catch (error) {
-    const isUnsupportedUserIdentity = execution.effectiveIdentity?.type === 'user';
-    if (
-      !enteredExecution &&
-      (getExecutionServiceAccountId(execution) || isUnsupportedUserIdentity)
-    ) {
-      const executionError = {
-        type: isUnsupportedUserIdentity
-          ? 'UnsupportedRunAsModeError'
-          : 'ServiceAccountExecutionError',
-        message: error instanceof Error ? error.message : String(error),
-      };
+    const executionError = !enteredExecution && getWorkflowIdentityFailure(execution, error);
+    if (executionError) {
       const failedExecution = await finalizeWorkflowStartFailure({
         ...params,
         error: executionError,

@@ -55,6 +55,16 @@ triggers:
           type: string
           maxLength: 500
           description: Optional chat model connector or inference endpoint id for this run.
+        reasoning_level:
+          type: string
+          enum:
+            - none
+            - minimal
+            - low
+            - medium
+            - high
+            - xhigh
+          description: Optional reasoning effort for this run's model. Unset, the model's default applies.
         subjects:
           type: array
           maxItems: 50
@@ -178,6 +188,8 @@ steps:
     type: ai.agent
     agent-id: nightshift.investigation
     connector-id: '{{ steps.resolve_model.output.connector_id }}'
+    # Renders empty when the start sets no level, which the step treats as unset.
+    reasoning-level: '{{ inputs.reasoning_level }}'
     plugin-id: 'nightshift_investigation'
     aggregate-by: 'nightshift'
     product-solution: 'observability'
