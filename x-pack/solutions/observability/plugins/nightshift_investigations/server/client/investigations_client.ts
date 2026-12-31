@@ -9,7 +9,6 @@ import { v4 as uuidv4 } from 'uuid';
 import { badRequest } from '@hapi/boom';
 import { i18n } from '@kbn/i18n';
 import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
-import { toSlackPlainText } from '@kbn/connector-specs';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { WorkflowExecutionDto } from '@kbn/workflows';
 import {
@@ -59,6 +58,7 @@ import {
 import { assertNightshiftSpace } from '../lib/assert_nightshift_space';
 import { installAssistantAgent } from '../lib/install_assistant_agent';
 import { installInvestigationAgent } from '../lib/install_investigation_agent';
+import { toSlackDisplayText, truncateAtWord } from '../lib/slack_display_text';
 import {
   validateNotificationDestination,
   type NotifiableInvestigation,
@@ -333,13 +333,11 @@ const toSlackThreadUpdate = (
 
 /** A headline from the thread's question. */
 const toSlackThreadTitle = (text: string | undefined): string => {
-  const collapsed = toSlackPlainText(text);
+  const collapsed = toSlackDisplayText(text);
   if (!collapsed) {
     return DEFAULT_SLACK_THREAD_TITLE;
   }
-  return collapsed.length > MAX_SLACK_THREAD_TITLE_LENGTH
-    ? `${collapsed.slice(0, MAX_SLACK_THREAD_TITLE_LENGTH - 1).trimEnd()}…`
-    : collapsed;
+  return truncateAtWord(collapsed, MAX_SLACK_THREAD_TITLE_LENGTH);
 };
 
 const MAX_SLACK_SUBJECT_SUMMARY_LENGTH = MAX_EVIDENCE_TEXT_LENGTH;
@@ -1715,7 +1713,7 @@ export class NightshiftInvestigationsClient {
     const recorded = threadSubject?.slack;
     const update = toSlackThreadUpdate(recorded, activity);
     if (!threadSubject || update) {
-      const summary = toSlackPlainText(text).slice(0, MAX_SLACK_SUBJECT_SUMMARY_LENGTH);
+      const summary = toSlackDisplayText(text).slice(0, MAX_SLACK_SUBJECT_SUMMARY_LENGTH);
       await subjectsClient.upsertSubjects(conversation.id, [
         {
           ...subjectKey,

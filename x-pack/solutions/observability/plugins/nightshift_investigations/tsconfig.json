@@ -6,6 +6,7 @@
   "include": [
     "common/**/*",
     "server/**/*",
+    "server/lib/slack_emoji/*.json",
     "public/**/*",
     "integration_tests/**/*",
     "scripts/**/*",

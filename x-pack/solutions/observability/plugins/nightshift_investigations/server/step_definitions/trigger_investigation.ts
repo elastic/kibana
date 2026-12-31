@@ -12,7 +12,7 @@ import {
   SIGNIFICANT_EVENTS_ALERT_SOURCE,
 } from '@kbn/significant-events-schema';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
-import { SLACK_MESSAGE_EVENT_ID, toSlackPlainText } from '@kbn/connector-specs';
+import { SLACK_MESSAGE_EVENT_ID } from '@kbn/connector-specs';
 import { isBoom, serverUnavailable } from '@hapi/boom';
 import pRetry, { AbortError } from 'p-retry';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
@@ -52,6 +52,7 @@ import {
 } from '../routes/error_messages';
 import { fetchInvestigationAlertSnapshots, type EnrichAlertSnapshot } from '../lib/alert_snapshot';
 import type { AlertContextProviderRegistry } from '../lib/alert_context_providers';
+import { toSlackDisplayText } from '../lib/slack_display_text';
 import {
   isScheduleOnlyAutomation,
   MANUAL_AUTOMATION_TRIGGER_SOURCE,
@@ -229,7 +230,7 @@ const toSubjectSummary = (
   }
   const text =
     typeof event === 'object' && event !== null && 'text' in event ? event.text : undefined;
-  return nonEmptyString(toSlackPlainText(typeof text === 'string' ? text : undefined));
+  return nonEmptyString(toSlackDisplayText(typeof text === 'string' ? text : undefined));
 };
 
 const toSubjectId = ({
