@@ -8,8 +8,7 @@
 import moment from 'moment-timezone';
 import { formatConversationDate } from './format_conversation_date';
 
-// Failing: See https://github.com/elastic/kibana/issues/313476
-describe.skip('formatConversationDate', () => {
+describe('formatConversationDate', () => {
   const now = moment('2026-11-11T12:00:00.000Z');
 
   afterEach(() => {
@@ -31,6 +30,6 @@ describe.skip('formatConversationDate', () => {
   it('uses the Kibana time zone instead of the browser one', () => {
     moment.tz.setDefault('Asia/Tokyo');
 
-    expect(formatConversationDate('2026-06-03T18:00:00.000Z', moment(), 'en')).toBe('Jun 04');
+    expect(formatConversationDate('2026-06-03T18:00:00.000Z', now, 'en')).toBe('Jun 04');
   });
 });
