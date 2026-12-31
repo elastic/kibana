@@ -13,6 +13,7 @@ import { registerResponseActionWorkflowSteps } from './register_response_action_
 const ISOLATE = 'security.isolateHost';
 const KILL = 'security.killProcess';
 const GET = 'security.getRunningProcesses';
+const GET_FILE = 'security.getEndpointFile';
 const RELEASE = 'security.releaseHost';
 
 describe('register_response_action_steps (server)', () => {
@@ -47,11 +48,15 @@ describe('register_response_action_steps (server)', () => {
     });
 
     it.each([
-      ['both on', { responseActions: true, hostIsolation: true }, [ISOLATE, RELEASE, KILL, GET]],
+      [
+        'both on',
+        { responseActions: true, hostIsolation: true },
+        [ISOLATE, RELEASE, KILL, GET, GET_FILE],
+      ],
       [
         'response actions only',
         { responseActions: true, hostIsolation: false },
-        [ISOLATE, RELEASE, KILL, GET],
+        [ISOLATE, RELEASE, KILL, GET, GET_FILE],
       ],
       ['host isolation only', { responseActions: false, hostIsolation: true }, []],
       ['both off', { responseActions: false, hostIsolation: false }, []],
@@ -67,19 +72,22 @@ describe('register_response_action_steps (server)', () => {
 
         registerResponseActionWorkflowSteps(extensions, deps);
 
-        expect(extensions.registerStepDefinition).toHaveBeenCalledTimes(4);
+        expect(extensions.registerStepDefinition).toHaveBeenCalledTimes(5);
         expect(deps.productFeaturesService.isEnabled).not.toHaveBeenCalled();
         const definitions = await resolveAll(extensions);
 
         expect(definitions.flatMap((definition) => (definition ? [definition.id] : []))).toEqual(
           expectedIds
         );
-        expect(deps.getStartServices).toHaveBeenCalledTimes(4);
+        expect(deps.getStartServices).toHaveBeenCalledTimes(5);
         for (const call of deps.productFeaturesService.isEnabled.mock.calls) {
           expect(call).toEqual([ProductFeatureSecurityKey.endpointResponseActions]);
         }
         if (expectedIds.length === 0) {
-          expect(definitions).toEqual([undefined, undefined, undefined, undefined]);
+          expect(definitions).toEqual([undefined, undefined, undefined, undefined, undefined]);
+          expect(deps.logger.debug).toHaveBeenCalledWith(
+            `Skipping ${GET_FILE}: product feature is disabled`
+          );
           expect(deps.logger.debug).toHaveBeenCalledWith(
             `Skipping ${KILL}: product feature is disabled`
           );
@@ -102,7 +110,7 @@ describe('register_response_action_steps (server)', () => {
       registerResponseActionWorkflowSteps(extensions, deps);
       const definitions = await resolveAll(extensions);
 
-      expect(definitions).toEqual([undefined, undefined, undefined, undefined]);
+      expect(definitions).toEqual([undefined, undefined, undefined, undefined, undefined]);
       expect(deps.logger.debug).toHaveBeenCalledWith(
         `Skipping ${KILL}: product feature is unavailable`
       );

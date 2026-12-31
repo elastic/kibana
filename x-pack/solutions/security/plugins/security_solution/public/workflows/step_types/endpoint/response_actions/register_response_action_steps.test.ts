@@ -11,6 +11,7 @@ import type { ProductFeatureKeyType } from '@kbn/security-solution-features';
 import { workflowsExtensionsMock } from '@kbn/workflows-extensions/public/mocks';
 import { isolateHostStepCommonDefinition } from '../../../../../common/workflows/step_types/endpoint/response_actions/isolate_host/isolate_host_step_common';
 import { GetRunningProcessesStepId } from '../../../../../common/workflows/step_types/endpoint/response_actions/get_running_processes/get_running_processes_step_common';
+import { GetEndpointFileStepId } from '../../../../../common/workflows/step_types/endpoint/response_actions/get_file/get_file_step_common';
 import { KillProcessStepId } from '../../../../../common/workflows/step_types/endpoint/response_actions/kill_process/kill_process_step_common';
 import { releaseHostStepCommonDefinition } from '../../../../../common/workflows/step_types/endpoint/response_actions/release_host/release_host_step_common';
 import { registerResponseActionWorkflowSteps } from './register_response_action_steps';
@@ -18,6 +19,7 @@ import { registerResponseActionWorkflowSteps } from './register_response_action_
 const ISOLATE = isolateHostStepCommonDefinition.id;
 const KILL = KillProcessStepId;
 const GET_PROCESSES = GetRunningProcessesStepId;
+const GET_FILE = GetEndpointFileStepId;
 const RELEASE = releaseHostStepCommonDefinition.id;
 
 describe('register_response_action_steps (public)', () => {
@@ -52,12 +54,12 @@ describe('register_response_action_steps (public)', () => {
       [
         'both on',
         { responseActions: true, hostIsolation: true },
-        [ISOLATE, RELEASE, KILL, GET_PROCESSES],
+        [ISOLATE, RELEASE, KILL, GET_PROCESSES, GET_FILE],
       ],
       [
         'response actions only',
         { responseActions: true, hostIsolation: false },
-        [ISOLATE, RELEASE, KILL, GET_PROCESSES],
+        [ISOLATE, RELEASE, KILL, GET_PROCESSES, GET_FILE],
       ],
       ['host isolation only', { responseActions: false, hostIsolation: true }, []],
       ['both off', { responseActions: false, hostIsolation: false }, []],
@@ -85,7 +87,7 @@ describe('register_response_action_steps (public)', () => {
       }
     );
 
-    it('should check only the response actions key once for all four steps', async () => {
+    it('should check only the response actions key once for all steps', async () => {
       const { extensions, deps } = setup();
       const keys = new Set([ProductFeatureSecurityKey.endpointResponseActions]);
       const has = jest.spyOn(keys, 'has');
@@ -97,6 +99,7 @@ describe('register_response_action_steps (public)', () => {
         RELEASE,
         KILL,
         GET_PROCESSES,
+        GET_FILE,
       ]);
 
       expect(has).toHaveBeenCalledTimes(1);
@@ -131,6 +134,7 @@ describe('register_response_action_steps (public)', () => {
         RELEASE,
         KILL,
         GET_PROCESSES,
+        GET_FILE,
       ]);
     });
   });

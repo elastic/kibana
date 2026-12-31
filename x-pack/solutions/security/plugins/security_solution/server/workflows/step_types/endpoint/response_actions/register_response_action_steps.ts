@@ -19,6 +19,8 @@ import { createIsolateHostStepDefinition } from './isolate_host/isolate_host_ste
 
 import { GetRunningProcessesStepId } from '../../../../../common/workflows/step_types/endpoint/response_actions/get_running_processes/get_running_processes_step_common';
 import { createGetRunningProcessesStepDefinition } from './get_running_processes/get_running_processes_step';
+import { GetEndpointFileStepId } from '../../../../../common/workflows/step_types/endpoint/response_actions/get_file/get_file_step_common';
+import { createGetEndpointFileStepDefinition } from './get_file/get_file_step';
 
 const RESPONSE_ACTION_STEPS = [
   {
@@ -40,6 +42,11 @@ const RESPONSE_ACTION_STEPS = [
     id: GetRunningProcessesStepId,
     productFeature: ProductFeatureSecurityKey.endpointResponseActions,
     create: createGetRunningProcessesStepDefinition,
+  },
+  {
+    id: GetEndpointFileStepId,
+    productFeature: ProductFeatureSecurityKey.endpointResponseActions,
+    create: createGetEndpointFileStepDefinition,
   },
 ] as const;
 

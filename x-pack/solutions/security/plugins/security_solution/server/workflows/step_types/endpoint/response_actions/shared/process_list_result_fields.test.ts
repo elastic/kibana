@@ -7,11 +7,12 @@
 
 import { buildProcessListResultFields } from './process_list_result_fields';
 
+const ids = { actionId: 'action-1', endpointId: 'a' };
 const entry = { pid: '42', user: 'user', command: 'cmd' };
 const map = (entries: object[], cap = 10) =>
   buildProcessListResultFields(cap)(
     { entries },
-    { status: 'success', budget: { remainingBytes: 100000 } }
+    { ...ids, status: 'success', budget: { remainingBytes: 100000 } }
   );
 describe('process list result fields', () => {
   it.each([5, 10, 15])('caps %s entries in host order', (count) => {
@@ -22,13 +23,14 @@ describe('process list result fields', () => {
     expect(
       buildProcessListResultFields(10)(
         { entries: [entry] },
-        { status, budget: { remainingBytes: 1000 } }
+        { ...ids, status, budget: { remainingBytes: 1000 } }
       )
     ).toEqual({});
   });
   it.each([null, {}, { entries: 'bad' }])('ignores missing entries %j', (content) => {
     expect(
       buildProcessListResultFields(10)(content, {
+        ...ids,
         status: 'success',
         budget: { remainingBytes: 1000 },
       })
@@ -63,7 +65,7 @@ describe('process list result fields', () => {
     const cost = Buffer.byteLength(JSON.stringify(process), 'utf8') + 1;
     const budget = { remainingBytes: cost * 3 };
     const mapper = buildProcessListResultFields(10);
-    const context = { status: 'success' as const, budget };
+    const context = { ...ids, status: 'success' as const, budget };
     expect(mapper({ entries: [process, process] }, context)).toEqual({
       process_count: 2,
       processes: [process, process],
