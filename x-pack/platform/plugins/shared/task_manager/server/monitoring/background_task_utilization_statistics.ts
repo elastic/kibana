@@ -11,6 +11,7 @@ import stats from 'stats-lite';
 import type { Observable } from 'rxjs';
 import { combineLatest, filter, map, startWith } from 'rxjs';
 import type { AdHocTaskCounter } from '../lib/adhoc_task_counter';
+import type { BackpressureReason } from '../lib/backpressure_reason';
 import { mapOk, unwrap } from '../lib/result_type';
 import type { TaskLifecycleEvent, TaskPollingLifecycle } from '../polling_lifecycle';
 import type { ConcreteTaskInstance } from '../task';
@@ -33,6 +34,7 @@ export interface PublicBackgroundTaskUtilizationStat extends JsonObject {
 export interface BackgroundTaskUtilizationStat extends PublicBackgroundTaskUtilizationStat {
   adhoc: AdhocTaskStat;
   recurring: TaskStat;
+  es_backpressure_reason: BackpressureReason | null;
 }
 
 interface TaskStat extends JsonObject {
@@ -102,10 +104,13 @@ export function createBackgroundTaskUtilizationAggregator(
   );
 
   const taskManagerBackpressureEvent$: Observable<
-    Pick<BackgroundTaskUtilizationStat, 'es_backpressure_active'>
+    Pick<BackgroundTaskUtilizationStat, 'es_backpressure_active' | 'es_backpressure_reason'>
   > = taskPollingLifecycle.events.pipe(
     filter(isTaskManagerBackpressureEvent),
-    map((taskEvent) => ({ es_backpressure_active: unwrap(taskEvent.event).active ? 1 : 0 }))
+    map((taskEvent) => {
+      const { active, reason } = unwrap(taskEvent.event);
+      return { es_backpressure_active: active ? 1 : 0, es_backpressure_reason: reason };
+    })
   );
 
   return combineLatest([
@@ -146,6 +151,7 @@ export function createBackgroundTaskUtilizationAggregator(
     taskManagerBackpressureEvent$.pipe(
       startWith({
         es_backpressure_active: 0,
+        es_backpressure_reason: null,
       })
     ),
   ]).pipe(
@@ -154,7 +160,7 @@ export function createBackgroundTaskUtilizationAggregator(
         Pick<BackgroundTaskUtilizationStat, 'adhoc'>,
         Pick<BackgroundTaskUtilizationStat, 'recurring'>,
         Pick<BackgroundTaskUtilizationStat, 'load'>,
-        Pick<BackgroundTaskUtilizationStat, 'es_backpressure_active'>,
+        Pick<BackgroundTaskUtilizationStat, 'es_backpressure_active' | 'es_backpressure_reason'>,
       ]) => {
         return {
           key: 'utilization',

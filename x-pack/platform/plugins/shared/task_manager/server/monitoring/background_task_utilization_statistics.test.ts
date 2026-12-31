@@ -556,6 +556,44 @@ describe('Task Run Statistics', () => {
       });
     });
 
+    test('reports es_backpressure_reason with the backpressure state', async () => {
+      const events$ = new Subject<TaskLifecycleEvent>();
+      const taskPollingLifecycle = taskPollingLifecycleMock.create({
+        events$: events$ as Observable<TaskLifecycleEvent>,
+      });
+
+      const BackgroundTaskUtilizationAggregator = createBackgroundTaskUtilizationAggregator(
+        taskPollingLifecycle,
+        new AdHocTaskCounter(),
+        pollInterval
+      );
+
+      return new Promise<void>((resolve) => {
+        BackgroundTaskUtilizationAggregator.pipe(
+          map(({ value }: AggregatedStat<BackgroundTaskUtilizationStat>) => value),
+          take(4),
+          bufferCount(4)
+        ).subscribe(([initial, throttling, taskRunErrors, inactive]) => {
+          expect(initial.es_backpressure_reason).toBeNull();
+          expect(throttling.es_backpressure_reason).toEqual('too_many_requests');
+          expect(taskRunErrors).toMatchObject({
+            es_backpressure_active: 1,
+            es_backpressure_reason: 'task_run_es_errors',
+          });
+          expect(inactive.es_backpressure_reason).toBeNull();
+          resolve();
+        });
+
+        events$.next(
+          asTaskManagerBackpressureEvent(asOk({ active: true, reason: 'too_many_requests' }))
+        );
+        events$.next(
+          asTaskManagerBackpressureEvent(asOk({ active: true, reason: 'task_run_es_errors' }))
+        );
+        events$.next(asTaskManagerBackpressureEvent(asOk({ active: false, reason: null })));
+      });
+    });
+
     test('reports es_backpressure_active as 1 while backpressure is active and 0 otherwise', async () => {
       const events$ = new Subject<TaskLifecycleEvent>();
       const taskPollingLifecycle = taskPollingLifecycleMock.create({
@@ -616,6 +654,7 @@ describe('Task Run Statistics', () => {
         },
         load: 63,
         es_backpressure_active: 1,
+        es_backpressure_reason: 'too_many_requests' as const,
       },
     };
 

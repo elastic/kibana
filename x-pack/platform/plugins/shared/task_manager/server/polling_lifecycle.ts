@@ -25,7 +25,7 @@ import type { Logger, ExecutionContextStart } from '@kbn/core/server';
 import type { FakeRequestEnricher } from '@kbn/core-security-server';
 
 import type { Result } from './lib/result_type';
-import { asErr, mapErr, asOk, map, mapOk, isOk } from './lib/result_type';
+import { asErr, mapErr, asOk, map, mapOk, isOk, unwrap } from './lib/result_type';
 import type { TaskManagerConfig } from './config';
 import {
   CLAIM_STRATEGY_MGET,
@@ -49,6 +49,7 @@ import {
   asTaskManagerStatEvent,
   asTaskManagerBackpressureEvent,
   isTaskRunEvent,
+  TaskPersistence,
 } from './task_events';
 import type { TimedFillPoolResult } from './lib/fill_pool';
 import { fillPool, FillPoolResult } from './lib/fill_pool';
@@ -253,9 +254,11 @@ export class TaskPollingLifecycle implements ITaskEventEmitter<TaskLifecycleEven
       startWith({ windowsSinceError: BACKPRESSURE_HOLD_INTERVALS, reason: null })
     );
 
+    // One-off tasks get a new id per run, so only recurring tasks can be counted as distinct tasks.
     const taskRunEsPressure$ = createTaskRunEsPressure$(
       this.events$.pipe(
         filter(isTaskRunEvent),
+        filter(({ event }) => unwrap(event).persistence === TaskPersistence.Recurring),
         rxMap(({ event }): TaskRunOutcome => {
           if (isOk(event)) {
             return { taskId: event.value.task.id, outcome: 'success' };
@@ -275,7 +278,8 @@ export class TaskPollingLifecycle implements ITaskEventEmitter<TaskLifecycleEven
         : pollInterval;
     // `active` is the current managed-config state OR a recent ES-pressure error,
     // so a sustained block reads as one period; distinctUntilChanged emits on change.
-    // Task runs failing on Elasticsearch also raise `active`, without throttling.
+    // Task runs failing on Elasticsearch also raise `active`, without throttling or
+    // suppressing nudges.
     const backpressureState$ = combineLatest([
       this.capacityConfiguration$,
       this.pollIntervalConfiguration$,
@@ -296,7 +300,7 @@ export class TaskPollingLifecycle implements ITaskEventEmitter<TaskLifecycleEven
           active,
           reason,
           // Nudges also wait for the error-raised poll interval to recover.
-          suppressNudges: active || currentPollInterval > normalPollInterval,
+          suppressNudges: managedActive || currentPollInterval > normalPollInterval,
         };
       }),
       shareReplay({ bufferSize: 1, refCount: true })
