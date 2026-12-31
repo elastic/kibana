@@ -166,6 +166,20 @@ describe('withConnectorReasoningEffort', () => {
 
       expect(mocks.chatComplete).toHaveBeenCalledWith({ messages });
     });
+
+    it('resolves a rebind to the shared id to the first rebind target, not the bound task', async () => {
+      const { client, mocks, bound } = createClient();
+      const taskClient = withConnectorReasoningEffort(client, sharedTask, [
+        sharedJudgeLow,
+        sharedTask,
+      ]);
+
+      await taskClient.chatComplete({ messages });
+      await taskClient.bindTo({ connectorId: 'shared' }).chatComplete({ messages });
+
+      expect(mocks.chatComplete).toHaveBeenCalledWith({ messages, reasoning: { effort: 'high' } });
+      expect(bound.chatComplete).toHaveBeenCalledWith({ messages, reasoning: { effort: 'low' } });
+    });
   });
 
   describe('bindTo', () => {
