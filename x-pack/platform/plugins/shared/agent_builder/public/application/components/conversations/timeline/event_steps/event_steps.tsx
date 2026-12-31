@@ -17,6 +17,7 @@ import type {
   VersionedAttachment,
   AttachmentVersionRef,
 } from '@kbn/agent-builder-common/attachments';
+import type { CodeBlockBackground } from '../response/markdown_plugins';
 import { StepItem } from './step_item';
 import { ToolCallGroup } from './steps/tool_call_group';
 import { ToolCallStep } from './steps/tool_call_step';
@@ -28,6 +29,7 @@ interface EventStepsProps {
   attachmentRefs?: AttachmentVersionRef[];
   conversationId?: string;
   isAborted?: boolean;
+  codeBlockBackground?: CodeBlockBackground;
 }
 
 export const EventSteps: React.FC<EventStepsProps> = ({
@@ -36,6 +38,7 @@ export const EventSteps: React.FC<EventStepsProps> = ({
   attachmentRefs,
   conversationId,
   isAborted = false,
+  codeBlockBackground,
 }) => {
   const displayItems = groupSteps(steps);
   if (displayItems.length === 0) return null;
@@ -64,6 +67,7 @@ export const EventSteps: React.FC<EventStepsProps> = ({
                   conversationAttachments={conversationAttachments}
                   attachmentRefs={attachmentRefs}
                   conversationId={conversationId}
+                  codeBlockBackground={codeBlockBackground}
                 />
               </EuiFlexItem>
             );
