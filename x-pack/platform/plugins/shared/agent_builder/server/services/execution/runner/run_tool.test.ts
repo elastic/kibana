@@ -34,7 +34,7 @@ import {
 } from '@kbn/inference-tracing';
 import { TOOL_CALL_SOURCE_ATTR } from '../../../tracing/attributes';
 import { RunnerManager } from './runner';
-import { createSkillLoadLog, forkContextForAgentRun } from './utils';
+import { createSkillLoadLog, forkContextForAgentRun, forkContextForToolRun } from './utils';
 import { runTool, runInternalTool } from './run_tool';
 import {
   ToolResultType,
@@ -189,7 +189,7 @@ describe('runTool', () => {
       toolParams: { foo: 'bar' },
     };
 
-    // Handler returns a result whose serialized size far exceeds the 2 MB storage limit.
+    // Handler returns a result whose serialized size far exceeds the storage limit.
     toolHandler.mockReturnValue({
       results: [{ type: ToolResultType.other, data: { text: 'x'.repeat(3 * 1024 * 1024) } }],
     });
@@ -218,24 +218,61 @@ describe('runTool', () => {
     );
   });
 
-  it('does not cap oversized results for MCP-initiated calls', async () => {
-    const bigData = { text: 'x'.repeat(3 * 1024 * 1024) };
+  it.each([
+    { origin: 'made through MCP', source: 'mcp' as const },
+    { origin: 'made through the API', source: 'user' as const },
+    { origin: 'whose results are not stored', source: 'agent' as const, storeResults: false },
+    { origin: 'made by another tool', source: 'agent' as const, nested: true },
+  ])(
+    'does not cap or keep the results of calls $origin',
+    async ({ source, storeResults, nested }) => {
+      const bigData = { text: 'x'.repeat(3 * 1024 * 1024) };
+      toolHandler.mockReturnValue({ results: [{ type: ToolResultType.other, data: bigData }] });
+      const parentManager = nested
+        ? runnerManager.createChild(
+            forkContextForToolRun({
+              parentContext: runnerManager.context,
+              toolId: 'outer-tool',
+              source: 'agent',
+            })
+          )
+        : runnerManager;
+
+      const result = await runInternalTool({
+        toolExecutionParams: {
+          tool,
+          toolParams: { foo: 'bar' },
+          source,
+          storeResults,
+        },
+        parentManager,
+      });
+
+      expect(result.results![0].data).toEqual(bigData);
+      expect(runnerDeps.resultStore.add).not.toHaveBeenCalled();
+    }
+  );
+
+  it('caps oversized results for calls of an agent run by a tool', async () => {
     toolHandler.mockReturnValue({
-      results: [{ type: ToolResultType.other, data: bigData }],
+      results: [{ type: ToolResultType.other, data: { text: 'x'.repeat(3 * 1024 * 1024) } }],
+    });
+    const toolContext = forkContextForToolRun({
+      parentContext: runnerManager.context,
+      toolId: 'run-subagent',
+      source: 'agent',
     });
 
     const result = await runInternalTool({
-      toolExecutionParams: {
-        tool,
-        toolParams: { foo: 'bar' },
-        source: 'mcp',
-      } as ScopedRunnerRunInternalToolParams,
-      parentManager: runnerManager,
+      toolExecutionParams: { tool, toolParams: { foo: 'bar' }, source: 'agent' },
+      parentManager: runnerManager.createChild(
+        forkContextForAgentRun({ parentContext: toolContext, agentId: 'subagent' })
+      ),
     });
 
-    // MCP is exempt: the original oversized result passes through unchanged.
-    expect(result.results).toHaveLength(1);
-    expect(result.results![0].data).toEqual(bigData);
+    expect((result.results![0].data as { content: string }).content).toContain(
+      'Tool result truncated'
+    );
   });
 
   describe('tracing', () => {
@@ -328,7 +365,11 @@ describe('runTool', () => {
       parentManager: runnerManager,
     });
 
-    expect(subTool.execute).toHaveBeenCalledWith({ toolParams: { q: 'x' }, source: 'agent' });
+    expect(subTool.execute).toHaveBeenCalledWith({
+      toolParams: { q: 'x' },
+      source: 'agent',
+      storeResults: false,
+    });
   });
 
   it('records attachment changes made by the tool handler under its tool call id', async () => {
@@ -934,6 +975,61 @@ describe('runInternalTool - telemetry', () => {
       })
     );
     expect(analyticsService.reportToolCallError).not.toHaveBeenCalled();
+  });
+
+  it('reports the size of the results the tool returned', async () => {
+    await runInternalTool({
+      toolExecutionParams: {
+        tool,
+        toolParams: { foo: 'bar' },
+        toolCallId: 'call-1',
+        source: 'agent',
+      },
+      parentManager: runnerManager,
+    });
+
+    const [report] = analyticsService.reportToolCallSuccess.mock.calls[0];
+    expect(report.resultTruncated).toBe(false);
+    expect(report.resultBytes).toBeGreaterThan(0);
+    expect(report.resultBytes).toBeLessThan(1024);
+  });
+
+  it('reports the original size and types of results cut by the storage limit', async () => {
+    const originalLength = 3 * 1024 * 1024;
+    toolHandler.mockReturnValue({
+      results: [{ type: ToolResultType.text, data: { content: 'x'.repeat(originalLength) } }],
+    });
+
+    await runInternalTool({
+      toolExecutionParams: {
+        tool,
+        toolParams: { foo: 'bar' },
+        toolCallId: 'call-1',
+        source: 'agent',
+      },
+      parentManager: runnerManager,
+    });
+
+    const [report] = analyticsService.reportToolCallSuccess.mock.calls[0];
+    expect(report.resultTruncated).toBe(true);
+    expect(report.resultBytes).toBeGreaterThan(originalLength);
+    expect(report.resultTypes).toEqual([ToolResultType.text]);
+  });
+
+  it.each(['mcp', 'user'] as const)('reports no size for %s calls', async (source) => {
+    await runInternalTool({
+      toolExecutionParams: {
+        tool,
+        toolParams: { foo: 'bar' },
+        toolCallId: 'call-1',
+        source,
+      },
+      parentManager: runnerManager,
+    });
+
+    const [report] = analyticsService.reportToolCallSuccess.mock.calls[0];
+    expect(report.resultBytes).toBeUndefined();
+    expect(report.resultTruncated).toBeUndefined();
   });
 
   it('reports an error event when all results are of type error', async () => {
