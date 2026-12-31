@@ -366,6 +366,36 @@ describe('EsApiKeyStrategy', () => {
       );
     });
 
+    test('waits longer before each retry of a rejected queue write', async () => {
+      jest.useFakeTimers();
+      try {
+        const soClient = createInvalidationSoClient();
+        soClient.bulkCreate.mockImplementation(
+          async (objects: Array<SavedObjectsBulkCreateObject<unknown>>) => ({
+            saved_objects: objects.map((object) => toQueueWriteResult(object, rejectedWrite)),
+          })
+        );
+
+        const marked = strategy.markForInvalidation(
+          [{ apiKeyId: 'key-1' }],
+          loggingSystemMock.createLogger(),
+          soClient
+        );
+
+        await jest.advanceTimersByTimeAsync(249);
+        expect(soClient.bulkCreate).toHaveBeenCalledTimes(1);
+        await jest.advanceTimersByTimeAsync(1);
+        expect(soClient.bulkCreate).toHaveBeenCalledTimes(2);
+        await jest.advanceTimersByTimeAsync(499);
+        expect(soClient.bulkCreate).toHaveBeenCalledTimes(2);
+        await jest.advanceTimersByTimeAsync(1);
+        expect(soClient.bulkCreate).toHaveBeenCalledTimes(3);
+        await marked;
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     test('logs error when a retry fails', async () => {
       const logger = loggingSystemMock.createLogger();
       const soClient = createInvalidationSoClient();

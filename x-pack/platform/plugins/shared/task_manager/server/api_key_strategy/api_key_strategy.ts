@@ -152,6 +152,8 @@ const getUniqueInvalidationTargets = (targets: InvalidationTarget[]): Invalidati
 
 // A key is queued once, so nothing else would revoke it when its queue write is rejected.
 const MAX_QUEUE_WRITE_RETRIES = 2;
+// Rejected writes are mostly 429s, so each retry waits a little longer than the one before.
+const QUEUE_WRITE_RETRY_DELAY_MS = 250;
 
 /** Queues each distinct target once for the invalidation task. */
 export const markApiKeysForInvalidation = async (
@@ -164,6 +166,9 @@ export const markApiKeysForInvalidation = async (
 
   try {
     for (let attempt = 0; pending.length > 0 && attempt <= MAX_QUEUE_WRITE_RETRIES; attempt++) {
+      if (attempt > 0) {
+        await new Promise((resolve) => setTimeout(resolve, QUEUE_WRITE_RETRY_DELAY_MS * attempt));
+      }
       // `bulkCreate` resolves when single writes are rejected, and reports them in request order.
       const { saved_objects: results } = await savedObjectsClient.bulkCreate(pending);
       rejection = results.find(isSavedObjectErrorResult)?.error.message;
