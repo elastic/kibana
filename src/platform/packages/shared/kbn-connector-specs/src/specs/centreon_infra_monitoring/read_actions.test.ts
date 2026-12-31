@@ -332,4 +332,15 @@ describe('Centreon read actions', () => {
       expect(sentParams(request)).toEqual({ limit: 20, page: 1 });
     });
   });
+
+  it.each([
+    ['listResources', {}],
+    ['getResource', { hostId: 3, serviceId: null }],
+    ['listDowntimes', {}],
+    ['listMonitoringServers', {}],
+  ])('%s fails when the response has no list', async (name, input) => {
+    await expect(run(readActions[name], responding(200, {}), input)).rejects.toThrow(
+      'Centreon did not return an API response.'
+    );
+  });
 });

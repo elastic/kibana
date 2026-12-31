@@ -15,6 +15,7 @@ import type { CentreonConfig, TargetInput } from './types';
 const API_PATH = '/api/latest';
 const CHECK_URL =
   'Check that the configured URL points at Centreon, with its folder, and not at a portal or a proxy.';
+const NOT_CENTREON = `Centreon did not return an API response. ${CHECK_URL}`;
 
 interface CentreonRequest {
   method: 'GET' | 'POST' | 'DELETE';
@@ -40,7 +41,7 @@ export const centreonRequest = async <T>(
     // with a page, and so does Centreon when the folder is wrong. A redirect can turn a change into a
     // read, which responds 200 too.
     if (request.method === 'GET' && !isRecord(data)) {
-      throw new Error(`Centreon did not return an API response. ${CHECK_URL}`);
+      throw new Error(NOT_CENTREON);
     }
     if (request.method !== 'GET' && status !== 204) {
       throw new Error(`Centreon did not confirm the command. ${CHECK_URL}`);
@@ -55,6 +56,14 @@ export const centreonRequest = async <T>(
     }
     throw error;
   }
+};
+
+/** A list of a response. Centreon sends it even when it is empty. */
+export const receivedList = <T>(list: T[] | undefined): T[] => {
+  if (!list) {
+    throw new Error(NOT_CENTREON);
+  }
+  return list;
 };
 
 /** Sends one change. The response only says that Centreon received it, not that it was applied. */

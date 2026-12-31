@@ -9,7 +9,7 @@
 
 import { omit } from 'lodash';
 import type { ConnectorSpec } from '../../connector_spec';
-import { centreonRequest, targetPath } from './client';
+import { centreonRequest, receivedList, targetPath } from './client';
 import {
   GetTimelineInputSchema,
   ListDowntimesInputSchema,
@@ -39,7 +39,7 @@ interface ResourceDetail extends CentreonObject {
 }
 
 const withoutFields = ({ result, meta }: CentreonPage, fields: string[]): CentreonPage => ({
-  result: result.map((item) => omit(item, fields)),
+  result: receivedList(result).map((item) => omit(item, fields)),
   meta,
 });
 
@@ -114,7 +114,7 @@ export const readActions: ConnectorSpec['actions'] = {
           'parent.command_line',
           'acknowledgement.poller_id',
         ]),
-        downtimes: downtimes.map((downtime) => omit(downtime, 'poller_id')),
+        downtimes: receivedList(downtimes).map((downtime) => omit(downtime, 'poller_id')),
       };
     },
   },
