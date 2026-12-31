@@ -23,7 +23,7 @@
     "@kbn/core-execution-context-browser-mocks",
     "@kbn/shared-ux-router",
     "@kbn/shared-ux-error-boundary",
-    "@kbn/core-base-browser-internal",
+    "@kbn/core-base-browser",
     "@kbn/react-kibana-context-env",
     "@kbn/core-chrome-browser",
     "@kbn/core-security-browser",

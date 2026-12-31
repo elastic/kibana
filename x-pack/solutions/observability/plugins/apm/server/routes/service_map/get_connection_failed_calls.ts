@@ -7,7 +7,7 @@
 
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import { ProcessorEvent } from '@kbn/observability-plugin/common';
-import { rangeQuery } from '@kbn/observability-plugin/server';
+import { kqlQuery, rangeQuery } from '@kbn/observability-plugin/server';
 import type { ConnectionFailedCallsResponse } from '@kbn/apm-api-shared';
 import { ATTRIBUTE_RPC_GRPC_STATUS_CODE, RPC_GRPC_STATUS_CODE } from '@kbn/apm-types';
 import {
@@ -79,6 +79,7 @@ export function getConnectionFailedCalls({
   targetServiceName,
   dependencies,
   environment,
+  kuery,
   start,
   end,
 }: {
@@ -87,6 +88,8 @@ export function getConnectionFailedCalls({
   targetServiceName?: string;
   dependencies: string[];
   environment: Environment;
+  /** Applied to every exit span of the connection. */
+  kuery?: string;
   start: number;
   end: number;
 }): Promise<ConnectionFailedCallsResponse> {
@@ -96,6 +99,7 @@ export function getConnectionFailedCalls({
       { terms: { [SPAN_DESTINATION_SERVICE_RESOURCE]: dependencies } },
       ...rangeQuery(start, end),
       ...environmentQuery(environment),
+      ...kqlQuery(kuery),
     ];
 
     const [failedSpansResponse, totalCallsResponse] = await Promise.all([

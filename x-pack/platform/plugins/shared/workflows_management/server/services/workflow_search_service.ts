@@ -328,19 +328,15 @@ export class WorkflowSearchService {
       sort: esSort,
     });
 
-    const workflows = searchResponse.hits.hits
-      .map<WorkflowListItemDto>((hit) => {
-        if (!hit._source) {
-          throw new Error('Missing _source in search result');
-        }
-        const workflow = transformStorageDocumentToWorkflowDto(hit._id, hit._source);
-        return {
-          ...workflow,
-          description: workflow.description || '',
-          definition: workflow.definition,
-        };
-      })
-      .filter((workflow): workflow is NonNullable<typeof workflow> => workflow !== null);
+    const workflows = searchResponse.hits.hits.map((hit): WorkflowListItemDto => {
+      if (!hit._source) {
+        throw new Error('Missing _source in search result');
+      }
+      const workflow = transformStorageDocumentToWorkflowDto(hit._id, hit._source);
+      return Object.assign(workflow, {
+        description: workflow.description || '',
+      });
+    });
 
     if (options?.includeExecutionHistory && workflows.length > 0) {
       const workflowIds = workflows

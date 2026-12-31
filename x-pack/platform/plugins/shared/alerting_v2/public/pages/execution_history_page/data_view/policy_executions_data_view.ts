@@ -13,7 +13,7 @@ import {
   COLUMN_POLICY,
   COLUMN_OUTCOME,
   COLUMN_RULES,
-  COLUMN_EPISODES,
+  COLUMN_ALERTS,
   COLUMN_ACTION_GROUPS,
   COLUMN_WORKFLOWS,
 } from '../translations';
@@ -27,7 +27,7 @@ export const POLICY_EXECUTION_FIELDS = {
   policy: 'policy',
   outcome: 'outcome',
   rules: 'rules',
-  episodeCount: 'alert_count',
+  alertCount: 'alert_count',
   actionGroupCount: 'action_group_count',
   workflows: 'workflows',
 } as const satisfies Record<string, keyof PolicyExecutionHistoryItem>;
@@ -35,7 +35,7 @@ export const POLICY_EXECUTION_FIELDS = {
 // In-memory data view — the `title` does not resolve to any real index. The timestamp is declared
 // as a regular field (not `timeFieldName`) to keep it an explicitly-rendered column and avoid a
 // duplicate time column from `UnifiedDataTable`. All fields are declared here; the table config
-// decides which are visible (e.g. the episode/rule columns are conditional per consumer).
+// decides which are visible (e.g. the alert/rule columns are conditional per consumer).
 const POLICY_EXECUTIONS_DATA_VIEW_SPEC: DataViewSpec = {
   id: 'alerting-v2-policy-executions',
   title: 'alerting-v2-policy-executions',
@@ -60,10 +60,10 @@ const POLICY_EXECUTIONS_DATA_VIEW_SPEC: DataViewSpec = {
       'string',
       COLUMN_RULES
     ),
-    [POLICY_EXECUTION_FIELDS.episodeCount]: displayField(
-      POLICY_EXECUTION_FIELDS.episodeCount,
+    [POLICY_EXECUTION_FIELDS.alertCount]: displayField(
+      POLICY_EXECUTION_FIELDS.alertCount,
       'number',
-      COLUMN_EPISODES
+      COLUMN_ALERTS
     ),
     [POLICY_EXECUTION_FIELDS.actionGroupCount]: displayField(
       POLICY_EXECUTION_FIELDS.actionGroupCount,
@@ -106,7 +106,7 @@ export const policyExecutionToDataTableRecord = (
     [POLICY_EXECUTION_FIELDS.policy]: item.policy,
     [POLICY_EXECUTION_FIELDS.outcome]: item.outcome,
     [POLICY_EXECUTION_FIELDS.rules]: item.rules,
-    [POLICY_EXECUTION_FIELDS.episodeCount]: item.alert_count,
+    [POLICY_EXECUTION_FIELDS.alertCount]: item.alert_count,
     [POLICY_EXECUTION_FIELDS.actionGroupCount]: item.action_group_count,
     [POLICY_EXECUTION_FIELDS.workflows]: item.workflows,
     [POLICY_RECORD_EXTRA_FIELDS.ruleCount]: item.rule_count,

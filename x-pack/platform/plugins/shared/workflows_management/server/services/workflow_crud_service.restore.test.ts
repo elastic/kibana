@@ -294,7 +294,18 @@ describe('WorkflowCrudService.restoreWorkflowVersion integration', () => {
     bulk: jest.fn(),
   });
 
-  const makeIntegrationService = (snapshotYaml: string) => {
+  const makeIntegrationService = (snapshotYaml: string, caller?: string) => {
+    const core = coreMock.createStart();
+    if (caller) {
+      jest.mocked(core.security.authc.getPrincipal).mockReturnValue({
+        type: 'user',
+        username: caller,
+        userProfileId: `u_${caller}`,
+      });
+      jest
+        .mocked(core.security.authc.getCurrentUser)
+        .mockReturnValue(securityServiceMock.createMockAuthenticatedUser({ username: caller }));
+    }
     const client = makeStorageClient();
     const scopedChangeHistory = { logBulk: jest.fn().mockResolvedValue(undefined) };
     const changeHistoryService = makeChangeHistoryService({
@@ -341,7 +352,8 @@ describe('WorkflowCrudService.restoreWorkflowVersion integration', () => {
         getWorkflowExecutions: jest.fn().mockResolvedValue({ total: 0, results: [] }),
       } as unknown as WorkflowExecutionQueryService,
       validationService,
-      getCoreStart: () => coreMock.createStart(),
+      getCoreStart: () => core,
+      runAsModesEnabled: Boolean(caller),
       changeHistoryService,
       workflowExecutionsDataClient: {
         deleteByQuery: jest.fn().mockResolvedValue({ deleted: 0 }),
@@ -358,6 +370,7 @@ describe('WorkflowCrudService.restoreWorkflowVersion integration', () => {
           {
             _id: 'wf-1',
             _source: makeSource({
+              workflowUid: 'uid',
               run_as_owner: { username: 'alice', realm: 'native', profile_uid: 'u_alice' },
               run_as_activation_id: 'current',
             }),
@@ -406,6 +419,26 @@ describe('WorkflowCrudService.restoreWorkflowVersion integration', () => {
         }),
       })
     );
+  });
+
+  it('uses the live creator and a new private activation when restoring Owner', async () => {
+    const snapshot = `${workflowYamlV1}\nsettings:\n  run_as: owner`;
+    const caller = httpServerMock.createKibanaRequest({ spaceId: 'default' });
+    const editor = makeIntegrationService(snapshot, 'bob');
+    await expect(
+      editor.service.restoreWorkflowVersion('wf-1', 'event-v3', 'default', caller)
+    ).rejects.toThrow('Only alice');
+    expect(editor.client.index).not.toHaveBeenCalled();
+    const creator = makeIntegrationService(snapshot, 'alice');
+    await creator.service.restoreWorkflowVersion('wf-1', 'event-v3', 'default', caller);
+    const { document } = creator.client.index.mock.calls[0][0];
+    expect(document).toMatchObject({
+      run_as_owner: { username: 'alice' },
+      run_as_activation_id: expect.any(String),
+      access_control: { access_mode: 'private' },
+      owner_id: 'u_alice',
+    });
+    expect(['old', 'current']).not.toContain(document.run_as_activation_id);
   });
 
   it('refuses a snapshot with settings.run_as: owner and keeps the stored version', async () => {
