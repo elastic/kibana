@@ -63,10 +63,8 @@ const getWorstMember = (members: TemplateMember[]): TemplateMember =>
   members.reduce((worst, member) => (member.importance > worst.importance ? member : worst));
 
 /**
- * The title and summary written without a model. The title names the worst member, the one with
- * the highest importance among the signal and the members of the events it may relate to, and its
- * entity. The summary gives the signal's value against normal when the caller has the baseline,
- * lists the related events' members, declines the join and says no model wrote it.
+ * The title names the signal, or the most important member when the engine has assigned an event.
+ * The summary describes the measurement, candidate events or assignment, and the template's limits.
  */
 export const buildTemplate = ({
   judgeCase,
@@ -75,13 +73,16 @@ export const buildTemplate = ({
   judgeCase: JudgeCase;
   baseline?: BaselineComparisonResult;
 }): TemplateAnswer => {
-  const { signal } = judgeCase;
-  const relatedEvents = getRelatedEvents(judgeCase);
+  const { signal, assigned_event: assignment } = judgeCase;
+  const establishedRelationship = assignment?.relationship;
+  const relatedEvents = getRelatedEvents(judgeCase).filter(
+    ({ id }) => !assignment || id === assignment.event_id
+  );
   const relatedMembers = relatedEvents.flatMap(({ members }) => members);
-  const worst = getWorstMember([signal, ...relatedMembers]);
+  const headline = assignment ? getWorstMember([signal, ...relatedMembers]) : signal;
   const { title_max_length: titleLimit, summary_max_length: summaryLimit } = TRIAGER_ANSWER_LIMITS;
-  const suffixLimit = Math.max(Math.floor(titleLimit / 2), titleLimit - worst.title.length);
-  const serviceSuffix = ` (${worst.entity.name.slice(0, suffixLimit - 3)})`;
+  const suffixLimit = Math.max(Math.floor(titleLimit / 2), titleLimit - headline.title.length);
+  const serviceSuffix = ` (${headline.entity.name.slice(0, suffixLimit - 3)})`;
   const listed = relatedMembers
     .slice(0, MAX_LISTED_MEMBERS)
     .map(({ title, entity, measure, baseline: memberBaseline }) =>
@@ -91,6 +92,10 @@ export const buildTemplate = ({
     );
   const omitted = relatedMembers.length - listed.length;
 
+  const relationship = {
+    joined: 'Triage joined the signal to the event.',
+    reopened: 'Triage reopened the event for this series.',
+  };
   const lines = [
     `${signal.title} on ${signal.entity.type} ${signal.entity.name}: ${describeMeasure(
       signal,
@@ -98,17 +103,21 @@ export const buildTemplate = ({
     )}.`,
     ...(relatedEvents.length > 0
       ? [
-          `It may relate to ${relatedEvents.map(({ title }) => title).join('; ')}${
+          `${establishedRelationship ? 'Related event' : 'It may relate to'} ${relatedEvents
+            .map(({ title }) => title)
+            .join('; ')}${
             listed.length > 0
               ? `, whose members are ${listed.join('; ')}${omitted > 0 ? ` and ${omitted} more` : ''}`
               : ''
-          }. The join was not confirmed.`,
+          }. ${establishedRelationship ? relationship[establishedRelationship] : 'The join was not confirmed.'}`,
         ]
       : []),
   ];
-  const disclosure = ' Written without a model: the severity and any join are not confirmed.';
+  const disclosure = establishedRelationship
+    ? ' Written without a model: the severity is not confirmed.'
+    : ' Written without a model: the severity and any join are not confirmed.';
   return {
-    title: `${worst.title.slice(0, titleLimit - serviceSuffix.length)}${serviceSuffix}`,
+    title: `${headline.title.slice(0, titleLimit - serviceSuffix.length)}${serviceSuffix}`,
     summary: lines.join(' ').slice(0, summaryLimit - disclosure.length) + disclosure,
     severity: TEMPLATE_SEVERITY,
   };

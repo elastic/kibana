@@ -13,7 +13,7 @@ import {
 import { createRule, deleteAllRules } from '@kbn/detections-response-ftr-services';
 import { RULE_MANAGEMENT_RULES_URL_SEARCH } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management';
 import { MAX_SEARCH_RULES_SEARCH_TERM_LENGTH } from '@kbn/security-solution-plugin/server/lib/detection_engine/rule_management/api/rules/search_rules/request_schema_validation';
-import { getSimpleRule } from '../../../utils';
+import { getSimpleRule, stripMissingUiamApiKeyTag } from '../../../utils';
 import type { FtrProviderContext } from '../../../../../ftr_provider_context';
 
 export default ({ getService }: FtrProviderContext): void => {
@@ -109,7 +109,7 @@ export default ({ getService }: FtrProviderContext): void => {
       const rule = body.data[0] as Record<string, unknown>;
 
       expect(rule.name).to.be('Fields Test Rule');
-      expect(rule.tags).to.eql(['field-test-tag']);
+      expect(stripMissingUiamApiKeyTag(rule.tags as string[])).to.eql(['field-test-tag']);
       expect(rule.enabled).to.be(true);
 
       expect(rule.revision).to.be(undefined);
