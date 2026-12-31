@@ -8,21 +8,24 @@
 import React from 'react';
 import { EuiTextColor } from '@elastic/eui';
 import type { ApprovalProposal } from './types';
-import type { ProposalCaptionOptions } from './proposal_helpers';
 import { getProposalCaptionParts } from './proposal_helpers';
 
-export interface ProposalCaptionProps extends ProposalCaptionOptions {
+export interface ProposalCaptionProps {
   proposal: ApprovalProposal;
+  /** Adds the impact and the decision deadline. See `getProposalCaption`. */
+  includeRiskDetails?: boolean;
 }
 
 /** Shows the same line as `getProposalCaption`, with "Irreversible" in the danger color. */
-export const ProposalCaption = ({ proposal, ...options }: ProposalCaptionProps) => (
+export const ProposalCaption = ({ proposal, includeRiskDetails }: ProposalCaptionProps) => (
   <>
-    {getProposalCaptionParts(proposal, options).map(({ text, isIrreversible }, index) => (
-      <React.Fragment key={text}>
-        {index > 0 && ' • '}
-        {isIrreversible ? <EuiTextColor color="danger">{text}</EuiTextColor> : text}
-      </React.Fragment>
-    ))}
+    {getProposalCaptionParts(proposal, { includeRiskDetails }).map(
+      ({ text, isIrreversible }, index) => (
+        <React.Fragment key={text}>
+          {index > 0 && ' • '}
+          {isIrreversible ? <EuiTextColor color="danger">{text}</EuiTextColor> : text}
+        </React.Fragment>
+      )
+    )}
   </>
 );

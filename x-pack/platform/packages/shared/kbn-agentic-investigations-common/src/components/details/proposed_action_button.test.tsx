@@ -56,23 +56,10 @@ describe('ProposedActionButton', () => {
     );
   });
 
-  it('shows "No action type" on the card and in the modal for an untyped Nightshift proposal', () => {
-    renderButton({
-      proposal: {
-        ...mockProposal,
-        origin: 'nightshift',
-        category: undefined,
-        action: undefined,
-        expiresAt: '2999-01-05T17:00:00.000Z',
-      },
-    });
+  it('says "No action type" when the proposal has neither a category nor a reversibility', () => {
+    renderButton({ proposal: { ...mockProposal, category: undefined, action: undefined } });
 
     expect(screen.getByText('No action type')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('proposedAction'));
-
-    expect(
-      within(screen.getByRole('dialog')).getByText(/^No action type • Expires on /)
-    ).toBeInTheDocument();
   });
 
   it('shows "Irreversible" in the danger color', () => {

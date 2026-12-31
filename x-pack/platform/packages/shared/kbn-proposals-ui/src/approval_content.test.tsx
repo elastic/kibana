@@ -213,7 +213,7 @@ describe('ApprovalContent', () => {
     expect(onDismiss).not.toHaveBeenCalled();
   });
 
-  it('renders a caption derived from the proposal, e.g. category, reversibility and impact', () => {
+  it('renders a caption derived from the proposal, e.g. category and reversibility, without impact', () => {
     renderContent({
       proposal: {
         ...baseProposal,
@@ -221,15 +221,13 @@ describe('ApprovalContent', () => {
         action: { name: 'Block IP', reversible: true, approvalPolicy: 'always-gate' },
       },
     });
-    expect(screen.getByText('Configure • Reversible • Critical impact')).toBeInTheDocument();
+    expect(screen.getByText('Configure • Reversible')).toBeInTheDocument();
   });
 
-  it('drops category and reversibility from the caption when the proposal has neither, keeping impact', () => {
-    // Every proposal carries an impact, so the caption itself is never fully empty — only its
-    // category/reversibility parts are conditional.
+  it('never shows the impact in the caption', () => {
     renderContent({ proposal: { ...baseProposal, category: undefined, action: undefined } });
     expect(screen.queryByText(/reversible/i)).not.toBeInTheDocument();
-    expect(screen.getByText('Critical impact')).toBeInTheDocument();
+    expect(screen.queryByText(/impact/i)).not.toBeInTheDocument();
   });
 
   it('adds the decision deadline to the caption when the proposal carries one', () => {
@@ -244,7 +242,7 @@ describe('ApprovalContent', () => {
     });
     const formattedDeadline = moment(expiresAt).format(DATE_TIME_FORMAT);
     expect(
-      screen.getByText(`Configure • Reversible • Critical impact • Expires on ${formattedDeadline}`)
+      screen.getByText(`Configure • Reversible • Expires on ${formattedDeadline}`)
     ).toBeInTheDocument();
   });
 
@@ -261,7 +259,7 @@ describe('ApprovalContent', () => {
         status: 'succeeded',
       },
     });
-    expect(screen.getByText('Configure • Reversible • Critical impact')).toBeInTheDocument();
+    expect(screen.getByText('Configure • Reversible')).toBeInTheDocument();
     expect(screen.getByTestId('approvalContent-outcome')).toHaveTextContent(
       /^Applied • elastic on 1 Jan 2024, \d{2}:\d{2}$/
     );
@@ -272,7 +270,7 @@ describe('ApprovalContent', () => {
     renderContent({ proposal: { ...baseProposal, status: 'expired', expiresAt } });
     const formattedDeadline = moment(expiresAt).format(DATE_TIME_FORMAT);
     expect(
-      screen.getByText(`Critical impact • Expired on ${formattedDeadline}`)
+      screen.getByText(`Expired on ${formattedDeadline}`)
     ).toBeInTheDocument();
   });
 
@@ -500,7 +498,7 @@ describe('ApprovalContent', () => {
     it('reads its category as "Apply manually" in the caption', () => {
       renderContent({ proposal: todoProposal });
 
-      expect(screen.getByText(/Apply manually • .+ impact/)).toBeInTheDocument();
+      expect(screen.getByText(/^Apply manually/)).toBeInTheDocument();
     });
 
     it('keeps Approve and Decline for a proposal without an action in another category', () => {

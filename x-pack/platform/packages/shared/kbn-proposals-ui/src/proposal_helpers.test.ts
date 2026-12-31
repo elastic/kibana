@@ -106,20 +106,12 @@ describe('getProposalCaption', () => {
     expect(getProposalCaption(proposal())).toBeUndefined();
   });
 
-  it('omits impact and the deadline by default, even when the proposal carries both', () => {
+  it('omits the deadline by default, even when the proposal carries both', () => {
     expect(
       getProposalCaption(
         proposal({ category: 'configure', impact: 'high', expiresAt: '2999-01-05T17:00:00.000Z' })
       )
     ).toBe('Configure');
-  });
-
-  it('appends impact when includeRiskDetails is set', () => {
-    expect(
-      getProposalCaption(proposal({ category: 'configure', impact: 'high' }), {
-        includeRiskDetails: true,
-      })
-    ).toBe('Configure • High impact');
   });
 
   it('appends the decision deadline, formatted the same way the host renders any other date', () => {
@@ -129,7 +121,7 @@ describe('getProposalCaption', () => {
       getProposalCaption(proposal({ category: 'configure', impact: 'high', expiresAt }), {
         includeRiskDetails: true,
       })
-    ).toBe(`Configure • High impact • Expires on ${formattedDeadline}`);
+    ).toBe(`Configure • Expires on ${formattedDeadline}`);
   });
 
   it('shows the expiry date and time once the decision window has passed', () => {
@@ -140,7 +132,7 @@ describe('getProposalCaption', () => {
         proposal({ category: 'configure', impact: 'high', status: 'expired', expiresAt }),
         { includeRiskDetails: true }
       )
-    ).toBe(`Configure • High impact • Expired on ${formattedDeadline}`);
+    ).toBe(`Configure • Expired on ${formattedDeadline}`);
   });
 
   it('says the workflow stopped, not when it would have expired, once the proposal is aborted', () => {
@@ -154,7 +146,7 @@ describe('getProposalCaption', () => {
         }),
         { includeRiskDetails: true }
       )
-    ).toBe('Configure • High impact • Stopped before a decision');
+    ).toBe('Configure • Stopped before a decision');
   });
 
   it('omits the deadline once someone has decided, since it no longer applies', () => {
@@ -169,7 +161,7 @@ describe('getProposalCaption', () => {
         }),
         { includeRiskDetails: true }
       )
-    ).toBe('Configure • High impact');
+    ).toBe('Configure');
   });
 
   it('omits the deadline segment entirely when the proposal carries no expiresAt', () => {
@@ -177,7 +169,7 @@ describe('getProposalCaption', () => {
       getProposalCaption(proposal({ category: 'configure', impact: 'high' }), {
         includeRiskDetails: true,
       })
-    ).toBe('Configure • High impact');
+    ).toBe('Configure');
   });
 });
 

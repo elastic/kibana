@@ -17,8 +17,6 @@ export interface ApprovalModalProps {
   readOnly?: boolean;
   alwaysAllow?: AlwaysAllowOption;
   proposal: ApprovalProposal;
-  /** See `ApprovalContentProps.actionTypeFallback`. */
-  actionTypeFallback?: string;
   onConfirm: () => Promise<void>;
   onClose: () => void;
   /**
@@ -64,7 +62,6 @@ export const ApprovalModal = memo<ApprovalModalProps>(
     readOnly = false,
     alwaysAllow,
     proposal,
-    actionTypeFallback,
     onConfirm,
     onClose,
     onDismiss,
@@ -87,8 +84,6 @@ export const ApprovalModal = memo<ApprovalModalProps>(
         <ApprovalContent
           proposal={proposal}
           titleId={titleId}
-          hideImpact={proposal.origin === 'nightshift'}
-          actionTypeFallback={actionTypeFallback}
           isSubmitting={isSubmitting}
           currentActorName={currentActorName}
           alwaysAllow={alwaysAllow}

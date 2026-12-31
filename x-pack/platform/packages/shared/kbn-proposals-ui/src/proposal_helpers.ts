@@ -23,16 +23,6 @@ export const formatDateTime = (iso: string): string => moment(iso).format(DATE_T
 const toSentenceCase = (value: string): string =>
   value.length > 0 ? `${value[0].toUpperCase()}${value.slice(1)}` : value;
 
-const impactCaptionPart = (proposal: ApprovalProposal): string | undefined => {
-  const impact = proposal.impact ?? proposal.action?.impact;
-  return impact === undefined
-    ? undefined
-    : i18n.translate('xpack.proposals.approvalModal.caption.impact', {
-        defaultMessage: '{impact} impact',
-        values: { impact: toSentenceCase(impact) },
-      });
-};
-
 /**
  * Returns `undefined` when there is no deadline, or once someone has decided, since the deadline
  * no longer applies then. A past deadline still returns text. An aborted proposal says so instead
@@ -64,22 +54,10 @@ export interface ProposalCaptionPart {
   isIrreversible?: boolean;
 }
 
-export interface ProposalCaptionOptions {
-  /** Adds the impact and the decision deadline. */
-  includeRiskDetails?: boolean;
-  /** Hides the impact while keeping the decision deadline. */
-  hideImpact?: boolean;
-  actionTypeFallback?: string;
-}
-
 /** Returns the parts of the caption line, in display order. See {@link getProposalCaption}. */
 export const getProposalCaptionParts = (
   proposal: ApprovalProposal,
-  {
-    includeRiskDetails = false,
-    hideImpact = false,
-    actionTypeFallback,
-  }: ProposalCaptionOptions = {}
+  { includeRiskDetails = false }: { includeRiskDetails?: boolean } = {}
 ): ProposalCaptionPart[] => {
   const category = proposal.action?.category ?? proposal.category;
   const isReversible = proposal.action?.reversible;
@@ -92,18 +70,13 @@ export const getProposalCaptionParts = (
               ? APPROVAL_MODAL_TRANSLATIONS.todoCategory
               : toSentenceCase(category),
         },
-    category === undefined && isReversible === undefined && actionTypeFallback
-      ? { text: actionTypeFallback }
-      : undefined,
     isReversible === undefined
       ? undefined
       : isReversible
         ? { text: APPROVAL_MODAL_TRANSLATIONS.reversible }
         : { text: APPROVAL_MODAL_TRANSLATIONS.irreversible, isIrreversible: true },
     ...(includeRiskDetails
-      ? [hideImpact ? undefined : impactCaptionPart(proposal), deadlineCaptionPart(proposal)].map(
-          (text) => (text === undefined ? undefined : { text })
-        )
+      ? [deadlineCaptionPart(proposal)].map((text) => (text === undefined ? undefined : { text }))
       : []),
   ];
   return parts.filter(
@@ -115,12 +88,12 @@ export const getProposalCaptionParts = (
  * Returns the line under a proposal title: its category and whether it is reversible.
  * Returns `undefined` when the proposal has neither.
  *
- * Set `includeRiskDetails` to add the impact and the decision deadline. Use it for one proposal,
+ * Set `includeRiskDetails` to add the decision deadline. Use it for one proposal,
  * such as in the modal. Do not use it for a list of rows, because the repeated text is noisy.
  */
 export const getProposalCaption = (
   proposal: ApprovalProposal,
-  options: ProposalCaptionOptions = {}
+  options: { includeRiskDetails?: boolean } = {}
 ): string | undefined => {
   const parts = getProposalCaptionParts(proposal, options);
   return parts.length > 0 ? parts.map(({ text }) => text).join(' • ') : undefined;

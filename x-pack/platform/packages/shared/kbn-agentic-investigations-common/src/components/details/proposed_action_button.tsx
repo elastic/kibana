@@ -272,11 +272,6 @@ export const ProposedActionButton = memo<ProposedActionButtonProps>(
         {isModalOpen && (
           <ApprovalModal
             proposal={proposal}
-            actionTypeFallback={
-              proposal.origin === 'nightshift' && hasNoType
-                ? DETAILS_FLYOUT_LABELS.proposedAction.noTypeCaption
-                : undefined
-            }
             readOnly={readOnly}
             onConfirm={onConfirm}
             onClose={closeModal}
