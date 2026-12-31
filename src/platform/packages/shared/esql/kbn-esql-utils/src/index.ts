@@ -164,6 +164,10 @@ export {
 } from './utils/get_columns_with_highlights';
 export { buildRenameSourceFieldMap } from './utils/build_rename_source_field_map';
 export {
+  getNumericBucketBounds,
+  type NumericBucketBounds,
+} from './utils/get_numeric_bucket_bounds';
+export {
   convertFiltersToESQLExpression,
   convertEsqlFiltersToESQLExpression,
 } from './utils/convert_filters_to_esql';
