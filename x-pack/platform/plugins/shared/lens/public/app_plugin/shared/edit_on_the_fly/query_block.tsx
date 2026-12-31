@@ -4,7 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import React from 'react';
+import React, { useMemo } from 'react';
 import { css } from '@emotion/react';
 
 import type { UseEuiTheme } from '@elastic/eui';
@@ -52,7 +52,7 @@ const queryAriaLabel = i18n.translate('xpack.lens.config.queryBlockAriaLabel', {
 /** Read-only query that scrolls when long; the copy button stays in the corner. */
 export const QueryBlock: React.FunctionComponent<{ query: string }> = ({ query }) => {
   const styles = useMemoCss(queryBlockStyles);
-  const printedQuery = esql(query).print('wrapping');
+  const printedQuery = useMemo(() => esql(query).print('wrapping'), [query]);
 
   return (
     <div css={styles.root}>
