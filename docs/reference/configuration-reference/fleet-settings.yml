@@ -80,6 +80,20 @@ groups:
           ech: unavailable
           self: ga
 
+      - setting: xpack.fleet.packageVerification.mode
+        description: |
+          How {{fleet}} handles a {{package-manager}} package that has no signature, or whose signature cannot be retrieved, when a verification key is configured. With `enforce`, installing the package fails unless it is forced. With `warn`, the package is installed and marked as unverified, which is intended for self-hosted registries that serve unsigned packages. With `off`, package signatures are not verified. A package whose signature does not match is rejected in both `enforce` and `warn` modes unless the installation is forced.
+        datatype: enum
+        default: enforce
+        options:
+          - option: enforce
+          - option: warn
+          - option: "off"
+        applies_to:
+          stack: ga
+          ech: unavailable
+          self: ga
+
   - group: "{{fleet}} settings"
     id: _fleet_settings
     note: "The `xpack.fleet.agents.elasticsearch.*` settings are intended for a quickstart setup. For more advanced use cases, use the `xpack.fleet.outputs` setting to preconfigure outputs."

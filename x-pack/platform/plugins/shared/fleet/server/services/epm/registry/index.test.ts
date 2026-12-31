@@ -68,6 +68,7 @@ jest.mock('../packages/bundled_packages', () => ({
 }));
 
 jest.mock('../packages/package_verification', () => ({
+  isPackageVerificationBlocking: () => false,
   verifyPackageArchiveSignature: (
     pkgName: string,
     pkgVersion: string,

@@ -51,7 +51,10 @@ export function createTestConfig(options: CreateTestConfigOptions) {
           `--serverless=${options.serverlessProject}`,
           ...(options.kbnServerArgs || []),
           ...(enableFleetDockerRegistry && dockerRegistryPort
-            ? [`--xpack.fleet.registryUrl=http://localhost:${dockerRegistryPort}`]
+            ? [
+                `--xpack.fleet.registryUrl=http://localhost:${dockerRegistryPort}`,
+                `--xpack.fleet.packageVerification.mode=warn`,
+              ]
             : []),
         ],
       },

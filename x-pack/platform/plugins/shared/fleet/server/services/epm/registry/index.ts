@@ -54,7 +54,10 @@ import { getBundledPackageByName } from '../packages/bundled_packages';
 
 import { resolveDataStreamFields, resolveDataStreamsMap, withPackageSpan } from '../packages/utils';
 
-import { verifyPackageArchiveSignature } from '../packages/package_verification';
+import {
+  isPackageVerificationBlocking,
+  verifyPackageArchiveSignature,
+} from '../packages/package_verification';
 
 import type { ArchiveIterator } from '../../../../common/types';
 
@@ -615,7 +618,7 @@ export async function fetchArchiveBuffer({
         logger,
       });
 
-      if (verificationResult.verificationStatus === 'unverified' && !ignoreUnverified) {
+      if (isPackageVerificationBlocking(verificationResult) && !ignoreUnverified) {
         throw new PackageFailedVerificationError(pkgName, pkgVersion);
       }
       return { archiveBuffer, archivePath, verificationResult };
@@ -661,15 +664,11 @@ export async function getPackageArchiveSignatureOrUndefined({
     return undefined;
   }
 
-  try {
-    const res = await fetchFile(signaturePath);
-
-    if (res?.body) return streamToString(res.body);
-    return undefined;
-  } catch (e) {
-    logger.error(`Error retrieving package signature at '${signaturePath}' : ${e}`);
-    return undefined;
+  const res = await fetchFile(signaturePath);
+  if (!res?.body) {
+    throw new RegistryResponseError(`Empty package signature at '${signaturePath}'`);
   }
+  return streamToString(res.body);
 }
 
 export function groupPathsByService(paths: string[]): AssetsGroupedByServiceByType {

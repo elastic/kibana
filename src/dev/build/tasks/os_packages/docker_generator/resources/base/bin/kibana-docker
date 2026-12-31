@@ -364,6 +364,7 @@ kibana_vars=(
     xpack.fleet.agents.tlsCheckDisabled
     xpack.fleet.packages
     xpack.fleet.packageVerification.gpgKeyPath
+    xpack.fleet.packageVerification.mode
     xpack.fleet.registryProxyUrl
     xpack.fleet.registryUrl
     xpack.graph.canEditDrillDownUrls

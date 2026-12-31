@@ -1006,8 +1006,8 @@ const expectAssetsInstalled = ({
               latest_install_failed_attempts: [],
               rolled_back: false,
               install_format_schema_version: FLEET_INSTALL_FORMAT_VERSION,
-              verification_status: 'unknown',
-              verification_key_id: null,
+              verification_status: 'unverified',
+              verification_key_id: 'd2a182a7b0e00c14',
             }
           : {
               installed_kibana: [
@@ -1317,8 +1317,8 @@ const expectAssetsInstalled = ({
               latest_install_failed_attempts: [],
               rolled_back: false,
               install_format_schema_version: FLEET_INSTALL_FORMAT_VERSION,
-              verification_status: 'unknown',
-              verification_key_id: null,
+              verification_status: 'unverified',
+              verification_key_id: 'd2a182a7b0e00c14',
             };
 
       expectedSavedObject.installed_es

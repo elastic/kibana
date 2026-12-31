@@ -357,6 +357,13 @@ export const config: PluginConfigDescriptor = {
       }),
       packageVerification: schema.object({
         gpgKeyPath: schema.string({ defaultValue: DEFAULT_GPG_KEY_PATH }),
+        // How a package without a signature is handled when a verification key is configured.
+        // 'enforce' rejects its install unless forced, 'warn' installs it as unverified, 'off' skips
+        // signature verification.
+        mode: schema.oneOf(
+          [schema.literal('enforce'), schema.literal('warn'), schema.literal('off')],
+          { defaultValue: 'enforce' }
+        ),
       }),
       /**
        * For internal use. A list of string values (comma delimited) that will enable experimental

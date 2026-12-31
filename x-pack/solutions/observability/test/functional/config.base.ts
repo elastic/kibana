@@ -34,7 +34,10 @@ export async function getFunctionalConfig({ readConfigFile }: FtrConfigProviderC
       serverArgs: [
         ...xPackPlatformFunctionalTestsConfig.get('kbnTestServer.serverArgs'),
         ...(dockerRegistryPort
-          ? [`--xpack.fleet.registryUrl=http://localhost:${dockerRegistryPort}`]
+          ? [
+              `--xpack.fleet.registryUrl=http://localhost:${dockerRegistryPort}`,
+              `--xpack.fleet.packageVerification.mode=warn`,
+            ]
           : []),
       ],
     },

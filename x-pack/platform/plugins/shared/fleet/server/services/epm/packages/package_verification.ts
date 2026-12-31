@@ -83,6 +83,9 @@ export async function _readGpgKey(): Promise<Key | undefined> {
   return key;
 }
 
+const getPackageVerificationMode = () =>
+  appContextService.getConfig()?.packageVerification?.mode ?? 'enforce';
+
 export async function verifyPackageArchiveSignature({
   pkgName,
   pkgVersion,
@@ -94,28 +97,37 @@ export async function verifyPackageArchiveSignature({
   pkgArchiveBuffer: Buffer | undefined;
   logger: Logger;
 }): Promise<PackageVerificationResult> {
+  if (getPackageVerificationMode() === 'off') {
+    logger.debug(`Package verification is turned off, not verifying ${pkgName}-${pkgVersion}`);
+    return { verificationStatus: 'unknown' };
+  }
+
   const verificationKey = await getGpgKeyOrUndefined();
-  const result: PackageVerificationResult = { verificationStatus: 'unknown' };
   if (!verificationKey) {
     logger.warn(`Not performing package verification as no local verification key found`);
-    return result;
+    return { verificationStatus: 'unknown' };
   }
-  const pkgArchiveSignature = await Registry.getPackageArchiveSignatureOrUndefined({
-    pkgName,
-    pkgVersion,
-    logger,
-  });
+  const verificationKeyId = verificationKey.getKeyID().toHex();
+
+  let pkgArchiveSignature: string | undefined;
+  try {
+    pkgArchiveSignature = await Registry.getPackageArchiveSignatureOrUndefined({
+      pkgName,
+      pkgVersion,
+      logger,
+    });
+  } catch (e) {
+    logger.warn(`Unable to retrieve the signature of package ${pkgName}-${pkgVersion}: ${e}`);
+  }
 
   if (!pkgArchiveSignature) {
-    logger.warn(
-      `Package ${pkgName}-${pkgVersion} has no corresponding signature. Skipping verification.`
-    );
-    return result;
+    logger.warn(`Package ${pkgName}-${pkgVersion} has no signature, it is unverified.`);
+    return { verificationStatus: 'unverified', verificationKeyId, signatureUnavailable: true };
   }
 
   if (!pkgArchiveBuffer) {
-    logger.warn(`Archive not found for package ${pkgName}-${pkgVersion}. Skipping verification.`);
-    return result;
+    logger.warn(`Archive not found for package ${pkgName}-${pkgVersion}, it is unverified.`);
+    return { verificationStatus: 'unverified', verificationKeyId };
   }
 
   const { isVerified, keyId } = await _verifyPackageSignature({
@@ -127,6 +139,15 @@ export async function verifyPackageArchiveSignature({
 
   return { verificationStatus: isVerified ? 'verified' : 'unverified', verificationKeyId: keyId };
 }
+
+/** Whether a verification result prevents installing the package, unless it is forced. */
+export const isPackageVerificationBlocking = ({
+  verificationStatus,
+  signatureUnavailable,
+}: PackageVerificationResult): boolean => {
+  if (verificationStatus !== 'unverified') return false;
+  return !(signatureUnavailable && getPackageVerificationMode() === 'warn');
+};
 
 async function _verifyPackageSignature({
   pkgArchiveBuffer,

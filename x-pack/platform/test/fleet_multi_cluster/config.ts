@@ -47,7 +47,10 @@ export default async function ({ readConfigFile }: FtrConfigProviderContext) {
         ...xpackFunctionalConfig.get('kbnTestServer.serverArgs'),
         `--xpack.fleet.syncIntegrations.taskInterval=5s`,
         ...(dockerRegistryPort
-          ? [`--xpack.fleet.registryUrl=http://localhost:${dockerRegistryPort}`]
+          ? [
+              `--xpack.fleet.registryUrl=http://localhost:${dockerRegistryPort}`,
+              `--xpack.fleet.packageVerification.mode=warn`,
+            ]
           : []),
         `--xpack.fleet.internal.registry.kibanaVersionCheckEnabled=false`,
         `--logging.loggers=${JSON.stringify([

@@ -52,7 +52,10 @@ export function createTestConfig<
           '--xpack.fleet.productVersionsApiTimeoutMs=5000',
           ...(options.kbnServerArgs ?? []),
           ...(enableFleetDockerRegistry && dockerRegistryPort
-            ? [`--xpack.fleet.registryUrl=http://localhost:${dockerRegistryPort}`]
+            ? [
+                `--xpack.fleet.registryUrl=http://localhost:${dockerRegistryPort}`,
+                `--xpack.fleet.packageVerification.mode=warn`,
+              ]
             : []),
         ],
       },

@@ -125,6 +125,8 @@ import { type PackageVerificationStatus } from '../../common/types';
 export interface PackageVerificationResult {
   verificationKeyId?: string;
   verificationStatus: PackageVerificationStatus;
+  // Set when the package is unverified because no signature could be obtained for it.
+  signatureUnavailable?: boolean;
 }
 
 import { GetAutoUpgradeAgentsStatusResponseSchema } from '../../common/types/rest_spec/agent_policy';
