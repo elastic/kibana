@@ -6,10 +6,10 @@
  */
 
 import type { BaseMetadata } from '@kbn/connector-specs';
-import { setMeta } from '@kbn/connector-specs';
+import { addMeta } from '@kbn/connector-specs';
 import { z } from '@kbn/zod/v4';
 import { fromJSONSchema } from '@kbn/zod/v4/from_json_schema';
-import { withPattern, withRequiredGroups } from './input_constraints';
+import { describeWithRequiredGroups, withPattern, withRequiredGroups } from './input_constraints';
 import type { DeclarativeFieldMeta, DeclarativeJsonSchema } from './types';
 import { DeclarativeConnectorSpecError } from './types';
 
@@ -56,7 +56,8 @@ const applyFieldMeta = (
   if (description !== undefined) {
     meta.description = description;
   }
-  result = setMeta(result, meta);
+  // Added to what is there, such as the pattern.
+  result = addMeta(result, meta);
   return result;
 };
 
@@ -123,14 +124,14 @@ export const declarativeJsonSchemaToZod = (definition: DeclarativeJsonSchema): z
       if (property.default !== undefined) {
         field = field.default(property.default);
       }
-      shape[key] = applyFieldMeta(field, property.meta, property.description);
+      shape[key] = applyFieldMeta(field, property.meta, describeWithRequiredGroups(property));
     }
     const objectSchema =
       definition.additionalProperties === false ? z.strictObject(shape) : z.looseObject(shape);
     return applyFieldMeta(
       withRequiredGroups(objectSchema, definition),
       definition.meta,
-      definition.description
+      describeWithRequiredGroups(definition)
     );
   }
 

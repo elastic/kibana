@@ -112,7 +112,7 @@ export interface DeclarativeRequest {
 
 /**
  * Chooses a request variant from the inputs and config. Every listed path must be set (`set`) or
- * unset (`unset`); a path is set when its value is neither undefined nor null.
+ * unset (`unset`); a path is set unless its value is undefined, so null counts as set.
  */
 export interface DeclarativeRequestWhen {
   set?: string[];

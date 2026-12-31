@@ -46,23 +46,48 @@ const isGroupSet = ({ required }: DeclarativeRequiredGroup, value: Record<string
 const describeGroups = (groups: DeclarativeRequiredGroup[]): string =>
   groups.map(({ required }) => required.join(' and ')).join('; or ');
 
+type RequiredGroups = Pick<DeclarativeJsonSchema, 'oneOf' | 'anyOf'>;
+
+const oneOfMessage = (groups: DeclarativeRequiredGroup[]) =>
+  `Provide exactly one of: ${describeGroups(groups)}`;
+const anyOfMessage = (groups: DeclarativeRequiredGroup[]) =>
+  `Provide at least one of: ${describeGroups(groups)}`;
+
+/**
+ * The description of a schema with its `oneOf` and `anyOf` in words. The JSON Schema agents and
+ * Workflows see has them only there: LLM APIs refuse a tool with either keyword at the top level
+ * of its input.
+ */
+export const describeWithRequiredGroups = ({
+  description,
+  oneOf,
+  anyOf,
+}: RequiredGroups & Pick<DeclarativeJsonSchema, 'description'>): string | undefined => {
+  const sentences = [
+    ...(description ? [description] : []),
+    ...(oneOf ? [`${oneOfMessage(oneOf)}.`] : []),
+    ...(anyOf ? [`${anyOfMessage(anyOf)}.`] : []),
+  ];
+  return sentences.length > 0 ? sentences.join(' ') : description;
+};
+
 /** Adds the `oneOf` and `anyOf` of an object schema: which properties must be given together. */
 export const withRequiredGroups = (
   schema: z.ZodType,
-  { oneOf, anyOf }: Pick<DeclarativeJsonSchema, 'oneOf' | 'anyOf'>
+  { oneOf, anyOf }: RequiredGroups
 ): z.ZodType => {
   let result = schema;
   if (oneOf) {
     result = result.refine(
       (value) =>
         oneOf.filter((group) => isGroupSet(group, value as Record<string, unknown>)).length === 1,
-      { message: `Provide exactly one of: ${describeGroups(oneOf)}` }
+      { message: oneOfMessage(oneOf) }
     );
   }
   if (anyOf) {
     result = result.refine(
       (value) => anyOf.some((group) => isGroupSet(group, value as Record<string, unknown>)),
-      { message: `Provide at least one of: ${describeGroups(anyOf)}` }
+      { message: anyOfMessage(anyOf) }
     );
   }
   return result;

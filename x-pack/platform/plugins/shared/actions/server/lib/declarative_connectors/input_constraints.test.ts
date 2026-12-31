@@ -66,6 +66,21 @@ describe('pattern', () => {
     });
   });
 
+  it('stays in the JSON Schema of a field with UI metadata and no description', () => {
+    const path: DeclarativeJsonSchema = { type: 'string', pattern: '^/', meta: { label: 'Path' } };
+    const schema = declarativeJsonSchemaToZod({
+      type: 'object',
+      properties: { path, optionalPath: path },
+      required: ['path'],
+    });
+    expect(z.toJSONSchema(schema)).toMatchObject({
+      properties: {
+        path: { pattern: '^/', label: 'Path' },
+        optionalPath: { pattern: '^/', label: 'Path' },
+      },
+    });
+  });
+
   it.each(['(', '(?=a)', '(a)\\1'])('reports %s as invalid', (pattern) => {
     expect(getPatternError(pattern)).toEqual(expect.any(String));
   });
@@ -115,6 +130,31 @@ describe('oneOf and anyOf', () => {
     const schema: DeclarativeJsonSchema = { type: 'object', properties, anyOf: groups };
     expect(accepts(schema, { id: '1', name: 'a', domain: 'b' })).toBe(true);
     expect(messages(schema, {})).toEqual(['Provide at least one of: id; or name and domain']);
+  });
+
+  it('says so in the description, as LLM APIs refuse the keywords at the top level', () => {
+    const target: DeclarativeJsonSchema = {
+      type: 'object',
+      properties,
+      description: 'What to block.',
+      oneOf: groups,
+    };
+    const schema = z.toJSONSchema(
+      declarativeJsonSchemaToZod({
+        type: 'object',
+        properties: { ...properties, target },
+        anyOf: groups,
+      })
+    );
+    expect(schema).toMatchObject({
+      description: 'Provide at least one of: id; or name and domain.',
+      properties: {
+        target: {
+          description: 'What to block. Provide exactly one of: id; or name and domain.',
+        },
+      },
+    });
+    expect(schema).not.toHaveProperty('anyOf');
   });
 
   it('keeps refusing unknown properties', () => {

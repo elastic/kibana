@@ -51,6 +51,26 @@ describe('executeDeclarativeRequest', () => {
     expect(requestSpy.mock.calls[0][0]?.params).not.toHaveProperty('someOtherParam');
   });
 
+  it('sends no headers of its own when a conditional value drops them all', async () => {
+    const { client } = createRecordingAxiosClient({}, () => ({
+      data: {},
+      status: 200,
+      headers: {},
+    }));
+    const requestSpy = jest.spyOn(client, 'request');
+    const request = {
+      method: 'GET' as const,
+      url: 'https://api.abuseipdb.com/api/v2/check',
+      headers: { $ifSet: 'input.etag', value: { 'If-Match': '{{ input.etag }}' } },
+    };
+
+    await executeDeclarativeRequest({ client, request, input: {}, config });
+    await executeDeclarativeRequest({ client, request, input: { etag: 'abc' }, config });
+
+    expect(requestSpy.mock.calls[0][0]?.headers).not.toHaveProperty('If-Match');
+    expect(requestSpy.mock.calls[1][0]?.headers).toMatchObject({ 'If-Match': 'abc' });
+  });
+
   it('sends reportIp as URLSearchParams and keeps JSON as the default body', async () => {
     const { client } = createRecordingAxiosClient({}, () => ({
       data: { data: { ip: '1.2.3.4' } },

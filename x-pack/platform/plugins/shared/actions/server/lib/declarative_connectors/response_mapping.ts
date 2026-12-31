@@ -211,11 +211,16 @@ export const decodeErrorBody = (data: unknown): unknown => {
   }
 };
 
+// A quoted parameter value can hold any character, also the `,`, `;` and `<` that separate links.
+const LINK_PARAM = String.raw`\s*;(?:\s*([^\s=;,<"]+)(?:\s*=(?:\s*(?:"((?:[^"\\]|\\.)*)"|([^\s";,<]+)))?)?)?`;
+const LINK_PARAMS = new RegExp(LINK_PARAM, 'g');
+const LINKS = new RegExp(`<([^<>]*)>((?:${LINK_PARAM.replace(/\((?!\?)/g, '(?:')})*)`, 'g');
+
 /** The URL of the `rel="next"` entry of a Link header (RFC 8288). */
 export const parseNextLinkHeader = (header: string | undefined): string | undefined => {
-  for (const [, target, params] of (header ?? '').matchAll(/<([^>]*)>((?:\s*;[^,<]*)*)/g)) {
-    const rel = params.match(/;\s*rel\s*=\s*(?:"([^"]*)"|([^\s;]+))/i);
-    const relations = (rel?.[1] ?? rel?.[2] ?? '').toLowerCase().split(/\s+/);
+  for (const [, target, params] of (header ?? '').matchAll(LINKS)) {
+    const rel = [...params.matchAll(LINK_PARAMS)].find(([, name]) => name?.toLowerCase() === 'rel');
+    const relations = (rel?.[2] ?? rel?.[3] ?? '').toLowerCase().split(/\s+/);
     if (relations.includes('next')) {
       return target;
     }

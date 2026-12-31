@@ -280,12 +280,27 @@ describe('parseNextLinkHeader', () => {
     ['<https://a.example/?p=2>; rel="next"', 'https://a.example/?p=2'],
     ['<https://a.example/?a=1,2>; rel=next', 'https://a.example/?a=1,2'],
     ['<https://a.example/1>; rel="last", </2>; title="x"; rel="prefetch next"', '/2'],
+    ['</items?page=2>; title="Page 2, more items"; rel="next"', '/items?page=2'],
+    ['</1>; title="a <b>; rel=next, c"; rel="prev", </2>; REL = next', '/2'],
+    ['</1>; title="say \\"hi\\", ok"; rel="next"', '/1'],
+    ['</1>; title="; rel=next"', undefined],
+    ['</1>; crossorigin; rel=next; type=text/html', '/1'],
     ['<https://a.example/1>; rel="last"', undefined],
     ['', undefined],
     [undefined, undefined],
   ])('reads %s', (header, expected) => {
     expect(parseNextLinkHeader(header)).toBe(expected);
   });
+});
+
+it('reads a hostile Link header in linear time', () => {
+  const startedAt = Date.now();
+  for (const start of ['</a>', '</a>;', '</a>; b', '</a>; b=', '</a>; b="']) {
+    for (const part of ['<', '</a>;', '; a', ' ', '</a>; b="', '\\"']) {
+      expect(parseNextLinkHeader(`${start}${part.repeat(20_000)}!`)).toBeUndefined();
+    }
+  }
+  expect(Date.now() - startedAt).toBeLessThan(2000);
 });
 
 describe('responseMappingSchema', () => {

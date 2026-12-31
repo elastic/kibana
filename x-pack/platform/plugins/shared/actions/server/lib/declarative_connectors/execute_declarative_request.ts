@@ -416,7 +416,8 @@ export const executeDeclarativeRequest = async ({
   const request = selectRequestVariant(requestOrVariants, { input, config });
   const context: TemplateContext = { input, config: config ?? {} };
   const url = buildUrl(request, context, originConfig);
-  const renderedHeaders = toHeaderRecord(renderTemplateValue(request.headers ?? {}, context));
+  // A conditional value can drop the headers as a whole.
+  const renderedHeaders = toHeaderRecord(renderTemplateValue(request.headers, context) ?? {});
   const renderedQuery = renderTemplateValue(request.query ?? {}, context);
   const renderedBody =
     request.body === undefined ? undefined : renderTemplateValue(request.body, context);
