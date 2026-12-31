@@ -232,6 +232,18 @@ Two clients, two identities:
   registered with Core, which installs a stream's template only on its first `initializeClient`, so
   their writes go through Core's data stream client: the same kibana_system user.
 
+Events live in `.rule-events`. The hidden `.nightshift-detection_engine-triage-queue` data stream
+retains immutable queue revisions for 30 days. Core scopes writes and searches to the run's space.
+Each series and bucket progresses from pending to decided to published. A delayed enqueue cannot
+outrank a saved decision or publication. Resume the saved decision on retry.
+
+Deduplicate `queue_id` across pages within each tick. After rollover, replaying a reading with a
+different priority can place it on another page. Deferred entries stay eligible for later ticks.
+
+Run triage under the existing `SpaceRunLock`. Concurrent appends cannot enforce exclusive ownership.
+Before tick integration, verify the replay window fits retention and handle ambiguous publication
+acknowledgements.
+
 ## Activity log
 
 Every run records what it decided, in words for people, in the hidden
