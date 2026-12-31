@@ -285,7 +285,8 @@ export const createRiskScoreMaintainer = ({
             if (failures.length > 0 && !signal.aborted) {
               reportRunFailure({
                 // Only a run where base scoring failed for every type produced nothing useful.
-                kind: failedEntityTypes.length === runConfig.entityTypes.length ? 'total' : 'partial',
+                kind:
+                  failedEntityTypes.length === runConfig.entityTypes.length ? 'total' : 'partial',
                 failures,
               });
             }
