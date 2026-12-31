@@ -8,7 +8,7 @@
  */
 
 import supertest from 'supertest';
-import { contextServiceMock } from '@kbn/core-http-server-internal/mocks';
+import { contextServiceMock } from '@kbn/core-http-server-internal/context.mocks';
 import { createCoreContext } from '@kbn/core-http-server-internal/test_helpers';
 import type { HttpService, InternalHttpServicePreboot } from '@kbn/core-http-server-internal';
 import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { mocked } from '../mocks_internal';
+import { mocked } from '../event_loop_delays_monitor.mocks';
 
 export const monitorEventLoopDelay = jest.fn().mockImplementation(() => {
   const mockedHistogram = mocked.createHistogram();

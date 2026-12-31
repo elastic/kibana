@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { collectorMock } from './mocks_internal';
+import { collectorMock } from './mocks';
 
 export const mockEventLoopDelayMonitor = collectorMock.create();
 jest.doMock('./event_loop_delays_monitor', () => ({

@@ -9,7 +9,7 @@
 
 import supertest from 'supertest';
 import { executionContextServiceMock } from '@kbn/core-execution-context-server/mocks';
-import { contextServiceMock } from '@kbn/core-http-server-internal/mocks';
+import { contextServiceMock } from '@kbn/core-http-server-internal/context.mocks';
 import { createConfigService } from '@kbn/core-http-server-internal/test_helpers';
 import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import type { InternalContextPreboot, InternalContextSetup } from '@kbn/core-http-server-internal';

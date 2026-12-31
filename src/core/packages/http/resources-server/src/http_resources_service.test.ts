@@ -14,10 +14,8 @@ import { renderingServiceMock } from '@kbn/core-rendering-server-internal/mocks'
 import type { PrebootDeps, SetupDeps } from './http_resources_service';
 import { HttpResourcesService } from './http_resources_service';
 import type { HttpResources } from './types';
-import {
-  createCoreRequestHandlerContextMock,
-  createHttpResourcesResponseFactory,
-} from './test_helpers/http_resources_service_test_mocks';
+import { createCoreRequestHandlerContextMock } from './test_helpers/http_resources_service_test_mocks';
+import { httpResourcesMock } from './http_resources_server.mock';
 
 const coreContext = mockCoreContext.create();
 
@@ -28,6 +26,7 @@ describe('HttpResources service', () => {
   let router: ReturnType<typeof httpServiceMock.createRouter>;
   const kibanaRequest = httpServerMock.createKibanaRequest();
   const context = createCoreRequestHandlerContextMock();
+  const { createResponseFactory: createHttpResourcesResponseFactory } = httpResourcesMock;
 
   describe('#createRegistrar', () => {
     beforeEach(() => {

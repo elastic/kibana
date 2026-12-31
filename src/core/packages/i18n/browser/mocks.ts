@@ -7,5 +7,5 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { I18nProviderMock } from './src/i18n_context_mock';
+export { I18nProviderMock } from './src/i18n_context.mock';
 export { i18nServiceMock } from './src/i18n_service.mock';

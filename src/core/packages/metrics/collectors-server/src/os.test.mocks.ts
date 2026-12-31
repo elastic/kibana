@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { metricsCollectorMock } from './mocks_internal';
+import { metricsCollectorMock } from './collector.mock';
 export const cgroupCollectorMock = metricsCollectorMock.create();
 jest.doMock('./cgroup', () => ({
   OsCgroupMetricsCollector: jest.fn(() => cgroupCollectorMock),

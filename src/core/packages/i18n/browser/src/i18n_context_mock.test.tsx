@@ -9,7 +9,7 @@
 
 import React from 'react';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { I18nProviderMock } from './i18n_context_mock';
+import { I18nProviderMock } from './i18n_context.mock';
 import { render } from '@testing-library/react';
 
 describe('I18nProviderMock', () => {

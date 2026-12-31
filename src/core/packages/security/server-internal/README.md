@@ -16,4 +16,4 @@ Service account workloads belong to a **plugin**. Register the [workload type](s
 
 The [fallback](src/utils/default_implementation.ts) reports no current user or principal, disables API keys and service accounts, and provides a no-op audit logger. For types with an access policy, Core still applies [object-level security without a principal](src/utils/fail_closed_ols.ts). The [adapter](src/utils/convert_security_api.ts) also uses that fallback when a registered object-level security provider can't scope a particular request.
 
-The [package root](index.ts) is private to Core and platform tools such as the Kibana setup CLI. Tests can import `securityServiceMock`, `auditLoggerMock` and `apiKeysMock` from [`@kbn/core-security-server-internal/mocks`](mocks.ts).
+The [package root](index.ts) is private to Core. Tests can import `securityServiceMock`, `auditLoggerMock` and `apiKeysMock` from [`@kbn/core-security-server-internal/mocks`](mocks.ts).

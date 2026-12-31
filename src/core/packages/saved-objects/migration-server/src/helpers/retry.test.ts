@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { retryAsync } from './retry_async';
+import { retryAsync } from '../test_helpers/retry_async';
 
 describe('retry', () => {
   it('retries throwing functions until they succeed', async () => {

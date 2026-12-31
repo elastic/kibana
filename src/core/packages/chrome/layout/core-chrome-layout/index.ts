@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { type LayoutService } from './layout_service';
+export { type LayoutService } from './src/layout_service';
 
 export { useLayoutUpdate } from '@kbn/ui-chrome-layout';
 
