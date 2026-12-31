@@ -11,6 +11,9 @@ file boundaries when consolidating packages. Import directly within the package.
 - `index.ts`: public types and pure runtime exports. Use type-only re-exports so
   reading the API does not load the service.
 - `internal.ts`: Core-only implementation. Do not deep-import `src/` across packages.
+- Use a named entry point when consumers need a small part of a package without
+  loading the rest. It inherits the package's visibility: `saved-objects/server/indices.ts`
+  is shared, while `http/server-internal/logging.ts` is private.
 - `mocks.ts` and `test_helpers.ts`: shared test entries. Use `internal.mocks.ts`
   for Core-only test doubles. In production packages, add `test_helpers.ts` to
   `build.extraExcludes` in `kibana.jsonc`: the build filters mock files and
@@ -21,10 +24,11 @@ file boundaries when consolidating packages. Import directly within the package.
 
 ## Visibility
 
-The source classifier recognises entry-point visibility as well as package
-visibility. An internal entry and its implementation remain private even when
-the package also exposes a shared contract. Test imports remain subject to
-the test/production boundary.
+For packages under `src/core/packages/`, the source classifier treats every
+file under the package's `src/` directory as private, even if the package has
+no `internal.ts`. At the package root, `internal.ts` and `internal.mocks.ts`
+are always private. `mocks.ts` and `test_helpers.ts` are shared even in private
+packages, but production code must not import test helpers or mocks.
 
 Each package declares `visibility` in its `kibana.jsonc`:
 

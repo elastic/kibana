@@ -7,7 +7,7 @@
 
 import expect from 'expect';
 import { stringify as yamlStringify } from 'yaml';
-import { ALERTING_CASES_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server/src/saved_objects_index_pattern';
+import { ALERTING_CASES_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server/indices';
 import {
   ATTACHMENT_WORKFLOW_ORIGIN_TYPE,
   AUTO_EXTRACT_OBSERVABLE_DESCRIPTION,

@@ -8,7 +8,7 @@
  */
 import { type EsqlFieldType, esqlFieldTypes } from '@kbn/esql-types';
 import type { LicenseType } from '@kbn/licensing-types';
-import type { PricingProduct } from '@kbn/core-pricing-common/src/types';
+import type { PricingProduct } from '@kbn/core-pricing-common';
 import type { ESQLLocation, ESQLNumericLiteralType } from '@elastic/esql/types';
 import type { InlineCastMap } from '@elastic/esql-definitions';
 import type { Location } from '../registry/types';

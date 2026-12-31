@@ -64,7 +64,7 @@ import { createCookieSessionStorageFactory } from './cookie_session_storage';
 import { AuthStateStorage } from './auth_state_storage';
 import { AuthHeadersStorage } from './auth_headers_storage';
 import { BasePath } from './base_path_service';
-import { getEcsResponseLog, getSlimInfoResponseLog } from './logging';
+import { getEcsResponseLog, getSlimInfoResponseLog } from './logging/get_response_log';
 import { type InternalStaticAssets, StaticAssets } from './static_assets';
 import { createSelfCallPreHandler, createSelfCallPreResponseHandler } from './self_client_observer';
 

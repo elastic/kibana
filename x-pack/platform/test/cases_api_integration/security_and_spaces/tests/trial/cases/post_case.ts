@@ -7,7 +7,7 @@
 
 import expect from '@kbn/expect';
 import { CASE_CONFIGURE_SAVED_OBJECT } from '@kbn/cases-plugin/common/constants';
-import { ALERTING_CASES_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server/src/saved_objects_index_pattern';
+import { ALERTING_CASES_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server/indices';
 
 import { getPostCaseRequest } from '../../../../common/lib/mock';
 import {

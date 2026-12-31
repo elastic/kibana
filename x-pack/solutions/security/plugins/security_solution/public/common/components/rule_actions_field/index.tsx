@@ -28,7 +28,7 @@ import type {
 import { SecurityConnectorFeatureId } from '@kbn/actions-plugin/common';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { AlertConsumers } from '@kbn/rule-data-utils';
-import type { SavedObjectAttribute } from '@kbn/core-saved-objects-common/src/server_types';
+import type { SavedObjectAttribute } from '@kbn/core-saved-objects-common/server';
 import { NOTIFICATION_DEFAULT_FREQUENCY } from '../../../../common/constants';
 import type { FieldHook } from '../../../shared_imports';
 import { useFormContext } from '../../../shared_imports';

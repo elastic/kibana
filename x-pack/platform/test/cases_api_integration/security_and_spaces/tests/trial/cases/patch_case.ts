@@ -7,7 +7,7 @@
 
 import expect from '@kbn/expect';
 
-import { ALERTING_CASES_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server/src/saved_objects_index_pattern';
+import { ALERTING_CASES_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server/indices';
 import {
   AttachmentType,
   CaseStatuses,

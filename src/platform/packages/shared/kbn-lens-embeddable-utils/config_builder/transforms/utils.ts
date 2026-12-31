@@ -9,7 +9,7 @@
 
 import { LENS_DATASOURCE_ID } from '@kbn/lens-common';
 
-import type { SavedObjectReference } from '@kbn/core-saved-objects-common/src/server_types';
+import type { SavedObjectReference } from '@kbn/core-saved-objects-common/server';
 import type {
   FormBasedLayer,
   FormBasedPersistedState,

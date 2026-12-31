@@ -12,7 +12,7 @@ import {
   INTERNAL_CASE_GET_CASES_BY_ATTACHMENT_URL,
   SECURITY_TIMELINE_ATTACHMENT_TYPE,
 } from '@kbn/cases-plugin/common/constants';
-import { ALERTING_CASES_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server/src/saved_objects_index_pattern';
+import { ALERTING_CASES_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server/indices';
 import type {
   BulkCreateUnifiedAttachmentsRequest,
   AttachmentRequestV2,

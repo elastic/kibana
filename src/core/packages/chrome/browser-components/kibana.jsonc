@@ -3,5 +3,8 @@
   "id": "@kbn/core-chrome-browser-components",
   "owner": "@elastic/appex-sharedux",
   "group": "platform",
-  "visibility": "private"
+  "visibility": "private",
+  "build": {
+    "extraExcludes": ["src/test_helpers.tsx"]
+  }
 }

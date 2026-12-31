@@ -10,7 +10,7 @@ import userEvent from '@testing-library/user-event';
 import {
   notificationCoordinator,
   Coordinator,
-} from '@kbn/core-notifications-browser-internal/src/notification_coordinator';
+} from '@kbn/core-notifications-browser-internal/test_helpers';
 import { notificationServiceMock } from '@kbn/core-notifications-browser/mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-browser/mocks';

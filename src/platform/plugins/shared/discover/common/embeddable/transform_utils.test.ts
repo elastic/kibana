@@ -13,7 +13,7 @@ import {
   AS_CODE_ESQL_DATA_SOURCE_TYPE,
 } from '@kbn/as-code-data-views-schema';
 import type { DiscoverSessionApiEmbeddableTab } from '@kbn/as-code-discover-schema';
-import type { SavedObjectReference } from '@kbn/core-saved-objects-common/src/server_types';
+import type { SavedObjectReference } from '@kbn/core-saved-objects-common/server';
 import { cloneDeep } from 'lodash';
 import { fromLegacyByValuePanel } from './legacy_transform_utils';
 import { fromStoredTableSettings } from './tab_mapping';

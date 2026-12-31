@@ -10,7 +10,7 @@ import { i18n } from '@kbn/i18n';
 import type { LicenseType } from '@kbn/licensing-types';
 import type { ESQLControlVariable, RecommendedField } from '@kbn/esql-types';
 import { ControlTriggerSource, ESQLVariableType } from '@kbn/esql-types';
-import type { PricingProduct } from '@kbn/core-pricing-common/src/types';
+import type { PricingProduct } from '@kbn/core-pricing-common';
 import { inlineCasts as inlineCastsMapping } from '@elastic/esql-definitions/inline-cast';
 import {
   type FunctionDefinition,
