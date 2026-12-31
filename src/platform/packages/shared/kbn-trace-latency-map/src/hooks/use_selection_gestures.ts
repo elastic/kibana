@@ -47,6 +47,7 @@ export function useSelectionGestures({
   committedRange,
   width,
   height,
+  canDraw,
   onCommitRange,
   onClickCell,
   onPress,
@@ -58,6 +59,8 @@ export function useSelectionGestures({
   committedRange?: CellRange;
   width: number;
   height: number;
+  /** Whether a press may draw. When not, presses are left to the chart, which tells of clicks. */
+  canDraw: boolean;
   /** A region was drawn, or the selection moved or resized (`ofSelection`). */
   onCommitRange: (range: CellRange, options?: { ofSelection?: boolean }) => void;
   /** A press that did not travel, on a cell. */
@@ -102,6 +105,7 @@ export function useSelectionGestures({
     plot,
     layer,
     committedRange,
+    canDraw,
     onCommitRange,
     onClickCell,
     onPress,
@@ -113,6 +117,7 @@ export function useSelectionGestures({
     plot,
     layer,
     committedRange,
+    canDraw,
     onCommitRange,
     onClickCell,
     onPress,
@@ -124,6 +129,7 @@ export function useSelectionGestures({
     if (!container) return;
     const handlePointerDown = (event: globalThis.PointerEvent) => {
       latest.current.onPress();
+      if (!latest.current.canDraw) return;
       const target = event.target as Element;
       if (event.button !== 0 || target.closest?.(`[${OVERLAY_CONTROL_ATTRIBUTE}], button, a`)) {
         return;

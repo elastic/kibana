@@ -74,6 +74,28 @@ steps from its own API:
 
 `LatencyMap` and its props are unchanged by this: a host that runs ES|QL passes `runEsql` as before.
 
+## Interactions
+
+By default the user can drag to select and, when the host passes `onCellClick`, click a cell. A host
+that cannot act on one of them turns it off with `interactions`:
+
+```tsx
+<LatencyMap {...props} interactions={{ click: false }} />
+```
+
+| `interactions` | Drag | Click |
+| --- | --- | --- |
+| absent | selects | calls `onCellClick`, when passed |
+| `{ click: false }` | selects | nothing |
+| `{ drag: false }` | nothing | calls `onCellClick`, when passed |
+| `{ drag: false, click: false }` | nothing | nothing |
+
+- The keyboard follows: Shift + arrows is its drag, Enter on a cell its click. With both off the map
+  takes no focus.
+- With `drag` off nothing selects: the slowest shortcuts go, the duration groups are only labels,
+  and a `selection` passed to the map is not shown. The errors filter stays.
+- Hover and the cell tooltip stay in every mode. The tooltip's hint names only what is on.
+
 ## Selections
 
 A committed selection is always a whole number of cells, so what is highlighted, what the tooltip

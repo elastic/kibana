@@ -769,6 +769,21 @@ describe('LatencyMap', () => {
       expect(onSelectionCommit.mock.calls[0][0].label).toBe('Fast group');
     });
 
+    it('leaves the duration groups as labels with the drag off', async () => {
+      const { onSelectionCommit } = renderMap(
+        { onFocusOperation: jest.fn(), interactions: { drag: false } },
+        gridTable(CELLS),
+        focusedOperations
+      );
+      const band = await screen.findByTestId('traceLatencyMapBand-1');
+      expect(band).toHaveAttribute('role', 'img');
+      expect(band).not.toHaveAttribute('tabindex');
+      expect(band).toHaveAttribute('aria-label', expect.not.stringContaining('Click'));
+      fireEvent.click(band);
+      fireEvent.keyDown(band, { key: 'Enter' });
+      expect(onSelectionCommit).not.toHaveBeenCalled();
+    });
+
     it('shows the focused operation as a badge whose cross clears it', async () => {
       const onClearOperation = jest.fn();
       renderMap(
@@ -1541,6 +1556,92 @@ describe('LatencyMap', () => {
       act(() => layer.focus());
       press(layer, 'Enter');
       expect(onSelectionCommit).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('interactions', () => {
+    const selection = geometry.rangeToSelection({ x0: 3, x1: 5, y0: 5, y1: 6 });
+    const getLayer = async () => {
+      await waitForChart();
+      hover(4, 5);
+      return screen.getByTestId('traceLatencyMapLayer');
+    };
+    const drawRegion = (layer: HTMLElement) => {
+      fireEvent.pointerDown(layer, { ...centerOf(3, 2), button: 0, pointerId: 1 });
+      fireEvent.pointerMove(window, { ...centerOf(6, 5), pointerId: 1 });
+      fireEvent.pointerUp(window, { ...centerOf(6, 5), pointerId: 1 });
+    };
+    const renderTooltip = () => {
+      const Tooltip = mockChart.tooltip.customTooltip;
+      return render(<Tooltip values={[{ datum: { x: timeAt(3), y: 5, spans: 40, failed: 10 } }]} />)
+        .container;
+    };
+
+    it('only selects with the click off', async () => {
+      const onCellClick = jest.fn();
+      const { onSelectionCommit } = renderMap({ onCellClick, interactions: { click: false } });
+      const layer = await getLayer();
+
+      fireEvent.pointerDown(layer, { ...centerOf(3, 5), button: 0, pointerId: 1 });
+      fireEvent.pointerUp(window, { ...centerOf(3, 5), pointerId: 1 });
+      act(() => mockChart.settings.onElementClick([[chartCell(3, 5), {}]]));
+      // From the middle of the map to the cell at column 30, row 20, which has spans.
+      for (let i = 0; i < 10; i++) fireEvent.keyDown(layer, { key: 'ArrowRight' });
+      for (let i = 0; i < 9; i++) fireEvent.keyDown(layer, { key: 'ArrowUp' });
+      expect(screen.getByTestId('traceLatencyMapCellDetails')).toHaveTextContent('3 spans');
+      fireEvent.keyDown(layer, { key: 'Enter' });
+      expect(onCellClick).not.toHaveBeenCalled();
+
+      drawRegion(layer);
+      expect(onSelectionCommit).toHaveBeenCalledTimes(1);
+      expect(layer).toHaveAttribute('aria-label', expect.stringContaining('select a region'));
+      expect(layer).toHaveAttribute('aria-label', expect.not.stringContaining('opens the cell'));
+      const tooltip = renderTooltip();
+      expect(tooltip).toHaveTextContent('Drag to select.');
+      expect(tooltip).not.toHaveTextContent('Click');
+    });
+
+    it('only clicks with the drag off, and shows no selection', async () => {
+      const onCellClick = jest.fn();
+      const { onSelectionCommit } = renderMap({
+        onCellClick,
+        selection,
+        interactions: { drag: false },
+      });
+      const layer = await getLayer();
+
+      drawRegion(layer);
+      fireEvent.keyDown(layer, { key: 'ArrowRight', shiftKey: true });
+      fireEvent.keyDown(layer, { key: 'Enter' });
+      fireEvent.keyDown(layer, { key: 'Escape' });
+      expect(mockChart.settings.onBrushEnd).toBeUndefined();
+      expect(onSelectionCommit).not.toHaveBeenCalled();
+
+      expect(mockChart.heatmap.highlightedData).toBeUndefined();
+      expect(screen.queryByTestId('traceLatencyMapGrip')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('traceLatencyMapSelectionBar')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('traceLatencyMapClearSelection')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('traceLatencyMapSelectSlowest')).not.toBeInTheDocument();
+
+      act(() => mockChart.settings.onElementClick([[chartCell(3, 5), {}]]));
+      expect(onCellClick).toHaveBeenCalledWith(expect.objectContaining({ spans: 40 }));
+      expect(layer).toHaveAttribute('aria-label', expect.stringContaining('opens the cell'));
+      expect(layer).toHaveAttribute('aria-label', expect.not.stringContaining('select'));
+      const tooltip = renderTooltip();
+      expect(tooltip).toHaveTextContent('Click for an example span.');
+      expect(tooltip).not.toHaveTextContent('Drag');
+    });
+
+    it('only hovers with both off', async () => {
+      renderMap({ onCellClick: jest.fn(), interactions: { drag: false, click: false } });
+      const layer = await getLayer();
+      expect(layer).not.toHaveAttribute('role');
+      expect(layer).not.toHaveAttribute('tabindex');
+      expect(layer).not.toHaveAttribute('aria-label');
+      expect(screen.getByTestId('traceLatencyMapHover')).toBeInTheDocument();
+      const tooltip = renderTooltip();
+      expect(tooltip).toHaveTextContent('40 spans');
+      expect(tooltip).not.toHaveTextContent(/Click|Drag/);
     });
   });
 

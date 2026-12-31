@@ -59,8 +59,8 @@ export interface LatencyHeatmapProps {
   highlight?: CellRange;
   /** What a screen reader hears of the chart. */
   summary: string;
-  /** A region was drawn: the chart's own brush, snapped to whole cells. */
-  onBrush: (range: CellRange) => void;
+  /** A region was drawn: the chart's own brush, snapped to whole cells. No brush when absent. */
+  onBrush?: (range: CellRange) => void;
   onCellClick: (cell: GridPosition) => void;
   /** Where the chart put its cells, whenever it tells us of one. */
   onPlot: (plot: PlotArea) => void;
@@ -113,6 +113,7 @@ export const LatencyHeatmap = React.memo(function LatencyHeatmap({
   onCellHover,
 }: LatencyHeatmapProps) {
   const baseTheme = useElasticChartsTheme();
+  const canDrag = Boolean(onBrush);
 
   const data = useMemo(
     () => buildHeatmapData(grid, timeGrid, failedOnly),
@@ -185,13 +186,13 @@ export const LatencyHeatmap = React.memo(function LatencyHeatmap({
               failedOnly={failedOnly}
               unit={unit}
               sampled={sampled}
-              hint={getInteractionHint(unit, canClick)}
+              hint={getInteractionHint(unit, { canDrag, canClick })}
               timeZone={timeZone}
             />
           </EuiPanel>
         );
       },
-    [dataByCell, timeGrid, stats, unit, sampled, failedOnly, canClick, timeZone]
+    [dataByCell, timeGrid, stats, unit, sampled, failedOnly, canDrag, canClick, timeZone]
   );
 
   const handleBrush: BrushEndListener = (event) => {
@@ -199,7 +200,7 @@ export const LatencyHeatmap = React.memo(function LatencyHeatmap({
     const [cell] = event.cells;
     if (isChartCell(cell)) onPlot(toChartCell(cell, timeGrid));
     const range = brushToRange(event.x, event.y, timeGrid, LATENCY_MAP_ROWS);
-    if (range) onBrush(range);
+    if (range) onBrush?.(range);
   };
 
   const toPosition = (cell: { datum: ChartDatum }) => ({
@@ -233,7 +234,7 @@ export const LatencyHeatmap = React.memo(function LatencyHeatmap({
           theme={theme}
           showLegend={false}
           ariaLabel={summary}
-          onBrushEnd={handleBrush}
+          onBrushEnd={canDrag ? handleBrush : undefined}
           onElementOver={handleOver}
           onElementOut={() => onCellHover(undefined)}
           onElementClick={handleClick}

@@ -67,7 +67,7 @@ import { LatencyMapLegend } from './legend';
 import { MapHeader } from './map_header';
 import { SelectionSummary } from './selection_summary';
 import { SelectionOverlay } from './selection_overlay';
-import { getCountText, getSlowestLabel } from './unit_text';
+import { getCountText, getLayerLabel, getSlowestLabel } from './unit_text';
 
 export interface LatencyMapProps {
   /** The traces to map: index pattern, time range and filters. */
@@ -111,6 +111,11 @@ export interface LatencyMapProps {
   ) => void;
   /** A click on a cell with spans. The selection is left as it is. */
   onCellClick?: (cell: LatencyMapCell) => void;
+  /**
+   * The interactions the host can act on, by pointer and keyboard. Both on when absent; a click
+   * also needs `onCellClick`. With `drag` off nothing selects and `selection` is not shown.
+   */
+  interactions?: { drag?: boolean; click?: boolean };
   /**
    * The cell whose span the host has open after `onCellClick` (in a flyout, say): outlined,
    * apart from the selection, until the host takes it back.
@@ -225,7 +230,8 @@ function LatencyMapView({
   failedOnly: hostFailedOnly,
   onFailedOnlyChange,
   onSelectionCommit,
-  onCellClick,
+  onCellClick: onHostCellClick,
+  interactions,
   activeCell,
   onStats,
   onLoad,
@@ -238,6 +244,10 @@ function LatencyMapView({
   timeZone,
   'data-test-subj': dataTestSubj = 'traceLatencyMap',
 }: LatencyMapViewProps) {
+  const canDrag = interactions?.drag ?? true;
+  const clickOff = interactions?.click === false;
+  const onCellClick = clickOff ? undefined : onHostCellClick;
+  const isInteractive = canDrag || Boolean(onCellClick);
   const colors = useLatencyMapColors();
   const { euiTheme } = useEuiTheme();
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
@@ -353,7 +363,8 @@ function LatencyMapView({
       return pending;
     });
   }, [selection]);
-  const displaySelection = pendingCommit ? pendingCommit.selection : selection;
+  const currentSelection = pendingCommit ? pendingCommit.selection : selection;
+  const displaySelection = canDrag ? currentSelection : undefined;
 
   const [localFailedOnly, setLocalFailedOnly] = useState(Boolean(displaySelection?.failedOnly));
   const selectionFailedOnly = displaySelection ? Boolean(displaySelection.failedOnly) : undefined;
@@ -560,6 +571,7 @@ function LatencyMapView({
       committedRange,
       width,
       height,
+      canDraw: canDrag,
       onCommitRange: commitGesture,
       onClickCell: clickCell,
       onPress: dropCursor,
@@ -614,7 +626,7 @@ function LatencyMapView({
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (!geometry) return;
+    if (!geometry || !isInteractive) return;
     if (event.key === 'Escape' && cancelGesture()) {
       event.preventDefault();
       return;
@@ -627,7 +639,9 @@ function LatencyMapView({
         ? { xi: committedRange.x0, yi: committedRange.y0 }
         : { xi: Math.floor(geometry.bins / 2), yi: Math.floor(LATENCY_MAP_INNER_ROWS / 2) },
     };
-    const result = reduceKeyboard(start, event, geometry.bins, geometry.rows);
+    // Shift is the keyboard's drag: without it the arrows only move the cursor.
+    const keys = { key: event.key, shiftKey: canDrag && event.shiftKey };
+    const result = reduceKeyboard(start, keys, geometry.bins, geometry.rows);
     if (!result.handled) return;
     event.preventDefault();
     if (result.action?.type === 'click') {
@@ -748,15 +762,13 @@ function LatencyMapView({
   } else {
     body = (
       <>
-        {/* The map is the widget: the pointer draws, the keys select. Announced as one. */}
+        {/* The map is the widget: the pointer draws, the keys select. Announced as one, unless
+            there is nothing to do on it. */}
         <div
           ref={setLayer}
-          role="application"
-          tabIndex={0}
-          aria-label={i18n.translate('traceLatencyMap.interactiveLabel', {
-            defaultMessage:
-              'Latency map. Arrow keys move between cells, Enter opens the cell, Shift and arrow keys select a region, Enter commits it, Escape clears.',
-          })}
+          role={isInteractive ? 'application' : undefined}
+          tabIndex={isInteractive ? 0 : undefined}
+          aria-label={getLayerLabel({ canDrag, canClick: Boolean(onCellClick) })}
           aria-busy={isLoading}
           css={css`
             position: relative;
@@ -764,6 +776,9 @@ function LatencyMapView({
             /* While a region is being drawn the chart keeps its hands off the pointer:
                no tooltip trailing the drag, and no brush of its own. */
             ${isDrawing ? `[data-test-subj='traceLatencyMapChart'] { pointer-events: none; }` : ''}
+            /* The chart shows a hand over its cells and has no setting for it, which invites a
+               click the host turned off: its canvas is told otherwise. */
+            ${clickOff ? `&, & canvas { cursor: ${canDrag ? 'crosshair' : 'default'}; }` : ''}
             &:focus-visible {
               outline: ${euiTheme.focus.width} solid ${euiTheme.colors.primary};
             }
@@ -784,7 +799,7 @@ function LatencyMapView({
             rightMargin={rightMargin}
             highlight={highlight}
             summary={summary}
-            onBrush={onBrush}
+            onBrush={canDrag ? onBrush : undefined}
             onCellClick={clickCell}
             onPlot={handlePlot}
             onCellHover={setHoverCell}
@@ -796,7 +811,7 @@ function LatencyMapView({
               colors={colors}
               width={width}
               height={height}
-              onSelectBand={selectBand}
+              onSelectBand={canDrag ? selectBand : undefined}
             />
           )}
           {plot && !keyboard && (
@@ -903,7 +918,7 @@ function LatencyMapView({
         failedCount={gridTotals?.failed}
         failedOnly={failedOnly}
         onFailedOnlyChange={changeFailedOnly}
-        onSelectSlowest={selectSlowest}
+        onSelectSlowest={canDrag ? selectSlowest : undefined}
         activeSlowest={activeSlowest}
         sampling={grid && !isEmpty ? sampling : undefined}
         isDisabled={!geometry || isEmpty}

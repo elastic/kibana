@@ -26,11 +26,14 @@ import { useRequestFlyoutContext } from './request_flyout_context';
 import { RequestFlyoutResources } from './resources';
 import { RequestFlyoutTransactions } from './transactions';
 
-type MetricsView = 'latencyMap' | 'metrics';
+const LATENCY_MAP_VIEW = 'latencyMap';
+const METRICS_VIEW = 'metrics';
+
+type MetricsView = typeof LATENCY_MAP_VIEW | typeof METRICS_VIEW;
 
 const METRICS_VIEW_OPTIONS: Array<EuiButtonGroupOptionProps & { id: MetricsView }> = [
   {
-    id: 'latencyMap',
+    id: LATENCY_MAP_VIEW,
     label: i18n.translate('xpack.apm.latencyMap.latencyMapViewButtonLabel', {
       defaultMessage: 'Latency map',
     }),
@@ -38,7 +41,7 @@ const METRICS_VIEW_OPTIONS: Array<EuiButtonGroupOptionProps & { id: MetricsView 
     'data-test-subj': 'latencyMapLatencyMapToggle',
   },
   {
-    id: 'metrics',
+    id: METRICS_VIEW,
     label: i18n.translate('xpack.apm.latencyMap.keyMetricsViewButtonLabel', {
       defaultMessage: 'Key metrics',
     }),
@@ -62,7 +65,7 @@ export function RequestFlyoutBody() {
   );
 
   const [latencyAggregationType, setLatencyAggregationType] = useState(LatencyAggregationType.avg);
-  const [view, setView] = useState<MetricsView>('latencyMap');
+  const [view, setView] = useState<MetricsView>(LATENCY_MAP_VIEW);
 
   const hasResources = connection.dependencies.length > 0;
   const isGroupedEdge = !!connection.groupedResources?.length;
@@ -70,7 +73,7 @@ export function RequestFlyoutBody() {
   // A grouped edge lists resources from destination metrics, which have no span duration, so a
   // selection cannot narrow that table. The map stays off until it can.
   const showLatencyMap =
-    latencyMapEnabled && hasResources && !isGroupedEdge && view === 'latencyMap';
+    latencyMapEnabled && hasResources && !isGroupedEdge && view === LATENCY_MAP_VIEW;
 
   return (
     <>
@@ -98,9 +101,9 @@ export function RequestFlyoutBody() {
           idSelected={view}
           options={METRICS_VIEW_OPTIONS}
           onChange={(id) => {
-            const next = id === 'latencyMap' ? 'latencyMap' : 'metrics';
+            const next = id === LATENCY_MAP_VIEW ? LATENCY_MAP_VIEW : METRICS_VIEW;
             setView(next);
-            if (next === 'metrics') {
+            if (next === METRICS_VIEW) {
               mapSelection?.clear();
             }
           }}
