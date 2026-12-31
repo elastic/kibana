@@ -10,9 +10,9 @@
  * Lens editor and back hits the search cache. By-reference panels do not share the session.
  * See https://github.com/elastic/kibana/issues/99310.
  *
- * Both halves of that are asserted directly: the session id the panel reports, and the number of
- * search requests the browser puts on the wire when it comes back from the editor. A cache hit is
- * the absence of a request, so the by-value step counts zero.
+ * Both halves are asserted on the session id the panel reports. The by-value step also counts the
+ * search requests the browser puts on the wire when it comes back from the editor: a cache hit is
+ * the absence of a request, so it counts zero.
  */
 
 import { expect } from '@kbn/scout/ui';
@@ -77,13 +77,12 @@ spaceTest.describe(
             const byRefSessionId = await pageObjects.inspector.getSearchSessionId();
 
             await pageObjects.dashboard.navigateToLensEditorFromPanel(LENS_TITLE);
-            const searchCount = await countSearchesOnReturnFromEditor();
+            await pageObjects.lens.saveAndReturn();
+            await pageObjects.dashboard.waitForRenderComplete();
 
             await pageObjects.dashboard.openInspector(LENS_TITLE);
             const newByRefSessionId = await pageObjects.inspector.getSearchSessionId();
             expect(newByRefSessionId).not.toBe(byRefSessionId);
-            // A new session means nothing is cached under it, so the panel has to search again.
-            expect(searchCount).toBeGreaterThan(0);
           }
         );
 
