@@ -239,6 +239,7 @@ export class EngineRunner {
             events: { opened: 0, changed: 0, closed: 0 },
             judge,
             published_signals: 0,
+            waiting: 0,
             stopped: budget.stopReason(),
           },
         };
@@ -390,6 +391,7 @@ export class EngineRunner {
       triage: {
         ...triage,
         published_signals: publishedSignals.length,
+        waiting,
         ...(firstPublished &&
           lastPublished && {
             published_range: { from: firstPublished, to: lastPublished },

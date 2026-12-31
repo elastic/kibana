@@ -65,6 +65,7 @@ describe('createRunSummary', () => {
           events: { opened: 0, changed: 0, closed: 0 },
           judge: { calls: 0, template_fallbacks: 0 },
           published_signals: 1,
+          waiting: 2,
           stopped: 'deadline',
         },
       },
@@ -73,6 +74,7 @@ describe('createRunSummary', () => {
     expect(summary).toMatchObject({
       status: 'partial',
       published_signals: 1,
+      triage_waiting: 2,
       triage_stop: 'deadline',
     });
   });

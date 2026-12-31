@@ -49,6 +49,8 @@ export interface TickTriageResult {
   judge: { calls: number; template_fallbacks: number };
   published_signals: number;
   published_range?: { from: string; to: string };
+  /** Queue entries left for the next run because a queue write conflicted. */
+  waiting: number;
   stopped?: 'deadline' | 'cancelled';
 }
 

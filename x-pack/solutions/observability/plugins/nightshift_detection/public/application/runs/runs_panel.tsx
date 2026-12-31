@@ -23,6 +23,7 @@ import {
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import type { RunStatus, RunSummary, StrategyRunSummary } from '../../../common/run_summary';
 import { formatMinute } from '../format_minute';
+import { TriageSummary } from '../triage_summary';
 import type { EngineRuns } from './use_engine_runs';
 
 // Keyed by status, so a status added to the union fails to compile until it has a color.
@@ -74,6 +75,19 @@ function RunDetails({ run }: { run: RunSummary }) {
             size="s"
             title="The run failed before any strategy ran"
             text={run.error}
+          />
+          <EuiSpacer size="s" />
+        </>
+      )}
+      {run.published_signals !== undefined && (
+        <>
+          <TriageSummary
+            publishedSignals={run.published_signals}
+            waiting={run.triage_waiting ?? 0}
+            outcomes={run.outcomes ?? {}}
+            events={run.events ?? { opened: 0, changed: 0, closed: 0 }}
+            judge={run.judge ?? { calls: 0, template_fallbacks: 0 }}
+            stopped={run.triage_stop}
           />
           <EuiSpacer size="s" />
         </>

@@ -7,7 +7,6 @@
 
 import React from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
-import { i18n } from '@kbn/i18n';
 import {
   EuiBadge,
   EuiBasicTable,
@@ -19,20 +18,12 @@ import {
 } from '@elastic/eui';
 import type { StrategyRunResult, TickResult } from '../../common/tick';
 import { formatMinute } from './format_minute';
+import { TriageSummary } from './triage_summary';
 
 const STATUS_COLOR: Record<TickResult['status'], string> = {
   completed: 'success',
   busy: 'warning',
   unavailable: 'danger',
-};
-
-const STOP_LABEL = {
-  deadline: i18n.translate('xpack.nightshiftDetection.inspector.tickTriageDeadline', {
-    defaultMessage: 'Triage stopped at the tick deadline',
-  }),
-  cancelled: i18n.translate('xpack.nightshiftDetection.inspector.tickTriageCancelled', {
-    defaultMessage: 'Triage was cancelled',
-  }),
 };
 
 const STRATEGY_COLUMNS: Array<EuiBasicTableColumn<StrategyRunResult>> = [
@@ -115,16 +106,18 @@ export function TickResultView({ result, signalsHref }: TickResultViewProps) {
       </EuiFlexGroup>
       <EuiSpacer size="s" />
       {triage && (
-        <EuiText size="s">
-          <p>
-            {i18n.translate('xpack.nightshiftDetection.inspector.tickPublishedSignals', {
-              defaultMessage:
-                '{count, plural, one {# signal published} other {# signals published}}',
-              values: { count: triage.published_signals },
-            })}
-          </p>
-          {triage.stopped && <p>{STOP_LABEL[triage.stopped]}</p>}
-        </EuiText>
+        <>
+          <TriageSummary
+            publishedSignals={triage.published_signals}
+            waiting={triage.waiting}
+            outcomes={triage.outcomes}
+            events={triage.events}
+            judge={triage.judge}
+            publishedRange={triage.published_range}
+            stopped={triage.stopped}
+          />
+          <EuiSpacer size="s" />
+        </>
       )}
       {result.strategies.length === 0 ? (
         <EuiText size="s" color="subdued">

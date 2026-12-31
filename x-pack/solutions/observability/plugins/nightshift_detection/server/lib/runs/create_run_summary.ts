@@ -97,6 +97,7 @@ export const createRunSummary = ({
           events: result.triage.events,
           judge: result.triage.judge,
           published_signals: result.triage.published_signals,
+          triage_waiting: result.triage.waiting,
           ...(result.triage.stopped && { triage_stop: result.triage.stopped }),
         }
       : undefined;
