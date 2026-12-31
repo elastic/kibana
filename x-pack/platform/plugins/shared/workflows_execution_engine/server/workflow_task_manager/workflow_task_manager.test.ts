@@ -464,6 +464,21 @@ describe('WorkflowTaskManager', () => {
   });
 
   describe('scheduleWorkflowGlobalTimeoutResumeTask', () => {
+    it('distinguishes failure to retain the user wake from a timer conflict', async () => {
+      const workflowExecution = createMockWorkflowExecution({
+        effectiveIdentity: { type: 'user', mode: 'owner', username: 'alice', realm: 'native' },
+      });
+      jest
+        .spyOn(workflowTaskManager, 'ensureWakeTask')
+        .mockRejectedValueOnce(new Error('cannot retain key'));
+      await expect(
+        workflowTaskManager.scheduleWorkflowGlobalTimeoutResumeTask({
+          workflowExecution,
+          resumeAt: new Date(),
+          fakeRequest,
+        })
+      ).rejects.toMatchObject({ name: 'ResumeTaskSchedulingError' });
+    });
     it('removes and schedules when no matching task exists (get returns not found)', async () => {
       const workflowExecution = createMockWorkflowExecution();
       const resumeAt = new Date('2025-11-17T12:00:00.000Z');

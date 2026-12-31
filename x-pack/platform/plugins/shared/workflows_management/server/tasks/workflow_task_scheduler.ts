@@ -32,17 +32,21 @@ type ScheduleBinding = { definitionHash: string } & (
 
 /** Owner schedules pin the activation instead of storing a credential from the editor. */
 export const getScheduleBinding = (
-  {
-    definition,
-    workflowUid,
-    run_as_activation_id: activationId,
-  }: Pick<EsWorkflow, 'definition' | 'workflowUid' | 'run_as_activation_id'>,
+  workflow: Pick<EsWorkflow, 'definition' | 'workflowUid' | 'run_as_activation_id'>,
   definitionHash: string,
   request: KibanaRequest
+): ScheduleBinding =>
+  findRunAsMode(workflow.definition?.settings?.run_as ?? '') === 'owner'
+    ? getOwnerScheduleBinding(workflow, definitionHash)
+    : { definitionHash, request };
+
+const getOwnerScheduleBinding = (
+  {
+    workflowUid,
+    run_as_activation_id: activationId,
+  }: Pick<EsWorkflow, 'workflowUid' | 'run_as_activation_id'>,
+  definitionHash: string
 ): ScheduleBinding => {
-  if (findRunAsMode(definition?.settings?.run_as ?? '') !== 'owner') {
-    return { definitionHash, request };
-  }
   if (!workflowUid || !activationId) {
     throw new Error('Cannot schedule a workflow without its owner activation.');
   }
@@ -58,7 +62,8 @@ export interface WorkflowTaskSchedulerParams {
 export class WorkflowTaskScheduler {
   constructor(
     private readonly logger: Logger,
-    private readonly taskManager: TaskManagerStartContract
+    private readonly taskManager: TaskManagerStartContract,
+    private readonly getWorkflow: (id: string, spaceId: string) => Promise<EsWorkflow | null>
   ) {}
 
   /**
@@ -101,6 +106,47 @@ export class WorkflowTaskScheduler {
 
   /** Recreate the task so the definition and its credential or activation always change together. */
   async scheduleWorkflowTask(
+    workflowId: string,
+    spaceId: string,
+    trigger: WorkflowTrigger,
+    binding: ScheduleBinding
+  ): Promise<string> {
+    // Even a successful replacement may have removed a newer save's task. Only an Owner
+    // schedule can be reconstructed without that writer's request.
+    let target = { trigger, binding };
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const taskId = await this.replaceWorkflowTask(
+        workflowId,
+        spaceId,
+        target.trigger,
+        target.binding
+      );
+      const latest = await this.getWorkflow(workflowId, spaceId);
+      if (
+        !latest?.enabled ||
+        !latest.valid ||
+        latest.deleted_at ||
+        findRunAsMode(latest.definition?.settings?.run_as ?? '') !== 'owner'
+      ) {
+        return taskId;
+      }
+      const [scheduled] = getScheduledTriggers(latest.definition?.triggers ?? []);
+      if (!scheduled) return taskId;
+      const definitionHash = computeDefinitionBinding(latest);
+      if (
+        !('request' in target.binding) &&
+        target.binding.definitionHash === definitionHash &&
+        target.binding.workflowUid === latest.workflowUid &&
+        target.binding.activationId === latest.run_as_activation_id
+      ) {
+        return taskId;
+      }
+      target = { trigger: scheduled, binding: getOwnerScheduleBinding(latest, definitionHash) };
+    }
+    throw new ConcurrentScheduleUpdateError(workflowId);
+  }
+
+  private async replaceWorkflowTask(
     workflowId: string,
     spaceId: string,
     trigger: WorkflowTrigger,

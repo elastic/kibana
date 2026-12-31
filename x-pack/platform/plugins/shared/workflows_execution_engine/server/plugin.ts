@@ -28,6 +28,7 @@ import type {
 import { TaskPriority, throwUnrecoverableError } from '@kbn/task-manager-plugin/server';
 import {
   asServiceAccountIdentity,
+  computeRetryDelayMs,
   ExecutionStatus,
   getRunAsServiceAccountId,
   isTerminalStatus,
@@ -229,25 +230,33 @@ const WORKFLOW_RESUME_TASK_MAX_ATTEMPTS = 3;
 const WORKFLOW_SCHEDULED_TASK_MAX_ATTEMPTS = 3;
 
 /**
- * A task whose binding mint or Owner verification fails transiently runs again later rather
- * than failing: a failed attempt would reach the runner as an interrupted one. Delays double from
- * the first one, so the budget below rides out about three and a half minutes of outage.
+ * Defer transient identity failures so the runner does not treat them as interruptions.
+ * Verification retries use jitter to spread load during recovery.
  */
 const WORKFLOW_IDENTITY_RETRY_LIMIT = 3;
 const WORKFLOW_IDENTITY_RETRY_DELAY_MS = 30_000;
 
-const deferOwnerVerification = (
+const deferIdentityVerification = (
   workflowRunId: string,
   state: Record<string, unknown>,
   identityRetries: number,
   logger: Logger
 ) => {
+  const delay = computeRetryDelayMs(
+    { strategy: 'exponential', delay: '30s', jitter: true },
+    identityRetries
+  );
+  const runAt = new Date(Date.now() + delay);
   logger.warn(
-    `Deferring workflow execution ${workflowRunId} after a transient Owner verification failure (retry ${identityRetries + 1}/${WORKFLOW_IDENTITY_RETRY_LIMIT}).`
+    `Deferring workflow execution ${workflowRunId} after a transient identity verification failure (retry ${identityRetries + 1}/${WORKFLOW_IDENTITY_RETRY_LIMIT}).`
   );
   return {
-    runAt: new Date(Date.now() + WORKFLOW_IDENTITY_RETRY_DELAY_MS * 2 ** identityRetries),
-    state: { ...state, workflowIdentityRetries: identityRetries + 1 },
+    runAt,
+    state: {
+      ...state,
+      workflowIdentityRetries: identityRetries + 1,
+      workflowIdentityRetryAt: runAt.getTime(),
+    },
   };
 };
 
@@ -771,7 +780,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               try {
                 const identityRetries = Number(taskInstance.state?.workflowIdentityRetries ?? 0);
                 const runResult = await runWorkflow({
-                  canDeferOwnerVerification: identityRetries < WORKFLOW_IDENTITY_RETRY_LIMIT,
+                  canDeferIdentityVerification: identityRetries < WORKFLOW_IDENTITY_RETRY_LIMIT,
                   workflowExecutionRepository,
                   stepExecutionRepository,
                   workflowRunId,
@@ -797,8 +806,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   return;
                 }
 
-                if (runResult?.retryOwnerVerification) {
-                  return deferOwnerVerification(
+                if (runResult?.retryIdentityVerification) {
+                  return deferIdentityVerification(
                     workflowRunId,
                     taskInstance.state,
                     identityRetries,
@@ -1046,6 +1055,17 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                 workflowRunId,
                 spaceId
               );
+              // The retained wake task can call runSoon before a verification deferral is due.
+              const retryAtMs = taskInstance.state?.workflowIdentityRetryAt;
+              if (
+                typeof retryAtMs === 'number' &&
+                retryAtMs > Date.now() &&
+                currentExecution &&
+                !currentExecution.cancelRequested &&
+                !isTerminalStatus(currentExecution.status)
+              ) {
+                return { runAt: new Date(retryAtMs), state: taskInstance.state };
+              }
               if (
                 currentExecution?.status === ExecutionStatus.RUNNING &&
                 !currentExecution.cancelRequested &&
@@ -1094,8 +1114,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
               try {
                 const identityRetries = Number(taskInstance.state?.workflowIdentityRetries ?? 0);
-                const { retryAt, retryOwnerVerification } = await resumeWorkflow({
-                  canDeferOwnerVerification: identityRetries < WORKFLOW_IDENTITY_RETRY_LIMIT,
+                const { retryAt, retryIdentityVerification } = await resumeWorkflow({
+                  canDeferIdentityVerification: identityRetries < WORKFLOW_IDENTITY_RETRY_LIMIT,
                   workflowExecutionRepository,
                   stepExecutionRepository,
                   workflowRunId,
@@ -1122,8 +1142,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   return;
                 }
 
-                if (retryOwnerVerification) {
-                  return deferOwnerVerification(
+                if (retryIdentityVerification) {
+                  return deferIdentityVerification(
                     workflowRunId,
                     taskInstance.state,
                     identityRetries,
@@ -2904,6 +2924,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           request,
           resumedBy: options?.resumedBy,
           fastResume: options?.fastResume,
+          stepExecutionId: options?.stepExecutionId,
         }
       );
 

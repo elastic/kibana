@@ -331,7 +331,7 @@ describe('WorkflowCrudService', () => {
           const taskManager = taskManagerMock.createStart();
           taskManager.get.mockResolvedValue(taskManagerMock.createTask());
           taskManager.schedule.mockResolvedValue(taskManagerMock.createTask());
-          const scheduler = new WorkflowTaskScheduler(deps.logger, taskManager);
+          const scheduler = new WorkflowTaskScheduler(deps.logger, taskManager, async () => null);
           deps.getTaskScheduler = () => scheduler;
           const scheduledYaml = yaml.replace(
             'type: manual',
@@ -4892,7 +4892,8 @@ describe('WorkflowCrudService administrator writes', () => {
         });
       const taskScheduler = new WorkflowTaskScheduler(
         loggerMock.create(),
-        taskManagerMock.createStart()
+        taskManagerMock.createStart(),
+        async () => null
       );
       jest.spyOn(taskScheduler, 'updateWorkflowTasks').mockResolvedValue();
       jest.spyOn(taskScheduler, 'unscheduleWorkflowTasks').mockResolvedValue();

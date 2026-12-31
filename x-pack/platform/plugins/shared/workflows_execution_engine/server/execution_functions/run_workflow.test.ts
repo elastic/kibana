@@ -195,7 +195,7 @@ describe('runWorkflow', () => {
 
     const runWorkflowWithDefaults = (overrides?: {
       inlineExecution?: boolean;
-      canDeferOwnerVerification?: boolean;
+      canDeferIdentityVerification?: boolean;
       meteringService?: WorkflowsMeteringService;
       workflowsExecutionEngine?: WorkflowsExecutionEnginePluginStart;
       internalResumeWorkflowExecution?: InternalResumeWorkflowExecution;
@@ -205,7 +205,7 @@ describe('runWorkflow', () => {
         spaceId,
         signal: taskAbortController.signal,
         inlineExecution: overrides?.inlineExecution,
-        canDeferOwnerVerification: overrides?.canDeferOwnerVerification,
+        canDeferIdentityVerification: overrides?.canDeferIdentityVerification,
         logger,
         config: mockConfig,
         fakeRequest,
@@ -408,9 +408,9 @@ describe('runWorkflow', () => {
                 authenticate.mockRejectedValueOnce({ statusCode: 503 });
               }
             }
-            const options = { canDeferOwnerVerification: true };
+            const options = { canDeferIdentityVerification: true };
             await expect(runWorkflowWithDefaults(options)).resolves.toEqual({
-              retryOwnerVerification: true,
+              retryIdentityVerification: true,
             });
             expect(mockSetupDependencies).not.toHaveBeenCalled();
             expect(update).not.toHaveBeenCalled();
@@ -438,7 +438,7 @@ describe('runWorkflow', () => {
         it('finalizes after the last Owner verification deferral', async () => {
           setupOwner('u_bob');
           mockGetCurrentWorkflow.mockRejectedValueOnce(new Error('ES unavailable'));
-          await runWorkflowWithDefaults({ canDeferOwnerVerification: false });
+          await runWorkflowWithDefaults({ canDeferIdentityVerification: false });
           expect(mockSetupDependencies).not.toHaveBeenCalled();
           expect(update).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -454,7 +454,7 @@ describe('runWorkflow', () => {
           mockGetCurrentWorkflow.mockResolvedValueOnce(current);
           atSpace.mockResolvedValueOnce({ hasPrivilegeUids: [] });
           await expect(
-            runWorkflowWithDefaults({ canDeferOwnerVerification: true })
+            runWorkflowWithDefaults({ canDeferIdentityVerification: true })
           ).rejects.toThrow('no longer has access');
           expect(update).toHaveBeenCalledWith(
             expect.objectContaining({ status: ExecutionStatus.FAILED }),
@@ -470,7 +470,7 @@ describe('runWorkflow', () => {
             return { username: owner.username, enabled: true };
           });
           await expect(
-            runWorkflowWithDefaults({ canDeferOwnerVerification: true })
+            runWorkflowWithDefaults({ canDeferIdentityVerification: true })
           ).rejects.toThrow('claim cancelled');
           expect(mockSetupDependencies).not.toHaveBeenCalled();
           expect(update).not.toHaveBeenCalled();

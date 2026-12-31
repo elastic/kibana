@@ -25,6 +25,7 @@ import {
   withVerifiedOwnerCredential,
 } from '@kbn/workflows/server';
 import type { ContextDependencies } from '../workflow_context_manager/types';
+import { throwIfWorkflowTaskAborted } from '../workflow_task_shutdown';
 
 export type StoredWorkflow = Pick<
   EsWorkflow,
@@ -119,9 +120,14 @@ const currentActivation = (
 const checkProfiles = (
   { authz, coreStart }: OwnerDependencies,
   spaceId: string,
-  uids: Set<string>
+  uids: Set<string>,
+  onError?: (error: Error) => void
 ): Promise<OwnerProfileAccess> =>
-  checkOwnerProfilesExecuteAccess({ authz, userProfile: coreStart.userProfile }, spaceId, uids);
+  checkOwnerProfilesExecuteAccess(
+    { authz, userProfile: coreStart.userProfile, onError },
+    spaceId,
+    uids
+  );
 
 const errorForCredentialStatus = (
   status: Exclude<OwnerCredentialStatusResult['status'], 'valid'>
@@ -163,15 +169,22 @@ export const withOwnerRequest = async <T>(
   spaceId: string,
   dependencies: OwnerDependencies,
   callback: (owner: ResolvedOwnerRequest) => Promise<T>,
-  expected?: OwnerExecution
+  expected?: OwnerExecution,
+  options?: { signal?: AbortSignal; onError?: (error: Error) => void }
 ): Promise<T> => {
   const params = currentActivation(workflow, spaceId, expected);
-  const profiles = await checkProfiles(dependencies, spaceId, new Set([params.owner.profile_uid]));
+  const profiles = await checkProfiles(
+    dependencies,
+    spaceId,
+    new Set([params.owner.profile_uid]),
+    options?.onError
+  );
+  throwIfWorkflowTaskAborted(options?.signal);
   assertOwnerAccess(workflow, params, profiles);
   const effectiveIdentity = getOwnerEffectiveIdentity(params);
   const result = await withVerifiedOwnerCredential(
     params,
-    verifyOwnerDeps(dependencies),
+    { ...verifyOwnerDeps(dependencies), ...options },
     (runRequest) => callback({ runRequest, effectiveIdentity })
   );
   if (result.status !== 'valid') throw errorForCredentialStatus(result.status);
@@ -260,14 +273,26 @@ export const assertOwnerRunCurrent = async (
   workflow: StoredWorkflow,
   execution: EsWorkflowExecution,
   request: KibanaRequest,
-  dependencies: OwnerDependencies
+  dependencies: OwnerDependencies,
+  options?: { signal?: AbortSignal; onError?: (error: Error) => void }
 ): Promise<void> => {
   if (!workflow.enabled && !execution.isTestRun) throw Boom.forbidden('The workflow is disabled.');
   const params = currentActivation(workflow, execution.spaceId, execution);
   const uid = params.owner.profile_uid;
-  const profiles = await checkProfiles(dependencies, execution.spaceId, new Set([uid]));
+  const profiles = await checkProfiles(
+    dependencies,
+    execution.spaceId,
+    new Set([uid]),
+    options?.onError
+  );
+  throwIfWorkflowTaskAborted(options?.signal);
   assertOwnerAccess(workflow, params, profiles);
   assertCredentialValid(
-    await authenticateOwnerCredentialRequest(request, params, dependencies.coreStart.elasticsearch)
+    await authenticateOwnerCredentialRequest(
+      request,
+      params,
+      dependencies.coreStart.elasticsearch,
+      options
+    )
   );
 };

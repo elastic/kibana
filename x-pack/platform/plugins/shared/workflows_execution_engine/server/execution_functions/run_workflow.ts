@@ -17,6 +17,7 @@ import { completeStartFailureCleanup } from './complete_start_failure_cleanup';
 import { handlePostExecutionLoop } from './handle_post_execution_loop';
 import {
   handleWorkflowIdentityFailure,
+  ownerVerificationOptions,
   type WorkflowExecutionParams,
 } from './handle_workflow_identity_failure';
 import { setupDependencies } from './setup_dependencies';
@@ -38,7 +39,7 @@ import { throwIfWorkflowTaskAborted } from '../workflow_task_shutdown';
 export interface RunWorkflowResult {
   /** Dormant queued `workflow:run` tasks must be deleted by Task Manager after handling. */
   shouldDeleteTask?: boolean;
-  retryOwnerVerification?: boolean;
+  retryIdentityVerification?: boolean;
 }
 
 async function runWorkflowWithRequest({
@@ -349,7 +350,13 @@ export const runWorkflow = async (
         throw Boom.conflict('This workflow owner activation is no longer current.');
       }
       throwIfWorkflowTaskAborted(params.signal);
-      await assertOwnerRunCurrent(current, execution, fakeRequest, dependencies);
+      await assertOwnerRunCurrent(
+        current,
+        execution,
+        fakeRequest,
+        dependencies,
+        ownerVerificationOptions(params)
+      );
       throwIfWorkflowTaskAborted(params.signal);
       enteredExecution = true;
       return await runWorkflowWithRequest({

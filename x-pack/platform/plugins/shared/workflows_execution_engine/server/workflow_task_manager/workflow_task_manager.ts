@@ -26,6 +26,7 @@ import {
   type WorkflowTaskRunAs,
 } from '../service_account_execution';
 import { generateExecutionTaskScope } from '../utils';
+import { ResumeTaskSchedulingError } from '../workflow_execution_loop/resume_task_scheduling_error';
 
 export { getWorkflowRunTaskId } from './get_workflow_run_task_id';
 
@@ -146,12 +147,18 @@ export class WorkflowTaskManager {
   }): Promise<{ taskId: string }> {
     const taskId = getWorkflowGlobalTimeoutResumeTaskId(workflowExecution.id);
     const desiredRunAtMs = resumeAt.getTime();
-    await this.ensureWakeTask({
-      executionId: workflowExecution.id,
-      spaceId: workflowExecution.spaceId,
-      fakeRequest,
-      runAt: resumeAt,
-    });
+    try {
+      await this.ensureWakeTask({
+        executionId: workflowExecution.id,
+        spaceId: workflowExecution.spaceId,
+        fakeRequest,
+        runAt: resumeAt,
+      });
+    } catch (error) {
+      if (workflowExecution.effectiveIdentity?.type === 'user')
+        throw new ResumeTaskSchedulingError(error);
+      throw error;
+    }
 
     try {
       const existing = await this.taskManager.get(taskId);
