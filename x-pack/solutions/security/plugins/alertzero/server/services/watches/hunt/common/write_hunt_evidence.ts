@@ -25,7 +25,11 @@ export const MAX_SKIP_DETAIL_LENGTH = 500;
 /**
  * Consecutive retryable runs after which a report that never settled is retired as `incomplete`.
  * A poll give-up counts toward it even when a slow environment caused it: a hunt that outlives the
- * poll loses its result either way, and a manual run replays a retired report.
+ * poll loses its result either way, and a manual run replays a retired report. A Behavior Hunt
+ * that could not run counts for the same reason, even when a connector outage caused it: the
+ * coordinator reports it as `generation_failed`, which does not tell an outage apart from a call
+ * that fails on this report every time. One that had no model to run on does not count: that says
+ * nothing about the report, so the coordinator names no reason for it.
  */
 export const MAX_HUNT_RETRY_ATTEMPTS = 3;
 
@@ -33,6 +37,8 @@ export const MAX_HUNT_RETRY_ATTEMPTS = 3;
  * Retryable gaps caused by the environment rather than the report, so they never count toward
  * {@link MAX_HUNT_RETRY_ATTEMPTS}. `generation_failed` and `execute_failed` are left out on
  * purpose: they usually mean the generated query failed validation or execution, which repeats.
+ * `generation_failed` also covers a Behavior Hunt that could not run at all; see
+ * {@link MAX_HUNT_RETRY_ATTEMPTS}.
  */
 const ENVIRONMENT_GAP_REASONS: ReadonlySet<HuntIncompleteReason> = new Set<HuntIncompleteReason>([
   'index_unavailable',
@@ -106,10 +112,15 @@ export const deriveLastHuntStatus = ({
  *   environment) keeps the count as it was, even when it grew the ledger: it neither adds one nor
  *   resets it, so runs that alternate between an outage and a failure that repeats still reach
  *   the bound, and an outage the coordinator reports as an environment gap never uses up an
- *   attempt (a give-up still does; see {@link MAX_HUNT_RETRY_ATTEMPTS});
+ *   attempt (a give-up, or a Behavior Hunt that could not run, still does; see
+ *   {@link MAX_HUNT_RETRY_ATTEMPTS});
  * - a retryable run on a settled element is the first of a new run, so it starts at one rather
- *   than inheriting an old count. A give-up (`params.gave_up`) is the exception: it has no result,
- *   so it leaves a settled element as it was, uncounted and not reopened, and the update is a noop;
+ *   than inheriting an old count. A run with no result is the exception, whether it gave up
+ *   (`params.gave_up`) or finished with nothing but the attempt to record (`params.attempt_only`):
+ *   it leaves a settled element as it was, uncounted and not reopened, and the update is a noop;
+ * - an `attempt_only` run also leaves a `hit` with coverage pending as it was. Counting it would
+ *   retire the report on a run that found nothing, and packaging would close the Investigation of
+ *   a confirmed hit as a hunt with no hit;
  * - a run that stamps, or that the ledger cap settles, resets it to zero.
  * Restarting on progress means a report whose model output varies can keep retrying for as long
  * as each run searches a technique no earlier run did. That is new coverage rather than a repeat,
@@ -164,6 +175,7 @@ for (def el : targets) {
   }
   boolean unsettled = el.last_hunted_at == null || el.coverage_pending == true || el.last_hunt_status == 'not_applicable';
   if (params.gave_up && !unsettled) { continue; }
+  if (params.attempt_only && (!unsettled || el.last_hunt_status == 'hit')) { continue; }
   wrote = true;
   boolean keepHit = !params.replayed_whole_report && el.coverage_pending == true && el.last_hunt_status == 'hit' && params.last_hunt_status != 'hit';
   int ledgerBefore = el.hunted_technique_ids instanceof List ? el.hunted_technique_ids.size() : 0;
@@ -244,8 +256,8 @@ export interface WriteHuntEvidenceParams {
   replayedWholeReport?: boolean;
   /**
    * The coordinator's `retryable_reasons`: the reasons of the gaps that kept the run retryable.
-   * Decides whether a retryable run counts toward the retry bound; see
-   * {@link countsTowardRetryBound}.
+   * Decides whether a retryable run counts toward the retry bound, and so whether a run that
+   * searched nothing is written at all; see {@link countsTowardRetryBound}.
    */
   retryableReasons?: HuntIncompleteReason[];
   /**
@@ -302,7 +314,8 @@ export interface WriteHuntEvidenceResult {
   keptHit: boolean;
   /**
    * The write changed the report. False when it left the report as it was: a run with nothing to
-   * record, or a give-up on a report an earlier run already settled.
+   * record, a run with no result on a report an earlier run already settled, or a finished run with
+   * only its attempt to record on a report that carries a hit.
    */
   recorded: boolean;
 }
@@ -334,15 +347,17 @@ export const writeHuntEvidence = async (
     gaveUp = false,
   }: WriteHuntEvidenceParams = params.gaveUp ? { ...params, ...GAVE_UP_RUN } : params;
   const stamp = shouldStampHunt({ hasConfirmedHit, completeness });
-  // A retryable run that found nothing, searched nothing and left nothing pending (a blocked
-  // scope, no model) has nothing to record: no stamp, and a ledger with no ids says nothing a
-  // later run could use. A give-up is the exception: its attempt is what it records.
-  if (
-    !gaveUp &&
-    !stamp &&
-    searchedTechniqueIds.length === 0 &&
-    (pendingTechniqueIds ?? []).length === 0
-  ) {
+  // A retryable run that found nothing, searched nothing and left nothing pending has no stamp and
+  // no ids to record. It still records its attempt when it counts toward the retry bound: a
+  // give-up, or a run with a gap that can repeat, such as a Behavior Hunt that could not run
+  // (`generation_failed`). Without that, a report Behavior Hunt fails on every time is hunted again
+  // on every sweep. A run that names no reason (a blocked scope, no model for Behavior Hunt) or
+  // only environment gaps writes nothing.
+  const recordsAttempt =
+    gaveUp || (Boolean(retryableReasons?.length) && countsTowardRetryBound(retryableReasons));
+  const hasNoResult =
+    !stamp && searchedTechniqueIds.length === 0 && (pendingTechniqueIds ?? []).length === 0;
+  if (hasNoResult && !recordsAttempt) {
     return { settledByCap: false, keptHit: false, recorded: false };
   }
 
@@ -375,6 +390,7 @@ export const writeHuntEvidence = async (
         coverage_pending: coveragePending,
         count_run: countsTowardRetryBound(retryableReasons),
         gave_up: gaveUp,
+        attempt_only: hasNoResult && !gaveUp,
         max_ids: MAX_HUNT_TECHNIQUE_IDS,
         max_retries: MAX_HUNT_RETRY_ATTEMPTS,
         ...NOT_A_GATE_STAMP,
@@ -384,8 +400,9 @@ export const writeHuntEvidence = async (
   });
 
   const stored = response.get?._source?.evidence?.find((element) => element.space_id === spaceId);
-  // True when either bound retired the report, since both retire it the same way. A noop (a
-  // give-up on a report that was already settled) retired nothing, whatever the read-back says.
+  // True when either bound retired the report, since both retire it the same way. A noop (a run
+  // with no result on a report that was already settled) retired nothing, whatever the read-back
+  // says.
   const settledByCap =
     response.result !== 'noop' && coveragePending && stored?.coverage_pending === false;
   const keptHit = !hasConfirmedHit && stored?.last_hunt_status === 'hit';
@@ -449,6 +466,7 @@ export const writeTechnologyGateStamp = async (
         coverage_pending: false,
         count_run: false,
         gave_up: false,
+        attempt_only: false,
         max_ids: MAX_HUNT_TECHNIQUE_IDS,
         max_retries: MAX_HUNT_RETRY_ATTEMPTS,
         not_applicable: true,

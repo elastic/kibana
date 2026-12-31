@@ -769,7 +769,7 @@ describe('Hunt Watch worker chain', () => {
       expect(reason(completed)).toContain('incomplete but retryable (Tier 2 timed out)');
     });
 
-    it('is retired_incomplete for a retryable run the write settled because the ledger is full', () => {
+    it('is retired_incomplete for a retryable run a bound settled, naming both bounds', () => {
       const completed = {
         data: {
           state: 'completed',
@@ -777,8 +777,35 @@ describe('Hunt Watch worker chain', () => {
         },
       };
       expect(status(completed, undefined, true)).toBe('retired_incomplete');
-      expect(reason(completed, undefined, true)).toContain('coverage ledger is full');
+      expect(reason(completed, undefined, true)).toBe(
+        "The hunt was incomplete (Tier 2 timed out) and the report is retired without having been fully searched, because 3 attempts in a row ended unfinished or incomplete, or because the report's coverage ledger is full. Its executed searches are recorded, and its evidence is marked incomplete rather than clean unless it keeps an earlier result."
+      );
       expect(status(completed, undefined, false)).toBe('partial');
+    });
+
+    it('is partial for a retryable run the write recorded nothing for, with no claim it stays eligible', () => {
+      const completed = {
+        data: {
+          state: 'completed',
+          result: { completeness: 'incomplete_retryable', message: 'Tier 2 timed out' },
+        },
+      };
+      const context = {
+        inputs: { investigationConversationId: 'conv-1' },
+        execution: { id: 'exec-1' },
+        steps: {
+          run_hunt_coordinator: { output: {} },
+          read_hunt_result: { output: completed },
+          write_evidence: {
+            output: { acknowledged: true, settledByCap: false, keptHit: false, recorded: false },
+          },
+        },
+      };
+
+      expect(liquid.parseAndRenderSync(variables.result_status, context).trim()).toBe('partial');
+      expect(liquid.parseAndRenderSync(variables.result_reason, context).trim()).toBe(
+        'The hunt was incomplete but retryable (Tier 2 timed out), and nothing was recorded on the report, so it is unchanged: a later sweep hunts it again unless an earlier run already settled it.'
+      );
     });
 
     it('is retired_incomplete for a ledger-settled retryable run with a confirmed hit, partial otherwise', () => {

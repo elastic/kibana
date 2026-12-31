@@ -388,10 +388,11 @@ steps:
       # absence of a finding means:
       # - `success` is reserved for `completeness == complete`: the run covered what it was asked to.
       # - `retired_incomplete`: `incomplete_final` with a successful evidence write (hit or not), or
-      #   an `incomplete_retryable` run (hit or not) that the write settled because the
-      #   coverage ledger is full (`settledByCap`). The write stamps the hunt-once gate, so no later
-      #   sweep selects this report. A hit still packages through the SSE path; a no-hit run closes
-      #   the Investigation and names what was never searched. Neither `success` (it would claim an
+      #   an `incomplete_retryable` run (hit or not) that the write settled because the report
+      #   reached the retry bound or its coverage ledger is full (`settledByCap` covers both). The
+      #   write stamps the hunt-once gate, so no later sweep selects this report. A hit still
+      #   packages through the SSE path; a no-hit run closes the Investigation and names what was
+      #   never searched. Neither `success` (it would claim an
       #   environment never fully searched is clean) nor `partial` (it would leave the Investigation
       #   open for a retry that never comes). A run that did not finish is `retired_incomplete` too
       #   when its attempt reached the retry bound (`write_evidence_gave_up` returned
@@ -456,7 +457,9 @@ steps:
         {%- elsif steps.read_hunt_result.output.data.result.completeness == "incomplete_retryable" and steps.read_hunt_result.output.data.result.has_confirmed_hit == true -%}
         The confirmed hit {% if steps.write_evidence.error == nil %}was recorded on the report{% else %}could not be recorded on the report ({{ steps.write_evidence.error.message }}){% endif %}, but part of the hunt did not run ({{ steps.read_hunt_result.output.data.result.message }}), so this run is not a statement about everything the report describes.
         {%- elsif steps.read_hunt_result.output.data.result.completeness == "incomplete_retryable" and steps.write_evidence.error == nil and steps.write_evidence.output.settledByCap == true -%}
-        The hunt was incomplete ({{ steps.read_hunt_result.output.data.result.message }}) and the report's coverage ledger is full, so the report is retired without having been fully searched; its executed searches are recorded and its evidence is marked incomplete rather than clean.
+        The hunt was incomplete ({{ steps.read_hunt_result.output.data.result.message }}) and the report is retired without having been fully searched, because 3 attempts in a row ended unfinished or incomplete, or because the report's coverage ledger is full. Its executed searches are recorded, and its evidence is marked incomplete rather than clean unless it keeps an earlier result.
+        {%- elsif steps.read_hunt_result.output.data.result.completeness == "incomplete_retryable" and steps.write_evidence.error == nil and steps.write_evidence.output.recorded == false -%}
+        The hunt was incomplete but retryable ({{ steps.read_hunt_result.output.data.result.message }}), and nothing was recorded on the report, so it is unchanged: a later sweep hunts it again unless an earlier run already settled it.
         {%- elsif steps.read_hunt_result.output.data.result.completeness == "incomplete_retryable" -%}
         The hunt was incomplete but retryable ({{ steps.read_hunt_result.output.data.result.message }}), so the report is not marked as hunted and stays eligible for a later sweep.
         {%- elsif steps.read_hunt_result.output.data.result.completeness == "incomplete_final" and steps.write_evidence.error != nil -%}

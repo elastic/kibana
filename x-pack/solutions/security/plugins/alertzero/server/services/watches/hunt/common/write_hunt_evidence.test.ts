@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { HuntIncompleteReason } from '@kbn/alertzero-common';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { MAX_HUNT_TECHNIQUE_IDS } from './hunt_technique_limit';
 import {
@@ -277,6 +278,116 @@ describe('writeHuntEvidence', () => {
 
     expect(esClient.update).not.toHaveBeenCalled();
     expect(result).toEqual({ settledByCap: false, keptHit: false, recorded: false });
+  });
+
+  describe('a retryable run that searched nothing and names its gaps', () => {
+    const searchedNothing = {
+      spaceId: 'default',
+      reportId: 'report-1',
+      runId: 'run-1',
+      hasConfirmedHit: false,
+      completeness: 'incomplete_retryable' as const,
+      totalHits: 0,
+      searchedTechniqueIds: [],
+    };
+
+    it('records the attempt when Behavior Hunt could not run, so it counts toward the retry bound', async () => {
+      const esClient = makeEsClient();
+
+      const result = await write(esClient, {
+        ...searchedNothing,
+        retryableReasons: ['generation_failed'],
+      });
+
+      expect(esClient.update).toHaveBeenCalledTimes(1);
+      expect(esClient.update.mock.calls[0][0].script.params).toEqual(
+        expect.objectContaining({
+          stamp: false,
+          coverage_pending: true,
+          count_run: true,
+          gave_up: false,
+          attempt_only: true,
+          searched_technique_ids: [],
+          pending_technique_ids: null,
+          max_retries: MAX_HUNT_RETRY_ATTEMPTS,
+        })
+      );
+      expect(result).toEqual({ settledByCap: false, keptHit: false, recorded: true });
+    });
+
+    it.each<[string, Partial<WriteHuntEvidenceParams>]>([
+      ['searched a technique', { searchedTechniqueIds: ['T1001'] }],
+      ['left a technique pending', { pendingTechniqueIds: ['T1002'] }],
+      ['confirmed a hit', { hasConfirmedHit: true }],
+      ['settled the report', { completeness: 'incomplete_final' }],
+      ['gave up', { gaveUp: true }],
+    ])('does not call it attempt-only when the run %s', async (_label, overrides) => {
+      const esClient = makeEsClient();
+
+      await write(esClient, {
+        ...searchedNothing,
+        retryableReasons: ['generation_failed'],
+        ...overrides,
+      });
+
+      expect(esClient.update.mock.calls[0][0].script.params.attempt_only).toBe(false);
+    });
+
+    it('says nothing was recorded, and that the hit is kept, when the report carries a hit', async () => {
+      const esClient = makeEsClient(
+        [{ space_id: 'default', coverage_pending: true, last_hunt_status: 'hit' }],
+        'noop'
+      );
+
+      const result = await write(esClient, {
+        ...searchedNothing,
+        retryableReasons: ['generation_failed'],
+      });
+
+      expect(result).toEqual({ settledByCap: false, keptHit: true, recorded: false });
+    });
+
+    it('records the attempt when an environment gap comes with one that can repeat', async () => {
+      const esClient = makeEsClient();
+
+      await write(esClient, {
+        ...searchedNothing,
+        retryableReasons: ['index_unavailable', 'generation_failed'],
+      });
+
+      expect(esClient.update).toHaveBeenCalledTimes(1);
+      expect(esClient.update.mock.calls[0][0].script.params.count_run).toBe(true);
+    });
+
+    it.each<[string, HuntIncompleteReason[]]>([
+      ['no reason', []],
+      ['only environment gaps', ['index_unavailable', 'search_partial', 'extraction_pending']],
+    ])('writes nothing when the run names %s', async (_label, retryableReasons) => {
+      const esClient = makeEsClient();
+
+      const result = await write(esClient, { ...searchedNothing, retryableReasons });
+
+      expect(esClient.update).not.toHaveBeenCalled();
+      expect(result).toEqual({ settledByCap: false, keptHit: false, recorded: false });
+    });
+
+    it('reports the retirement, naming the gap, once the attempt reaches the retry bound', async () => {
+      const esClient = makeEsClient([
+        { space_id: 'default', coverage_pending: false, hunt_retry_count: MAX_HUNT_RETRY_ATTEMPTS },
+      ]);
+
+      const result = await write(esClient, {
+        ...searchedNothing,
+        retryableReasons: ['generation_failed'],
+      });
+
+      expect(result).toEqual({ settledByCap: true, keptHit: false, recorded: true });
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          "retired as incomplete instead of being retried again. Last run's retryable gaps: generation_failed."
+        )
+      );
+    });
   });
 
   it('unions the searched ids into the ledger rather than replacing it, within the cap', async () => {

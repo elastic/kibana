@@ -378,6 +378,10 @@ describe('huntCoordinator', () => {
         expect(result.narrative).toContain('Efficient tier had no model to choose where to hunt');
         expect(result.completeness).toBe('incomplete_retryable');
         expect(result.completed_successfully).toBe(false);
+        // No model says nothing about the report, so the write must not count the attempt.
+        expect(result.retryable_reasons).toBeUndefined();
+        expect(result.searched_technique_ids).toBeUndefined();
+        expect(result.pending_technique_ids).toBeUndefined();
       });
 
       it('retires as no_tier2_targets when the cyber model chose where to hunt and found nothing', async () => {
@@ -455,6 +459,10 @@ describe('huntCoordinator', () => {
         expect(result.tier2_skip_detail).toBe('connector down');
         expect(result.completeness).toBe('incomplete_retryable');
         expect(result.completed_successfully).toBe(false);
+        // The call can fail on every sweep, so this reason is what makes the write count the attempt.
+        expect(result.retryable_reasons).toEqual(['generation_failed']);
+        expect(result.searched_technique_ids).toBeUndefined();
+        expect(result.pending_technique_ids).toBeUndefined();
         expect(result.message).toContain('dataset-match model call failed');
         expect(result.narrative).toContain('the model call that chooses where to hunt failed');
         expect(result.narrative).not.toContain('Efficient tier had no model');
@@ -488,6 +496,10 @@ describe('huntCoordinator', () => {
         expect(result.tier2_skip_detail).toBe('template rejected');
         expect(result.completeness).toBe('incomplete_retryable');
         expect(result.completed_successfully).toBe(false);
+        // The call can fail on every sweep, so this reason is what makes the write count the attempt.
+        expect(result.retryable_reasons).toEqual(['generation_failed']);
+        expect(result.searched_technique_ids).toBeUndefined();
+        expect(result.pending_technique_ids).toBeUndefined();
       });
 
       it('still hunts other targets and completes when the match call failed but process telemetry is in scope', async () => {
@@ -3470,6 +3482,11 @@ describe('huntCoordinator', () => {
       expect(result.tier2_skipped_reason).toBe('tier2_failed');
       expect(result.completeness).toBe('incomplete_retryable');
       expect(result.completed_successfully).toBe(false);
+      // With no technique ids to record, this reason is what makes the evidence write count the
+      // attempt toward the retry bound.
+      expect(result.retryable_reasons).toEqual(['generation_failed']);
+      expect(result.searched_technique_ids).toBeUndefined();
+      expect(result.pending_technique_ids).toBeUndefined();
     });
   });
 
@@ -3627,6 +3644,10 @@ describe('huntCoordinator', () => {
       expect(result.status).toBe('tier1_only');
       expect(result.tier2_skipped_reason).toBe('no_inference');
       expect(result.incomplete).toEqual([expect.objectContaining({ reason: 'generation_failed' })]);
+      // No model says nothing about the report, so the write must not count the attempt.
+      expect(result.retryable_reasons).toBeUndefined();
+      expect(result.searched_technique_ids).toBeUndefined();
+      expect(result.pending_technique_ids).toBeUndefined();
     });
 
     it('surfaces generation_failed on the tier2_only_skipped (no report text) path', async () => {
@@ -3645,6 +3666,9 @@ describe('huntCoordinator', () => {
       expect(result.status).toBe('tier2_only_skipped');
       expect(result.tier2_skipped_reason).toBe('no_report_text');
       expect(result.incomplete).toEqual([expect.objectContaining({ reason: 'generation_failed' })]);
+      expect(result.retryable_reasons).toEqual(['generation_failed']);
+      expect(result.searched_technique_ids).toBeUndefined();
+      expect(result.pending_technique_ids).toBeUndefined();
     });
 
     it('surfaces input_truncated as its own gap on the both-tiers path', async () => {
