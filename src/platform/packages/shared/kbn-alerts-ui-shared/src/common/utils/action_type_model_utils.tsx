@@ -117,7 +117,7 @@ export function transformSpecToActionTypeModel(
     id: spec.metadata.id,
     actionTypeTitle: spec.metadata.displayName,
     selectMessage: spec.metadata.description,
-    iconClass: registeredSpec?.metadata.icon ?? getIconFromSpec(spec.metadata.id),
+    iconClass: getIconFromSpec(spec.metadata.id),
     subtype: undefined,
     isTestable: spec.isTestable,
     isExperimental: spec.metadata.isTechnicalPreview ?? false,

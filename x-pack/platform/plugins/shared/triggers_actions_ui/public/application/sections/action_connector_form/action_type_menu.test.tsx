@@ -370,11 +370,11 @@ describe('connector_add_flyout', () => {
   });
 
   describe('spec connectors', () => {
-    it('renders a spec connector using name and description from the server response', async () => {
+    it('renders the bundled spec icon with the name and description from the server', async () => {
       const onActionTypeChange = jest.fn();
       loadActionTypes.mockResolvedValue([
         {
-          id: 'my-spec-connector',
+          id: '.ssf',
           source: ACTION_TYPE_SOURCES.spec,
           enabled: true,
           name: 'My Spec Connector',
@@ -394,7 +394,8 @@ describe('connector_add_flyout', () => {
         />
       );
 
-      expect(await screen.findByTestId('my-spec-connector-card')).toBeInTheDocument();
+      const card = await screen.findByTestId('.ssf-card');
+      expect(card.querySelector('[data-euiicon-type="key"]')).toBeInTheDocument();
       expect(screen.getByText('My Spec Connector')).toBeInTheDocument();
       expect(screen.getByText('Send data via spec connector')).toBeInTheDocument();
     });

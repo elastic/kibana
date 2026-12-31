@@ -33,10 +33,17 @@ describe('resolveConnectorTypeIcon', () => {
     ).toBe(bundledIcon);
   });
 
-  it('returns undefined for a missing connector when the caller skips the route', () => {
-    expect(
-      resolveConnectorTypeIcon({ actionTypeId, basePath, includeRoute: false })
-    ).toBeUndefined();
+  it.each([
+    ['.ssf', 'key'],
+    ['.inboundWebhook', 'plugs'],
+  ])('uses the bundled spec icon for %s before trying the catalog route', (id, icon) => {
+    expect(resolveConnectorTypeIcon({ actionTypeId: id, basePath })).toBe(icon);
+  });
+
+  it('returns undefined for an unregistered connector when the caller omits the base path', () => {
+    const actionTypeRegistry = { has: () => false, get: jest.fn() };
+    expect(resolveConnectorTypeIcon({ actionTypeId, actionTypeRegistry })).toBeUndefined();
+    expect(actionTypeRegistry.get).not.toHaveBeenCalled();
   });
 
   it('returns undefined when the catalog route has no base path', () => {

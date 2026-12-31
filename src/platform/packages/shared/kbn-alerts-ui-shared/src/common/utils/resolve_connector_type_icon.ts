@@ -8,6 +8,7 @@
  */
 
 import type { IconType } from '@elastic/eui';
+import { getConnectorSpec } from '@kbn/connector-specs';
 import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
 import type { IBasePath } from '@kbn/core-http-browser';
 import { ELASTIC_INTERNAL_ORIGIN_QUERY_PARAM } from '@kbn/core-http-common';
@@ -29,7 +30,8 @@ export const resolveConnectorTypeIcon = ({
   basePath,
   actionTypeRegistry,
 }: ResolveConnectorTypeIconParams): IconType | undefined => {
-  const bundledIcon = ConnectorIconsMap.get(actionTypeId);
+  const bundledIcon =
+    ConnectorIconsMap.get(actionTypeId) ?? getConnectorSpec(actionTypeId)?.metadata.icon;
   if (bundledIcon) {
     return bundledIcon;
   }
