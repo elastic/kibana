@@ -9,7 +9,7 @@ import type { KibanaRequest } from '@kbn/core-http-server';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { readShorterHistory, summarizeLogs } from '../../lib/grounding/summarize/summarize_logs';
+import { readEvidenceHistory, summarizeLogs } from '../../lib/grounding/summarize/summarize_logs';
 import type { SummaryOutcome } from '../../lib/grounding/types';
 import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
 import { createEsqlClient, tableOf } from '../../test_utils/esql_client';
@@ -89,15 +89,33 @@ describe('detection_summarize_logs', () => {
     );
   });
 
-  it('retries only the history when given days, without another summary', async () => {
+  it('points a nested history request to the top level', () => {
+    const scope = { type: 'evidence', evidence_id: 'E1' };
+    const result = summarizeLogsInputSchema.safeParse({ scope: { ...scope, history_days: 3 } });
+    expect(result.error?.issues).toContainEqual(
+      expect.objectContaining({ message: expect.stringContaining('history_days at the top level') })
+    );
+    expect(summarizeLogsInputSchema.safeParse({ scope, history_days: 3 }).success).toBe(true);
+  });
+
+  it.each([0, 8, 1.5])('rejects a history window of %s days', (historyDays) => {
+    expect(
+      summarizeLogsInputSchema.safeParse({
+        scope: { type: 'evidence', evidence_id: 'E1' },
+        history_days: historyDays,
+      }).success
+    ).toBe(false);
+  });
+
+  it('reads only history when given a duration', async () => {
     const history = { not_measured: true, reason: 'timed_out' } as const;
-    jest.mocked(readShorterHistory).mockResolvedValue({ status: 'found', history });
+    jest.mocked(readEvidenceHistory).mockResolvedValue({ status: 'found', history });
     const { call } = setup();
 
     const result = await call({ scope: { type: 'evidence', evidence_id: 'E1' }, history_days: 1 });
 
     expect(result?.data).toEqual({ status: 'found', history });
-    expect(readShorterHistory).toHaveBeenCalledWith(
+    expect(readEvidenceHistory).toHaveBeenCalledWith(
       expect.objectContaining({ days: 1, esClient: asCurrentUser })
     );
     expect(summarizeLogsMock).not.toHaveBeenCalled();

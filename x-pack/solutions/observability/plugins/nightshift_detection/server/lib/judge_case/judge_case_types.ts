@@ -149,7 +149,7 @@ export interface CaseEvidence {
    * E1 of a signal that plans one: the same query's matches per hour over whole hours before the
    * change. It has no split: the hours end where the hour holding the change starts.
    */
-  history?: { query: string; data_start_query: string };
+  history?: { query: string; data_start_query: string; on_demand?: true };
   /**
    * Another case of the batch planned this query first, so reading it there is reading it here.
    * Set when the batch is planned; one case alone never has it.
