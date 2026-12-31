@@ -60,6 +60,30 @@ export function withEvaluatorSpan(name: string, opts: WithActiveSpanOptions, cb:
   );
 }
 
+/**
+ * Runs one turn of a multi-turn task in its own trace, so each turn's trace-based metrics
+ * are measured separately and can be added up without counting a turn twice.
+ */
+export function withTurnSpan<T>(name: string, opts: WithActiveSpanOptions, cb: () => Promise<T>) {
+  const baggage = propagation.getBaggage(context.active());
+  const parentContext = baggage ? propagation.setBaggage(ROOT_CONTEXT, baggage) : ROOT_CONTEXT;
+
+  return context.with(parentContext, () =>
+    withActiveEvalsSpan(
+      name,
+      {
+        ...opts,
+        attributes: {
+          'instrumentationScope.name': '@kbn/evals',
+          ...opts.attributes,
+        },
+      },
+      parentContext,
+      cb
+    )
+  ) as Promise<T>;
+}
+
 export function getCurrentTraceId(): string | null {
   try {
     const activeSpan = trace.getActiveSpan();

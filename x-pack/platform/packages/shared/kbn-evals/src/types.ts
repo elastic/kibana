@@ -7,7 +7,15 @@
 
 import type { BoundInferenceClient, Model } from '@kbn/inference-common';
 import type { HttpHandler } from '@kbn/core/public';
-import type { DatasetMaturity, Direction, Model as ScoreModel } from '@kbn/evals-common';
+import type {
+  DatasetMaturity,
+  Direction,
+  EvaluatorScope,
+  EvaluatorScopeConfig,
+  Model as ScoreModel,
+  RunKey,
+  TranscriptTurn,
+} from '@kbn/evals-common';
 import type { EsClient, ScoutWorkerFixtures } from '@kbn/scout';
 import type { EvalConnector } from './utils/eval_connector';
 import type { EvaluationCriterion } from './evaluators/criteria';
@@ -65,6 +73,13 @@ export interface EvaluatorParams<TExample extends Example, TTaskOutput extends T
   output: TTaskOutput;
   expected: TExample['output'];
   metadata: TExample['metadata'];
+  /**
+   * Set when one turn of a multi-turn example is graded: the turns before it in the same
+   * conversation, with the steps the agent can still rely on. A new conversation starts without
+   * them, so what the agent recalls there has to come from its own steps. Left out in
+   * fixed-history mode, where the agent never saw them.
+   */
+  earlierTurns?: TranscriptTurn[];
 }
 
 /**
@@ -124,6 +139,14 @@ export interface Evaluator<
   getModel?: () => ScoreModel | undefined;
   /** Resolved evaluator version, read after `evaluate` for API-backed evaluators. */
   getVersion?: () => string | undefined;
+  /**
+   * What the evaluator grades when the task returns a multi-turn transcript: the final turn
+   * (the default), each turn summed (trace metrics), or the whole conversation. Ignored for
+   * single-turn outputs.
+   */
+  defaultScope?: EvaluatorScope;
+  /** A scope the suite chose with `withScope`; the score then gets a derived name. */
+  scope?: EvaluatorScopeConfig;
 }
 export interface DefaultEvaluators {
   criteria: (criteria: EvaluationCriterion[]) => Evaluator;
@@ -139,8 +162,17 @@ export interface DefaultEvaluators {
   };
 }
 
+/** Where a task run sits in the experiment. */
+export interface ExperimentTaskContext {
+  exampleIndex: number;
+  repetition: number;
+  /** Identifies this run, so suites can isolate the state concurrent runs write. */
+  runKey: RunKey;
+}
+
 export type ExperimentTask<TExample extends Example, TTaskOutput extends TaskOutput> = (
-  example: TExample
+  example: TExample,
+  context?: ExperimentTaskContext
 ) => Promise<TTaskOutput>;
 
 /**
@@ -186,6 +218,8 @@ export interface ExampleWithId extends Example {
 
 export interface TaskRun {
   exampleIndex: number;
+  /** The dataset's id for the example, when it has one. */
+  exampleId?: string;
   repetition: number;
   input: Example['input'];
   expected: Example['output'];
@@ -205,6 +239,19 @@ export interface EvaluationRun {
   kind?: EvaluatorKind;
   /** Model the evaluator judged with; absent for CODE evaluators. */
   model?: ScoreModel;
+  /** The individual turn results combined into `result`, for evaluators graded per turn. */
+  turnResults?: TurnEvaluationResult[];
+}
+
+/** One turn's result of an evaluator graded per turn or summed over turns. */
+export interface TurnEvaluationResult {
+  conversationId: string;
+  turnId: string;
+  turnIndex: number;
+  traceIds: string[];
+  result: EvaluationResult;
+  /** Trace of the evaluator call that graded this turn. */
+  evaluatorTraceId?: string | null;
 }
 
 export interface DatasetRunResult {
@@ -255,6 +302,18 @@ export interface EvaluationCompleteEvent {
 }
 
 export type OnEvaluationComplete = (event: EvaluationCompleteEvent) => Promise<void>;
+
+/** Emitted once per task run, before its evaluators, even when none of them scores it. */
+export interface TaskCompleteEvent {
+  experimentId: string;
+  experimentName: string;
+  datasetId: string;
+  datasetName: string;
+  taskRun: TaskRun;
+  exampleId: string;
+}
+
+export type OnTaskComplete = (event: TaskCompleteEvent) => Promise<void>;
 
 export interface ReportDisplayOptions {
   /**

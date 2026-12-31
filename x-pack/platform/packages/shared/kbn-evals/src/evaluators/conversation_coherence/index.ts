@@ -5,11 +5,32 @@
  * 2.0.
  */
 
+import type { TranscriptConversation } from '@kbn/evals-common';
 import type { BoundInferenceClient, ToolChoice } from '@kbn/inference-common';
 import type { ToolingLog } from '@kbn/tooling-log';
 import pRetry from 'p-retry';
 import type { Evaluator } from '../../types';
+import { toMessages } from '../../utils/transcript_messages';
 import { LlmCoherenceEvaluationPrompt } from './prompt';
+
+/**
+ * What the judge reads. A multi-turn output also holds tool results, metadata and trace ids, which
+ * can outgrow the judge's context, so only its messages are sent, grouped by conversation.
+ */
+const toJudgedConversation = (output: unknown): string => {
+  if (typeof output === 'string') return output;
+  const { multiTurn, conversations, messages } = (output ?? {}) as {
+    multiTurn?: unknown;
+    conversations?: TranscriptConversation[];
+    messages?: unknown;
+  };
+  if (multiTurn !== true) return JSON.stringify(output, null, 2);
+  return JSON.stringify(
+    conversations?.map(({ id, turns }) => ({ id, messages: toMessages(turns) })) ?? messages,
+    null,
+    2
+  );
+};
 
 /**
  * LLM-as-a-judge evaluator that scores multi-turn conversation quality across four
@@ -32,8 +53,9 @@ export function createConversationCoherenceEvaluator(config: {
     name: 'conversation-coherence',
     kind: 'LLM',
     direction: 'maximize',
+    defaultScope: 'conversation',
     evaluate: async ({ output }) => {
-      const conversation = typeof output === 'string' ? output : JSON.stringify(output, null, 2);
+      const conversation = toJudgedConversation(output);
 
       async function runCoherenceAnalysis() {
         const response = await inferenceClient.prompt({

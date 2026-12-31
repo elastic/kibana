@@ -97,8 +97,22 @@ export type {
   AgentBuilderTurnTerminal,
   ConverseStep,
 } from './src/utils/agent_builder_client';
-export { agentBuilderTarget, modelConnectorTarget, customTarget } from './src/conversation/targets';
+export {
+  agentBuilderTarget,
+  modelConnectorTarget,
+  customTarget,
+  createConversationTask,
+  scripted,
+  reactive,
+  buildPromptResponses,
+} from './src/conversation';
 export type {
+  ConversationHooks,
+  ConversationTaskOptions,
+  UserPolicy,
+  UserPolicyContext,
+  UserTurn,
+  PromptPolicy,
   AgentBuilderTargetOptions,
   ModelConnectorTargetOptions,
   CustomTargetOptions,
@@ -112,22 +126,39 @@ export type {
   ConversationTurnResult,
   ConversationTurnUsage,
   StartConversationParams,
-} from './src/conversation/targets';
+} from './src/conversation';
 export type { DefaultEvaluators, EvaluatorKind, ReportDisplayOptions } from './src/types';
-export type { Direction } from '@kbn/evals-common';
+export type {
+  Direction,
+  EvaluatorScope,
+  EvaluatorScopeConfig,
+  MultiTurnExampleInput,
+  MultiTurnExampleOutput,
+  RunKey,
+  Transcript,
+  TranscriptConversation,
+  TranscriptFailure,
+  TranscriptTurn,
+} from '@kbn/evals-common';
 export type { EvaluationCriterion, EvaluationCriterionStructured } from './src/evaluators/criteria';
 export { createCriteriaEvaluator } from './src/evaluators/criteria';
+export { withScope } from './src/evaluators/with_scope';
+export type { WithScopeOptions } from './src/evaluators/with_scope';
 export { createPlaywrightEvalsConfig } from './src/config/create_playwright_eval_config';
 export type {
   Example,
   TaskOutput,
   ExperimentTask,
+  ExperimentTaskContext,
   Evaluator,
   EvaluationResult,
   DatasetRunResult,
   EvalsExecutorClient,
   EvaluationCompleteEvent,
   OnEvaluationComplete,
+  TaskCompleteEvent,
+  OnTaskComplete,
+  TurnEvaluationResult,
   ExperimentStartEvent,
   OnExperimentStart,
   ExperimentCompleteEvent,

@@ -39,6 +39,7 @@ dependsOn:
   - '@kbn/dev-cli-errors'
   - '@kbn/config-schema'
   - '@kbn/evals-common'
+  - '@kbn/evals-runner'
   - '@kbn/safer-lodash-set'
   - '@kbn/test'
   - '@kbn/es-errors'

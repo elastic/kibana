@@ -344,6 +344,48 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
         }
       };
 
+      const ingestResults = async (
+        source: Parameters<typeof buildIngestRequest>[0]['source'],
+        label: string
+      ): Promise<void> => {
+        try {
+          const ingestRequests = buildIngestRequest({
+            taskModel: model,
+            evaluatorModel,
+            repetitions,
+            hostName,
+            gitMetadata,
+            suiteId,
+            executionId,
+            buildkiteMetadata,
+            spaceIds,
+            source,
+            log,
+          });
+          const results = await Promise.all(
+            ingestRequests.map((ingestRequest) =>
+              evalsClient.ingestScores(ingestRequest, { waitForRefresh: false })
+            )
+          );
+          for (const result of results) {
+            const failed = [
+              ...result.failed,
+              ...(result.turn_scores?.failed ?? []),
+              ...(result.transcripts?.failed ?? []),
+            ];
+            if (failed.length > 0) {
+              scoreIngestFailures += failed.length;
+              log.warning(
+                `Score ingest partially failed for ${label}: ${failed.map((f) => f.reason).join(', ')}`
+              );
+            }
+          }
+        } catch (error) {
+          scoreIngestFailures += 1;
+          log.warning(`Score ingest failed for ${label}: ${error}`);
+        }
+      };
+
       const executorClient = new KibanaEvalsClient({
         log,
         model,
@@ -365,41 +407,10 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
         onExperimentStart: async ({ experimentId }) => {
           workerExperimentId.current = experimentId;
         },
-        onEvaluationComplete: async (event) => {
-          try {
-            const ingestRequests = buildIngestRequest({
-              taskModel: model,
-              evaluatorModel,
-              repetitions,
-              hostName,
-              gitMetadata,
-              suiteId,
-              executionId,
-              buildkiteMetadata,
-              spaceIds,
-              source: { kind: 'event', event },
-              log,
-            });
-            const results = await Promise.all(
-              ingestRequests.map((ingestRequest) =>
-                evalsClient.ingestScores(ingestRequest, { waitForRefresh: false })
-              )
-            );
-            for (const result of results) {
-              if (result.failed.length > 0) {
-                scoreIngestFailures += result.failed.length;
-                log.warning(
-                  `Score ingest partially failed for example ${event.exampleId}: ${result.failed
-                    .map((f) => f.reason)
-                    .join(', ')}`
-                );
-              }
-            }
-          } catch (error) {
-            scoreIngestFailures += 1;
-            log.warning(`Score ingest failed for example ${event.exampleId}: ${error}`);
-          }
-        },
+        onEvaluationComplete: (event) =>
+          ingestResults({ kind: 'event', event }, `example ${event.exampleId}`),
+        onTaskComplete: (event) =>
+          ingestResults({ kind: 'task', event }, `transcript of example ${event.exampleId}`),
       });
 
       await use(executorClient);

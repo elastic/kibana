@@ -27,8 +27,15 @@ export {
   composeScopedScoreName,
   MAX_SCORE_NAME_LENGTH,
   combineTurnValues,
+  limitTranscriptSize,
+  MAX_TRANSCRIPT_BYTES,
+  MAX_TURN_TRACE_IDS,
 } from './src/multi_turn';
-export type { ResolvedScopeConfig, TurnValueCombine } from './src/multi_turn';
+export type {
+  LimitTranscriptResult,
+  ResolvedScopeConfig,
+  TurnValueCombine,
+} from './src/multi_turn';
 
 export type {
   RunnerExample,

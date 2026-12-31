@@ -16,6 +16,7 @@ import type {
   TranscriptFailurePhase,
 } from '@kbn/evals-common';
 import { EvaluationIndices } from '@kbn/evals-common';
+import { limitTranscriptSize, MAX_TRANSCRIPT_BYTES } from '@kbn/evals-runner';
 import {
   DEFAULT_SUITE_ID,
   toScoreRunFields,
@@ -27,7 +28,6 @@ import {
   type IngestFailure,
   type WriteResult,
 } from '../scores/write_result';
-import { limitTranscriptSize, MAX_TRANSCRIPT_BYTES } from './limit_transcript_size';
 import { hashDocumentId } from '../shared/document_id';
 
 export interface TranscriptStats {

@@ -6,11 +6,19 @@
  */
 
 import { MessageRole, type BoundInferenceClient } from '@kbn/inference-common';
+import * as tracing from '../../utils/tracing';
 import { modelConnectorTarget } from './model_connector_target';
 import { customTarget } from './custom_target';
 import type { ConversationHistoryTurn } from './types';
 
-const RUN_KEY = { execution_id: 'exec', model: 'model', example_id: 'example-1', repetition: 0 };
+const RUN_KEY = {
+  execution_id: 'exec',
+  experiment_id: 'experiment',
+  dataset_id: 'dataset',
+  model: 'model',
+  example_id: 'example-1',
+  repetition: 0,
+};
 
 const history = [
   {
@@ -75,6 +83,23 @@ describe('modelConnectorTarget', () => {
     expect(chatComplete.mock.calls[0][0].messages[1]).toEqual({
       role: MessageRole.Assistant,
       content: 'A search engine.',
+    });
+  });
+
+  it('keeps the trace of a model call that fails', async () => {
+    const { chatComplete, client } = createInferenceClient();
+    chatComplete.mockRejectedValue(new Error('HTTP 502'));
+    const getTraceId = jest.spyOn(tracing, 'getCurrentTraceId').mockReturnValue('trace-1');
+
+    const result = await send(modelConnectorTarget({ inferenceClient: client }));
+    getTraceId.mockRestore();
+
+    expect(result).toEqual({
+      status: 'failed',
+      error: 'HTTP 502',
+      steps: [],
+      traceIds: ['trace-1'],
+      prompts: [],
     });
   });
 

@@ -14,7 +14,14 @@ import { agentBuilderTarget } from './agent_builder_target';
 
 type TargetClient = AgentBuilderClient & AgentBuilderExecutionsClient;
 
-const RUN_KEY = { execution_id: 'exec', model: 'model', example_id: 'example-1', repetition: 0 };
+const RUN_KEY = {
+  execution_id: 'exec',
+  experiment_id: 'experiment',
+  dataset_id: 'dataset',
+  model: 'model',
+  example_id: 'example-1',
+  repetition: 0,
+};
 const ALREADY_EXISTS_MESSAGE =
   '[POST http://localhost:5601/api/agent_builder/converse/async] 400 Bad Request -- {"statusCode":400,"error":"Bad Request","message":"Execution with id exec-1 already exists"}';
 
@@ -442,6 +449,39 @@ describe('agentBuilderTarget', () => {
       prompts: [],
       usage: { inputTokens: 150, outputTokens: 20, cachedInputTokens: undefined },
     });
+  });
+
+  it.each([
+    ['repeats the trace of the paused round', ['trace-1', 'trace-1'], ['trace-1']],
+    ['adds no trace', ['trace-1'], []],
+  ])('reports what a resumed round appended when it %s', async (_, traceId, expected) => {
+    const paused = {
+      id: 'round-1',
+      status: 'awaiting_prompt',
+      pending_prompts: [{ id: 'p1', type: 'confirmation' }],
+      steps: [],
+      trace_id: 'trace-1',
+    };
+    const resumed = { id: 'round-1', status: 'completed', steps: [], trace_id: traceId };
+    const client = createClient({
+      getConversation: jest
+        .fn()
+        .mockResolvedValueOnce({ rounds: [paused] })
+        .mockResolvedValueOnce({ rounds: [resumed] }),
+    });
+    const session = await startSession(client);
+
+    await sendTurn(session);
+
+    const answered = await session.sendTurn({
+      turnId: 't1',
+      message: '',
+      promptResponses: { p1: { allow: true } },
+      history: [],
+      signal: new AbortController().signal,
+    });
+
+    expect(answered).toMatchObject({ status: 'completed', traceIds: expected });
   });
 
   it("records a finished turn whose stored round can't be read as failed", async () => {

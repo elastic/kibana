@@ -9,7 +9,8 @@ import type { Client as EsClient } from '@elastic/elasticsearch';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { isValidTraceId } from '@opentelemetry/api';
 import pRetry from 'p-retry';
-import type { Direction } from '@kbn/evals-common';
+import type { Direction, EvaluatorScope } from '@kbn/evals-common';
+import { mapWithConcurrency } from '@kbn/evals-runner';
 import type { EvaluationResult, Evaluator } from '../../types';
 
 export interface EsqlResponse {
@@ -64,7 +65,17 @@ export interface TraceBasedEvaluatorConfig {
    * at all (`neutral`).
    */
   direction: Direction;
+  /** What the metric grades in multi-turn examples. Defaults to `summed`, for metrics that add up. */
+  defaultScope?: EvaluatorScope;
+  /**
+   * How the traces of one multi-turn output combine: added up (`sum`, the default), or `any` for a
+   * 0/1 check that passes when one of them passes.
+   */
+  combineTraces?: 'sum' | 'any';
 }
+
+/** Traces of one multi-turn output read in parallel. */
+const TRACE_CONCURRENCY = 8;
 
 /**
  * The task's main trace and every trace it reported, the main one last, plus what `traceIds`
@@ -96,7 +107,7 @@ const resolveTraceIds = (
   };
 };
 
-export function createTraceBasedEvaluator({
+function createSingleOutputEvaluator({
   traceEsClient,
   log,
   config,
@@ -343,5 +354,93 @@ export function createTraceBasedEvaluator({
     },
     kind: 'CODE',
     name,
+  };
+}
+
+/** A partial value would make a turn, and the sum over turns, look cheaper or faster than it was. */
+const withoutPartialScore = (result: EvaluationResult): EvaluationResult =>
+  result.metadata?.incomplete === true && typeof result.score === 'number'
+    ? {
+        ...result,
+        score: null,
+        metadata: { ...result.metadata, partialScore: result.score },
+      }
+    : result;
+
+/**
+ * Creates an evaluator that scores a metric read from the task's trace.
+ *
+ * For multi-turn examples the executor sets `output.multiTurn`, and the metric is read from each of
+ * the output's traces, since a turn resumed after a prompt spans several, and combined with
+ * `combineTraces`. Single-turn tasks that report `traceIds` keep reading their main trace, except
+ * for metrics that query every trace themselves (`requiresEveryTrace`).
+ */
+export function createTraceBasedEvaluator(params: {
+  traceEsClient: EsClient;
+  log: ToolingLog;
+  config: TraceBasedEvaluatorConfig;
+}): Evaluator {
+  const { requiresEveryTrace, defaultScope = 'summed', combineTraces = 'sum' } = params.config;
+  const evaluator = createSingleOutputEvaluator(params);
+  return {
+    ...evaluator,
+    defaultScope,
+    evaluate: async (evaluatorParams) => {
+      const { multiTurn, traceIds } = (evaluatorParams.output ?? {}) as {
+        multiTurn?: unknown;
+        traceIds?: unknown;
+      };
+      const { missingTraceRounds } = resolveTraceIds(evaluatorParams.output);
+      // What a round without a trace did is unknown, so only a check that already passed counts.
+      const withMissingRounds = (result: EvaluationResult): EvaluationResult =>
+        missingTraceRounds === 0 ||
+        typeof result.score !== 'number' ||
+        (combineTraces === 'any' && result.score === 1)
+          ? result
+          : withoutPartialScore({
+              ...result,
+              label: 'potentially_incomplete',
+              explanation: `${evaluator.name} leaves out ${missingTraceRounds} ${
+                missingTraceRounds === 1 ? 'round that' : 'rounds that'
+              } reported no trace`,
+              metadata: { ...result.metadata, incomplete: true, missingTraceRounds },
+            });
+      if (multiTurn !== true) {
+        return evaluator.evaluate(evaluatorParams);
+      }
+      if (requiresEveryTrace || !Array.isArray(traceIds) || traceIds.length <= 1) {
+        return withMissingRounds(withoutPartialScore(await evaluator.evaluate(evaluatorParams)));
+      }
+
+      const results = await mapWithConcurrency(
+        traceIds,
+        async (traceId) =>
+          withoutPartialScore(
+            await evaluator.evaluate({ ...evaluatorParams, output: { traceId } })
+          ),
+        { concurrency: TRACE_CONCURRENCY }
+      );
+      const metadata = {
+        traces: results.map(({ score }, index) => ({
+          trace_id: traceIds[index],
+          score: score ?? null,
+        })),
+      };
+      // One trace that passed settles the check, even when another could not be read.
+      if (combineTraces === 'any' && results.some(({ score }) => score === 1)) {
+        return { score: 1, metadata };
+      }
+      const unscored = results.find(({ score }) => typeof score !== 'number');
+      if (unscored) {
+        return { ...unscored, score: null };
+      }
+      return withMissingRounds({
+        score:
+          combineTraces === 'any'
+            ? 0
+            : results.reduce((total, { score }) => total + (score ?? 0), 0),
+        metadata,
+      });
+    },
   };
 }
