@@ -97,7 +97,6 @@ export class AgentBuilderPlugin implements Plugin<
       maxSizeBytes: MAX_IMAGE_BYTES,
       http: {
         create: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
-        download: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
       },
     });
 

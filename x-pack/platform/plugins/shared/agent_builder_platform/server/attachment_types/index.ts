@@ -5,8 +5,12 @@
  * 2.0.
  */
 
-import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
+import {
+  getFileUploaderCandidate,
+  type AttachmentTypeDefinition,
+} from '@kbn/agent-builder-server/attachments';
 import type { CoreSetup } from '@kbn/core-lifecycle-server';
+import type { KibanaRequest } from '@kbn/core-http-server';
 import type { Logger } from '@kbn/logging';
 import type { FilesStart } from '@kbn/files-plugin/server';
 import { createTextAttachmentType } from './text';
@@ -39,6 +43,15 @@ export const registerAttachmentTypes = ({
     return startDeps.files;
   };
 
+  const getUploaderCandidate = async (request: KibanaRequest) => {
+    const [coreStart] = await coreSetup.getStartServices();
+    return getFileUploaderCandidate({
+      request,
+      security: coreStart.security,
+      esClient: coreStart.elasticsearch.client.asScoped(request).asCurrentUser,
+    });
+  };
+
   const getAgentsStart = async () => {
     const [, startDeps] = await coreSetup.getStartServices();
     return startDeps.agentBuilder.agents;
@@ -61,7 +74,7 @@ export const registerAttachmentTypes = ({
       logger: logger.get('connector-setup'),
     }),
     createSkillAttachmentType(),
-    createImageAttachmentType({ getFilesPlugin }),
+    createImageAttachmentType({ getFilesPlugin, getUploaderCandidate }),
   ];
 
   attachmentTypes.forEach((attachmentType) => {

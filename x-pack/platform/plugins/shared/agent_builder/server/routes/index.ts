@@ -27,6 +27,7 @@ import { registerPluginsRoutes } from './plugins';
 import { registerInternalExecutionRoutes } from './internal/executions';
 import { registerAccessPrincipalsRoutes } from './internal/access_principals';
 import { registerWorkspaceFileRoutes } from './internal/workspace_files';
+import { registerChatFileRoutes } from './internal/chat_files';
 import { registerSpaceSettingsRoutes } from './internal/space_settings';
 
 export const registerRoutes = (dependencies: RouteDependencies) => {
@@ -51,5 +52,6 @@ export const registerRoutes = (dependencies: RouteDependencies) => {
   registerInternalExecutionRoutes(dependencies);
   registerAccessPrincipalsRoutes(dependencies);
   registerWorkspaceFileRoutes(dependencies);
+  registerChatFileRoutes(dependencies);
   registerSpaceSettingsRoutes(dependencies);
 };

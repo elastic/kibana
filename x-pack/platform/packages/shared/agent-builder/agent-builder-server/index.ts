@@ -249,3 +249,4 @@ export {
   getAgentConnectorDetail,
   resolveAllowedConnectorIds,
 } from './agent_connectors';
+export { getApiKeyOwnerProfileUid } from './api_key_owner';
