@@ -32,15 +32,10 @@ import type {
   SubjectVia,
 } from '../../../common/subjects/subject';
 import type { InvestigationAttachmentContentProps } from '../../investigation_attachments';
-import {
-  cutTitleAtWord,
-  getSubjectDisplayType,
-  getSubjectTitle,
-  type SubjectRowData,
-} from './subject_title';
+import { cutTitleAtWord, getSubjectDisplayType, type SubjectRowData } from './subject_title';
 import { isModifiedClick, useAlertsListLink, useSubjectLink, useViaLink } from './subject_link';
 import type { SubjectServices } from './subject_services';
-import { useSlackEmojiTitle } from './use_slack_emoji_title';
+import { useSubjectTitle } from './use_subject_title';
 import { useSubjectFlyout } from './use_subject_flyout';
 import {
   AUTOMATION_LABEL,
@@ -611,7 +606,7 @@ export const SubjectRow: React.FC<{
     flyout,
     canOpenFlyout,
   } = useSubjectFlyout(subject, href, { onLinkClick });
-  const title = useSlackEmojiTitle(getSubjectTitle(subject), subject);
+  const title = useSubjectTitle(subject);
   const displayType = getSubjectDisplayType(subject);
   const { via } = subject;
   const [isTitleExpanded, setIsTitleExpanded] = useState(false);

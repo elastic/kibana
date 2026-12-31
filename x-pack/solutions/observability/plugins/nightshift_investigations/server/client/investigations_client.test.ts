@@ -3181,13 +3181,13 @@ describe('NightshiftInvestigationsClient.findOrCreateSlackThread()', () => {
 
   it('stores the question with its emoji shortcodes and headlines it with emoji', async () => {
     const text =
-      ':cloud-analytics-alert-prod: | :large_orange_circle: | Kibana ECH migration failed for deployment abc123 in region us-east-1';
+      ':cloud-analytics-alert-prod: | :large_orange_circle: | Kibana ECH migration failed for deployment abc123 in region us-east-1 during the upgrade';
 
     await expect(
       makeClient().findOrCreateSlackThread({ ...THREAD, create: true, text })
     ).resolves.toEqual({
       investigation_id: 'inv-new',
-      title: '| 🟠 | Kibana ECH migration failed for deployment abc123 in region us-east-1',
+      title: '| 🟠 | Kibana ECH migration failed for deployment abc123 in region us-east-1…',
     });
     expect(subjectsClient.upsertSubjects).toHaveBeenCalledWith('inv-new', [
       expect.objectContaining({ summary: text }),

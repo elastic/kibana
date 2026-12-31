@@ -6,9 +6,11 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
+import { truncate } from 'lodash';
 import { badRequest } from '@hapi/boom';
 import { i18n } from '@kbn/i18n';
 import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
+import { toSlackPlainText } from '@kbn/connector-specs';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { WorkflowExecutionDto } from '@kbn/workflows';
 import {
@@ -48,8 +50,7 @@ import {
   resolveNightshiftModelForRequest,
   type NightshiftInferenceFeatureEndpoints,
 } from '@kbn/nightshift-ai';
-import { toSlackPlainText } from '@kbn/connector-specs';
-import { loadSlackEmoji, type SlackEmojiTable } from '@kbn/slack-emoji';
+import { loadSlackEmoji, replaceSlackEmoji, type SlackEmojiTable } from '@kbn/slack-emoji';
 import { UNKNOWN_ALERT_FIELD } from '../lib/alert_snapshot';
 import {
   getDependencyUnavailableMessage,
@@ -60,7 +61,6 @@ import {
 import { assertNightshiftSpace } from '../lib/assert_nightshift_space';
 import { installAssistantAgent } from '../lib/install_assistant_agent';
 import { installInvestigationAgent } from '../lib/install_investigation_agent';
-import { toSlackDisplayText, truncateAtWord } from '../lib/slack_display_text';
 import {
   validateNotificationDestination,
   type NotifiableInvestigation,
@@ -341,11 +341,15 @@ const toSlackThreadUpdate = (
 
 /** A headline from the thread's question. */
 const toSlackThreadTitle = (text: string | undefined, emoji: SlackEmojiTable): string => {
-  const collapsed = toSlackDisplayText(text, emoji);
+  const collapsed = replaceSlackEmoji(toSlackPlainText(text), emoji);
   if (!collapsed) {
     return DEFAULT_SLACK_THREAD_TITLE;
   }
-  return truncateAtWord(collapsed, MAX_SLACK_THREAD_TITLE_LENGTH);
+  return truncate(collapsed, {
+    length: MAX_SLACK_THREAD_TITLE_LENGTH,
+    separator: /\s+/,
+    omission: '…',
+  });
 };
 
 const MAX_SLACK_SUBJECT_SUMMARY_LENGTH = MAX_EVIDENCE_TEXT_LENGTH;

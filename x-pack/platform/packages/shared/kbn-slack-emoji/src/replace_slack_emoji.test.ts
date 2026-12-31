@@ -24,7 +24,7 @@ describe('replaceSlackEmoji', () => {
   });
 
   it('drops names the table does not have, such as custom workspace emoji', () => {
-    expect(replaceSlackEmoji(':cloud-analytics-alert-prod: failed', table)).toBe(' failed');
+    expect(replaceSlackEmoji(':cloud-analytics-alert-prod: failed', table)).toBe('failed');
   });
 
   it('replaces a run of shortcodes, such as an emoji and its skin tone', () => {
@@ -43,8 +43,8 @@ describe('replaceSlackEmoji', () => {
     );
   });
 
-  it('drops every shortcode with an empty table', () => {
-    expect(replaceSlackEmoji(':fire: | :custom: | Kibana', new Map())).toBe(' |  | Kibana');
+  it('drops every shortcode with an empty table, leaving no gaps', () => {
+    expect(replaceSlackEmoji(':fire: | :custom: | Kibana', new Map())).toBe('| | Kibana');
   });
 });
 

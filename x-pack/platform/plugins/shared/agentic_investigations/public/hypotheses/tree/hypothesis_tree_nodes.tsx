@@ -27,14 +27,14 @@ import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import type { HypothesisStatus } from '../../../common/hypotheses/hypotheses';
 import type { InvestigationProposalSummary } from '../../../common/investigations/investigation';
 import type { InvestigationSubjectType } from '../../../common/subjects/subject';
-import { getSubjectDisplayType, getSubjectTitle } from '../../subjects/attachments/subject_title';
+import { getSubjectDisplayType } from '../../subjects/attachments/subject_title';
 import {
   useAlertsListLink,
   useSubjectLink,
   type SubjectLink,
 } from '../../subjects/attachments/subject_link';
 import type { SubjectRowData } from '../../subjects/attachments/subject_title';
-import { useSlackEmojiTitle } from '../../subjects/attachments/use_slack_emoji_title';
+import { useSubjectTitle } from '../../subjects/attachments/use_subject_title';
 import { useSubjectFlyout } from '../../subjects/attachments/use_subject_flyout';
 import { subjectTriggerLabel } from '../../subjects/attachments/translations';
 import { HYPOTHESIS_STATUS_LABELS } from '../attachments/translations';
@@ -920,11 +920,7 @@ const HypothesisTreeNodeComponent = ({
   const hasSeveralAlerts = triggerAlertCount > 1;
   const singleSubjectLink = useSubjectLink(hasSeveralAlerts ? undefined : triggerSubjects[0]);
   const alertsListLink = useAlertsListLink(hasSeveralAlerts ? triggerSubjects : NO_SUBJECTS);
-  const [firstTriggerSubject] = triggerSubjects;
-  const firstTriggerTitle = useSlackEmojiTitle(
-    firstTriggerSubject ? getSubjectTitle(firstTriggerSubject) : '',
-    firstTriggerSubject
-  );
+  const firstTriggerTitle = useSubjectTitle(triggerSubjects[0]);
   const shellProps = { width: getHypothesisTreeNodeWidth(data), isSelected, isDimmed };
   // The chips toggle the row, and the actions node's cards are buttons themselves.
   const selectableProps = { ...shellProps, onActivate: () => onSelectNode(id) };

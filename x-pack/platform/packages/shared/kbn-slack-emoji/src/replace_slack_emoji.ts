@@ -17,17 +17,24 @@ const SHORTCODE_RUN =
 const SHORTCODE = /:([^:]+):/g;
 
 /** Whether `text` has a Slack emoji shortcode outside code spans. */
-export const hasSlackShortcode = (text: string): boolean =>
-  Array.from(text.matchAll(SHORTCODE_RUN)).some(([, , run]) => run !== undefined);
+export const hasSlackShortcode = (text: string): boolean => {
+  for (const [, , run] of text.matchAll(SHORTCODE_RUN)) {
+    if (run !== undefined) return true;
+  }
+  return false;
+};
 
 /**
- * Replaces Slack emoji shortcodes with their emoji from `table`. A name the table does not have,
- * such as a custom workspace emoji, has no Unicode form, so it is dropped rather than shown as raw
- * text.
+ * One line of display text with Slack emoji shortcodes replaced by their emoji from `table`. A name
+ * the table does not have, such as a custom workspace emoji, has no Unicode form, so it is dropped
+ * rather than shown as raw text, and the gap it leaves is collapsed.
  */
 export const replaceSlackEmoji = (text: string, table: SlackEmojiTable): string =>
-  text.replace(SHORTCODE_RUN, (match, code: string | undefined, run: string | undefined) =>
-    code !== undefined || run === undefined
-      ? match
-      : run.replace(SHORTCODE, (_, name: string) => table.get(name) ?? '')
-  );
+  text
+    .replace(SHORTCODE_RUN, (match, code: string | undefined, run: string | undefined) =>
+      code !== undefined || run === undefined
+        ? match
+        : run.replace(SHORTCODE, (_, name: string) => table.get(name) ?? '')
+    )
+    .replace(/\s+/g, ' ')
+    .trim();

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { size, truncate } from 'lodash';
 import { SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
 import type {
   AlertSubjectSnapshot,
@@ -53,23 +54,11 @@ export const getSubjectTitle = ({ type, id, summary, snapshot, slack }: SubjectR
   return summary ?? SUBJECT_TYPE_LABELS[type];
 };
 
-const ELLIPSIS = '…';
-
 /**
- * Moves the end of a title `EuiTextTruncate` cut short back to the last whole word it kept, so a
- * title never ends on half a word. A title with no word break in what was kept stays as cut.
+ * Moves the end of a title `EuiTextTruncate` cut short back to the last whole word that fits, so a
+ * title never ends on half a word. A title with no word break in what fits stays as cut.
  */
-export const cutTitleAtWord = (truncated: string, title: string): string => {
-  if (truncated === title || !truncated.endsWith(ELLIPSIS)) {
-    return truncated;
-  }
-  const kept = truncated.slice(0, -ELLIPSIS.length);
-  if (!title.startsWith(kept)) {
-    return truncated;
-  }
-  if (/\s/.test(title.charAt(kept.length))) {
-    return `${kept.trimEnd()}${ELLIPSIS}`;
-  }
-  const lastSpace = kept.search(/\s\S*$/);
-  return lastSpace > 0 ? `${kept.slice(0, lastSpace).trimEnd()}${ELLIPSIS}` : truncated;
-};
+export const cutTitleAtWord = (truncated: string, title: string): string =>
+  truncated === title || truncated === ''
+    ? truncated
+    : truncate(title, { length: size(truncated), separator: /\s+/, omission: '…' });
