@@ -7,8 +7,4 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-module.exports = {
-  preset: '@kbn/jest',
-  rootDir: '../../../../..',
-  roots: ['<rootDir>/src/core/packages/rendering/browser-mocks'],
-};
+export { renderingServiceMock } from './src/mocks';

@@ -51,7 +51,6 @@ dependsOn:
   - '@kbn/core-apps-server-internal'
   - '@kbn/core-plugins-server-mocks'
   - '@kbn/config-mocks'
-  - '@kbn/core-rendering-server-mocks'
   - '@kbn/repo-info'
   - '@kbn/config-schema'
   - '@kbn/apm-config-loader'

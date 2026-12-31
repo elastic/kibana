@@ -22,7 +22,7 @@ import type { Logger } from '@kbn/logging';
 import type { InternalThemeServiceStart } from '@kbn/core-theme-browser/internal';
 import type { UserProfileService } from '@kbn/core-user-profile-browser';
 import type { IUiSettingsClient, SettingsStart } from '@kbn/core-ui-settings-browser';
-import { SidebarService } from '@kbn/core-chrome-sidebar-internal';
+import { SidebarService } from '@kbn/core-chrome-sidebar/internal';
 
 import { DocTitleService } from './services/doc_title';
 import { NavLinksService } from './services/nav_links';

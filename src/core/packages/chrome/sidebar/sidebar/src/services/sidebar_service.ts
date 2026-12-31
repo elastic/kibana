@@ -8,13 +8,8 @@
  */
 
 import { distinctUntilChanged, map, of, type Observable } from 'rxjs';
-import type {
-  SidebarSetup,
-  SidebarStart,
-  SidebarApp,
-  SidebarAppId,
-  SidebarContext,
-} from '@kbn/core-chrome-sidebar';
+import type { SidebarSetup, SidebarStart, SidebarApp, SidebarAppId } from '../..';
+import type { SidebarContext } from '../create_sidebar_store';
 import { SidebarRegistryService } from './sidebar_registry_service';
 import { SidebarStateService } from './sidebar_state_service';
 import { StorageHelper } from './storage_helper';

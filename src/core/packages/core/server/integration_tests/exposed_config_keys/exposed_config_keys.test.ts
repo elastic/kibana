@@ -14,7 +14,7 @@ import type { Root } from '@kbn/core-root-server-internal';
 import { createRootWithCorePlugins } from '@kbn/core-test-helpers-kbn-server';
 import { PLUGIN_SYSTEM_ENABLE_ALL_PLUGINS_CONFIG_PATH } from '@kbn/core-plugins-server-internal/src/constants';
 import { getExposedConfigKeys } from '@kbn/core-plugins-server-internal/src/create_browser_config';
-import { filterUiPlugins } from '@kbn/core-rendering-server-internal/src/filter_ui_plugins';
+import { filterUiPlugins } from '@kbn/core-rendering-server-internal';
 
 const EXPOSED_CONFIG_SETTINGS_ERROR = `Actual config settings exposed to the browser do not match the list defined in this test.
 This assertion fails if extra settings are present and/or expected settings are missing.

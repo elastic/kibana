@@ -12,7 +12,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { z } from '@kbn/zod/v4';
 import type { SidebarAppConfig, SidebarAppId, SidebarStart } from '@kbn/core-chrome-sidebar';
 import { createSidebarStore } from '@kbn/core-chrome-sidebar';
-import { SidebarService } from '@kbn/core-chrome-sidebar-internal';
+import { SidebarService } from '@kbn/core-chrome-sidebar/internal';
 import { SidebarServiceProvider } from '@kbn/core-chrome-sidebar-context';
 import { ChromeServiceProvider } from '@kbn/core-chrome-browser-context';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';

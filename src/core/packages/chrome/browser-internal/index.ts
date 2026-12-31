@@ -7,5 +7,5 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { ChromeService } from './src';
-export type { InternalChromeSetup, InternalChromeStart } from './src';
+export { ChromeService } from './src/chrome_service';
+export type { InternalChromeSetup, InternalChromeStart } from './src/types';

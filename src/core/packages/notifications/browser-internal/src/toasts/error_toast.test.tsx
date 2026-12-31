@@ -8,7 +8,7 @@
  */
 
 import { getErrorToastActionProps } from './error_toast';
-import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
+import { renderingServiceMock } from '@kbn/core-rendering-browser/mocks';
 import { FormattedMessage } from '@kbn/i18n-react';
 
 let openModal: jest.Mock;

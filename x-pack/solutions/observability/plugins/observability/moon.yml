@@ -50,7 +50,7 @@ dependsOn:
   - '@kbn/core-ui-settings-browser'
   - '@kbn/alerts-ui-shared'
   - '@kbn/core-notifications-browser'
-  - '@kbn/core-rendering-browser-mocks'
+  - '@kbn/core-rendering-browser'
   - '@kbn/rule-registry-plugin'
   - '@kbn/alerts-grouping'
   - '@kbn/grouping'

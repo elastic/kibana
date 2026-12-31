@@ -7,21 +7,4 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-// Re-export public types and utilities from sidebar package
-export type {
-  SidebarAppId,
-  SidebarComponentProps,
-  SidebarComponentType,
-  SidebarApp,
-  SidebarAppConfig,
-  SidebarAppDefinition,
-  SidebarSetup,
-  SidebarStart,
-} from '@kbn/core-chrome-sidebar';
-export {
-  VALID_SIDEBAR_APP_IDS,
-  EXAMPLE_APP_ID_PREFIX,
-  isValidSidebarAppId,
-} from '@kbn/core-chrome-sidebar';
-
-export { SidebarService } from './src/services';
+export { RenderingService } from './src/rendering_service';

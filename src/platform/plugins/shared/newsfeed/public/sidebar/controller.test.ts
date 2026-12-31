@@ -9,7 +9,7 @@
 
 import { BehaviorSubject } from 'rxjs';
 import moment from 'moment';
-import { sidebarServiceMock } from '@kbn/core-chrome-sidebar-mocks';
+import { sidebarServiceMock } from '@kbn/core-chrome-sidebar/mocks';
 import type { NewsfeedApi } from '../lib/api';
 import type { FetchResult, NewsfeedItem } from '../types';
 import { createNewsfeedSidebarController } from './controller';

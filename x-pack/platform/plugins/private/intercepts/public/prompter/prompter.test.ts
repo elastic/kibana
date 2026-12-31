@@ -10,7 +10,7 @@ import { fireEvent, createEvent, waitFor } from '@testing-library/react';
 import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
-import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
+import { renderingServiceMock } from '@kbn/core-rendering-browser/mocks';
 import { InterceptDialogService, UserInterceptRunPersistenceService } from './service';
 import type { Intercept } from './prompter';
 import { InterceptPrompter } from './prompter';

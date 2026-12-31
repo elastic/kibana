@@ -10,7 +10,7 @@
 import { overlayServiceMock } from '@kbn/core-overlays-browser/mocks';
 import { uiSettingsServiceMock, settingsServiceMock } from '@kbn/core-ui-settings-browser/mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser/mocks';
-import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
+import { renderingServiceMock } from '@kbn/core-rendering-browser/mocks';
 import { NotificationsService } from './notifications_service';
 
 jest.mock('react-dom', () => ({

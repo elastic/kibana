@@ -8,8 +8,8 @@
  */
 
 import { z } from '@kbn/zod/v4';
-import type { SidebarAppConfig, SidebarAppId } from '@kbn/core-chrome-sidebar';
-import { createSidebarStore } from '@kbn/core-chrome-sidebar';
+import type { SidebarAppConfig, SidebarAppId } from '../..';
+import { createSidebarStore } from '../create_sidebar_store';
 import { SidebarService } from './sidebar_service';
 
 const BASE_PATH = '/test';

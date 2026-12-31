@@ -26,7 +26,6 @@ dependsOn:
   - '@kbn/usage-collection-plugin'
   - '@kbn/core-http-browser'
   - '@kbn/core-notifications-browser-mocks'
-  - '@kbn/core-rendering-browser-mocks'
   - '@kbn/core-rendering-browser'
   - '@kbn/core-notifications-browser'
   - '@kbn/logging-mocks'

@@ -1,3 +1,8 @@
 # @kbn/core-rendering-server-internal
 
-This package contains the internal types and implementation for Core's server-side rendering service.
+[HTTP Resources](/src/core/packages/http/resources-server/README.md) asks [RenderingService](src/rendering_service.tsx) for the HTML that starts Kibana. The [page template](src/views/template.tsx) carries request-specific metadata. A separate [bootstrap route](src/bootstrap/register_bootstrap_route.ts) serves the script that loads the bundles. When a plugin is missing, check both the injected plugin list and the bootstrap script selected for that page.
+
+- `renderCoreApp()` selects `bootstrap.js`. Rendering resolves asynchronous defaults, reads space and global settings, and preloads opted-in [User Storage](/src/core/packages/user-storage/server/README.md) keys when available. The user's dark mode preference wins over `theme:darkMode` unless `kibana.yml` overrides it. The page includes [runtime settings](/src/core/packages/ui-settings/browser/README.md), not full form definitions.
+- `renderAnonymousCoreApp()` selects `bootstrap-anonymous.js`. Rendering uses registered defaults and skips user values, asynchronous defaults and User Storage. The [plugin filter](src/filter_ui_plugins.ts) keeps plugins enabled on anonymous pages and their required dependencies in the original load order. An optional dependency may be missing.
+
+Preboot registers its own bootstrap routes before start services exist. The [package entry point](index.ts) exposes the implementation and types to Core only. In tests, use [renderingServiceMock](mocks.ts) from `@kbn/core-rendering-server-internal/mocks` to check which render mode a resource handler requests without booting Kibana.

@@ -19,7 +19,7 @@
     "@kbn/core-http-browser",
     "@kbn/core-lifecycle-browser",
     "@kbn/core-overlays-browser",
-    "@kbn/core-rendering-browser-mocks",
+    "@kbn/core-rendering-browser",
     "@kbn/core-user-profile-browser",
     "@kbn/data-views-plugin",
     "@kbn/field-formats-plugin",

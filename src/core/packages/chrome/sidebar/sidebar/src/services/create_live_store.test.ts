@@ -8,7 +8,7 @@
  */
 
 import { z } from '@kbn/zod/v4';
-import { createSidebarStore, type SidebarContext } from '@kbn/core-chrome-sidebar';
+import { createSidebarStore, type SidebarContext } from '../create_sidebar_store';
 import { createLiveStore, type SidebarStorage } from './create_live_store';
 
 const createMockStorage = (

@@ -2,7 +2,11 @@
 
 Jest mocks for Core's browser-side Chrome service.
 
-Depends on `@kbn/core-chrome-browser-internal-types` for the `InternalChromeSetup` / `InternalChromeStart` type definitions, plus `@kbn/core-chrome-browser-context` / `@kbn/core-chrome-sidebar-context` so `withProvider` can render the same context providers as production. It does not depend on `browser-internal` or `browser-components`, which avoids circular TS project reference chains.
+Depends on `@kbn/core-chrome-browser-internal-types` for the `InternalChromeSetup` / `InternalChromeStart` type definitions, plus `@kbn/core-chrome-browser-context` / `@kbn/core-chrome-sidebar-context` so `withProvider` can render the same context providers as production.
+
+## Why this package is separate
+
+Chrome renders `browser-components`, whose tests use these mocks. Moving them into `browser-internal` would make the implementation and components depend on each other, even though the reverse dependency is only for tests.
 
 ## Exports
 

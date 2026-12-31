@@ -15,7 +15,7 @@ import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { overlayServiceMock } from '@kbn/core-overlays-browser/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';
-import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
+import { renderingServiceMock } from '@kbn/core-rendering-browser/mocks';
 import { QueryClient } from '@kbn/react-query';
 
 import * as i18n from './translations';

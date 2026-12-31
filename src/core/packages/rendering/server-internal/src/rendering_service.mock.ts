@@ -8,11 +8,8 @@
  */
 
 import type { PublicMethodsOf } from '@kbn/utility-types';
-import type {
-  InternalRenderingServicePreboot,
-  InternalRenderingServiceSetup,
-  RenderingService,
-} from '@kbn/core-rendering-server-internal';
+import type { RenderingService } from './rendering_service';
+import type { InternalRenderingServicePreboot, InternalRenderingServiceSetup } from './types';
 
 export type RenderingServiceMock = jest.Mocked<PublicMethodsOf<RenderingService>>;
 

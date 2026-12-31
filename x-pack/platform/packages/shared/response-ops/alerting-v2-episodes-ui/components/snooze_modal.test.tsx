@@ -9,7 +9,7 @@ import React from 'react';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { httpServiceMock } from '@kbn/core-http-browser/mocks';
 import { overlayServiceMock } from '@kbn/core-overlays-browser/mocks';
-import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
+import { renderingServiceMock } from '@kbn/core-rendering-browser/mocks';
 import { QueryClient } from '@kbn/react-query';
 import { openSnoozeModal } from './snooze_modal';
 

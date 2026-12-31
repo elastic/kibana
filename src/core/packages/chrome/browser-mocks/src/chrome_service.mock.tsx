@@ -29,7 +29,7 @@ import type {
 import { lazyObject } from '@kbn/lazy-object';
 import { ChromeServiceProvider } from '@kbn/core-chrome-browser-context';
 import { SidebarServiceProvider } from '@kbn/core-chrome-sidebar-context';
-import { sidebarServiceMock } from '@kbn/core-chrome-sidebar-mocks';
+import { sidebarServiceMock } from '@kbn/core-chrome-sidebar/mocks';
 
 const createSetupContractMock = (): DeeplyMockedKeys<InternalChromeSetup> => {
   return lazyObject({

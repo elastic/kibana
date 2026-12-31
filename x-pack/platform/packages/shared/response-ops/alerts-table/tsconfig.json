@@ -39,9 +39,8 @@
     "@kbn/response-ops-alert-snooze",
     "@kbn/rison",
     "@kbn/reporting-common",
-    "@kbn/core-rendering-browser-mocks",
-    "@kbn/react-kibana-mount",
     "@kbn/core-rendering-browser",
+    "@kbn/react-kibana-mount",
     "@kbn/kibana-utils-browser"
   ]
 }

@@ -24,7 +24,6 @@ dependsOn:
   - '@kbn/core-http-server-internal'
   - '@kbn/core-ui-settings-server'
   - '@kbn/core-base-server'
-  - '@kbn/core-rendering-server-mocks'
   - '@kbn/utility-types'
   - '@kbn/lazy-object'
 tags:

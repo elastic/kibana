@@ -21,7 +21,7 @@ import { httpServiceMock } from '@kbn/core-http-server-internal/mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-server/mocks';
 import { loggingServiceMock } from '@kbn/core-logging-server/mocks';
 import { metricsServiceMock } from '@kbn/core-metrics-server-internal/mocks';
-import { renderingServiceMock } from '@kbn/core-rendering-server-mocks';
+import { renderingServiceMock } from '@kbn/core-rendering-server-internal/mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-internal/mocks';
 import { statusServiceMock } from '@kbn/core-status-server/mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server/mocks';

@@ -71,7 +71,7 @@ export const noRestrictedPackageImportsCases = {
     },
     {
       name: 'core chrome may import chrome layout packages',
-      filename: 'src/core/packages/chrome/browser/src/index.ts',
+      filename: 'src/core/packages/chrome/browser/index.ts',
       code: `import { x } from '@kbn/ui-chrome-layout-constants';`,
       options: opts,
     },
@@ -109,7 +109,7 @@ export const noRestrictedPackageImportsCases = {
     },
     {
       name: 'core chrome may not import feedback',
-      filename: 'src/core/packages/chrome/browser/src/index.ts',
+      filename: 'src/core/packages/chrome/browser/index.ts',
       code: `import { Feedback } from '@kbn/ui-feedback';`,
       options: opts,
       errors: [{ messageId: 'restrictedImport' }],

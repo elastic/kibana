@@ -7,7 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { RenderingService, Fonts } from './src';
+export { filterUiPlugins } from './src/filter_ui_plugins';
+export { RenderingService } from './src/rendering_service';
+export { Fonts } from './src/views';
 export type {
   InternalRenderingServicePreboot,
   InternalRenderingServiceSetup,
@@ -15,4 +17,4 @@ export type {
   RenderingMetadata,
   RenderingPrebootDeps,
   RenderingSetupDeps,
-} from './src';
+} from './src/types';

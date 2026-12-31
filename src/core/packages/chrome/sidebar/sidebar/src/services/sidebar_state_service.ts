@@ -9,8 +9,8 @@
 
 import type { Observable } from 'rxjs';
 import { BehaviorSubject, map } from 'rxjs';
-import type { SidebarAppId } from '@kbn/core-chrome-sidebar';
-import { isValidSidebarAppId } from '@kbn/core-chrome-sidebar';
+import type { SidebarAppId } from '../..';
+import { isValidSidebarAppId } from '../..';
 import type { SidebarRegistryService } from './sidebar_registry_service';
 import type { StorageHelper } from './storage_helper';
 import { bind, memoize } from './utils';

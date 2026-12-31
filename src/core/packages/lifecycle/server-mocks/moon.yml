@@ -32,7 +32,7 @@ dependsOn:
   - '@kbn/core-lifecycle-server'
   - '@kbn/core-metrics-server-internal'
   - '@kbn/core-preboot-server'
-  - '@kbn/core-rendering-server-mocks'
+  - '@kbn/core-rendering-server-internal'
   - '@kbn/core-saved-objects-server-internal'
   - '@kbn/core-status-server'
   - '@kbn/core-ui-settings-server'
