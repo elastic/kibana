@@ -28,9 +28,9 @@ import type { EisModelStatus, ReasoningEffortLevel } from '../common/types';
 export * from '../common/types';
 
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
-export interface SearchInferenceEndpointsPluginSetup {}
+export interface InferenceManagementPluginSetup {}
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
-export interface SearchInferenceEndpointsPluginStart {}
+export interface InferenceManagementPluginStart {}
 
 export interface AppPluginStartDependencies {
   history: AppMountParameters['history'];

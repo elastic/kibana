@@ -74,13 +74,6 @@ api-docs-overlay: ## Apply all overlays
 	rm -f output/kibana.tmp*.yaml
 	rm -f output/kibana.serverless.tmp*.yaml
 
-.PHONY: api-docs-preview
-api-docs-preview: ## Generate a preview for kibana.yaml and kibana.serverless.yaml
-	@echo "Rendering stateful docs preview..."
-	@bump preview "output/kibana.yaml"
-	@echo "Rendering serverless docs preview..."
-	@bump preview "output/kibana.serverless.yaml"
-
 help:  ## Display help
 	@awk 'BEGIN {FS = ":.*##"; printf "Usage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_-]+:.*?##/ { printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
 #------------- <https://suva.sh/posts/well-documented-makefiles> --------------

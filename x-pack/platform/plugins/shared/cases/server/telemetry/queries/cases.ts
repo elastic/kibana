@@ -9,7 +9,6 @@ import type { SavedObjectsFindResponse } from '@kbn/core/server';
 import type { SavedObjectsRawDocSource } from '@kbn/core-saved-objects-api-server';
 import { FILE_SO_TYPE } from '@kbn/files-plugin/common';
 import { fromKueryExpression } from '@kbn/es-query';
-import type { SortOrder } from '../../../common/ui/types';
 import {
   CASE_ATTACHMENT_SAVED_OBJECT,
   CASE_COMMENT_SAVED_OBJECT,
@@ -36,9 +35,8 @@ import {
   getOnlyConnectorsFilter,
   getReferencesAggregationQuery,
   getSolutionValues,
-  getObservablesTotalsByType,
-  getTotalWithMaxObservables,
 } from './utils';
+import { getObservablesTelemetry } from './observables';
 import { buildAttachmentFramework, getAttachmentsByTypeData } from './attachments_by_type';
 import type { CasePersistedAttributes } from '../../common/types/case';
 import { CasePersistedStatus } from '../../common/types/case';
@@ -83,6 +81,7 @@ export const getCasesTelemetryData = async ({
       latestDates,
       filesRes,
       totalParticipants,
+      observableMetrics,
     ] = await Promise.all([
       getCasesSavedObjectTelemetry(savedObjectsClient),
       getCasesWithAlertsByOwner(savedObjectsClient),
@@ -91,6 +90,7 @@ export const getCasesTelemetryData = async ({
       getLatestCasesDates({ savedObjectsClient, logger }),
       getFilesTelemetry(savedObjectsClient),
       getTotalParticipants(savedObjectsClient),
+      getObservablesTelemetry(savedObjectsClient),
     ]);
 
     const aggregationsBuckets = getAggregationsBuckets({
@@ -146,10 +146,7 @@ export const getCasesTelemetryData = async ({
           aggregationsBuckets.extractObservablesSource,
           'rule'
         ),
-        observables: getObservablesTotalsByType(casesRes.aggregations?.observables),
-        totalWithMaxObservables: getTotalWithMaxObservables(
-          casesRes.aggregations?.totalWithMaxObservables?.buckets ?? []
-        ),
+        ...observableMetrics.all,
         totalUsers: casesRes.aggregations?.users?.value ?? 0,
         totalParticipants,
         totalTags: casesRes.aggregations?.tags?.value ?? 0,
@@ -167,6 +164,7 @@ export const getCasesTelemetryData = async ({
       },
       sec: getSolutionValues({
         caseAggregations: casesRes.aggregations,
+        observableMetrics: observableMetrics.securitySolution,
         attachmentsByType,
         filesAggregations: filesRes.aggregations,
         totalWithAlertsByOwner,
@@ -174,6 +172,7 @@ export const getCasesTelemetryData = async ({
       }),
       obs: getSolutionValues({
         caseAggregations: casesRes.aggregations,
+        observableMetrics: observableMetrics.observability,
         attachmentsByType,
         filesAggregations: filesRes.aggregations,
         totalWithAlertsByOwner,
@@ -181,6 +180,7 @@ export const getCasesTelemetryData = async ({
       }),
       main: getSolutionValues({
         caseAggregations: casesRes.aggregations,
+        observableMetrics: observableMetrics.cases,
         attachmentsByType,
         filesAggregations: filesRes.aggregations,
         totalWithAlertsByOwner,
@@ -208,7 +208,6 @@ const getCasesSavedObjectTelemetry = async (
         aggs: {
           ...getCountsAggregationQuery(CASE_SAVED_OBJECT),
           ...getAssigneesAggregations(),
-          ...getObservablesAggregations(),
           ...getStatusAggregation(),
         },
       },
@@ -226,7 +225,6 @@ const getCasesSavedObjectTelemetry = async (
       ...getCountsAggregationQuery(CASE_SAVED_OBJECT),
       ...getAssigneesAggregations(),
       ...getStatusAggregation(),
-      ...getObservablesAggregations(),
       totalsByOwner: {
         terms: { field: `${CASE_SAVED_OBJECT}.attributes.owner` },
       },
@@ -289,35 +287,6 @@ const getStatusAggregation = () => ({
   status: {
     terms: {
       field: `${CASE_SAVED_OBJECT}.attributes.status`,
-    },
-  },
-});
-
-const getObservablesAggregations = () => ({
-  observables: {
-    nested: {
-      path: `${CASE_SAVED_OBJECT}.attributes.observables`,
-    },
-    aggs: {
-      byDescription: {
-        terms: {
-          field: `${CASE_SAVED_OBJECT}.attributes.observables.description`,
-        },
-        aggs: {
-          byType: {
-            terms: {
-              field: `${CASE_SAVED_OBJECT}.attributes.observables.typeKey`,
-            },
-          },
-        },
-      },
-    },
-  },
-  totalWithMaxObservables: {
-    terms: {
-      field: `${CASE_SAVED_OBJECT}.attributes.total_observables`,
-      size: 100,
-      order: { _key: 'desc' as SortOrder },
     },
   },
 });

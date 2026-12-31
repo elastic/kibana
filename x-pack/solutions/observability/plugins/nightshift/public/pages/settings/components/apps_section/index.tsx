@@ -68,6 +68,7 @@ export function SlackChannelsSection({ canEdit }: SlackChannelsSectionProps) {
     retryStatusRequest,
     connect,
     confirm,
+    cancelPendingInstall,
     disconnect,
   } = connection;
   const available = connection.available && !hasStatusRequestError;
@@ -201,7 +202,7 @@ export function SlackChannelsSection({ canEdit }: SlackChannelsSectionProps) {
             onConnect={connect}
             onCheckAgain={retryStatusRequest}
             onConfirm={confirm}
-            onDisconnect={disconnect}
+            onCancelPendingInstall={cancelPendingInstall}
             onOpenConnect={openConnect}
           />
         )}
@@ -229,7 +230,7 @@ interface SlackConnectionBodyProps {
   onConnect: () => void;
   onCheckAgain: () => void;
   onConfirm: (tenantKey: string) => Promise<void>;
-  onDisconnect: (tenantKey?: string) => Promise<void>;
+  onCancelPendingInstall: (tenantKey?: string) => Promise<void>;
   onOpenConnect: () => void;
 }
 
@@ -247,7 +248,7 @@ function SlackConnectionBody({
   onConnect,
   onCheckAgain,
   onConfirm,
-  onDisconnect,
+  onCancelPendingInstall,
   onOpenConnect,
 }: SlackConnectionBodyProps) {
   if (status === RELAY_APP_CONNECTION_STATUS.pendingConfirmation && workspace) {
@@ -257,7 +258,7 @@ function SlackConnectionBody({
         canEdit={canEdit}
         isMutating={isMutating}
         onConfirm={onConfirm}
-        onReject={onDisconnect}
+        onReject={onCancelPendingInstall}
       />
     );
   }
@@ -321,7 +322,7 @@ function SlackConnectionBody({
               <EuiButtonEmpty
                 size="s"
                 color="danger"
-                onClick={() => onDisconnect()}
+                onClick={() => void onCancelPendingInstall().catch(() => undefined)}
                 isDisabled={!canEdit || isMutating}
                 data-test-subj="streamsSlackAppCancelButton"
                 {...getEbtProps({

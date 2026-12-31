@@ -13,6 +13,7 @@ import {
   layoutAxis,
   REPEATED_REQUESTS_MIN,
   buildVisitActivity,
+  findIssueTargets,
   displayUrl,
   formatElapsed,
   frustrationLabelOf,
@@ -373,5 +374,48 @@ describe('formatElapsed', () => {
     [125_000, '2:05'],
   ])('formats %d ms as %s', (milliseconds, expected) => {
     expect(formatElapsed(milliseconds)).toBe(expected);
+  });
+});
+
+describe('findIssueTargets', () => {
+  const poll = (offsetMs: number, failed = false) =>
+    request('/api/poll', offsetMs, { initiatorType: 'fetch', failed });
+  const requests = [
+    request('/api/a', 100, { initiatorType: 'fetch', failed: true }),
+    request('/app.js', 150),
+    // A run of repeated requests folds into one row, with a failed one in it.
+    ...Array.from({ length: REPEATED_REQUESTS_MIN }, (_, index) =>
+      poll(2_000 + index * 100, index === 1 || index === 3)
+    ),
+    request('/api/b', 5_000, { initiatorType: 'fetch', failed: true }),
+  ];
+  const events = [
+    event('click', 90, 'button.buy'),
+    event('error', 120, 'x is undefined'),
+    event('frustration', 3_000, 'rage'),
+    event('frustration', 6_000, 'dead'),
+  ];
+  const { rows } = buildVisitActivity(SOFT_VISIT, events, requests, ALL);
+
+  it('lists each failed request in time order, and each failed one of a repeated run', () => {
+    const targets = findIssueTargets(rows, 'failed');
+
+    expect(targets).toHaveLength(4);
+    const indexes = targets.map(({ index }) => index);
+    expect(indexes).toEqual([...indexes].sort((a, b) => a - b));
+    expect(targets.map(({ innerIndex }) => innerIndex)).toEqual([undefined, 1, 3, undefined]);
+    expect(targets[1].key).toBe(targets[2].key);
+  });
+
+  it('lists the errors and the frustration signals', () => {
+    expect(findIssueTargets(rows, 'error')).toHaveLength(1);
+    expect(findIssueTargets(rows, 'frustration')).toHaveLength(2);
+  });
+
+  it('lists nothing for a page without the issue', () => {
+    const quiet = buildVisitActivity(SOFT_VISIT, [event('click', 90)], [request('/a.js', 50)], ALL);
+
+    expect(findIssueTargets(quiet.rows, 'failed')).toEqual([]);
+    expect(findIssueTargets(quiet.rows, 'frustration')).toEqual([]);
   });
 });

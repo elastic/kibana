@@ -255,13 +255,16 @@ export class SavedObjectsRepository implements ISavedObjectsRepository {
   ): Promise<SavedObject<T>> {
     const timer = this.serverTiming?.start('so-create', type);
     try {
-      return await performCreate(
-        {
-          type,
-          attributes,
-          options,
-        },
-        this.apiExecutionContext
+      return await runInAuditScope(this.logger, (auditScope) =>
+        performCreate(
+          {
+            type,
+            attributes,
+            options,
+            auditScope,
+          },
+          this.apiExecutionContext
+        )
       );
     } finally {
       timer?.end();
@@ -277,12 +280,15 @@ export class SavedObjectsRepository implements ISavedObjectsRepository {
   ): Promise<SavedObjectsBulkResponse<T>> {
     const timer = this.serverTiming?.start('so-bulk-create');
     try {
-      return await performBulkCreate(
-        {
-          objects,
-          options,
-        },
-        this.apiExecutionContext
+      return await runInAuditScope(this.logger, (auditScope) =>
+        performBulkCreate(
+          {
+            objects,
+            options,
+            auditScope,
+          },
+          this.apiExecutionContext
+        )
       );
     } finally {
       timer?.end();
@@ -316,13 +322,16 @@ export class SavedObjectsRepository implements ISavedObjectsRepository {
   async delete(type: string, id: string, options: SavedObjectsDeleteOptions = {}): Promise<{}> {
     const timer = this.serverTiming?.start('so-delete', type);
     try {
-      return await performDelete(
-        {
-          type,
-          id,
-          options,
-        },
-        this.apiExecutionContext
+      return await runInAuditScope(this.logger, (auditScope) =>
+        performDelete(
+          {
+            type,
+            id,
+            options,
+            auditScope,
+          },
+          this.apiExecutionContext
+        )
       );
     } finally {
       timer?.end();
@@ -338,12 +347,15 @@ export class SavedObjectsRepository implements ISavedObjectsRepository {
   ): Promise<SavedObjectsBulkDeleteResponse> {
     const timer = this.serverTiming?.start('so-bulk-delete');
     try {
-      return await performBulkDelete(
-        {
-          objects,
-          options,
-        },
-        this.apiExecutionContext
+      return await runInAuditScope(this.logger, (auditScope) =>
+        performBulkDelete(
+          {
+            objects,
+            options,
+            auditScope,
+          },
+          this.apiExecutionContext
+        )
       );
     } finally {
       timer?.end();
@@ -618,12 +630,15 @@ export class SavedObjectsRepository implements ISavedObjectsRepository {
   ): Promise<SavedObjectsBulkUpdateResponse<T>> {
     const timer = this.serverTiming?.start('so-bulk-update');
     try {
-      return await performBulkUpdate(
-        {
-          objects,
-          options,
-        },
-        this.apiExecutionContext
+      return await runInAuditScope(this.logger, (auditScope) =>
+        performBulkUpdate(
+          {
+            objects,
+            options,
+            auditScope,
+          },
+          this.apiExecutionContext
+        )
       );
     } finally {
       timer?.end();

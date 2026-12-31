@@ -1,5 +1,5 @@
 {
-  "sha1": "78b364dd85a7496ae73e48186af7f41e850a99e5",
+  "sha1": "c196bce54a389a9288e51c048fc13a7968cbb4f9",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -229,8 +229,8 @@
       }
     },
     {
-      "id": "b4bbc0e4bf4f7fa-0fc67141f8fcea7",
-      "title": "Observability Alerting inbox and episode host-aware URLs View details from the inbox flyout stays on observability alerting",
+      "id": "b4bbc0e4bf4f7fa-f36e1716fcc5cb1",
+      "title": "Observability Alerting inbox and alert host-aware URLs View details from the inbox flyout stays on observability alerting",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -245,8 +245,8 @@
       }
     },
     {
-      "id": "b4bbc0e4bf4f7fa-4a233ddcf914f9d",
-      "title": "Observability Alerting inbox and episode host-aware URLs View rule details from the inbox flyout stays on observability alerting",
+      "id": "b4bbc0e4bf4f7fa-5394fd4124236e4",
+      "title": "Observability Alerting inbox and alert host-aware URLs View rule details from the inbox flyout stays on observability alerting",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -261,8 +261,8 @@
       }
     },
     {
-      "id": "b4bbc0e4bf4f7fa-42c197b5bde9409",
-      "title": "Observability Alerting inbox and episode host-aware URLs View rule details from the episode details page stays on observability alerting",
+      "id": "b4bbc0e4bf4f7fa-2120fa96f17e7b1",
+      "title": "Observability Alerting inbox and alert host-aware URLs View rule details from the alert details page stays on observability alerting",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",

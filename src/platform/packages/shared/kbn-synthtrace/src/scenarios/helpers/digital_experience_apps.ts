@@ -195,6 +195,11 @@ export interface DigitalExperienceScenarioOpts {
   /** Write the web vital attribution as a JSON body, which EDOT Browser only does when opted in. */
   includeRawAttribution: boolean;
   /**
+   * Record an `action.<name>` event, as an app that calls EDOT Browser's `addAction` does, after
+   * each click on an element with a `data-otel-action` attribute that works.
+   */
+  customActions: boolean;
+  /**
    * Spread each app's traffic over several environments (production, staging and a preview
    * without error tracking) instead of the scenario's single one.
    */
@@ -320,6 +325,7 @@ const DEFAULT_SCENARIO_OPTS: Omit<DigitalExperienceScenarioOpts, 'seed'> = {
   withSessionId: true,
   withPageRoute: true,
   includeRawAttribution: false,
+  customActions: false,
   environments: false,
   geo: true,
   geoFieldNames: 'ecs',
@@ -756,8 +762,13 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
             },
           ],
           clickTargets: [
-            { tagName: 'A', cssSelector: 'section.hero > a.cta', weight: 3 },
-            { tagName: 'A', cssSelector: 'nav.main-nav > a:nth-child(2)', weight: 3 },
+            { tagName: 'A', cssSelector: 'section.hero > a.cta', text: 'Shop now', weight: 3 },
+            {
+              tagName: 'A',
+              cssSelector: 'nav.main-nav > a:nth-child(2)',
+              text: 'Products',
+              weight: 3,
+            },
             // The hero image looks like it leads somewhere, but only its button does
             { tagName: 'IMG', cssSelector: 'section.hero > img', weight: 1.5, deadClickRate: 0.15 },
             { tagName: 'INPUT', cssSelector: '#search' },
@@ -904,6 +915,7 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
             {
               tagName: 'A',
               cssSelector: 'a.checkout-button',
+              text: 'Checkout',
               weight: 3,
             },
             {
@@ -1132,6 +1144,7 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
             {
               tagName: 'BUTTON',
               cssSelector: '#continue-to-payment',
+              text: 'Continue to payment',
               weight: 3,
               // It moves on to the payment step
               deadClickRate: 0,
@@ -1887,8 +1900,18 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
           weight: 3,
           clickTargets: [
             { tagName: 'A', cssSelector: 'main a[href*="cloud"]', weight: 3 },
-            { tagName: 'A', cssSelector: 'header nav a[href="/pricing"]', weight: 2 },
-            { tagName: 'BUTTON', cssSelector: 'header button.search-trigger', weight: 1 },
+            {
+              tagName: 'A',
+              cssSelector: 'header nav a[href="/pricing"]',
+              text: 'Pricing',
+              weight: 2,
+            },
+            {
+              tagName: 'BUTTON',
+              cssSelector: 'header button.search-trigger',
+              label: 'Search',
+              weight: 1,
+            },
           ],
         },
         {
@@ -1961,6 +1984,7 @@ type BooleanOptKey =
   | 'withSessionId'
   | 'withPageRoute'
   | 'includeRawAttribution'
+  | 'customActions'
   | 'environments'
   | 'geo'
   | 'edgeCases'
@@ -2121,6 +2145,7 @@ export const parseDigitalExperienceScenarioOpts = (
     withSessionId: parseBooleanOpt(opts, 'withSessionId'),
     withPageRoute: parseBooleanOpt(opts, 'withPageRoute'),
     includeRawAttribution: parseBooleanOpt(opts, 'includeRawAttribution'),
+    customActions: parseBooleanOpt(opts, 'customActions'),
     environments: parseBooleanOpt(opts, 'environments'),
     geo: parseBooleanOpt(opts, 'geo'),
     ...(opts?.geoFieldNames === undefined
@@ -2703,8 +2728,8 @@ const BOT_BEHAVIORS: ReadonlyArray<{
  */
 export const generateEdotBrowserSessions = (
   range: Timerange,
-  opts: Omit<DigitalExperienceScenarioOpts, RealismOptKey> &
-    Partial<Pick<DigitalExperienceScenarioOpts, RealismOptKey>> & {
+  opts: Omit<DigitalExperienceScenarioOpts, RealismOptKey | 'customActions'> &
+    Partial<Pick<DigitalExperienceScenarioOpts, RealismOptKey | 'customActions'>> & {
       environment: string;
       from: number;
       /** The end of the run, for the time of the deploys. */
@@ -2718,6 +2743,7 @@ export const generateEdotBrowserSessions = (
     withSessionId,
     withPageRoute,
     includeRawAttribution,
+    customActions = DEFAULT_SCENARIO_OPTS.customActions,
     environments: withEnvironments,
     geo: withGeo,
     geoFieldNames,
@@ -3024,6 +3050,7 @@ export const generateEdotBrowserSessions = (
           const client = (options: EdotBrowserClientOptions = {}, visitRelease = release) =>
             visitRelease.app.client(profile, {
               includeRawAttribution,
+              customActions,
               sessionSamplingRate: sessionSampleRate,
               ...(signIn ? {} : { user }),
               ...(geo ? { geo, geoFieldNames } : {}),

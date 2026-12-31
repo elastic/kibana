@@ -21,7 +21,7 @@ import {
   INDEX_DOCUMENTS_META_DEFAULT,
 } from '@kbn/search-index-documents';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../utils/use_kibana';
 import { Status } from '../../../common/types/api';
 import { mappingsWithPropsApiLogic } from '../../api/mappings/mappings_logic';
 
@@ -40,7 +40,7 @@ const DEFAULT_PAGINATION = {
 export const SearchIndexDocuments: React.FC = () => {
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const { indexName } = useValues(IndexNameLogic);
   const { ingestionMethod, hasDocumentLevelSecurityFeature } = useValues(IndexViewLogic({ http }));
   const [selectedIndexType, setSelectedIndexType] =

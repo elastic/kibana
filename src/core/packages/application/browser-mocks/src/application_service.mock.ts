@@ -12,8 +12,8 @@ import { BehaviorSubject, Subject } from 'rxjs';
 
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import type { MountPoint } from '@kbn/core-mount-utils-browser';
-import { capabilitiesServiceMock } from '@kbn/core-capabilities-browser-mocks';
-import { themeServiceMock } from '@kbn/core-theme-browser-mocks';
+import { capabilitiesServiceMock } from '@kbn/core-capabilities-browser/mocks';
+import { themeServiceMock } from '@kbn/core-theme-browser/mocks';
 import { scopedHistoryMock } from './scoped_history.mock';
 import type {
   ApplicationSetup,

@@ -54,6 +54,20 @@ export const ATTACH_TO_CASE = i18n.translate(
   }
 );
 
+export const ATTACH_TO_CASE_UNSAVED_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.timeline.modal.attachToCaseUnsavedTooltip',
+  {
+    defaultMessage: 'Save the timeline before you attach it to a case.',
+  }
+);
+
+export const ATTACH_TO_CASE_TEMPLATE_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.timeline.modal.attachToCaseTemplateTooltip',
+  {
+    defaultMessage: "You can't attach a timeline template to a case.",
+  }
+);
+
 export const CALL_OUT_UNAUTHORIZED_MSG = i18n.translate(
   'xpack.securitySolution.timeline.callOut.unauthorized.message.description',
   {

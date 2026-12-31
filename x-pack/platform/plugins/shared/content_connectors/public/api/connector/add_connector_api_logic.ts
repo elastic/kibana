@@ -26,7 +26,7 @@ export interface AddConnectorApiLogicArgs {
   // know what was the intent of the request. And call the next action
   // accordingly.
   uiFlags?: Record<string, boolean>;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export interface AddConnectorApiLogicResponse {
@@ -58,7 +58,7 @@ export const addConnector = async ({
     name,
     service_type: serviceType,
   };
-  const result = await http?.post<AddConnectorValue>(route, {
+  const result = await http.post<AddConnectorValue>(route, {
     body: JSON.stringify(params),
   });
   return {

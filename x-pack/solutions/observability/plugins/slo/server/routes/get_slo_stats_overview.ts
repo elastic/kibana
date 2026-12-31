@@ -19,13 +19,17 @@ export const getSLOStatsOverview = createSloServerRoute({
   },
   params: getSLOStatsOverviewParamsSchema,
   handler: async ({ request, logger, params, getScopedClients }) => {
-    const { scopedClusterClient, spaceId, settingsRepository, rulesClient, racClient } =
+    const { scopedClusterClient, spaceId, settingsRepository, getRulesClient, getRacClient } =
       await getScopedClients({
         request,
         logger,
       });
 
-    const settings = await settingsRepository.get();
+    const [settings, rulesClient, racClient] = await Promise.all([
+      settingsRepository.get(),
+      getRulesClient(),
+      getRacClient(),
+    ]);
 
     const slosOverview = new GetSLOStatsOverview(
       scopedClusterClient,

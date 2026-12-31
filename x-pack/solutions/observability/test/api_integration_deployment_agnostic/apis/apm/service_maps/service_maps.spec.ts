@@ -11,11 +11,18 @@ import type { ApmFields } from '@kbn/synthtrace-client';
 import { serviceMap, timerange, apm } from '@kbn/synthtrace-client';
 import { Readable } from 'node:stream';
 import { compact } from 'lodash';
+import { ApmDocumentType } from '@kbn/apm-plugin/common/document_type';
+import { RollupInterval } from '@kbn/apm-plugin/common/rollup';
 import type { SupertestReturnType } from '../../../../apm_api_integration/common/apm_api_supertest';
 import type { DeploymentAgnosticFtrProviderContext } from '../../../ftr_provider_context';
 import { extractExitSpansConnections } from './utils';
 
 type DependencyResponse = SupertestReturnType<'GET /internal/apm/service-map/dependency'>;
+
+const serviceMapDataSource = {
+  documentType: ApmDocumentType.ServiceTransactionMetric,
+  rollupInterval: RollupInterval.OneMinute,
+} as const;
 
 function getSpanLinksFromEvents(events: ApmFields[]) {
   return compact(
@@ -45,6 +52,7 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
               start: new Date(start).toISOString(),
               end: new Date(end).toISOString(),
               environment: 'ENVIRONMENT_ALL',
+              ...serviceMapDataSource,
             },
           },
         });
@@ -150,6 +158,7 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
                 start: new Date(start).toISOString(),
                 end: new Date(end).toISOString(),
                 environment: 'ENVIRONMENT_ALL',
+                ...serviceMapDataSource,
               },
             },
           });
@@ -274,6 +283,7 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
                 start: new Date(start).toISOString(),
                 end: new Date(end).toISOString(),
                 environment: 'ENVIRONMENT_ALL',
+                ...serviceMapDataSource,
               },
             },
           });
@@ -345,6 +355,7 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
                 start: new Date(start).toISOString(),
                 end: new Date(end).toISOString(),
                 environment: 'ENVIRONMENT_ALL',
+                ...serviceMapDataSource,
               },
             },
           });

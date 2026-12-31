@@ -25,8 +25,10 @@ import {
   FILTER_SOURCE_FIELDS,
   PAGE_PATH_FIELDS,
 } from '../../../common/overview_filter_fields';
+import { SESSION_ATTRIBUTE_FIELDS } from '../../../common/session_attribute_fields';
 import { facetAggregations, facetBuckets, type FacetAggregation } from '../helpers/aggregations';
 import { environmentFilter } from '../helpers/environment';
+import { containsQuery } from '../helpers/wildcard';
 import { eventCount } from './queries';
 
 /** The runtime field that coalesces the alternatives of a filter. */
@@ -126,12 +128,64 @@ export const filterRuntimeMappings = (): estypes.MappingRuntimeFields =>
     ])
   );
 
-/** `value` as a wildcard pattern's literal text: `*` and `?` match themselves. */
-const escapeWildcard = (value: string): string => value.replace(/[\\*?]/g, '\\$&');
+export const REGION_FIELD = 'digital_experience_geo_region';
+export const CITY_FIELD = 'digital_experience_geo_city';
 
-/** One query for the page URLs that contain `text`, whatever its case. */
-const containsQuery = (field: string, text: string): estypes.QueryDslQueryContainer => ({
-  wildcard: { [field]: { value: `*${escapeWildcard(text)}*`, case_insensitive: true } },
+const GEO_SUBDIVISION_SCRIPT = `
+  // A Painless function can't read the script's variables, so it takes the doc values itself
+  String firstNonEmpty(def docValues, List fields) {
+    for (def field : fields) {
+      if (docValues.containsKey(field) && docValues[field].size() > 0) {
+        String value = docValues[field].value.toString().trim();
+        if (value != '' && value != 'null') {
+          return value;
+        }
+      }
+    }
+    return '';
+  }
+
+  String primary = firstNonEmpty(doc, params.primary);
+  if (primary != '') {
+    StringBuilder out = new StringBuilder(primary);
+    if (params.region.size() > 0) {
+      String region = firstNonEmpty(doc, params.region);
+      if (region != '' && !region.equals(primary)) {
+        out.append(', ').append(region);
+      }
+    }
+    String country = firstNonEmpty(doc, params.country);
+    if (country != '') {
+      out.append(', ').append(country);
+    }
+    emit(out.toString());
+  }
+`;
+
+/** Runtime fields coalescing ECS and OTel GeoIP region/city fields with parent geo disambiguation. */
+export const geoSubdivisionRuntimeMappings = (): estypes.MappingRuntimeFields => ({
+  [REGION_FIELD]: {
+    type: 'keyword' as const,
+    script: {
+      source: GEO_SUBDIVISION_SCRIPT,
+      params: {
+        primary: [...SESSION_ATTRIBUTE_FIELDS.region],
+        region: [],
+        country: [...SESSION_ATTRIBUTE_FIELDS.countryIso],
+      },
+    },
+  },
+  [CITY_FIELD]: {
+    type: 'keyword' as const,
+    script: {
+      source: GEO_SUBDIVISION_SCRIPT,
+      params: {
+        primary: [...SESSION_ATTRIBUTE_FIELDS.city],
+        region: [...SESSION_ATTRIBUTE_FIELDS.region],
+        country: [...SESSION_ATTRIBUTE_FIELDS.countryIso],
+      },
+    },
+  },
 });
 
 /**

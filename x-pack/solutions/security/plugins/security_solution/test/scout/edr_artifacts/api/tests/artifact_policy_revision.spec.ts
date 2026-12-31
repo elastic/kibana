@@ -18,7 +18,7 @@ import {
   createScoutEndpointPolicy,
   deleteScoutEndpointPolicy,
   getCreatedPackagePolicy,
-} from '../../ui/fixtures/endpoint_policy';
+} from '../../../edr_response_actions/common/endpoint_policy';
 import { apiTest } from '../fixtures';
 
 const TRUSTED_APPS_LIST_ID = ENDPOINT_ARTIFACT_LISTS.trustedApps.id;

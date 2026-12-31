@@ -78,7 +78,8 @@ All-time conversation metrics (no date filter).
 - `conversations.rounds_distribution[]`
   - What it is: Distribution of conversations by number of rounds.
   - How we count: ES scripted terms aggregation using `conversation_rounds` (or `rounds` fallback)
-    and bucket labels `1-5`, `6-10`, `11-20`, `21-50`, `51+`.
+    and bucket labels `0`, `1-5`, `6-10`, `11-20`, `21-50`, `51+`. A thread that was opened and
+    never used has no rounds of its own, so it lands in `0`.
 - `conversations.total_rounds`
   - What it is: Exact total number of rounds across all conversations.
   - How we count: ES scripted sum aggregation that counts the actual size of each conversation's
@@ -105,6 +106,44 @@ Same structure as `conversations` above, but filtered to the last 24 hours using
 `created_at >= now-24h` range filter. All fields (`total`, `total_rounds`, `tokens_used`,
 `tokens_input`, `tokens_output`, `rounds_distribution`, etc.) are computed identically but
 only over conversations created in the last day.
+
+### threads
+
+Thread usage, read from the conversations index. A thread is a conversation whose
+`parent_conversation.relation` is `thread`.
+
+- `threads.all_time.total`
+  - What it is: Number of threads.
+  - How we count: Document count of the thread filter.
+- `threads.all_time.parents_with_threads`
+  - What it is: Number of conversations with at least one thread.
+  - How we count: Number of distinct `parent_conversation.id` values among the threads, from a
+    paged composite aggregation.
+- `threads.all_time.threads_per_parent[]`
+  - What it is: Distribution of those parents by how many threads they have.
+  - How we count: The same composite aggregation, bucketed as `1`, `2-3`, `4-10` and `11+`. All
+    four buckets are always reported.
+- `threads.all_time.parents_truncated`
+  - What it is: Whether the two parent fields above are incomplete.
+  - How we count: One collection reads at most 100,000 parents. `true` when there were more, so
+    `parents_with_threads` and `threads_per_parent[]` undercount. `total` and `total_rounds` are
+    never truncated. If the search for parents fails, the two parent fields report zero and the
+    other thread fields keep their values.
+- `threads.all_time.total_rounds`
+  - What it is: Rounds run inside threads.
+  - How we count: ES scripted sum over the threads, in the same query as `conversations`. A thread
+    stores the rounds it copied from its parent, so only rounds whose `started_at` is not before
+    the thread's `created_at` count.
+- `threads.all_time.share_of_all_rounds`
+  - What it is: Rounds run inside threads as a share of all rounds, from 0 to 1.
+  - How we count: `threads.all_time.total_rounds / conversations.total_rounds`, rounded to four
+    decimals. Copied rounds are left out of both sides.
+- `threads.daily.*`
+  - Same fields, over the conversations created in the last 24 hours.
+
+`conversations` and `daily` above count a thread as a conversation, with only the rounds that ran
+in it. The rounds it copied from its parent are left out of the round counts, the token sums and the
+round-level metrics below, so no round is counted twice.
 
 ### tokens_by_model[]
 - `tokens_by_model[].model`
@@ -232,6 +271,8 @@ execution. For per-execution figures, and for pauses that were never resumed, se
 | `agent_id` | keyword | yes | Normalized agent ID. |
 | `attachments` | keyword[] | no | Attachment types (e.g. `file`, `screenshot`), if any. |
 | `conversation_id` | keyword | no | Conversation ID. |
+| `conversation_kind` | keyword | yes | `thread` when the round ran in a thread, `parent` otherwise. See [Conversation kind](#conversation-kind). |
+| `parent_conversation_id` | keyword | no | The conversation the thread was started from. Set only when `conversation_kind` is `thread`. |
 | `execution_id` | keyword | no | Agent run ID for the converse call. Not the timeline execution ID: identify an execution as `round_id` + `execution_index`. |
 | `origin` | keyword | no | External system the conversation came from. See [Conversation origin](#conversation-origin). |
 | `input_tokens` | integer | yes | Input tokens consumed in this round. |
@@ -274,6 +315,8 @@ An execution with `outcome: prompt_requested` and no `agent_builder_round_comple
 | `agent_id` | keyword | yes | Normalized agent ID. |
 | `attachments` | keyword[] | no | Attachment types on the round's input, if any. |
 | `conversation_id` | keyword | no | Conversation ID. |
+| `conversation_kind` | keyword | yes | `thread` when the round ran in a thread, `parent` otherwise. See [Conversation kind](#conversation-kind). |
+| `parent_conversation_id` | keyword | no | The conversation the thread was started from. Set only when `conversation_kind` is `thread`. |
 | `execution_id` | keyword | no | Agent run ID for the converse call. Not the timeline execution ID. |
 | `round_id` | keyword | yes | Round this execution belongs to. |
 | `round_number` | integer | yes | 1-based round index within the conversation. |
@@ -334,6 +377,8 @@ Fired after a tool call completes successfully.
 | `origin` | keyword | no | External system the conversation came from. See [Conversation origin](#conversation-origin). |
 | `model` | keyword | no | LLM model that requested the tool call. |
 | `result_types` | keyword[] | yes | Types of result entries returned by the tool. |
+| `result_bytes` | long | no | Serialized size of the results the tool returned, before the storage limit. Absent for direct calls from MCP or HTTP API clients and for calls made by another tool, whose results are not stored. |
+| `result_truncated` | boolean | no | Whether the results exceeded the storage limit (`MAX_TOOL_RESULT_BYTES`) and were truncated. Absent in the same cases as `result_bytes`. |
 | `duration_ms` | integer | yes | Tool execution time in milliseconds. |
 
 ### `agent_builder_tool_call_error`
@@ -353,6 +398,39 @@ Fired when a tool call fails.
 | `error_type` | keyword | yes | Sanitized/normalized error type or code. |
 | `error_message` | keyword | yes | Error message (truncated to 500 chars). |
 | `duration_ms` | integer | yes | Tool execution time in milliseconds. |
+
+### `agent_builder_conversation_snapshot`
+
+Fired once per **execution** of a stored conversation, after its terminal write has landed: when
+the round completes, pauses, resumes, fails or is aborted. It describes the conversation as it is
+then stored, with counts and sizes only, never content. Unlike `agent_builder_execution_complete`,
+it is also sent for failed and aborted executions.
+
+A size is the UTF-8 length of that part of the conversation serialized as JSON. The stored document
+is somewhat larger, because `conversation_rounds` holds tool results as JSON strings, which escapes
+them a second time. Kibana also logs a warning when `total_bytes` exceeds
+`CONVERSATION_SIZE_WARNING_BYTES`.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `agent_id` | keyword | yes | Normalized agent ID. |
+| `conversation_id` | keyword | yes | Conversation ID. |
+| `conversation_kind` | keyword | yes | `thread` when the conversation is a thread, `parent` otherwise. See [Conversation kind](#conversation-kind). |
+| `parent_conversation_id` | keyword | no | The conversation the thread was started from. Set only when `conversation_kind` is `thread`. |
+| `execution_id` | keyword | yes | Agent execution ID. Joins to `agent_builder_tool_call_success` for the size of each tool result. |
+| `outcome` | keyword | yes | How the execution ended: `responded`, `prompt_requested` (paused for human input), `failed` or `aborted`. |
+| `round_count` | integer | yes | Number of rounds in the conversation. |
+| `event_count` | integer | yes | Number of timeline events. They are stored as nested objects, which Elasticsearch limits to 10,000 per document by default. |
+| `attachment_version_count` | integer | yes | Number of stored attachment versions, across all attachments. |
+| `tool_call_count` | integer | yes | Number of tool calls in the rounds. |
+| `truncated_tool_result_count` | integer | yes | Number of tool calls whose stored results were cut by the storage limit (`MAX_TOOL_RESULT_BYTES`). |
+| `tool_results_bytes` | long | yes | Size of the tool results in the rounds. Part of `rounds_bytes`. |
+| `max_tool_result_bytes` | long | yes | Size of the results of the largest tool call. |
+| `rounds_bytes` | long | yes | Size of the rounds. |
+| `events_bytes` | long | yes | Size of the timeline events. |
+| `attachments_bytes` | long | yes | Size of the attachments, all versions included. |
+| `state_bytes` | long | yes | Size of the conversation state. |
+| `total_bytes` | long | yes | Sum of the four sizes above. |
 
 ### `agent_builder_conversation_fields_changed`
 
@@ -464,6 +542,51 @@ What it doesn't attribute:
   main agent's calls.
 - A run that fails while it is being set up (for example, its connector can't be resolved) reports
   no `agent_builder_round_error`, with or without the id.
+
+### Conversation kind
+
+`agent_builder_round_complete` and `agent_builder_execution_complete` carry `conversation_kind`.
+It is `thread` for a round that ran in a thread and `parent` for every other round, so each
+per-round number (tokens, tool calls, latency, status) splits into threads and the rest.
+
+- `parent_conversation_id` is set only on thread rounds. Use it to join a thread's rounds to the
+  rounds of the conversation it was started from.
+- A sub-agent conversation also has a parent, but it is not a thread. Its rounds report `parent`
+  and no `parent_conversation_id`.
+- `round_number` of a thread round counts the rounds the thread copied from its parent. The first
+  round run in a thread that copied two rounds reports `3`.
+
+### `agent_builder_thread_created`
+
+Fired once per thread, after the thread is stored and recorded on its parent. A thread that could
+not be recorded on its parent is deleted and reports nothing. The event is sent from the
+conversation client, so it covers the UI and the `ai.conversation.create_thread` workflow step.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `thread_id` | keyword | yes | Conversation ID of the new thread. |
+| `parent_conversation_id` | keyword | yes | The conversation the thread was started from. |
+| `agent_id` | keyword | yes | Normalized agent ID. |
+| `entry_point` | keyword | yes | `message` for the thread action on a message, `command` for `/thread`, `api` for anything else such as the workflow step. The browser sends the first two in the `entry_point` field of the create request. |
+| `cut_round_number` | integer | yes | Number of rounds the thread copied from its parent. |
+
+Creating a thread never starts a run. The browser sends the text of `/thread <text>` as a normal
+message afterwards, so a thread that was used shows up as `agent_builder_round_complete` events
+with `conversation_kind: thread`.
+
+### Thread clicks (browser)
+
+The thread controls report through `agent_builder_ui_click`. The actions are in
+`AGENT_BUILDER_UI_EBT.action.threads`. None is reported while `agentBuilder:threads` is off, since
+none of the controls render.
+
+| `ebt_action` | `ebt_element` | `element_kind` | `ebt_detail` | When |
+|--------------|---------------|----------------|--------------|------|
+| `thread_open_from_message` | `agentBuilder.pageContent` | `button` | `agent_message` | The thread action on an agent response. |
+| `thread_open_from_command` | `agentBuilder.pageContent` | `other` | `with_text` or `without_text` | `/thread` is submitted. |
+| `thread_go_to_parent` | `agentBuilder.pageContent` | `link` | | The back target in the thread header. |
+| `thread_go_to_thread` | `agentBuilder.pageContent` | `link` | | The thread link on the `thread_created` card in the parent. |
+| `thread_sidebar_open` | `agentBuilder.sidebar` | `link` | | A nested thread row in the sidebar. |
 
 ### Skill CRUD events
 

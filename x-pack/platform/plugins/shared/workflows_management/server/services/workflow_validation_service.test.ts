@@ -79,6 +79,7 @@ const makeDeps = (
         workflows.filter(({ id }) => ids.includes(id))
       ),
       formsEnabled,
+      secretsEnabled: false,
     },
     actionsClient,
     actionsClientWithRequest,
@@ -795,6 +796,123 @@ describe('WorkflowValidationService', () => {
         `ES|QL: fields of ${
           sourceCount - MAX_ESQL_COLUMNS_REQUESTS
         } sources were not checked: one validation fetches columns for at most ${MAX_ESQL_COLUMNS_REQUESTS} sources.`
+      );
+    });
+  });
+
+  describe('settings.run_as mode guard', () => {
+    it.each(['owner', 'initiator'] as const)(
+      'marks settings.run_as: %s invalid with runAsModeUnavailable',
+      async (mode) => {
+        const service = new WorkflowValidationService(makeDeps().deps);
+        const yaml = [
+          "version: '1'",
+          'name: Run as test',
+          'settings:',
+          `  run_as: ${mode}`,
+          'triggers:',
+          '  - type: manual',
+          'steps:',
+          '  - name: hello',
+          '    type: console',
+          '    with:',
+          '      message: hi',
+        ].join('\n');
+
+        const result = await service.validateWorkflow(yaml, 'default', {} as any, {
+          isManaged: false,
+          includeVariableRules: false,
+          includeEsqlRules: false,
+        });
+
+        expect(result.valid).toBe(false);
+        expect(result.diagnostics).toContainEqual(
+          expect.objectContaining({
+            severity: 'error',
+            ruleId: 'runAsModeUnavailable',
+            path: ['settings', 'run_as'],
+          })
+        );
+      }
+    );
+
+    it('accepts owner but still marks initiator invalid with runAsModeUnavailable when runAsModesEnabled is true', async () => {
+      const { deps } = makeDeps();
+      const service = new WorkflowValidationService({ ...deps, runAsModesEnabled: true });
+      const makeYaml = (mode: string) =>
+        [
+          "version: '1'",
+          'name: Run as test',
+          'settings:',
+          `  run_as: ${mode}`,
+          'triggers:',
+          '  - type: manual',
+          'steps:',
+          '  - name: hello',
+          '    type: console',
+          '    with:',
+          '      message: hi',
+        ].join('\n');
+
+      const ownerResult = await service.validateWorkflow(makeYaml('owner'), 'default', {} as any, {
+        isManaged: false,
+        includeVariableRules: false,
+        includeEsqlRules: false,
+      });
+      expect(ownerResult.valid).toBe(true);
+      expect(ownerResult.diagnostics).not.toContainEqual(
+        expect.objectContaining({ ruleId: 'runAsModeUnavailable' })
+      );
+
+      const initiatorResult = await service.validateWorkflow(
+        makeYaml('initiator'),
+        'default',
+        {} as any,
+        {
+          isManaged: false,
+          includeVariableRules: false,
+          includeEsqlRules: false,
+        }
+      );
+      expect(initiatorResult.valid).toBe(false);
+      expect(initiatorResult.diagnostics).toContainEqual(
+        expect.objectContaining({
+          severity: 'error',
+          ruleId: 'runAsModeUnavailable',
+          path: ['settings', 'run_as'],
+        })
+      );
+
+      const aliasedInitiatorYaml = [
+        "version: '1'",
+        'name: &mode initiator',
+        'settings:',
+        '  run_as: *mode',
+        'triggers:',
+        '  - type: manual',
+        'steps:',
+        '  - name: hello',
+        '    type: console',
+        '    with:',
+        '      message: hi',
+      ].join('\n');
+      const aliasedResult = await service.validateWorkflow(
+        aliasedInitiatorYaml,
+        'default',
+        {} as any,
+        {
+          isManaged: false,
+          includeVariableRules: false,
+          includeEsqlRules: false,
+        }
+      );
+      expect(aliasedResult.valid).toBe(false);
+      expect(aliasedResult.diagnostics).toContainEqual(
+        expect.objectContaining({
+          severity: 'error',
+          ruleId: 'runAsModeUnavailable',
+          path: ['settings', 'run_as'],
+        })
       );
     });
   });

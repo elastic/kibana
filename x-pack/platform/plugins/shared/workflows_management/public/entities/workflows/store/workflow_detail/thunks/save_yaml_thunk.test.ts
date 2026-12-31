@@ -5,14 +5,15 @@
  * 2.0.
  */
 
-import type { WorkflowDetailDto } from '@kbn/workflows/types/latest';
+import type { UpdatedWorkflowResponseDto, WorkflowDetailDto } from '@kbn/workflows/types/latest';
 import { createMockWorkflowApi } from '@kbn/workflows-ui/mocks';
 
 import { loadWorkflowThunk } from './load_workflow_thunk';
 import { saveYamlThunk } from './save_yaml_thunk';
 import { createMockStore, getMockServices } from '../../__mocks__/store.mock';
 import type { MockServices, MockStore } from '../../__mocks__/store.mock';
-import { setRemixTemplate, setWorkflow, setYamlString } from '../slice';
+import { selectHasChanges } from '../selectors';
+import { setPendingAccess, setRemixTemplate, setWorkflow, setYamlString } from '../slice';
 
 // Need to mock the loading states to avoid import issues with other mocks
 jest.mock('../utils/loading_states', () => ({
@@ -76,6 +77,15 @@ const mockWorkflow: WorkflowDetailDto = {
   valid: true,
 };
 
+const validUpdateResponse: UpdatedWorkflowResponseDto = {
+  id: 'test-workflow-1',
+  lastUpdatedAt: '2023-01-02T00:00:00Z',
+  lastUpdatedBy: 'user1',
+  enabled: true,
+  valid: true,
+  validationErrors: [],
+};
+
 describe('saveYamlThunk', () => {
   let store: MockStore;
   let mockServices: MockServices;
@@ -87,6 +97,197 @@ describe('saveYamlThunk', () => {
     mockServices = getMockServices(store);
   });
 
+  describe('Access and Run as', () => {
+    const ownerYaml = 'settings:\n  run_as: owner # consent\nsteps: [{ name: unsaved }]';
+    const shared = { access_mode: 'public' as const, entries: [] };
+    const pending = { value: shared, ownerMode: true };
+    const original = {
+      ...mockWorkflow,
+      permissions: { edit: true, execute: true, read: true, manage: true },
+      version: 3,
+      access_control: shared,
+    };
+    const expectedVersion = { version: 3, if_last_updated_at: original.lastUpdatedAt };
+    beforeEach(() => {
+      mockServices.workflowsManagement.runAsModesEnabled = true;
+      mockWorkflowApi.updateWorkflow.mockResolvedValue({ ...original, validationErrors: [] });
+      mockWorkflowApi.getWorkflow.mockResolvedValue({ ...original, yaml: ownerYaml });
+      mockWorkflowApi.getWorkflows.mockResolvedValue({
+        results: [],
+        total: 0,
+        page: 1,
+        size: 1000,
+      });
+    });
+
+    it.each(['unavailable', 'newer'])(
+      'warns without a success toast when refresh is %s',
+      async (reason) => {
+        store.dispatch(setWorkflow(original));
+        store.dispatch(setYamlString(ownerYaml));
+        if (reason === 'newer') {
+          mockWorkflowApi.getWorkflow.mockResolvedValueOnce({
+            ...original,
+            lastUpdatedAt: '2030-01-01T00:00:00Z',
+          });
+        } else {
+          mockWorkflowApi.getWorkflow.mockRejectedValueOnce(new Error('offline'));
+        }
+        const result = await store.dispatch(saveYamlThunk());
+        expect(result.payload).toBe(true);
+        expect(mockServices.notifications.toasts.addWarning).toHaveBeenCalledWith(
+          expect.stringContaining('Reload before saving again')
+        );
+        expect(mockServices.notifications.toasts.addSuccess).not.toHaveBeenCalled();
+      }
+    );
+
+    it('passes explicit sharing to the library when saving a remixed workflow', async () => {
+      const template = { slug: 'triage-alerts', version: '1.2.0' };
+      mockWorkflowApi.createWorkflowFromTemplateRemix.mockResolvedValue({
+        ...original,
+        yaml: ownerYaml,
+      });
+      store.dispatch(setRemixTemplate(template));
+      store.dispatch(setYamlString(ownerYaml));
+      store.dispatch(setPendingAccess(pending));
+      await store.dispatch(saveYamlThunk());
+      expect(mockWorkflowApi.createWorkflowFromTemplateRemix).toHaveBeenCalledWith({
+        yaml: ownerYaml,
+        access_control: shared,
+        template,
+      });
+      expect(mockWorkflowApi.createWorkflow).not.toHaveBeenCalled();
+      expect(mockWorkflowApi.updateWorkflow).not.toHaveBeenCalled();
+    });
+
+    it('creates a public Owner workflow in one write and clears consent after saving', async () => {
+      mockWorkflowApi.createWorkflow.mockResolvedValue({ ...original, yaml: ownerYaml });
+      store.dispatch(setYamlString(ownerYaml));
+      store.dispatch(setPendingAccess(pending));
+      await store.dispatch(saveYamlThunk());
+      expect(mockWorkflowApi.createWorkflow).toHaveBeenCalledTimes(1);
+      expect(mockWorkflowApi.createWorkflow).toHaveBeenCalledWith({
+        yaml: ownerYaml,
+        access_control: shared,
+      });
+      expect(mockWorkflowApi.updateWorkflow).not.toHaveBeenCalled();
+      expect(store.getState().detail.pendingAccess).toBeUndefined();
+    });
+
+    it('includes named grants in the first create request without a follow-up write', async () => {
+      const access = {
+        access_mode: 'private' as const,
+        entries: [{ type: 'user' as const, id: 'bob-uid', role: 'executor' as const }],
+      };
+      mockWorkflowApi.createWorkflow.mockResolvedValue({ ...original, yaml: ownerYaml });
+      store.dispatch(setYamlString(ownerYaml));
+      store.dispatch(setPendingAccess({ ownerMode: true, value: access }));
+      await store.dispatch(saveYamlThunk());
+      expect(mockWorkflowApi.createWorkflow).toHaveBeenCalledTimes(1);
+      expect(mockWorkflowApi.createWorkflow).toHaveBeenCalledWith({
+        yaml: ownerYaml,
+        access_control: access,
+      });
+      expect(mockWorkflowApi.updateWorkflow).not.toHaveBeenCalled();
+      expect(mockServices.http.put).not.toHaveBeenCalled();
+      expect(store.getState().detail.pendingAccess).toBeUndefined();
+    });
+
+    it('never copies public access into Owner unless explicitly selected for this entry', async () => {
+      store.dispatch(setWorkflow(original));
+      store.dispatch(setYamlString(ownerYaml));
+      await store.dispatch(saveYamlThunk());
+      expect(mockWorkflowApi.updateWorkflow).toHaveBeenCalledTimes(1);
+      expect(mockWorkflowApi.updateWorkflow).toHaveBeenCalledWith(original.id, {
+        yaml: ownerYaml,
+        ...expectedVersion,
+      });
+      expect(mockLoadWorkflowThunk).not.toHaveBeenCalled();
+    });
+
+    it('saves the unsaved steps, comment and explicit public access together', async () => {
+      store.dispatch(setWorkflow(original));
+      store.dispatch(setYamlString(ownerYaml));
+      store.dispatch(setPendingAccess(pending));
+      await store.dispatch(saveYamlThunk({ id: original.id, yamlString: ownerYaml }));
+      expect(mockWorkflowApi.updateWorkflow).toHaveBeenCalledTimes(1);
+      expect(mockWorkflowApi.updateWorkflow).toHaveBeenCalledWith(original.id, {
+        yaml: ownerYaml,
+        access_control: shared,
+        ...expectedVersion,
+      });
+      expect(selectHasChanges(store.getState())).toBe(false);
+      expect(mockServices.http.put).not.toHaveBeenCalled();
+    });
+
+    it('enables an access-only save, then omits access on subsequent Owner edits', async () => {
+      store.dispatch(
+        setWorkflow({
+          ...original,
+          yaml: ownerYaml,
+          access_control: { access_mode: 'private', entries: [] },
+        })
+      );
+      store.dispatch(setYamlString(ownerYaml));
+      expect(selectHasChanges(store.getState())).toBe(false);
+      store.dispatch(setPendingAccess(pending));
+      expect(selectHasChanges(store.getState())).toBe(true);
+      await store.dispatch(saveYamlThunk());
+      expect(mockWorkflowApi.updateWorkflow).toHaveBeenCalledWith(original.id, {
+        yaml: ownerYaml,
+        access_control: shared,
+        ...expectedVersion,
+      });
+      expect(selectHasChanges(store.getState())).toBe(false);
+      const edited = `${ownerYaml}\n# changed`;
+      store.dispatch(setYamlString(edited));
+      await store.dispatch(saveYamlThunk());
+      expect(mockWorkflowApi.updateWorkflow).toHaveBeenLastCalledWith(original.id, {
+        yaml: edited,
+        ...expectedVersion,
+      });
+    });
+
+    it('keeps both drafts on conflict, without fetching another writer’s version', async () => {
+      mockWorkflowApi.updateWorkflow.mockRejectedValueOnce({ response: { status: 409 } });
+      store.dispatch(setWorkflow(original));
+      store.dispatch(setYamlString(ownerYaml));
+      store.dispatch(setPendingAccess(pending));
+      const result = await store.dispatch(saveYamlThunk());
+      expect(result.type).toBe('detail/saveYamlThunk/rejected');
+      expect(result.payload).toContain('Your draft is still here');
+      expect(mockWorkflowApi.getWorkflow).not.toHaveBeenCalled();
+      expect(store.getState().detail).toMatchObject({
+        workflow: original,
+        yamlString: ownerYaml,
+        pendingAccess: pending,
+      });
+    });
+
+    it('does not reuse an override after leaving Owner in YAML and undoing', () => {
+      store.dispatch(setWorkflow(original));
+      store.dispatch(setYamlString(ownerYaml));
+      store.dispatch(setPendingAccess(pending));
+      store.dispatch(setYamlString(original.yaml));
+      store.dispatch(setYamlString(ownerYaml));
+      expect(store.getState().detail.pendingAccess).toBeUndefined();
+    });
+
+    it('omits any stale access changes if manage is no longer granted', async () => {
+      store.dispatch(
+        setWorkflow({ ...original, permissions: { ...original.permissions, manage: false } })
+      );
+      store.dispatch(setYamlString(ownerYaml));
+      store.dispatch(setPendingAccess(pending));
+      await store.dispatch(saveYamlThunk());
+      expect(mockWorkflowApi.updateWorkflow).toHaveBeenCalledWith(original.id, {
+        yaml: ownerYaml,
+        ...expectedVersion,
+      });
+    });
+  });
+
   describe('when updating existing workflow', () => {
     beforeEach(() => {
       store.dispatch(setWorkflow(mockWorkflow));
@@ -94,7 +295,7 @@ describe('saveYamlThunk', () => {
     });
 
     it('should save updated workflow successfully', async () => {
-      mockWorkflowApi.updateWorkflow.mockResolvedValue(undefined as any);
+      mockWorkflowApi.updateWorkflow.mockResolvedValue(validUpdateResponse);
       mockLoadWorkflowThunk.mockImplementation(((arg: any) => {
         return async (dispatch: any) => {
           dispatch(setWorkflow(mockWorkflow));
@@ -135,8 +336,47 @@ describe('saveYamlThunk', () => {
       expect(result.payload).toBe('Update failed');
     });
 
+    it('warns with the validation errors when the workflow is saved as not valid', async () => {
+      mockWorkflowApi.updateWorkflow.mockResolvedValue({
+        ...validUpdateResponse,
+        enabled: false,
+        valid: false,
+        validationErrors: ['Set exactly one of agent_ids or agent_policy_ids at steps.0.with'],
+      });
+      mockLoadWorkflowThunk.mockImplementation((() => async () => {}) as any);
+
+      const result = await store.dispatch(saveYamlThunk());
+
+      expect(mockServices.notifications.toasts.addSuccess).not.toHaveBeenCalled();
+      expect(mockServices.notifications.toasts.addWarning).toHaveBeenCalledWith({
+        title: 'Workflow saved with validation errors',
+        text: '1 validation error. Fix it to run the workflow.',
+      });
+      expect(mockServices.workflowsManagement.telemetry.reportEvent).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ hasValidationErrors: true, validationErrorCount: 1 })
+      );
+      expect(result.type).toBe('detail/saveYamlThunk/fulfilled');
+    });
+
+    it('counts several validation errors in the warning', async () => {
+      mockWorkflowApi.updateWorkflow.mockResolvedValue({
+        ...validUpdateResponse,
+        valid: false,
+        validationErrors: ['First error', 'Second error'],
+      });
+      mockLoadWorkflowThunk.mockImplementation((() => async () => {}) as any);
+
+      await store.dispatch(saveYamlThunk());
+
+      expect(mockServices.notifications.toasts.addWarning).toHaveBeenCalledWith({
+        title: 'Workflow saved with validation errors',
+        text: '2 validation errors. Fix them to run the workflow.',
+      });
+    });
+
     it('saves the given YAML to the given workflow', async () => {
-      mockWorkflowApi.updateWorkflow.mockResolvedValue(undefined as any);
+      mockWorkflowApi.updateWorkflow.mockResolvedValue(validUpdateResponse);
       mockLoadWorkflowThunk.mockImplementation((() => async () => {}) as any);
 
       await store.dispatch(
@@ -194,6 +434,18 @@ describe('saveYamlThunk', () => {
       );
       expect(mockServices.notifications.toasts.addSuccess).toHaveBeenCalled();
       expect(result.type).toBe('detail/saveYamlThunk/fulfilled');
+    });
+
+    it('warns when the new workflow is saved as not valid', async () => {
+      mockWorkflowApi.createWorkflow.mockResolvedValue({ ...mockWorkflow, valid: false });
+
+      await store.dispatch(saveYamlThunk());
+
+      expect(mockServices.notifications.toasts.addSuccess).not.toHaveBeenCalled();
+      expect(mockServices.notifications.toasts.addWarning).toHaveBeenCalledWith({
+        title: 'Workflow saved with validation errors',
+        text: undefined,
+      });
     });
 
     it('should handle HTTP error when creating', async () => {
@@ -288,7 +540,7 @@ describe('saveYamlThunk', () => {
       mockIsSidebarOpen.mockReturnValue(true);
       store.dispatch(setWorkflow(mockWorkflow));
       store.dispatch(setYamlString('name: Updated Workflow\nsteps: []'));
-      mockWorkflowApi.updateWorkflow.mockResolvedValue(undefined as any);
+      mockWorkflowApi.updateWorkflow.mockResolvedValue(validUpdateResponse);
       mockLoadWorkflowThunk.mockImplementation(((_arg: any) => async () => {}) as any);
 
       await store.dispatch(saveYamlThunk());
@@ -328,7 +580,7 @@ describe('saveYamlThunk', () => {
     it('accepts pending AI diff decorations before persisting on update', async () => {
       store.dispatch(setWorkflow(mockWorkflow));
       store.dispatch(setYamlString('name: With Pending Diff\nsteps: []'));
-      mockWorkflowApi.updateWorkflow.mockResolvedValue(undefined as any);
+      mockWorkflowApi.updateWorkflow.mockResolvedValue(validUpdateResponse);
       mockLoadWorkflowThunk.mockImplementation(((_arg: any) => {
         return async () => {};
       }) as any);
