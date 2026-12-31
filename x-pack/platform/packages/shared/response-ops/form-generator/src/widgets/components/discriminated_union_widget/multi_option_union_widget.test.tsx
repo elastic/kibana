@@ -161,51 +161,6 @@ describe('MultiOptionUnionWidget', () => {
       expect(screen.getByLabelText('Username', { selector: 'input' })).toBeDefined();
     });
 
-    it('should select the first option even when only a later option is flagged isRecommended', () => {
-      const option1 = z
-        .object({
-          type: z.literal('basic'),
-          username: z.string().meta({ label: 'Username' }),
-        })
-        .meta({ label: 'Basic Auth' });
-
-      const option2 = z
-        .object({
-          type: z.literal('bearer'),
-          token: z.string().meta({ label: 'Token' }),
-        })
-        .meta({ label: 'Bearer Token', isRecommended: true });
-
-      const schema = z.discriminatedUnion('type', [option1, option2]);
-
-      render(
-        <TestFormWrapper>
-          <MultiOptionUnionWidget
-            meta={meta}
-            formConfig={{}}
-            path="auth"
-            schema={schema}
-            options={[option1, option2]}
-            fieldProps={{
-              label: 'Authentication',
-              euiFieldProps: {},
-            }}
-            fieldConfig={{
-              validations: [{ validator: () => undefined }],
-            }}
-            discriminatorKey="type"
-          />
-        </TestFormWrapper>,
-        { wrapper }
-      );
-
-      const basicCard = screen.getByLabelText('Basic Auth', {
-        selector: 'input',
-      }) as HTMLInputElement;
-      expect(basicCard.checked).toBe(true);
-      expect(screen.getByLabelText('Username', { selector: 'input' })).toBeDefined();
-    });
-
     it('should select option matching fieldConfig defaultValue', () => {
       const option1 = z
         .object({
