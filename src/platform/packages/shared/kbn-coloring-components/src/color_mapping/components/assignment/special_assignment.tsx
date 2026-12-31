@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { useDispatch } from 'react-redux-v7';
+import { useDispatch } from 'react-redux';
 import React from 'react';
 import type { IKbnPalette, KbnPalettes } from '@kbn/palettes';
 import type { ColorMapping } from '@kbn/coloring';

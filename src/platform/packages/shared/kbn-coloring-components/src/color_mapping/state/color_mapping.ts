@@ -7,8 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { createSlice } from 'redux-toolkit-v1';
-import type { PayloadAction } from 'redux-toolkit-v1';
+import { type PayloadAction, createSlice } from '@reduxjs/toolkit';
 import { KbnPalette } from '@kbn/palettes';
 import type { ColorMapping } from '@kbn/coloring';
 import { DEFAULT_OTHER_ASSIGNMENT_INDEX, DEFAULT_OTHER_ASSIGNMENT } from '@kbn/coloring';

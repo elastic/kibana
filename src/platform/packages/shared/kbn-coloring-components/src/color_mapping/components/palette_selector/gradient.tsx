@@ -10,7 +10,7 @@
 import React from 'react';
 import { euiThemeVars } from '@kbn/ui-theme';
 import { css } from '@emotion/react';
-import { useDispatch } from 'react-redux-v7';
+import { useDispatch } from 'react-redux';
 import type { KbnPaletteId, KbnPalettes } from '@kbn/palettes';
 import { changeAlpha } from '@kbn/coloring';
 import type { ColorMapping } from '@kbn/coloring';
