@@ -42,6 +42,14 @@ export interface EsqlConversionSuccess {
   readonly allowAdditionalColumns?: true;
   /** Column values the last result row must have when the query runs against Elasticsearch. */
   readonly expectedLastRow?: Readonly<Record<string, unknown>>;
+  /**
+   * Column values at least one result row must have. Use it with a query that includes empty
+   * buckets to prove the value of an empty bucket (for example a Count of `0` or `null`); the
+   * case's `dateRange` must reach past the data so that such buckets exist.
+   */
+  readonly expectedEmptyBucketRow?: Readonly<Record<string, unknown>>;
+  /** Column values no result row may have, for example a `0` where DSL returns `null`. */
+  readonly forbiddenRow?: Readonly<Record<string, unknown>>;
 }
 
 export interface EsqlConversionFailure {

@@ -22,6 +22,7 @@ export type EsqlConversionFailureReason =
   | 'sampling_not_supported'
   | 'function_not_supported'
   | 'include_empty_rows_not_supported'
+  | 'include_empty_rows_filtered_metric_not_supported'
   | 'terms_date_histogram_not_supported'
   | 'terms_multi_level_not_supported'
   | 'terms_multiple_fields_not_supported'
@@ -87,6 +88,13 @@ export const esqlConversionFailureReasonMessages: Record<EsqlConversionFailureRe
     'xpack.lens.config.cannotConvertToEsqlIncludeEmptyRowsReason',
     {
       defaultMessage: '"Include empty rows" will be supported in an upcoming update.',
+    }
+  ),
+  include_empty_rows_filtered_metric_not_supported: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlIncludeEmptyRowsFilteredMetricReason',
+    {
+      defaultMessage:
+        'With "Include empty rows", a Count that hides zero values or a Sum that shows zero values cannot be combined with a filter.',
     }
   ),
   terms_date_histogram_not_supported: i18n.translate(

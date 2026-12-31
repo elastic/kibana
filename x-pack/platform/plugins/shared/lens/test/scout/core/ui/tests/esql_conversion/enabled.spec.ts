@@ -162,7 +162,7 @@ test.describe('Lens Convert to ES|QL', { tag: '@local-stateful-classic' }, () =>
   }) => {
     // Partial conversion would leave a form-based data layer alongside text-based
     // ones, an invalid mixed state, so a single unsupported data layer
-    // (here: "Include empty rows" on the bar layer) disables the conversion.
+    // (here: a time shifted metric on the bar layer) disables the conversion.
     await openInlineEditorAndWaitVisible(
       pageObjects,
       testData.ESQL_CONVERSION_PANEL_IDS.PARTIAL_MULTI_LAYER

@@ -9,7 +9,7 @@
 
 import type { EsqlConversionCase } from './types';
 import { count, dateHistogram, metric, terms } from './columns';
-import { createEsqlConversionCaseContext } from './fixtures';
+import { createEsqlConversionCaseContext, ESQL_CONVERSION_SPARSE_LOGS_RANGE } from './fixtures';
 
 /**
  * Datasets whose time field is `@timestamp`: the time range is applied by the request filter
@@ -62,6 +62,45 @@ export const buildAtTimestampCases = (): EsqlConversionCase[] => {
         esql: `${logsAtTimestampFrom} | STATS AVG(bytes) BY TBUCKET(1 day)`,
         columnNames: ['AVG(bytes)', 'TBUCKET(1 day)'],
         expectedSourceIds: { 'AVG(bytes)': ['col2'], 'TBUCKET(1 day)': ['col1'] },
+      },
+    },
+    {
+      group: 'at_timestamp',
+      dataset: logsAtTimestamp,
+      description:
+        '@timestamp: date histogram (auto interval) with include empty rows uses TBUCKET',
+      columns: {
+        col1: dateHistogram('@timestamp', { interval: 'auto', includeEmptyRows: true }),
+        col2: count(),
+      },
+      columnOrder: ['col1', 'col2'],
+      dateRange: ESQL_CONVERSION_SPARSE_LOGS_RANGE,
+      expected: {
+        success: true,
+        expectedEmptyBucketRow: { 'COUNT(*)': 0 },
+        forbiddenRow: { 'COUNT(*)': null },
+        esql: `${logsAtTimestampFrom} | STATS COUNT(*) BY time_bucket = TBUCKET(100, ?_tstart, ?_tend, {"include_empty_buckets": TRUE})`,
+        columnNames: ['COUNT(*)', 'time_bucket'],
+        expectedSourceIds: { 'COUNT(*)': ['col2'], time_bucket: ['col1'] },
+      },
+    },
+    {
+      group: 'at_timestamp',
+      dataset: logsAtTimestamp,
+      description:
+        '@timestamp: date histogram (fixed interval) with include empty rows uses BUCKET because TBUCKET rejects a span with from/to',
+      columns: {
+        col1: dateHistogram('@timestamp', { interval: '1d', includeEmptyRows: true }),
+        col2: metric('average', 'bytes'),
+      },
+      columnOrder: ['col1', 'col2'],
+      dateRange: ESQL_CONVERSION_SPARSE_LOGS_RANGE,
+      expected: {
+        success: true,
+        expectedEmptyBucketRow: { 'AVG(bytes)': null },
+        esql: `${logsAtTimestampFrom} | STATS AVG(bytes) BY @timestamp = BUCKET(@timestamp, 1 day, ?_tstart, ?_tend, {"include_empty_buckets": TRUE})`,
+        columnNames: ['AVG(bytes)', '@timestamp'],
+        expectedSourceIds: { 'AVG(bytes)': ['col2'], '@timestamp': ['col1'] },
       },
     },
     {

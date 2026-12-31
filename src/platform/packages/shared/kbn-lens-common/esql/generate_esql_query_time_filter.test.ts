@@ -110,4 +110,64 @@ describe('generateEsqlQuery time range WHERE clause', () => {
     expect(result).toMatchObject({ success: true });
     expect(result.success && result.esql).toContain('WHERE @timestamp >= ?_tstart');
   });
+
+  it('is not convertible with include empty rows when the time range is unknown', () => {
+    const dateHistogramColumn = {
+      operationType: 'date_histogram',
+      sourceField: 'order_date',
+      isBucketed: true,
+      label: 'order_date',
+      dataType: 'date',
+      params: { interval: 'auto', includeEmptyRows: true },
+    } as unknown as GenericIndexPatternColumn;
+
+    const result = generateEsqlQuery(
+      [
+        ['col1', dateHistogramColumn],
+        ['col2', countColumn],
+      ],
+      mockLayer as unknown as FormBasedLayer,
+      createIndexPattern('order_date'),
+      mockUiSettings,
+      { fromDate: undefined, toDate: undefined } as unknown as typeof mockDateRange,
+      new Date('2021-01-02T00:00:00.000Z')
+    );
+
+    expect(result).toMatchObject({ success: false, reason: 'include_empty_rows_not_supported' });
+  });
+
+  it('keeps the TBUCKET output apart from a data view field named like its alias', () => {
+    const termsColumn = {
+      operationType: 'terms',
+      sourceField: 'time_bucket',
+      isBucketed: true,
+      label: 'time_bucket',
+      dataType: 'string',
+      params: { size: 3, orderBy: { type: 'alphabetical' }, orderDirection: 'asc' },
+    } as unknown as GenericIndexPatternColumn;
+    const dateHistogramColumn = {
+      operationType: 'date_histogram',
+      sourceField: '@timestamp',
+      isBucketed: true,
+      label: '@timestamp',
+      dataType: 'date',
+      params: { interval: 'auto', includeEmptyRows: true },
+    } as unknown as GenericIndexPatternColumn;
+
+    const result = generateEsqlQuery(
+      [
+        ['col1', termsColumn],
+        ['col2', dateHistogramColumn],
+        ['col3', countColumn],
+      ],
+      mockLayer as unknown as FormBasedLayer,
+      createIndexPattern('@timestamp'),
+      mockUiSettings,
+      mockDateRange,
+      new Date('2021-01-02T00:00:00.000Z')
+    );
+
+    expect(result).toMatchObject({ success: true });
+    expect(result.success && result.esql).toContain('time_bucket_col2 = TBUCKET(');
+  });
 });

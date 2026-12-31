@@ -13,6 +13,7 @@ import { isColumnFormatted } from '../datasources/form_based/helpers';
 import { resolveTimeShift } from './time_shift';
 import { createEsAggsIdMapEntry } from './create_es_aggs_id_map_entry';
 import { getToEsqlFn, getEsqlOperationMeta } from './operations/registry';
+import { needsEmptyBucketWrapper } from './operations/date_histogram_helpers';
 import type {
   ColumnRoles,
   ConversionContext,
@@ -65,6 +66,12 @@ export const convertMetric = (
 
   if (wrapInTimeFilter) {
     return getEsqlQueryFailedResult('reduced_time_range_not_supported');
+  }
+
+  // The filter is appended to the whole STATS expression and ES|QL cannot put it inside the
+  // wrapper that matches the DSL value of an empty bucket.
+  if (wrapInFilter && needsEmptyBucketWrapper(col, layer)) {
+    return getEsqlQueryFailedResult('include_empty_rows_filtered_metric_not_supported');
   }
 
   const format =

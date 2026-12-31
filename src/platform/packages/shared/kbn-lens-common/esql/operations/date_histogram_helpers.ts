@@ -10,9 +10,48 @@
 import type { AggregationRestrictions } from '@kbn/data-plugin/common';
 import { splitStringInterval } from '@kbn/data-plugin/common';
 import type { IndexPattern, DateRange } from '../../types';
-import type { DateHistogramIndexPatternColumn } from '../../datasources/operations';
+import type {
+  CountIndexPatternColumn,
+  DateHistogramIndexPatternColumn,
+  SumIndexPatternColumn,
+} from '../../datasources/operations';
+import type { FormBasedLayer, GenericIndexPatternColumn } from '../../datasources/types';
+import { isColumnOfType } from '../../datasources/form_based/helpers';
 
 export const AUTO_INTERVAL = 'auto';
+
+/**
+ * True when a date histogram of the layer includes empty rows, so ES|QL emits the empty buckets
+ * with its own default values (0 for COUNT, null for other aggregations).
+ */
+export const layerFillsEmptyBuckets = (layer: FormBasedLayer): boolean =>
+  layer.columnOrder.some((columnId) => {
+    const column = layer.columns[columnId];
+    return (
+      column !== undefined &&
+      isColumnOfType<DateHistogramIndexPatternColumn>('date_histogram', column) &&
+      Boolean(column.params?.includeEmptyRows)
+    );
+  });
+/**
+ * True when ES|QL's value for an empty bucket differs from the DSL one for this metric, so the
+ * expression needs a wrapper: Count returns 0 where "Hide zero values" returns null, and Sum
+ * returns null where it is not hidden. Only applies to layers that include empty rows.
+ */
+export const needsEmptyBucketWrapper = (
+  column: GenericIndexPatternColumn,
+  layer: FormBasedLayer
+): boolean => {
+  if (!layerFillsEmptyBuckets(layer)) return false;
+  if (isColumnOfType<CountIndexPatternColumn>('count', column)) {
+    return Boolean(column.params?.emptyAsNull);
+  }
+  if (isColumnOfType<SumIndexPatternColumn>('sum', column)) {
+    return !column.params?.emptyAsNull;
+  }
+  return false;
+};
+
 /** Default date histogram interval when auto cannot be used. */
 export const DEFAULT_DATE_HISTOGRAM_INTERVAL = '1h';
 

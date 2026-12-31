@@ -62,6 +62,15 @@ export const ESQL_CONVERSION_DATE_RANGE = {
   toDate: '2023-06-16T00:00:00.000Z',
 } as const;
 
+/**
+ * Reaches past the end of the sample logs (the last document is on 2023-06-15), so a date
+ * histogram that includes empty rows ends with buckets that have no data.
+ */
+export const ESQL_CONVERSION_SPARSE_LOGS_RANGE = {
+  fromDate: '2023-06-14T00:00:00.000Z',
+  toDate: '2023-06-18T00:00:00.000Z',
+} as const;
+
 export const ESQL_CONVERSION_NOW = new Date('2023-06-16T00:00:00.000Z');
 
 export const createEsqlConversionUiSettings = () => ({
