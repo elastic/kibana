@@ -78,6 +78,28 @@ describe('useQueryColumns', () => {
     });
   });
 
+  it('keeps the columns without values when asked not to drop them', async () => {
+    mockGetESQLQueryColumnsRaw.mockResolvedValue([{ name: 'host.name', type: 'keyword' }]);
+
+    const { result } = renderHook(
+      () =>
+        useQueryColumns({
+          query: 'FROM logs-*',
+          search: createMockSearch(),
+          dropNullColumns: false,
+        }),
+      { wrapper: createQueryClientWrapper() }
+    );
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    expect(mockGetESQLQueryColumnsRaw).toHaveBeenCalledWith(
+      expect.objectContaining({ dropNullColumns: false })
+    );
+  });
+
   it('handles errors gracefully', async () => {
     const testError = new Error('Query parsing failed');
     mockGetESQLQueryColumnsRaw.mockRejectedValue(testError);
