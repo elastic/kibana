@@ -52,6 +52,7 @@ import { stepSchemas } from '../common/step_schemas';
 /** The server config the browser gets (`exposeToBrowser`). */
 interface WorkflowsManagementPublicConfig {
   forms: { enabled: boolean };
+  runAsModes?: { enabled?: boolean };
   import: { maxPayloadBytes?: number };
 }
 
@@ -71,6 +72,7 @@ export class WorkflowsPlugin implements Plugin<
   private appVisibilitySubscription?: Subscription;
   private recentlyViewedWorkflows?: RecentlyAccessed;
   private readonly formsEnabled: boolean;
+  private readonly runAsModesEnabled: boolean;
   private readonly importMaxPayloadBytes: number | undefined;
   private readonly isServerless: boolean;
 
@@ -78,6 +80,7 @@ export class WorkflowsPlugin implements Plugin<
     this.logger = initializerContext.logger.get('WorkflowsManagement');
     const config = initializerContext.config.get();
     this.formsEnabled = config.forms.enabled;
+    this.runAsModesEnabled = config.runAsModes?.enabled === true;
     this.importMaxPayloadBytes = config.import.maxPayloadBytes;
     this.isServerless = initializerContext.env.packageInfo.buildFlavor === 'serverless';
     this.appUpdater$ = new Subject<AppUpdater>();
@@ -342,6 +345,7 @@ export class WorkflowsPlugin implements Plugin<
         telemetry: this.telemetryService.getClient(),
         agentBuilder,
         recentlyViewed: this.getRecentlyViewedWorkflows(coreStart),
+        runAsModesEnabled: this.runAsModesEnabled,
         importMaxPayloadBytes: this.importMaxPayloadBytes,
         isServerless: this.isServerless,
       },

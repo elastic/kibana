@@ -49,6 +49,7 @@ export interface WorkflowYamlValidationContext {
   esqlCallbacks: ESQLCallbacks;
   signal?: AbortSignal;
   isManaged: boolean;
+  runAsModesEnabled?: boolean;
   /** Omitted where no service account directory is available; the `run_as` check then skips. */
   lookupServiceAccount?: ServiceAccountLookup;
   /** Omitted while secrets are disabled: secrets are then not checked, like any unknown variable. */
@@ -133,11 +134,14 @@ export async function collectFullWorkflowYamlValidationResults({
     ...validateSchemaRefinements(yamlString, lineCounter, context.workflowZodSchema)
   );
 
-  if (context.lookupServiceAccount) {
-    asyncValidations.push(
-      validateServiceAccountReference(yamlDocument, lineCounter, context.lookupServiceAccount)
-    );
-  }
+  asyncValidations.push(
+    validateServiceAccountReference(
+      yamlDocument,
+      lineCounter,
+      context.lookupServiceAccount,
+      context.runAsModesEnabled ? ['owner'] : []
+    )
+  );
 
   if (stepPropertyItems.length > 0) {
     asyncValidations.push(validateStepProperties(stepPropertyItems));

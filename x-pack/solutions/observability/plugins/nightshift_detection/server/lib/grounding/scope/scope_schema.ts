@@ -9,6 +9,17 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { TRIAGER_ANSWER_LIMITS } from '../../../../common/detection_triager_answer';
 import { GROUNDING_BOUNDS } from '../grounding_limits';
 
+/** Turns filters or `history_days` placed in the wrong scope into a hint for the agent; shared by both log tools. */
+export const groundingFilterError: z.core.$ZodErrorMap = (issue) => {
+  if (issue.code !== 'unrecognized_keys') return undefined;
+  if (issue.keys.includes('history_days')) {
+    return 'Pass history_days at the top level of the summary tool, alongside the evidence scope.';
+  }
+  if (issue.keys.includes('where') || issue.keys.includes('failing')) {
+    return 'Evidence scopes have fixed filters. For a filtered read use scope.type="source" with source_id, from, to and where inside scope. For reach put failing beside where in the summary tool.';
+  }
+};
+
 const nameSchema = lazySchema(() => z.string().min(1).max(GROUNDING_BOUNDS.max_name_length));
 
 /** A column and the value a line must have in it. */
@@ -38,22 +49,27 @@ const wherePairSchema = lazySchema(() =>
 export const groundingScopeSchema = lazySchema(() =>
   z
     .discriminatedUnion('type', [
-      z.strictObject({
-        type: z.literal('evidence').describe('Read a planned evidence item.'),
-        evidence_id: z
-          .string()
-          .min(1)
-          .max(TRIAGER_ANSWER_LIMITS.evidence_id_max_length)
-          .describe(
-            'ID of an item in the case evidence: E1 for the signal; a member names its own.'
-          ),
-        detection_id: z
-          .string()
-          .min(1)
-          .max(TRIAGER_ANSWER_LIMITS.event_id_max_length)
-          .optional()
-          .describe('Case containing the item. Omit only when a single case is attached.'),
-      }),
+      z.strictObject(
+        {
+          type: z
+            .literal('evidence')
+            .describe('Read the planned item as is. No where or failing filters.'),
+          evidence_id: z
+            .string()
+            .min(1)
+            .max(TRIAGER_ANSWER_LIMITS.evidence_id_max_length)
+            .describe(
+              'ID of an item in the case evidence: E1 for the signal; a member names its own.'
+            ),
+          detection_id: z
+            .string()
+            .min(1)
+            .max(TRIAGER_ANSWER_LIMITS.event_id_max_length)
+            .optional()
+            .describe('Case containing the item. Omit only when a single case is attached.'),
+        },
+        { error: groundingFilterError }
+      ),
       z.strictObject({
         type: z.literal('source').describe('Follow up beyond the planned evidence.'),
         source_id: nameSchema.describe('Source ID from an attached case or event member.'),
@@ -65,8 +81,8 @@ export const groundingScopeSchema = lazySchema(() =>
           ),
         where: z
           .array(wherePairSchema)
+          .min(1)
           .max(GROUNDING_BOUNDS.max_where_pairs)
-          .default([])
           .describe('Provide at least one filter. Each row must match every pair.'),
         failing: z
           .array(wherePairSchema)
@@ -77,7 +93,9 @@ export const groundingScopeSchema = lazySchema(() =>
           ),
       }),
     ])
-    .describe('A case evidence item or a filtered time window on an attached source.')
+    .describe(
+      'Use evidence for an unfiltered planned item. For filtered reads use source with source_id, from, to and where inside scope.'
+    )
 );
 
 export type GroundingScope = z.infer<typeof groundingScopeSchema>;
