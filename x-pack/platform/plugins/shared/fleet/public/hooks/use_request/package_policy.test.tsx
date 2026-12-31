@@ -1,4 +1,4 @@
-/*
+/**
  * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
  * or more contributor license agreements. Licensed under the Elastic License
  * 2.0 and the Server Side Public License, v 1; you may not use this file except
@@ -9,26 +9,22 @@
 import { renderHook } from '@testing-library/react';
 import { useQuery } from '@kbn/react-query';
 
-import { sendRequest } from './use_request';
+
 import { useGetPackagePoliciesQuery } from './package_policy';
 
 jest.mock('@kbn/react-query', () => ({
   useQuery: jest.fn(),
 }));
 
-jest.mock('./use_request', () => ({
-  ...jest.requireActual('./use_request'),
-  sendRequest: jest.fn(),
-}));
 
 const mockUseQuery = useQuery as jest.Mock;
-const mockSendRequest = sendRequest as jest.Mock;
+
 
 describe('useGetPackagePoliciesQuery', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockUseQuery.mockReturnValue({});
-    mockSendRequest.mockResolvedValue({ data: { items: [] } });
+
   });
 
   it('includes the query in the cache key', () => {
