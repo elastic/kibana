@@ -134,6 +134,7 @@ const EXPECTED_EXPOSED_CONFIG_KEYS = [
   'vis_type_vega.enableExternalUrls (boolean?)',
   'workflowsManagement.import.maxPayloadBytes (number?)',
   'workflowsManagement.forms.enabled (boolean?)',
+  'workflowsManagement.runAsModes.enabled (boolean?)',
   'xpack.actions.auth.ears.enableExperimental (boolean?)',
   'xpack.actions.auth.ears.enabled (boolean?)',
   'xpack.actions.catalog.enabled (boolean?|false?)',
