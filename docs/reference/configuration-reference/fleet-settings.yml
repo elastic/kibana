@@ -90,7 +90,7 @@ groups:
           - option: warn
           - option: "off"
         applies_to:
-          stack: ga
+          stack: ga 9.7
           ech: unavailable
           self: ga
 
