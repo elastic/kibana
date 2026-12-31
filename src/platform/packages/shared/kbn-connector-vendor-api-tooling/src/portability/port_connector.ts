@@ -9,7 +9,7 @@
 
 import { stringify } from 'yaml';
 import type { ConnectorSpec } from '@kbn/connector-specs';
-import { errorMessage } from '../emulator/schema/error_message';
+import { errorMessage } from '../utils/error_message';
 import { checkDeclarativeSpec } from './check_declarative_spec';
 import type { PortConfig } from './connector_config';
 import type { DeclarativeTest } from './drop_refused';

@@ -13,7 +13,7 @@ import { InvalidOverlayError } from './invalid_overlay_error';
 import type { JsonPathNode } from './json_path';
 import { queryJsonPath } from './json_path';
 import { isRecord } from '../../../schema/schema_walk';
-import { errorMessage } from '../../../schema/error_message';
+import { errorMessage } from '../../../../utils/error_message';
 
 /** One correction: a JSONPath `target` and how to change what it selects. */
 export interface OverlayAction {

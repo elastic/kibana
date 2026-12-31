@@ -24,11 +24,12 @@ import {
   LAST_CHECKED_ROW,
   whySection,
 } from './issue_action_sections';
-import { cell, code, link, listed, plural, SKILLS, UPDATE_CONNECTOR_LABEL } from './issue_markdown';
+import { cell, code, link, listed, SKILLS, UPDATE_CONNECTOR_LABEL } from './issue_markdown';
 import { summaryOf } from './issue_summary';
 import { additionsSectionOf, correctionsSection } from './issue_vendor_sections';
 import { moveCommand, newerVersionMarkers, newerVersionsOf } from './newer_version_issue';
 import { specChanges } from './spec_changes';
+import { plural } from '../../../utils/plural';
 // GitHub rejects issue bodies longer than 65536 characters.
 const MAX_BODY_LENGTH = 60000;
 

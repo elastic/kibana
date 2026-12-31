@@ -8,7 +8,7 @@
  */
 
 import { parseDeclarativeConnectorSpec } from '@kbn/actions-plugin/server/lib/declarative_connectors';
-import { errorMessage } from '../emulator/schema/error_message';
+import { errorMessage } from '../utils/error_message';
 
 export type DeclarativeSpecCheck =
   | { readonly valid: true; readonly actions: readonly string[] }

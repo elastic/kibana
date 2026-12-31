@@ -10,8 +10,12 @@
 import type { AnyNode, Cheerio, CheerioAPI } from 'cheerio';
 import { load } from 'cheerio';
 import type { JsonSchema, OpenApiDocument } from '../../../../emulator/schema/types';
-import { inferSchema, parseJson, textOf } from '../infer_schema';
+import { inferSchema } from '../infer_schema';
+import { textOf } from '../../page_text';
 import { isRecord } from '../../../../emulator/schema/schema_walk';
+import { addOperation, assertHasOperations, bodySchemaOf } from '../reference_operations';
+import type { ReferencePaths } from '../reference_operations';
+import { parseJson } from '../../../../utils/parse_json';
 
 interface DuoFormat {
   readonly title: string;
@@ -316,24 +320,20 @@ const toOperation = (
         }))
       : []),
   ];
-  const requiredFields = fields.filter(({ required }) => required).map(({ name }) => name);
   const requestBody =
     QUERY_METHODS.has(method) || fields.length === 0
       ? undefined
       : {
-          required: requiredFields.length > 0,
+          required: fields.some(({ required }) => required),
           content: {
             'application/x-www-form-urlencoded': {
-              schema: {
-                type: 'object',
-                properties: Object.fromEntries(
-                  fields.map(({ name, multiple, description }) => [
-                    name,
-                    { ...stringSchema(multiple), ...describe(description) },
-                  ])
-                ),
-                ...(requiredFields.length > 0 ? { required: requiredFields } : {}),
-              },
+              schema: bodySchemaOf(
+                fields.map(({ name, required, multiple, description }) => ({
+                  name,
+                  required,
+                  schema: { ...stringSchema(multiple), ...describe(description) },
+                }))
+              ),
             },
           },
         };
@@ -464,37 +464,28 @@ export const convertDuoReference = ({
       .map(({ anchor, examples }) => [anchor, examples])
   );
 
-  const paths: Record<string, Record<string, unknown>> = {};
+  const paths: ReferencePaths = {};
   const operationIds = new Set<string>();
   endpoints.forEach((endpoint) => {
     const { method, path, anchor, examples, exampleReference } = endpoint;
-    const item = paths[path] ?? {};
-    if (method in item) {
-      return;
-    }
-    const operationId = anchor && !operationIds.has(anchor) ? anchor : undefined;
-    if (operationId) {
-      operationIds.add(operationId);
-    }
-    const referenced = exampleReference ? examplesByAnchor.get(exampleReference) : undefined;
-    paths[path] = {
-      ...item,
-      [method]: {
+    addOperation(paths, path, method, () => {
+      const operationId = anchor && !operationIds.has(anchor) ? anchor : undefined;
+      if (operationId) {
+        operationIds.add(operationId);
+      }
+      const referenced = exampleReference ? examplesByAnchor.get(exampleReference) : undefined;
+      return {
         ...(operationId ? { operationId } : {}),
         ...toOperation(
           $,
           { ...endpoint, examples: examples.length > 0 ? examples : (referenced ?? []) },
           commonStatuses
         ),
-      },
-    };
+      };
+    });
   });
 
-  // A landing page served with a 200, or a layout change that breaks the selectors above, would
-  // otherwise load as an API with no endpoints, and drift would report them all missing.
-  if (Object.keys(paths).length === 0) {
-    throw new Error('No endpoints found in the Duo API reference; is the URL its page?');
-  }
+  assertHasOperations(Object.keys(paths).length, 'Duo');
 
   return {
     openapi: '3.0.3',

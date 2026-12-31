@@ -42,8 +42,8 @@ import type { ProtocolFormat } from '../common/manifest';
 import { protocolSnapshotFormat } from '../common/manifest';
 import { isMcpToolDefinition, loadMcpTools } from './load_mcp_tools';
 import { parseSpecText } from './parse_spec_text';
-import { toStableJson } from '../common/stable_json';
-import { isRecord } from '../../emulator/schema/schema_walk';
+import { toStableJson } from '../../utils/stable_json';
+import { isRecord, SUBSCHEMA_MAP_KEYWORDS } from '../../emulator/schema/schema_walk';
 import { loadJsonRpcReference } from '../convert/jsonrpc/load_jsonrpc_reference';
 
 export type { ProtocolSpec };
@@ -354,14 +354,6 @@ const projectSdl = (
 };
 
 const STRIPPED_SCHEMA_KEYWORDS = new Set(['description', 'title', 'examples', '$comment']);
-const SCHEMA_NAME_MAPS = new Set([
-  'properties',
-  'patternProperties',
-  '$defs',
-  'definitions',
-  'dependentSchemas',
-  'dependencies',
-]);
 const LITERAL_SCHEMA_KEYWORDS = new Set(['enum', 'const', 'default', 'dependentRequired']);
 
 // Documentation changes without the contract changing.
@@ -380,7 +372,7 @@ const contractOfSchema = (schema: unknown): unknown => {
       if (LITERAL_SCHEMA_KEYWORDS.has(keyword)) {
         return [[keyword, value]];
       }
-      if (SCHEMA_NAME_MAPS.has(keyword) && isRecord(value)) {
+      if (SUBSCHEMA_MAP_KEYWORDS.includes(keyword) && isRecord(value)) {
         return [
           [
             keyword,

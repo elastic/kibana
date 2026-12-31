@@ -8,13 +8,10 @@
  */
 
 import type { McpTool } from '../../emulator/protocols/mcp/mcp_protocol';
-import { mapConcurrently } from './map_concurrently';
+import { mapConcurrently } from '../../utils/map_concurrently';
 import { parseSpecText } from './parse_spec_text';
-import { errorMessage } from '../../emulator/schema/error_message';
+import { errorMessage } from '../../utils/error_message';
 import { isRecord } from '../../emulator/schema/schema_walk';
-
-// Tool definitions are small; a few at a time keeps a server with many tools quick.
-const CONCURRENCY = 8;
 
 /** Whether a document describes one MCP tool, as `tools/list` and per-tool documents both hold. */
 export const isMcpToolDefinition = (tool: unknown): boolean =>
@@ -49,23 +46,19 @@ export const loadMcpTools = async ({
   fetchText,
 }: LoadMcpToolsOptions): Promise<McpTool[]> => {
   const documents = tools.map((tool) => ({ tool, href: new URL(tool, url).href }));
-  const loaded = await mapConcurrently(
-    documents,
-    async ({ tool, href }) => {
-      let text: string;
-      try {
-        text = await fetchText(href);
-      } catch (error) {
-        // The error alone often says only "404 Not Found"; name the document, so the manifest
-        // entry to fix is clear.
-        throw new Error(
-          `Couldn't fetch the tool document "${tool}" at ${href}: ${errorMessage(error)}`
-        );
-      }
-      return readMcpTool(text, tool);
-    },
-    CONCURRENCY
-  );
+  const loaded = await mapConcurrently(documents, async ({ tool, href }) => {
+    let text: string;
+    try {
+      text = await fetchText(href);
+    } catch (error) {
+      // The error alone often says only "404 Not Found"; name the document, so the manifest
+      // entry to fix is clear.
+      throw new Error(
+        `Couldn't fetch the tool document "${tool}" at ${href}: ${errorMessage(error)}`
+      );
+    }
+    return readMcpTool(text, tool);
+  });
   const byName = new Map<string, string>();
   for (const [index, { name }] of loaded.entries()) {
     const seen = byName.get(name);

@@ -31,6 +31,7 @@ import { trackGraphQLFieldUse } from './graphql_field_use';
 import { isGraphQLOperation, matchedOperationOf } from '../../shared/common/matched_operation';
 import { recordedActionsOf } from './recorded_actions';
 import { connectorOAuthEndpoints } from '../../shared/common/connector_oauth_endpoints';
+import { parseJson } from '../../utils/parse_json';
 
 export interface ContractContextOptions extends EmulatorOptions {
   readonly connector: ConnectorSpec;
@@ -91,16 +92,8 @@ const toMultipart = async (form: FormData): Promise<Buffer> => {
 };
 
 // Axios sends JSON bodies as strings; other bodies have no fields to record.
-const parseJsonBody = (data: unknown): unknown => {
-  if (typeof data !== 'string') {
-    return undefined;
-  }
-  try {
-    return JSON.parse(data);
-  } catch {
-    return undefined;
-  }
-};
+const parseJsonBody = (data: unknown): unknown =>
+  typeof data === 'string' ? parseJson(data) : undefined;
 
 // A GraphQL request carries its query in the body of a POST, and in the URL of a GET, with the
 // variables as JSON.

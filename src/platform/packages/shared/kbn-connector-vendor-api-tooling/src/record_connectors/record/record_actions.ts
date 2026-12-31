@@ -22,7 +22,7 @@ import { toResponseFixtures } from '../../shared/common/fixtures';
 import type { ManifestCall } from '../../shared/common/manifest';
 import { operationLabel } from '../../shared/common/matched_operation';
 import { isTestAction, recordedActionsOf } from '../contract/recorded_actions';
-import { byText } from '../../shared/common/values';
+import { byText } from '../../utils/text';
 import {
   authTypeIdsOf,
   fixturesConfigOf,

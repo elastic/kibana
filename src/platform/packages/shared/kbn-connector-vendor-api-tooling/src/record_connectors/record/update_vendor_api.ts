@@ -11,12 +11,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { readFixtures } from '../../shared/common/fixtures';
 import { preferredOperationsOf, serializeManifest } from '../../shared/common/manifest';
-import {
-  MANIFEST,
-  OVERLAY,
-  readManifest,
-  readOptional,
-} from '../../shared/common/vendor_api_files';
+import { MANIFEST, OVERLAY, readManifest } from '../../shared/common/vendor_api_files';
 import { applyOverlayWithFindings, readOverlay } from '../../shared/spec/load_vendor_specs';
 import { recordActions } from './record_actions';
 import { defaultSpecLoaders } from '../../shared/spec/spec_loaders';
@@ -30,6 +25,7 @@ import {
   validateSourceFlags,
 } from './vendor_api_sources';
 import { manifestOperationsOf, reconcileUnmatched } from './manifest_operations';
+import { isMissingFile, readOptional } from '../../utils/read_optional';
 
 const listSnapshots = async (directory: string): Promise<string[]> => {
   try {
@@ -37,7 +33,7 @@ const listSnapshots = async (directory: string): Promise<string[]> => {
       path.join('snapshots', file)
     );
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+    if (isMissingFile(error)) {
       return [];
     }
     throw error;

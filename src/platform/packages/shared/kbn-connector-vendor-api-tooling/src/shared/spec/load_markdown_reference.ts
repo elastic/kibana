@@ -14,10 +14,8 @@ import {
   readLlmsIndex,
 } from '../convert/markdown/convert_markdown_reference';
 import type { MarkdownSourceFormat } from '../common/manifest';
-import { mapConcurrently } from './map_concurrently';
+import { mapConcurrently } from '../../utils/map_concurrently';
 
-// Reference pages are small; a few at a time keeps a large API group quick without hammering the docs host.
-const CONCURRENCY = 8;
 // Sources select pages by prefix; this stops an index from fanning out into unbounded fetches.
 const MAX_PAGES = 500;
 
@@ -66,13 +64,9 @@ export const loadMarkdownReference = async ({
       `${url} links to ${selected.length} Markdown pages, more than ${MAX_PAGES}; narrow them with "pages"`
     );
   }
-  const fetched = await mapConcurrently(
-    selected,
-    async (link): Promise<MarkdownReferencePage> => ({
-      url: link,
-      markdown: await fetchText(link),
-    }),
-    CONCURRENCY
-  );
+  const fetched = await mapConcurrently(selected, async (link): Promise<MarkdownReferencePage> => ({
+    url: link,
+    markdown: await fetchText(link),
+  }));
   return convertMarkdownReference({ format, pages: fetched });
 };

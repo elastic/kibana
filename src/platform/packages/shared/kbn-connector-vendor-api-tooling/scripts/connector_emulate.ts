@@ -32,27 +32,21 @@ import {
 } from '../src/shared/common/connector_oauth_endpoints';
 import type { FoundConnector } from '../src/shared/common/find_connector';
 import { listConnectors } from '../src/shared/common/find_connector';
-import { HttpStatusError } from '../src/shared/spec/http_status_error';
+import { fetchText } from '../src/shared/spec/fetch_text';
 import { readRecordings, readResponseFixtures } from '../src/emulator/serve/load_responses';
-import { hasManifest, readOptional, RECORDINGS } from '../src/shared/common/vendor_api_files';
+import { hasManifest, RECORDINGS } from '../src/shared/common/vendor_api_files';
 import { groupByName, parseFormat, parseNamed } from '../src/shared/common/source_flags';
 import type { LoadSpecSourcesOptions } from '../src/shared/spec/load_spec_sources';
 import { loadSpecSources } from '../src/shared/spec/load_spec_sources';
 import type { VendorSpecs } from '../src/shared/spec/load_vendor_specs';
 import { loadVendorSpecs } from '../src/shared/spec/load_vendor_specs';
+import { plural } from '../src/utils/plural';
+import { readOptional } from '../src/utils/read_optional';
 
 const DEFAULT_PORT = 5690;
 const DEFAULT_CA_DIRECTORY = path.join(REPO_ROOT, 'data', 'connector_emulate');
 /** What the specs passed with `--source` are served as, in logs and the control endpoints. */
 const SPECS_NAME = 'specs';
-
-const fetchText = async (url: string): Promise<string> => {
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new HttpStatusError(response.status, response.statusText);
-  }
-  return response.text();
-};
 
 /** Loads the CA from `directory`, creating it on first use, so Kibana's trust survives restarts. */
 const loadCertificateAuthority = async (directory: string) => {
@@ -144,8 +138,6 @@ const logCall = (
     log.info(line);
   }
 };
-
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
 /** The connector's `metadata.id` without the leading dot, as flags and credentials name it. */
 const connectorName = ({ connector }: FoundConnector) => connector.metadata.id.replace(/^\./, '');

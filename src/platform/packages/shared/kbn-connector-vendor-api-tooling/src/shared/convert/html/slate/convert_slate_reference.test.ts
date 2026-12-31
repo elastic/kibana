@@ -253,7 +253,7 @@ ${cardTable(
   it('throws on a page without endpoints', () => {
     expect(() =>
       convertSlateReference({ format: 'abuseipdb-html', html: '<html><body></body></html>' })
-    ).toThrow(/No endpoints found/);
+    ).toThrow(/No operations found/);
   });
 
   it('recognizes its formats', () => {

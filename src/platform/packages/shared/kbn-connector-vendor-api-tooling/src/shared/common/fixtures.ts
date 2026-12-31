@@ -10,16 +10,23 @@
 import { join } from 'path';
 import { lazySchema, z } from '@kbn/zod/v4';
 import type { ResponseFixture } from '../../emulator/engine/stored_responses';
-import { FIXTURES, readOptional } from './vendor_api_files';
+import { FIXTURES } from './vendor_api_files';
+import { readOptional } from '../../utils/read_optional';
 
-const requestMatcherSchema = z
-  .object({
-    path: z.record(z.string(), z.string()).optional(),
-    query: z.record(z.string(), z.union([z.string(), z.array(z.string())])).optional(),
-    headers: z.record(z.string(), z.string()).optional(),
-    body: z.unknown().optional(),
-  })
-  .strict();
+/** What fixtures and recordings store of a request; each adds its path parameters. */
+export const storedRequestSchema = lazySchema(() =>
+  z
+    .object({
+      query: z.record(z.string(), z.union([z.string(), z.array(z.string())])).optional(),
+      headers: z.record(z.string(), z.string()).optional(),
+      body: z.unknown().optional(),
+    })
+    .strict()
+);
+
+const requestMatcherSchema = lazySchema(() =>
+  storedRequestSchema.extend({ path: z.record(z.string(), z.string()).optional() })
+);
 
 const storedResponseFields = {
   status: z.number().int(),
@@ -27,7 +34,8 @@ const storedResponseFields = {
   body: z.unknown().optional(),
 };
 
-const storedResponseSchema = z.object(storedResponseFields).strict();
+/** A response as fixtures and recordings store it. */
+export const storedResponseSchema = lazySchema(() => z.object(storedResponseFields).strict());
 
 const overrideFields = {
   source: z.string().optional(),
@@ -54,25 +62,19 @@ const responseOverrideSchema = z.union(
   }
 );
 
-const queryOperationSchema = z.union([
-  z
-    .object({
-      source: z.string().optional(),
-      method: z.string(),
-      path: z.string(),
-    })
-    .strict(),
-  // A GraphQL root field or MCP tool, which the emulator can't tell is read-only.
-  z.object({ source: z.string().optional(), name: z.string() }).strict(),
-]);
-
-const optOutOperationsSchema = lazySchema(() =>
-  z
-    .array(
-      z.object({ source: z.string().optional(), method: z.string(), path: z.string() }).strict()
-    )
-    .min(1)
+const pathOperationSchema = lazySchema(() =>
+  z.object({ source: z.string().optional(), method: z.string(), path: z.string() }).strict()
 );
+
+/** An operation: GraphQL, MCP and JSON-RPC ones by name, OpenAPI ones by method and path template. */
+export const operationRefSchema = lazySchema(() =>
+  z.union([
+    pathOperationSchema,
+    z.object({ source: z.string().optional(), name: z.string() }).strict(),
+  ])
+);
+
+const optOutOperationsSchema = lazySchema(() => z.array(pathOperationSchema).min(1));
 
 const scopedOptOutSchema = lazySchema(() =>
   z
@@ -117,9 +119,10 @@ const actionFixtureSchema = lazySchema(() =>
       config: z.record(z.string(), z.unknown()).optional(),
       /**
        * Operations a `read` scoped action may call with a method other than `GET`, `HEAD` or
-       * `OPTIONS`, because they only query, e.g. a search sent as `POST`.
+       * `OPTIONS`, because they only query, e.g. a search sent as `POST`. A GraphQL root field or
+       * MCP tool is one too, as the emulator can't tell it is read-only.
        */
-      queries: z.array(queryOperationSchema).optional(),
+      queries: z.array(operationRefSchema).optional(),
       /** Served by the emulator for this action's runs, in place of sampled responses. */
       responses: z.array(responseOverrideSchema).optional(),
       /**
@@ -159,7 +162,7 @@ export const vendorApiFixturesSchema = z.record(z.string(), actionFixtureSchema)
 export const responseOverridesSchema = z.array(responseOverrideSchema);
 
 export type ActionFixture = z.infer<typeof actionFixtureSchema>;
-export type QueryOperation = z.infer<typeof queryOperationSchema>;
+export type QueryOperation = z.infer<typeof operationRefSchema>;
 export type ResponseOverride = z.infer<typeof responseOverrideSchema>;
 export type VendorApiFixtures = z.infer<typeof vendorApiFixturesSchema>;
 

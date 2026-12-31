@@ -17,6 +17,7 @@ import type { CertificateAuthority } from './certificate_authority';
 import type { EmulatorControlHandler } from './emulator_control';
 import { isControlPath, MAX_CONTROL_BODY_BYTES } from './emulator_control';
 import { JSON_HEADERS } from '../contract/json_headers';
+import { NULL_BODY_STATUSES } from '../contract/http_fields';
 
 export interface EmulatorProxyOptions {
   /** Answers every request the proxy receives, typically a contract emulator's `fetch`. */
@@ -48,7 +49,6 @@ const HOP_BY_HOP_HEADERS = new Set([
   'transfer-encoding',
   'upgrade',
 ]);
-const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 const readBody = async (request: IncomingMessage): Promise<Buffer> => {
   const chunks: Buffer[] = [];
   for await (const chunk of request) {

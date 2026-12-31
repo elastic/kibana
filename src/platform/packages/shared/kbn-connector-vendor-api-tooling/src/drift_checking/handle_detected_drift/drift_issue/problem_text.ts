@@ -13,7 +13,8 @@
  * the request, pointer or value it is.
  */
 
-import { code, plural } from './issue_markdown';
+import { code } from './issue_markdown';
+import { plural } from '../../../utils/plural';
 
 /** The issues a recorded reason links to, as `[#123](url)`. */
 export const issueLinksOf = (reason: string): string[] =>

@@ -7,11 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { isRecord } from './schema_walk';
-
-/**
- * The message of a thrown value, which needn't be an `Error` (and, in Jest, is not one when it
- * comes from Node's own modules, which live outside the test's realm).
- */
-export const errorMessage = (error: unknown): string =>
-  isRecord(error) && typeof error.message === 'string' ? error.message : String(error);
+/** The value of a JSON text, or `undefined` for text that isn't valid JSON. */
+export const parseJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};

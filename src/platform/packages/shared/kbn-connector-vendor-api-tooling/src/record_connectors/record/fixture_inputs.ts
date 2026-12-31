@@ -17,7 +17,7 @@ import type { ActionFixture, VendorApiFixtures } from '../../shared/common/fixtu
 import type { GeneratedInputs } from './generate_action_inputs';
 import type { ContractContext } from '../contract/create_contract_context';
 import { authTypeIdOf } from '../../shared/common/auth_type_specs';
-import { errorMessage } from '../../emulator/schema/error_message';
+import { errorMessage } from '../../utils/error_message';
 
 export interface BrokenAuthType {
   readonly message: string;

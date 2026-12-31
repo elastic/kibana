@@ -36,7 +36,12 @@ const EMULATOR_SERVE = path.join(EMULATOR, 'serve');
 const isEmulatorCore = (file: string): boolean =>
   isEmulator(file) && file !== EMULATOR_SERVE && !file.startsWith(`${EMULATOR_SERVE}${path.sep}`);
 
+// Helpers that know nothing of specs or connectors, which the emulator may use too.
+const UTILS = path.join(SRC, 'utils');
+const isUtil = (file: string): boolean => file.startsWith(`${UTILS}${path.sep}`);
+
 const EMULATOR_FILES = sourceFiles(EMULATOR);
+const UTILS_FILES = sourceFiles(UTILS);
 const TOOLING_FILES = [
   ...sourceFiles(SRC).filter((file) => !isEmulator(file)),
   ...sourceFiles(SCRIPTS),
@@ -65,9 +70,9 @@ const CONVENTIONS: readonly Convention[] = [
     definedIn: 'emulator/schema/schema_walk.ts',
   },
   {
-    rule: 'use errorMessage from emulator/schema/error_message',
+    rule: 'use errorMessage from utils/error_message',
     pattern: /instanceof Error \? \w+\.message : /,
-    definedIn: 'emulator/schema/error_message.ts',
+    definedIn: 'utils/error_message.ts',
   },
   {
     rule: 'use toOperationKey from emulator/contract/operation_schemas, or operationLabel',
@@ -106,9 +111,9 @@ const CONVENTIONS: readonly Convention[] = [
     pattern: /const escapeRegExp\b/,
   },
   {
-    rule: 'use byText from shared/common/values',
+    rule: 'use byText from utils/text',
     pattern: /\(?a < b \? -1 : a > b \? 1 : 0\)?/,
-    definedIn: 'shared/common/values.ts',
+    definedIn: 'utils/text.ts',
   },
   {
     rule: 'import from the module that defines it, as only the package index re-exports',
@@ -166,12 +171,13 @@ const LAYERS: Readonly<Record<string, number>> = {
 
 // Each group of src may import from its own group and those of a lower rank.
 const GROUPS: Readonly<Record<string, number>> = {
-  emulator: 0,
-  shared: 1,
-  record_connectors: 2,
-  'emulator/serve': 2,
-  drift_checking: 3,
-  portability: 4,
+  utils: 0,
+  emulator: 1,
+  shared: 2,
+  record_connectors: 3,
+  'emulator/serve': 3,
+  drift_checking: 4,
+  portability: 5,
 };
 
 const groupOf = (file: string): string => {
@@ -228,21 +234,26 @@ describe('@kbn/connector-vendor-api-tooling conventions', () => {
     }
   );
 
-  it('imports neither the connectors nor the tooling into the emulator', () => {
-    const violations = EMULATOR_FILES.filter(isEmulatorCore).flatMap((file) => {
-      const source = fs.readFileSync(file, 'utf8');
-      return [
-        ...[...source.matchAll(new RegExp(CONNECTOR_SPECS.source, 'g'))].map(
-          ({ index }) =>
-            `${path.relative(EMULATOR, file)}:${lineAt(source, index)} names the connectors`
-        ),
-        ...[...source.matchAll(RELATIVE_IMPORT)]
-          .filter(([, specifier]) => !isEmulatorCore(path.join(path.dirname(file), specifier)))
-          .map(
-            ([, specifier]) => `${path.relative(EMULATOR, file)} imports the tooling's ${specifier}`
+  it('imports neither the connectors nor the tooling into the emulator or utils', () => {
+    const violations = [...EMULATOR_FILES.filter(isEmulatorCore), ...UTILS_FILES].flatMap(
+      (file) => {
+        const source = fs.readFileSync(file, 'utf8');
+        return [
+          ...[...source.matchAll(new RegExp(CONNECTOR_SPECS.source, 'g'))].map(
+            ({ index }) =>
+              `${path.relative(SRC, file)}:${lineAt(source, index)} names the connectors`
           ),
-      ];
-    });
+          ...[...source.matchAll(RELATIVE_IMPORT)]
+            .filter(([, specifier]) => {
+              const target = path.join(path.dirname(file), specifier);
+              return !isEmulatorCore(target) && !isUtil(target);
+            })
+            .map(
+              ([, specifier]) => `${path.relative(SRC, file)} imports the tooling's ${specifier}`
+            ),
+        ];
+      }
+    );
 
     expect(violations).toEqual([]);
   });
@@ -294,21 +305,21 @@ describe('@kbn/connector-vendor-api-tooling conventions', () => {
     expect(violations).toEqual([]);
   });
 
-  it('exports from the emulator only what another file uses', () => {
+  it('exports from the emulator and utils only what another file uses', () => {
     // The package's index, the vendor API tooling and its scripts use the emulator's exports too.
     const files = [...PACKAGE_FILES, path.join(PACKAGE, 'index.ts')];
     const sources = new Map(files.map((file) => [file, fs.readFileSync(file, 'utf8')]));
-    const violations = EMULATOR_FILES.filter(
-      (file) => !isTestCode(file) && path.dirname(file) !== EMULATOR
-    ).flatMap((file) =>
-      [...(sources.get(file) ?? '').matchAll(DECLARED_EXPORT)].flatMap(({ 1: name, index }) => {
-        const word = new RegExp(`\\b${escapeRegExp(name)}\\b`);
-        const used = files.some((other) => other !== file && word.test(sources.get(other) ?? ''));
-        return used
-          ? []
-          : [`${path.relative(EMULATOR, file)}:${lineAt(sources.get(file) ?? '', index)} ${name}`];
-      })
-    );
+    const violations = [...EMULATOR_FILES, ...UTILS_FILES]
+      .filter((file) => !isTestCode(file) && path.dirname(file) !== EMULATOR)
+      .flatMap((file) =>
+        [...(sources.get(file) ?? '').matchAll(DECLARED_EXPORT)].flatMap(({ 1: name, index }) => {
+          const word = new RegExp(`\\b${escapeRegExp(name)}\\b`);
+          const used = files.some((other) => other !== file && word.test(sources.get(other) ?? ''));
+          return used
+            ? []
+            : [`${path.relative(SRC, file)}:${lineAt(sources.get(file) ?? '', index)} ${name}`];
+        })
+      );
 
     expect(violations).toEqual([]);
   });

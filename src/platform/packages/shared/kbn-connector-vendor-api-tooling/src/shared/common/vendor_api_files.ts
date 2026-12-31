@@ -8,11 +8,11 @@
  */
 
 import { existsSync } from 'fs';
-import fs from 'fs/promises';
 import path from 'path';
 import type { ManifestSource, VendorApiManifest } from './manifest';
 import { parseManifest } from './manifest';
-import { errorMessage } from '../../emulator/schema/error_message';
+import { errorMessage } from '../../utils/error_message';
+import { readOptional } from '../../utils/read_optional';
 
 export const MANIFEST = 'manifest.json';
 export const FIXTURES = 'fixtures.json';
@@ -37,18 +37,6 @@ export interface VendorApiLog {
 }
 
 export const SILENT_LOG: VendorApiLog = { info: () => {}, warning: () => {} };
-
-/** Reads a file that may not exist yet. */
-export const readOptional = async (file: string): Promise<string | undefined> => {
-  try {
-    return await fs.readFile(file, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return undefined;
-    }
-    throw error;
-  }
-};
 
 /** A `fetchText` for runs that only read committed snapshots: any fetch fails, saying `why`. */
 export const offlineFetch =

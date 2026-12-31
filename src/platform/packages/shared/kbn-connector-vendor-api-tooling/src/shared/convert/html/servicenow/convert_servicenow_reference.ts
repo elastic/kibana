@@ -12,7 +12,11 @@ import { load } from 'cheerio';
 import MarkdownIt from 'markdown-it';
 import type { JsonSchema, OpenApiDocument } from '../../../../emulator/schema/types';
 import { isRecord } from '../../../../emulator/schema/schema_walk';
-import { inferSchema, parameterTypeOf, parseJson, textOf, toLiteral } from '../infer_schema';
+import { inferSchema, parameterTypeOf, toLiteral } from '../infer_schema';
+import { textOf } from '../../page_text';
+import { parseJson } from '../../../../utils/parse_json';
+import { addOperation, assertHasOperations, bodySchemaOf } from '../reference_operations';
+import type { ReferencePaths } from '../reference_operations';
 
 interface ServiceNowFormat {
   readonly title: string;
@@ -245,7 +249,6 @@ const toOperation = ($: CheerioAPI, article: Cheerio<AnyNode>, method: string, p
 
   const hasBody = BODY_METHODS.has(method);
   const multipart = hasText(contentTypeCell, /multipart\/form-data/i);
-  const requiredFields = bodyTable.fields.filter(({ required }) => required);
   const requestBody = !hasBody
     ? undefined
     : multipart
@@ -272,17 +275,17 @@ const toOperation = ($: CheerioAPI, article: Cheerio<AnyNode>, method: string, p
           }
         : bodyTable.fields.length > 0 || bodyTable.free
           ? {
-              required: requiredFields.length > 0,
+              required: bodyTable.fields.some(({ required }) => required),
               content: {
                 'application/json': {
                   schema: {
-                    type: 'object',
-                    properties: Object.fromEntries(
-                      bodyTable.fields.map((field) => [field.name, schemaOf(field)])
+                    ...bodySchemaOf(
+                      bodyTable.fields.map((field) => ({
+                        name: field.name,
+                        required: field.required,
+                        schema: schemaOf(field),
+                      }))
                     ),
-                    ...(requiredFields.length > 0
-                      ? { required: requiredFields.map(({ name }) => name) }
-                      : {}),
                     ...(bodyTable.free ? { additionalProperties: true } : {}),
                   },
                 },
@@ -372,7 +375,7 @@ export const convertServiceNowReference = ({
   const $ = load(renderMarkdown(html));
   groupEndpoints($);
 
-  const paths: Record<string, Record<string, unknown>> = {};
+  const paths: ReferencePaths = {};
   $('article.rest_api_endpoint').each((_, element) => {
     const article = $(element);
     const match = HEADING.exec(textOf(article.children('h2').first()));
@@ -391,18 +394,10 @@ export const convertServiceNowReference = ({
       ).first()
     );
     const path = documentedPath ? `/${documentedPath.replace(/^\//, '')}` : `/api${match[2]}`;
-    const item = paths[path] ?? {};
-    if (method in item) {
-      return;
-    }
-    paths[path] = { ...item, [method]: toOperation($, article, method, path) };
+    addOperation(paths, path, method, () => toOperation($, article, method, path));
   });
 
-  // A page served with a 200 that isn't the topic, or a layout change that breaks the selectors
-  // above, would otherwise load as an API with no endpoints, and drift would report them all missing.
-  if (Object.keys(paths).length === 0) {
-    throw new Error('No endpoints found in the ServiceNow API reference; is the URL its topic?');
-  }
+  assertHasOperations(Object.keys(paths).length, 'ServiceNow', 'is the URL its topic?');
 
   return {
     openapi: '3.0.3',

@@ -7,5 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-/** Orders strings by their code units, for output that doesn't depend on the locale. */
-export const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+import type { AnyNode, Cheerio } from 'cheerio';
+
+/** A page's text on one line. `\s` matches the no-break spaces pages use too. */
+export const onOneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/** An element's text on one line. */
+export const textOf = (element: Cheerio<AnyNode>): string => onOneLine(element.text());

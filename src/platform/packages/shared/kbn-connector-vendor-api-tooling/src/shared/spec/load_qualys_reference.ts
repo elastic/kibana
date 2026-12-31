@@ -15,10 +15,7 @@ import {
   pageNameOf,
   parameterPageLinksOf,
 } from '../convert/html/qualys/convert_qualys_reference';
-import { mapConcurrently } from './map_concurrently';
-
-// Reference pages are small; a few at a time keeps the fetches quick without hammering the docs host.
-const CONCURRENCY = 8;
+import { mapConcurrently } from '../../utils/map_concurrently';
 
 export interface LoadQualysReferenceOptions {
   /** The folder of the reference's pages, which `pages` are relative to. */
@@ -32,7 +29,7 @@ const fetchPages = (
   urls: readonly string[],
   fetchText: (url: string) => Promise<string>
 ): Promise<QualysReferencePage[]> =>
-  mapConcurrently(urls, async (url) => ({ url, html: await fetchText(url) }), CONCURRENCY);
+  mapConcurrently(urls, async (url) => ({ url, html: await fetchText(url) }));
 
 /**
  * Fetches the pages of the Qualys VM and PA API reference that document the operations a connector

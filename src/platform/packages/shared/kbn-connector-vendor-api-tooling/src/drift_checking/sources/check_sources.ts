@@ -14,7 +14,7 @@ import type { ResponseProblems } from './response_problems';
 import { updateVendorApi } from '../../record_connectors/record/update_vendor_api';
 import { offlineFetch, SILENT_LOG } from '../../shared/common/vendor_api_files';
 import { problemsOfFailure, responseProblemsOf } from './response_problems';
-import { errorMessage } from '../../emulator/schema/error_message';
+import { errorMessage } from '../../utils/error_message';
 import type { NewerSource, SourceDrift } from '../drift_types';
 import type { NewerVersion } from './newer_version';
 import type { ManifestSource, VendorApiManifest } from '../../shared/common/manifest';

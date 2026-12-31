@@ -10,6 +10,7 @@
 import type { ConnectorCoverageDocument } from '../record_connectors/connector_coverage/connector_coverage';
 import type { VendorApiManifest } from '../shared/common/manifest';
 import type { ActionDrift, ConnectorDrift, DriftReportEntry } from './drift_types';
+import { plural } from '../utils/plural';
 
 /** How much of a recorded connector the drift check covers. */
 export interface DriftCoverage {
@@ -195,9 +196,6 @@ export const summarizeDriftCoverage = (
     connectors,
   };
 };
-
-const plural = (count: number, one: string, many = `${one}s`) =>
-  `${count} ${count === 1 ? one : many}`;
 
 const sourceList = (names: readonly string[], unreachable: readonly string[] = []) =>
   names.length > 0

@@ -9,6 +9,11 @@
 
 import type { SpecChange } from '../../drift_types';
 import {
+  isCombinator,
+  isDiscriminatorChange,
+  isEnumValueChange,
+  isParameterChange,
+  isVariantChange,
   quoted,
   requestParameterOf,
   scopeName,
@@ -16,18 +21,14 @@ import {
 } from '../../spec_diff/oasdiff_text';
 import type { SecurityGrant } from '../../spec_diff/oasdiff_text';
 import type { Area, Entry, Sign } from './change_entry';
-import { byText } from '../../../shared/common/values';
+import { byText } from '../../../utils/text';
 import { MAX_VARIANTS_NAMED } from './change_entry';
 import { baseNameOf, fieldOf, tidy, variantNames, withoutSelectors } from './change_paths';
 import { ownerOfPart } from '../../spec_diff/field_type';
 
-const COMBINATORS = new Set(['oneOf', 'anyOf', 'allOf']);
-
 const RESPONSE_BODY = '(response body)';
 
 const REQUEST_BODY = '(request body)';
-
-const isParameter = (id: string): boolean => /parameter/.test(id);
 
 /** What a change is about, and what the text says of it: for a parameter, after its location. */
 const subjectOf = ({
@@ -35,7 +36,7 @@ const subjectOf = ({
   text,
 }: SpecChange): { name?: string; rest: string[]; location?: string } => {
   const names = quoted(text);
-  const parameter = isParameter(id) ? requestParameterOf(text) : undefined;
+  const parameter = isParameterChange(id) ? requestParameterOf(text) : undefined;
   if (parameter !== undefined) {
     // What the text says after the parameter, such as the bound it set.
     const after = quoted(text.slice(text.indexOf(`request parameter \`${parameter.name}\``)));
@@ -101,7 +102,7 @@ export const scopeEntries = (changes: readonly SpecChange[]): Entry[] => {
 
 /** The part of the API a request or response rule is about. */
 const areaOf = (id: string): Area | undefined => {
-  if (isParameter(id) || id.startsWith('request-') || id.startsWith('new-')) return 'Request';
+  if (isParameterChange(id) || id.startsWith('request-') || id.startsWith('new-')) return 'Request';
   if (id.startsWith('response-')) return 'Response';
   return undefined;
 };
@@ -246,15 +247,15 @@ export const entriesOf = (change: SpecChange): Entry[] | undefined => {
   }
 
   // An enum value or a variant is a change of the field it is of, which has its new type.
-  const isEnum = /-enum-value-(added|removed)$/.test(id);
-  const isVariant = /discriminator-mapping|-(one|any|all)-of-(added|removed)$/.test(id);
+  const isEnum = isEnumValueChange(id);
+  const isVariant = isVariantChange(id);
   if (isEnum || isVariant) {
     // A parameter is named after its location: the value, then `query`, then the parameter.
-    const parameter = isParameter(id) ? subjectOf(change) : undefined;
+    const parameter = isParameterChange(id) ? subjectOf(change) : undefined;
     const [list] = names;
     const second = parameter === undefined ? names[1] : parameter.name;
     if (list === undefined) return undefined;
-    const body = second === undefined || COMBINATORS.has(second);
+    const body = second === undefined || isCombinator(second);
     const sign = /-added$/.test(id) ? '+' : '-';
     const entryArea = id.startsWith('request-') ? 'Request' : 'Response';
     const fieldName = body
@@ -263,8 +264,7 @@ export const entriesOf = (change: SpecChange): Entry[] | undefined => {
         : RESPONSE_BODY
       : fieldOf(second);
     const location = parameter?.location === undefined ? [] : [parameter.location];
-    const partOf =
-      /discriminator-mapping/.test(id) && !body && second !== undefined ? second : undefined;
+    const partOf = isDiscriminatorChange(id) && !body && second !== undefined ? second : undefined;
     const owner = partOf === undefined ? undefined : ownerOfPart(partOf);
     if (partOf !== undefined && owner !== undefined) {
       // Keys added to a part of the field, such as the base type a chat extends, say what that part
@@ -302,7 +302,7 @@ export const entriesOf = (change: SpecChange): Entry[] | undefined => {
         },
       ];
     }
-    if (/discriminator-mapping/.test(id)) {
+    if (isDiscriminatorChange(id)) {
       // The keys of a discriminator aren't a part of the type: they are more concrete types the
       // field can have, and are put with its type once all the changes of the field are known.
       return [

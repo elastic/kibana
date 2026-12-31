@@ -15,6 +15,8 @@ import type {
   OpenRpcDocument,
   OpenRpcMethod,
 } from '../../../../emulator/protocols/jsonrpc/openrpc';
+import { onOneLine, textOf } from '../../page_text';
+import { comparableName } from '../../../../utils/text';
 
 /** A fetched page of Zabbix's API reference, such as `.../reference/host/get`. */
 export interface ZabbixReferencePage {
@@ -60,8 +62,6 @@ const UNCONDITIONAL_BEHAVIORS = new Set([
   'constant',
 ]);
 
-const normalize = (text: string): string => text.replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
-
 // The `api` of a reference URL such as `.../reference/host/get`.
 export const zabbixApiOf = (url: string): string => {
   const [api] = new URL(url).pathname.split('/reference/')[1]?.split('/') ?? [];
@@ -76,7 +76,7 @@ export const zabbixApiOf = (url: string): string => {
 const linesOf = ($: CheerioAPI, cell: Cheerio<AnyNode>): string[] =>
   (cell.html() ?? '')
     .split(/<br\s*\/?>/i)
-    .map((part) => normalize(load(`<div>${part}</div>`)('div').text()))
+    .map((part) => onOneLine(load(`<div>${part}</div>`)('div').text()))
     .filter((line) => line !== '');
 
 const behaviorsOf = (lines: readonly string[]): Set<string> => {
@@ -104,7 +104,7 @@ const readTable = ($: CheerioAPI, table: Cheerio<AnyNode>): FieldRow[] => {
   const headers = table
     .find('thead th')
     .toArray()
-    .map((th) => normalize($(th).text()));
+    .map((th) => textOf($(th)));
   const nameAt = headers.findIndex((header) => header === 'Parameter' || header === 'Property');
   const typeAt = headers.indexOf('Type');
   if (nameAt === -1 || typeAt === -1) {
@@ -116,8 +116,8 @@ const readTable = ($: CheerioAPI, table: Cheerio<AnyNode>): FieldRow[] => {
     .toArray()
     .flatMap((tr): FieldRow[] => {
       const cells = $(tr).children('td');
-      const name = normalize(cells.eq(nameAt).text());
-      const type = normalize(cells.eq(typeAt).text());
+      const name = textOf(cells.eq(nameAt));
+      const type = textOf(cells.eq(typeAt));
       if (!/^\w+$/.test(name) || type === '') {
         return [];
       }
@@ -134,8 +134,6 @@ const tablesAfter = ($: CheerioAPI, heading: Cheerio<AnyNode>): Cheerio<AnyNode>
   return section.filter('table').add(section.find('table'));
 };
 
-const comparable = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]/g, '');
-
 const readObjectPage = ({ url, html }: ZabbixReferencePage): ObjectPage => {
   const $ = load(html);
   const api = zabbixApiOf(url);
@@ -150,7 +148,7 @@ const readObjectPage = ({ url, html }: ZabbixReferencePage): ObjectPage => {
       return;
     }
     tables.set(heading.attr('id') ?? '', rows);
-    if (main === undefined && comparable(heading.text()) === comparable(api)) {
+    if (main === undefined && comparableName(heading.text()) === comparableName(api)) {
       main = rows;
     }
   });
@@ -313,8 +311,8 @@ const convertMethod = (
   objects: ReadonlyMap<string, ObjectPage>
 ): OpenRpcMethod => {
   const $ = load(html);
-  const name = normalize($('h1[id]').first().text());
-  const signature = SIGNATURE.exec(normalize($('#description').nextAll('p').first().text()));
+  const name = onOneLine($('h1[id]').first().text());
+  const signature = SIGNATURE.exec(onOneLine($('#description').nextAll('p').first().text()));
   if (!signature || signature[2] !== name) {
     throw new Error(`${url} has no signature such as "integer/array host.get(object parameters)"`);
   }
@@ -329,7 +327,7 @@ const convertMethod = (
   const intro = parametersSection
     .filter('p')
     .toArray()
-    .map((p) => normalize($(p).text()))
+    .map((p) => textOf($(p)))
     .join(' ');
   const params = (direction: Direction) => ({ objects, direction });
 
@@ -378,7 +376,7 @@ const convertMethod = (
     };
   })();
 
-  const returns = normalize($('#return-values').nextUntil('h3').text());
+  const returns = onOneLine($('#return-values').nextUntil('h3').text());
   const idsProperty = /under the (\w+) property/.exec(returns)?.[1];
   const resultSchema = ((): JsonSchema => {
     if (idsProperty !== undefined) {
@@ -396,10 +394,8 @@ const convertMethod = (
         .toArray()
         .flatMap((tr) => {
           const cells = $(tr).children('td');
-          const param = normalize(cells.eq(0).text());
-          const property = /^Return (?:an? )?(\w+) property/.exec(
-            normalize(cells.eq(2).text())
-          )?.[1];
+          const param = textOf(cells.eq(0));
+          const property = /^Return (?:an? )?(\w+) property/.exec(textOf(cells.eq(2)))?.[1];
           return param.startsWith('select') && property && !(property in properties)
             ? [property]
             : [];
@@ -427,7 +423,7 @@ const versionOf = (pages: readonly ZabbixReferencePage[]): string => {
     if (fromUrl) {
       return fromUrl;
     }
-    const selected = normalize(load(html)('.dropdown.versions .selected').first().text());
+    const selected = onOneLine(load(html)('.dropdown.versions .selected').first().text());
     const fromPage = /^(\d+\.\d+)/.exec(selected)?.[1];
     if (fromPage) {
       return fromPage;

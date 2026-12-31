@@ -20,7 +20,7 @@ import {
   isVerifiedByRunning,
 } from '../spec_diff/oasdiff_text';
 import { usesCoordinate } from '../graphql/resolve_graphql_field_use';
-import { within } from '../../shared/common/field_path';
+import { within } from '../../utils/field_path';
 import { passesAlong } from '../../record_connectors/contract/field_use';
 
 export const verdictOf = (

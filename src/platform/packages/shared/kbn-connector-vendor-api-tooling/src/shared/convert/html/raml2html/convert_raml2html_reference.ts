@@ -12,7 +12,11 @@ import type { AnyNode, Cheerio, CheerioAPI } from 'cheerio';
 import { load } from 'cheerio';
 import type { JsonSchema, OpenApiDocument } from '../../../../emulator/schema/types';
 import { isRecord } from '../../../../emulator/schema/schema_walk';
-import { inferSchema, parameterTypeOf, parseJson, textOf, toLiteral } from '../infer_schema';
+import { inferSchema, parameterTypeOf, toLiteral } from '../infer_schema';
+import { textOf } from '../../page_text';
+import { addOperation, assertHasOperations, REFERENCE_METHODS } from '../reference_operations';
+import type { ReferencePaths } from '../reference_operations';
+import { parseJson } from '../../../../utils/parse_json';
 
 interface Raml2HtmlFormat {
   readonly servers: readonly { readonly url: string }[];
@@ -41,8 +45,6 @@ export interface Raml2HtmlReferenceOptions {
   /** The reference page, as the vendor serves it. */
   readonly html: string;
 }
-
-const METHODS = new Set(['get', 'put', 'post', 'delete', 'patch', 'head', 'options']);
 
 const PARAMETER_LOCATIONS: Readonly<Record<string, 'path' | 'query' | 'header'>> = {
   'URI Parameters': 'path',
@@ -207,7 +209,7 @@ export const convertRaml2HtmlReference = ({
   const heading = $('.page-header h1').first();
   const version = textOf(heading.children('small')).replace(/^version\s*/i, '');
   const title = textOf(heading.clone().children().remove().end());
-  const paths: Record<string, Record<string, unknown>> = {};
+  const paths: ReferencePaths = {};
 
   $('.modal')
     .toArray()
@@ -217,20 +219,13 @@ export const convertRaml2HtmlReference = ({
       const titleNode = modal.find('.modal-title').first();
       const method = textOf(titleNode.children('.badge')).toLowerCase();
       const path = textOf(titleNode.clone().children('.badge').remove().end()).replace(/\s+/g, '');
-      if (!id || !METHODS.has(method) || !path.startsWith('/')) {
+      if (!id || !REFERENCE_METHODS.has(method) || !path.startsWith('/')) {
         return;
       }
-      const item = paths[path] ?? {};
-      if (!(method in item)) {
-        paths[path] = { ...item, [method]: toOperation($, modal, id) };
-      }
+      addOperation(paths, path, method, () => toOperation($, modal, id));
     });
 
-  // A landing page served with a 200, or a renderer change that breaks the selectors above, would
-  // otherwise load as an API with no endpoints, and drift would report them all missing.
-  if (Object.keys(paths).length === 0) {
-    throw new Error('No operations found in the raml2html API reference; is the URL its page?');
-  }
+  assertHasOperations(Object.keys(paths).length, 'raml2html');
 
   return {
     openapi: '3.1.0',

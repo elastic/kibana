@@ -18,23 +18,16 @@ import {
 } from '../../emulator/schema/json_tree';
 import {
   HTTP_METHODS,
+  parametersOf,
   pathItemEntries,
   pathItemOf,
 } from '../../emulator/protocols/openapi/openapi_paths';
 import { assessPagination } from '../record/propose_pagination';
 import { operationLabel } from '../../shared/common/matched_operation';
-import { isRecord } from '../../emulator/schema/schema_walk';
+import { isRecord, SUBSCHEMA_MAP_KEYWORDS } from '../../emulator/schema/schema_walk';
 
 const DESCRIPTION_LENGTH = 200;
 
-// Objects whose keys are property names, not schema keywords.
-const SCHEMA_NAME_MAPS = new Set([
-  'properties',
-  'patternProperties',
-  '$defs',
-  'definitions',
-  'dependentSchemas',
-]);
 // Values that are data, so they are copied as they are.
 const SCHEMA_LITERALS = new Set(['enum', 'const', 'default', 'required']);
 const SCHEMA_DROPPED = new Set(['example', 'examples', 'externalDocs', 'xml', 'title']);
@@ -102,7 +95,7 @@ const inlineSchema = (
       result[key] = shorten(child);
     } else if (SCHEMA_LITERALS.has(key)) {
       result[key] = child;
-    } else if (SCHEMA_NAME_MAPS.has(key) && isRecord(child)) {
+    } else if (SUBSCHEMA_MAP_KEYWORDS.includes(key) && isRecord(child)) {
       result[key] = Object.fromEntries(
         Object.entries(child).map(([name, value]) => [
           name,
@@ -138,16 +131,9 @@ const describeParameters = (
   pathItem: JsonObject,
   operation: JsonObject,
   depth: number
-): JsonObject[] => {
-  const byKey = new Map<string, JsonObject>();
-  for (const list of [pathItem.parameters, operation.parameters]) {
-    for (const entry of Array.isArray(list) ? list : []) {
-      const parameter = resolveLocalObject(document, entry);
-      byKey.set(`${parameter.in}:${parameter.name}`, parameter);
-    }
-  }
-  return [...byKey.values()].map((parameter) => {
-    const location = String(parameter.in);
+): JsonObject[] =>
+  parametersOf(document, pathItem, operation).map((parameter) => {
+    const { in: location } = parameter;
     const style = typeof parameter.style === 'string' ? parameter.style : DEFAULT_STYLE[location];
     return withoutUndefined({
       name: parameter.name,
@@ -164,7 +150,6 @@ const describeParameters = (
         : { content: describeContent(document, parameter.content, depth) }),
     });
   });
-};
 
 const isSuccess = (status: string) => /^[23]/.test(status) || status === 'default';
 

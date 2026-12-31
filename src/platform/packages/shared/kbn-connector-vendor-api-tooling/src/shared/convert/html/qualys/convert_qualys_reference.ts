@@ -12,11 +12,13 @@ import { load } from 'cheerio';
 import { escapeRegExp } from 'lodash';
 import { MS_PATHS_EXTENSION } from '../../../../emulator/contract/extensions';
 import type { JsonSchema, OpenApiDocument } from '../../../../emulator/schema/types';
-import { textOf } from '../infer_schema';
+import { textOf } from '../../page_text';
 import type { QualysOperation } from './qualys_operations';
 import { QUALYS_OPERATIONS } from './qualys_operations';
 import type { XmlSampleShape } from './xml_sample_schema';
 import { mergeSampleShapes, xmlSampleShapeOf, xmlSchemaOf } from './xml_sample_schema';
+import { assertHasOperations, bodySchemaOf } from '../reference_operations';
+import type { ReferencePaths } from '../reference_operations';
 
 export const QUALYS_REFERENCE_FORMAT = 'qualys-reference-html';
 
@@ -264,7 +266,6 @@ const toOperation = (
   const documented = [...parameters.values()].filter(({ name }) => name !== 'action');
   const inQuery = method === 'GET';
   const body = documented.filter(() => !inQuery);
-  const requiredBody = body.filter(({ required }) => required).map(({ name }) => name);
   const failure = xmlSchemaOf(simpleReturnShape(true));
   const fileContent = Object.fromEntries(
     (fileMediaTypes ?? []).map((mediaType) => [mediaType, { schema: FILE_SCHEMAS[mediaType] }])
@@ -302,16 +303,12 @@ const toOperation = (
     ...(body.length > 0
       ? {
           requestBody: {
-            ...(requiredBody.length > 0 ? { required: true } : {}),
+            ...(body.some(({ required }) => required) ? { required: true } : {}),
             content: {
               'application/x-www-form-urlencoded': {
-                schema: {
-                  type: 'object',
-                  ...(requiredBody.length > 0 ? { required: requiredBody } : {}),
-                  properties: Object.fromEntries(
-                    body.map((parameter) => [parameter.name, toSchema(parameter)])
-                  ),
-                },
+                schema: bodySchemaOf(
+                  body.map((parameter) => ({ ...parameter, schema: toSchema(parameter) }))
+                ),
               },
             },
           },
@@ -348,8 +345,8 @@ export const convertQualysReference = ({
   pages,
   version = '1',
 }: QualysReferenceOptions): OpenApiDocument => {
-  const paths: Record<string, Record<string, unknown>> = {};
-  const actionPaths: Record<string, Record<string, unknown>> = {};
+  const paths: ReferencePaths = {};
+  const actionPaths: ReferencePaths = {};
   const pageByUrl = new Map(pages.map((page) => [page.url, page]));
   let converted = 0;
 
@@ -391,13 +388,7 @@ export const convertQualysReference = ({
     }
   }
 
-  // A landing page served with a 200, or a layout change that breaks the selectors above, would
-  // otherwise load as an API with no operations, and drift would report them all missing.
-  if (converted === 0) {
-    throw new Error(
-      'No operations found in the Qualys API reference; are the pages those QUALYS_OPERATIONS names?'
-    );
-  }
+  assertHasOperations(converted, 'Qualys', 'are the pages those QUALYS_OPERATIONS names?');
 
   return {
     openapi: '3.0.3',

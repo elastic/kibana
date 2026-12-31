@@ -8,7 +8,7 @@
  */
 
 import type { ConnectorSpec } from '@kbn/connector-specs';
-import { errorMessage } from '../emulator/schema/error_message';
+import { errorMessage } from '../utils/error_message';
 import { classifyReason } from './classify_reason';
 import type { PortConfig } from './connector_config';
 import { configOf } from './connector_config';

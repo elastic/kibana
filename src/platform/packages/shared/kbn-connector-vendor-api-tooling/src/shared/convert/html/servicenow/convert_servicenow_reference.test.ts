@@ -290,7 +290,7 @@ describe('convertServiceNowReference', () => {
   });
 
   it('fails on a page that holds no endpoint, rather than loading an empty API', () => {
-    expect(() => convert('<html><body>Sign in</body></html>')).toThrow(/No endpoints found/);
+    expect(() => convert('<html><body>Sign in</body></html>')).toThrow(/No operations found/);
   });
 });
 
@@ -445,6 +445,6 @@ describe('convertServiceNowReference of a Markdown page', () => {
   it('fails on a page that holds no endpoint', () => {
     expect(() =>
       convertServiceNowReference({ format: 'servicenow-markdown', html: '# Not an API\n' })
-    ).toThrow(/No endpoints found/);
+    ).toThrow(/No operations found/);
   });
 });

@@ -28,6 +28,7 @@ Paths are relative to this package's root unless they say otherwise, and command
 
 | Folder | What it holds |
 |---|---|
+| `utils/` | Small helpers that know nothing of specs or connectors, such as `errorMessage`, `parseJson` and `toStableJson`. It imports from no other folder, so the emulator can use it too. |
 | `emulator/` | The emulator, which serves OpenAPI 3, GraphQL, MCP and JSON-RPC specs. Its `serve/` folder holds what `connector_emulate` adds to serve connectors: reading the fixtures and recordings it serves. |
 | `shared/common/` | The manifest and fixtures schemas, the artifact file names, the OAuth URLs each connector's auth types call, and helpers the others share. |
 | `shared/spec/` | Loading vendor specs in each supported format, bundling `$ref`s and cutting them down to snapshots. |

@@ -7,81 +7,20 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { readFileSync } from 'fs';
-import { join } from 'path';
 import { createEmulatorFetch } from '../../fetch/create_emulator_fetch';
 import { loadContractOperations } from '../openapi/load_contract_operations';
 import { validateResponse } from '../../contract/validate_response';
-import type { OpenApiDocument } from '../../schema/types';
+import type { RequestTest, ResponseTest } from './__fixtures__/load_protocol_tests';
+import { loadDocument, loadModel, testsOf } from './__fixtures__/load_protocol_tests';
 import { createAwsJsonService } from './aws_json';
 
 // Runs the awsJson1_0 and awsJson1_1 protocol compliance tests AWS publishes with Smithy
 // (`@httpRequestTests` and `@httpResponseTests`) that apply to servers. The fixtures and how to
 // regenerate them are described in __fixtures__/aws_protocol_tests/README.md.
-const FIXTURES = join(__dirname, '__fixtures__', 'aws_protocol_tests');
-
-interface RequestTest {
-  readonly id: string;
-  readonly protocol: string;
-  readonly method: string;
-  readonly uri: string;
-  /** For operations with an `@endpoint` host prefix: the client's host and the one it calls. */
-  readonly host?: string;
-  readonly resolvedHost?: string;
-  readonly headers?: Readonly<Record<string, string>>;
-  readonly queryParams?: readonly string[];
-  readonly body?: string;
-  readonly appliesTo?: 'client' | 'server';
-}
-
-interface ResponseTest {
-  readonly id: string;
-  readonly protocol: string;
-  readonly code: number;
-  readonly headers?: Readonly<Record<string, string>>;
-  readonly body?: string;
-  readonly appliesTo?: 'client' | 'server';
-}
-
 const SERVICES = [
   ['awsJson1_0', 'json10.smithy.json'],
   ['awsJson1_1', 'json11.smithy.json'],
 ] as const;
-
-interface TestModel {
-  readonly shapes: Readonly<
-    Record<
-      string,
-      {
-        readonly type?: string;
-        readonly traits?: Readonly<Record<string, unknown>>;
-        readonly errors?: ReadonlyArray<{ readonly target: string }>;
-      }
-    >
-  >;
-}
-
-const readJson = (file: string) => JSON.parse(readFileSync(join(FIXTURES, file), 'utf8'));
-
-// The test cases are traits of the Smithy model; the emulator serves its committed conversion.
-const loadModel = (file: string): TestModel => readJson(file);
-
-const loadDocument = (file: string): OpenApiDocument =>
-  readJson(file.replace(/\.smithy\.json$/, '.openapi.json'));
-
-const testsOf = <T extends { protocol: string; appliesTo?: string }>(
-  model: TestModel,
-  trait: string,
-  protocol: string
-): Array<[string, string, T]> =>
-  Object.entries(model.shapes).flatMap(([shapeId, shape]) => {
-    const cases = shape.traits?.[trait];
-    return (Array.isArray(cases) ? (cases as T[]) : [])
-      .filter(
-        (test) => test.protocol === `aws.protocols#${protocol}` && test.appliesTo !== 'client'
-      )
-      .map((test): [string, string, T] => [(test as { id?: string }).id ?? '', shapeId, test]);
-  });
 
 describe.each(SERVICES)('%s protocol tests', (protocol, file) => {
   const model = loadModel(file);

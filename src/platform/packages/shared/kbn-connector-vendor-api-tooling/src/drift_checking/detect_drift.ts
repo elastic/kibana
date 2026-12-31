@@ -17,7 +17,7 @@ import type { DiffSpecs } from './spec_diff/run_oasdiff';
 import { createOasdiff } from './spec_diff/run_oasdiff';
 import type { NewerVersion } from './sources/newer_version';
 import { recordedActionsOf } from '../record_connectors/contract/recorded_actions';
-import { errorMessage } from '../emulator/schema/error_message';
+import { errorMessage } from '../utils/error_message';
 import type {
   ConnectorDrift,
   DetectDriftOptions,

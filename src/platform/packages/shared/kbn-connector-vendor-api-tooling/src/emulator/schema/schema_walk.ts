@@ -30,14 +30,15 @@ const SUBSCHEMA_KEYWORDS = [
   'prefixItems',
 ] as const;
 
-const SUBSCHEMA_MAP_KEYWORDS = [
+/** The schema keywords whose keys are names, not keywords, each with a schema of its own. */
+export const SUBSCHEMA_MAP_KEYWORDS: readonly string[] = [
   '$defs',
   'definitions',
   'dependencies',
   'dependentSchemas',
   'patternProperties',
   'properties',
-] as const;
+];
 
 interface WalkOptions {
   readonly seen?: WeakSet<object>;

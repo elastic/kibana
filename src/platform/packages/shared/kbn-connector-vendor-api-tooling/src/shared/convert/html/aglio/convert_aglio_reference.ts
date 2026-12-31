@@ -11,7 +11,11 @@ import type { AnyNode, Cheerio, CheerioAPI } from 'cheerio';
 import { load } from 'cheerio';
 import type { OpenApiDocument } from '../../../../emulator/schema/types';
 import type { ParameterType } from '../infer_schema';
-import { inferSchema, parameterTypeOf, parseJson, textOf, toLiteral } from '../infer_schema';
+import { inferSchema, parameterTypeOf, toLiteral } from '../infer_schema';
+import { textOf } from '../../page_text';
+import { addOperation, assertHasOperations, REFERENCE_METHODS } from '../reference_operations';
+import type { ReferencePaths } from '../reference_operations';
+import { parseJson } from '../../../../utils/parse_json';
 
 interface AglioFormat {
   readonly title: string;
@@ -50,8 +54,6 @@ export interface AglioReferenceOptions {
   /** `info.version`; the page itself states none. */
   readonly version?: string;
 }
-
-const METHODS = new Set(['get', 'put', 'post', 'delete', 'patch', 'head', 'options']);
 
 // The URI template's trailing query expression, such as `{?limit,offset}`.
 const QUERY_TEMPLATE = /\{\?([^}]*)\}$/;
@@ -224,7 +226,7 @@ export const convertAglioReference = ({
   const $ = load(html);
   // Header lines are separated by `<br>`, which `text()` would drop.
   $('pre br').replaceWith('\n');
-  const paths: Record<string, Record<string, unknown>> = {};
+  const paths: ReferencePaths = {};
 
   $('.action')
     .toArray()
@@ -232,7 +234,7 @@ export const convertAglioReference = ({
       const heading = $(element).find('h4.action-heading').first();
       const method = textOf(heading.find('.method')).toLowerCase();
       const template = textOf(heading.find('code.uri'));
-      if (!METHODS.has(method) || template === '') {
+      if (!REFERENCE_METHODS.has(method) || template === '') {
         return;
       }
       const queryNames = (QUERY_TEMPLATE.exec(template)?.[1] ?? '')
@@ -240,17 +242,10 @@ export const convertAglioReference = ({
         .map((name) => name.replace(/\*$/, '').trim())
         .filter(Boolean);
       const path = template.replace(QUERY_TEMPLATE, '');
-      const item = paths[path] ?? {};
-      if (!(method in item)) {
-        paths[path] = { ...item, [method]: toOperation($, element, path, queryNames) };
-      }
+      addOperation(paths, path, method, () => toOperation($, element, path, queryNames));
     });
 
-  // A landing page served with a 200, or a renderer change that breaks the selectors above, would
-  // otherwise load as an API with no endpoints, and drift would report them all missing.
-  if (Object.keys(paths).length === 0) {
-    throw new Error('No operations found in the Aglio API reference; is the URL its page?');
-  }
+  assertHasOperations(Object.keys(paths).length, 'Aglio');
 
   return {
     openapi: '3.0.3',

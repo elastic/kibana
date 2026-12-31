@@ -23,10 +23,6 @@ export const SKILLS = 'src/platform/packages/shared/kbn-connector-specs/.claude/
 /** The label that has the `update-connector-fixer` workflow try the fix on CI. */
 export const UPDATE_CONNECTOR_LABEL = 'ai:update-connector';
 
-/** `1 action`, `2 actions`, `3 entries`. */
-export const plural = (count: number, one: string, many = `${one}s`): string =>
-  `${count} ${count === 1 ? one : many}`;
-
 /** The verb for a count of actions: `1 action fails`, `2 actions fail`. */
 export const fails = (count: number): string => (count === 1 ? 'fails' : 'fail');
 
@@ -57,6 +53,3 @@ export const listed = (items: readonly string[], max = MAX_LISTED): string => {
 /** Text as a link into the repository, or as it is when the connector's folder isn't known. */
 export const link = (text: string, folder: string | undefined, file = ''): string =>
   folder === undefined ? text : `[${text}](${REPO_BLOB_URL}/${folder}${file ? `/${file}` : ''})`;
-
-export const capitalized = (text: string): string =>
-  `${text.charAt(0).toUpperCase()}${text.slice(1)}`;

@@ -12,6 +12,7 @@ import { toTokens } from './json_tree';
 import { getSchemaValidator, resolveSchemaRef } from './schema_validator';
 import { isRecord } from './schema_walk';
 import type { ContractSpec, SpecSchema, Violation } from './types';
+import { within } from '../../utils/field_path';
 
 export type Direction = 'request' | 'response';
 
@@ -48,13 +49,10 @@ const ADDITIONAL_PROPERTY = /^Property "(.*)" does not match additional properti
 const locationTokens = (location: string): string[] =>
   toTokens(decodeURI(location.replace(/^#/, '')));
 
-const isAtOrBelow = (location: string, ancestor: string): boolean =>
-  location === ancestor || location.startsWith(`${ancestor}/`);
-
 // A `false` schema reports its instance location as its keyword location.
 const isWithin = (error: OutputUnit, parent: OutputUnit): boolean =>
   error.keywordLocation.startsWith(`${parent.keywordLocation}/`) ||
-  (error.keyword === 'false' && isAtOrBelow(error.instanceLocation, parent.instanceLocation));
+  (error.keyword === 'false' && within(error.instanceLocation, parent.instanceLocation));
 
 /** Returns the schema at an evaluation path such as `#/$ref/properties/owner`, following refs. */
 const resolveEvaluationPath = (spec: ContractSpec, root: unknown, location: string): unknown =>
@@ -203,3 +201,15 @@ export const validateValue = (
     .filter((error) => !isExemptRequired(error, simplifyContext, context.direction))
     .map((error) => toViolation(error, context));
 };
+
+/** Whether a schema of an operation's response accepts an example the spec gives of it. */
+export const isConformingExample = (
+  operation: { readonly spec: ContractSpec },
+  schema: SpecSchema,
+  example: unknown
+): boolean =>
+  validateValue(operation, schema, example, {
+    path: [],
+    subject: 'Example',
+    direction: 'response',
+  }).length === 0;

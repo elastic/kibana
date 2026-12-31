@@ -15,12 +15,13 @@
 
 import type { ConnectorDrift, SpecChange } from '../../drift_types';
 import type { NewerVersion } from '../../sources/newer_version';
-import { byText } from '../../../shared/common/values';
-import { code, listed, plural } from '../drift_issue/issue_markdown';
+import { byText } from '../../../utils/text';
+import { code, listed } from '../drift_issue/issue_markdown';
 import type { ChangeArea, ChangePart, ListPart } from './change_parts';
 import { changeAreas } from './refresh_changes';
 import { areaLines, countChanges, partLines } from './change_parts';
 import { DEFAULT_NAMES_SHOWN } from './change_entry';
+import { plural } from '../../../utils/plural';
 
 // GitHub rejects a pull request description over 65,536 characters. A Microsoft Graph connector
 // alone can report thousands of changes, each naming a schema path of up to 2.7 KB.

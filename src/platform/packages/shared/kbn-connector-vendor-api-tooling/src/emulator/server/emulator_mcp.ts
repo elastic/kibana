@@ -23,6 +23,7 @@ import { readMessages, transportErrorResponse } from '../protocols/mcp/mcp_proto
 import { isRecord } from '../schema/schema_walk';
 import { checkFixtures, MAX_FIXTURES, MAX_RESPONSES } from './check_fixtures';
 import type { ControlledEmulator } from './controlled_emulator';
+import { plural } from '../../utils/plural';
 
 /** A request the MCP control server received, e.g. to log it. */
 export type McpControlRequest =
@@ -209,8 +210,6 @@ const failed = (message: string, details?: unknown): CallToolResult => ({
   ],
   isError: true,
 });
-
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
 // What a tool's result says, in a few words, for `onRequest`.
 const summarize = (tool: string, { content, isError }: CallToolResult): string => {

@@ -11,6 +11,7 @@ import { grantedScopes } from './access_tokens';
 import type { ContractOperation, Credential, SecurityRequirement } from './operation';
 import type { Violation } from '../schema/types';
 import { parseCookies } from './read_parameters';
+import { capitalized } from '../../utils/text';
 
 interface SecurityInput {
   readonly query: Readonly<Record<string, string | string[]>>;
@@ -50,7 +51,7 @@ const describe = (credential: Credential): string => {
     case 'cookie':
       return `cookie ${credential.name}`;
     case 'authorization':
-      return `Authorization: ${credential.scheme[0].toUpperCase()}${credential.scheme.slice(1)}`;
+      return `Authorization: ${capitalized(credential.scheme)}`;
   }
 };
 

@@ -13,7 +13,7 @@ import { toOperationKey, getOperationSchemas } from '../../contract/operation_sc
 import { isRecord, walkSchema } from '../../schema/schema_walk';
 import type { ContractOperation } from '../../contract/operation';
 import type { ContractSpec } from '../../schema/types';
-import { errorMessage } from '../../schema/error_message';
+import { errorMessage } from '../../../utils/error_message';
 
 export interface InvalidSchemaFailure {
   readonly operation: string;

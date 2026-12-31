@@ -16,7 +16,9 @@ import type {
   OpenRpcDocument,
   OpenRpcMethod,
 } from '../../../../emulator/protocols/jsonrpc/openrpc';
-import { inferSchema, parseJson } from '../../html/infer_schema';
+import { inferSchema } from '../../html/infer_schema';
+import { onOneLine, textOf } from '../../page_text';
+import { parseJson } from '../../../../utils/parse_json';
 
 /** A fetched page of Bitdefender's GravityZone API reference, a page per method. */
 export interface BitdefenderReferencePage {
@@ -36,11 +38,9 @@ interface ParamRow {
   readonly required: boolean;
 }
 
-const normalize = (text: string): string => text.replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
-
 // A section's title is the first one that isn't a nested section's.
 const titleOf = ($: CheerioAPI, section: Element): string =>
-  normalize(
+  onOneLine(
     $(section)
       .find('.title')
       .filter((_, title) => $(title).closest('section')[0] === section)
@@ -64,7 +64,7 @@ const readParamTable = ($: CheerioAPI, table: Cheerio<AnyNode>): ParamRow[] => {
   const headers = table
     .find('thead th')
     .toArray()
-    .map((th) => normalize($(th).text()));
+    .map((th) => textOf($(th)));
   const typeAt = headers.indexOf('Type');
   const descriptionAt = headers.findIndex((header) => header.startsWith('Description'));
   const markerAt = headers.findIndex(
@@ -78,19 +78,19 @@ const readParamTable = ($: CheerioAPI, table: Cheerio<AnyNode>): ParamRow[] => {
     .toArray()
     .flatMap((tr): ParamRow[] => {
       const cells = $(tr).children('td');
-      const name = normalize(cells.eq(0).text());
+      const name = textOf(cells.eq(0));
       if (!/^\w+$/.test(name)) {
         return [];
       }
-      const marker = normalize(cells.eq(markerAt).text());
+      const marker = textOf(cells.eq(markerAt));
       return [
         {
           name,
-          type: normalize(cells.eq(typeAt).text()),
+          type: textOf(cells.eq(typeAt)),
           required: isRequired(
             marker,
             headers[markerAt],
-            descriptionAt === -1 ? '' : normalize(cells.eq(descriptionAt).text())
+            descriptionAt === -1 ? '' : textOf(cells.eq(descriptionAt))
           ),
         },
       ];
@@ -186,14 +186,14 @@ const examplesIn = (text: string): unknown[] =>
 const convertMethod = ({ url, html }: BitdefenderReferencePage, version: string): OpenRpcMethod => {
   const $ = load(html);
   const top = $('article section').first();
-  const name = normalize(titleOf($, top[0] as Element));
+  const name = onOneLine(titleOf($, top[0] as Element));
   if (!/^\w+$/.test(name)) {
     throw new Error(`${url} names no method in its title`);
   }
   const sections = top.find('section').toArray() as Element[];
   const versionOf = (section: Element) => VERSION_TITLE.exec(titleOf($, section))?.[1];
   // A page documents the method's latest version, and earlier ones in sections of their own.
-  const [, updated, current] = TOP_VERSION.exec(normalize(top.text())) ?? [];
+  const [, updated, current] = TOP_VERSION.exec(onOneLine(top.text())) ?? [];
   const topVersion = updated ?? current;
   const root =
     sections.find((section) => versionOf(section) === version) ??

@@ -8,9 +8,14 @@
  */
 
 import type { ContractRequest, ContractResponse } from '../contract/types';
-import { getHeader, isJsonMediaType, toParameterRecord } from '../contract/http_fields';
+import {
+  getHeader,
+  isJsonMediaType,
+  NULL_BODY_STATUSES,
+  toParameterRecord,
+} from '../contract/http_fields';
 import { JSON_HEADERS } from '../contract/json_headers';
-import { errorMessage } from '../schema/error_message';
+import { errorMessage } from '../../utils/error_message';
 
 /** `METHOD origin/path`, without the query string: how calls name the request that made them. */
 export const describeRequest = (method: string, url: URL): string =>
@@ -51,9 +56,6 @@ export const toContractRequest = async (request: Request): Promise<ContractReque
     ...(bodyError === undefined ? {} : { bodyError }),
   };
 };
-
-// HTTP sends no body with these, though specs such as Jira's declare content for 204 responses.
-const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 
 /** The response as sent: without a body for statuses that can't have one. */
 export const withoutNullBody = (response: ContractResponse): ContractResponse =>

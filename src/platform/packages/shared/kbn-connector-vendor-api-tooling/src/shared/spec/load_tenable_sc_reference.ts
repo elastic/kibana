@@ -14,10 +14,7 @@ import {
   operationsOfPage,
   pageNameOf,
 } from '../convert/html/tenable_sc/convert_tenable_sc_reference';
-import { mapConcurrently } from './map_concurrently';
-
-// Reference pages are small; a few at a time keeps the fetches quick without hammering the docs host.
-const CONCURRENCY = 8;
+import { mapConcurrently } from '../../utils/map_concurrently';
 
 export interface LoadTenableScReferenceOptions {
   /** The folder of the reference's pages, which `pages` are relative to. */
@@ -49,10 +46,9 @@ export const loadTenableScReference = async ({
       `${unknown.join(', ')} documents no operation that TENABLE_SC_OPERATIONS lists; add its operations there`
     );
   }
-  const fetched: TenableScReferencePage[] = await mapConcurrently(
-    pageUrls,
-    async (pageUrl) => ({ url: pageUrl, html: await fetchText(pageUrl) }),
-    CONCURRENCY
-  );
+  const fetched: TenableScReferencePage[] = await mapConcurrently(pageUrls, async (pageUrl) => ({
+    url: pageUrl,
+    html: await fetchText(pageUrl),
+  }));
   return convertTenableScReference({ pages: fetched });
 };

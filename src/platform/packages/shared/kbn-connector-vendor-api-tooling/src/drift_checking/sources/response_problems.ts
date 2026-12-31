@@ -14,7 +14,7 @@ import {
   isResponseProblem,
   responseFindingKey,
 } from '../../record_connectors/response_checks/response_findings';
-import { errorMessage } from '../../emulator/schema/error_message';
+import { errorMessage } from '../../utils/error_message';
 import type { DriftProblem } from '../../shared/common/problems';
 import { NoUsableAuthTypeError } from '../../record_connectors/record/fixture_inputs';
 import { otherProblem } from '../../shared/common/problems';

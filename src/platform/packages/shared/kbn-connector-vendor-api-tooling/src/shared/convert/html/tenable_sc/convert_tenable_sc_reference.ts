@@ -9,12 +9,15 @@
 
 import { load } from 'cheerio';
 import type { CheerioAPI } from 'cheerio';
-import { errorMessage } from '../../../../emulator/schema/error_message';
+import { errorMessage } from '../../../../utils/error_message';
 import { isRecord } from '../../../../emulator/schema/schema_walk';
 import type { JsonSchema, OpenApiDocument } from '../../../../emulator/schema/types';
-import { inferSchema, parseJson } from '../infer_schema';
+import { inferSchema } from '../infer_schema';
 import type { TenableScOperation } from './tenable_sc_operations';
 import { TENABLE_SC_OPERATIONS } from './tenable_sc_operations';
+import { assertHasOperations } from '../reference_operations';
+import type { ReferencePaths } from '../reference_operations';
+import { parseJson } from '../../../../utils/parse_json';
 
 export const TENABLE_SC_REFERENCE_FORMAT = 'tenable-sc-html';
 
@@ -476,7 +479,7 @@ export const convertTenableScReference = ({
   pages,
   version = '1',
 }: TenableScReferenceOptions): OpenApiDocument => {
-  const paths: Record<string, Record<string, unknown>> = {};
+  const paths: ReferencePaths = {};
   let converted = 0;
   for (const page of pages) {
     const operations = operationsOfPage(pageNameOf(page.url));
@@ -499,13 +502,11 @@ export const convertTenableScReference = ({
       converted += 1;
     }
   }
-  // A landing page served with a 200, or a layout change that breaks the selectors above, would
-  // otherwise load as an API with no operations, and drift would report them all missing.
-  if (converted === 0) {
-    throw new Error(
-      'No operations found in the Tenable Security Center API reference; are the pages those TENABLE_SC_OPERATIONS names?'
-    );
-  }
+  assertHasOperations(
+    converted,
+    'Tenable Security Center',
+    'are the pages those TENABLE_SC_OPERATIONS names?'
+  );
   return {
     openapi: '3.0.3',
     info: { title: 'Tenable Security Center API', version },

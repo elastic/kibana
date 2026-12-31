@@ -7,20 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { AnyNode, Cheerio } from 'cheerio';
 import type { JsonSchema } from '../../../emulator/schema/types';
 import { isRecord } from '../../../emulator/schema/schema_walk';
-
-export const textOf = (element: Cheerio<AnyNode>): string =>
-  element.text().replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
-
-export const parseJson = (text: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-};
 
 // What a `null` example implies: nothing about its type, only that it can be absent.
 const NULL_SCHEMA: JsonSchema = { nullable: true };

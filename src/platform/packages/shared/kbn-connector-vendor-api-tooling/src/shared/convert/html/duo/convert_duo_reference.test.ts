@@ -276,6 +276,6 @@ describe('convertDuoReference', () => {
         format: 'duo-html',
         html: '<html><body><h3>Welcome</h3></body></html>',
       })
-    ).toThrow('No endpoints found in the Duo API reference');
+    ).toThrow('No operations found in the Duo API reference');
   });
 });

@@ -16,8 +16,9 @@ import type { ConnectorDrift } from '../../drift_types';
 import { OVERLAY } from '../../../shared/common/vendor_api_files';
 import type { FailureReason } from './action_status';
 import type { Attention, DriftConclusions } from './drift_conclusions';
-import { code, fails, listed, plural } from './issue_markdown';
+import { code, fails, listed } from './issue_markdown';
 import { AFFECTED } from './review_item';
+import { plural } from '../../../utils/plural';
 
 const MAX_NAMED_ACTIONS = 8;
 

@@ -9,7 +9,7 @@
 
 import type { ActionContext } from '@kbn/connector-specs';
 import { silentLogger } from '../shared/common/silent_logger';
-import { errorMessage } from '../emulator/schema/error_message';
+import { errorMessage } from '../utils/error_message';
 import { classifyReason } from './classify_reason';
 import { fail, NotPortable } from './not_portable';
 import type { RecordedCall } from './recording_client';
