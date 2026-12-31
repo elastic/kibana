@@ -20,6 +20,7 @@ import type {
   VersionedAttachment,
   AttachmentVersionRef,
 } from '@kbn/agent-builder-common/attachments';
+import type { CodeBlockBackground } from '../response/markdown_plugins';
 import { ReasoningStep } from './steps/reasoning_step';
 import { ToolCallStep } from './steps/tool_call_step';
 import { CompactionStep } from './steps/compaction_step';
@@ -34,6 +35,7 @@ interface StepItemProps {
   conversationAttachments?: VersionedAttachment[];
   attachmentRefs?: AttachmentVersionRef[];
   conversationId?: string;
+  codeBlockBackground?: CodeBlockBackground;
 }
 
 export const StepItem: React.FC<StepItemProps> = ({
@@ -42,6 +44,7 @@ export const StepItem: React.FC<StepItemProps> = ({
   conversationAttachments,
   attachmentRefs,
   conversationId,
+  codeBlockBackground,
 }) => {
   if (isReasoningStep(step)) {
     if (step.transient) return null;
@@ -78,6 +81,7 @@ export const StepItem: React.FC<StepItemProps> = ({
         conversationAttachments={conversationAttachments}
         attachmentRefs={attachmentRefs}
         conversationId={conversationId}
+        codeBlockBackground={codeBlockBackground}
       />
     );
   }
