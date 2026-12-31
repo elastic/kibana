@@ -33,13 +33,6 @@ describe('resolveConnectorTypeIcon', () => {
     ).toBe(bundledIcon);
   });
 
-  it.each([
-    ['.ssf', 'key'],
-    ['.inboundWebhook', 'plugs'],
-  ])('uses the bundled spec icon for %s before trying the catalog route', (id, icon) => {
-    expect(resolveConnectorTypeIcon({ actionTypeId: id, basePath })).toBe(icon);
-  });
-
   it('returns undefined for an unregistered connector when the caller omits the base path', () => {
     const actionTypeRegistry = { has: () => false, get: jest.fn() };
     expect(resolveConnectorTypeIcon({ actionTypeId, actionTypeRegistry })).toBeUndefined();

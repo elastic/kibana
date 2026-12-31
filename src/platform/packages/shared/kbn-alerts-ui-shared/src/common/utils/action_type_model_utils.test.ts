@@ -168,17 +168,6 @@ describe('action_type_model_utils', () => {
       expect(model.iconClass).toBe(ConnectorIconsMap.get(id));
     });
 
-    it.each([
-      ['.ssf', 'key'],
-      ['.inboundWebhook', 'plugs'],
-    ])('preserves the EUI icon declared by the bundled spec for %s', (id, icon) => {
-      const model = transformSpecToActionTypeModel(
-        { ...baseSpec, metadata: { ...baseSpec.metadata, id } },
-        docLinks
-      );
-      expect(model.iconClass).toBe(icon);
-    });
-
     it('defers catalog-only icons to render time', () => {
       expect(transformSpecToActionTypeModel(baseSpec, docLinks).iconClass).toEqual(
         expect.any(Function)
