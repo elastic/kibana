@@ -168,6 +168,7 @@ export const createLensEmbeddableFactory = (
             ...dashboardServicesComparators,
             ...searchContextComparators,
             isNewPanel: 'skip',
+            newPanelType: 'skip',
             references: 'skip',
           } as const;
           // set all comparators to 'skip' when inline editing is in progress
@@ -248,7 +249,17 @@ export const createLensEmbeddableFactory = (
             visualizationMap={services.visualizationMap}
             datasourceMap={services.datasourceMap}
           >
-            <LensEmbeddableComponent api={api} internalApi={internalApi} onUnmount={onUnmount} />
+            <LensEmbeddableComponent
+              api={api}
+              internalApi={internalApi}
+              onUnmount={onUnmount}
+              dslCreateServices={{
+                dataViews: services.dataViews,
+                ExpressionRenderer: services.expressionRenderer,
+                visualizationMap: services.visualizationMap,
+                datasourceMap: services.datasourceMap,
+              }}
+            />
           </EditorFrameServiceProvider>
         ),
       };

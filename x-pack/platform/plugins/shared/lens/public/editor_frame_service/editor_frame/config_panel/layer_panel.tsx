@@ -211,6 +211,15 @@ export function LayerPanel(props: LayerPanelProps) {
         );
 
   const isEmptyLayer = !dimensionGroups.some((d) => d.accessors.length > 0);
+  // A layer of a chart just created inline stays free of "required" errors until the user
+  // configures something, same as in the Lens app
+  const startedEmptyRef = useRef(isEmptyLayer);
+  const wasConfiguredRef = useRef(!isEmptyLayer);
+  if (!isEmptyLayer) {
+    wasConfiguredRef.current = true;
+  }
+  const isUntouchedNewLayer =
+    Boolean(props.isNewPanel) && startedEmptyRef.current && !wasConfiguredRef.current;
   const { openColumnId, openColumnGroup, isComplete } = openDimension;
 
   useEffect(() => {
@@ -638,7 +647,7 @@ export function LayerPanel(props: LayerPanelProps) {
             .map((group, groupIndex) => {
               let errorText: string = '';
 
-              if (!isEmptyLayer || isInlineEditing) {
+              if (!isEmptyLayer || (isInlineEditing && !isUntouchedNewLayer)) {
                 if (
                   group.requiredMinDimensionCount &&
                   group.requiredMinDimensionCount > group.accessors.length
