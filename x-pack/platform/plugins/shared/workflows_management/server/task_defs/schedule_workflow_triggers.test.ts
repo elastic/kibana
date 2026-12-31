@@ -50,8 +50,31 @@ describe('scheduleWorkflowTriggers', () => {
       'wf-1',
       'default',
       expect.objectContaining({ type: 'scheduled' }),
-      mockRequest,
-      'binding-of-the-definition'
+      { request: mockRequest, definitionHash: 'binding-of-the-definition' }
+    );
+  });
+
+  it('binds a newly created Owner schedule without the creating request', async () => {
+    const scheduler = makeMockScheduler();
+    await scheduleWorkflowTriggers({
+      workflowId: 'wf-1',
+      workflowUid: 'uid',
+      run_as_activation_id: 'activation',
+      definition: { ...baseDefinition, settings: { run_as: 'owner' } },
+      definitionHash: 'hash',
+      enabled: true,
+      valid: true,
+      spaceId: 'default',
+      request: mockRequest,
+      taskScheduler: scheduler,
+      logger,
+    });
+
+    expect(scheduler.scheduleWorkflowTask).toHaveBeenCalledWith(
+      'wf-1',
+      'default',
+      expect.objectContaining({ type: 'scheduled' }),
+      { definitionHash: 'hash', workflowUid: 'uid', activationId: 'activation' }
     );
   });
 

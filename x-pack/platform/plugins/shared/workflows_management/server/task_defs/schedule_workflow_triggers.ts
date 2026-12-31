@@ -8,7 +8,7 @@
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { WorkflowYaml } from '@kbn/workflows';
 
-import type { WorkflowTaskScheduler } from '../tasks/workflow_task_scheduler';
+import { getScheduleBinding, type WorkflowTaskScheduler } from '../tasks/workflow_task_scheduler';
 
 /**
  * Schedules trigger tasks for a newly created workflow.
@@ -16,6 +16,8 @@ import type { WorkflowTaskScheduler } from '../tasks/workflow_task_scheduler';
  */
 export const scheduleWorkflowTriggers = async (params: {
   workflowId: string;
+  workflowUid?: string;
+  run_as_activation_id?: string;
   definition: WorkflowYaml | undefined;
   /** What the tasks are bound to, see `computeDefinitionBinding`. */
   definitionHash: string;
@@ -43,8 +45,13 @@ export const scheduleWorkflowTriggers = async (params: {
 
   const scheduledTriggers = definition.triggers.filter((t) => t.type === 'scheduled');
   const results = await Promise.allSettled(
-    scheduledTriggers.map((trigger) =>
-      taskScheduler.scheduleWorkflowTask(workflowId, spaceId, trigger, request, definitionHash)
+    scheduledTriggers.map(async (trigger) =>
+      taskScheduler.scheduleWorkflowTask(
+        workflowId,
+        spaceId,
+        trigger,
+        getScheduleBinding(params, definitionHash, request)
+      )
     )
   );
   results.forEach((result) => {

@@ -324,6 +324,47 @@ describe('WorkflowCrudService', () => {
         }
       );
 
+      it.each(['create', 'bulk create', 'update'])(
+        'schedules the persisted activation without a writer key on %s',
+        async (operation) => {
+          const { client, deps, request, service } = setup();
+          const taskManager = taskManagerMock.createStart();
+          taskManager.get.mockResolvedValue(taskManagerMock.createTask());
+          taskManager.schedule.mockResolvedValue(taskManagerMock.createTask());
+          const scheduler = new WorkflowTaskScheduler(deps.logger, taskManager);
+          deps.getTaskScheduler = () => scheduler;
+          const scheduledYaml = yaml.replace(
+            'type: manual',
+            'type: scheduled\n    with:\n      every: 5m'
+          );
+          if (operation === 'update') {
+            client.search
+              .mockResolvedValueOnce({ hits: { hits: [occSearchHit('existing', existing)] } })
+              .mockImplementation(async () => ({
+                hits: { hits: [occSearchHit('existing', client.index.mock.calls[0][0].document)] },
+              }));
+            await service.updateWorkflow('existing', { yaml: scheduledYaml }, 'default', request, {
+              isManaged: false,
+            });
+          } else if (operation === 'bulk create') {
+            await service.bulkCreateWorkflows([{ yaml: scheduledYaml }], 'default', request);
+          } else {
+            await service.createWorkflow({ yaml: scheduledYaml }, 'default', request);
+          }
+          const { document } = client.index.mock.calls[0][0];
+          expect(taskManager.schedule).toHaveBeenCalledWith(
+            expect.objectContaining({
+              params: expect.objectContaining({
+                workflowUid: document.workflowUid,
+                activationId: document.run_as_activation_id,
+                definitionHash: computeDefinitionBinding(document),
+              }),
+            }),
+            undefined
+          );
+        }
+      );
+
       it('applies private once on entry, even over a public ACL', async () => {
         const { client, save } = update();
         await expect(save({ yaml, version: 5 })).resolves.toMatchObject({
@@ -1758,8 +1799,7 @@ describe('WorkflowCrudService', () => {
         id,
         'default',
         expect.objectContaining({ type: 'scheduled' }),
-        request,
-        computeDefinitionBinding(document)
+        { request, definitionHash: computeDefinitionBinding(document) }
       );
     });
 
@@ -3212,8 +3252,7 @@ describe('WorkflowCrudService', () => {
         create._id,
         'default',
         expect.objectContaining({ type: 'scheduled' }),
-        request,
-        computeDefinitionBinding(create.document)
+        { request, definitionHash: computeDefinitionBinding(create.document) }
       );
     });
 

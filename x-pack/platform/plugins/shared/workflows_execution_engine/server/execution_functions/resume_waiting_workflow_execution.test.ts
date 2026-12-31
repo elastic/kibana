@@ -39,6 +39,7 @@ const createDeps = () => ({
   workflowTaskManager: { isResumeInProgress: jest.fn().mockResolvedValue(false) },
   internalResumeWorkflowExecution: jest.fn().mockResolvedValue(undefined),
   assertLicensed: jest.fn().mockResolvedValue(undefined),
+  assertOwnerCanResume: jest.fn().mockResolvedValue(undefined),
   resolveResumedBy: jest.fn().mockResolvedValue('analyst'),
   logger: loggingSystemMock.createLogger(),
 });
@@ -120,7 +121,7 @@ describe('resumeWaitingWorkflowExecution', () => {
       );
     });
 
-    it('refuses a run that acts as a user before writing the response', async () => {
+    it('refuses a user identity missing its workflow snapshot before writing the response', async () => {
       deps.workflowExecutionRepository.getWorkflowExecutionById.mockResolvedValue(
         waitingExecution({
           effectiveIdentity: { type: 'user', mode: 'owner', username: 'alice', realm: 'native' },
@@ -130,6 +131,69 @@ describe('resumeWaitingWorkflowExecution', () => {
       const error = await resumeError();
 
       expect(error).toBeInstanceOf(WorkflowResumeNotAppliedError);
+      expect(deps.workflowExecutionRepository.updateWorkflowExecution).not.toHaveBeenCalled();
+      expect(deps.internalResumeWorkflowExecution).not.toHaveBeenCalled();
+    });
+
+    it.each(['owner', 'initiator'] as const)(
+      'records the approver but never hands off their request for %s, even on retry',
+      async (mode) => {
+        const execution = waitingExecution({
+          executedBy: 'starter',
+          workflowDefinition: {
+            version: '1',
+            name: 'Approval',
+            enabled: true,
+            steps: [],
+            triggers: [],
+            settings: { run_as: mode },
+          },
+          effectiveIdentity: {
+            type: 'user',
+            mode,
+            username: 'alice',
+            realm: 'native',
+            activationId: 'activation',
+          },
+        });
+        deps.workflowExecutionRepository.getWorkflowExecutionById.mockResolvedValue(execution);
+        deps.internalResumeWorkflowExecution.mockRejectedValueOnce(handOffError);
+        await expect(resume()).resolves.toEqual({ resumedBy: 'analyst' });
+        expect(deps.assertOwnerCanResume).toHaveBeenCalledTimes(mode === 'owner' ? 1 : 0);
+        expect(deps.workflowExecutionRepository.updateWorkflowExecution).toHaveBeenCalledWith({
+          id: executionId,
+          context: expect.objectContaining({ resumedBy: 'analyst', resumeInput: input }),
+        });
+        expect(deps.internalResumeWorkflowExecution.mock.calls).toEqual([
+          [executionId, spaceId, undefined, undefined, { isUserInteractive: true }],
+          [executionId, spaceId, undefined, undefined, { isUserInteractive: true }],
+        ]);
+      }
+    );
+
+    it('rejects a failed Owner preflight before writing an approval', async () => {
+      deps.workflowExecutionRepository.getWorkflowExecutionById.mockResolvedValue(
+        waitingExecution({
+          workflowDefinition: {
+            version: '1',
+            name: 'Approval',
+            enabled: true,
+            steps: [],
+            triggers: [],
+            settings: { run_as: 'owner' },
+          },
+          effectiveIdentity: {
+            type: 'user',
+            mode: 'owner',
+            username: 'alice',
+            realm: 'native',
+            activationId: 'old',
+          },
+        })
+      );
+      const stale = new Error('activation changed');
+      deps.assertOwnerCanResume.mockRejectedValueOnce(stale);
+      expect(await resumeError()).toMatchObject({ cause: stale });
       expect(deps.workflowExecutionRepository.updateWorkflowExecution).not.toHaveBeenCalled();
       expect(deps.internalResumeWorkflowExecution).not.toHaveBeenCalled();
     });

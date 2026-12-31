@@ -174,7 +174,16 @@ describe('checkAndSkipIfExistingScheduledExecution', () => {
         stepExecutionRepository,
         currentTaskInstance,
         logger,
-        { getRunName: (execution) => getWorkflowExecutionName(execution, logger) }
+        {
+          effectiveIdentity: {
+            type: 'user',
+            mode: 'owner',
+            username: 'alice',
+            realm: 'native',
+            activationId: 'current',
+          },
+          getRunName: (execution) => getWorkflowExecutionName(execution, logger),
+        }
       );
 
       expect(result.skipped).toBe(true);
@@ -190,6 +199,10 @@ describe('checkAndSkipIfExistingScheduledExecution', () => {
                 spaceId,
                 workflowId: workflow.id,
                 workflowUid: 'uid-current',
+                effectiveIdentity: expect.objectContaining({
+                  mode: 'owner',
+                  activationId: 'current',
+                }),
                 status: ExecutionStatus.SKIPPED,
                 runName: 'Test Workflow: scheduled',
                 triggeredBy: 'scheduled',
