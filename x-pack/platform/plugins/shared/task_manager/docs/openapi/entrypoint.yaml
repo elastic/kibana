@@ -19,6 +19,7 @@ paths:
   /api/task_manager/_health:
     get:
       x-space-isolated: false
+      x-state: Technical Preview
       summary: Get the task manager health
       description: |
         Get the health status of the Kibana task manager.
