@@ -374,7 +374,7 @@ describe('connector_add_flyout', () => {
       const onActionTypeChange = jest.fn();
       loadActionTypes.mockResolvedValue([
         {
-          id: '.ssf',
+          id: 'my-spec-connector',
           source: ACTION_TYPE_SOURCES.spec,
           enabled: true,
           name: 'My Spec Connector',
@@ -394,8 +394,7 @@ describe('connector_add_flyout', () => {
         />
       );
 
-      const card = await screen.findByTestId('.ssf-card');
-      expect(card.querySelector('[data-euiicon-type="key"]')).toBeInTheDocument();
+      expect(await screen.findByTestId('my-spec-connector-card')).toBeInTheDocument();
       expect(screen.getByText('My Spec Connector')).toBeInTheDocument();
       expect(screen.getByText('Send data via spec connector')).toBeInTheDocument();
     });

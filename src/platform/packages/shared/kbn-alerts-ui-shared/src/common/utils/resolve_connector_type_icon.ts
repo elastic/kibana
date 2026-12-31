@@ -23,7 +23,6 @@ export interface ResolveConnectorTypeIconParams {
   };
 }
 
-/** Resolves a connector icon and returns undefined when no source is available. */
 export const resolveConnectorTypeIcon = ({
   actionTypeId,
   basePath,

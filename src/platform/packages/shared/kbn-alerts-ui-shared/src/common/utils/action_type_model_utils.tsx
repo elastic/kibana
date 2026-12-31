@@ -89,14 +89,14 @@ function getDocsUrlFromSpec(spec: ConnectorSpecResponse, docLinks: DocLinksStart
   return `${connectorsDocs}/${slug}-action-type`;
 }
 
-function getIconFromSpec(actionTypeId: string): IconType {
-  const icon = resolveConnectorTypeIcon({ actionTypeId });
+function getIconFromSpec(spec: ConnectorSpecResponse): IconType {
+  const icon = resolveConnectorTypeIcon({ actionTypeId: spec.metadata.id });
   if (icon) {
     return icon;
   }
 
   return (iconProps: Omit<EuiIconProps, 'type'>) => (
-    <ConnectorTypeIcon {...iconProps} size="original" actionTypeId={actionTypeId} />
+    <ConnectorTypeIcon {...iconProps} size="original" actionTypeId={spec.metadata.id} />
   );
 }
 
@@ -117,7 +117,7 @@ export function transformSpecToActionTypeModel(
     id: spec.metadata.id,
     actionTypeTitle: spec.metadata.displayName,
     selectMessage: spec.metadata.description,
-    iconClass: getIconFromSpec(spec.metadata.id),
+    iconClass: getIconFromSpec(spec),
     subtype: undefined,
     isTestable: spec.isTestable,
     isExperimental: spec.metadata.isTechnicalPreview ?? false,
