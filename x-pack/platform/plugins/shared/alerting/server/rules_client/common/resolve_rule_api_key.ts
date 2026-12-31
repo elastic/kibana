@@ -17,8 +17,16 @@ export interface RuleApiKeyOwnership {
   apiKeyCreatedByUser?: boolean | null;
 }
 
-const cloneKey = async (context: RulesClientContext, name: string): Promise<ResolvedAPIKey> => {
-  return { createdAPIKey: await context.cloneAPIKey(name), isAuthTypeApiKey: false };
+const cloneKey = async (
+  context: RulesClientContext,
+  name: string,
+  refresh?: boolean | 'wait_for'
+): Promise<ResolvedAPIKey> => {
+  const createdAPIKey =
+    refresh === undefined
+      ? await context.cloneAPIKey(name)
+      : await context.cloneAPIKey(name, refresh);
+  return { createdAPIKey, isAuthTypeApiKey: false };
 };
 
 const grantKey = async (
@@ -50,6 +58,10 @@ export const resolveRuleAPIKey = async (
 
   const isApiKeyAuth = context.isAuthenticationTypeAPIKey();
 
+  // Forward `refresh` to both grant and clone so callers that need immediate API key visibility
+  // (for example, checking a rule against restricted connectors under OLS) can pass `'wait_for'`
+  // without overriding bulk `refresh: false` paths.
+
   // The client-level flag and the per-call option both declare the caller's API key as borrowed:
   // the rule must be minted its own key instead of persisting the caller's. The declaration is
   // about the current request, so the rule's existing ownership does not override it: a rule the
@@ -62,11 +74,11 @@ export const resolveRuleAPIKey = async (
   const frameworkManaged = apiKeyOwnership?.apiKeyCreatedByUser === false;
 
   if (callerKeyIsBorrowed) {
-    return cloneKey(context, name);
+    return cloneKey(context, name, refresh);
   }
 
   if (frameworkManaged) {
-    return isApiKeyAuth ? cloneKey(context, name) : grantKey(context, name, refresh);
+    return isApiKeyAuth ? cloneKey(context, name, refresh) : grantKey(context, name, refresh);
   }
 
   if (isApiKeyAuth) {

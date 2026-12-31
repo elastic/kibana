@@ -72,7 +72,11 @@ const resolveSourceScope = async (
   if (toMs <= fromMs) return { status: 'not_readable', reason: 'to is not after from' };
   const maxMinutes = GROUNDING_BOUNDS.max_window_minutes;
   if (toMs - fromMs > maxMinutes * MINUTE_MS) {
-    return { status: 'window_too_wide', max_minutes: maxMinutes };
+    return {
+      status: 'window_too_wide',
+      max_minutes: maxMinutes,
+      suggested_window: { from: new Date(toMs - maxMinutes * MINUTE_MS).toISOString(), to },
+    };
   }
   if (where.length === 0) return { status: 'where_required' };
   if (!getNamedSourceIds(attachments).has(sourceId)) {
@@ -181,7 +185,7 @@ export const getNamedSourceIds = (attachments: ResolveScopeDeps['attachments']):
   const ids = new Set<string>();
   for (const { cases } of getDetectionBatches(attachments)) {
     for (const { source_id: sourceId, case: judgeCase } of cases) {
-      ids.add(sourceId);
+      if (sourceId !== undefined) ids.add(sourceId);
       const events = [
         ...(judgeCase.candidates ?? []).map(({ event }) => event),
         ...(judgeCase.closed_event ? [judgeCase.closed_event] : []),

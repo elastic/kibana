@@ -11,7 +11,7 @@ import { valid } from 'semver';
 import type { ConfigDeprecationProvider } from '@kbn/config';
 import type { TypeOf } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
-import type { ServiceConfigDescriptor } from '@kbn/core-base-server-internal';
+import type { ServiceConfigDescriptor } from '@kbn/core-base-server/internal';
 import buffer from 'buffer';
 
 const migrationSchema = schema.object({
@@ -68,6 +68,23 @@ const migrationSchema = schema.object({
    * re-enables it via config to keep startup logs quiet across its frequent releases.
    */
   useCumulativeLogger: schema.boolean({ defaultValue: false }),
+  /**
+   * Only applies to the `v2` algorithm. After the first successful migration of the process,
+   * Kibana looks for saved object indices left behind by past upgrades (e.g. `.kibana_2`,
+   * `.kibana_7.17.0_001-reindexed-for-9`). They cannot be used for rollbacks, but each one still
+   * costs cluster shards.
+   * - `'warn'`: dry run. Logs a single warning listing what would be deleted and what is kept.
+   * - `true`: deletes them and logs the same summary.
+   * - `false`: does nothing.
+   */
+  cleanupOutdatedIndices: schema.oneOf([schema.boolean(), schema.literal('warn')], {
+    defaultValue: 'warn',
+  }),
+  /**
+   * An outdated index is only deleted once it was created, and last updated, at least this many
+   * days ago.
+   */
+  cleanupOutdatedIndicesMinAgeDays: schema.number({ min: 0, defaultValue: 30 }),
   /**
    * List of WIP (work-in-progress) saved object type names that Kibana is explicitly allowed to
    * start with. Kibana will refuse to start if any type listed in `wip_types.json` is registered

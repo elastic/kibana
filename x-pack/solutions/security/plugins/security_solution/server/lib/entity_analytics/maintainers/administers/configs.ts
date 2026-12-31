@@ -17,7 +17,11 @@ const RELATIONSHIP_KEY = 'administers';
 const AD_ENTITY_SOURCE = 'entityanalytics_ad';
 
 // host.id carries an LDAP DN, not a valid EUID basis — only host.name (FQDN) is directly resolvable.
-const AD_ADMINISTERS_RULES: DirectEuidRule[] = [{ field: 'host.name', euidType: 'host' }];
+// The AD pipeline keeps the DN's DC components in their original case, while AD host
+// entities are keyed on the lowercased dNSHostName, so the value is lowercased before matching.
+const AD_ADMINISTERS_RULES: DirectEuidRule[] = [
+  { field: 'host.name', euidType: 'host', matchLowercase: true },
+];
 
 export function buildAdministersConfigs(
   lastProcessedTimestamp?: string

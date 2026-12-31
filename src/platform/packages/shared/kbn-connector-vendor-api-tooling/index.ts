@@ -122,3 +122,24 @@ export { loadContractOperations } from './src/emulator/protocols/openapi/load_co
 export type { ContractOperation } from './src/emulator/contract/operation';
 export type { ContractSpec, JsonSchema, OpenApiDocument } from './src/emulator/schema/types';
 export type { InvalidSchemaFailure } from './src/emulator/protocols/openapi/assert_schemas_valid';
+export { checkDeclarativeSpec } from './src/portability/check_declarative_spec';
+export type { DeclarativeSpecCheck } from './src/portability/check_declarative_spec';
+export { classifyReason } from './src/portability/classify_reason';
+export {
+  FORMAT_ISSUES,
+  FRAMEWORK_ISSUES,
+  PORTABILITY_CODES,
+} from './src/portability/portability_codes';
+export type {
+  PortabilityBlocker,
+  PortabilityCode,
+  PortabilityReasonCode,
+  PortabilityState,
+} from './src/portability/portability_codes';
+export { portConnectors } from './src/portability/port_connectors';
+export type { PortabilityResult, PortConnectorsOptions } from './src/portability/port_connectors';
+export { collectPortability } from './src/portability/collect_portability';
+export type { PortabilityDocument } from './src/portability/collect_portability';
+export { vendorSpecFactsOf } from './src/portability/vendor_spec_facts';
+export type { VendorSpecFacts, VendorSpecStatus } from './src/portability/vendor_spec_facts';
+export { serializeDocuments } from './src/shared/common/serialize_documents';

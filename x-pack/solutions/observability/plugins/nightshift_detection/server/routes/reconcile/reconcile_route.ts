@@ -10,6 +10,7 @@ import type { IKibanaResponse, KibanaRequest } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
 import { Request } from '@kbn/core-di-server';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
+import { DiscoveryHandoverCalls } from '../../lib/discovery_handover/discovery_handover_calls';
 import { ScopedReconcileRunner } from '../../lib/reconcile/scoped_reconcile_runner';
 import { DetectionAccountService } from '../../lib/service_account/detection_account';
 import { BaseEngineRoute } from '../base_engine_route';
@@ -47,7 +48,9 @@ export class ReconcileRoute extends BaseEngineRoute {
     @inject(EngineRouteContext) ctx: EngineRouteContext,
     @inject(Request) request: KibanaRequest,
     @inject(DetectionAccountService) private readonly account: DetectionAccountService,
-    @inject(ScopedReconcileRunner) private readonly reconciler: ScopedReconcileRunner
+    @inject(ScopedReconcileRunner) private readonly reconciler: ScopedReconcileRunner,
+    @inject(DiscoveryHandoverCalls)
+    private readonly handover: Pick<DiscoveryHandoverCalls, 'advanceAfterReconcile'>
   ) {
     super(ctx, request);
   }
@@ -55,8 +58,17 @@ export class ReconcileRoute extends BaseEngineRoute {
   protected async execute(): Promise<IKibanaResponse> {
     return this.runAsAccount({
       account: this.account,
-      fn: ({ accountRequest, spaceId, abortSignal }) =>
-        this.reconciler.run({ accountRequest, spaceId, abortSignal }),
+      fn: async ({ accountRequest, spaceId, abortSignal }) => {
+        const reconciliation = await this.reconciler.run({ accountRequest, spaceId, abortSignal });
+        // Temporary, with the Discovery handover.
+        await this.handover.advanceAfterReconcile({
+          accountRequest,
+          spaceId,
+          reconciliation,
+          abortSignal,
+        });
+        return reconciliation;
+      },
     });
   }
 }
