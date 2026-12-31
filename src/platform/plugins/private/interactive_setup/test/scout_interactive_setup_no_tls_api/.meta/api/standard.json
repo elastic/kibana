@@ -1,12 +1,12 @@
 {
-  "sha1": "cf128a970414db58b32f069e849033e716ed7954",
+  "sha1": "a23944fa79b37946f60bcd086c51c0c53c36b883",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
     {
-      "id": "b11a58266d3b4cc-c3306cd1629bfc1",
-      "title": "Interactive setup - manual configuration flow without TLS rejects configuration with an invalid verification code",
+      "id": "b11a58266d3b4cc-42921d199e43a18",
+      "title": "Interactive setup - manual configuration flow without TLS rejects invalid request bodies before handling setup routes",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -19,6 +19,20 @@
       }
     },
     {
+      "id": "b11a58266d3b4cc-c3306cd1629bfc1",
+      "title": "Interactive setup - manual configuration flow without TLS rejects configuration with an invalid verification code",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@limit/except-fips"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/interactive_setup/test/scout_interactive_setup_no_tls_api/api/tests/manual_configuration_flow.spec.ts",
+        "line": 67,
+        "column": 7
+      }
+    },
+    {
       "id": "b11a58266d3b4cc-364db70df92f48e",
       "title": "Interactive setup - manual configuration flow without TLS rejects configuration with invalid credentials",
       "expectedStatus": "passed",
@@ -28,8 +42,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/interactive_setup/test/scout_interactive_setup_no_tls_api/api/tests/manual_configuration_flow.spec.ts",
-        "line": 43,
-        "column": 14
+        "line": 83,
+        "column": 16
       }
     },
     {
@@ -42,8 +56,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/interactive_setup/test/scout_interactive_setup_no_tls_api/api/tests/manual_configuration_flow.spec.ts",
-        "line": 65,
-        "column": 18
+        "line": 103,
+        "column": 17
       }
     }
   ]

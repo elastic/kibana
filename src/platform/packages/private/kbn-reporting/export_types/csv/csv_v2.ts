@@ -126,12 +126,9 @@ export class CsvV2ExportType extends ExportType<
     const query = await locatorClient.queryFromLocator(params);
 
     if (query && 'esql' in query) {
-      // TODO: use columnsFromLocator
-      // currently locatorClient.columnsFromLocator can only extract columns from the saved search,
-      // but for the es|ql we simply want to get currently visible columns from params.columns.
-      // we didn't want to add this change inside locatorClient.columnsFromLocator, as it would change the behaviour of csv_v2 for non-ES|QL export,
-      // this should be addressed here https://github.com/elastic/kibana/issues/151190
-      // const columns = await locatorClient.columnsFromLocator(params);
+      // ES|QL has no data view or saved search to resolve columns from: the columns to export are the
+      // visible ones in params.columns (Discover already adds the time field to them), so they are used
+      // as they are instead of going through columnsFromLocator.
       const columns = params.columns as string[] | undefined;
       const esqlVariables = params.esqlVariables as ESQLControlVariable[] | undefined;
       const timeFieldName = await locatorClient.timeFieldNameFromLocator(params);

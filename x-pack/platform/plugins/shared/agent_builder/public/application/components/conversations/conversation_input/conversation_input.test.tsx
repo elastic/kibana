@@ -40,6 +40,7 @@ import { useAgentBuilderServices } from '../../../hooks/use_agent_builder_servic
 import { ChatTriggerMode } from '../../../../../common/http_api/chat';
 import { useInputDraft } from '../../../hooks/use_input_draft';
 import { useSlashCommands } from './slash_commands/use_slash_commands';
+import { useModelSupportsImages } from '../../../hooks/chat/use_model_supports_images';
 
 jest.mock('./slash_commands/use_slash_commands', () => ({
   useSlashCommands: jest.fn(),
@@ -117,6 +118,9 @@ jest.mock('./use_image_upload', () => {
     }),
   };
 });
+jest.mock('../../../hooks/chat/use_model_supports_images', () => ({
+  useModelSupportsImages: jest.fn(),
+}));
 jest.mock('./use_binary_upload', () => ({ useBinaryUpload: jest.fn() }));
 jest.mock('./use_text_file_upload', () => ({ useTextFileUpload: jest.fn() }));
 jest.mock('../../../hooks/use_supported_binary_types', () => ({
@@ -288,6 +292,7 @@ const mockedUseBinaryUpload = jest.mocked(useBinaryUpload);
 const mockedUseTextFileUpload = jest.mocked(useTextFileUpload);
 const mockedUseSupportedBinaryTypes = jest.mocked(useSupportedBinaryTypes);
 const mockedUseSlashCommands = jest.mocked(useSlashCommands);
+const mockedUseModelSupportsImages = jest.mocked(useModelSupportsImages);
 
 const submitMessage = jest.fn();
 // Like the real hooks, a started upload or read is in flight at once, before the state shows it.
@@ -332,6 +337,7 @@ const editorController = {
   focus: jest.fn(),
   getContent: jest.fn().mockReturnValue('hello agent'),
   setContent: jest.fn(),
+  replaceText: jest.fn(),
   clear: jest.fn(),
   isEmpty: false,
   getPlaceholderNames: jest.fn((_kind: PlaceholderKind): string[] => []),
@@ -370,11 +376,13 @@ describe('ConversationInput', () => {
       pendingMessage: undefined,
       isResuming: false,
       isResponseLoading: false,
+      inFlightAttachments: [],
     } as never);
     mockedUseAgentBuilderAgents.mockReturnValue({ isFetched: true } as never);
     mockedUseValidateAgentId.mockReturnValue(((agentId?: string): agentId is string =>
       Boolean(agentId)) as never);
     mockedUseAgentModel.mockReturnValue({ isLoading: false, isLocked: false });
+    mockedUseModelSupportsImages.mockReturnValue(true);
     mockedUseAgentBuilderAgentById.mockReturnValue({ agent: undefined, isLoading: false } as never);
     mockedUseUiPrivileges.mockReturnValue({ invokeBoundAgents: false } as never);
     mockedUseAgentId.mockReturnValue('elastic-ai-agent');
@@ -445,6 +453,14 @@ describe('ConversationInput', () => {
     expect(editorController.clear).toHaveBeenCalledTimes(1);
   });
 
+  it('gives the controller of the editor to the parent through editorControllerRef', () => {
+    const editorControllerRef = { current: null };
+
+    renderInput(<ConversationInput editorControllerRef={editorControllerRef} />);
+
+    expect(editorControllerRef.current).toBe(editorController);
+  });
+
   it('uses "New thread, Message input" as the editor label for an untitled thread', () => {
     mockedUseConversationId.mockReturnValue('thread-1');
     mockedUseIsThread.mockReturnValue(true);
@@ -485,7 +501,7 @@ describe('ConversationInput', () => {
       steerable: true,
     });
     const { onUnsent } = mockSteerIfBusy.mock.calls[0][1];
-    onUnsent('hello agent');
+    act(() => onUnsent('hello agent'));
     expect(editorController.setContent).toHaveBeenCalledWith('hello agent');
   });
 
@@ -539,7 +555,7 @@ describe('ConversationInput', () => {
       steerable: false,
     });
     const { onUnsent } = mockSteerIfBusy.mock.calls[0][1];
-    onUnsent('hello agent');
+    act(() => onUnsent('hello agent'));
     expect(editorController.setContent).toHaveBeenCalledWith('hello agent');
   });
 
@@ -557,6 +573,7 @@ describe('ConversationInput', () => {
         pendingMessage: undefined,
         isResuming: false,
         isResponseLoading: false,
+        inFlightAttachments: [],
         unsentInput,
         setUnsentInput,
         clearUnsentInput,
@@ -575,10 +592,16 @@ describe('ConversationInput', () => {
 
     const sendAndGetRejectionHandler = () => {
       fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
-      return submitMessage.mock.calls[0][1].onRejected as (
-        error: Error,
-        sentTo: { conversationId: string }
-      ) => boolean;
+      const { onRejected } = submitMessage.mock.calls[0][1] as {
+        onRejected: (error: Error, sentTo: { conversationId: string }) => boolean;
+      };
+      return (error: Error, sentTo: { conversationId: string }): boolean => {
+        let handled = false;
+        act(() => {
+          handled = onRejected(error, sentTo);
+        });
+        return handled;
+      };
     };
 
     const typeMeanwhile = (typed: string) => {
@@ -831,6 +854,108 @@ describe('ConversationInput', () => {
     });
   });
 
+  describe('a model that cannot read images', () => {
+    const removeAttachments = jest.fn();
+    const givenAttachments = (attachments: unknown[]) =>
+      mockedUseConversationContext.mockReturnValue({
+        attachments,
+        upsertAttachments: jest.fn(),
+        removeAttachment: jest.fn(),
+        removeAttachments,
+        resetAttachments: jest.fn(),
+        isEmbeddedContext: false,
+        conversationActions: {} as never,
+      } as never);
+    const image = { type: 'image', data: { file_id: 'file-1', name: 'shot.png' } };
+    const textAttachment = { id: 'a1', type: 'text', data: {} };
+
+    beforeEach(() => {
+      removeAttachments.mockClear();
+    });
+
+    it('removes the attached images and their chips, and explains why in a toast', () => {
+      mockedUseModelSupportsImages.mockReturnValue(false);
+      givenAttachments([image, textAttachment]);
+
+      renderInput(<ConversationInput />);
+
+      expect(removeAttachments).toHaveBeenCalledWith([image]);
+      expect(editorController.removePlaceholderByName).toHaveBeenCalledWith('shot.png', 'image');
+      expect(addErrorToast).toHaveBeenCalledWith({
+        title: "The selected model doesn't support images",
+        text: 'The attached images were removed.',
+      });
+    });
+
+    it('keeps an image inside an attachment group', () => {
+      mockedUseModelSupportsImages.mockReturnValue(false);
+      givenAttachments([{ type: 'group', id: 'g1', label: '2 items', items: [image] }]);
+
+      renderInput(<ConversationInput />);
+
+      expect(removeAttachments).not.toHaveBeenCalled();
+      expect(addErrorToast).not.toHaveBeenCalled();
+    });
+
+    it('sends a message without images and shows no toast', () => {
+      mockedUseModelSupportsImages.mockReturnValue(false);
+      givenAttachments([textAttachment]);
+
+      renderInput(<ConversationInput />);
+
+      expect(removeAttachments).not.toHaveBeenCalled();
+      expect(addErrorToast).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+      expect(submitMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps images posted to the team when skipping the agent', () => {
+      mockedUseModelSupportsImages.mockReturnValue(false);
+      mockedUseConversationId.mockReturnValue('conv-1');
+      mockedUseIsSharedConversation.mockReturnValue(true);
+      givenAttachments([]);
+
+      const { rerender } = renderInput(<ConversationInput />);
+      fireEvent.change(screen.getByTestId('mock-trigger-mode-selector'), {
+        target: { value: 'never' },
+      });
+      givenAttachments([image]);
+      rerender(<ConversationInput />);
+
+      expect(removeAttachments).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+      expect(sendUserMessage).toHaveBeenCalledWith('hello agent');
+    });
+
+    it('keeps the sent images while the agent runs', () => {
+      mockedUseModelSupportsImages.mockReturnValue(false);
+      mockedUseConversationId.mockReturnValue('conv-1');
+      mockedUseConversationStream.mockReturnValue({
+        pendingMessage: undefined,
+        isResuming: false,
+        isResponseLoading: true,
+        inFlightAttachments: [],
+        canCancel: true,
+      } as never);
+      givenAttachments([image]);
+
+      renderInput(<ConversationInput />);
+
+      expect(removeAttachments).not.toHaveBeenCalled();
+      expect(addErrorToast).not.toHaveBeenCalled();
+    });
+
+    it('keeps images for a model that reads them', () => {
+      givenAttachments([image]);
+
+      renderInput(<ConversationInput />);
+
+      expect(removeAttachments).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+      expect(submitMessage).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('rendering cost', () => {
     it('does not render again when its parent renders with the same props', () => {
       const onEditorFocus = jest.fn();
@@ -998,6 +1123,7 @@ describe('ConversationInput', () => {
           pendingMessage: undefined,
           isResuming: false,
           isResponseLoading: true,
+          inFlightAttachments: [],
           canCancel: true,
         } as never);
       });
@@ -1076,6 +1202,7 @@ describe('ConversationInput', () => {
           pendingMessage: undefined,
           isResuming: false,
           isResponseLoading: true,
+          inFlightAttachments: [],
           canCancel: false,
         } as never);
         renderInput(<ConversationInput />);
@@ -1327,6 +1454,7 @@ describe('ConversationInput', () => {
           pendingMessage: undefined,
           isResuming: false,
           isResponseLoading: true,
+          inFlightAttachments: [],
           canCancel: true,
         } as never);
         renderInput(<ConversationInput />);
@@ -1898,6 +2026,7 @@ describe('ConversationInput', () => {
         pendingMessage: undefined,
         isResuming: false,
         isResponseLoading: true,
+        inFlightAttachments: [],
         canCancel: false,
       } as never);
       renderInput(<ConversationInput />);
@@ -1973,6 +2102,7 @@ describe('ConversationInput', () => {
         pendingMessage: undefined,
         isResuming: false,
         isResponseLoading: true,
+        inFlightAttachments: [],
         canCancel: false,
       } as never);
       renderInput(<ConversationInput />);
@@ -2018,6 +2148,65 @@ describe('ConversationInput', () => {
       fireEvent.click(screen.getByTestId('mock-remove-attachment-a1'));
 
       expect(removeAttachment).toHaveBeenCalledWith(0);
+    });
+  });
+
+  describe('attachments while the answer streams', () => {
+    const sent = { id: 'sent', type: 'text', data: {} };
+    const added = { id: 'added', type: 'text', data: {} };
+    const givenAttachments = (attachments: unknown[]) =>
+      mockedUseConversationContext.mockReturnValue({
+        attachments,
+        upsertAttachments: jest.fn(),
+        removeAttachment: jest.fn(),
+        removeAttachments: jest.fn(),
+        resetAttachments: jest.fn(),
+        isEmbeddedContext: false,
+        conversationActions: {} as never,
+      } as never);
+    const givenAnswerStreaming = (inFlightAttachments: unknown[]) =>
+      mockedUseConversationStream.mockReturnValue({
+        pendingMessage: undefined,
+        isResuming: false,
+        isResponseLoading: true,
+        inFlightAttachments,
+      } as never);
+
+    it('hides the attachments of the message being answered and shows the ones added meanwhile', () => {
+      givenAnswerStreaming([sent]);
+      givenAttachments([sent, added]);
+
+      renderInput(<ConversationInput />);
+
+      expect(screen.queryByTestId('mock-remove-attachment-sent')).not.toBeInTheDocument();
+      expect(screen.getByTestId('mock-remove-attachment-added')).toBeInTheDocument();
+    });
+
+    it('shows an attachment that was staged before the answer, when no send carried it', () => {
+      givenAnswerStreaming([]);
+      givenAttachments([added]);
+
+      renderInput(<ConversationInput />);
+
+      expect(screen.getByTestId('mock-remove-attachment-added')).toBeInTheDocument();
+    });
+
+    it('shows all attachments again when the answer has ended', () => {
+      givenAttachments([sent, added]);
+
+      renderInput(<ConversationInput />);
+
+      expect(screen.getByTestId('mock-remove-attachment-sent')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-remove-attachment-added')).toBeInTheDocument();
+    });
+
+    it('still hides them in an input that mounts after the send, as when a new chat starts', () => {
+      givenAnswerStreaming([sent]);
+      givenAttachments([sent]);
+
+      renderInput(<ConversationInput />);
+
+      expect(screen.queryByTestId('mock-remove-attachment-sent')).not.toBeInTheDocument();
     });
   });
 
@@ -2148,6 +2337,7 @@ describe('ConversationInput', () => {
     it('runs the command instead of steering a running agent', () => {
       mockedUseConversationStream.mockReturnValue({
         isResponseLoading: true,
+        inFlightAttachments: [],
         canCancel: true,
       } as never);
       editorController.getContent.mockReturnValue('/thread dig into this');
@@ -2241,6 +2431,7 @@ describe('InputActions', () => {
       pendingMessage: undefined,
       isResuming: false,
       isResponseLoading: false,
+      inFlightAttachments: [],
       sendMessage: jest.fn(),
     } as never);
   });

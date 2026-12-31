@@ -70,7 +70,7 @@ const layerSchema = lazySchema(() =>
     .strict()
 );
 
-export const EMSVectorTileLayerSchema = lazySchema(() =>
+export const getEMSVectorTileLayerSchema = () =>
   layerSchema
     .extend({
       are_labels_on_top: z.boolean().optional().meta({
@@ -83,10 +83,9 @@ export const EMSVectorTileLayerSchema = lazySchema(() =>
       style: EMSVectorTileStyleSchema.optional(),
       type: z.literal(LAYER_TYPE.EMS_VECTOR_TILE),
     })
-    .strict()
-);
+    .strict();
 
-export const heatmapLayerSchema = lazySchema(() =>
+export const getHeatmapLayerSchema = () =>
   layerSchema
     .extend({
       // TODO: rename sourceDescriptor to source once all schema changes are complete
@@ -94,8 +93,7 @@ export const heatmapLayerSchema = lazySchema(() =>
       style: heatmapStyleSchema.optional(),
       type: z.literal(LAYER_TYPE.HEATMAP),
     })
-    .strict()
-);
+    .strict();
 
 export const layerGroupSchema = lazySchema(() =>
   layerSchema
@@ -107,7 +105,7 @@ export const layerGroupSchema = lazySchema(() =>
     .strict()
 );
 
-export const rasterLayerSchema = lazySchema(() =>
+export const getRasterLayerSchema = () =>
   layerSchema
     .extend({
       // TODO: rename sourceDescriptor to source once all schema changes are complete
@@ -123,25 +121,23 @@ export const rasterLayerSchema = lazySchema(() =>
       ]),
       type: z.literal(LAYER_TYPE.RASTER_TILE),
     })
-    .strict()
-);
+    .strict();
 
-export const joinSchema = lazySchema(() =>
+export const getJoinSchema = () =>
   z
     .object({
       left_field: z.string().optional(),
       right: joinSourceSchema,
     })
-    .strict()
-);
+    .strict();
 
-export const vectorLayerSchema = lazySchema(() =>
+export const getVectorLayerSchema = () =>
   layerSchema
     .extend({
       disable_tooltips: z.boolean().default(false).optional().meta({
         description: 'Set to true to disable tooltip for layer features',
       }),
-      joins: z.array(joinSchema).optional(),
+      joins: z.array(getJoinSchema()).optional(),
       // TODO: rename sourceDescriptor to source once all schema changes are complete
       sourceDescriptor: z.union([
         z
@@ -164,16 +160,14 @@ export const vectorLayerSchema = lazySchema(() =>
         z.literal(LAYER_TYPE.MVT_VECTOR),
       ]),
     })
-    .strict()
-);
+    .strict();
 
-export const layersSchema = lazySchema(() =>
+export const getLayersSchema = () =>
   z.union([
-    EMSVectorTileLayerSchema,
-    heatmapLayerSchema,
+    getEMSVectorTileLayerSchema(),
+    getHeatmapLayerSchema(),
     layerGroupSchema,
-    rasterLayerSchema,
-    vectorLayerSchema,
+    getRasterLayerSchema(),
+    getVectorLayerSchema(),
     z.object({}).loose(),
-  ])
-);
+  ]);

@@ -72,6 +72,9 @@ interface PollContinuation {
   nextPollDelayMs?: number;
 }
 
+/** Extra per-host fields read from the agent output on the terminal poll. */
+export type ToResultFields = (outputContent: unknown) => Readonly<Record<string, string | number>>;
+
 export const pollResponseAction = async (
   {
     contextManager,
@@ -88,7 +91,7 @@ export const pollResponseAction = async (
     >,
     'contextManager' | 'logger' | 'state' | 'input' | 'attempt' | 'abortSignal'
   >,
-  { stepId }: { stepId: string }
+  { stepId, toResultFields }: { stepId: string; toResultFields?: ToResultFields }
 ): Promise<{ output: ResponseActionStepOutput } | PollContinuation> => {
   try {
     if (!state) {
@@ -139,7 +142,14 @@ export const pollResponseAction = async (
         status,
         actionIds: [state.action_id],
         startedAt: state.started_at,
-        results,
+        results: toResultFields
+          ? results.map((result) => {
+              const content = data.outputs?.[result.endpoint_id]?.content;
+              return result.status !== 'dropped' && content !== undefined
+                ? { ...toResultFields(content), ...result }
+                : result;
+            })
+          : results,
       }),
     };
   } catch (error) {

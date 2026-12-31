@@ -8,7 +8,6 @@
 import { getSLOGroupedStatsParamsSchema } from '@kbn/slo-schema';
 import { GetSLOGroupedStats } from '../services/get_slo_grouped_stats';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const getSLOGroupedStatsRoute = createSloServerRoute({
   endpoint: 'POST /internal/slos/_grouped_stats',
@@ -19,8 +18,7 @@ export const getSLOGroupedStatsRoute = createSloServerRoute({
     },
   },
   params: getSLOGroupedStatsParamsSchema,
-  handler: async ({ request, logger, params, plugins, getScopedClients }) => {
-    await assertPlatinumLicense(plugins);
+  handler: async ({ request, logger, params, getScopedClients }) => {
     const { scopedClusterClient, spaceId, settingsRepository } = await getScopedClients({
       request,
       logger,

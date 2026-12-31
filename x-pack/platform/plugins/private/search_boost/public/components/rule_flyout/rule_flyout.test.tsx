@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LABELED_PROFILE_NAME } from '../../../common/profiles';
 import React from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -44,9 +45,9 @@ const dataStreamsProfile = (name: string, isBuiltin = false): DataStreamsBoostPr
 
 const profiles: BoostProfile[] = [
   indicesProfile('storefront-search'),
-  indicesProfile('default_indices', true),
+  indicesProfile(LABELED_PROFILE_NAME.defaultIndices, true),
   dataStreamsProfile('clickstream-recent'),
-  dataStreamsProfile('default_data_streams_7d', true),
+  dataStreamsProfile(LABELED_PROFILE_NAME.defaultDataStreams7d, true),
 ];
 
 const listItem = (rule: Omit<BoostRuleListItem, 'is_builtin' | 'matches'>): BoostRuleListItem => ({
@@ -274,10 +275,10 @@ describe('RuleFlyout', () => {
 
       const options = await screen.findAllByRole('option');
       expect(options.map(({ textContent }) => textContent)).toEqual([
-        'default_indicesManaged',
+        `${LABELED_PROFILE_NAME.defaultIndices}Managed`,
         'storefront-search',
+        `${LABELED_PROFILE_NAME.defaultDataStreams7d}Managed`,
         'clickstream-recent',
-        'default_data_streams_7d' + 'Managed',
       ]);
       expect(screen.getByText('Indices')).toBeInTheDocument();
       expect(screen.getByText('Data streams')).toBeInTheDocument();
@@ -662,7 +663,7 @@ describe('RuleFlyout', () => {
 
       const options = await screen.findAllByRole('option');
       expect(options.map(({ textContent }) => textContent)).toEqual([
-        'default_indicesManaged',
+        `${LABELED_PROFILE_NAME.defaultIndices}Managed`,
         'storefront-search',
       ]);
     });
@@ -716,7 +717,7 @@ describe('RuleFlyout', () => {
       await userEvent.click(getProfileInput());
       const options = await screen.findAllByRole('option');
       expect(options.map(({ textContent }) => textContent)).toEqual([
-        'default_indicesManaged',
+        `${LABELED_PROFILE_NAME.defaultIndices}Managed`,
         'storefront-search',
       ]);
 

@@ -22,13 +22,13 @@ No body and no parameters. It returns one entry per registered definition that h
     {
       "type": "k8s.deployment",
       "name": "K8s Deployment",
-      "description": "A Kubernetes deployment, identified by namespace/name. Read from the Elastic Agent Kubernetes integration (state_deployment) and the OpenTelemetry k8sclusterreceiver. The same namespace/name in two clusters is one entity; the cluster is shown as a column.",
-      "identityFields": ["kubernetes.namespace", "kubernetes.deployment.name"],
+      "description": "A Kubernetes deployment, identified by cluster/namespace/name, or by namespace/name where the cluster name is not reported. Read from the Elastic Agent Kubernetes integration (state_deployment) and the OpenTelemetry k8sclusterreceiver.",
+      "identityFields": ["orchestrator.cluster.name", "kubernetes.namespace", "kubernetes.deployment.name"],
       "columns": [
         { "name": "entity.id", "kind": "id", "label": "ID" },
+        { "name": "orchestrator.cluster.name", "kind": "identity", "label": "Cluster" },
         { "name": "kubernetes.namespace", "kind": "identity", "label": "Namespace" },
         { "name": "kubernetes.deployment.name", "kind": "identity", "label": "Deployment" },
-        { "name": "k8s.cluster.name", "kind": "attribute", "label": "Cluster" },
         { "name": "k8s.deployment.paused", "kind": "attribute", "label": "Paused" },
         { "name": "k8s.deployment.label.app", "kind": "attribute", "label": "App" },
         { "name": "k8s.deployment.uid", "kind": "attribute", "label": "UID" },
@@ -37,7 +37,7 @@ No body and no parameters. It returns one entry per registered definition that h
         { "name": "k8s.container.restarts", "kind": "metric", "agg": "max", "unit": "count" },
         { "name": "last_seen", "kind": "last_seen", "label": "Last seen" }
       ],
-      "suggestedFilters": ["k8s.cluster.name", "kubernetes.namespace"],
+      "suggestedFilters": ["orchestrator.cluster.name", "kubernetes.namespace"],
       "sources": [
         {
           "indexPattern": "metrics-kubernetes.state_deployment-*",
@@ -45,7 +45,7 @@ No body and no parameters. It returns one entry per registered definition that h
         },
         { "indexPattern": "metrics-k8sclusterreceiver.otel-*" }
       ],
-      "defaultColumns": ["kubernetes.deployment.name", "kubernetes.namespace", "k8s.cluster.name", "k8s.deployment.available", "last_seen"],
+      "defaultColumns": ["kubernetes.deployment.name", "kubernetes.namespace", "orchestrator.cluster.name", "k8s.deployment.available", "last_seen"],
       "category": "kubernetes"
     }
   ]
@@ -193,9 +193,9 @@ Errors that fail the request:
 
 ### `POST /internal/entity_inventory/filters/_values`
 
-Returns the distinct values a dropdown can offer for one attribute, merged across the sources of the types in scope, narrowed by the other dropdowns and by the time range.
+Returns the distinct values a dropdown can offer for one attribute, merged across the sources of the types in scope, narrowed by the other dropdowns, by a document filter and by the time range.
 
-Body, strict (an unknown key such as `documentFilter` is a 400):
+Body, strict (an unknown key such as `dsl` is a 400):
 
 | key          |          |                                                                                                                                                                                                                                                                                               |
 | ------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -203,6 +203,8 @@ Body, strict (an unknown key such as `documentFilter` is a 400):
 | `types`      | required | 1 to 32 type ids. A type that does not suggest the attribute is left out                                                                                                                                                                                                                      |
 | `filters`    | optional | The other dropdowns' selections: column name to the values selected, as the response shows them (value labels applied). At most 16 columns and 100 values each. A source reads each column from the field it declares for it, and a label is matched against every raw value that reads as it |
 | `selected`   | optional | The values currently selected in this dropdown, at most 100                                                                                                                                                                                                                                   |
+| `search` | optional | A text of the dropdown search, trimmed, at most 256 characters. Only the values that contain it are returned, ignoring the case, and no selected value is reported as no longer offered |
+| `documentFilter` | optional | One clause of Query DSL on the fields of the source documents, for example `{ bool: { filter: [...], must_not: [...] } }`. It has exactly one key. Only the values of the documents that match it are returned. The server passes it as the `filter` of the ES\|QL request and never reads or rewrites it, so it narrows the values queries and not the probes. The app builds it from the search bar (the query and the filter pills) with the settings of the user. A selected value that no matching document has comes back in `invalidSelections`. A field name with a wildcard such as `host.*` is not expanded, as the clause is built without a data view |
 | `from`, `to` | required | As in `_list`                                                                                                                                                                                                                                                                                 |
 | `limit`      | optional | integer 1–9,999, default 9,999                                                                                                                                                                                                                                                                |
 
@@ -224,6 +226,7 @@ Errors that fail the request:
 | No type in `types` suggests `attribute`                                                 | 400    |
 | A type has no entity definition, or has no `dynamic` block                              | 404    |
 | A body key is missing or invalid, `from >= to`, or `limit` is not an integer in 1–9,999 | 400    |
+| A `documentFilter` that is not one clause, is nested too deeply or is too large         | 400    |
 | An unknown body key                                                                     | 400    |
 | The definition cannot be turned into queries                                            | 400    |
 
@@ -244,13 +247,29 @@ definition when it is registered: one it rejects is logged and skipped, and Kiba
 It logs the types it registered at debug, or the rejected ones as an error. At start it logs the
 names of every definition the store holds, its own and the built-ins.
 
+Kubernetes names are unique only within a cluster, and the cluster name is not on every document, so a namespaced Kubernetes type ranks `orchestrator.cluster.name`/`kubernetes.namespace`/name first and falls back to `kubernetes.namespace`/name; a cluster-scoped type does the same with `orchestrator.cluster.name`/name and name.
+
 Registered today:
 
-| type             | identified by                                                                                                                                                                      | sources                                                                                                                                                                                    |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `k8s.deployment` | `<namespace>/<name>` (`kubernetes.namespace`, `kubernetes.deployment.name`; the ECS<->OTel alias layer resolves them on the OTel stream), cluster as the `k8s.cluster.name` column | `metrics-kubernetes.state_deployment-*` filtered to `state_deployment` (available/desired `last`), `metrics-k8sclusterreceiver.otel-*` (available/desired `last`, restarts `max`, a gauge) |
+The identity fields are ECS names; the ECS<->OTel alias layer resolves them on the OTel streams. Each Elastic Agent Kubernetes dataset holds one metricset, so those sources take no filter (`k8s.deployment` keeps its `state_deployment` filter). The k8sclusterreceiver stream holds every kind and `k8sattributes` can copy owner names onto pod documents (only when it matches pods by uid or IP), so each OTel source is filtered to a metric only the kind's own documents carry, except `k8s.deployment`, which reads container restarts from those pod documents, and the `k8s.node` kubeletstats source, whose node metrics keep it to node documents through the metric presence check.
 
-The same namespace and name in two clusters is one `k8s.deployment` entity today.
+OpenTelemetry collector settings the sources depend on: `k8sattributes` matching pods by uid or IP for the owner names `k8s.deployment` reads from pod and container documents; `allocatable_types_to_report: [cpu, memory]` on the k8s_cluster receiver for node allocatable cpu and memory; and the `k8s.kubelet.version` resource attribute enabled on the k8s_cluster receiver for the kubelet version. For `k8s.node` architecture, the `host.arch` resource attribute enabled on the `system` resource detector, which is off by default (`os.type` is on). Elastic's kube-stack values enable the allocatable metrics, the kubelet version and `host.arch`. The OpenTelemetry `k8s.pod.ip` is not read, because a collector's resource detection can stamp its own pod IP onto every cluster-receiver document. Every type below has the category `kubernetes`.
+
+| type | identified by | sources (filter) |
+| --- | --- | --- |
+| `k8s.node` | `<cluster>/<name>` (`orchestrator.cluster.name`, `kubernetes.node.name`), falling back to `<name>` | `metrics-kubernetes.state_node-*`; `metrics-k8sclusterreceiver.otel-*` twice, once for the ready condition (`k8s.node.condition_ready IS NOT NULL`) and once for the allocatable metrics (`allocatable_cpu` or `allocatable_memory` present), which the receiver writes to separate documents; `metrics-kubernetes.node-*` and `metrics-kubeletstatsreceiver.otel-*` for usage, filesystem, OS and architecture, the OTel one unfiltered: the metric presence check keeps it to node documents |
+| `k8s.namespace` | `<cluster>/<name>` (`orchestrator.cluster.name`, `kubernetes.namespace`), falling back to `<name>` | `metrics-kubernetes.state_namespace-*`; `metrics-k8sclusterreceiver.otel-*` (`k8s.namespace.phase IS NOT NULL`) |
+| `k8s.deployment` | `<cluster>/<namespace>/<name>` (`orchestrator.cluster.name`, `kubernetes.namespace`, `kubernetes.deployment.name`), falling back to `<namespace>/<name>` | `metrics-kubernetes.state_deployment-*` (`state_deployment`); `metrics-k8sclusterreceiver.otel-*` (unfiltered) |
+| `k8s.replicaset` | `<cluster>/<namespace>/<name>` (`kubernetes.replicaset.name`), falling back to `<namespace>/<name>` | `metrics-kubernetes.state_replicaset-*`; `metrics-k8sclusterreceiver.otel-*` (`k8s.replicaset.desired IS NOT NULL`) |
+| `k8s.statefulset` | `<cluster>/<namespace>/<name>` (`kubernetes.statefulset.name`), falling back to `<namespace>/<name>` | `metrics-kubernetes.state_statefulset-*`; `metrics-k8sclusterreceiver.otel-*` (`k8s.statefulset.desired_pods IS NOT NULL`) |
+| `k8s.daemonset` | `<cluster>/<namespace>/<name>` (`kubernetes.daemonset.name`), falling back to `<namespace>/<name>` | `metrics-kubernetes.state_daemonset-*`; `metrics-k8sclusterreceiver.otel-*` (`k8s.daemonset.desired_scheduled_nodes IS NOT NULL`) |
+| `k8s.job` | `<cluster>/<namespace>/<name>` (`kubernetes.job.name`), falling back to `<namespace>/<name>` | `metrics-kubernetes.state_job-*`; `metrics-k8sclusterreceiver.otel-*` (`k8s.job.active_pods IS NOT NULL`) |
+| `k8s.cronjob` | `<cluster>/<namespace>/<name>` (`kubernetes.cronjob.name`), falling back to `<namespace>/<name>` | `metrics-kubernetes.state_cronjob-*`; `metrics-k8sclusterreceiver.otel-*` (`k8s.cronjob.active_jobs IS NOT NULL`) |
+| `k8s.pod` | `<uid>` (`kubernetes.pod.uid`); no cluster, the uid is globally unique | `metrics-kubernetes.state_pod-*`; `metrics-k8sclusterreceiver.otel-*` (`k8s.pod.phase IS NOT NULL`) |
+| `k8s.service` | `<cluster>/<namespace>/<name>` (`kubernetes.service.name`), falling back to `<namespace>/<name>` | `metrics-kubernetes.state_service-*` |
+| `k8s.persistentvolumeclaim` | `<cluster>/<namespace>/<name>` (`kubernetes.persistentvolumeclaim.name`), falling back to `<namespace>/<name>` | `metrics-kubernetes.state_persistentvolumeclaim-*` |
+
+The same namespace and name in two named clusters are two entities. Entities in clusters without a name are identified without the cluster, so two unnamed clusters still merge. One known ingest gap: the Elastic Agent's final `state_job` document for a deleted job carries no cluster name, so a deleted job is listed in both id forms until that document leaves the window.
 
 The definitions under `server/inventory/__fixtures__/` are test-only and stay that way; nothing
 registers them.
@@ -275,7 +294,7 @@ registers them.
 | `details_entity_identity_filter.ts` | The `_details` entities as one `WHERE` filter on the raw identity fields: per entity its fields joined with `AND` (`IS NULL` for a null or missing value), the entities joined with `OR`, values as named parameters. |
 | `details_query.ts` | One details query per plan with a computable metric: the metrics of the requested entities per time bucket. |
 
-Attributes only for now; metrics, detail and the document filter are later phases.
+Attributes only for now; metrics, detail and the document filter of the list and count routes are later phases.
 
 **Planning.** `planSources(definition, probes)` takes one `SourceProbe` per source, in source order: `{ hasTimeSeries }`, whether a readable time-series index exists behind its pattern. Every source gives a `FROM` plan; one with `hasTimeSeries` also gives a `TS` plan, listed first. Plans are numbered in the resulting order, carry `sourceIndex` and the pattern as the author wrote it, and the 32-plan budget counts them after the split. The pattern reaches the query exactly as written, the schema only requires a non-empty string within the length limit, with no whitespace or commas (one pattern per source).
 

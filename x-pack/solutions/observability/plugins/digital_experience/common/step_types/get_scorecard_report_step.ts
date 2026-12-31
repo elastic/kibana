@@ -10,7 +10,6 @@ import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { VITAL_RATINGS } from '../core_web_vitals';
-import { CHANGE_UNITS } from '../negligible_change';
 import { OVERVIEW_KUERY_MAX_LENGTH } from '../overview_filters';
 import { OVERVIEW_FILTERS_PARAM_MAX_LENGTH } from '../overview_filters_param';
 import { environmentParam, serviceNameParam } from '../param_schemas';
@@ -21,6 +20,7 @@ import {
   MAX_WORST_PAGE_LENGTH,
   MAX_WORST_PAGES,
   MEASURE_UNITS,
+  SCORECARD_CHANGE_UNITS,
   SCORECARD_SECTION_IDS,
   SCORECARD_VERDICTS,
 } from '../types/scorecard';
@@ -124,7 +124,7 @@ const MeasureSchema = lazySchema(() =>
     value: z.number().nullable(),
     previous: z.number().nullable(),
     change: z.number().nullable(),
-    changeUnit: z.enum(CHANGE_UNITS),
+    changeUnit: z.enum(SCORECARD_CHANGE_UNITS),
     direction: z.enum(SCORECARD_VERDICTS),
     baseline: z.number().nullable(),
     baselineChange: z.number().nullable(),

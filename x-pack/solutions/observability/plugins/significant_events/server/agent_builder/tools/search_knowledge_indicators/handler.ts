@@ -324,10 +324,10 @@ export async function searchKnowledgeIndicatorsToolHandler({
 
       return (await kiClient.getFeatures(sourceId, { type: featureTypes, featureIds })).hits;
     },
-    getQueries: async (sourceIds, { searchText, queryTypes, queryIds, ruleIds, ruleBacked }) => {
+    getQueries: async (sourceIds, { searchText, queryIds, ruleIds, ruleBacked }) => {
       const ruleUnbacked: RuleUnbackedFilter =
         ruleBacked === undefined ? 'include' : ruleBacked ? 'exclude' : 'only';
-      const filters = { ruleUnbacked, queryTypes, queryIds, ruleIds };
+      const filters = { ruleUnbacked, queryIds, ruleIds };
       const links = searchText
         ? await kiClient.findQueries(sourceIds, searchText, filters)
         : await kiClient.getQueryLinks(sourceIds, filters);

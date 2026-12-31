@@ -121,8 +121,9 @@ describe('getMobileFilterOptions', () => {
       'device',
       'network',
       'country',
+      'screen',
     ]);
-    expect(requests).toHaveLength(6);
+    expect(requests).toHaveLength(7);
     expect(options.os).toEqual([{ key: 'iOS', count: 3 }]);
   });
 
@@ -140,6 +141,6 @@ describe('getMobileFilterOptions', () => {
     const scopes = scopeOf.mock.calls.map(([otherFilters]) => otherFilters);
     expect(scopes).toContainEqual({ network });
     expect(scopes).toContainEqual({ os });
-    expect(scopes.filter((scope) => scope.os && scope.network)).toHaveLength(4);
+    expect(scopes.filter((scope) => scope.os && scope.network)).toHaveLength(5);
   });
 });

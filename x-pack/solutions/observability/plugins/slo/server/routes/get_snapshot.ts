@@ -9,7 +9,6 @@ import path from 'path';
 import { getSnapshotParamsSchema, snapshotResponseSchema } from '@kbn/slo-schema';
 import { SnapshotService } from '../services/snapshot_service';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const getSnapshotRoute = createSloServerRoute({
   endpoint: 'GET /api/observability/slos/{id}/_snapshot 2023-10-31',
@@ -31,14 +30,14 @@ export const getSnapshotRoute = createSloServerRoute({
   responses: {
     200: { description: 'Successful response', body: () => snapshotResponseSchema },
   },
-  handler: async ({ request, logger, params, plugins, getScopedClients }) => {
+  handler: async ({ request, logger, params, getScopedClients }) => {
     const { id } = params.path;
     const { at, instanceId } = params.query;
 
-    const [{ scopedClusterClient, spaceId, repository }] = await Promise.all([
-      getScopedClients({ request, logger }),
-      assertPlatinumLicense(plugins),
-    ]);
+    const { scopedClusterClient, spaceId, repository } = await getScopedClients({
+      request,
+      logger,
+    });
 
     const service = new SnapshotService(scopedClusterClient.asCurrentUser, repository, spaceId);
     return service.compute(new Date(at), id, instanceId);

@@ -205,7 +205,9 @@ const app = ({
   ttfb = 900 as number | null,
   httpRequests = { count: 8, failedCount: 1 },
   sessions = null as number | null,
+  experience = null as WebApplicationSummary['experience'],
 }: Partial<{
+  experience: WebApplicationSummary['experience'];
   serviceName: string;
   source: WebApplicationSummary['source'];
   pageLoads: number;
@@ -223,6 +225,7 @@ const app = ({
   environments: [],
   pageLoads: { count: pageLoads },
   sessions: sessions === null ? null : { count: sessions },
+  experience,
   webVitals: {
     lcp: { p75Ms: lcp, ...vital(lcp) },
     inp: { p75Ms: inp, ...vital(inp) },
@@ -337,6 +340,8 @@ const mobileApp = (
   sessions: { count: 7 },
   users: { count: 3 },
   crashFreeSessions: { value: null, previous: null, delta: null },
+  experienceScore: { value: null, previous: null, delta: null },
+  experienceCounts: { good: 0, tolerating: 0, frustrated: 0 },
   errorRate: 0.25,
   lastSeen: '2021-01-18T12:25:00.000Z',
 });
@@ -663,6 +668,43 @@ describe('ApplicationsListPage mobile applications', () => {
         .getAllByTestId('digitalExperienceMobileApplicationLink')
         .map((link) => link.textContent)
     ).toEqual(['shop-mobile', 'news-mobile']);
+  });
+
+  it('shows the Session Apdex, explains the mobile rule and sorts by it', async () => {
+    const scored = (value: number, sessions: number) => ({
+      experienceScore: { value, previous: null, delta: null },
+      experienceCounts: { good: sessions, tolerating: 0, frustrated: 0 },
+    });
+    respondWith([
+      mobileApp('quiet-mobile'),
+      { ...mobileApp('shop-android'), ...scored(0.6, 100) },
+      { ...mobileApp('news-mobile'), ...scored(0.95, 10) },
+    ]);
+    renderPage();
+
+    await screen.findByTestId('digitalExperienceMobileApplicationsTable');
+    const cells = screen.getAllByTestId('digitalExperienceMobileExperienceScore');
+    expect(cells.map((cell) => cell.textContent)).toEqual(['Not enough data', '0.60', '0.95']);
+    expect(
+      screen
+        .getAllByTestId('digitalExperienceMobileExperienceScoreValue')
+        .map((score) => score.getAttribute('data-rating'))
+    ).toEqual(['poor', 'unrated']);
+
+    const header = screen.getByRole('columnheader', { name: /Session Apdex/ });
+    // The explanation is the sort button's tooltip: a button inside it would nest interactive elements.
+    expect(within(header).queryByRole('button', { name: /How this is calculated/ })).toBeNull();
+    fireEvent.mouseOver(within(header).getByTestId('tableHeaderSortButton'));
+    expect(
+      await screen.findByTestId('digitalExperienceExperienceScoreExplanation')
+    ).toHaveTextContent(/Frustrated: a crash, a perceived ANR or a hang/);
+
+    fireEvent.click(within(header).getByTestId('tableHeaderSortButton'));
+    expect(
+      screen
+        .getAllByTestId('digitalExperienceMobileApplicationLink')
+        .map((link) => link.textContent)
+    ).toEqual(['shop-android', 'news-mobile', 'quiet-mobile']);
   });
 
   it('sorts the apps without enough data for a crash-free share last, in both directions', async () => {
@@ -1029,10 +1071,122 @@ describe('ApplicationsListPage', () => {
 
     await screen.findByTestId('digitalExperienceApplicationIngest');
     expect(screen.queryByTestId('digitalExperienceVital-lcp')).not.toBeInTheDocument();
-    // LCP, INP, CLS and failed HTTP; FCP and TTFB are hidden by default.
+    // Session Apdex (a classic row has none), LCP, INP, CLS and failed HTTP; FCP and TTFB are hidden by default.
     expect(
       within(screen.getByTestId('digitalExperienceApplicationsTable')).getAllByText('—')
-    ).toHaveLength(4);
+    ).toHaveLength(5);
+  });
+
+  describe('Session Apdex column', () => {
+    const experienceOf = (
+      score: number | null,
+      thresholdMs = 3000,
+      isDefault = true,
+      sessions = 100,
+      samples = sessions
+    ): WebApplicationSummary['experience'] => ({
+      score,
+      thresholdMs,
+      isDefault,
+      counts: { good: score === null ? 0 : sessions, tolerating: 0, frustrated: 0 },
+      samples: score === null ? 0 : samples,
+    });
+    const scoreCells = () =>
+      screen.getAllByTestId('digitalExperienceExperienceScore').map((cell) => cell.textContent);
+
+    it('shows the score with two decimals and its T, saying when it is the default', async () => {
+      respondWith([
+        app({ serviceName: 'shop-web', source: 'otel', experience: experienceOf(0.8) }),
+        app({
+          serviceName: 'strict-web',
+          source: 'otel',
+          experience: experienceOf(0.5, 2500, false),
+        }),
+      ]);
+      renderPage();
+
+      await screen.findByTestId('digitalExperienceApplicationsTable');
+      expect(scoreCells()).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining('0.80T = 3 s (default)'),
+          expect.stringContaining('0.50T = 2.5 s'),
+        ])
+      );
+      expect(screen.getByText('T = 2.5 s')).toBeInTheDocument();
+      expect(
+        screen
+          .getAllByTestId('digitalExperienceExperienceScoreValue')
+          .map((score) => score.getAttribute('data-rating'))
+      ).toEqual(expect.arrayContaining(['fair', 'poor']));
+    });
+
+    it('leaves a score over too few sessions unrated', async () => {
+      respondWith([app({ source: 'otel', experience: experienceOf(0.5, 3000, true, 12) })]);
+      renderPage();
+
+      await screen.findByTestId('digitalExperienceApplicationsTable');
+      const score = screen.getByTestId('digitalExperienceExperienceScoreValue');
+      expect(score).toHaveTextContent('0.50');
+      expect(score).toHaveAttribute('data-rating', 'unrated');
+    });
+
+    it('counts recorded sessions for the floor: 10 recorded standing for 100 stay unrated', async () => {
+      respondWith([app({ source: 'otel', experience: experienceOf(0.5, 3000, true, 100, 10) })]);
+      renderPage();
+
+      await screen.findByTestId('digitalExperienceApplicationsTable');
+      expect(screen.getByTestId('digitalExperienceExperienceScoreValue')).toHaveAttribute(
+        'data-rating',
+        'unrated'
+      );
+    });
+
+    it('explains the calculation in the column header, with the rule in T rather than one T', async () => {
+      respondWith([app({ source: 'otel', experience: experienceOf(0.5, 2500, false) })]);
+      renderPage();
+
+      await screen.findByTestId('digitalExperienceApplicationsTable');
+      const header = screen.getByRole('columnheader', { name: /Session Apdex/ });
+      // The explanation is the sort button's tooltip: a button inside it would nest interactive elements.
+      expect(screen.queryByTestId('digitalExperienceExperienceScoreInfo')).not.toBeInTheDocument();
+      fireEvent.mouseOver(within(header).getByTestId('tableHeaderSortButton'));
+
+      const content = await screen.findByTestId('digitalExperienceExperienceScoreExplanation');
+      expect(content).toHaveTextContent('Session Apdex = (good + tolerating / 2) / sessions');
+      expect(content).toHaveTextContent('page load time (p75) above 4T');
+    });
+
+    it('shows a dash without a score, and for a classic row', async () => {
+      respondWith([
+        app({ serviceName: 'no-sessions', source: 'otel', experience: experienceOf(null) }),
+        app({ serviceName: 'classic-app', source: 'classic' }),
+      ]);
+      renderPage();
+
+      await screen.findByTestId('digitalExperienceApplicationsTable');
+      expect(screen.queryByTestId('digitalExperienceExperienceScore')).not.toBeInTheDocument();
+    });
+
+    it('sorts the lowest score first, ascending, and the rows without a score last', async () => {
+      respondWith([
+        app({ serviceName: 'high-app', source: 'otel', experience: experienceOf(0.9) }),
+        app({ serviceName: 'none-app', source: 'otel', experience: experienceOf(null) }),
+        app({ serviceName: 'low-app', source: 'otel', experience: experienceOf(0.2) }),
+      ]);
+      renderPage();
+
+      await screen.findByTestId('digitalExperienceApplicationsTable');
+      const sortButton = within(
+        screen.getByRole('columnheader', { name: /Session Apdex/ })
+      ).getByTestId('tableHeaderSortButton');
+      const rowNames = () =>
+        screen.getAllByTestId('digitalExperienceApplicationLink').map((link) => link.textContent);
+
+      fireEvent.click(sortButton);
+      expect(rowNames()).toEqual(['low-app', 'high-app', 'none-app']);
+      fireEvent.click(sortButton);
+      expect(rowNames()).toEqual(['high-app', 'low-app', 'none-app']);
+    });
   });
 
   it('shows the loading state, not the empty prompt, while the request is pending', () => {

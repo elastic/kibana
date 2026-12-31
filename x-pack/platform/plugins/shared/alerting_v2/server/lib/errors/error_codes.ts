@@ -603,6 +603,11 @@ export const ALERTING_LOG_CODES = {
    * `connector_id` from the connectors page.
    */
   EXTERNAL_SOURCE_CONNECTOR_DELETE_FAILED: 'EXTERNAL_SOURCE_CONNECTOR_DELETE_FAILED',
+  /**
+   * Releasing the per-space DI scope after a connector event was handled failed. The event
+   * already succeeded or failed on its own; only the scope cleanup was lost.
+   */
+  EXTERNAL_SOURCE_EVENT_SCOPE_RELEASE_FAILED: 'EXTERNAL_SOURCE_EVENT_SCOPE_RELEASE_FAILED',
 
   // ─────────────────────────── Rule executor ─────────────────────────
   /**
@@ -804,6 +809,26 @@ export const ALERTING_LOG_CODES = {
    * for invalidation remain until the next scheduled run.
    */
   TASKS_API_KEY_INVALIDATION_RUN_FAILED: 'TASKS_API_KEY_INVALIDATION_RUN_FAILED',
+  /**
+   * An alert deletion cleanup failed. Alerts deleted before the failure stay
+   * deleted; the rest remain until the next cleanup.
+   */
+  TASKS_ALERT_DELETION_FAILED: 'TASKS_ALERT_DELETION_FAILED',
+  /**
+   * The Elasticsearch delete-by-query task behind an alert deletion cleanup
+   * could not be cancelled.
+   */
+  TASKS_ALERT_DELETION_ES_TASK_CLEANUP_FAILED: 'TASKS_ALERT_DELETION_ES_TASK_CLEANUP_FAILED',
+  /**
+   * A step of an alert deletion cleanup failed with a transient Elasticsearch
+   * error. The cleanup keeps its progress and resumes in a minute.
+   */
+  TASKS_ALERT_DELETION_STEP_FAILED: 'TASKS_ALERT_DELETION_STEP_FAILED',
+  /**
+   * The Elasticsearch delete-by-query task of a page no longer exists, for example
+   * because its node restarted. The page's delete is started again.
+   */
+  TASKS_ALERT_DELETION_ES_TASK_NOT_FOUND: 'TASKS_ALERT_DELETION_ES_TASK_NOT_FOUND',
 
   // ─────────────────────────────── Routes ──────────────────────────────
   /** An alerting v2 HTTP route handler failed with an unexpected 5xx error. */

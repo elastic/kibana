@@ -350,3 +350,32 @@ export const EPISODES_LIST_ITEM_COUNT_CAPPED_TOOLTIP = (count: number) =>
       'The table loads at most {count} alerts. Narrow the time range or filters to find others.',
     values: { count },
   });
+
+/** --- Alerts grouping --- */
+export const ALERTS_GROUP_BY_OPTION_RULE = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.ruleDropDownOptionLabel',
+  {
+    defaultMessage: 'Rule',
+  }
+);
+
+export const ALERTS_GROUP_BY_OPTION_GROUP = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.groupDropDownOptionLabel',
+  {
+    defaultMessage: 'Group',
+  }
+);
+
+export const ALERTS_GROUP_BY_OPTION_SOURCE = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.sourceDropDownOptionLabel',
+  {
+    defaultMessage: 'Source',
+  }
+);
+
+export const ALERTS_GROUP_BY_UNGROUPED_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.ungroupedLabel',
+  {
+    defaultMessage: 'Ungrouped',
+  }
+);

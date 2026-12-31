@@ -28,6 +28,9 @@ import {
 export function KpiPanel({
   label,
   hint,
+  infoAction,
+  editAction,
+  footer,
   discoverAction,
   alertAction,
   value,
@@ -40,6 +43,12 @@ export function KpiPanel({
   label: string;
   /** How the value is calculated. */
   hint?: string;
+  /** A richer explanation, e.g. a popover, in place of `hint`. */
+  infoAction?: ReactNode;
+  /** A button that edits a setting the value depends on; none without it. */
+  editAction?: ReactNode;
+  /** A line under the change, e.g. the setting the value is computed with. */
+  footer?: ReactNode;
   /** A button that opens the events behind the value in Discover; none without it. */
   discoverAction?: ReactNode;
   /** A button that creates an alert rule from this KPI; none without it. */
@@ -88,7 +97,17 @@ export function KpiPanel({
                 {discoverAction}
               </EuiFlexItem>
             )}
-            {hint && (
+            {editAction && (
+              <EuiFlexItem grow={false} css={iconCellCss}>
+                {editAction}
+              </EuiFlexItem>
+            )}
+            {infoAction && (
+              <EuiFlexItem grow={false} css={iconCellCss}>
+                {infoAction}
+              </EuiFlexItem>
+            )}
+            {!infoAction && hint && (
               <EuiFlexItem grow={false} css={iconCellCss}>
                 <EuiIconTip
                   content={hint}
@@ -130,6 +149,7 @@ export function KpiPanel({
               {/* On one line whatever the width; a previous value too long for it is cut. */}
               {previous && <EuiFlexItem css={{ minInlineSize: 0 }}>{previous}</EuiFlexItem>}
             </EuiFlexGroup>
+            {footer}
           </div>
         </div>
       </EuiPanel>

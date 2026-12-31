@@ -144,6 +144,53 @@ The default settings should be sufficient for most users, but if needed, the fol
 - **preventInitialBackfill**: A boolean preventing the backfill of the entire lookback window defined on the SLO. Useful for performance reason.
 - **syncField**: The field to use for syncing the source data with the transform. Default to the sli timestampField. It is highly recommended to use an `event.ingested` or similar field.
 
+## SLI index rounding
+
+The SLI rollup data of every SLO is written to dated SLI indices (`.slo-observability.sli-v3.x.YYYY-MM-DD`). The rounding, the period covered by one index (monthly, weekly or daily), is a global SLO setting shared by every space and every resources version. It requires a platinum license.
+
+### Setting the rounding
+
+The **Global** tab of the SLO settings page, or `PUT /api/observability/slo_settings/global` with `{ "sliIndexRounding": { "rounding": "weekly" } }`, one of `monthly`, `weekly` or `daily`. The Global tab also shows the rounding schedule. With no saved value, the default rounding applies; a saved value can be changed but not removed. Requires SLO `All` on all spaces (the `delete_index` privilege is only needed to change the SLI retention). There is no `kibana.yml` override.
+
+The default rounding is measured once, when the rounding schedule is created, stored in the global settings saved object as `internal.defaultRounding`, and not measured again: the documents written per day over the latest 7 complete UTC days, summed across the dated SLI indices of every `v3.x` version. Below 6M documents per day it is monthly, below 27M weekly, and daily above. When the volume cannot be measured, it is monthly.
+
+A rounding change applies from the first UTC midnight at least 5 minutes away, or from the start of the pending segment when it is at least 5 minutes away (see [Rounding schedule](#rounding-schedule)). The PUT waits for the resource installer lock (up to 30 seconds, like the startup install), saves the settings and converges the rounding schedule and the routing pipeline under it, and answers with the converged schedule. It answers 503 and saves nothing when the lock stays held, and 409 and saves nothing when the schedule is full (100 segments) and the rounding needs a new segment. When the convergence fails after the save, the PUT answers 503, asks `slo:resources-reconcile-task` to run soon, and the hourly run stays the fallback. `GET /api/observability/slo_settings/global` returns the rounding schedule in `sliIndexRounding.schedule`.
+
+### Sizing guidance
+
+An SLI document is about 130 bytes. A shard of ~50 GB holds ~390M documents, so a monthly index fits about 12M documents per day and a weekly one about 55M. Every SLO instance writes one document per minute (1,440 per day). Keep the default unless the SLI data grows a lot after the schedule was created: then pick `weekly` above ~6M documents per day (about 4,000 SLO instances) and `daily` above ~27M (about 19,000 SLO instances).
+
+### Rounding schedule
+
+The rounding schedule is an ordered list of segments: `{ from, rounding }`. A document goes to the dated index of the last segment whose `from` is at or before its `@timestamp`. A segment in effect never changes, so a rollup bucket rewritten by a transform lands in the index of the original document, and reads across `.slo-observability.sli-v3*` never count it twice:
+
+- a rounding change adds a segment starting at the first UTC midnight at least 5 minutes away, which leaves the routing pipeline time to follow;
+- a pending segment starting at least 5 minutes away is changed in place, keeping its start;
+- such a pending segment is dropped when the rounding returns to the rounding in effect;
+- a pending segment starting within 5 minutes counts as in effect.
+
+When the routing pipeline update fails after a schedule write, the installer restores the previous schedule with a version-checked write and renders the pipeline from it again, so both keep the previous rounding until the next run.
+
+The resource installer is the only writer of the schedule, kept in the global SLO settings saved object. It is created once:
+
+- with `[{ from: null, rounding }]` when no dated SLI index exists;
+- otherwise with `[{ from: null, rounding: legacy }, { from: cutover, rounding }]`, where `cutover` is the first UTC month start at least 7 days away.
+
+`legacy` keeps the rounding each resources version used before the schedule: monthly before 3.6, daily for 3.6, monthly after 3.6.
+
+### Routing pipeline and migration
+
+The `.slo-observability.sli.routing-v3` ingest pipeline is rendered from the schedule and installed by the resource installer: recreating it routes every document as before. Each per-SLO SLI pipeline passes its index prefix and legacy rounding to it, then runs `slo-rollup-global@custom` and `slo-<id>@custom` as before.
+
+The `slo:resources-reconcile-task` task migrates the existing per-SLO SLI pipelines of every `v3.x` version in place: it replaces their `date_index_name` processor with a call to the routing pipeline, without a revision bump, a reset or data deletion. A pipeline whose index prefix does not match its resources version is skipped and logged. The migrated pipelines are written by the `kibana_system` user.
+
+> [!NOTE]
+> While the routing pipeline is missing, SLI documents fail to index and the transforms retry from their last checkpoint, with no missing or duplicated bucket once it is back. An SLO with `preventInitialBackfill` only rewrites its recent buckets: an outage longer than its range loses the buckets in between.
+
+### Release note
+
+SLI rollup data is now written to monthly indices by default instead of daily ones (since 9.3.0), which cuts the number of SLO shards. Existing daily indices keep being used until the first UTC month start at least 7 days after the upgrade. SLO global admins can choose a monthly, weekly or daily rounding on the Global tab of the SLO settings page or with the global SLO settings API; a change applies from the first UTC midnight at least 5 minutes away to every SLO, without a reset.
+
 ## SLI retention
 
 SLI retention deletes the SLI data older than a retention period. It is a global SLO setting, shared by every space, and is **disabled by default**. It requires a platinum license.

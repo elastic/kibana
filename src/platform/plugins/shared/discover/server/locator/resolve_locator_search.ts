@@ -128,7 +128,8 @@ const withDataView = (
  * - `savedSearchId`: the saved search provides the base search source and data view. It is the one of the tab
  *   `tab.id` of the Discover session, or of the first tab if the session does not have it (for example, a tab
  *   that has not been saved yet, for which the locator params have the full state of the search). A tab with an
- *   ES|QL query is rejected, because it needs the query in the locator params.
+ *   ES|QL query is rejected, because it needs the query in the locator params, unless the params have a data view
+ *   (`dataViewId` or `dataViewSpec`): the saved tab is not used then, and the params are the state of the search.
  * - `dataViewId`: the data view is loaded by id. When combined with `savedSearchId`, it takes
  *   precedence over the saved search's data view. This is expected: Discover sends both when the data
  *   view of a saved session was changed in the UI. Columns that don't exist in it are still requested
@@ -161,7 +162,7 @@ export const resolveLocatorSearch = async (
     // `new` is the id of a tab that has not been saved yet, even if a saved tab has that id
     const tabId = params.tab?.id === NEW_TAB_ID ? undefined : params.tab?.id;
 
-    const savedSearch = savedSearchId
+    const loadedSavedSearch = savedSearchId
       ? await getSavedSearch(
           savedSearchId,
           { ...services, searchSourceStart },
@@ -172,11 +173,18 @@ export const resolveLocatorSearch = async (
 
     // The ES|QL query of the tab is not read here, so exporting it as a search of a data view would export other
     // documents than the ones of its query. ES|QL searches are exported when the locator params have the query.
-    if (savedSearch?.isTextBasedQuery) {
+    //
+    // A data view in the locator params means that the state of the search is in them, like in a Classic search
+    // that has not been saved: for example, a saved ES|QL tab that was switched to Classic in Discover, or a new
+    // Classic tab of a session whose first tab is an ES|QL one. The saved tab is not used then.
+    const isSavedTabIgnored =
+      loadedSavedSearch?.isTextBasedQuery && requestedDataView !== undefined;
+    if (loadedSavedSearch?.isTextBasedQuery && !isSavedTabIgnored) {
       throw new Error(
         'The saved search is an ES|QL search, which can only be exported with its query in the locator params ("query")'
       );
     }
+    const savedSearch = isSavedTabIgnored ? undefined : loadedSavedSearch;
     const searchSource = savedSearch
       ? savedSearch.searchSource.createCopy()
       : await searchSourceStart.create();

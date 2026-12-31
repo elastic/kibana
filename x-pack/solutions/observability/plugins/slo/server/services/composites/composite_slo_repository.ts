@@ -7,11 +7,16 @@
 
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 import type { Logger } from '@kbn/core/server';
-import { escapeKuery } from '@kbn/es-query';
 import { compositeSloDefinitionSchema, storedCompositeSloDefinitionSchema } from '@kbn/slo-schema';
-import type { CompositeSLODefinition, StoredCompositeSLODefinition } from '../../domain/models';
+import type {
+  CompositeSLODefinition,
+  StoredCompositeSLODefinition,
+  TagCount,
+} from '../../domain/models';
 import { SLOIdConflict, SLONotFound } from '../../errors';
 import { SO_SLO_COMPOSITE_TYPE } from '../../saved_objects';
+import { findSavedObjectTagCounts } from '../utils/find_saved_object_tag_counts';
+import { findSavedObjectsByAttributeIds } from '../utils/find_saved_objects_by_attribute_ids';
 
 export interface CompositeSLORepository {
   create(compositeSlo: CompositeSLODefinition): Promise<CompositeSLODefinition>;
@@ -19,6 +24,7 @@ export interface CompositeSLORepository {
   findById(id: string): Promise<CompositeSLODefinition>;
   findAllByIds(ids: string[]): Promise<CompositeSLODefinition[]>;
   deleteById(id: string): Promise<void>;
+  tagCounts(): Promise<TagCount[]>;
 }
 
 export class DefaultCompositeSLORepository implements CompositeSLORepository {
@@ -28,13 +34,9 @@ export class DefaultCompositeSLORepository implements CompositeSLORepository {
   ) {}
 
   async create(compositeSlo: CompositeSLODefinition): Promise<CompositeSLODefinition> {
-    const existingResponse = await this.soClient.find<StoredCompositeSLODefinition>({
-      type: SO_SLO_COMPOSITE_TYPE,
-      perPage: 1,
-      filter: `${SO_SLO_COMPOSITE_TYPE}.attributes.id:(${escapeKuery(compositeSlo.id)})`,
-    });
+    const [existingSavedObject] = await this.findSavedObjects([compositeSlo.id]);
 
-    if (existingResponse.total > 0) {
+    if (existingSavedObject !== undefined) {
       throw new SLOIdConflict(`Composite SLO [${compositeSlo.id}] already exists`);
     }
 
@@ -45,20 +47,15 @@ export class DefaultCompositeSLORepository implements CompositeSLORepository {
   }
 
   async update(compositeSlo: CompositeSLODefinition): Promise<CompositeSLODefinition> {
-    const findResponse = await this.soClient.find<StoredCompositeSLODefinition>({
-      type: SO_SLO_COMPOSITE_TYPE,
-      perPage: 1,
-      filter: `${SO_SLO_COMPOSITE_TYPE}.attributes.id:(${escapeKuery(compositeSlo.id)})`,
-    });
+    const [existingSavedObject] = await this.findSavedObjects([compositeSlo.id]);
 
-    if (findResponse.total === 0) {
+    if (existingSavedObject === undefined) {
       throw new SLONotFound(`Composite SLO [${compositeSlo.id}] not found`);
     }
 
-    const existingSavedObjectId = findResponse.saved_objects[0].id;
     const toStore = storedCompositeSloDefinitionSchema.encode(compositeSlo);
     await this.soClient.create<StoredCompositeSLODefinition>(SO_SLO_COMPOSITE_TYPE, toStore, {
-      id: existingSavedObjectId,
+      id: existingSavedObject.id,
       overwrite: true,
     });
 
@@ -66,18 +63,13 @@ export class DefaultCompositeSLORepository implements CompositeSLORepository {
   }
 
   async findById(id: string): Promise<CompositeSLODefinition> {
-    const response = await this.soClient.find<StoredCompositeSLODefinition>({
-      type: SO_SLO_COMPOSITE_TYPE,
-      page: 1,
-      perPage: 1,
-      filter: `${SO_SLO_COMPOSITE_TYPE}.attributes.id:(${escapeKuery(id)})`,
-    });
+    const [savedObject] = await this.findSavedObjects([id]);
 
-    if (response.total === 0) {
+    if (savedObject === undefined) {
       throw new SLONotFound(`Composite SLO [${id}] not found`);
     }
 
-    const compositeSlo = this.toCompositeSLO(response.saved_objects[0].attributes);
+    const compositeSlo = this.toCompositeSLO(savedObject.attributes);
     if (compositeSlo === undefined) {
       throw new Error('Invalid stored composite SLO');
     }
@@ -86,35 +78,31 @@ export class DefaultCompositeSLORepository implements CompositeSLORepository {
   }
 
   async findAllByIds(ids: string[]): Promise<CompositeSLODefinition[]> {
-    if (ids.length === 0) return [];
+    const savedObjects = await this.findSavedObjects(ids);
 
-    const response = await this.soClient.find<StoredCompositeSLODefinition>({
-      type: SO_SLO_COMPOSITE_TYPE,
-      page: 1,
-      perPage: ids.length,
-      filter: `${SO_SLO_COMPOSITE_TYPE}.attributes.id:(${ids
-        .map((id) => escapeKuery(id))
-        .join(' or ')})`,
-    });
-
-    return response.saved_objects
-      .map((so) => this.toCompositeSLO(so.attributes))
-      .filter(this.isCompositeSLO);
+    return savedObjects.map((so) => this.toCompositeSLO(so.attributes)).filter(this.isCompositeSLO);
   }
 
   async deleteById(id: string): Promise<void> {
-    const response = await this.soClient.find<StoredCompositeSLODefinition>({
-      type: SO_SLO_COMPOSITE_TYPE,
-      page: 1,
-      perPage: 1,
-      filter: `${SO_SLO_COMPOSITE_TYPE}.attributes.id:(${escapeKuery(id)})`,
-    });
+    const [savedObject] = await this.findSavedObjects([id]);
 
-    if (response.total === 0) {
+    if (savedObject === undefined) {
       throw new SLONotFound(`Composite SLO [${id}] not found`);
     }
 
-    await this.soClient.delete(SO_SLO_COMPOSITE_TYPE, response.saved_objects[0].id);
+    await this.soClient.delete(SO_SLO_COMPOSITE_TYPE, savedObject.id);
+  }
+
+  async tagCounts(): Promise<TagCount[]> {
+    return await findSavedObjectTagCounts(this.soClient, SO_SLO_COMPOSITE_TYPE, 1000);
+  }
+
+  private findSavedObjects(ids: string[]) {
+    return findSavedObjectsByAttributeIds<StoredCompositeSLODefinition>(
+      this.soClient,
+      SO_SLO_COMPOSITE_TYPE,
+      ids
+    );
   }
 
   private toCompositeSLO(stored: StoredCompositeSLODefinition): CompositeSLODefinition | undefined {

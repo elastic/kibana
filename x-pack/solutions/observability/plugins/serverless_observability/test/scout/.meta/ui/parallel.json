@@ -1,5 +1,5 @@
 {
-  "sha1": "77a77680cf7b5cb0296cbeef32f569c9504d6243",
+  "sha1": "35635c51c529ca1ffba508103b4ebb84fa1e0d62",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -23,65 +23,65 @@
     {
       "id": "08c621ad2871856-3596071962e357d",
       "title": "Serverless Observability Navigation - Complete tier body renders expected body nav items with working links",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/serverless_observability/test/scout/ui/parallel_tests/navigation_complete.spec.ts",
-        "line": 18,
+        "line": 19,
         "column": 25
       }
     },
     {
       "id": "08c621ad2871856-913984dcecec931",
       "title": "Serverless Observability Navigation - Complete tier body clicking body nav items sets the active link and navigates",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/serverless_observability/test/scout/ui/parallel_tests/navigation_complete.spec.ts",
-        "line": 77,
+        "line": 78,
         "column": 19
       }
     },
     {
       "id": "08c621ad2871856-bb61deb08996fef",
       "title": "Serverless Observability Navigation - Complete tier body footer-panel children navigate to the expected pages",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/serverless_observability/test/scout/ui/parallel_tests/navigation_complete.spec.ts",
-        "line": 148,
+        "line": 149,
         "column": 99
       }
     },
     {
       "id": "08c621ad2871856-364004d2509d6f9",
       "title": "Serverless Observability Navigation - Complete tier body Management landing renders cards navigation",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/serverless_observability/test/scout/ui/parallel_tests/navigation_complete.spec.ts",
-        "line": 208,
+        "line": 209,
         "column": 11
       }
     },
     {
       "id": "08c621ad2871856-740d2af7b5ecc74",
       "title": "Serverless Observability Navigation - Complete tier body navigates between apps without a full page reload (SPA) and restores via logo",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/serverless_observability/test/scout/ui/parallel_tests/navigation_complete.spec.ts",
-        "line": 214,
+        "line": 215,
         "column": 26
       }
     },

@@ -133,6 +133,7 @@ function makeClient(depsOverrides: Partial<KnowledgeIndicatorClientDeps> = {}): 
         Promise.resolve({ createdIds: rules.map(({ id }) => id) })
       ),
     updateRule: jest.fn().mockResolvedValue(undefined),
+    updateExistingRule: jest.fn().mockResolvedValue(true),
     bulkDeleteRules: jest.fn().mockResolvedValue(undefined),
     setRulesEnabled: jest.fn().mockResolvedValue(undefined),
     findExistingRuleIds: jest.fn().mockResolvedValue([]),
@@ -866,6 +867,7 @@ describe('KnowledgeIndicatorClient.findIndicators search', () => {
           Promise.resolve({ createdIds: rules.map(({ id }) => id) })
         ),
       updateRule: jest.fn().mockResolvedValue(undefined),
+      updateExistingRule: jest.fn().mockResolvedValue(true),
       bulkDeleteRules: jest.fn().mockResolvedValue(undefined),
       setRulesEnabled: jest.fn().mockResolvedValue(undefined),
       findExistingRuleIds: jest.fn().mockResolvedValue([]),
@@ -1254,7 +1256,6 @@ function createQueryDoc(
     description: 'desc',
     query: {
       esql: 'FROM logs-app | WHERE error == true',
-      query_type: 'match' as const,
       rule_backed: false,
       rule_id: 'rule-abc',
     },
@@ -1332,7 +1333,6 @@ describe('KnowledgeIndicatorClient.keepAlivePersistentIndicators', () => {
     const durableQuery = createQueryDoc({
       query: {
         esql: 'FROM logs-app | WHERE error == true',
-        query_type: 'match',
         category: 'error',
         rule_backed: true,
         rule_id: 'rule-xyz',

@@ -45,7 +45,8 @@ const PAGE_KEY_SEPARATOR = '\n';
  * as the session summaries clean them so the same filter matches both. The session's network and
  * country come from its summary row of the same batch (`toMobileCrashGroupDocuments`). The rows
  * are sorted on a key per group, so a session with more groups than a response holds is read in
- * pages, each from `after` the last.
+ * pages, each from `after` the last. `screen_names` lists every occurrence's screen, unpaired with
+ * its time in `times` (see the README).
  */
 export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
   { rebuildFrom, changedTo },
@@ -97,6 +98,7 @@ export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
       device_model_name = LAST(${deviceModelOf()}, ${crashTime}),
       installation_id = LAST(${nonEmpty(mobileColumn('installationId'))}, ${crashTime}),
       environment = LAST(${environment}, ${crashTime}),
+      screen_names = VALUES(${mobileColumn('screenName')}),
       ios_reports = COUNT(*) WHERE ${isIosReport()},
       javascript_crashes = COUNT(*) WHERE ${isJavascriptCrash()}
     BY service = ${esql.col(SOURCE_SERVICE_NAME_FIELD)},

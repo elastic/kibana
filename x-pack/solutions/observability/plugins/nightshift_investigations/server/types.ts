@@ -79,10 +79,31 @@ export type SlackChannelBindingChecker = (
   channelId: string
 ) => Promise<boolean>;
 
+export interface AlertContextProviderInput {
+  /** The alert document (`_source`) the investigation starts from. */
+  alert: Record<string, unknown>;
+  spaceId: string;
+  /** The request the investigation starts with; read data with it so the caller's privileges apply. */
+  request: KibanaRequest;
+  /** Aborted when the provider takes too long; pass it to Elasticsearch requests. */
+  signal: AbortSignal;
+}
+
+/**
+ * Computes rule-type specific context for an investigation of a classic alert, rendered into the
+ * investigation brief. Registered by the plugin that owns the rule types, e.g. SLO burn rate.
+ */
+export interface AlertContextProvider {
+  ruleTypeIds: readonly string[];
+  provide: (input: AlertContextProviderInput) => Promise<string | undefined>;
+}
+
 export interface NightshiftInvestigationsServerSetup {
   /** Adds the counts only the registering plugin can read to the daily detection snapshot. */
   registerDetectionSnapshotContributor: (contributor: DetectionSnapshotContributor) => void;
   registerSlackChannelBindingChecker: (checker: SlackChannelBindingChecker) => void;
+  /** Adds rule-type specific context to investigations of the provider's classic alerts. */
+  registerAlertContextProvider: (provider: AlertContextProvider) => void;
 }
 
 export interface NightshiftInvestigationsServerStart {

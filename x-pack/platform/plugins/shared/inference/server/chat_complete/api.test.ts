@@ -194,6 +194,110 @@ describe('createChatCompleteApi', () => {
     ).rejects.toThrowErrorMatchingInlineSnapshot(`"Adapter for type .gen-ai not implemented"`);
   });
 
+  describe('reasoning effort validation', () => {
+    const createEisConnector = (supportedEffortLevels: string[] | undefined) =>
+      createInferenceConnectorMock({
+        name: 'EIS model',
+        connectorId: 'eis-connector',
+        isEis: true,
+        metadata: {
+          display: { name: 'EIS model' },
+          ...(supportedEffortLevels && {
+            capabilities: { reasoning: { supported_effort_levels: supportedEffortLevels } },
+          }),
+        },
+      });
+
+    it('rejects with a 400 request error when the EIS model does not support the level', async () => {
+      inferenceExecutor = createInferenceExecutorMock({
+        connector: createEisConnector(['low', 'medium']),
+      });
+      getInferenceExecutorMock.mockResolvedValue(inferenceExecutor);
+
+      const promise = chatComplete({
+        connectorId: 'eis-connector',
+        messages: [{ role: MessageRole.User, content: 'question' }],
+        reasoning: { effort: 'high' },
+        maxRetries: 0,
+      });
+
+      await expect(promise).rejects.toThrow(
+        'Reasoning level "high" is not supported by model "EIS model" (eis-connector). Supported levels: low, medium.'
+      );
+      await expect(promise).rejects.toMatchObject({
+        code: InferenceTaskErrorCode.requestError,
+        status: 400,
+      });
+      expect(inferenceAdapter.chatComplete).not.toHaveBeenCalled();
+    });
+
+    it('forwards the request when the EIS model supports the level', async () => {
+      inferenceExecutor = createInferenceExecutorMock({
+        connector: createEisConnector(['low', 'high']),
+      });
+      getInferenceExecutorMock.mockResolvedValue(inferenceExecutor);
+
+      await chatComplete({
+        connectorId: 'eis-connector',
+        messages: [{ role: MessageRole.User, content: 'question' }],
+        reasoning: { effort: 'high' },
+        maxRetries: 0,
+      });
+
+      expect(inferenceAdapter.chatComplete).toHaveBeenCalledTimes(1);
+      expect(inferenceAdapter.chatComplete).toHaveBeenCalledWith(
+        expect.objectContaining({ reasoning: { effort: 'high' } })
+      );
+    });
+
+    it('forwards the request when the EIS model does not advertise supported levels', async () => {
+      inferenceExecutor = createInferenceExecutorMock({
+        connector: createEisConnector(undefined),
+      });
+      getInferenceExecutorMock.mockResolvedValue(inferenceExecutor);
+
+      await chatComplete({
+        connectorId: 'eis-connector',
+        messages: [{ role: MessageRole.User, content: 'question' }],
+        reasoning: { effort: 'xhigh' },
+        maxRetries: 0,
+      });
+
+      expect(inferenceAdapter.chatComplete).toHaveBeenCalledWith(
+        expect.objectContaining({ reasoning: { effort: 'xhigh' } })
+      );
+    });
+
+    it('forwards the request for a non-EIS connector regardless of the level', async () => {
+      await chatComplete({
+        connectorId: 'connectorId',
+        messages: [{ role: MessageRole.User, content: 'question' }],
+        reasoning: { effort: 'xhigh' },
+        maxRetries: 0,
+      });
+
+      expect(inferenceAdapter.chatComplete).toHaveBeenCalledWith(
+        expect.objectContaining({ reasoning: { effort: 'xhigh' } })
+      );
+    });
+
+    it('does not validate when no effort is requested', async () => {
+      inferenceExecutor = createInferenceExecutorMock({
+        connector: createEisConnector(['low']),
+      });
+      getInferenceExecutorMock.mockResolvedValue(inferenceExecutor);
+
+      await chatComplete({
+        connectorId: 'eis-connector',
+        messages: [{ role: MessageRole.User, content: 'question' }],
+        reasoning: { exclude: true },
+        maxRetries: 0,
+      });
+
+      expect(inferenceAdapter.chatComplete).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('response mode', () => {
     it('reuses carried replacementsId when found', async () => {
       inferenceAdapter.chatComplete.mockReturnValue(of(chunkEvent('chunk-1')));
@@ -1794,6 +1898,54 @@ describe('createChatCompleteApi', () => {
           context: expect.objectContaining({
             connectorId: 'my-endpoint',
             featureId: 'my_feature',
+            endpointFeatureId: 'my_feature',
+          }),
+        })
+      );
+    });
+
+    it('records the pluginId of a featureId call as the token usage feature and keeps the bound feature', async () => {
+      const callbackApi = createChatCompleteCallbackApi({
+        request,
+        namespace: 'default',
+        actions,
+        logger,
+        anonymizationRulesPromise: Promise.resolve([]),
+        regexWorker,
+        esClient: mockEsClient,
+        endpointIdCache,
+        tokenUsageLogger: tokenUsageLogger as any,
+        isTokenUsageTrackingEnabled,
+        resolveFeatureEndpoint: jest.fn().mockResolvedValue({ connectorId: 'my-endpoint' }),
+      });
+
+      await createChatCompleteApi({ callbackApi })({
+        featureId: 'alertzero_frontier',
+        messages: [],
+        modelName: 'gpt-4o',
+        metadata: {
+          connectorTelemetry: {
+            pluginId: 'alertzero_rule_creation',
+            aggregateBy: 'alertzero_parent',
+          },
+        },
+        template: {
+          id: '.attack-discovery-fp-tp',
+          version: 1,
+          variables: { cited_alerts: 'no email here' },
+        },
+        maxRetries: 0,
+      });
+
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(tokenUsageLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          context: expect.objectContaining({
+            connectorId: 'my-endpoint',
+            featureId: 'alertzero_rule_creation',
+            parentFeatureId: 'alertzero_parent',
+            endpointFeatureId: 'alertzero_frontier',
           }),
         })
       );

@@ -54,6 +54,9 @@ This stream is the durable history of rule evaluation.
 | `scheduled_timestamp` | `date` | When the rule run was scheduled. |
 | `rule.id` | `keyword` | Rule identifier. |
 | `rule.version` | `long` | Rule version at execution time. |
+| `config.type` | `keyword` | The kind of config that produced an event with no rule, such as `external_source`. Not the vendor; the vendor stays on `source`. See [`config.type` naming](#configtype-naming). The `config` object is optional, but when it is set, `type`, `id`, and `version` are all required. Mapped in v13. |
+| `config.id` | `keyword` | The id of that config. Mapped in v13. |
+| `config.version` | `long` | The config version in effect when the event was created, a positive integer. Configs without versioning write `1`. Mapped in v13. |
 | `group_hash` | `keyword` | Per-rule series identity. |
 | `data` | `flattened` | ES\|QL row payload. |
 | `status` | `keyword` | `breached`, `recovered`, or `no_data`. |
@@ -64,7 +67,7 @@ This stream is the durable history of rule evaluation.
 | `alert.status_count` | `long` | Consecutive count within the current alert status. |
 | `episode.id`, `episode.status`, `episode.status_count` | `alias` | Aliases of the `alert.*` fields, so queries on the pre-v8 names keep working. Aliases are not stored in `_source` and cannot be written. |
 | `severity` | `keyword` | Optional. Best-effort severity extracted from the ES\|QL `severity` column on breached events. One of `info`, `low`, `medium`, `high`, `critical`. |
-| `routing.tags` | `keyword` | Optional, `ignore_above: 128`. Action-policy routing tags, nested under `routing`. Top-level so events with no `rule` object can set it. Mapped in v11. `createAlertEvent` writes them when the caller sends `routing.tags`. The rule executor copies `metadata.routing_tags` onto new alert-kind events when the rule has routing tags. The dispatcher still matches tags from the rule. |
+| `routing.tags` | `keyword` | Optional, `ignore_above: 128`. Action-policy routing tags, nested under `routing`. Top-level so events with no `rule` object can set it. Mapped in v11. `createAlertEvent` writes them when the caller sends `routing.tags`. The rule executor copies `metadata.routing_tags` onto new alert-kind events when the rule has routing tags. The dispatcher matches `routing.tags` from the latest event, and falls back to the rule's `metadata.routing_tags` when that event has none. A rule-less alert has no rule to fall back to, so it matches a tag policy only when the event carries `routing.tags`. |
 | `reason` | `keyword` | Optional, `ignore_above: 1024`. The rule's `reason` template rendered against the query row. Only set on `breached` events built from a query row, at most 1,024 characters (`MAX_REASON_TEMPLATE_LENGTH`), so every reason is indexed and ES\|QL reads it in full. The `ignore_above` only guards against a longer value making Elasticsearch reject the whole event. |
 | `reason.text` | `text` | Sub-field of `reason` for full-text search by words (`match`, or `MATCH(reason.text, "...")` in ES\|QL). Mapped in v12. |
 
@@ -80,6 +83,24 @@ Readers:
 - UI and APIs that surface alert history / episodes
 
 Runtime schema: `alertEventSchema` in `datastreams/alert_events.ts`
+
+#### `config.type` naming
+
+A `config.type` value:
+
+- Represents a domain-level concept.
+- Uses lowercase snake_case. The schema enforces `^[a-z][a-z0-9_]*$`, up to 128 characters.
+- Remains stable across implementation changes.
+- Is meaningful to users querying the data through Discover.
+- Is independent of the underlying persistence mechanism, such as a saved object type.
+- Uniquely identifies the configuration kind across producers.
+
+| Good | Avoid |
+| --- | --- |
+| `external_source` | `alerting_external_source` |
+| `anomaly_detector` | `ml_saved_object_v2` |
+| `workflow` | `workflow_so` |
+| `significant_event` | `observability_plugin_config` |
 
 ### `.alert-actions`
 
@@ -239,6 +260,19 @@ The `alerting_v2:alert_actions_cleanup` task runs daily and deletes the dispatch
 | `xpack.alerting_v2.retention.alertActions.dispatcher.dataRetention` | `90d` | Minimum `1d`. |
 
 Deleted docs only free disk space once their segments merge.
+
+### Alert deletion
+
+The `alerting_v2:alert_deletion` task deletes whole alerts in one space: every `.rule-events` doc with the alert's `alert.id` and every `.alert-actions` doc with its `alert_id`. An alert is selected by its latest `alert.status` (`internal` source only):
+
+- `pending`, `active` or `recovering`, with its first event older than the active threshold
+- `inactive`, with its last event older than the inactive threshold
+
+The task pages through alerts in the space 500 at a time, then runs a delete-by-query throttled to 1,000 docs/s for each page: `.alert-actions` first, then `.rule-events`. It waits for each delete-by-query before moving on. Each run works for about a minute, then saves its place in task state and runs again, so a large cleanup spans several runs. Only one cleanup runs per space at a time.
+
+Each run sets `kibana.task.data.alert_deletion` (`space_id`, `mode`, `status`, `alerts_deleted`, `started_at`) on its event log doc. `status` is `in_progress`, `completed` or `failed`. A finished or failed cleanup writes one audit event (`alerting_v2_alert_delete`). Transient Elasticsearch errors don't fail a cleanup: it keeps its progress and resumes a minute later, and a delete-by-query task that disappears (for example after a node restart) is started again. A cleanup that hasn't finished after a day fails. On failure the delete-by-query is cancelled, alerts already deleted stay deleted, and `alerts_deleted` counts only completed pages.
+
+`.alert-actions` docs without an `alert_id` (series-level actions) are not deleted.
 
 ## Related server code
 

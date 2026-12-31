@@ -843,6 +843,7 @@ export const QueryBarTopRow = React.memo(
       () => (dateFormatSetting ? [dateFormatSetting] : undefined),
       [dateFormatSetting]
     );
+    const customDateFormat = uiSettings.isDefault('dateFormat') ? undefined : dateFormatSetting;
 
     const dateRangePickerAutoRefresh = useMemo<AutoRefreshSettings | undefined>(() => {
       if (!propsOnRefreshChange) return undefined;
@@ -1120,7 +1121,11 @@ export const QueryBarTopRow = React.memo(
               onRefresh={propsOnRefreshChange ? onDateRangePickerRefresh : undefined}
               refreshEpoch={autoRefreshEpoch}
               resolveEpoch={submitEpoch}
+              displayNow={
+                props.cachedResultsLoadedAt ? data.nowProvider.get().getTime() : undefined
+              }
               inputDateFormats={inputDateFormats}
+              dateFormat={customDateFormat}
               timeZone={uiSettings.get('dateFormat:tz')}
               calendarOptions={calendarOptions}
               prependBasePath={http?.basePath.prepend}

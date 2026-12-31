@@ -82,7 +82,6 @@ export type {
   PubSubEvent,
   PubSubEventInit,
   PubSubHandler,
-  PubSubPublishResult,
   PubSubSetup,
   PubSubStart,
   PubSubSubscription,
@@ -106,7 +105,7 @@ export type {
   PackageInfo,
 } from '@kbn/config';
 
-export type { CoreId } from '@kbn/core-base-common-internal';
+export type { CoreId } from '@kbn/core-base-common/internal';
 
 export { ElasticsearchConfig, checkEsNodesVersion } from '@kbn/core-elasticsearch-server-internal';
 export type {

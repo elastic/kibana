@@ -13,8 +13,9 @@ import {
   EuiSpacer,
   EuiTitle,
 } from '@elastic/eui';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { i18n } from '@kbn/i18n';
+import { timezoneNames } from '@kbn/workflows';
 import {
   executionSettingsPatch,
   invalidExecutionSettings,
@@ -65,7 +66,7 @@ const STRATEGY_OPTIONS = [
   },
 ] as const;
 
-/** Timeout, maximum step size and concurrency limits of a workflow, edited from the General tab. */
+/** Timeout, maximum step size, time zone and concurrency limits of a workflow, edited from the General tab. */
 export const WorkflowExecutionSettings = ({
   settings,
   onCommit,
@@ -74,6 +75,23 @@ export const WorkflowExecutionSettings = ({
   const [draft, setDraft] = useState<ExecutionSettingsDraft>(() => readExecutionSettings(settings));
   const [touched, setTouched] = useState<ReadonlySet<ExecutionSettingsField>>(new Set());
   const invalid = invalidExecutionSettings(draft);
+
+  // A time zone the list does not know (written by hand in the YAML) stays visible and selected.
+  const timezoneOptions = useMemo(() => {
+    const names: readonly string[] =
+      draft.timezone && !timezoneNames.includes(draft.timezone)
+        ? [draft.timezone, ...timezoneNames]
+        : timezoneNames;
+    return [
+      {
+        value: '',
+        text: i18n.translate('workflows.workflowSettingsFlyout.execution.timezoneNotSet', {
+          defaultMessage: 'Not set',
+        }),
+      },
+      ...names.map((name) => ({ value: name, text: name.replace(/_/g, ' ') })),
+    ];
+  }, [draft.timezone]);
 
   const update = useCallback((patch: Partial<ExecutionSettingsDraft>) => {
     setDraft((current) => ({ ...current, ...patch }));
@@ -167,6 +185,32 @@ export const WorkflowExecutionSettings = ({
           disabled={readOnly}
           isInvalid={maxStepSizeError !== undefined}
           data-test-subj="workflowSettingsMaxStepSizeInput"
+        />
+      </EuiFormRow>
+
+      <EuiSpacer size="m" />
+
+      <EuiFormRow
+        fullWidth
+        label={i18n.translate('workflows.workflowSettingsFlyout.execution.timezoneLabel', {
+          defaultMessage: 'Time zone',
+        })}
+        helpText={i18n.translate('workflows.workflowSettingsFlyout.execution.timezoneHelp', {
+          defaultMessage: 'The workflow time zone, as an IANA name such as Europe/Rome.',
+        })}
+      >
+        <EuiSelect
+          fullWidth
+          compressed
+          options={timezoneOptions}
+          value={draft.timezone}
+          onChange={(event) => {
+            const next = { ...draft, timezone: event.target.value };
+            setDraft(next);
+            if (!readOnly) onCommit(executionSettingsPatch(next));
+          }}
+          disabled={readOnly}
+          data-test-subj="workflowSettingsTimezoneSelect"
         />
       </EuiFormRow>
 

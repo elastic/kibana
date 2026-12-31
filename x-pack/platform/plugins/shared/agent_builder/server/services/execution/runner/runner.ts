@@ -27,6 +27,7 @@ import {
   createInternalError,
   createNonInteractiveConfig,
   isAgentBuilderError,
+  isThread,
   normalizeInteractive,
 } from '@kbn/agent-builder-common';
 import type { InteractivityConfig } from '@kbn/agent-builder-common';
@@ -40,7 +41,6 @@ import type {
   RunAgentReturn,
   RunContext,
   RunApprovals,
-  Runner,
   RunToolReturn,
   ScopedRunner,
   ScopedRunnerRunAgentParams,
@@ -76,6 +76,7 @@ import type { AttachmentServiceStart } from '../../attachments';
 import type { RendererServiceStart } from '../../renderers';
 import type { ConversationEventsServiceStart } from '../../conversation_events';
 import type { ModelProviderFactoryFn } from './model_provider';
+import type { InternalRunner } from './types';
 import { connectorModelSource } from './model_provider';
 import type { AnalyticsService, TrackingService } from '../../../telemetry';
 import {
@@ -157,6 +158,8 @@ export interface CreateScopedRunnerDeps {
   interactivity: InteractivityConfig;
   /** Id of the parent execution that spawned this one, if any. */
   parentExecutionId?: string;
+  /** The conversation this one is a thread of, when it is a thread and its parent could be read. */
+  parentConversation?: Conversation;
   /** How this run relates to its conversation. */
   conversationAccess: ExecutionConversationAccess;
   /** Sub-agent executor for spawning child executions. */
@@ -166,6 +169,8 @@ export interface CreateScopedRunnerDeps {
    * rebuilt for an agent run (see `runAgent`) still passes it on to the sub-agents it spawns.
    */
   workflowExecutionId?: string;
+  /** Root execution of the run tree, read from the execution document; nested runs keep it. */
+  rootExecutionId?: string;
   /** Lazy getter for the execution service. */
   getExecutionService: () => AgentExecutionService;
   /** Experimental features enabled for this runner context. */
@@ -201,9 +206,11 @@ export type CreateRunnerDeps = Omit<
   | 'toolManager'
   | 'subAgentExecutor'
   | 'workflowExecutionId'
+  | 'rootExecutionId'
   | 'executionMode'
   | 'interactivity'
   | 'parentExecutionId'
+  | 'parentConversation'
   | 'conversationAccess'
   | 'experimentalFeatures'
 > & {
@@ -290,7 +297,7 @@ export const createScopedRunner = (deps: CreateScopedRunnerDeps): ScopedRunner =
   return manager.getRunner();
 };
 
-export const createRunner = (deps: CreateRunnerDeps): Runner => {
+export const createRunner = (deps: CreateRunnerDeps): InternalRunner => {
   const { modelProviderFactory, ...runnerDeps } = deps;
   const { getExecutionService } = runnerDeps;
 
@@ -313,6 +320,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
     parentExecutionId,
     conversationAccess = 'readWrite',
     workflowExecutionId,
+    rootExecutionId,
   }: {
     request: KibanaRequest;
     owner?: UserIdAndName;
@@ -334,13 +342,33 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
     conversationAccess?: ExecutionConversationAccess;
     /** Passed on to the sub-agents this run spawns, so their rounds join to the workflow run. */
     workflowExecutionId?: string;
+    rootExecutionId?: string;
   }): Promise<ScopedRunner> => {
     const resultStore = createResultStore({ conversation });
     const skillsStore = createSkillsStore({ skills: [] });
     const skillLoads = createSkillLoadLog();
 
+    let parentConversation: Conversation | undefined;
+
+    if (isThread(conversation)) {
+      const conversationClient = await runnerDeps.conversationService.getScopedClientAsUser({
+        request,
+        user: owner && { ...owner, isAdmin: false },
+        runAs: runAs?.serviceAccountId,
+      });
+
+      try {
+        parentConversation = await conversationClient.get(conversation.parent_conversation.id);
+      } catch (error) {
+        runnerDeps.logger.warn(
+          `Could not read the parent of thread ${conversation.id}: ${error.message}`
+        );
+      }
+    }
+
     const attachmentStateManager = createAttachmentStateManager(conversation?.attachments ?? [], {
       getTypeDefinition: runnerDeps.attachmentsService.getTypeDefinition,
+      parentConversationAttachments: parentConversation?.attachments,
     });
 
     const stateManager = createConversationStateManager(conversation);
@@ -426,9 +454,11 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       executionMode,
       interactivity,
       parentExecutionId,
+      parentConversation,
       conversationAccess,
       subAgentExecutor,
       workflowExecutionId,
+      rootExecutionId,
       experimentalFeatures,
       ...(deductive ? { deductive } : {}),
     };
@@ -464,7 +494,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       });
       return runner.runInternalTool(otherParams);
     },
-    runAgent: async (params) => {
+    runAgent: async (params, { rootExecutionId } = {}) => {
       const {
         request,
         owner,
@@ -503,6 +533,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
         parentExecutionId,
         conversationAccess,
         workflowExecutionId,
+        rootExecutionId,
         promptState: getAgentPromptStorageState({
           input: nextInput,
           conversation,

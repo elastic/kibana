@@ -1,23 +1,53 @@
 {
   "operations": {
-    "_test": [],
+    "_test": [
+      {
+        "name": "tools/list",
+        "source": "mcp"
+      }
+    ],
     "archiveItem": [
       {
         "name": "mutation archive_item",
         "source": "v2"
       }
     ],
-    "callTool": [],
-    "changeItemColumnValues": [],
-    "createItem": [],
-    "createNotification": [],
+    "callTool": [
+      {
+        "name": "tools/call get_user_context",
+        "source": "mcp"
+      }
+    ],
+    "changeItemColumnValues": [
+      {
+        "name": "tools/call change_item_column_values",
+        "source": "mcp"
+      }
+    ],
+    "createItem": [
+      {
+        "name": "tools/call create_item",
+        "source": "mcp"
+      }
+    ],
+    "createNotification": [
+      {
+        "name": "tools/call create_notification",
+        "source": "mcp"
+      }
+    ],
     "createSubitem": [
       {
         "name": "mutation create_subitem",
         "source": "v2"
       }
     ],
-    "createUpdate": [],
+    "createUpdate": [
+      {
+        "name": "tools/call create_update",
+        "source": "mcp"
+      }
+    ],
     "deleteItem": [
       {
         "name": "mutation delete_item",
@@ -30,8 +60,18 @@
         "source": "v2"
       }
     ],
-    "getBoardInfo": [],
-    "getBoardItemsPage": [],
+    "getBoardInfo": [
+      {
+        "name": "tools/call get_board_info",
+        "source": "mcp"
+      }
+    ],
+    "getBoardItemsPage": [
+      {
+        "name": "tools/call get_board_items_page",
+        "source": "mcp"
+      }
+    ],
     "getItem": [
       {
         "name": "query items",
@@ -44,18 +84,48 @@
         "source": "v2"
       }
     ],
-    "getUpdates": [],
-    "listTools": [],
+    "getUpdates": [
+      {
+        "name": "tools/call get_updates",
+        "source": "mcp"
+      }
+    ],
+    "listTools": [
+      {
+        "name": "tools/list",
+        "source": "mcp"
+      }
+    ],
     "moveItemToGroup": [
       {
         "name": "mutation move_item_to_group",
         "source": "v2"
       }
     ],
-    "search": [],
-    "whoAmI": []
+    "search": [
+      {
+        "name": "tools/call search",
+        "source": "mcp"
+      }
+    ],
+    "whoAmI": [
+      {
+        "name": "tools/call get_user_context",
+        "source": "mcp"
+      }
+    ]
   },
   "sources": {
+    "mcp": {
+      "captured": true,
+      "endpoints": [
+        "https://mcp.monday.com/mcp"
+      ],
+      "fetchedAt": "2026-12-07T07:34:45.837Z",
+      "format": "mcp",
+      "note": "tools/list of @mondaydotcomorg/agent-toolkit 5.80.4 (github.com/mondaycom/mcp), the tools mcp.monday.com serves, listed in-process with a placeholder token, as mcp.monday.com answers initialize with 401. Capture again by listing the tools of the toolkit's latest release the same way.",
+      "url": "https://mcp.monday.com/mcp"
+    },
     "v2": {
       "endpoints": [
         "https://api.monday.com/v2"
@@ -64,91 +134,5 @@
       "format": "graphql",
       "url": "https://api.monday.com/v2/get_schema?format=sdl"
     }
-  },
-  "unmatched": {
-    "_test": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "monday.com's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.monday.com/mcp), which its GraphQL API schema doesn't cover; its tools/list needs a session and credentials, so it is captured as an MCP source in #303330. See https://developer.monday.com/apps/docs/mondaycom-mcp-integration"
-      }
-    ],
-    "callTool": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "monday.com's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.monday.com/mcp), which its GraphQL API schema doesn't cover; its tools/list needs a session and credentials, so it is captured as an MCP source in #303330. See https://developer.monday.com/apps/docs/mondaycom-mcp-integration"
-      }
-    ],
-    "changeItemColumnValues": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "monday.com's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.monday.com/mcp), which its GraphQL API schema doesn't cover; its tools/list needs a session and credentials, so it is captured as an MCP source in #303330. See https://developer.monday.com/apps/docs/mondaycom-mcp-integration"
-      }
-    ],
-    "createItem": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "monday.com's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.monday.com/mcp), which its GraphQL API schema doesn't cover; its tools/list needs a session and credentials, so it is captured as an MCP source in #303330. See https://developer.monday.com/apps/docs/mondaycom-mcp-integration"
-      }
-    ],
-    "createNotification": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "monday.com's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.monday.com/mcp), which its GraphQL API schema doesn't cover; its tools/list needs a session and credentials, so it is captured as an MCP source in #303330. See https://developer.monday.com/apps/docs/mondaycom-mcp-integration"
-      }
-    ],
-    "createUpdate": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "monday.com's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.monday.com/mcp), which its GraphQL API schema doesn't cover; its tools/list needs a session and credentials, so it is captured as an MCP source in #303330. See https://developer.monday.com/apps/docs/mondaycom-mcp-integration"
-      }
-    ],
-    "getBoardInfo": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "monday.com's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.monday.com/mcp), which its GraphQL API schema doesn't cover; its tools/list needs a session and credentials, so it is captured as an MCP source in #303330. See https://developer.monday.com/apps/docs/mondaycom-mcp-integration"
-      }
-    ],
-    "getBoardItemsPage": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "monday.com's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.monday.com/mcp), which its GraphQL API schema doesn't cover; its tools/list needs a session and credentials, so it is captured as an MCP source in #303330. See https://developer.monday.com/apps/docs/mondaycom-mcp-integration"
-      }
-    ],
-    "getUpdates": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "monday.com's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.monday.com/mcp), which its GraphQL API schema doesn't cover; its tools/list needs a session and credentials, so it is captured as an MCP source in #303330. See https://developer.monday.com/apps/docs/mondaycom-mcp-integration"
-      }
-    ],
-    "listTools": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "monday.com's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.monday.com/mcp), which its GraphQL API schema doesn't cover; its tools/list needs a session and credentials, so it is captured as an MCP source in #303330. See https://developer.monday.com/apps/docs/mondaycom-mcp-integration"
-      }
-    ],
-    "search": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "monday.com's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.monday.com/mcp), which its GraphQL API schema doesn't cover; its tools/list needs a session and credentials, so it is captured as an MCP source in #303330. See https://developer.monday.com/apps/docs/mondaycom-mcp-integration"
-      }
-    ],
-    "whoAmI": [
-      {
-        "method": "post",
-        "path": "/mcp",
-        "reason": "monday.com's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.monday.com/mcp), which its GraphQL API schema doesn't cover; its tools/list needs a session and credentials, so it is captured as an MCP source in #303330. See https://developer.monday.com/apps/docs/mondaycom-mcp-integration"
-      }
-    ]
   }
 }

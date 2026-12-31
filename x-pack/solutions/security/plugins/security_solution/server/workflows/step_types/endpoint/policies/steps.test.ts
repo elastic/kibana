@@ -25,7 +25,21 @@ import {
 } from '../../../../endpoint/services/policy_management/services/policy_errors';
 import { presentPolicyError } from '../../../../endpoint/services/policy_management/presentation/present_policy_error';
 import { presentPolicyStepError } from './present_policy_step_error';
-import { PolicyChangeRejectedError } from '../../../../endpoint/services/policy_management/domain/impact';
+import {
+  PolicyChangeRejectedError,
+  buildPolicyChangeAssessment,
+} from '../../../../endpoint/services/policy_management/domain/impact';
+import { createEndpointPolicySnapshot } from '../../../../endpoint/services/policy_management/domain/endpoint_policy_snapshot';
+import { normalizeEndpointPolicy } from '../../../../endpoint/services/policy_management/domain/normalized_endpoint_policy';
+import type { PolicyChangeOperation } from '../../../../../common/workflows/step_types/endpoint/policies/policy_change_operation';
+import type { AssessPolicyChangeDto } from '../../../../endpoint/services/policy_management/services/assess_change';
+import { toPolicyChangeCapabilities } from '../../../../endpoint/services/policy_management/services/policy_change_capabilities';
+import {
+  presentAssessPolicyChange,
+  ASSESS_POLICY_CHANGE_MAX_RESULT_TOKENS,
+} from '../../../../endpoint/services/policy_management/presentation/present_assess_policy_change';
+import { getPolicyChangeProposalDigest } from '../../../../endpoint/services/policy_management/services/policy_change_applicability';
+import * as confirmation from '../../../../endpoint/services/policy_management/presentation/apply_policy_change_confirmation';
 import { getFieldRegistryEntry } from '../../../../endpoint/services/policy_management/domain/field_registry';
 import * as services from '../../../../endpoint/services/policy_management/services/endpoint_policy_management_service';
 import {
@@ -211,6 +225,202 @@ it('preserves unverified-write observations through the step error presenter', (
   });
 });
 
+describe('assessment approval content', () => {
+  const input = {
+    idOrName: 'policy-1',
+    changes: [{ op: 'set_field' as const, path: 'windows.malware.mode', value: 'detect' }],
+  };
+  const createFixture = (
+    changes: readonly PolicyChangeOperation[] = input.changes,
+    popup?: { linuxRansomwareProtection: boolean }
+  ) => {
+    const app = createMockEndpointAppContextService();
+    const service = createServiceMock();
+    jest
+      .spyOn(app.getLicenseService(), 'getLicenseInformation')
+      .mockReturnValue(licenseMock.createLicense({ license: { type: 'enterprise' } }));
+    const packagePolicy = new FleetPackagePolicyGenerator().generateEndpointPackagePolicy({
+      id: input.idOrName,
+      name: 'Policy',
+      version: 'version-1',
+      policy_ids: ['agent-policy-1', 'agent-policy-1', ''],
+    });
+    const stored = packagePolicy.inputs[0]?.config?.policy?.value;
+    if (!stored) throw new Error('expected endpoint policy configuration');
+    stored.windows.malware.mode = ProtectionModes.prevent;
+    if (popup) {
+      jest.replaceProperty(app, 'experimentalFeatures', {
+        ...app.experimentalFeatures,
+        linuxRansomwareProtection: popup.linuxRansomwareProtection,
+      });
+      stored.linux.ransomware = { mode: ProtectionModes.prevent, supported: true };
+      stored.linux.popup.ransomware = { enabled: true, message: '' };
+      Reflect.deleteProperty(stored.linux.popup.ransomware, 'message');
+    }
+    const dto: AssessPolicyChangeDto = {
+      spaceId: 'marketing',
+      assessment: buildPolicyChangeAssessment(
+        normalizeEndpointPolicy(createEndpointPolicySnapshot(packagePolicy)),
+        changes,
+        toPolicyChangeCapabilities(app)
+      ),
+      enrollment: {
+        population: 'enrolled_agents',
+        source: 'fleet_status_aggregation',
+        status: { all: 3, active: 2, offline: 1 },
+      },
+    };
+    service.assessPolicyChange.mockResolvedValue(dto);
+    return { dto, service, step: createAssessEndpointPolicyChangeStepDefinition(app) };
+  };
+
+  it('preserves the default projection without approval content', async () => {
+    const { dto, service, step } = createFixture();
+    const { output } = await step.handler(createContext(step.inputSchema.parse(input)));
+    expect(output).toEqual({ status: 'success', result: presentAssessPolicyChange(dto) });
+    expect(output?.result).not.toHaveProperty('confirmationMarkdown');
+    expect(output?.result).not.toHaveProperty('approvable');
+    expect(output?.result).not.toHaveProperty('approvedProposalDigest');
+    expect(service.assessPolicyChange).toHaveBeenCalledTimes(1);
+    expect(service.assessPolicyChange).toHaveBeenCalledWith(input);
+  });
+
+  it.each([{ linuxRansomwareProtection: true }, { linuxRansomwareProtection: false }])(
+    'uses normalized applicability for popup assessment %j',
+    async (popup) => {
+      const noOpInput = {
+        ...input,
+        changes: [
+          { op: 'set_field' as const, path: 'linux.popup.ransomware.enabled', value: true },
+        ],
+      };
+      const { dto, service, step } = createFixture(noOpInput.changes, popup);
+      expect(dto.assessment.changes).toHaveLength(1);
+      expect(dto.assessment.changes[0]).toMatchObject({
+        path: 'linux.popup.ransomware.message',
+        from: undefined,
+        to: '',
+        origin: { kind: 'coupled' },
+        eligibility: { eligible: popup.linuxRansomwareProtection },
+      });
+      expect(dto.assessment.normalizedDiff).toEqual([]);
+      expect(dto.assessment.globalBlockers).toEqual([]);
+      const render = jest.spyOn(confirmation, 'renderAssessPolicyChangeConfirmationMarkdown');
+      const { output } = await step.handler(
+        createContext({ ...noOpInput, includeApprovalContent: true })
+      );
+      if (popup.linuxRansomwareProtection) {
+        expect(output).toMatchObject({ status: 'error', error: 'no_change' });
+        expect(output).not.toHaveProperty('result');
+        expect(render).not.toHaveBeenCalled();
+      } else {
+        expect(output).toMatchObject({ status: 'success', result: { approvable: false } });
+      }
+      expect(service.assessPolicyChange).toHaveBeenCalledTimes(1);
+      expect(service.assessPolicyChange).toHaveBeenCalledWith(noOpInput);
+    }
+  );
+
+  it('returns complete bounded raw approval content with stable identity and readiness', async () => {
+    const { dto, service, step } = createFixture();
+    const { output } = await step.handler(
+      createContext({ ...input, includeApprovalContent: true })
+    );
+    expect(output).toMatchObject({
+      status: 'success',
+      result: {
+        policy: { id: input.idOrName, version: 'version-1' },
+        confirmationMarkdown: confirmation.renderAssessPolicyChangeConfirmationMarkdown(dto),
+        approvable: true,
+        approvedProposalDigest: getPolicyChangeProposalDigest(dto.assessment),
+      },
+    });
+    expect(output?.result?.confirmationMarkdown).toContain('| windows\\.malware\\.mode |');
+    expect(output?.result?.confirmationMarkdown).toContain(
+      'Status counts: all=3, active=2, offline=1.'
+    );
+    expect(service.assessPolicyChange).toHaveBeenCalledTimes(1);
+    expect(service.assessPolicyChange).toHaveBeenCalledWith(input);
+    expect(output?.result).not.toHaveProperty('assessment');
+  });
+
+  it.each(['blocker', 'ineligible'] as const)(
+    'keeps raw %s readiness despite capped change projections',
+    async (reason) => {
+      const { dto, service, step } = createFixture();
+      const change = dto.assessment.changes[0];
+      const changes = Array.from({ length: 51 }, (_, index) => ({
+        ...change,
+        eligibility: { eligible: reason !== 'ineligible' || index < 50 },
+      }));
+      service.assessPolicyChange.mockResolvedValue({
+        ...dto,
+        assessment: {
+          ...dto.assessment,
+          changes,
+          globalBlockers: reason === 'blocker' ? [{ reason: 'blocked' }] : [],
+          normalizedDiff: [],
+        },
+      });
+      const { output } = await step.handler(
+        createContext({ ...input, includeApprovalContent: true })
+      );
+      expect(output).toMatchObject({
+        status: 'success',
+        result: { approvable: false, expanded_changes_value_total: 51 },
+      });
+      expect(output?.result?.expandedChanges.every(({ eligibility }) => eligibility.eligible)).toBe(
+        true
+      );
+      expect(output?.result?.confirmationMarkdown?.split(' | direct |')).toHaveLength(52);
+    }
+  );
+
+  it('trims duplicate projections without losing required Markdown or raw readiness', async () => {
+    const { dto, service, step } = createFixture();
+    const change = dto.assessment.changes[0];
+    const oversized = {
+      ...dto,
+      assessment: {
+        ...dto.assessment,
+        requestedOperations: Array.from({ length: 50 }, () => ({
+          ...input.changes[0],
+          value: 'V'.repeat(1200),
+        })),
+        changes: Array.from({ length: 80 }, () => change),
+        normalizedDiff: Array.from({ length: 80 }, () => ({
+          path: change.path,
+          from: change.from,
+          to: change.to,
+        })),
+      },
+    };
+    service.assessPolicyChange.mockResolvedValue(oversized);
+    const { output } = await step.handler(
+      createContext({ ...input, includeApprovalContent: true })
+    );
+    expect(output).toMatchObject({
+      status: 'success',
+      result: { approvable: true, expanded_changes_value_total: 80 },
+    });
+    expect(output?.result?.confirmationMarkdown).toBe(
+      confirmation.renderAssessPolicyChangeConfirmationMarkdown(oversized)
+    );
+    expect(output?.result?.approvedProposalDigest).toBe(
+      getPolicyChangeProposalDigest(oversized.assessment)
+    );
+    expect(output?.result?.approvedProposalDigest).not.toBe(
+      getPolicyChangeProposalDigest(dto.assessment)
+    );
+    expect(service.assessPolicyChange).toHaveBeenCalledTimes(1);
+    expect(service.assessPolicyChange).toHaveBeenCalledWith(input);
+    expect(output?.result?.policy).toMatchObject({ id: input.idOrName, version: 'version-1' });
+    expect(estimateTokens(JSON.stringify(output?.result))).toBeLessThanOrEqual(
+      ASSESS_POLICY_CHANGE_MAX_RESULT_TOKENS
+    );
+  });
+});
+
 describe('policy apply execution boundary', () => {
   const input = {
     idOrName: 'policy-1',
@@ -269,7 +479,19 @@ describe('policy apply execution boundary', () => {
     const controller = new AbortController();
     const step = createApplyEndpointPolicyChangeStepDefinition(app);
     const context = {
-      ...createContext<typeof step.inputSchema>(input, request),
+      ...createContext<typeof step.inputSchema>(
+        {
+          ...input,
+          expectedProposalDigest: getPolicyChangeProposalDigest(
+            buildPolicyChangeAssessment(
+              normalizeEndpointPolicy(createEndpointPolicySnapshot(policy)),
+              input.changes,
+              toPolicyChangeCapabilities(app)
+            )
+          ),
+        },
+        request
+      ),
       abortSignal: controller.signal,
     };
     return {
@@ -287,6 +509,30 @@ describe('policy apply execution boundary', () => {
       step,
     };
   };
+
+  it('rejects a missing required proposal binding before service I/O', async () => {
+    const { app, update, context, step } = createApplyFixture();
+    await expect(step.handler({ ...context, input: input as never })).rejects.toMatchObject({
+      type: 'ValidationError',
+    });
+    expect(app.getEndpointAuthz).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('presents a mismatching proposal as an exact ordinary no-result error', async () => {
+    const { update, context, step } = createApplyFixture();
+    const { output } = await step.handler({
+      ...context,
+      input: { ...context.input, expectedProposalDigest: '0'.repeat(64) },
+    });
+    expect(JSON.parse(JSON.stringify(output))).toEqual({
+      status: 'error',
+      error: 'changed_since_approval',
+      message:
+        'Proposed policy changes differ from the approved changes; request a new assessment and approval',
+    });
+    expect(update).not.toHaveBeenCalled();
+  });
 
   it('passes the workflow principal and execution space to one write and preserves the bounded projection', async () => {
     const {
@@ -686,7 +932,7 @@ describe('bounded policy workflow output', () => {
         createContext({ from: { idOrName: 'policy-1' }, to: { preset: 'EDRComplete' } })
       ),
       assess: await createAssessEndpointPolicyChangeStepDefinition(app).handler(
-        createContext({ idOrName: 'policy-1', changes })
+        createContext({ idOrName: 'policy-1', changes, includeApprovalContent: false })
       ),
     };
     for (const output of Object.values(outputs)) {

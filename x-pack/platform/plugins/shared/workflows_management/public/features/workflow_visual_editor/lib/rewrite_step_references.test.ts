@@ -161,4 +161,55 @@ describe('rewriteStepReferences', () => {
   it('returns the input when the YAML cannot be read', () => {
     expect(rewriteStepReferences('steps: [', 'a', 'c')).toBe('steps: [');
   });
+
+  describe('the rest of the file', () => {
+    const source = `name: demo
+tags: [a, b]
+description: >
+  A folded
+  description
+steps:
+- name: fetch
+  type: console
+  with:
+    message: hi
+- name: use
+  type: console
+  with:
+    plain: steps.fetch.output
+    quoted: "{{ steps.fetch.output }}" # keep this comment
+    other: 'steps.fetch.output and more'
+    block: |
+      first {{ steps.fetch.output }}
+      second
+`;
+
+    it('is written back as it was, with only the values that mention the step changed', () => {
+      expect(rewriteStepReferences(source, 'fetch', 'load')).toBe(
+        source
+          .replace('plain: steps.fetch.output', 'plain: steps.load.output')
+          .replace('"{{ steps.fetch.output }}"', '"{{ steps.load.output }}"')
+          .replace("'steps.fetch.output and more'", "'steps.load.output and more'")
+          .replace('first {{ steps.fetch.output }}', 'first {{ steps.load.output }}')
+      );
+    });
+
+    it('keeps CRLF line endings', () => {
+      const crlf = source.replace(/\n/g, '\r\n');
+      expect(rewriteStepReferences(crlf, 'fetch', 'load')).toBe(
+        crlf
+          .replace('plain: steps.fetch.output', 'plain: steps.load.output')
+          .replace('"{{ steps.fetch.output }}"', '"{{ steps.load.output }}"')
+          .replace("'steps.fetch.output and more'", "'steps.load.output and more'")
+          .replace('first {{ steps.fetch.output }}', 'first {{ steps.load.output }}')
+      );
+    });
+
+    it('writes a reference to a step with a space in its name in brackets', () => {
+      const spaced = 'steps:\n  - name: a\n    with:\n      v: "{{ steps.fetch.output }}"\n';
+      expect(rewriteStepReferences(spaced, 'fetch', 'load data')).toBe(
+        'steps:\n  - name: a\n    with:\n      v: "{{ steps[\\"load data\\"].output }}"\n'
+      );
+    });
+  });
 });

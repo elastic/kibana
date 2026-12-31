@@ -45,7 +45,9 @@ export const AGENT_BUILDER_EVENT_TYPES = {
   FeedbackSubmitted: `${TELEMETRY_PREFIX}_feedback_submitted`,
   FeedbackRetracted: `${TELEMETRY_PREFIX}_feedback_retracted`,
   CompactionTriggered: `${TELEMETRY_PREFIX}_compaction_triggered`,
+  ConversationSnapshot: `${TELEMETRY_PREFIX}_conversation_snapshot`,
   ConversationFieldsChanged: `${TELEMETRY_PREFIX}_conversation_fields_changed`,
+  ThreadCreated: `${TELEMETRY_PREFIX}_thread_created`,
 } as const;
 
 export type OptInSource =
@@ -88,7 +90,8 @@ export type FileRejectedReason =
   | 'too_large'
   | 'too_many'
   | 'text_too_long'
-  | 'agent_running';
+  | 'agent_running'
+  | 'model_unsupported';
 
 export type FileUploadOutcome = 'success' | 'failed' | 'cancelled';
 
@@ -149,6 +152,15 @@ export type TelemetryConversationOrigin = `${ConversationOriginType}`;
 const CONVERSATION_ORIGIN_DESCRIPTION =
   'External system the conversation round came from (e.g. Slack). Unset when the round is not attributed to an external system, which includes rounds from the UI, from the API, and from sub-agent runs.';
 
+/** Whether a round ran in a thread or in a conversation that is not one. */
+export type TelemetryConversationKind = 'parent' | 'thread';
+
+const CONVERSATION_KIND_DESCRIPTION =
+  'Whether the round ran in a thread (thread) or in a conversation that is not a thread (parent).';
+
+const PARENT_CONVERSATION_ID_DESCRIPTION =
+  'ID of the conversation the thread was started from. Set only when conversation_kind is thread.';
+
 const ROUND_WORKFLOW_EXECUTION_ID_DESCRIPTION =
   'For a round started by a workflow ai.agent step, or by a sub-agent of such a round, the ID of that workflow execution (the engine-generated workflowExecutionId). Unset for every other round.';
 
@@ -156,6 +168,8 @@ export interface ReportRoundCompleteParams {
   agent_id: string;
   attachments?: string[];
   conversation_id?: string;
+  conversation_kind: TelemetryConversationKind;
+  parent_conversation_id?: string;
   execution_id?: string;
   origin?: TelemetryConversationOrigin;
   input_tokens: number;
@@ -194,6 +208,8 @@ export interface ReportExecutionCompleteParams {
   agent_id: string;
   attachments?: string[];
   conversation_id?: string;
+  conversation_kind: TelemetryConversationKind;
+  parent_conversation_id?: string;
   execution_id?: string;
   round_id: string;
   round_number: number;
@@ -255,6 +271,18 @@ export interface ReportConversationFieldsChangedParams {
   changed_fields: Record<string, true>;
   /** One entry per changed field, with its values. */
   changes: ConversationFieldChange[];
+}
+
+/** Where a thread was started from: a message action, the `/thread` command, or neither. */
+export type ThreadEntryPoint = 'message' | 'command' | 'api';
+
+export interface ReportThreadCreatedParams {
+  thread_id: string;
+  parent_conversation_id: string;
+  agent_id: string;
+  entry_point: ThreadEntryPoint;
+  /** How many of the parent's rounds the thread copied. */
+  cut_round_number: number;
 }
 
 export interface ReportAgentCreatedParams {
@@ -377,6 +405,8 @@ export interface ReportToolCallSuccessParams {
   origin?: TelemetryConversationOrigin;
   model?: string;
   result_types: string[];
+  result_bytes?: number;
+  result_truncated?: boolean;
   duration_ms: number;
 }
 
@@ -509,6 +539,30 @@ export interface ReportCompactionTriggeredParams {
   model_id: string;
 }
 
+/** How the execution that stored the conversation ended. */
+export type ConversationSnapshotOutcome = 'responded' | 'prompt_requested' | 'failed' | 'aborted';
+
+export interface ReportConversationSnapshotParams {
+  agent_id: string;
+  conversation_id: string;
+  conversation_kind: TelemetryConversationKind;
+  parent_conversation_id?: string;
+  execution_id: string;
+  outcome: ConversationSnapshotOutcome;
+  round_count: number;
+  event_count: number;
+  attachment_version_count: number;
+  tool_call_count: number;
+  truncated_tool_result_count: number;
+  tool_results_bytes: number;
+  max_tool_result_bytes: number;
+  rounds_bytes: number;
+  events_bytes: number;
+  attachments_bytes: number;
+  state_bytes: number;
+  total_bytes: number;
+}
+
 export interface AgentBuilderTelemetryEventsMap {
   [AGENT_BUILDER_EVENT_TYPES.OptInAction]: ReportOptInActionParams;
   [AGENT_BUILDER_EVENT_TYPES.OptOut]: ReportOptOutParams;
@@ -547,8 +601,12 @@ export interface AgentBuilderTelemetryEventsMap {
   [AGENT_BUILDER_EVENT_TYPES.FeedbackSubmitted]: ReportFeedbackSubmittedParams;
   [AGENT_BUILDER_EVENT_TYPES.FeedbackRetracted]: ReportFeedbackRetractedParams;
   [AGENT_BUILDER_EVENT_TYPES.CompactionTriggered]: ReportCompactionTriggeredParams;
+  /** Fired once per execution, after its terminal write has landed. */
+  [AGENT_BUILDER_EVENT_TYPES.ConversationSnapshot]: ReportConversationSnapshotParams;
   /** Fired once per write that changed a template field opted in with `report_changes`. */
   [AGENT_BUILDER_EVENT_TYPES.ConversationFieldsChanged]: ReportConversationFieldsChangedParams;
+  /** Fired once per thread, after it is stored and recorded on its parent. */
+  [AGENT_BUILDER_EVENT_TYPES.ThreadCreated]: ReportThreadCreatedParams;
 }
 
 export type AgentBuilderTelemetryEvent =
@@ -572,6 +630,7 @@ export type AgentBuilderTelemetryEvent =
   | EventTypeOpts<ReportExecutionCompleteParams>
   | EventTypeOpts<ReportRoundErrorParams>
   | EventTypeOpts<ReportConversationFieldsChangedParams>
+  | EventTypeOpts<ReportThreadCreatedParams>
   | EventTypeOpts<ReportToolCallSuccessParams>
   | EventTypeOpts<ReportToolCallErrorParams>
   | EventTypeOpts<ReportManageEntityListViewParams>
@@ -583,7 +642,8 @@ export type AgentBuilderTelemetryEvent =
   | EventTypeOpts<ReportHitlQuestionAnsweredParams>
   | EventTypeOpts<ReportFeedbackSubmittedParams>
   | EventTypeOpts<ReportFeedbackRetractedParams>
-  | EventTypeOpts<ReportCompactionTriggeredParams>;
+  | EventTypeOpts<ReportCompactionTriggeredParams>
+  | EventTypeOpts<ReportConversationSnapshotParams>;
 // Type union of all event type strings for use in union types
 export type AgentBuilderEventTypes =
   | typeof AGENT_BUILDER_EVENT_TYPES.OptInAction
@@ -606,6 +666,7 @@ export type AgentBuilderEventTypes =
   | typeof AGENT_BUILDER_EVENT_TYPES.ExecutionComplete
   | typeof AGENT_BUILDER_EVENT_TYPES.RoundError
   | typeof AGENT_BUILDER_EVENT_TYPES.ConversationFieldsChanged
+  | typeof AGENT_BUILDER_EVENT_TYPES.ThreadCreated
   | typeof AGENT_BUILDER_EVENT_TYPES.ToolCallSuccess
   | typeof AGENT_BUILDER_EVENT_TYPES.ToolCallError
   | typeof AGENT_BUILDER_EVENT_TYPES.ManageEntityListView
@@ -617,7 +678,8 @@ export type AgentBuilderEventTypes =
   | typeof AGENT_BUILDER_EVENT_TYPES.HitlQuestionAnswered
   | typeof AGENT_BUILDER_EVENT_TYPES.FeedbackSubmitted
   | typeof AGENT_BUILDER_EVENT_TYPES.FeedbackRetracted
-  | typeof AGENT_BUILDER_EVENT_TYPES.CompactionTriggered;
+  | typeof AGENT_BUILDER_EVENT_TYPES.CompactionTriggered
+  | typeof AGENT_BUILDER_EVENT_TYPES.ConversationSnapshot;
 
 const OPT_IN_EVENT: AgentBuilderTelemetryEvent = {
   eventType: AGENT_BUILDER_EVENT_TYPES.OptInAction,
@@ -815,7 +877,7 @@ const FILE_REJECTED_EVENT: AgentBuilderTelemetryEvent = {
       type: 'keyword',
       _meta: {
         description:
-          'Why the file was refused before it was added (invalid_type|too_large|too_many|text_too_long|agent_running). agent_running: pasted, dropped or picked while the agent answers.',
+          'Why the file was refused before it was added (invalid_type|too_large|too_many|text_too_long|agent_running|model_unsupported). agent_running: pasted, dropped or picked while the agent answers. model_unsupported: an image pasted, dropped or picked while the model in use cannot read images.',
         optional: false,
       },
     },
@@ -1177,6 +1239,20 @@ const ROUND_COMPLETE_EVENT: AgentBuilderTelemetryEvent = {
         optional: true,
       },
     },
+    conversation_kind: {
+      type: 'keyword',
+      _meta: {
+        description: CONVERSATION_KIND_DESCRIPTION,
+        optional: false,
+      },
+    },
+    parent_conversation_id: {
+      type: 'keyword',
+      _meta: {
+        description: PARENT_CONVERSATION_ID_DESCRIPTION,
+        optional: true,
+      },
+    },
     execution_id: {
       type: 'keyword',
       _meta: {
@@ -1376,6 +1452,14 @@ const EXECUTION_COMPLETE_EVENT: AgentBuilderTelemetryEvent = {
     conversation_id: {
       type: 'keyword',
       _meta: { description: 'Conversation ID', optional: true },
+    },
+    conversation_kind: {
+      type: 'keyword',
+      _meta: { description: CONVERSATION_KIND_DESCRIPTION, optional: false },
+    },
+    parent_conversation_id: {
+      type: 'keyword',
+      _meta: { description: PARENT_CONVERSATION_ID_DESCRIPTION, optional: true },
     },
     execution_id: {
       type: 'keyword',
@@ -1732,6 +1816,50 @@ const CONVERSATION_FIELDS_CHANGED_EVENT: AgentBuilderTelemetryEvent = {
   },
 };
 
+const THREAD_CREATED_EVENT: AgentBuilderTelemetryEvent = {
+  eventType: AGENT_BUILDER_EVENT_TYPES.ThreadCreated,
+  schema: {
+    thread_id: {
+      type: 'keyword',
+      _meta: {
+        description: 'Conversation ID of the new thread',
+        optional: false,
+      },
+    },
+    parent_conversation_id: {
+      type: 'keyword',
+      _meta: {
+        description: 'ID of the conversation the thread was started from',
+        optional: false,
+      },
+    },
+    agent_id: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'ID of the agent (normalized: built-in agents keep ID, custom agents become "custom-<sha256_prefix>")',
+        optional: false,
+      },
+    },
+    entry_point: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'Where the thread was started from: a message action in the UI (message), the /thread command (command), or anything else such as the workflow step (api)',
+        optional: false,
+      },
+    },
+    cut_round_number: {
+      type: 'integer',
+      _meta: {
+        description:
+          'Number of rounds the thread copied from its parent. 0 when the parent had no completed round.',
+        optional: false,
+      },
+    },
+  },
+};
+
 const TOOL_CALL_SUCCESS_EVENT: AgentBuilderTelemetryEvent = {
   eventType: AGENT_BUILDER_EVENT_TYPES.ToolCallSuccess,
   schema: {
@@ -1811,6 +1939,22 @@ const TOOL_CALL_SUCCESS_EVENT: AgentBuilderTelemetryEvent = {
       _meta: {
         description: 'Types of results returned by the tool call',
         optional: false,
+      },
+    },
+    result_bytes: {
+      type: 'long',
+      _meta: {
+        description:
+          'Serialized size in bytes of the results the tool returned, before the storage limit. Absent for direct calls from MCP or HTTP API clients, and for calls made by another tool.',
+        optional: true,
+      },
+    },
+    result_truncated: {
+      type: 'boolean',
+      _meta: {
+        description:
+          'Whether the results exceeded the storage limit and were truncated. Absent for direct calls from MCP or HTTP API clients, and for calls made by another tool.',
+        optional: true,
       },
     },
   },
@@ -2253,6 +2397,140 @@ const COMPACTION_TRIGGERED_EVENT: AgentBuilderTelemetryEvent = {
   },
 };
 
+const CONVERSATION_SNAPSHOT_EVENT: AgentBuilderTelemetryEvent = {
+  eventType: AGENT_BUILDER_EVENT_TYPES.ConversationSnapshot,
+  schema: {
+    agent_id: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'ID of the agent (normalized: built-in agents keep ID, custom agents become "custom-<sha256_prefix>")',
+        optional: false,
+      },
+    },
+    conversation_id: {
+      type: 'keyword',
+      _meta: {
+        description: 'Conversation ID',
+        optional: false,
+      },
+    },
+    conversation_kind: {
+      type: 'keyword',
+      _meta: {
+        description: CONVERSATION_KIND_DESCRIPTION,
+        optional: false,
+      },
+    },
+    parent_conversation_id: {
+      type: 'keyword',
+      _meta: {
+        description: PARENT_CONVERSATION_ID_DESCRIPTION,
+        optional: true,
+      },
+    },
+    execution_id: {
+      type: 'keyword',
+      _meta: {
+        description: 'Agent execution ID',
+        optional: false,
+      },
+    },
+    outcome: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'How the execution ended: responded (the round is finished), prompt_requested (paused for human input), failed or aborted',
+        optional: false,
+      },
+    },
+    round_count: {
+      type: 'integer',
+      _meta: {
+        description: 'Number of rounds in the conversation',
+        optional: false,
+      },
+    },
+    event_count: {
+      type: 'integer',
+      _meta: {
+        description: 'Number of timeline events in the conversation',
+        optional: false,
+      },
+    },
+    attachment_version_count: {
+      type: 'integer',
+      _meta: {
+        description: 'Number of stored attachment versions, across all attachments',
+        optional: false,
+      },
+    },
+    tool_call_count: {
+      type: 'integer',
+      _meta: {
+        description: 'Number of tool calls in the rounds of the conversation',
+        optional: false,
+      },
+    },
+    truncated_tool_result_count: {
+      type: 'integer',
+      _meta: {
+        description: 'Number of tool calls whose stored results were cut by the storage limit',
+        optional: false,
+      },
+    },
+    tool_results_bytes: {
+      type: 'long',
+      _meta: {
+        description: 'Serialized size in bytes of the tool results in the rounds',
+        optional: false,
+      },
+    },
+    max_tool_result_bytes: {
+      type: 'long',
+      _meta: {
+        description: 'Serialized size in bytes of the results of the largest tool call',
+        optional: false,
+      },
+    },
+    rounds_bytes: {
+      type: 'long',
+      _meta: {
+        description: 'Serialized size in bytes of the conversation rounds',
+        optional: false,
+      },
+    },
+    events_bytes: {
+      type: 'long',
+      _meta: {
+        description: 'Serialized size in bytes of the timeline events',
+        optional: false,
+      },
+    },
+    attachments_bytes: {
+      type: 'long',
+      _meta: {
+        description: 'Serialized size in bytes of the attachments, all versions included',
+        optional: false,
+      },
+    },
+    state_bytes: {
+      type: 'long',
+      _meta: {
+        description: 'Serialized size in bytes of the conversation state',
+        optional: false,
+      },
+    },
+    total_bytes: {
+      type: 'long',
+      _meta: {
+        description: 'Sum of the sizes of the rounds, events, attachments and state',
+        optional: false,
+      },
+    },
+  },
+};
+
 export const agentBuilderPublicEbtEvents: Array<EventTypeOpts<Record<string, unknown>>> = [
   OPT_IN_EVENT,
   OPT_OUT_EVENT,
@@ -2287,6 +2565,8 @@ export const agentBuilderServerEbtEvents: Array<EventTypeOpts<Record<string, unk
   TOOL_CALL_SUCCESS_EVENT,
   TOOL_CALL_ERROR_EVENT,
   COMPACTION_TRIGGERED_EVENT,
+  CONVERSATION_SNAPSHOT_EVENT,
   CONVERSATION_FIELDS_CHANGED_EVENT,
   DOCUMENT_READ_EVENT,
+  THREAD_CREATED_EVENT,
 ];

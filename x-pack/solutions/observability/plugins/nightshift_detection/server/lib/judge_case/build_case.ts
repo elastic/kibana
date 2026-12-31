@@ -5,9 +5,19 @@
  * 2.0.
  */
 
+import { PROJECT_ROUTING_ALL } from '@kbn/cps-server-utils';
+import { MAX_TEXT_LENGTH } from '../../../common/detection_signal';
+import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../../common/time';
 import { cutText } from '../../utils/string_utils';
+import { GROUNDING_BOUNDS } from '../grounding/grounding_limits';
+import {
+  compileCountEvidenceQuery,
+  compileDataStartQuery,
+  toMinuteSeries,
+} from '../strategies/known_failures/compile_known_failure_query';
+import { KNOWN_FAILURES_STRATEGY_ID } from '../strategies/known_failures/constants';
+import { parseEvidenceQuery } from '../strategies/known_failures/parse_evidence_query';
 import { JUDGE_CASE_SETTINGS, SIGNAL_EVIDENCE_ID } from './constants';
-import type { FoundEvidence, ReadEvidenceResult } from './evidence_types';
 import type {
   BuildCaseParams,
   CaseCandidate,
@@ -19,36 +29,21 @@ import type {
   CaseOmitted,
   CaseSignal,
   CaseSignalView,
-  CaseSkippedEvidence,
   BuiltCase,
-  FoundRowsCaseEvidence,
 } from './judge_case_types';
-import { trimToBudget } from './trim_to_budget';
 
 const {
   max_candidates: MAX_CANDIDATES,
   members_per_event: MEMBERS_PER_EVENT,
+  unread_member_titles_per_event: UNREAD_MEMBER_TITLES_PER_EVENT,
   max_reasons: MAX_REASONS,
   text_max_length: TEXT_MAX_LENGTH,
 } = JUDGE_CASE_SETTINGS;
 
-/** A query to read, in the order of its evidence id. */
-interface PlannedItem {
-  id: string;
-  /** A member's title; E1 has none. */
-  title?: string;
-  /** The knowledge indicator the query comes from, when the signal or the member says. */
-  ki_id?: string;
-  query: string;
-}
-
-/** A read result as an evidence item carries it. */
-type CaseReadResult = FoundRowsCaseEvidence | Exclude<ReadEvidenceResult, FoundEvidence>;
-
-/** An event as the case shows it, and what reading its members asks for. */
+/** An event as the case shows it, and the evidence its members plan. */
 interface PlannedEvent {
   summary: CaseEventSummary;
-  items: PlannedItem[];
+  items: CaseEvidence[];
   omittedMembers: number;
 }
 
@@ -59,16 +54,17 @@ interface PlanEventParams {
   event: CaseEvent;
   signal: CaseSignal;
   firstNumber: number;
+  /** Keeps the signal's own series: true for a new episode, and for a batch's join case. */
   earlierEpisode: boolean;
-  /** The queries already planned in the case, E1's included; shared across events and updated here. */
-  plannedQueries: Set<string>;
+  /** The evidence id of each query already planned in the case, E1's included; updated here. */
+  plannedQueries: Map<string, string>;
 }
 
 /**
  * Plans the evidence of up to {@link MEMBERS_PER_EVENT} members of the event, numbering from
  * `firstNumber`. In a join the signal's own series is skipped: its evidence is E1. In a new episode
  * a member of that series is an earlier reading, so it stays. A member whose query is already
- * planned is skipped and counted as omitted: its rows would repeat under a second id.
+ * planned is shown under that query's evidence id and takes no evidence slot, up to the same limit.
  */
 const planEvent = ({
   event,
@@ -80,63 +76,54 @@ const planEvent = ({
   const others = event.members.filter(
     (member) => earlierEpisode || member.group_hash !== signal.group_hash
   );
-  const kept: CaseMember[] = [];
+  const items: CaseEvidence[] = [];
+  const kept: Array<{ member: CaseMember; evidenceId: string }> = [];
+  let repeats = 0;
   for (const member of others) {
-    if (kept.length >= MEMBERS_PER_EVENT) {
-      break;
-    }
-    if (!plannedQueries.has(member.evidence_esql)) {
-      plannedQueries.add(member.evidence_esql);
-      kept.push(member);
+    const plannedId = plannedQueries.get(member.evidence_esql);
+    if (plannedId !== undefined) {
+      if (repeats < MEMBERS_PER_EVENT) {
+        repeats++;
+        kept.push({ member, evidenceId: plannedId });
+      }
+    } else if (items.length < MEMBERS_PER_EVENT) {
+      const id = `E${firstNumber + items.length}`;
+      plannedQueries.set(member.evidence_esql, id);
+      items.push({
+        id,
+        title: cutFreeText(member.title),
+        ...(member.ki_id === undefined ? {} : { ki_id: member.ki_id }),
+        query: member.evidence_esql,
+      });
+      kept.push({ member, evidenceId: id });
     }
   }
-  const items = kept.map((member: CaseMember, index): PlannedItem => ({
-    id: `E${firstNumber + index}`,
-    title: cutFreeText(member.title),
-    ...(member.ki_id === undefined ? {} : { ki_id: member.ki_id }),
-    query: member.evidence_esql,
-  }));
-  const { members: _members, ...eventFields } = event;
+  const { members: _members, symptom_hypothesis: hypothesis, ...eventFields } = event;
+  // A repeat shown above is not unread; one past the repeat limit is listed by its title.
+  const keptMembers = new Set(kept.map(({ member }) => member));
+  const unreadTitles = others
+    .filter((member) => !keptMembers.has(member))
+    .slice(0, UNREAD_MEMBER_TITLES_PER_EVENT)
+    .map(({ title }) => cutFreeText(title));
   return {
     summary: {
       ...eventFields,
       title: cutFreeText(event.title),
       summary: cutFreeText(event.summary),
-      members: kept.map(({ evidence_esql: _query, ki_id: _kiId, ...member }, index) => ({
-        ...member,
-        title: cutFreeText(member.title),
-        evidence_id: items[index].id,
-      })),
+      ...(hypothesis === undefined ? {} : { symptom_hypothesis: cutFreeText(hypothesis) }),
+      ...(unreadTitles.length === 0 ? {} : { unread_member_titles: unreadTitles }),
+      members: kept.map(
+        ({ member: { evidence_esql: _query, ki_id: _kiId, ...member }, evidenceId }) => ({
+          ...member,
+          title: cutFreeText(member.title),
+          evidence_id: evidenceId,
+        })
+      ),
     },
     items,
     omittedMembers: others.length - kept.length,
   };
 };
-
-/**
- * A read result as the case shows it, never with row values or column names: the judge reads the
- * rows the reader holds, every column included, with a tool. A found result is `result: 'found'`
- * and nothing else: a pointer, with its `id` and `query`. `empty`, `error` and `skipped` keep their
- * `result`, which is all they say.
- */
-const toCaseResult = (result: ReadEvidenceResult): CaseReadResult =>
-  result.result === 'found' ? { result: 'found' } : result;
-
-const toEvidence = (item: PlannedItem, result: ReadEvidenceResult): CaseEvidence => ({
-  id: item.id,
-  ...(item.title === undefined ? {} : { title: item.title }),
-  ...(item.ki_id === undefined ? {} : { ki_id: item.ki_id }),
-  query: item.query,
-  ...toCaseResult(result),
-});
-
-/** How many items were not read, by why. */
-const countSkippedEvidence = (evidence: CaseEvidence[]): CaseSkippedEvidence => ({
-  query_cap: evidence.filter((item) => item.result === 'skipped' && item.reason === 'query_cap')
-    .length,
-  case_budget: evidence.filter((item) => item.result === 'skipped' && item.reason === 'case_budget')
-    .length,
-});
 
 /**
  * Projects the stored signal for the judge: a denylist, because strategies other than Known failures
@@ -203,44 +190,101 @@ const toSignalView = (signal: CaseSignal): CaseSignalView => {
   };
 };
 
+const planSignalMeasurements = ({ data }: CaseSignal): Pick<CaseEvidence, 'series' | 'history'> => {
+  const {
+    evidence_history_esql: query,
+    evidence_history_start_esql: dataStartQuery,
+    evidence_series_esql: seriesQuery,
+  } = data;
+  const planned = {
+    ...(seriesQuery && {
+      series: { query: seriesQuery, split_at: new Date(data.bucket_start).toISOString() },
+    }),
+    ...(query && dataStartQuery && { history: { query, data_start_query: dataStartQuery } }),
+  };
+  if (planned.history || data.strategy !== KNOWN_FAILURES_STRATEGY_ID) return planned;
+
+  // Recover the filters from the stored evidence so replay can also ground older engine signals.
+  const evidence = parseEvidenceQuery(data.evidence_esql, { includeTimeRange: false });
+  if ('reason' in evidence) return planned;
+  const { project_routing: routing } = evidence.settings;
+  if (routing !== undefined && routing !== PROJECT_ROUTING_ALL) return planned;
+  const since = typeof data.details.since === 'string' ? Date.parse(data.details.since) : NaN;
+  const change = Number.isFinite(since) && since <= data.bucket_start ? since : data.bucket_start;
+  const to = Math.floor(change / HOUR_MS) * HOUR_MS;
+  const from = to - GROUNDING_BOUNDS.max_history_days * DAY_MS;
+  const range = {
+    esql: evidence.population,
+    from,
+    to,
+    cpsEnabled: routing === PROJECT_ROUTING_ALL,
+  };
+  try {
+    if (!planned.series && evidence.kind === 'series' && change === since) {
+      // Slow rises store ten-minute buckets. Use minute counts for the same window so the
+      // split, freshness check and fallback rates all use the same units as lasting rises.
+      const minuteQuery = toMinuteSeries(data.evidence_esql);
+      if (minuteQuery) {
+        planned.series = { query: minuteQuery, split_at: new Date(change).toISOString() };
+      }
+    }
+    const counts = compileCountEvidenceQuery({ ...range, bucketMinutes: HOUR_MS / MINUTE_MS });
+    const dataStart = compileDataStartQuery({ ...range, from: from - HOUR_MS });
+    if (counts.length <= MAX_TEXT_LENGTH && dataStart.length <= MAX_TEXT_LENGTH) {
+      return {
+        ...planned,
+        history: { query: counts, data_start_query: dataStart, on_demand: true },
+      };
+    }
+  } catch {
+    // The existing evidence is still usable when its filters cannot be counted.
+  }
+  return planned;
+};
+
 /**
- * Builds the case the judge reads for one signal: its own evidence as E1, the evidence of up to
- * two members of each candidate event (or of the closed event) as E2 to En, within a size
- * budget. All evidence is read in the same tick, in id order, so a query cap
- * that falls inside the case skips its last items and never E1 before a member. A query already
- * read in the run is not run again: that is the reader's memo. It does not throw for a failed,
- * empty or skipped item; they stay in the case with their status. With an `activity` log, a case
- * that has items skipped for the query cap records one entry naming its signal.
+ * Builds the case the judge reads for one signal: its own evidence as E1 and the evidence of up to
+ * two members of each candidate event (or of the closed event) as E2 to En. It plans the queries
+ * and runs none: the judge reads the data it needs with the grounding tools, as the caller.
  */
-export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => {
-  const { kind, signal, reader, maxEvidenceChars, activity } = params;
+export const buildCase = (params: BuildCaseParams): BuiltCase => {
+  const { kind, signal } = params;
 
   const { ki_id: kiId } = signal.data.details;
-  const planned: PlannedItem[] = [
+  const planned: CaseEvidence[] = [
     {
       id: SIGNAL_EVIDENCE_ID,
       ...(typeof kiId === 'string' ? { ki_id: kiId } : {}),
       query: signal.data.evidence_esql,
+      ...planSignalMeasurements(signal),
     },
   ];
-  const plannedQueries = new Set([signal.data.evidence_esql]);
+  const plannedQueries = new Map([[signal.data.evidence_esql, SIGNAL_EVIDENCE_ID]]);
   const omitted: CaseOmitted = {
     candidates: 0,
     members: 0,
     reasons: 0,
   };
   let candidates: CaseCandidateSummary[] = [];
+  let omittedCandidates = 0;
   let closedEvent: CaseEventSummary | undefined;
 
   if (params.kind === 'join') {
     const kept: CaseCandidate[] = params.candidates.slice(0, MAX_CANDIDATES);
     omitted.candidates = params.candidates.length - kept.length;
+    const decisionOmitted = Math.trunc(params.omittedCandidates ?? 0);
+    // A count: NaN is none, anything else is clamped to a whole number in [0, MAX_SAFE_INTEGER].
+    omittedCandidates =
+      omitted.candidates +
+      (Number.isNaN(decisionOmitted)
+        ? 0
+        : Math.min(Math.max(0, decisionOmitted), Number.MAX_SAFE_INTEGER));
     candidates = kept.map((candidate) => {
       const plan = planEvent({
         event: candidate.event,
         signal,
         firstNumber: planned.length + 1,
-        earlierEpisode: false,
+        earlierEpisode: params.keepOwnSeries === true,
         plannedQueries,
       });
       planned.push(...plan.items);
@@ -248,10 +292,14 @@ export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => 
       omitted.reasons += Math.max(0, candidate.reasons.length - MAX_REASONS);
       return {
         event: plan.summary,
-        relation: candidate.relation,
-        via: candidate.via,
-        minutes_apart: candidate.minutes_apart,
-        score: candidate.score,
+        ...(candidate.relation === 'working_set'
+          ? { relation: candidate.relation }
+          : {
+              relation: candidate.relation,
+              via: candidate.via,
+              minutes_apart: candidate.minutes_apart,
+              score: candidate.score,
+            }),
         reasons: candidate.reasons.slice(0, MAX_REASONS).map(cutFreeText),
       };
     });
@@ -269,43 +317,15 @@ export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => 
     closedEvent = plan.summary;
   }
 
-  // Probably temporary. The case runs every evidence query only to tell found, empty, error and
-  // skipped, and to warm the run's reader for the judge's tools. What the case runs, if anything,
-  // depends on what the judge needs (#2077): this can move out of the case and into those tools.
-  const results = await Promise.all(planned.map(({ query }) => reader.read(query)));
-  const evidence = planned.map((item, index) => toEvidence(item, results[index]));
-
-  const { evidence: fitted, budget } = trimToBudget({
-    evidence,
-    maxEvidenceChars,
-  });
-
-  const skippedEvidence = countSkippedEvidence(fitted);
-  if (activity && skippedEvidence.query_cap > 0) {
-    activity.record({
-      step: 'cap',
-      action: 'evidence_query_cap',
-      message: `Evidence query cap of ${reader.stats().max_queries} reached: ${
-        skippedEvidence.query_cap
-      } of ${fitted.length} evidence items of the ${kind} case for "${signal.data.title}" were not read`,
-      strategy: signal.data.strategy,
-      signal_group_hash: signal.group_hash,
-      count: skippedEvidence.query_cap,
-    });
-  }
-
   return {
     case: {
       kind,
       signal: toSignalView(signal),
       ...(candidates.length > 0 ? { candidates } : {}),
+      ...(omittedCandidates > 0 ? { omitted_candidates: omittedCandidates } : {}),
       ...(closedEvent ? { closed_event: closedEvent } : {}),
-      evidence: fitted,
+      evidence: planned,
     },
-    diagnostics: {
-      omitted,
-      skipped_evidence: skippedEvidence,
-      budget,
-    },
+    diagnostics: { omitted },
   };
 };

@@ -18,6 +18,8 @@ export interface ActiveStream {
   started?: boolean;
   /** Stop was pressed; the server is winding the run down. */
   cancelling?: boolean;
+  /** The attachments the send carried. They stay in the composer until the answer ends. */
+  attachments?: ConversationAttachment[];
 }
 
 /** Stamped on the mutation vars by the provider, carrying the entry's `streamId` to its owner. */

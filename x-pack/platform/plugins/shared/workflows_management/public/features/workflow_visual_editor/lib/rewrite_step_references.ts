@@ -6,9 +6,11 @@
  */
 
 import { escapeRegExp } from 'lodash';
-import { isMap, isScalar, isSeq, parseDocument, visit } from 'yaml';
+import { isMap, isScalar, isSeq, parseDocument, Scalar, visit } from 'yaml';
 import { appendPathSegment } from './reference_path';
 import { detectYamlFormat, stringifyWithFormat } from './yaml_format';
+import { applyTextEdits, hasContentOf, planScalarEdit } from './yaml_text_edit';
+import type { TextEdit } from './yaml_text_edit';
 
 const PLAIN_NAME = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 const AWAIT_EXECUTIONS_TYPE = 'workflow.awaitExecutions';
@@ -20,6 +22,7 @@ const ROOT_BOUNDARY = '(^|[^A-Za-z0-9_.\\]])';
  * point at `newName`, so a renamed step keeps the references to it. A mention in plain prose is
  * rewritten too, as a reference can't be told from text outside `{{ }}`. The step is also renamed
  * in the `from-steps` list of a `workflow.awaitExecutions` step, which holds literal names.
+ * Each value that changes is written again where it stands: the rest of the file is as it was.
  * Returns the input unchanged when nothing refers to the step or the YAML can't be read.
  */
 export const rewriteStepReferences = (
@@ -46,7 +49,20 @@ export const rewriteStepReferences = (
     );
   }
 
+  const rewriteText = (text: string): string =>
+    patterns.reduce(
+      (current, pattern) => current.replace(pattern, (_all, before) => `${before}${replacement}`),
+      text
+    );
+
   let changed = false;
+  /** One edit per changed value; `undefined` once a value cannot be written where it stands. */
+  let edits: TextEdit[] | undefined = [];
+  const record = (edit: TextEdit | undefined): void => {
+    changed = true;
+    edits = edit && edits ? [...edits, edit] : undefined;
+  };
+
   visit(doc, {
     Map(_key, node) {
       if (node.get('type') !== AWAIT_EXECUTIONS_TYPE) return;
@@ -56,20 +72,31 @@ export const rewriteStepReferences = (
       fromSteps.items.forEach((item) => {
         if (!isScalar(item) || item.value !== oldName) return;
         item.value = newName;
-        changed = true;
+        record(planScalarEdit(item, format));
       });
     },
     Scalar(key, node) {
       if (key === 'key' || typeof node.value !== 'string') return;
-      const next = patterns.reduce(
-        (text, pattern) => text.replace(pattern, (_all, before) => `${before}${replacement}`),
-        node.value
+      const next = rewriteText(node.value);
+      if (next === node.value) return;
+      const isBlock = node.type === Scalar.BLOCK_LITERAL || node.type === Scalar.BLOCK_FOLDED;
+      // A block scalar is edited in its own text: its lines keep their indentation and folding.
+      const raw = node.range ? yamlString.slice(node.range[0], node.range[1]) : '';
+      const rawNext = isBlock ? rewriteText(raw) : raw;
+      node.value = next;
+      record(
+        isBlock && node.range && rawNext !== raw
+          ? { start: node.range[0], end: node.range[1], text: rawNext }
+          : isBlock
+            ? undefined
+            : planScalarEdit(node, format)
       );
-      if (next !== node.value) {
-        node.value = next;
-        changed = true;
-      }
     },
   });
-  return changed ? stringifyWithFormat(doc, format) : yamlString;
+  if (!changed) return yamlString;
+  if (edits) {
+    const text = applyTextEdits(yamlString, edits);
+    if (hasContentOf(text, doc)) return text;
+  }
+  return stringifyWithFormat(doc, format);
 };

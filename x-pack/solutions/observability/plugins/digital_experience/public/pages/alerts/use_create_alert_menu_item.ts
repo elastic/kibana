@@ -13,6 +13,7 @@ import type { OverviewFilters } from '../../../common/overview_filters';
 import {
   ALERT_WEB_VITALS,
   MOBILE_FREEZE_KINDS,
+  RELEASE_REGRESSION_METRICS,
   TRAFFIC_DROP_METRICS,
 } from '../../../common/types/alerts';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS } from '../../ebt_constants';
@@ -92,6 +93,23 @@ const getTemplateItems = (
           templateId: 'traffic_drop',
           metric,
         })
+      ),
+    },
+    {
+      id: 'release_regression',
+      label: ALERT_TEMPLATE_LABELS.release_regression,
+      // A release rule follows every release of the application, so the view's filters don't apply.
+      items: RELEASE_REGRESSION_METRICS.map((metric) =>
+        template(
+          `release_regression_${metric}`,
+          metric === 'js_error_rate' ? ALERT_TEMPLATE_LABELS.js_error_rate : VITAL_LABELS[metric],
+          {
+            serviceName: scope.serviceName,
+            environment: scope.environment,
+            templateId: 'release_regression',
+            metric,
+          }
+        )
       ),
     },
   ];

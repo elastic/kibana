@@ -34,6 +34,8 @@ export const applicationsQuery = (indices: MobileSummaryIndices): ComposerQuery 
         MOBILE_SUMMARY_STATS.users,
         MOBILE_SUMMARY_STATS.exceptions,
         MOBILE_SUMMARY_STATS.crashedSessions,
+        MOBILE_SUMMARY_STATS.frustratedSessions,
+        MOBILE_SUMMARY_STATS.toleratingSessions,
         `${col('lastSeen')} = MAX(end_time)`,
         `${col('platforms')} = VALUES(platform)`,
         `${col('environments')} = VALUES(environment)`,
@@ -50,10 +52,10 @@ export const latestReleasesQuery = (indices: MobileSummaryIndices): ComposerQuer
 export const environmentsQuery = (indices: MobileSummaryIndices): ComposerQuery =>
   mobileEnvironmentsQuery(mobileSessionSummaries(indices));
 
-/** Sessions and crashed sessions per application, for the previous-period comparison. */
+/** Sessions, crashed, frustrated and tolerating sessions per application, for the previous-period comparison. */
 export const previousApplicationsCrashQuery = (indices: MobileSummaryIndices): ComposerQuery =>
   namedSessionSummaries(indices)
     .pipe(
-      `STATS ${MOBILE_SUMMARY_STATS.sessions}, ${MOBILE_SUMMARY_STATS.crashedSessions} BY ${MOBILE_FIELDS.serviceName}`
+      `STATS ${MOBILE_SUMMARY_STATS.sessions}, ${MOBILE_SUMMARY_STATS.crashedSessions}, ${MOBILE_SUMMARY_STATS.frustratedSessions}, ${MOBILE_SUMMARY_STATS.toleratingSessions} BY ${MOBILE_FIELDS.serviceName}`
     )
     .pipe(`LIMIT ${MAX_APPLICATIONS_PER_SOURCE}`);

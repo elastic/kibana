@@ -28,6 +28,7 @@ consts:
   mode: __MODE__
   conflict_resolution: __CONFLICT_RESOLUTION__
   max_listed_changes: __MAX_LISTED_CHANGES__
+  first_run_since: '1970-01-01T00:00:00.000Z'
 outputs:
   - name: mode
     type: string
@@ -126,7 +127,6 @@ steps:
   - name: last_run
     type: workflow.getLastRun
     with:
-      default_hours: 168
       max_hours: 720
 
   - name: resume
@@ -151,7 +151,7 @@ steps:
     type: context-engine.gatherMaintenance
     with:
       ai_index_id: '{{ consts.ai_index_id }}'
-      since: '{% if inputs.since != blank %}{{ inputs.since }}{% elsif variables.restart == true %}1970-01-01T00:00:00.000Z{% else %}{{ steps.last_output.output.context.output.resume_from | default: steps.last_run.output.since }}{% endif %}'
+      since: '{% if inputs.since != blank %}{{ inputs.since }}{% elsif variables.restart == true %}1970-01-01T00:00:00.000Z{% elsif steps.last_output.output.context.output.resume_from != blank %}{{ steps.last_output.output.context.output.resume_from }}{% elsif steps.last_run.output.first_run %}{{ consts.first_run_since }}{% else %}{{ steps.last_run.output.since }}{% endif %}'
       after_id: '{% if inputs.since == blank and variables.restart != true %}{{ steps.last_output.output.context.output.resume_after_id }}{% endif %}'
       sweep_after_id: '{% if variables.restart != true %}{{ steps.last_output.output.context.output.sweep_after_id }}{% endif %}'
       retry_ids: '${{ steps.last_output.output.context.output.held_back_ids }}'

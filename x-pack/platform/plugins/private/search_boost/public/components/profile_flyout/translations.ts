@@ -7,7 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 
-import type { BoostProfileType } from '../../../common/types';
+import type { BoostProfile, BoostProfileType } from '../../../common/types';
 import type { MaxAgeUnit } from '../../../common/profile_validation';
 
 export const CREATE_TITLE = i18n.translate('xpack.searchBoost.profileFlyout.createTitle', {
@@ -19,6 +19,19 @@ export const getEditTitle = (profileName: string): string =>
     defaultMessage: 'Edit boost profile "{profileName}"',
     values: { profileName },
   });
+
+const getDuplicateTitle = (profileName: string): string =>
+  i18n.translate('xpack.searchBoost.profileFlyout.duplicateTitle', {
+    defaultMessage: 'Duplicate boost profile "{profileName}"',
+    values: { profileName },
+  });
+
+export const getTitle = (profile?: BoostProfile, duplicateOf?: BoostProfile): string => {
+  if (profile) {
+    return getEditTitle(profile.name);
+  }
+  return duplicateOf ? getDuplicateTitle(duplicateOf.name) : CREATE_TITLE;
+};
 
 /** The title when creating a profile from the rule flyout, before the rule has a name or after. */
 export const getCreateForRuleTitle = (ruleName?: string): string =>

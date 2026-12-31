@@ -10,6 +10,18 @@ import type { JsonSchema } from '@kbn/workflows/spec/schema/common/json_model_sh
 /** Types the visual schema builder can author. */
 export type SchemaPropertyType = 'string' | 'number' | 'boolean' | 'date' | 'object' | 'array';
 
+/** What a question asks for in the form builder; each maps to a schema shape and, at most, one `ui:widget`. */
+export type FormAnswerType =
+  | 'short_text'
+  | 'long_text'
+  | 'number'
+  | 'yes_no'
+  | 'single_choice'
+  | 'multiple_choice'
+  | 'date'
+  | 'group'
+  | 'list';
+
 /** One named property in the reusable inputs/outputs schema builder. */
 export interface SchemaPropertyField {
   readonly id: string;
@@ -37,6 +49,12 @@ export interface SchemaPropertyField {
   readonly itemSchema?: JsonSchema;
   /** Nested object shape when itemType === 'object'. */
   readonly itemProperties?: readonly SchemaPropertyField[];
+  /** Form mode: the text a person reads for the question (`title`). */
+  readonly title?: string;
+  /** Form mode: the question's own `ui` entry. The builder writes `ui:widget`; the rest is kept as read. */
+  readonly ui?: Readonly<Record<string, unknown>>;
+  /** Form mode: the chosen answer type, kept so a choice question with no choices yet stays one. */
+  readonly answer?: FormAnswerType;
 }
 
 /** `reserved`: a name that cannot be stored as an object key (`__proto__`). */

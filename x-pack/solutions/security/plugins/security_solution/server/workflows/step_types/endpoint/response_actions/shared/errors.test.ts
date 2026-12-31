@@ -45,6 +45,48 @@ describe('response action errors', () => {
   });
 
   describe('mapDispatchError', () => {
+    describe('unsupported agent capability', () => {
+      const body = {
+        message: 'missing capability',
+        attributes: { code: ENDPOINT_ROUTE_ERROR_CODES.UNSUPPORTED_AGENT_CAPABILITY },
+      };
+
+      it('should map a coded 400 without retries', () => {
+        expect(mapDispatchError(apiError(400, body), options)).toMatchObject({
+          kind: 'rejected',
+          error: {
+            type: 'ValidationError',
+            retryable: false,
+            details: { code: 'UNSUPPORTED_AGENT_CAPABILITY', status: 400 },
+            message:
+              'At least one host does not support the requested options (missing capability). No action was created.',
+          },
+        });
+      });
+
+      it('should keep an uncoded 400 rejected and a coded 404 unconfirmed', () => {
+        expect(mapDispatchError(apiError(400), options)).toMatchObject({
+          error: { details: { code: 'REQUEST_REJECTED' } },
+        });
+        expect(mapDispatchError(apiError(404, body), options)).toEqual({
+          kind: 'unconfirmed',
+          reason: 'request failed after dispatch: missing capability',
+        });
+      });
+
+      it.each([409, 422])('should not map the code on HTTP %s', (status) => {
+        expect(mapDispatchError(apiError(status, body), options)).toMatchObject({
+          error: { details: { code: 'REQUEST_REJECTED' } },
+        });
+      });
+
+      it('should report a host outside the space before the capability code', () => {
+        expect(
+          mapDispatchError(apiError(400, { ...body, message: HOST_NOT_ENROLLED }), options)
+        ).toMatchObject({ error: { details: { code: 'AGENTS_NOT_IN_SPACE' } } });
+      });
+    });
+
     it('should pin the route message used to identify hosts outside the space', () => {
       expect(HOST_NOT_ENROLLED).toBe('The host does not have Elastic Defend integration installed');
       expect(

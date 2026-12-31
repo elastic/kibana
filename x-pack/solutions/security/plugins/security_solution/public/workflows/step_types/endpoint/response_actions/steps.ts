@@ -7,3 +7,4 @@
 
 export { isolateHostStepDefinition } from './isolate_host_step';
 export { releaseHostStepDefinition } from './release_host_step';
+export { killProcessStepDefinition } from './kill_process_step';

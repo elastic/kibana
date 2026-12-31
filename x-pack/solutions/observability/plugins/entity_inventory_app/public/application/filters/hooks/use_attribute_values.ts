@@ -9,8 +9,12 @@ import { useMemo } from 'react';
 import type { TimeRange } from '@kbn/es-query';
 import type { QueryFunctionContext } from '@kbn/react-query';
 import { useQuery } from '@kbn/react-query';
+import { getEsQueryConfig } from '@kbn/data-service';
 import { useKibana } from '../../../hooks/use_kibana';
 import { toAbsoluteTimeRange } from '../../utils/to_absolute_time_range';
+import { buildDocumentFilter } from '../../utils/build_document_filter';
+import type { BuildDocumentFilterParams } from '../../utils/build_document_filter';
+import { normalizeSearchBarQuery } from '../../utils/normalize_search_bar_query';
 import {
   ATTRIBUTE_VALUES_QUERY_KEY,
   ATTRIBUTE_VALUES_STALE_TIME_MS,
@@ -23,6 +27,7 @@ export interface AttributeValuesParams {
   selected: string[];
   timeRange: TimeRange;
   search?: string;
+  searchBar?: Pick<BuildDocumentFilterParams, 'query' | 'filters'>;
 }
 
 const NO_VALUES: string[] = [];
@@ -45,12 +50,22 @@ export const useAttributeValues = ({
   selected,
   timeRange,
   search = '',
+  searchBar,
 }: AttributeValuesParams) => {
   const {
-    services: { inventoryApi },
+    services: { inventoryApi, uiSettings },
   } = useKibana();
 
   const searchText = search.trim().toLowerCase();
+  const documentFilter = useMemo(
+    () =>
+      buildDocumentFilter({
+        query: normalizeSearchBarQuery(searchBar?.query),
+        filters: searchBar?.filters,
+        esQueryConfig: getEsQueryConfig(uiSettings),
+      }),
+    [searchBar, uiSettings]
+  );
 
   const valuesQuery = (text: string) => ({
     queryKey: [
@@ -63,6 +78,7 @@ export const useAttributeValues = ({
         ),
         timeRange,
         search: text,
+        documentFilter: documentFilter ?? null,
       },
     ],
     queryFn: ({ signal }: QueryFunctionContext) => {
@@ -77,6 +93,7 @@ export const useAttributeValues = ({
           filters,
           selected: [],
           ...(text ? { search: text } : {}),
+          ...(documentFilter ? { documentFilter } : {}),
           ...range,
         },
         { signal }

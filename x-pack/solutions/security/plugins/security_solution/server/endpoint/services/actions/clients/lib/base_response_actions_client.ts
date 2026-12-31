@@ -177,6 +177,8 @@ export type ResponseActionsClientWriteActionRequestToEndpointIndexOptions<
     command: ResponseActionsApiCommandNames;
     actionId?: string;
     tags?: ResponseActionRequestTag[];
+    /** The action's `expiration`, when it must match one already sent to the agent; computed if not set */
+    expiration?: string;
   };
 
 export type ResponseActionsClientWriteActionResponseToEndpointIndexOptions<
@@ -656,7 +658,7 @@ export abstract class ResponseActionsClientImpl implements ResponseActionsClient
       },
       EndpointActions: {
         action_id: actionId,
-        expiration: getActionRequestExpiration(),
+        expiration: actionRequest.expiration ?? getActionRequestExpiration(),
         type: 'INPUT_ACTION',
         input_type: this.agentType,
         data: {

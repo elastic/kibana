@@ -17,7 +17,8 @@ You can use this connector in **Agent Builder** and **Workflows**.
 
 Before you create a Cisco Duo connector:
 
-- You need an Elastic subscription with Enterprise or higher (or an Elastic serverless project).
+- On {{serverless-full}}, you need a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder and Workflows. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
+- On {{stack}} deployments or clusters, you need an [Enterprise subscription](https://www.elastic.co/subscriptions).
 - You need a Cisco Duo account with **Owner** role privileges to create API applications in the Duo Admin Panel.
 
 ## Create connectors in {{kib}} [define-cisco-duo-ui]
@@ -65,7 +66,7 @@ You can test connectors when you create or edit the connector in {{kib}}. The te
 The Cisco Duo connector exposes the following actions:
 
 `listUsers`
-:   List Duo users, optionally filtered by exact username, exact email, or account status. Returns user IDs, status, and enrollment state. Use to resolve an alert identity to a Duo user_id before performing lifecycle actions. Offset-based pagination: pass `offset` and `limit`.
+:   List Duo users, optionally filtered by exact username or exact email. Returns user IDs, status, and enrollment state. Use to resolve an alert identity to a Duo user_id before performing lifecycle actions. Offset-based pagination: pass `offset` and `limit`.
 
 `getUser`
 :   Get full details for a Duo user by user_id: status, phones, tokens, groups, and last login. Use for identity triage after resolving a user_id via `listUsers`.

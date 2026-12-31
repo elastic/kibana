@@ -276,6 +276,10 @@ describe('ServiceAccountsManagement', () => {
       });
       expect(store.findByServiceAccountId).toHaveBeenCalledWith(SERVICE_ACCOUNT_ID);
       expect(store.getVerified).toHaveBeenCalledTimes(2);
+      // Counted under its own reader, should a binding fail verification.
+      for (const call of store.getVerified.mock.calls) {
+        expect(call[1]).toBe('bound_workloads');
+      }
     });
 
     it('lists the same workloads a delete would be refused for', async () => {
@@ -365,7 +369,7 @@ describe('ServiceAccountsManagement', () => {
         management.delete(request, SERVICE_ACCOUNT_ID, { force: false })
       ).resolves.toEqual({ deleted: false, workloads: [workloadOf(bound)] });
 
-      expect(store.getVerified).toHaveBeenCalledWith(coordinatesOf(bound));
+      expect(store.getVerified).toHaveBeenCalledWith(coordinatesOf(bound), 'bound_workloads');
       expect(backend.delete).not.toHaveBeenCalled();
     });
 

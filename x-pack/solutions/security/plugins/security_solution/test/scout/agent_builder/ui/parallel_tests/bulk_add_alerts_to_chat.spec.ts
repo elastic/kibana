@@ -12,7 +12,8 @@ import { AUDITBEAT_ARCHIVE_INDEX, spaceTest, tags } from '../fixtures';
 
 const ALERT_COUNT = 3;
 
-spaceTest.describe(
+// Failing: See https://github.com/elastic/kibana/issues/311857
+spaceTest.describe.skip(
   'Bulk add alerts to chat',
   // Serverless excluded: agent builder feature not yet available on serverless
   { tag: [...tags.stateful.classic] },

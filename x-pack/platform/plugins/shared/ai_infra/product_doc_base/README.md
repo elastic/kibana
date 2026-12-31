@@ -2,9 +2,10 @@
 
 ## Overview
 
-This plugin provides APIs to install, update, and uninstall knowledge base artifacts for AI Assistants. It supports two resource types:
+This plugin provides APIs to install, update, and uninstall knowledge base artifacts for AI Assistants. It supports three resource types:
 
 - **Product Documentation** (`product_doc`): Elastic product documentation (Kibana, Elasticsearch, Observability, Security)
+- **OpenAPI specifications** (`openapi_spec`): Kibana and Elasticsearch API specifications
 - **Security Labs** (`security_labs`): Elastic Security Labs content
 
 ## Kibana API
@@ -17,11 +18,13 @@ All APIs accept an optional `resourceType` parameter. When omitted, it defaults 
 | --------------- | ----------------------------- | ----------------------------- |
 | `product_doc`   | Elastic product documentation | Kibana version (e.g., 8.18)   |
 | `security_labs` | Elastic Security Labs content | UTC timestamp (`YYYY.MM.DD-HHMMSS`; legacy `YYYY.MM.DD` still accepted for 9.3–9.5 BWC) |
-| `openapi_spec`  | Elastic open api spec         |                               |
+| `openapi_spec`  | Kibana and Elasticsearch API specifications | Kibana version (e.g., 8.18) |
 
 ### To install
 
 **Product Documentation (default):**
+
+On a fresh install, Kibana also installs the OpenAPI specifications when a compatible artifact is available for the same inference ID. Check `openApiStatus` separately from `overall` in the status response. A missing or failed OpenAPI installation does not invalidate the product documentation install.
 
 ```
 POST kbn://internal/product_doc_base/install

@@ -104,6 +104,8 @@ When using `feature_flags.overrides`, the keys must match the feature flag IDs r
 
 Some settings cannot be changed at runtime and must be present when Kibana starts: plugin `enabled` flags, or anything read during the plugin `setup` lifecycle (e.g., HTTP route registration). For these cases Scout supports **custom server configuration sets** that manage a local Kibana process.
 
+Tag suites that depend on a custom server configuration with the matching [`tags.local.*` deployment tags](./deployment-tags.md#scout-deployment-tags-local), so they only run against local servers. Add a comment beside the tags explaining which setting requires the custom configuration.
+
 ::::::{warning}
 ⚠️ Each custom config set requires its own dedicated local server instance, which adds CI cost. **Reach out to the Apps DX team before creating one** to make sure it is the right approach for your use case. If the flag you need can be toggled at runtime, prefer the [runtime approach](#scout-feature-flags-runtime) instead — it works everywhere, including Cloud.
 ::::::
@@ -132,6 +134,10 @@ Scout detects a custom config in two ways:
 
 1. **Path convention**: name your test directory `test/scout_<name>/` instead of `test/scout/` and Scout automatically maps it to the `<name>` config set.
 2. **Explicit flag**: pass `--serverConfigSet <name>` when starting the local server.
+
+::::::{note}
+A config set with no SAML provider must also set `skipSecurityIndexPreCreation: true`. After startup, Scout logs in over SAML to pre-create the Elasticsearch Security indexes, which cannot work without a SAML provider, so the flag makes it skip that step and the indexes are created on first use. A set that runs Elasticsearch with `xpack.security.enabled=false` is one example, and its suites also cannot use `requestAuth`, `samlAuth` or `browserAuth`.
+::::::
 
 ### Example [scout-feature-flags-custom-config-example]
 

@@ -612,9 +612,9 @@ describe('get mapbox color expression (via internal _getMbColor)', () => {
           'match',
           ['to-string', ['get', 'foobar']],
           'US',
-          '#00BDA0',
+          '#16C5C0',
           'CN',
-          '#93F0D9',
+          '#A6EDEA',
           'grey',
         ]);
       });

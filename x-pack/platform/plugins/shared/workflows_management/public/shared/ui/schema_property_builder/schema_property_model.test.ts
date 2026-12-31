@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { parseDocument } from 'yaml';
 import {
   applyTypeChange,
   createEmptySchemaProperty,
@@ -173,6 +174,41 @@ describe('schema_property_model', () => {
       });
     });
 
+    describe('an array of strings with fixed items (items.enum)', () => {
+      const inputs = {
+        type: 'object',
+        properties: {
+          envs: { type: 'array', items: { type: 'string', enum: ['dev', 'prod'] } },
+        },
+      };
+
+      it('keeps the items.enum of an input when the field is not edited', () => {
+        const parsed = parseInputsToSchemaProperties(inputs);
+        if (parsed === 'unsupported') throw new Error('expected editable inputs');
+
+        expect(parsed[0]).toMatchObject({
+          allowedValues: ['dev', 'prod'],
+          allowOtherValues: false,
+        });
+        expect(schemaPropertiesToJsonSchema(parsed).properties?.envs).toEqual(
+          inputs.properties.envs
+        );
+      });
+
+      it('writes a plain string array when there are no fixed items', () => {
+        const parsed = parseInputsToSchemaProperties({
+          type: 'object',
+          properties: { envs: { type: 'array', items: { type: 'string' } } },
+        });
+        if (parsed === 'unsupported') throw new Error('expected editable inputs');
+
+        expect(schemaPropertiesToJsonSchema(parsed).properties?.envs).toEqual({
+          type: 'array',
+          items: { type: 'string' },
+        });
+      });
+    });
+
     describe('legacy array inputs', () => {
       const legacyUnion = { anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }] };
       const legacyInputs = [
@@ -306,6 +342,46 @@ describe('schema_property_model', () => {
       ];
 
       expect(isBuilderEditableSchema(schemaPropertiesToJsonSchema(fields))).toBe(true);
+    });
+  });
+
+  describe('a property that has no schema yet', () => {
+    // `input_1:` with nothing after it is a property whose schema is `null`, as the YAML reads while it is typed.
+    it('reads it as a string field', () => {
+      const fields = parseInputsToSchemaProperties({
+        type: 'object',
+        properties: { input_1: null },
+      });
+
+      expect(fields).toEqual([expect.objectContaining({ name: 'input_1', type: 'string' })]);
+    });
+
+    it('reads one nested in an object the same way', () => {
+      const fields = parseInputsToSchemaProperties({
+        type: 'object',
+        properties: { o: { type: 'object', properties: { v: null } } },
+      });
+
+      expect(fields).toEqual([
+        expect.objectContaining({
+          name: 'o',
+          properties: [expect.objectContaining({ name: 'v', type: 'string' })],
+        }),
+      ]);
+    });
+
+    it('reads the inputs of every state on the way to a typed schema without failing', () => {
+      const typed = [
+        'inputs:',
+        '  type: object',
+        '  properties:',
+        '    input_1:',
+        '      type: number',
+      ].join('\n');
+      for (let length = 1; length <= typed.length; length++) {
+        const { inputs } = parseDocument(typed.slice(0, length)).toJS() as { inputs?: unknown };
+        expect(() => parseInputsToSchemaProperties(inputs)).not.toThrow();
+      }
     });
   });
 

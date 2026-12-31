@@ -34,7 +34,7 @@ const datasetColumns = [
   makeColumn('message', 'string', 'text'),
 ];
 
-/** Resolves the schema of `FROM <title>`, as the LIMIT 0 request would. */
+/** Resolves the schema of `FROM <title>`, as the DESCRIBE request would. */
 const seedDataset = (title: string, timeFieldName?: string) =>
   EsqlSource.create({ query: `FROM ${title}`, timeFieldName, resultColumns: datasetColumns });
 

@@ -10,6 +10,7 @@
 import React from 'react';
 import { render, screen, act, within } from '@testing-library/react';
 import { buildDataViewMock, deepMockedFields } from '@kbn/discover-utils/src/__mocks__';
+import { mockDataGridLayout } from '@kbn/discover-data-grid/mocks';
 import { About } from '.';
 import { buildHitMock } from '../../../../../__mocks__';
 import { setUnifiedDocViewerServices } from '../../../../../plugin';
@@ -70,7 +71,10 @@ const defaultProps = {
 };
 
 describe('About', () => {
+  let restoreLayout: () => void;
+
   beforeEach(() => {
+    restoreLayout = mockDataGridLayout();
     jest.clearAllMocks();
     mockUseFetchTraceRootSpanContext.mockReturnValue({
       span: undefined,
@@ -83,6 +87,10 @@ describe('About', () => {
         useFieldsMetadata: () => ({ fieldsMetadata: {} }),
       } as (typeof mockUnifiedDocViewerServices)['fieldsMetadata'],
     });
+  });
+
+  afterEach(() => {
+    restoreLayout();
   });
 
   describe('duration percentage', () => {

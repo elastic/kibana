@@ -52,12 +52,16 @@ export {
 } from './src/playwright/constants/api_headers';
 
 // Security-specific test enums
-export { AddExceptionButtonType } from './src/playwright/fixtures/test/page_objects';
+export {
+  AddExceptionButtonType,
+  SecurityCasesPage,
+} from './src/playwright/fixtures/test/page_objects';
 
 // re-exported test framework from @kbn/scout
 export {
   lighthouseTest,
   apiTest,
+  upgradeTest,
   globalSetupHook,
   globalTeardownHook,
   getPlaywrightTagsFor,

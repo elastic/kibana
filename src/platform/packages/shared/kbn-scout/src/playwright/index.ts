@@ -73,6 +73,8 @@ export { getPlaywrightTagsFor, tags } from './tags';
 // Test entrypoints
 export { test, spaceTest, lighthouseTest, globalSetupHook, globalTeardownHook } from './test/ui';
 export { apiTest } from './test/api';
+export { upgradeTest } from './test/upgrade';
+export type { UpgradeFixture } from './test/upgrade';
 
 // Test helpers for EUI components
 export * from './eui_components';
@@ -83,9 +85,11 @@ export * from './ui_components';
 // Page-object wrappers and helpers for shared Kibana surfaces.
 export {
   AppMenu,
+  CasesComponent,
   ContentListWrapper,
   EmbeddableAlertsTablePage,
   InspectorPage,
   ListingTable,
   PanelActions,
 } from './page_objects';
+export type { CasesComponentOptions } from './page_objects';

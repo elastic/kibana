@@ -966,6 +966,51 @@ describe('createSourceChangeListener', () => {
     expect(syncScheduledDiscovery).not.toHaveBeenCalled();
   });
 
+  // A space set up while the multi-space flag was on must still be taken down once it is off.
+  it.each<SourceChangeEvent>([
+    { type: 'deleted', source, request: { spaceId: 'marketing' } as KibanaRequest },
+    {
+      type: 'updated',
+      source: { ...source, enabled: false },
+      previous: source,
+      request: { spaceId: 'marketing' } as KibanaRequest,
+    },
+  ])('tears down a $type change outside the default space', async (event) => {
+    const {
+      listener,
+      enqueueReconciliation,
+      ensurePeriodicReconciliation,
+      syncContinuousOnboarding,
+      syncScheduledDiscovery,
+    } = setup();
+
+    await listener(event);
+
+    expect(enqueueReconciliation).toHaveBeenCalledWith({
+      sourceId: source.id,
+      sourceSlug: source.slug,
+      request: event.request,
+    });
+    expect(syncContinuousOnboarding).toHaveBeenCalledWith(event);
+    expect(syncScheduledDiscovery).toHaveBeenCalledWith(event);
+    // Periodic repair enables a workflow, which a space Nightshift does not run in must not get.
+    expect(ensurePeriodicReconciliation).not.toHaveBeenCalled();
+  });
+
+  it('ignores an enabling update made outside the default space', async () => {
+    const { listener, enqueueReconciliation } = setup();
+    const otherRequest = { spaceId: 'marketing' } as KibanaRequest;
+
+    await listener({
+      type: 'updated',
+      source: { ...source, esql_updated_at: 'new revision' },
+      previous: source,
+      request: otherRequest,
+    });
+
+    expect(enqueueReconciliation).not.toHaveBeenCalled();
+  });
+
   it('retains queued cleanup when periodic recovery setup fails', async () => {
     const { listener, enqueueReconciliation, ensurePeriodicReconciliation } = setup();
     ensurePeriodicReconciliation.mockRejectedValue(new Error('workflow installation unavailable'));

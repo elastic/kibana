@@ -252,6 +252,34 @@ describe('GraphVisualization', () => {
     });
   });
 
+  describe('entity view mode', () => {
+    it.each(['single', 'resolved'] as const)(
+      'forwards the %s mode to GraphInvestigation in entity mode',
+      async (entityViewMode) => {
+        render(<GraphVisualization {...ENTITY_PROPS} entityViewMode={entityViewMode} />);
+
+        await waitFor(() => expect(GraphInvestigation).toHaveBeenCalledTimes(1));
+        expect(jest.mocked(GraphInvestigation).mock.calls[0][0].entityViewMode).toBe(
+          entityViewMode
+        );
+      }
+    );
+
+    it('does not request origin details when no mode is given', async () => {
+      render(<GraphVisualization {...ENTITY_PROPS} />);
+
+      await waitFor(() => expect(GraphInvestigation).toHaveBeenCalledTimes(1));
+      expect(jest.mocked(GraphInvestigation).mock.calls[0][0].entityViewMode).toBeUndefined();
+    });
+
+    it('requests single mode in event mode, for the actors of the origin events', async () => {
+      render(<GraphVisualization {...EVENT_PROPS} />);
+
+      await waitFor(() => expect(GraphInvestigation).toHaveBeenCalledTimes(1));
+      expect(jest.mocked(GraphInvestigation).mock.calls[0][0].entityViewMode).toBe('single');
+    });
+  });
+
   describe('entity mode', () => {
     it('renders the wrapper and lazy-loads GraphInvestigation', async () => {
       const { getByTestId } = render(<GraphVisualization {...ENTITY_PROPS} />);

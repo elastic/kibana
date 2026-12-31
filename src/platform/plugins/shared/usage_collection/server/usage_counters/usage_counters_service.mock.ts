@@ -10,12 +10,13 @@
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import type { UsageCountersService } from './usage_counters_service';
 import type { UsageCounter } from './usage_counter';
-import type { UsageCountersServiceSetup } from './types';
+import type { InternalUsageCountersServiceSetup } from './types';
 
 const createSetupContractMock = () => {
-  const setupContract: jest.Mocked<UsageCountersServiceSetup> = {
+  const setupContract: jest.Mocked<InternalUsageCountersServiceSetup> = {
     createUsageCounter: jest.fn(),
     getUsageCounterByDomainId: jest.fn(),
+    incrementCounter: jest.fn(),
   };
 
   setupContract.createUsageCounter.mockImplementation(
@@ -26,7 +27,6 @@ const createSetupContractMock = () => {
         incrementCounter: jest.fn(),
       }) as unknown as jest.Mocked<UsageCounter>
   );
-
   return setupContract;
 };
 

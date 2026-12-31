@@ -9,7 +9,9 @@ import React from 'react';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { OBSERVABLE_TYPE_IPV4 } from '../../../../common/constants';
 import { basicCase } from '../../../containers/mock';
+import { createObservablesListMock } from '../../observables/use_observables_list.mock';
 import { CaseViewObservables } from './case_view_observables';
 import { renderWithTestingProviders } from '../../../common/mock';
 import { useCasesFeatures } from '../../../common/use_cases_features';
@@ -29,21 +31,21 @@ describe('Case View Page observables tab', () => {
     renderWithTestingProviders(
       <CaseViewObservables
         caseData={basicCase}
-        observables={basicCase.observables}
-        isLoading={false}
+        list={createObservablesListMock()}
         onUpdateField={jest.fn()}
       />
     );
 
-    expect((await screen.findAllByTestId('cases-observables-add')).length).toBe(2);
+    // The list has rows, so only the utility bar offers to add one.
+    expect((await screen.findAllByTestId('cases-observables-add')).length).toBe(1);
+    expect(screen.getByTestId('cases-observables-table-results-count')).toBeInTheDocument();
   });
 
   it('should render the observable table', async () => {
     renderWithTestingProviders(
       <CaseViewObservables
         caseData={basicCase}
-        observables={basicCase.observables}
-        isLoading={false}
+        list={createObservablesListMock()}
         onUpdateField={jest.fn()}
       />
     );
@@ -56,8 +58,7 @@ describe('Case View Page observables tab', () => {
     renderWithTestingProviders(
       <CaseViewObservables
         caseData={{ ...basicCase, settings: { ...basicCase.settings, extractObservables: false } }}
-        observables={basicCase.observables}
-        isLoading={false}
+        list={createObservablesListMock()}
         onUpdateField={onUpdateField}
       />
     );
@@ -71,17 +72,40 @@ describe('Case View Page observables tab', () => {
     });
   });
 
-  it('returns null when searching and no observables match', () => {
-    const { container } = renderWithTestingProviders(
+  it('counts every observable of the case when nothing filters the list', () => {
+    renderWithTestingProviders(
       <CaseViewObservables
-        caseData={basicCase}
-        observables={[]}
-        isLoading={false}
-        searchTerm="foobar"
+        caseData={{ ...basicCase, totalObservables: 120 }}
+        list={createObservablesListMock({ total: 2 })}
         onUpdateField={jest.fn()}
       />
     );
 
-    expect(container).toBeEmptyDOMElement();
+    expect(screen.getByTestId('case-view-attachment-badge-observables')).toHaveTextContent('120');
+  });
+
+  it('counts the matches while searching', () => {
+    renderWithTestingProviders(
+      <CaseViewObservables
+        caseData={{ ...basicCase, totalObservables: 120 }}
+        list={createObservablesListMock({ total: 2 })}
+        searchTerm="10.0"
+        onUpdateField={jest.fn()}
+      />
+    );
+
+    expect(screen.getByTestId('case-view-attachment-badge-observables')).toHaveTextContent('2');
+  });
+
+  it('counts the matches while filtering by type', () => {
+    renderWithTestingProviders(
+      <CaseViewObservables
+        caseData={{ ...basicCase, totalObservables: 120 }}
+        list={createObservablesListMock({ total: 2, selectedTypeKeys: [OBSERVABLE_TYPE_IPV4.key] })}
+        onUpdateField={jest.fn()}
+      />
+    );
+
+    expect(screen.getByTestId('case-view-attachment-badge-observables')).toHaveTextContent('2');
   });
 });

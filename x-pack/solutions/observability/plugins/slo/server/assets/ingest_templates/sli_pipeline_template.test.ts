@@ -7,6 +7,7 @@
 
 import { createSLO } from '../../services/fixtures/slo';
 import { getSLIPipelineTemplate } from './sli_pipeline_template';
+import { getSLIRoutingProcessors } from './sli_routing_pipeline_template';
 
 describe('getSLIPipelineTemplate', () => {
   it('handles slo with groupBy having empty string', () => {
@@ -25,5 +26,19 @@ describe('getSLIPipelineTemplate', () => {
     });
 
     expect(getSLIPipelineTemplate(slo, 'default')).toMatchSnapshot();
+  });
+
+  it('routes through the shared routing pipeline before the custom pipelines', () => {
+    const { processors = [] } = getSLIPipelineTemplate(createSLO({ id: 'irrelevant' }), 'default');
+    const routingIndex = processors.findIndex((processor) => processor?.pipeline);
+
+    expect(processors.some((processor) => processor?.date_index_name)).toBe(false);
+    expect(processors.slice(routingIndex - 2, routingIndex + 1)).toEqual(
+      getSLIRoutingProcessors(3.6)
+    );
+    expect(processors.slice(-2).map((processor) => processor?.pipeline?.name)).toEqual([
+      'slo-rollup-global@custom',
+      'slo-irrelevant@custom',
+    ]);
   });
 });

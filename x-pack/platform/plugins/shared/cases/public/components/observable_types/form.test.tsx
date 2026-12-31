@@ -9,7 +9,8 @@ import React from 'react';
 
 import { renderWithTestingProviders } from '../../common/mock';
 import { ObservableTypesForm, type ObservableTypesFormProps } from './form';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { FormState } from '../configure_cases/flyout';
 import type { ObservableTypeConfiguration } from '../../../common/types/domain/configure/v1';
 import type { ObservableTypeFormValue } from './observable_type_rows';
@@ -213,5 +214,62 @@ describe('ObservableTypesForm value pattern length', () => {
     const { isValid } = await formState!.submit();
 
     expect(isValid).toBe(false);
+  });
+
+  describe('fields to extract from', () => {
+    let formState: FormState<ObservableTypeFormValue>;
+    const onChangeState = (state: FormState<ObservableTypeFormValue>) => (formState = state);
+
+    it('returns the fields of the initial value on submit', async () => {
+      renderWithTestingProviders(
+        <ObservableTypesForm
+          onChange={onChangeState}
+          initialValue={{
+            key: 'initial-key',
+            label: 'initial label',
+            paths: [{ path: 'user.badge', enabled: true }],
+          }}
+        />
+      );
+
+      expect(await screen.findByTestId('observable-type-path-input-initial-key')).toBeVisible();
+
+      await waitFor(() => expect(formState).not.toBeUndefined());
+      const { data } = await formState.submit();
+
+      expect(data.paths).toEqual([{ path: 'user.badge', enabled: true }]);
+    });
+
+    it('returns a field that the user adds before the save', async () => {
+      renderWithTestingProviders(
+        <ObservableTypesForm
+          onChange={onChangeState}
+          initialValue={{ key: 'initial-key', label: 'initial label' }}
+        />
+      );
+
+      const input = within(await screen.findByTestId('observable-type-path-input-initial-key'));
+      await userEvent.type(input.getByRole('combobox'), 'user.badge{Enter}');
+      await waitFor(() =>
+        expect(screen.getByTestId('observable-type-path-name')).toHaveTextContent('user.badge')
+      );
+
+      const { data } = await formState.submit();
+
+      expect(data.paths).toEqual([{ path: 'user.badge', enabled: true }]);
+    });
+
+    it('does not show the fields when auto-extraction is not available', async () => {
+      renderWithTestingProviders(
+        <ObservableTypesForm
+          onChange={onChangeState}
+          initialValue={null}
+          showValuePattern={false}
+        />
+      );
+
+      expect(await screen.findByTestId('observable-types-form')).toBeInTheDocument();
+      expect(screen.queryByTestId('observable-types-form-paths')).not.toBeInTheDocument();
+    });
   });
 });

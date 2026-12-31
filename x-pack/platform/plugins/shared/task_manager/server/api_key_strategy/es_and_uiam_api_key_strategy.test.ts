@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { SavedObjectsBulkCreateObject } from '@kbn/core/server';
 import { coreMock, loggingSystemMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { ApiKeyType } from '../config';
@@ -256,6 +257,22 @@ describe('EsAndUiamApiKeyStrategy', () => {
 
       expect(strategy.getApiKeyForFakeRequest(task)).toBeUndefined();
       expect(recordTaskRunSpy).toHaveBeenCalledWith('none', 'not_set');
+    });
+
+    test('skips task-run and fallback telemetry when recordTelemetry is false', () => {
+      const { strategy } = createStrategy(ApiKeyType.UIAM);
+      const task = mockTaskInstance({
+        apiKey: 'es-key',
+        userScope: {
+          apiKeyId: 'es-key-id',
+          apiKeyCreatedByUser: false,
+          spaceId: asSpaceId('default'),
+        },
+      });
+
+      expect(strategy.getApiKeyForFakeRequest(task, { recordTelemetry: false })).toBe('es-key');
+      expect(recordTaskRunSpy).not.toHaveBeenCalled();
+      expect(recordUiamApiKeyFallbackSpy).not.toHaveBeenCalled();
     });
   });
 
@@ -1120,6 +1137,16 @@ describe('EsAndUiamApiKeyStrategy', () => {
       const { strategy } = createStrategy();
       const logger = loggingSystemMock.createLogger();
       const soClient = savedObjectsClientMock.create();
+      soClient.bulkCreate.mockImplementation(
+        async (objects: Array<SavedObjectsBulkCreateObject<unknown>>) => ({
+          saved_objects: objects.map(({ type, attributes }) => ({
+            id: 'queued',
+            type,
+            attributes,
+            references: [],
+          })),
+        })
+      );
 
       await strategy.markForInvalidation(
         [{ apiKeyId: 'es-key-id' }, { apiKeyId: 'uiam-key-id', uiamApiKey: 'essu_uiam-key' }],
@@ -1127,6 +1154,7 @@ describe('EsAndUiamApiKeyStrategy', () => {
         soClient
       );
 
+      expect(logger.error).not.toHaveBeenCalled();
       expect(soClient.bulkCreate).toHaveBeenCalledWith([
         {
           attributes: { apiKeyId: 'es-key-id', createdAt: expect.any(String) },

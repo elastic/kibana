@@ -17,6 +17,8 @@ import {
   EuiText,
   EuiTitle,
 } from '@elastic/eui';
+import type { SequentialTriageReplayResponse } from '../../common/triager_replay';
+import { SequentialTriageView } from './sequential_triage_view';
 import type { JudgeCaseReplayResponse } from '../../common/judge_case_replay';
 import type { ReconcileRulesResponse } from '../../common/reconcile';
 import { CasesView } from './judge_case/cases_view';
@@ -31,6 +33,7 @@ export type ActionOutcome =
   | { view: 'tick'; response: TickResult }
   | { view: 'reconcile'; response: ReconcileRulesResponse }
   | { view: 'cases'; response: JudgeCaseReplayResponse }
+  | { view: 'sequentialTriage'; response: SequentialTriageReplayResponse }
   | { view: 'raw'; response: unknown };
 
 /** What one call returned, kept for the session so consecutive runs can be compared. */
@@ -67,6 +70,8 @@ function OutcomeView({
       return <ReconcileResultView result={outcome.response} />;
     case 'cases':
       return <CasesView result={outcome.response} />;
+    case 'sequentialTriage':
+      return <SequentialTriageView result={outcome.response} />;
     case 'raw':
       return null;
   }

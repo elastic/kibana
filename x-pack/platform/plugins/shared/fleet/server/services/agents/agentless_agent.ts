@@ -738,6 +738,9 @@ class AgentlessAgentServiceImpl implements AgentlessAgentService {
         cert: tlsConfig.certificate,
         key: tlsConfig.key,
         ca: tlsConfig.certificateAuthorities,
+        // The CA bundle holds an intermediate CA and not the root. Trust any CA in the bundle as an anchor,
+        // as the rest of the platform does, so verification does not require the chain up to the root.
+        allowPartialTrustChain: true,
       }),
     };
   }

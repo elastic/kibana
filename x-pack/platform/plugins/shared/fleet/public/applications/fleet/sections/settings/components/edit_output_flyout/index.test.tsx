@@ -1447,10 +1447,6 @@ describe('EditOutputFlyout', () => {
 
   it('should remove the stored secret key of an elasticsearch output when the user clears it', async () => {
     // the API keeps a stored secret an update leaves out, so a cleared one is sent as null
-    jest
-      .spyOn(ExperimentalFeaturesService, 'get')
-      .mockReturnValue({ enableSSLSecrets: true } as any);
-
     mockedUseFleetStatus.mockReturnValue({
       isLoading: false,
       isReady: true,
@@ -1485,10 +1481,6 @@ describe('EditOutputFlyout', () => {
   });
 
   it('should keep the stored secret key of an elasticsearch output the user does not change', async () => {
-    jest
-      .spyOn(ExperimentalFeaturesService, 'get')
-      .mockReturnValue({ enableSSLSecrets: true } as any);
-
     mockedUseFleetStatus.mockReturnValue({
       isLoading: false,
       isReady: true,

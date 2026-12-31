@@ -34,12 +34,14 @@ describe('WorkflowExecutionSettings', () => {
       settings: {
         timeout: '20m',
         'max-step-size': '10mb',
+        timezone: 'Europe/Rome',
         concurrency: { key: '{{ id }}', strategy: 'drop', max: 2 },
       },
     });
 
     expect(screen.getByTestId('workflowSettingsTimeoutInput')).toHaveValue('20m');
     expect(screen.getByTestId('workflowSettingsMaxStepSizeInput')).toHaveValue('10mb');
+    expect(screen.getByTestId('workflowSettingsTimezoneSelect')).toHaveValue('Europe/Rome');
     expect(screen.getByTestId('workflowSettingsConcurrencyKeyInput')).toHaveValue('{{ id }}');
     expect(screen.getByTestId('workflowSettingsConcurrencyStrategySelect')).toHaveValue('drop');
     expect(screen.getByTestId('workflowSettingsConcurrencyMaxInput')).toHaveValue(2);
@@ -73,8 +75,29 @@ describe('WorkflowExecutionSettings', () => {
     expect(onCommit).toHaveBeenCalledWith({
       timeout: null,
       'max-step-size': null,
+      timezone: null,
       concurrency: { strategy: 'cancel-in-progress' },
     });
+  });
+
+  it('writes the time zone as soon as it is chosen, and removes it when "Not set" is chosen', () => {
+    const { onCommit } = renderSettings();
+
+    fireEvent.change(screen.getByTestId('workflowSettingsTimezoneSelect'), {
+      target: { value: 'Europe/Rome' },
+    });
+    expect(onCommit).toHaveBeenLastCalledWith(expect.objectContaining({ timezone: 'Europe/Rome' }));
+
+    fireEvent.change(screen.getByTestId('workflowSettingsTimezoneSelect'), {
+      target: { value: '' },
+    });
+    expect(onCommit).toHaveBeenLastCalledWith(expect.objectContaining({ timezone: null }));
+  });
+
+  it('keeps showing a time zone the list does not know instead of "Not set"', () => {
+    renderSettings({ settings: { timezone: 'Mars/Olympus' } });
+
+    expect(screen.getByTestId('workflowSettingsTimezoneSelect')).toHaveValue('Mars/Olympus');
   });
 
   it('offers the queue settings only for the queue strategy', () => {

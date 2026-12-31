@@ -14,7 +14,6 @@ import { computeRuleId } from '../../../server/lib/knowledge_indicators/helpers/
 
 interface PromoteResponse {
   promoted: number;
-  skipped_stats: number;
   skipped_ineligible: number;
 }
 
@@ -59,10 +58,8 @@ export async function seedQueries(
   }
 
   const promotion = promoteRes.data as PromoteResponse;
-  if (promotion.skipped_stats > 0 || promotion.skipped_ineligible > 0) {
-    throw new Error(
-      `Query promotion skipped ${promotion.skipped_stats} STATS and ${promotion.skipped_ineligible} ineligible queries`
-    );
+  if (promotion.skipped_ineligible > 0) {
+    throw new Error(`Query promotion skipped ${promotion.skipped_ineligible} ineligible queries`);
   }
 
   return prepared.map(({ q, queryId, esql }) => ({

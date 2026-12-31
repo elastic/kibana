@@ -10,13 +10,10 @@ export {
   type QueriesGetResponse,
   type QueryFeature,
   type QueryLink,
-  type QueryType,
   type SignificantEventType,
   type StreamQuery,
   CRITICAL_SEVERITY_THRESHOLD,
   HIGH_SEVERITY_THRESHOLD,
-  QUERY_TYPE_MATCH,
-  QUERY_TYPE_STATS,
   SIGNIFICANT_EVENT_TYPE_CONFIGURATION,
   SIGNIFICANT_EVENT_TYPE_ERROR,
   SIGNIFICANT_EVENT_TYPE_OPERATIONAL,
@@ -28,7 +25,6 @@ export {
   isExpirable,
   isExpired,
   queryFeatureSchema,
-  queryTypeSchema,
   significantEventTypeSchema,
   upsertStreamQueryRequestSchema,
 } from './src/queries';
@@ -211,6 +207,7 @@ export { NightshiftNoModelAvailableError } from './src/nightshift_no_model_avail
 
 export {
   NIGHTSHIFT_DEFAULT_MODELS,
+  NIGHTSHIFT_DETECTION_TRIAGER_INFERENCE_FEATURE_ID,
   NIGHTSHIFT_INFERENCE_FEATURE_IDS,
   NIGHTSHIFT_INFERENCE_PARENT_FEATURE_ID,
   NIGHTSHIFT_INVESTIGATION_INFERENCE_FEATURE_ID,

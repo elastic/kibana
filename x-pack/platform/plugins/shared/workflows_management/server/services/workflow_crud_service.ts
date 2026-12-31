@@ -6,6 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import Boom from '@hapi/boom';
 import { chunk } from 'lodash';
 import { randomBytes } from 'node:crypto';
 
@@ -24,18 +25,21 @@ import {
 import {
   type CreateWorkflowCommand,
   type EsWorkflow,
-  getPageTriggerId,
+  getFormTriggerId,
+  getRunAsServiceAccountId,
   getWorkflowAccessDecisions,
-  isPageTrigger,
+  isFormTrigger,
   NonTerminalExecutionStatuses,
   pickTemplateOriginFields,
   storedWorkflowAccessControlSchema,
   type TemplateOriginFields,
   toCustomTriggerSchemaConfigs,
   type UpdatedWorkflowResponseDto,
+  type UpdateWorkflowCommand,
   type WorkflowDetailDto,
   type WorkflowYaml,
 } from '@kbn/workflows';
+import { WorkflowNotFoundError } from '@kbn/workflows/common/errors';
 import type { ManagedFilter } from '@kbn/workflows/server';
 import {
   buildWorkflowFilters,
@@ -46,14 +50,17 @@ import type { WorkflowPartialDetailDto } from '@kbn/workflows/types/v1';
 
 import { InvalidYamlSchemaError, WorkflowConflictError } from '@kbn/workflows-yaml';
 import type { z } from '@kbn/zod/v4';
+import { OwnerCredentialProvider } from './owner_credential_provider';
 import type { WorkflowCrudDeps } from './types';
 import {
   assertWorkflowOperation,
   getWorkflowDeleteOperation,
   WORKFLOW_READ_ACCESS_QUERY,
+  WorkflowAccessControlService,
 } from './workflow_access_control';
 import type { WorkflowAccessAuditContext } from './workflow_access_control';
 import { WorkflowAccessDeniedError } from './workflow_access_denied_error';
+import { WorkflowIdentities } from './workflow_identities';
 import type {
   IndexWorkflowDocumentOptions,
   ManagedWorkflowOrphan,
@@ -64,6 +71,7 @@ import type {
   WorkflowDocumentGetOptions,
   WriteWorkflowDocumentWithOccParams,
 } from './workflow_occ_types';
+import { getSavedRunAs, prepareRunAsSave } from './workflow_run_as';
 import {
   ensureManagedOrphanDisablePreservesBinding,
   ensureManagedOrphanUnchanged,
@@ -100,8 +108,10 @@ import {
   getTriggerTypesFromDefinition,
   keepEnabledUnlessDeclared,
   prepareWorkflowDocumentFromYaml,
+  readYamlRunAs,
 } from '../api/lib/workflow_prepare';
 import type { DeleteWorkflowsResponse } from '../api/workflows_management_api';
+import { assertGlobalWorkflowUsesNoSecrets } from '../lib/assert_global_workflow_uses_no_secrets';
 import type { BulkFailureEntry, BulkWorkflowEntry } from '../lib/bulk_id_helpers';
 import {
   deduplicateUserIds,
@@ -119,7 +129,7 @@ import {
 } from '../lib/transient_es_errors';
 import { WorkflowHistoryEventNotFoundError } from '../lib/workflow_history_event_not_found_error';
 import { resolveUniqueWorkflowIds, validateWorkflowId } from '../lib/workflow_id_resolver';
-import { applyWorkflowVersion } from '../lib/workflow_version';
+import { applyWorkflowVersion, nextWorkflowUpdatedAt } from '../lib/workflow_version';
 import { workflowIndexName } from '../storage/workflow_storage';
 import type { WorkflowProperties } from '../storage/workflow_storage';
 import { scheduleWorkflowTriggers } from '../task_defs/schedule_workflow_triggers';
@@ -180,8 +190,15 @@ const toBulkItemError = (error: estypes.ErrorCause, status: number): Error => {
     : new Error(message);
 };
 
+/** Only the management API consumes visibility, to retire search entries after a private save. */
+export interface WorkflowSaveVisibility {
+  isPrivate?: boolean;
+  visibilitySynced?: boolean;
+  visibilityBestEffort?: boolean;
+}
+
 interface ApplyWorkflowUpdateResult {
-  response: UpdatedWorkflowResponseDto;
+  response: UpdatedWorkflowResponseDto & WorkflowSaveVisibility;
   finalData: WorkflowProperties;
 }
 
@@ -201,14 +218,65 @@ type SuccessfullyWrittenBulkEntry = BulkWorkflowEntry & {
   workflowData: WorkflowProperties;
 };
 
-const hasPageTrigger = (definition: WorkflowYaml | null | undefined): boolean =>
-  Boolean(definition?.triggers.some(isPageTrigger));
+const hasFormTrigger = (definition: WorkflowYaml | null | undefined): boolean =>
+  Boolean(definition?.triggers.some(isFormTrigger));
 
-const getPageIds = (definition: WorkflowYaml | null | undefined): Set<string> =>
-  new Set(definition?.triggers.filter(isPageTrigger).map(getPageTriggerId));
+const getFormIds = (definition: WorkflowYaml | null | undefined): Set<string> =>
+  new Set(definition?.triggers.filter(isFormTrigger).map(getFormTriggerId));
 
 export class WorkflowCrudService {
-  constructor(private readonly deps: WorkflowCrudDeps) {}
+  readonly identities: WorkflowIdentities;
+  private accessControlService?: WorkflowAccessControlService;
+  private readonly ownerCredentials: OwnerCredentialProvider;
+  private onPrivateVisibilityCleanup?: WorkflowCrudDeps['onPrivateVisibilityCleanup'];
+
+  constructor(private readonly deps: WorkflowCrudDeps) {
+    this.identities = new WorkflowIdentities(deps.getCoreStart, deps.runAsModesEnabled);
+    this.ownerCredentials = new OwnerCredentialProvider(deps, this.identities);
+    this.onPrivateVisibilityCleanup = deps.onPrivateVisibilityCleanup;
+  }
+
+  public setPrivateVisibilityCleanup(
+    cleanup?: WorkflowCrudDeps['onPrivateVisibilityCleanup']
+  ): void {
+    this.onPrivateVisibilityCleanup = cleanup;
+  }
+
+  public get access(): WorkflowAccessControlService {
+    return (this.accessControlService ??= new WorkflowAccessControlService(
+      this.deps.getCoreStart(),
+      this,
+      this.deps.authz,
+      this.identities
+    ));
+  }
+
+  async getSavedWorkflowRunAs(id: string, spaceId: string): Promise<string | undefined> {
+    const source = await this.getWorkflowDocumentSource(id, spaceId);
+    return getSavedRunAs(source);
+  }
+
+  async repairRunAs(id: string, spaceId: string, request: KibanaRequest): Promise<void> {
+    if (!this.identities.runAsModesEnabled || request.spaceId !== spaceId) {
+      throw Boom.forbidden('Run as repair is not available in this space.');
+    }
+    const document = await this.getWorkflowDocumentSource(id, spaceId);
+    if (!document) throw new WorkflowNotFoundError(id);
+    await this.access.assertAccess({ ...document, id }, 'edit', request, {
+      allowAdminOverride: false,
+    });
+    await this.ownerCredentials.repair(document, request);
+  }
+
+  private async toWorkflowDto(
+    id: string,
+    document: WorkflowProperties
+  ): Promise<WorkflowDetailDto> {
+    return Object.assign(
+      transformStorageDocumentToWorkflowDto(id, document),
+      await this.ownerCredentials.status(document)
+    );
+  }
 
   async logWorkflowChangesAfterWrite(params: {
     workflows: Array<{ id: string; document: WorkflowProperties }>;
@@ -376,7 +444,10 @@ export class WorkflowCrudService {
       for (const [id, previous] of documents) {
         const { source } = previous;
         // Bound workflows can't be written in bulk (see bulkWriteWorkflowDocuments).
-        if (source.calledWorkflowIdsIndexed !== true && !source.definition?.settings?.run_as) {
+        if (
+          source.calledWorkflowIdsIndexed !== true &&
+          !getRunAsServiceAccountId(source.definition?.settings)
+        ) {
           writes.push({
             id,
             previous,
@@ -410,12 +481,20 @@ export class WorkflowCrudService {
     for (const [writeIndex, { id, document, previous }] of writes.entries()) {
       // Backstop for any caller. ManagedWorkflowsService is the main guard: it refuses bound
       // workflows before writing.
-      if (document.definition?.settings?.run_as || previous?.source.definition?.settings?.run_as) {
+      if (
+        getRunAsServiceAccountId(document.definition?.settings) ||
+        getRunAsServiceAccountId(previous?.source.definition?.settings)
+      ) {
         results[writeIndex] = {
           status: 'failed',
           error: new Error(
             `Workflow ${id} is bound to a service account and cannot be written in bulk.`
           ),
+        };
+      } else if (getSavedRunAs(document) !== getSavedRunAs(previous?.source)) {
+        results[writeIndex] = {
+          status: 'failed',
+          error: new Error('Changing Run as requires a user request.'),
         };
       } else {
         operationWriteIndexes.push(writeIndex);
@@ -487,7 +566,10 @@ export class WorkflowCrudService {
     id: string,
     spaceId: string
   ): Promise<
-    (Pick<VersionedWorkflowDocument, 'seqNo' | 'primaryTerm'> & { accountId?: string }) | null
+    | (Pick<VersionedWorkflowDocument, 'seqNo' | 'primaryTerm'> & {
+        accountId?: string;
+      })
+    | null
   > {
     try {
       // A real-time GET observes writes that are not yet visible to search.
@@ -509,7 +591,7 @@ export class WorkflowCrudService {
         primaryTerm: response._primary_term,
         accountId: response._source?.deleted_at
           ? undefined
-          : response._source?.definition?.settings?.run_as,
+          : getRunAsServiceAccountId(response._source.definition?.settings),
       };
     } catch (error) {
       if (isNotFoundError(error)) return null;
@@ -523,17 +605,18 @@ export class WorkflowCrudService {
     options?: IndexWorkflowDocumentOptions
   ): Promise<{ seqNo: number; primaryTerm: number }> {
     const bindings = this.deps.getServiceAccountBindings?.();
-    const accountId = document.definition?.settings?.run_as;
+    const accountId = getRunAsServiceAccountId(document.definition?.settings);
     const previous =
       options?.previousDocument ??
-      ((bindings || this.deps.pagesSystemClient) && !options?.create
+      (!options?.create
         ? await this.getWorkflowDocumentSource(id, document.spaceId, {
             includeDeleted: true,
             includeGlobal: true,
           })
         : null);
+    const previousAccountId = getRunAsServiceAccountId(previous?.definition?.settings);
     const write = async () => {
-      await this.updatePagesBeforeWrite(id, previous, document, options?.request);
+      await this.updateFormsBeforeWrite(id, previous, document, options?.request);
       const response = await this.deps.workflowStorage.getClient().index({
         id,
         document,
@@ -550,6 +633,39 @@ export class WorkflowCrudService {
         );
       }
 
+      if (previous?.run_as_activation_id !== document.run_as_activation_id) {
+        await this.ownerCredentials
+          .afterWrite(previous, document, options?.request)
+          .catch((error) => {
+            this.deps.logger.warn(
+              `Could not reconcile the owner credential after saving workflow ${id}: ${
+                error instanceof Error ? error.message : String(error)
+              }`,
+              {
+                labels: {
+                  workflow_id: id,
+                  ...(previous?.workflowUid || document.workflowUid
+                    ? { workflow_uid: previous?.workflowUid ?? document.workflowUid }
+                    : {}),
+                  space_id: previous?.spaceId ?? document.spaceId,
+                  ...(previous?.run_as_activation_id
+                    ? { previous_activation_id: previous.run_as_activation_id }
+                    : {}),
+                  ...(document.run_as_activation_id
+                    ? { next_activation_id: document.run_as_activation_id }
+                    : {}),
+                },
+              }
+            );
+          });
+      }
+      if (
+        options?.request &&
+        (options.accessControl ||
+          (document.run_as_activation_id && !previous?.run_as_activation_id))
+      ) {
+        this.access.recordAccessChange(id, options.request, document, previous);
+      }
       return { seqNo: response._seq_no, primaryTerm: response._primary_term };
     };
     if (options?.managedOrphanDisable) {
@@ -567,7 +683,16 @@ export class WorkflowCrudService {
       });
       return write();
     }
-    if (!accountId && !previous?.definition?.settings?.run_as) return write();
+    await prepareRunAsSave({
+      id,
+      previous,
+      document,
+      request: options?.request,
+      input: options?.accessControl,
+      identities: this.identities,
+      access: this.access,
+    });
+    if (!accountId && !previousAccountId) return write();
     if (!bindings) throw new Error('Service account bindings are unavailable.');
     return withWorkflowBindingChange({
       getSpaceId: this.deps.getSpaceId,
@@ -577,7 +702,7 @@ export class WorkflowCrudService {
       workflowId: id,
       spaceId: document.spaceId,
       request: options?.request,
-      previousAccountId: previous?.definition?.settings?.run_as,
+      previousAccountId,
       accountId,
       getWorkflowRevision: () => this.getWorkflowRevision(id, document.spaceId),
       write,
@@ -594,9 +719,12 @@ export class WorkflowCrudService {
 
   private getReadModifyWriteOccWriter(
     spaceId: string,
-    maxRetries?: number,
-    getOptions?: WorkflowDocumentGetOptions,
-    request?: KibanaRequest,
+    {
+      maxRetries,
+      getOptions,
+      request,
+      accessControl,
+    }: Omit<ReadModifyWriteWorkflowDocumentParams, 'mutate'>,
     managedOrphanDisable?: ManagedWorkflowOrphan
   ): OccWriter<WorkflowProperties> {
     const resolvedMaxRetries = maxRetries ?? DEFAULT_MAX_RETRIES;
@@ -622,6 +750,7 @@ export class WorkflowCrudService {
           request,
           previousDocument,
           managedOrphanDisable,
+          accessControl,
         }),
       logger: this.deps.logger,
       maxRetries: resolvedMaxRetries,
@@ -686,12 +815,7 @@ export class WorkflowCrudService {
     params: ReadModifyWriteWorkflowDocumentParams
   ): Promise<WorkflowProperties> {
     return this.runOccWrite(id, async () => {
-      const writer = this.getReadModifyWriteOccWriter(
-        spaceId,
-        params.maxRetries,
-        params.getOptions,
-        params.request
-      );
+      const writer = this.getReadModifyWriteOccWriter(spaceId, params);
       const { document } = await writer.readModifyWrite({
         id,
         mutate: (existing) => applyWorkflowVersion(params.mutate(existing), existing),
@@ -710,6 +834,11 @@ export class WorkflowCrudService {
     yaml: string;
     isManaged: boolean;
   }): Promise<{ id: string; workflowData: WorkflowProperties; definition?: WorkflowYaml }> {
+    assertGlobalWorkflowUsesNoSecrets({
+      yaml: params.yaml,
+      spaceId: params.spaceId,
+      secretsEnabled: this.deps.secretsEnabled,
+    });
     const allTriggerDefinitions = this.deps.workflowsExtensions?.getAllTriggerDefinitions() ?? [];
     const registeredTriggers = toCustomTriggerSchemaConfigs(allTriggerDefinitions);
     let zodSchema: z.ZodType;
@@ -736,15 +865,11 @@ export class WorkflowCrudService {
       triggerDefinitions,
       logger: this.deps.logger,
       isManaged: params.isManaged,
+      secretsEnabled: this.deps.secretsEnabled,
+      compareRunAsOnWrite: Boolean(params.request),
     });
-    const profileId = params.request
-      ? ((await this.deps
-          .getCoreStart()
-          .userProfile.getCurrentProfileId({ request: params.request })) ?? undefined)
-      : undefined;
-    if (profileId) {
-      prepared.workflowData.owner_id = profileId;
-      prepared.workflowData.access_control = { access_mode: 'public', entries: [] };
+    if (params.request) {
+      Object.assign(prepared.workflowData, await this.identities.getCreationFields(params.request));
     }
     return prepared;
   }
@@ -806,7 +931,7 @@ export class WorkflowCrudService {
   async getWorkflow(
     id: string,
     spaceId: string,
-    options?: { includeDeleted?: boolean }
+    options?: { includeDeleted?: boolean; runAsStatusFor?: KibanaRequest }
   ): Promise<WorkflowDetailDto | null> {
     try {
       const source = await this.getWorkflowDocumentSource(id, spaceId, {
@@ -816,7 +941,16 @@ export class WorkflowCrudService {
       if (!source) {
         return null;
       }
-      return transformStorageDocumentToWorkflowDto(id, source);
+      const workflow = transformStorageDocumentToWorkflowDto(id, source);
+      // Internal lookups (including draft tests and access checks) need no identity task.
+      if (
+        options?.runAsStatusFor &&
+        getSavedRunAs(source) === 'owner' &&
+        (await this.access.checkAccess(workflow, 'read', options.runAsStatusFor))
+      ) {
+        Object.assign(workflow, await this.ownerCredentials.status(source));
+      }
+      return workflow;
     } catch (error) {
       if (isNotFoundError(error)) {
         return null;
@@ -929,15 +1063,12 @@ export class WorkflowCrudService {
       logger: this.deps.logger,
       // Only the managed workflows service creates managed workflows, through prepareWorkflowDocumentForStorage.
       isManaged: false,
+      secretsEnabled: this.deps.secretsEnabled,
+      compareRunAsOnWrite: this.identities.runAsModesEnabled,
     });
     Object.assign(workflowData, pickTemplateOriginFields(options?.templateOrigin));
 
-    const profileId =
-      (await this.deps.getCoreStart().userProfile.getCurrentProfileId({ request })) ?? undefined;
-    if (profileId) {
-      workflowData.owner_id = profileId;
-      workflowData.access_control = { access_mode: 'public', entries: [] };
-    }
+    Object.assign(workflowData, await this.identities.getCreationFields(request));
 
     let id = baseId;
     if (workflow.id) {
@@ -965,6 +1096,7 @@ export class WorkflowCrudService {
       baseId,
       isUserSupplied: Boolean(workflow.id),
       document: workflowData,
+      accessControl: workflow.access_control,
       request,
     });
 
@@ -988,13 +1120,13 @@ export class WorkflowCrudService {
       logger: this.deps.logger,
     });
 
-    await this.syncWorkflowPages(
+    await this.syncWorkflowForms(
       [{ id, definition: workflowData.definition }],
       workflowData.spaceId,
       request
     );
 
-    return transformStorageDocumentToWorkflowDto(id, workflowData);
+    return this.toWorkflowDto(id, workflowData);
   }
 
   async bulkCreateWorkflows(
@@ -1009,13 +1141,14 @@ export class WorkflowCrudService {
       request
     );
     const authenticatedUser = getAuthenticatedUser(request, this.deps.getSecurity());
-    const profileId = await this.deps.getCoreStart().userProfile.getCurrentProfileId({ request });
+    const creationFields = await this.identities.getCreationFields(request);
     const now = new Date();
     const triggerDefinitions = this.deps.workflowsExtensions?.getAllTriggerDefinitions() ?? [];
 
     const created: WorkflowDetailDto[] = [];
     const failed: BulkFailureEntry[] = [];
     const validWorkflows: BulkWorkflowEntry[] = [];
+    const singleCreates: Array<{ idx: number; command: CreateWorkflowCommand }> = [];
     const seenCustomIds = new Set<string>();
 
     for (let i = 0; i < workflows.length; i++) {
@@ -1024,33 +1157,42 @@ export class WorkflowCrudService {
         if (customId) {
           validateWorkflowId(customId);
         }
-        const prepared = await prepareWorkflowDocumentFromYaml({
-          id: workflows[i].id,
-          yaml: workflows[i].yaml,
-          zodSchema,
-          authenticatedUser,
-          now,
-          spaceId,
-          triggerDefinitions,
-          logger: this.deps.logger,
-          isManaged: false,
-        });
 
-        if (profileId) {
-          prepared.workflowData.owner_id = profileId;
-          prepared.workflowData.access_control = { access_mode: 'public', entries: [] };
-        }
-
-        if (customId) {
-          if (seenCustomIds.has(customId))
-            throw new Error(`Duplicate workflow id '${customId}' in batch`);
-          seenCustomIds.add(customId);
-        }
-
-        if (prepared.definition?.settings?.run_as && !options?.overwrite) {
-          created.push(await this.createWorkflow(workflows[i], spaceId, request));
+        if (
+          !options?.overwrite &&
+          (readYamlRunAs(workflows[i].yaml) || workflows[i].access_control)
+        ) {
+          if (customId) {
+            if (seenCustomIds.has(customId))
+              throw new Error(`Duplicate workflow id '${customId}' in batch`);
+            seenCustomIds.add(customId);
+          }
+          singleCreates.push({ idx: i, command: workflows[i] });
         } else {
+          const prepared = await prepareWorkflowDocumentFromYaml({
+            id: workflows[i].id,
+            yaml: workflows[i].yaml,
+            zodSchema,
+            authenticatedUser,
+            now,
+            spaceId,
+            triggerDefinitions,
+            logger: this.deps.logger,
+            isManaged: false,
+            secretsEnabled: this.deps.secretsEnabled,
+            compareRunAsOnWrite: Boolean(options?.overwrite || this.identities.runAsModesEnabled),
+          });
+
+          Object.assign(prepared.workflowData, creationFields);
+
+          if (customId) {
+            if (seenCustomIds.has(customId))
+              throw new Error(`Duplicate workflow id '${customId}' in batch`);
+            seenCustomIds.add(customId);
+          }
+
           validWorkflows.push({
+            accessControl: workflows[i].access_control,
             idx: i,
             id: prepared.id,
             baseId: prepared.id,
@@ -1071,7 +1213,8 @@ export class WorkflowCrudService {
     const overwrite = options?.overwrite ?? false;
     const { resolvedWorkflows, failures } = await this.resolveAndDeduplicateBulkIds(
       validWorkflows,
-      overwrite
+      overwrite,
+      seenCustomIds
     );
     failed.push(...failures);
 
@@ -1081,7 +1224,7 @@ export class WorkflowCrudService {
       const overwriteResult = await this.executeBulkOverwrite(resolvedWorkflows, spaceId, {
         request,
         timestamp: now,
-        profileId: profileId ?? undefined,
+        profileId: creationFields.owner_id,
       });
       created.push(...overwriteResult.created);
       failed.push(...overwriteResult.failed);
@@ -1093,7 +1236,7 @@ export class WorkflowCrudService {
       // failures from races; user-supplied IDs are surfaced as conflicts because the
       // caller picked the ID and rewriting it would violate their expectation.
       let pending: BulkWorkflowEntry[] = resolvedWorkflows;
-      const seenIds = new Set<string>(resolvedWorkflows.map((vw) => vw.id));
+      const seenIds = new Set<string>([...seenCustomIds, ...resolvedWorkflows.map((vw) => vw.id)]);
 
       for (let attempt = 0; attempt <= TOCTOU_MAX_RETRIES && pending.length > 0; attempt++) {
         const bulkOperations = pending.map((vw) => ({
@@ -1157,6 +1300,24 @@ export class WorkflowCrudService {
           correlationId: randomBytes(16).toString('hex'),
         });
       }
+
+      // Run explicit-ID single creates before unnamed ones (and after bulk creates) so
+      // server-generated IDs on ACL/Run-as entries cannot steal an explicit ID from this batch.
+      const orderedSingleCreates = [
+        ...singleCreates.filter(({ command }) => Boolean(command.id)),
+        ...singleCreates.filter(({ command }) => !command.id),
+      ];
+      for (const { idx, command } of orderedSingleCreates) {
+        try {
+          created.push(await this.createWorkflow(command, spaceId, request));
+        } catch (error) {
+          failed.push({
+            index: idx,
+            id: command.id ?? `unknown-${idx}`,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
     }
 
     const taskScheduler = this.deps.getTaskScheduler();
@@ -1204,7 +1365,7 @@ export class WorkflowCrudService {
       );
     }
 
-    await this.syncWorkflowPages(
+    await this.syncWorkflowForms(
       successfullyWritten.map(({ id, workflowData }) => ({
         id,
         definition: workflowData.definition,
@@ -1218,7 +1379,7 @@ export class WorkflowCrudService {
 
   private async applyWorkflowUpdate(
     id: string,
-    workflow: Partial<EsWorkflow>,
+    workflow: UpdateWorkflowCommand,
     spaceId: string,
     request: KibanaRequest,
     historyAction: WorkflowChangeHistoryActionType,
@@ -1226,13 +1387,22 @@ export class WorkflowCrudService {
     restoreMetadata?: WorkflowRestoreMetadata
   ): Promise<ApplyWorkflowUpdateResult> {
     const authenticatedUser = getAuthenticatedUser(request, this.deps.getSecurity());
-    const profileId =
-      (await this.deps.getCoreStart().userProfile.getCurrentProfileId({ request })) ?? undefined;
+    const profileId = await this.identities.getProfileId(request);
     const now = new Date();
     const validationErrors: string[] = [];
     let shouldUpdateScheduler = false;
 
-    const workflowYaml = workflow.yaml;
+    const {
+      yaml: workflowYaml,
+      version,
+      if_last_updated_at: lastUpdatedAt,
+      access_control: accessControl,
+      ...fields
+    } = workflow;
+    const isAccessControlOnlyUpdate =
+      accessControl !== undefined &&
+      workflowYaml === undefined &&
+      Object.values(fields).every((value) => value === undefined);
     const yamlUpdate = workflowYaml
       ? await this.prepareYamlUpdate(workflowYaml, id, spaceId, request, {
           isManaged,
@@ -1240,27 +1410,49 @@ export class WorkflowCrudService {
         })
       : undefined;
     const yamlResult = workflowYaml && yamlUpdate ? { workflowYaml, ...yamlUpdate } : undefined;
+    if (accessControl && workflowYaml !== undefined && !yamlResult) {
+      throw Boom.badRequest('Cannot save access without validating the supplied workflow YAML.');
+    }
 
     let previousVersion: number | undefined;
+    let previousAccessMode: string | undefined;
     const finalData = await this.readModifyWriteWorkflowDocument(id, spaceId, {
       request,
+      accessControl,
       getOptions: { includeDeleted: true, includeGlobal: true },
       mutate: (existingSource: WorkflowProperties) => {
+        if (existingSource.deleted_at) {
+          throw new WorkflowNotFoundError(id);
+        }
         assertWorkflowOperation(
           existingSource,
           'edit',
           profileId,
           this.accessAuditContext(request, id, spaceId)
         );
+        if (
+          (version !== undefined && version !== existingSource.version) ||
+          (lastUpdatedAt !== undefined && lastUpdatedAt !== existingSource.updated_at)
+        ) {
+          throw new WorkflowConflictError(
+            `Workflow with id '${id}' has changed. Reload and retry.`,
+            id
+          );
+        }
         let updatedData: Partial<WorkflowProperties> = {
           lastUpdatedBy: authenticatedUser,
-          updated_at: now.toISOString(),
+          updated_at: nextWorkflowUpdatedAt(existingSource.updated_at, now),
         };
 
         shouldUpdateScheduler =
           workflow.enabled !== undefined && workflow.enabled !== existingSource.enabled;
 
         if (yamlResult) {
+          assertGlobalWorkflowUsesNoSecrets({
+            yaml: yamlResult.workflowYaml,
+            spaceId: existingSource.spaceId,
+            secretsEnabled: this.deps.secretsEnabled,
+          });
           updatedData = {
             ...updatedData,
             yaml: yamlResult.workflowYaml,
@@ -1274,10 +1466,22 @@ export class WorkflowCrudService {
           validationErrors.push(...yamlResult.validationErrors);
           shouldUpdateScheduler = shouldUpdateScheduler || yamlResult.shouldUpdateScheduler;
         } else if (!workflowYaml) {
-          const fieldResult = applyFieldUpdates(workflow, existingSource);
+          const fieldResult = applyFieldUpdates(fields, existingSource, {
+            secretsEnabled: this.deps.secretsEnabled,
+          });
+          // Turning a workflow off must stay possible, as the way out of one that already uses secrets.
+          if (fieldResult.patch.yaml !== undefined && workflow.enabled !== false) {
+            assertGlobalWorkflowUsesNoSecrets({
+              yaml: fieldResult.patch.yaml,
+              spaceId: existingSource.spaceId,
+              secretsEnabled: this.deps.secretsEnabled,
+            });
+          }
           updatedData = { ...updatedData, ...fieldResult.patch };
           validationErrors.length = 0;
           validationErrors.push(...fieldResult.validationErrors);
+          // A workflow made invalid here is switched off: its scheduled tasks must go.
+          shouldUpdateScheduler = shouldUpdateScheduler || fieldResult.patch.valid === false;
         }
 
         const merged: WorkflowProperties = { ...existingSource, ...updatedData };
@@ -1287,37 +1491,85 @@ export class WorkflowCrudService {
         merged.calledWorkflowIds = getCalledWorkflowIds(merged.definition);
         merged.calledWorkflowIdsIndexed = true;
         previousVersion = existingSource.version;
+        previousAccessMode = existingSource.access_control?.access_mode;
         return merged;
       },
     });
 
-    if (finalData.version !== previousVersion) {
-      await this.logWorkflowChangesAfterWrite({
-        workflows: [{ id, document: finalData }],
-        action: historyAction,
-        spaceId,
-        timestamp: now,
-        request,
-        restoreMetadata,
-      });
+    const isPrivate = finalData.access_control?.access_mode === 'private';
+    const wasPrivate = previousAccessMode === 'private';
+    const transitionedToPrivate = isPrivate && !wasPrivate;
+    let visibilitySynced = false;
+    let visibilityError: unknown;
+    if (isPrivate && this.onPrivateVisibilityCleanup) {
+      try {
+        await this.onPrivateVisibilityCleanup(id, spaceId, request);
+        visibilitySynced = true;
+      } catch (error) {
+        if (transitionedToPrivate) {
+          visibilityError = error;
+        } else {
+          this.deps.logger.warn(
+            `Could not remove searchable metadata for private workflow ${id}: ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          );
+          visibilitySynced = true;
+        }
+      }
     }
 
-    await this.syncSchedulerAfterWorkflowUpdate({
-      id,
-      request,
-      finalData,
-      shouldUpdateScheduler,
-    });
+    try {
+      if (finalData.version !== previousVersion) {
+        await this.logWorkflowChangesAfterWrite({
+          workflows: [{ id, document: finalData }],
+          action: historyAction,
+          spaceId,
+          timestamp: now,
+          request,
+          restoreMetadata,
+        });
+      }
 
-    await this.syncWorkflowPages(
-      [{ id, definition: finalData.definition }],
-      finalData.spaceId,
-      request
-    );
+      if (!isAccessControlOnlyUpdate) {
+        await this.syncSchedulerAfterWorkflowUpdate({
+          id,
+          request,
+          finalData,
+          shouldUpdateScheduler,
+        });
+      }
+
+      await this.syncWorkflowForms(
+        [{ id, definition: finalData.definition }],
+        finalData.spaceId,
+        request
+      );
+    } catch (error) {
+      if (visibilityError) {
+        this.deps.logger.warn(
+          `Could not remove searchable metadata for private workflow ${id}: ${
+            visibilityError instanceof Error ? visibilityError.message : String(visibilityError)
+          }`
+        );
+      }
+      throw error;
+    }
+
+    if (visibilityError) {
+      throw visibilityError;
+    }
 
     return {
       response: {
         id,
+        version: finalData.version,
+        ...(isPrivate && {
+          isPrivate: true,
+          ...(visibilitySynced && { visibilitySynced: true }),
+          ...(wasPrivate && { visibilityBestEffort: true }),
+        }),
+        ...(await this.ownerCredentials.status(finalData)),
         lastUpdatedAt: finalData.updated_at,
         lastUpdatedBy: finalData.lastUpdatedBy,
         enabled: finalData.enabled,
@@ -1350,6 +1602,7 @@ export class WorkflowCrudService {
       triggerDefinitions: this.deps.workflowsExtensions?.getAllTriggerDefinitions() ?? [],
       workflowId,
       isManaged,
+      secretsEnabled: this.deps.secretsEnabled,
       logger,
     });
   }
@@ -1377,11 +1630,11 @@ export class WorkflowCrudService {
   /** `isManaged` is the stored workflow's: its YAML is validated before the document is read. */
   async updateWorkflow(
     id: string,
-    workflow: Partial<EsWorkflow>,
+    workflow: UpdateWorkflowCommand,
     spaceId: string,
     request: KibanaRequest,
     { isManaged }: { isManaged: boolean }
-  ): Promise<UpdatedWorkflowResponseDto> {
+  ): Promise<UpdatedWorkflowResponseDto & WorkflowSaveVisibility> {
     try {
       const { response } = await this.applyWorkflowUpdate(
         id,
@@ -1406,7 +1659,7 @@ export class WorkflowCrudService {
     eventId: string,
     spaceId: string,
     request: KibanaRequest
-  ): Promise<RestoreWorkflowVersionResponseDto> {
+  ): Promise<RestoreWorkflowVersionResponseDto & WorkflowSaveVisibility> {
     assertWorkflowChangeHistoryEnabled(this.deps.changeHistoryService);
 
     const history = await this.deps.changeHistoryService.getHistory(spaceId, workflowId, {
@@ -1468,7 +1721,7 @@ export class WorkflowCrudService {
       (await isEntityAccessControlAdmin(this.deps.getCoreStart(), request, this.deps.authz));
     const deletionOptions = { ...options, profileId, request, isAdmin };
     const result = await this.deleteWorkflowsWithBindings(ids, spaceId, deletionOptions);
-    await this.retireWorkflowPages(result.successfulIds ?? [], spaceId, request);
+    await this.retireWorkflowForms(result.successfulIds ?? [], spaceId, request);
     return result;
   }
 
@@ -1532,7 +1785,7 @@ export class WorkflowCrudService {
           this.accessAuditContext(request, id, spaceId),
           isAdmin
         );
-        const accountId = versioned.source.definition?.settings?.run_as;
+        const accountId = getRunAsServiceAccountId(versioned.source.definition?.settings);
         if (batch && !accountId && !force) {
           unboundSoftDeletes.push({
             _id: id,
@@ -1624,28 +1877,28 @@ export class WorkflowCrudService {
   }
 
   /**
-   * Creates and retires pages after a write, for the written workflows with a page trigger. The
-   * others have no pages: a save retires the pages it drops before its write. A failure only logs:
+   * Creates and retires forms after a write, for the written workflows with a form trigger. The
+   * others have no forms: a save retires the forms it drops before its write. A failure only logs:
    * the workflow write already happened, and the resolver checks that the trigger is still there.
-   * Syncs from the stored workflow, not the written one, so a slow sync cannot retire the page
+   * Syncs from the stored workflow, not the written one, so a slow sync cannot retire the form
    * of a newer save.
-   * shortcut: a save that lands between this read and the sync can still lose its page until its
+   * shortcut: a save that lands between this read and the sync can still lose its form until its
    * next save; a version guard on the sync closes that if it shows up.
    */
-  private async syncWorkflowPages(
+  private async syncWorkflowForms(
     written: Array<{ id: string; definition: WorkflowProperties['definition'] }>,
     spaceId: string,
     request: KibanaRequest | undefined
   ): Promise<void> {
-    const { pagesSystemClient } = this.deps;
-    const ids = written.filter(({ definition }) => hasPageTrigger(definition)).map(({ id }) => id);
-    if (!pagesSystemClient || ids.length === 0) return;
+    const { formsSystemClient } = this.deps;
+    const ids = written.filter(({ definition }) => hasFormTrigger(definition)).map(({ id }) => id);
+    if (!formsSystemClient || ids.length === 0) return;
     let workflows: WorkflowDetailDto[];
     try {
       // A workflow deleted or moved since the write is missing: the delete or the move handles it.
       workflows = await this.getWorkflowsByIds(ids, spaceId);
     } catch (error) {
-      this.deps.logger.error(`Failed to read workflows [${ids.join(', ')}] for the page sync`, {
+      this.deps.logger.error(`Failed to read workflows [${ids.join(', ')}] for the form sync`, {
         error,
       });
       return;
@@ -1654,7 +1907,7 @@ export class WorkflowCrudService {
       workflows,
       async ({ id, createdAt, definition, valid }) => {
         try {
-          await pagesSystemClient.syncWorkflowPages({
+          await formsSystemClient.syncWorkflowForms({
             workflowId: id,
             workflowCreatedAt: createdAt,
             spaceId,
@@ -1663,7 +1916,7 @@ export class WorkflowCrudService {
             request,
           });
         } catch (error) {
-          this.deps.logger.error(`Failed to sync the pages of workflow [${id}]`, { error });
+          this.deps.logger.error(`Failed to sync the forms of workflow [${id}]`, { error });
         }
       },
       { concurrency: 10 }
@@ -1671,21 +1924,21 @@ export class WorkflowCrudService {
   }
 
   /**
-   * Retires the pages a write drops, and unpublishes them on an invalid save, right before the
-   * write and after every write gate passed. A failure fails the write, so a page never stays
+   * Retires the forms a write drops, and unpublishes them on an invalid save, right before the
+   * write and after every write gate passed. A failure fails the write, so a form never stays
    * live by mistake.
    */
-  private async updatePagesBeforeWrite(
+  private async updateFormsBeforeWrite(
     id: string,
     previous: WorkflowProperties | null | undefined,
     next: WorkflowProperties,
     request: KibanaRequest | undefined
   ): Promise<void> {
-    const { pagesSystemClient } = this.deps;
-    if (!pagesSystemClient || !previous) return;
-    // A move or a revive starts without the old pages.
+    const { formsSystemClient } = this.deps;
+    if (!formsSystemClient || !previous) return;
+    // A move or a revive starts without the old forms.
     if (previous.deleted_at || previous.spaceId !== next.spaceId) {
-      await pagesSystemClient.retireWorkflowPages({
+      await formsSystemClient.retireWorkflowForms({
         workflowIds: [id],
         spaceId: previous.spaceId,
         reason: previous.deleted_at ? 'workflow_revived' : 'workflow_moved',
@@ -1694,10 +1947,10 @@ export class WorkflowCrudService {
       return;
     }
     if (!next.valid) {
-      // An invalid workflow cannot serve a page. Unpublishing keeps the secret, so an admin can
+      // An invalid workflow cannot serve a form. Unpublishing keeps the secret, so an admin can
       // publish the same link again after a fix.
-      if (previous.valid && hasPageTrigger(previous.definition)) {
-        await pagesSystemClient.unpublishWorkflowPages({
+      if (previous.valid && hasFormTrigger(previous.definition)) {
+        await formsSystemClient.unpublishWorkflowForms({
           workflowId: id,
           spaceId: next.spaceId,
           request,
@@ -1705,16 +1958,16 @@ export class WorkflowCrudService {
       }
       return;
     }
-    // A save that keeps every page of a valid stored definition has nothing to retire. Disables
-    // and field updates skip the page store this way, so it can never block them.
-    const kept = getPageIds(next.definition);
+    // A save that keeps every form of a valid stored definition has nothing to retire. Disables
+    // and field updates skip the form store this way, so it can never block them.
+    const kept = getFormIds(next.definition);
     if (
       previous.valid &&
-      [...getPageIds(previous.definition)].every((pageId) => kept.has(pageId))
+      [...getFormIds(previous.definition)].every((formId) => kept.has(formId))
     ) {
       return;
     }
-    await pagesSystemClient.retireRemovedPages({
+    await formsSystemClient.retireRemovedForms({
       workflowId: id,
       spaceId: next.spaceId,
       definition: next.definition,
@@ -1722,15 +1975,15 @@ export class WorkflowCrudService {
     });
   }
 
-  private async retireWorkflowPages(
+  private async retireWorkflowForms(
     workflowIds: string[],
     spaceId: string,
     request: KibanaRequest | undefined
   ): Promise<void> {
-    const { pagesSystemClient } = this.deps;
-    if (!pagesSystemClient || workflowIds.length === 0) return;
+    const { formsSystemClient } = this.deps;
+    if (!formsSystemClient || workflowIds.length === 0) return;
     try {
-      await pagesSystemClient.retireWorkflowPages({
+      await formsSystemClient.retireWorkflowForms({
         workflowIds,
         spaceId,
         reason: 'workflow_deleted',
@@ -1738,7 +1991,7 @@ export class WorkflowCrudService {
       });
     } catch (error) {
       this.deps.logger.error(
-        `Failed to retire the pages of deleted workflows [${workflowIds.join(', ')}]`,
+        `Failed to retire the forms of deleted workflows [${workflowIds.join(', ')}]`,
         { error }
       );
     }
@@ -1791,6 +2044,23 @@ export class WorkflowCrudService {
       spaceId,
       guardedBatch,
       deferCleanup,
+      afterPurge: async (document) => {
+        if (!document.run_as_activation_id) return;
+        await this.ownerCredentials.invalidate(document).catch((error) => {
+          this.deps.logger.warn(
+            `Could not invalidate a purged workflow owner credential: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+            {
+              labels: {
+                ...(document.workflowUid ? { workflow_uid: document.workflowUid } : {}),
+                space_id: document.spaceId,
+                activation_id: document.run_as_activation_id,
+              },
+            }
+          );
+        });
+      },
       ...(versionedWorkflow
         ? {
             guardedDelete: {
@@ -1834,7 +2104,7 @@ export class WorkflowCrudService {
   /** Disables one workflow, including a soft-deleted one, and unschedules its triggers. */
   async disableWorkflow(id: string, spaceId: string): Promise<void> {
     await this.readModifyWriteWorkflowDocument(id, spaceId, {
-      mutate: mutateWorkflowToDisabled,
+      mutate: (existing) => mutateWorkflowToDisabled(existing),
       getOptions: { includeDeleted: true },
     });
     await unscheduleWorkflowTasks([id], this.deps.getTaskScheduler());
@@ -1851,13 +2121,7 @@ export class WorkflowCrudService {
     expectedOwnership: ManagedWorkflowOrphan
   ): Promise<WorkflowProperties | null> {
     const written = await this.runOccWrite(id, async () => {
-      const writer = this.getReadModifyWriteOccWriter(
-        spaceId,
-        undefined,
-        undefined,
-        undefined,
-        expectedOwnership
-      );
+      const writer = this.getReadModifyWriteOccWriter(spaceId, {}, expectedOwnership);
       try {
         return await writer.readModifyWrite({
           id,
@@ -1987,6 +2251,8 @@ export class WorkflowCrudService {
     const source = hit._source;
     return {
       id: hit._id,
+      run_as_owner: source.run_as_owner,
+      run_as_activation_id: source.run_as_activation_id,
       name: source.name,
       description: source.description,
       enabled: source.enabled,
@@ -2052,9 +2318,12 @@ export class WorkflowCrudService {
     const document: WorkflowProperties = {
       ...prepared,
       created_at: existing.created_at,
+      updated_at: nextWorkflowUpdatedAt(existing.updated_at, new Date(prepared.updated_at)),
       createdBy: existing.createdBy,
       owner_id: existing.owner_id,
       access_control: existing.access_control,
+      run_as_owner: existing.run_as_owner,
+      run_as_activation_id: existing.run_as_activation_id,
     };
     // A rewrite generates a uid. Keep the stored one, and leave a document that
     // never had one linked by workflow id.
@@ -2099,12 +2368,16 @@ export class WorkflowCrudService {
     const newEntries = entries.filter((entry) => !occHitById.has(entry.id));
     for (let index = newEntries.length - 1; index >= 0; index--) {
       const entry = newEntries[index];
-      if (entry.definition?.settings?.run_as) {
+      if (getSavedRunAs(entry.workflowData) || entry.accessControl) {
         newEntries.splice(index, 1);
         try {
           created.push(
             await this.createWorkflow(
-              { id: entry.id, yaml: entry.workflowData.yaml },
+              {
+                id: entry.id,
+                yaml: entry.workflowData.yaml,
+                access_control: entry.accessControl,
+              },
               spaceId,
               params.request
             )
@@ -2129,12 +2402,16 @@ export class WorkflowCrudService {
         if (this.isExistingWorkflowInTargetSpace(occHit, spaceId)) {
           inSpaceUpdateEntries.push(entry);
         } else {
-          if (occHit._source.definition?.settings?.run_as || entry.definition?.settings?.run_as) {
+          if (
+            getSavedRunAs(occHit._source) ||
+            getSavedRunAs(entry.workflowData) ||
+            entry.accessControl
+          ) {
             failed.push({
               index: entry.idx,
               id: entry.id,
               error:
-                'A bound workflow cannot be overwritten across spaces. Create it with a new ID in the destination space.',
+                'Run as and access cannot be transferred across spaces. Create it with a new ID in the destination space.',
             });
           } else {
             crossSpaceOverwriteEntries.push({ entry, occHit });
@@ -2190,13 +2467,14 @@ export class WorkflowCrudService {
           const document = await this.readModifyWriteWorkflowDocument(entry.id, spaceId, {
             getOptions: bulkOverwriteGetOptions,
             request: params.request,
+            accessControl: entry.accessControl,
             mutate: (existing) => {
               previousVersion = existing.version;
               this.assertCanOverwrite(existing, entry.id, spaceId, profileId, params.request);
               return this.buildBulkOverwriteDocument(prepared, existing);
             },
           });
-          created.push(transformStorageDocumentToWorkflowDto(entry.id, document));
+          created.push(await this.toWorkflowDto(entry.id, document));
           successfullyWritten.push({ ...entry, workflowData: document });
           if (document.version !== previousVersion) {
             historyEntries.push({
@@ -2268,12 +2546,13 @@ export class WorkflowCrudService {
 
   private async resolveAndDeduplicateBulkIds(
     validWorkflows: readonly BulkWorkflowEntry[],
-    overwrite: boolean
+    overwrite: boolean,
+    reservedIds: ReadonlySet<string> = new Set()
   ): Promise<{ resolvedWorkflows: BulkWorkflowEntry[]; failures: BulkFailureEntry[] }> {
     const failures: BulkFailureEntry[] = [];
 
     const { serverGenerated, userSupplied } = partitionByIdSource(validWorkflows);
-    const seenIds = new Set<string>(userSupplied.map((wf) => wf.id));
+    const seenIds = new Set<string>([...reservedIds, ...userSupplied.map((wf) => wf.id)]);
 
     let resolvedServerGen = serverGenerated;
     if (serverGenerated.length > 0) {
@@ -2320,6 +2599,7 @@ export class WorkflowCrudService {
     baseId: string;
     isUserSupplied: boolean;
     document: WorkflowProperties;
+    accessControl?: CreateWorkflowCommand['access_control'];
     request?: KibanaRequest;
   }): Promise<string> {
     const { baseId, isUserSupplied, document } = params;
@@ -2328,7 +2608,11 @@ export class WorkflowCrudService {
 
     for (let attempt = 0; attempt <= TOCTOU_MAX_RETRIES; attempt++) {
       try {
-        await this.indexWorkflowDocument(id, document, { create: true, request: params.request });
+        await this.indexWorkflowDocument(id, document, {
+          create: true,
+          request: params.request,
+          accessControl: params.accessControl,
+        });
         return id;
       } catch (error) {
         if (!isElasticsearchWriteConflict(error)) {

@@ -23,10 +23,10 @@ import {
 import { KbnWarningCallout } from '@kbn/ui-callout';
 
 import { i18n } from '@kbn/i18n';
-import { useKibana } from '@kbn/kibana-react-plugin/public';
 
 import { ConnectorStatus } from '@kbn/search-connectors';
 import { ConnectorConfigurationComponent } from '@kbn/search-connectors/components';
+import { useKibanaContextForPlugin } from '../../../utils/use_kibana';
 
 import { ConnectorConfigurationApiLogic } from '../../../api/connector/update_connector_configuration_api_logic';
 import { ConnectorViewLogic } from '../../connector_detail/connector_view_logic';
@@ -45,7 +45,7 @@ export const ConfigurationStep: React.FC<ConfigurationStepProps> = ({
   setCurrentStep,
   connectorId,
 }) => {
-  const { overlays, http, application } = useKibana().services;
+  const { overlays, http, application } = useKibanaContextForPlugin().services;
 
   const { connector, isWaitingOnAgentlessDeployment } = useValues(ConnectorViewLogic({ http }));
   const { updateConnectorConfiguration } = useActions(ConnectorViewLogic({ http }));

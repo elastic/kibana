@@ -15,16 +15,18 @@ import {
 } from './entities_in_view';
 import {
   ESQL_MAX_QUERY_LENGTH,
-  ESQL_MAX_RESULT_ROWS,
-  SET_UNMAPPED_NULLIFY,
-  buildLookupJoinClause,
   buildRowFieldsSteps,
   buildSortSuffix,
   fetchPerIdChunk,
   getSortedPage,
-  toList,
   fetchInChunks,
 } from './esql';
+import {
+  ESQL_MAX_RESULT_ROWS,
+  SET_UNMAPPED_NULLIFY,
+  buildLookupJoinClause,
+  toList,
+} from './esql_fragments';
 import type { ColumnQuerySpec, EnrichedFields, SortPageContext } from './types';
 import { isMissingIndexError } from '../../is_missing_index_error';
 

@@ -23,10 +23,12 @@ import {
  * Wires the step-config panel's YAML tab so it validates and autocompletes as
  * if the fragment it shows were still inline in the full workflow YAML (see
  * `attachStepFragmentYamlSupport`). Returns a stable `editorDidMount` to pass
- * to the YAML tab's `CodeEditor`.
+ * to the YAML tab's `CodeEditor`. Give it the step's name, or for a trigger's panel the trigger's
+ * index.
  */
 export const useStepFragmentYamlSupport = (
-  stepName: string | undefined
+  stepName: string | undefined,
+  triggerIndex?: number
 ): ((editor: monaco.editor.IStandaloneCodeEditor) => void) => {
   const workflowYaml = useSelector(selectYamlString);
   const connectorsData = useAvailableConnectors();
@@ -46,16 +48,23 @@ export const useStepFragmentYamlSupport = (
   const inputsRef = useRef<StepFragmentYamlSupportInputs>({
     workflowYaml,
     stepName,
+    triggerIndex,
     workflowZodSchema,
     validationContext,
   });
-  inputsRef.current = { workflowYaml, stepName, workflowZodSchema, validationContext };
+  inputsRef.current = {
+    workflowYaml,
+    stepName,
+    triggerIndex,
+    workflowZodSchema,
+    validationContext,
+  };
 
   const handleRef = useRef<StepFragmentYamlSupportHandle | null>(null);
 
   useEffect(() => {
     handleRef.current?.revalidate();
-  }, [workflowYaml, stepName, workflowZodSchema, validationContext]);
+  }, [workflowYaml, stepName, triggerIndex, workflowZodSchema, validationContext]);
 
   useEffect(
     () => () => {

@@ -16,6 +16,7 @@ import type { QueryClient } from '@kbn/react-query';
 import { QueryClientProvider } from '@kbn/react-query';
 import { WorkflowsUiServicesProvider } from '@kbn/workflows-ui';
 import { WorkflowsContextProvider } from '../../common/context';
+import { WorkflowsSecretsUiProvider } from '../../entities/secrets';
 import { createMockStore } from '../../entities/workflows/store/__mocks__/store.mock';
 import { createStartServicesMock, type StartServicesMock } from '../../mocks';
 import { createTestQueryClient } from '../test_utils';
@@ -43,13 +44,15 @@ export const TestProvider: React.FC<PropsWithChildren<TestProviderProps>> = ({
         <QueryClientProvider client={testQueryClient}>
           <WorkflowsContextProvider>
             <WorkflowsUiServicesProvider services={mockServices}>
-              <MemoryRouter initialEntries={initialEntries}>
-                <I18nProviderMock>
-                  <MockAppHeaderProvider chrome={mockServices.chrome}>
-                    <Provider store={testStore}>{children}</Provider>
-                  </MockAppHeaderProvider>
-                </I18nProviderMock>
-              </MemoryRouter>
+              <WorkflowsSecretsUiProvider>
+                <MemoryRouter initialEntries={initialEntries}>
+                  <I18nProviderMock>
+                    <MockAppHeaderProvider chrome={mockServices.chrome}>
+                      <Provider store={testStore}>{children}</Provider>
+                    </MockAppHeaderProvider>
+                  </I18nProviderMock>
+                </MemoryRouter>
+              </WorkflowsSecretsUiProvider>
             </WorkflowsUiServicesProvider>
           </WorkflowsContextProvider>
         </QueryClientProvider>

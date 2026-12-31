@@ -23,6 +23,7 @@ import {
   SESSIONS_TASK_ID,
   type SessionsStatusResponse,
 } from '../../../../common/sessions';
+import { MOBILE_VIEWS_MIN_LOADS } from '../../../../common/mobile/views';
 import { deleteSessionsIndices, deleteSessionsTemplate, removeSessionsTask } from './sessions_data';
 
 const LOGS_INDEX = 'logs-generic.otel-default';
@@ -1085,6 +1086,8 @@ export const SUMMARIES_EXPECTED = {
       { key: 'cell', count: 1 },
     ],
     country: [{ key: SUMMARIES_COUNTRY, count: 1 }],
+    // Only the views app sends screens
+    screen: [],
   },
   /** Two Android users, one with an ANR; two iOS users and sessions, one hang of 3 s at 250 ms. */
   freezeRates: {
@@ -1429,12 +1432,92 @@ const summariesSpans = (startMs: number) => [
   },
 ];
 
+export const SUMMARIES_VIEWS_APP = 'dx-mobile-summaries-views-app';
+export const SUMMARIES_VIEWS_SCREEN = 'Checkout';
+/** The loads of the busy screen, above the minimum a screen needs to be ranked as slow. */
+export const SUMMARIES_VIEWS_CHECKOUT_LOADS = MOBILE_VIEWS_MIN_LOADS + 5;
+/** The loads of the other screen, below that minimum. */
+export const SUMMARIES_VIEWS_CART_LOADS = MOBILE_VIEWS_MIN_LOADS - 1;
+const SUMMARIES_VIEWS_SESSIONS = {
+  checkout: 'dx-summaries-views-checkout',
+  cart: 'dx-summaries-views-cart',
+};
+
+const viewsResource = (installation: string) =>
+  summariesResource('android', '2.0.0', installation, SUMMARIES_VIEWS_APP);
+
+/**
+ * An app with screens: one session shows Checkout, loads it often and slowly, throws on it,
+ * crashes on it and sends frame data; another shows only Cart.
+ */
+const viewsEvents = (startMs: number) => {
+  const at = (offsetMs: number) => new Date(startMs + offsetMs).toISOString();
+  const resource = viewsResource('dx-summaries-views-install-checkout');
+  const log = (offsetMs: number, eventName: string, attributes: Record<string, unknown>) => ({
+    '@timestamp': at(offsetMs),
+    event_name: eventName,
+    resource,
+    attributes: {
+      'session.id': SUMMARIES_VIEWS_SESSIONS.checkout,
+      'app.screen.name': SUMMARIES_VIEWS_SCREEN,
+      ...attributes,
+    },
+  });
+  return [
+    log(2 * MINUTE_MS, 'exception', { 'exception.type': 'java.io.IOException' }),
+    log(2 * MINUTE_MS + SECOND_MS, 'exception', { 'exception.type': 'java.io.IOException' }),
+    log(3 * MINUTE_MS, 'app.crash', { 'exception.type': 'java.lang.IllegalStateException' }),
+    // At one time, so the three visits fall in one bucket of the rendering charts
+    ...[0, 1, 2].map((i) =>
+      log(4 * MINUTE_MS, 'elastic.app.screen.rendering', {
+        'elastic.app.screen.frame.count': 600,
+        'elastic.app.screen.frame.slow.count': 30,
+        'elastic.app.screen.frame.frozen.count': i === 0 ? 2 : 0,
+      })
+    ),
+  ];
+};
+
+const viewsSpans = (startMs: number) => {
+  const load = (
+    sessionId: string,
+    installation: string,
+    screenName: string,
+    index: number,
+    durationMs: number
+  ) => ({
+    '@timestamp': new Date(startMs + MINUTE_MS + index * SECOND_MS).toISOString(),
+    name: 'elastic.app.screen.load',
+    kind: 'Internal',
+    trace_id: `${index}`.padStart(32, screenName === 'Cart' ? 'c' : 'a'),
+    span_id: `${index}`.padStart(16, screenName === 'Cart' ? 'c' : 'a'),
+    duration: durationMs * 1_000_000,
+    resource: viewsResource(installation),
+    attributes: { 'session.id': sessionId, 'app.screen.name': screenName },
+  });
+  return [
+    ...Array.from({ length: SUMMARIES_VIEWS_CHECKOUT_LOADS }, (_, i) =>
+      load(
+        SUMMARIES_VIEWS_SESSIONS.checkout,
+        'dx-summaries-views-install-checkout',
+        SUMMARIES_VIEWS_SCREEN,
+        i,
+        1500
+      )
+    ),
+    ...Array.from({ length: SUMMARIES_VIEWS_CART_LOADS }, (_, i) =>
+      load(SUMMARIES_VIEWS_SESSIONS.cart, 'dx-summaries-views-install-cart', 'Cart', i, 300)
+    ),
+  ];
+};
+
 /** Every application of `indexMobileSummariesFixture`. */
 export const SUMMARIES_SERVICES = [
   SUMMARIES_APP,
   SUMMARIES_BUSY_APP,
   SUMMARIES_FINGERPRINTS_APP,
   SUMMARIES_FILTERS_APP,
+  SUMMARIES_VIEWS_APP,
 ];
 
 /** Removes the raw events `indexMobileSummariesFixture` writes. */
@@ -1497,11 +1580,11 @@ export const indexMobileSummariesFixture = async (
   const { errors, items } = await esClient.bulk({
     refresh: 'wait_for',
     operations: [
-      ...summariesEvents(startMs).flatMap((document) => [
+      ...[...summariesEvents(startMs), ...viewsEvents(startMs)].flatMap((document) => [
         { create: { _index: LOGS_INDEX } },
         document,
       ]),
-      ...summariesSpans(startMs).flatMap((document) => [
+      ...[...summariesSpans(startMs), ...viewsSpans(startMs)].flatMap((document) => [
         { create: { _index: TRACES_INDEX } },
         document,
       ]),

@@ -170,4 +170,142 @@ describe('Cortex XDR investigation actions', () => {
       data: {},
     });
   });
+  describe('runScript', () => {
+    it('runs the script on the given endpoints and returns the action id as a string', async () => {
+      const { ctx, request } = createContext();
+      request.mockResolvedValueOnce({
+        data: { reply: { action_id: 4521, endpoints_count: 1, status: 1 } },
+      });
+      const result = await runAction(ctx, 'runScript', {
+        scriptUid: 'a1b2',
+        endpointIds: [EP],
+        parameters: { path: '/tmp', depth: 2 },
+        caseId: '7',
+      });
+      expect(sent(request)).toEqual([
+        {
+          url: `${BASE}/scripts/run_script`,
+          body: {
+            script_uid: 'a1b2',
+            filters: [{ field: 'endpoint_id_list', operator: 'in', value: [EP] }],
+            parameters_values: { path: '/tmp', depth: 2 },
+            timeout: 600,
+            incident_id: '7',
+          },
+        },
+      ]);
+      expect(result).toEqual({
+        reply: { action_id: 4521, endpoints_count: 1, status: 1 },
+        actionId: '4521',
+      });
+    });
+
+    it('keeps a string action id unchanged and sends empty parameters_values without parameters', async () => {
+      const { ctx, request } = createContext();
+      request.mockResolvedValueOnce({ data: { reply: { action_id: '9007199254740993' } } });
+      await expect(
+        runAction(ctx, 'runScript', { scriptUid: 'a1b2', endpointIds: [EP] })
+      ).resolves.toMatchObject({ actionId: '9007199254740993' });
+      expect(sent(request)[0].body).toMatchObject({ parameters_values: {} });
+    });
+
+    it('refuses more than 50 parameters', () => {
+      const parameters = Object.fromEntries(Array.from({ length: 51 }, (_, i) => [`p${i}`, i]));
+      expect(() =>
+        CortexXdr.actions.runScript.input.parse({ scriptUid: 'a', endpointIds: [EP], parameters })
+      ).toThrow('At most 50 parameters');
+    });
+  });
+
+  it('getScriptResults sends the action id as a string, never rounded', async () => {
+    const { ctx, request } = createContext();
+    request.mockResolvedValueOnce({ data: { reply: { script_name: 'collect', results: [] } } });
+    await runAction(ctx, 'getScriptResults', { actionId: '9007199254740993' });
+    expect(sent(request)).toEqual([
+      {
+        url: `${BASE}/scripts/get_script_execution_results`,
+        body: { action_id: '9007199254740993' },
+      },
+    ]);
+  });
+
+  describe('insertIndicators', () => {
+    it('sends the indicators to insert_jsons with validate and the vendor field names', async () => {
+      const { ctx, request } = createContext();
+      const refused = [{ indicator: '1.2.3', error: 'invalid IP' }];
+      request.mockResolvedValueOnce({
+        data: { reply: { success: true, validation_errors: refused } },
+      });
+      const result = await runAction(ctx, 'insertIndicators', {
+        indicators: [
+          {
+            indicator: 'evil.example',
+            type: 'DOMAIN_NAME',
+            severity: 'HIGH',
+            expirationDate: 1735689600000,
+            comment: 'from case 7',
+            reputation: 'BAD',
+            reliability: 'B',
+          },
+          { indicator: '1.2.3', type: 'IP', severity: 'LOW' },
+        ],
+      });
+      expect(request.mock.calls[0][0]).toMatchObject({
+        url: `${BASE}/indicators/insert_jsons`,
+        data: {
+          request_data: [
+            {
+              indicator: 'evil.example',
+              type: 'DOMAIN_NAME',
+              severity: 'HIGH',
+              expiration_date: 1735689600000,
+              comment: 'from case 7',
+              reputation: 'BAD',
+              reliability: 'B',
+            },
+            { indicator: '1.2.3', type: 'IP', severity: 'LOW' },
+          ],
+          validate: true,
+        },
+      });
+      expect(result).toEqual({ success: true, validation_errors: refused });
+    });
+
+    it('fails when Cortex XDR refused every indicator', async () => {
+      const { ctx, request } = createContext();
+      request.mockResolvedValueOnce({
+        data: {
+          reply: { success: false, validation_errors: [{ indicator: '1.2.3', error: 'x' }] },
+        },
+      });
+      await expect(
+        runAction(ctx, 'insertIndicators', {
+          indicators: [{ indicator: '1.2.3', type: 'IP', severity: 'LOW' }],
+        })
+      ).rejects.toThrow(
+        'insertIndicators: Cortex XDR did not confirm the change: [{"indicator":"1.2.3","error":"x"}]'
+      );
+    });
+
+    it('says no indicator was accepted when Cortex XDR refuses without validation errors', async () => {
+      const { ctx, request } = createContext();
+      request.mockResolvedValueOnce({ data: { reply: { success: false, validation_errors: [] } } });
+      await expect(
+        runAction(ctx, 'insertIndicators', {
+          indicators: [{ indicator: '1.2.3.4', type: 'IP', severity: 'LOW' }],
+        })
+      ).rejects.toThrow(
+        new Error(
+          'insertIndicators: Cortex XDR did not confirm the change: no indicator was accepted'
+        )
+      );
+    });
+
+    it('refuses an indicator without severity or with a type insert_jsons does not take', () => {
+      const parse = (indicator: unknown) =>
+        CortexXdr.actions.insertIndicators.input.parse({ indicators: [indicator] });
+      expect(() => parse({ indicator: 'a.example', type: 'DOMAIN_NAME' })).toThrow('severity');
+      expect(() => parse({ indicator: '/tmp/a', type: 'PATH', severity: 'LOW' })).toThrow('type');
+    });
+  });
 });

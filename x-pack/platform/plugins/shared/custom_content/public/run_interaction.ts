@@ -14,8 +14,8 @@ import { applyFilterInteraction } from './apply_filter_interaction';
 
 /** What the panel offers an interaction to act on. Add to it when an action needs more. */
 export interface InteractionHost {
-  /** What the panel's queries read (data views or ES|QL datasets), once resolved. */
-  dataSources: readonly FilterableSource[] | undefined;
+  /** The dataset that each of the panel's queries reads, by query, once resolved. */
+  querySources: ReadonlyMap<string, FilterableSource> | undefined;
   /** The dashboard's filters, to reuse a filter that is already there. */
   filterManager: FilterManager;
   uiActions: UiActionsStart;

@@ -12,6 +12,8 @@ export interface TokenUsageContext {
   spaceId: string;
   featureId?: string;
   parentFeatureId?: string;
+  /** The inference feature the call was bound to, which picked the endpoint. */
+  endpointFeatureId?: string;
   modelId?: string;
   modelCreator?: string;
   modelName?: string;
@@ -25,6 +27,7 @@ export interface TokenUsageContextInput {
   modelName?: string;
   featureId?: string;
   parentFeatureId?: string;
+  endpointFeatureId?: string;
 }
 
 export const buildTokenUsageContext = ({
@@ -34,6 +37,7 @@ export const buildTokenUsageContext = ({
   modelName,
   featureId,
   parentFeatureId,
+  endpointFeatureId,
 }: TokenUsageContextInput): TokenUsageContext => ({
   connectorId,
   spaceId,
@@ -43,6 +47,7 @@ export const buildTokenUsageContext = ({
   modelName: model?.name ?? model?.id ?? 'unknown',
   featureId,
   parentFeatureId,
+  endpointFeatureId,
 });
 
 export interface TokenUsageDocument {
@@ -66,6 +71,7 @@ export interface TokenUsageDocument {
     space_id: string;
     feature_id?: string;
     parent_feature_id?: string;
+    endpoint_feature_id?: string;
   };
 }
 
@@ -99,6 +105,9 @@ export const mapTokenCountToDocument = ({
       space_id: context.spaceId,
       feature_id: context.featureId,
       parent_feature_id: context.parentFeatureId,
+      ...(context.endpointFeatureId !== undefined
+        ? { endpoint_feature_id: context.endpointFeatureId }
+        : {}),
     },
   };
 };

@@ -12,6 +12,7 @@ import {
   MAX_OS_NAME_LENGTH,
   MAX_OS_VERSION_LENGTH,
   MAX_RELEASE_LENGTH,
+  MAX_SCREEN_NAME_LENGTH,
 } from '../filter_lengths';
 import { singleIncludedValue } from '../filter_values';
 import { createFiltersParam, type FilterSelection } from '../filters_param';
@@ -19,8 +20,8 @@ import { createFiltersParam, type FilterSelection } from '../filters_param';
 /**
  * The filters of the mobile application page, in display order: the release in `service.version`,
  * the resource `os.name`, the OS name and major version (e.g. `iOS 18`, so Android and iOS majors
- * stay apart), the device's `device.model.identifier`, the `network.connection.type` and the
- * country from GeoIP. The environment has a picker of its own.
+ * stay apart), the device's `device.model.identifier`, the `network.connection.type`, the
+ * country from GeoIP and the `app.screen.name`. The environment has a picker of its own.
  */
 export const MOBILE_FILTER_NAMES = [
   'release',
@@ -29,6 +30,7 @@ export const MOBILE_FILTER_NAMES = [
   'device',
   'network',
   'country',
+  'screen',
 ] as const;
 
 export type MobileFilterName = (typeof MOBILE_FILTER_NAMES)[number];
@@ -44,6 +46,7 @@ export const MOBILE_FILTER_MAX_LENGTHS = {
   device: MAX_DEVICE_MODEL_LENGTH,
   network: MAX_NETWORK_TYPE_LENGTH,
   country: MAX_COUNTRY_LENGTH,
+  screen: MAX_SCREEN_NAME_LENGTH,
 } as const satisfies Record<MobileFilterName, number>;
 
 /** A numeric OS major, e.g. `18` of `18.1`, as the OS version filter takes it. */

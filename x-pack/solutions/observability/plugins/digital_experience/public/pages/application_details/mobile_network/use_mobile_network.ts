@@ -27,6 +27,6 @@ const fetchNetwork: MobilePanelRequest<MobileNetworkResponse> = (apiClient, opti
 
 /** A mobile application's endpoints, over the URL's range, filters and the Network tab's KQL query. */
 export const useMobileNetwork = (serviceName: string): MobileNetworkState => {
-  const { response, ...state } = useMobilePanelData(fetchNetwork, serviceName, 'network');
+  const { response, ...state } = useMobilePanelData(fetchNetwork, serviceName, { tab: 'network' });
   return { network: response, ...state };
 };

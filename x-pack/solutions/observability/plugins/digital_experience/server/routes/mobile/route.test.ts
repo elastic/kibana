@@ -8,7 +8,7 @@
 import { NEVER } from 'rxjs';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { mobileFiltersParam, type MobileFilters } from '../../../common/mobile/mobile_filters';
-import { OTEL_TRACES_INDEX } from '../../../common/otel_data';
+import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from '../../../common/otel_data';
 import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import type { MobileFilterOptions, MobileKpisResponse } from '../../../common/types/mobile';
 import type { MobileNetworkResponse } from '../../../common/types/network';
@@ -27,6 +27,8 @@ import { getMobileNetwork } from './get_mobile_network';
 import { getMobileRequestEnvironments } from './get_mobile_request_environments';
 import { getMobileRequestFilterOptions } from './get_mobile_request_filter_options';
 import { getMobileReleases } from './get_mobile_releases';
+import { getMobileRendering } from './get_mobile_rendering';
+import { getMobileViews } from './get_mobile_views';
 import {
   MOBILE_APP_STARTS_ENDPOINT,
   MOBILE_CRASH_RATE_ENDPOINT,
@@ -38,6 +40,8 @@ import {
   MOBILE_NETWORK_ENVIRONMENTS_ENDPOINT,
   MOBILE_NETWORK_FILTER_OPTIONS_ENDPOINT,
   MOBILE_RELEASES_ENDPOINT,
+  MOBILE_RENDERING_ENDPOINT,
+  MOBILE_VIEWS_ENDPOINT,
   mobileRouteRepository,
 } from './route';
 
@@ -51,6 +55,8 @@ jest.mock('./get_mobile_app_starts');
 jest.mock('./get_mobile_crash_rate');
 jest.mock('./get_mobile_freezes');
 jest.mock('./get_mobile_freeze_rates');
+jest.mock('./get_mobile_views');
+jest.mock('./get_mobile_rendering');
 jest.mock('../applications/get_partial_access');
 
 const START = '2021-01-18T12:00:00.000Z';
@@ -63,6 +69,8 @@ const KPIS: Omit<MobileKpisResponse, 'isPartial'> = {
   crashRate: { value: 0, previous: 0, delta: 0 },
   crashFreeSessions: { value: 1, previous: 1, delta: 0 },
   crashFreeUsers: { value: 1, previous: 1, delta: 0 },
+  experienceScore: { value: 1, previous: 1, delta: 0 },
+  experienceCounts: { good: 7, tolerating: 0, frustrated: 0 },
   errorRate: { value: 0.5, previous: null, delta: null },
   failedHttpRequests: { value: null, previous: null, delta: null },
   requestLatency: { value: null, previous: null, delta: null },
@@ -228,12 +236,16 @@ describe('mobile KPIs route', () => {
   });
 });
 
+// The routes on the raw OTel events tell, with the indices they check, whether the user can read
+// only some of them; the summaries' routes leave that to the KPIs.
 describe.each([
-  ['releases', MOBILE_RELEASES_ENDPOINT, getMobileReleases],
-  ['crash rate', MOBILE_CRASH_RATE_ENDPOINT, getMobileCrashRate],
-  ['app starts', MOBILE_APP_STARTS_ENDPOINT, getMobileAppStarts],
-  ['freeze rates', MOBILE_FREEZE_RATES_ENDPOINT, getMobileFreezeRates],
-] as const)('mobile %s route', (_name, endpoint, fetchSeries) => {
+  ['releases', MOBILE_RELEASES_ENDPOINT, getMobileReleases, undefined],
+  ['crash rate', MOBILE_CRASH_RATE_ENDPOINT, getMobileCrashRate, undefined],
+  ['app starts', MOBILE_APP_STARTS_ENDPOINT, getMobileAppStarts, undefined],
+  ['freeze rates', MOBILE_FREEZE_RATES_ENDPOINT, getMobileFreezeRates, undefined],
+  ['views', MOBILE_VIEWS_ENDPOINT, getMobileViews, [OTEL_LOGS_INDEX, OTEL_TRACES_INDEX]],
+  ['rendering', MOBILE_RENDERING_ENDPOINT, getMobileRendering, [OTEL_LOGS_INDEX]],
+] as const)('mobile %s route', (_name, endpoint, fetchSeries, rawIndices) => {
   const { params, handler } = mobileRouteRepository[endpoint];
   const schema = params as unknown as {
     shape: { query: { safeParse: (query: unknown) => { success: boolean } } };
@@ -272,7 +284,15 @@ describe.each([
       })
     );
 
-    expect(response).toBe(seriesResponse);
+    if (rawIndices) {
+      expect(response).toEqual({ ...seriesResponse, isPartial: false });
+      await expect(
+        jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
+      ).resolves.toStrictEqual(rawIndices);
+    } else {
+      expect(response).toBe(seriesResponse);
+      expect(jest.mocked(hasPartialReadAccess)).not.toHaveBeenCalled();
+    }
     expect(jest.mocked(fetchSeries)).toHaveBeenCalledWith(
       expect.objectContaining({
         filters: { serviceName: 'shop-mobile', filters: filtersOf('iOS', '1.2.3') },
@@ -462,6 +482,7 @@ describe('mobile filter options route', () => {
       device: [{ key: 'iPhone15,2', count: 7 }],
       network: [{ key: 'wifi', count: 7 }],
       country: [],
+      screen: [],
     };
     jest.mocked(getMobileSessionFilterOptions).mockResolvedValue(options);
 
@@ -495,6 +516,7 @@ describe('mobile Network filter options route', () => {
       device: [],
       network: [{ key: 'wifi', count: 7 }],
       country: [{ key: 'FR', count: 7 }],
+      screen: [],
     },
   };
 

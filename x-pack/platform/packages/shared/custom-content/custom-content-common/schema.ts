@@ -57,7 +57,7 @@ export const customContentDataQueriesSchema = lazySchema(() =>
             .refine(isNotBlank, { message: BLANK_MESSAGE })
             .optional()
             .describe(
-              'What this query returns, in words: the data, not the layout (for example "total requests and the number of 5xx errors, as one row" or "the five hosts with the most requests"). The server generates the ES|QL query from it; do not write one yourself. On an existing panel this regenerates the query at this position, keeping what the description does not change.'
+              'What this query returns, in words: the data, not the layout (for example "total requests and the number of 5xx errors, as one row" or "the five hosts with the most requests"). The server generates the ES|QL query from it; do not write one yourself. On an existing panel this regenerates the query at this position, keeping what the description does not change. Name fields exactly as the index has them, `.keyword` included (for example "the ten host.keyword values with the most requests"), and do not ask for names for the result columns: the template shows its own labels.'
             ),
           esql: z
             .string()

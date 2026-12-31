@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import { spaceId as spaceIdSchema, z } from '@kbn/zod/v4';
 
 import type { InternalRouteDeps } from '.';
 import { wrapError } from '../../../lib/errors';
@@ -30,8 +30,8 @@ export function initGetPersistedFeatureVisibilityApi(deps: InternalRouteDeps) {
         },
       },
       validate: {
-        params: schema.object({
-          id: schema.string(),
+        params: z.strictObject({
+          id: spaceIdSchema.warn(),
         }),
       },
     },

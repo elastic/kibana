@@ -41,7 +41,7 @@ describe('getExemplarRecord', () => {
 
     expect(
       getExemplarRecord(
-        getExemplar({ metric_name: 'http.server.request.duration', _source: source })
+        getExemplar({ metric_name: 'http.server.request.duration', exemplar_source: source })
       )
     ).toEqual({
       id: 'exemplar',

@@ -119,7 +119,6 @@ export const ATTACKS_PATH = '/attacks' as const;
 export const ALERT_DETECTIONS = '/alert_detections' as const;
 
 export const ALERT_DETAILS_REDIRECT_PATH = `${ALERTS_PATH}/redirect` as const;
-export const ATTACK_DETAILS_REDIRECT_PATH = `${ATTACKS_PATH}/redirect` as const;
 export const ALERT_SUMMARY_PATH = `/alert_summary` as const;
 export const RULES_PATH = '/rules' as const;
 export const RULES_LANDING_PATH = `${RULES_PATH}/landing` as const;
@@ -153,9 +152,15 @@ export const CUSTOM_YARA_SIGNATURES_PATH = `${MANAGEMENT_PATH}/custom_yara_signa
 export const RESPONSE_ACTIONS_HISTORY_PATH = `${MANAGEMENT_PATH}/response_actions_history` as const;
 export const SCRIPT_LIBRARY_PATH = `${MANAGEMENT_PATH}/script_library` as const;
 export const ENTITY_ANALYTICS_PATH = '/entity_analytics' as const;
-/** @deprecated Bookmark-only; redirects to {@link ENTITY_ANALYTICS_HOME_PAGE_PATH}. */
+/**
+ * Redirects to {@link ENTITY_ANALYTICS_OVERVIEW_PATH} when the new navigation flag is on,
+ * otherwise to {@link ENTITY_ANALYTICS_HOME_PAGE_PATH}.
+ */
 export const ENTITY_ANALYTICS_LANDING_PATH = '/entity_analytics_landing' as const;
-/** @deprecated Bookmark-only; redirects to {@link ENTITY_ANALYTICS_HOME_PAGE_PATH}. */
+/**
+ * The Overview page when the new navigation flag is on, otherwise it only redirects
+ * old bookmarks to {@link ENTITY_ANALYTICS_HOME_PAGE_PATH}.
+ */
 export const ENTITY_ANALYTICS_OVERVIEW_PATH = '/entity_analytics_overview' as const;
 export const ENTITY_ANALYTICS_MANAGEMENT_PATH = `/entity_analytics_management` as const;
 export const ENTITY_ANALYTICS_ASSET_CRITICALITY_PATH =
@@ -164,9 +169,17 @@ export const ENTITY_ANALYTICS_ENTITY_STORE_MANAGEMENT_PATH =
   `/entity_analytics_entity_store` as const;
 export const ENTITY_ANALYTICS_PRIVILEGED_USER_MONITORING_PATH =
   '/entity_analytics_privileged_user_monitoring' as const;
+/**
+ * Deprecated when the new navigation flag is on: it then redirects to
+ * {@link ENTITY_ANALYTICS_ALL_ENTITIES_PATH}.
+ */
 export const ENTITY_ANALYTICS_HOME_PAGE_PATH = '/entity_analytics_home_page' as const;
+export const ENTITY_ANALYTICS_ALL_ENTITIES_PATH = '/entity_analytics_all_entities' as const;
 export const USE_NEW_ENTITY_ANALYTICS_HOME_PAGE_FLAG =
   'securitySolution.useNewEntityAnalyticsPage' as const;
+/** Turns Entity analytics into a navigation group (Overview, All entities). */
+export const ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG =
+  'securitySolution.entityAnalyticsNewNavigation' as const;
 export const APP_ALERTS_PATH = `${APP_PATH}${ALERTS_PATH}` as const;
 export const APP_CASES_PATH = `${APP_PATH}${CASES_PATH}` as const;
 export const APP_ENDPOINTS_PATH = `${APP_PATH}${ENDPOINTS_PATH}` as const;
@@ -399,6 +412,7 @@ export const TIMELINE_PREPACKAGED_URL = `${TIMELINE_URL}/_prepackaged` as const;
 export const TIMELINE_COPY_URL = `${TIMELINE_URL}/_copy` as const;
 
 export const NOTE_URL = '/api/note' as const;
+export const BULK_CREATE_ALERT_NOTES_URL = '/api/note/alerts/_bulk_create' as const;
 export const PINNED_EVENT_URL = '/api/pinned_event' as const;
 
 /**
@@ -548,6 +562,9 @@ export const RULE_DETAILS_EXECUTION_LOG_TABLE_SHOW_SOURCE_EVENT_TIME_RANGE_STORA
 export const MAX_NUMBER_OF_NEW_TERMS_FIELDS = 3;
 
 export const BULK_ADD_TO_TIMELINE_LIMIT = 2000;
+
+/** Must match `maxItems` of `alert_ids` in `bulk_create_alert_notes_route.schema.yaml`. */
+export const BULK_CREATE_ALERT_NOTES_LIMIT = 2000;
 
 /** This local storage key stores the `Grid / Event rendered view` selection */
 export const ALERTS_TABLE_VIEW_SELECTION_KEY = 'securitySolution.alerts.table.view-selection';

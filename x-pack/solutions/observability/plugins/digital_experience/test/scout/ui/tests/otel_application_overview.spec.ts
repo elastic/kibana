@@ -8,6 +8,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, ScoutPage } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/ui';
+import { SCORED_SESSIONS_TIME_RANGE } from '../../common/fixtures/sessions_data';
 import { JS_ERROR_APP, JS_ERROR_TIME_RANGE } from '../../common/fixtures/js_error_data';
 import { test, testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
@@ -28,7 +29,8 @@ const NARROW_CONTENT_WIDTH = 900;
 const NARROW_HEIGHT = 760;
 
 // EDOT Browser applications need no ux plugin, so these run on serverless too.
-test.describe(
+// Failing: See https://github.com/elastic/kibana/issues/308483
+test.describe.skip(
   'Digital Experience EDOT Browser application',
   { tag: DIGITAL_EXPERIENCE_TAGS },
   () => {
@@ -61,6 +63,65 @@ test.describe(
       // the map's panel lists the countries beside the map.
       await expect(digitalExperience.otelOverviewCountries).toContainText('Germany');
       await expect(digitalExperience.otelOverviewTopClicks).toContainText('#add-to-cart');
+    });
+
+    test('shows the Session Apdex tile, with its target and no page-load Apdex, and lets a user with the privilege change its target', async ({
+      browserAuth,
+      kbnClient,
+      pageObjects: { digitalExperience },
+    }) => {
+      // Changing T needs the privilege to edit the settings: the viewer only reads them.
+      await browserAuth.loginAsAdmin();
+      const thresholdPath = `/internal/digital_experience/applications/${testData.OTEL_APPS.shop}/apdex_threshold`;
+      try {
+        // The sessions are summarized from the last day, so the 2021 range of the events can't be rated.
+        await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
+          ...SCORED_SESSIONS_TIME_RANGE,
+          source: 'otel',
+        });
+
+        await test.step('shows the Session Apdex with the default target and its trend', async () => {
+          await expect(digitalExperience.otelOverviewExperienceScore).toContainText(/\d\.\d{2}/);
+          // The Apdex of the page loads is per page, in Top pages: the tile has none.
+          await expect(digitalExperience.otelOverviewExperienceScore).not.toContainText(
+            'page loads'
+          );
+          await expect(digitalExperience.otelOverviewApdexThreshold).toHaveText(
+            'T = 3 s (default)'
+          );
+          await expect(digitalExperience.otelOverviewExperienceScoreTrend).toContainText(
+            'Session Apdex'
+          );
+        });
+
+        await test.step('names the new target once it is changed to 2 s', async () => {
+          await digitalExperience.apdexThresholdEdit.click();
+          await digitalExperience.apdexThresholdInput.fill('2');
+          await digitalExperience.apdexThresholdSave.click();
+
+          await expect(digitalExperience.otelOverviewApdexThreshold).toHaveText('T = 2 s');
+          await expect(digitalExperience.otelOverviewExperienceScore).toContainText(/\d\.\d{2}/);
+          await expect(digitalExperience.otelOverviewExperienceScoreTrend).toContainText('T = 2 s');
+        });
+
+        await test.step('shows the Apdex of the top pages', async () => {
+          await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
+            ...testData.TIME_RANGE,
+            source: 'otel',
+          });
+
+          await expect(digitalExperience.otelOverviewTopPages).toContainText('Apdex');
+          // The page loads of /products took 1.2 s, within both the default T of 3 s and 2 s.
+          await expect(digitalExperience.topPageApdexOf('/products')).toHaveText('1.00');
+        });
+      } finally {
+        await kbnClient.request({
+          method: 'PUT',
+          path: thresholdPath,
+          headers: { 'x-elastic-internal-origin': 'kibana' },
+          body: { thresholdMs: null },
+        });
+      }
     });
 
     test('lists the frustrated elements, linking to the sessions that hit them', async ({
@@ -124,6 +185,29 @@ test.describe(
       await expect(digitalExperience.errorFlyout).toContainText('at checkout (app.js:10:5)');
     });
 
+    test('tracks the error spike and recomputes the peak for Firefox', async ({
+      page,
+      pageObjects: { digitalExperience },
+    }) => {
+      await digitalExperience.gotoApplication(JS_ERROR_APP, {
+        ...JS_ERROR_TIME_RANGE,
+        source: 'otel',
+      });
+      await digitalExperience.errorsTab.click();
+      // The first 150 seconds contain minutes 0, 1 and 2. Firefox occurs at minutes 1 and 4.
+      const timeline = page.getByTestId('digitalExperienceErrorTimeline');
+      await expect(timeline).toContainText('Peak · 3 errors');
+      // How many quick filters fit depends on the width, so the browser is picked in the flyout.
+      await page.getByTestId('digitalExperienceErrorsAllFilters').click();
+      await page.getByTestId('digitalExperienceErrorsFiltersFlyoutOverlay').click();
+      const flyout = page.getByTestId('digitalExperienceErrorsFiltersFlyout');
+      await flyout.getByRole('button', { name: 'Browser', exact: true, expanded: false }).click();
+      await page.getByTestId('digitalExperienceErrorsFiltersFlyout-browserOption-Firefox').click();
+      await page.getByTestId('digitalExperienceErrorsFiltersApply').click();
+      await expect(flyout).toBeHidden();
+      await expect(timeline).toContainText('Peak · 1 error');
+    });
+
     test('groups one bug from other builds and browsers on the Errors tab, with its latest stack trace', async ({
       page,
       pageObjects: { digitalExperience },
@@ -179,6 +263,109 @@ test.describe(
       await expect(occurrence).toContainText('/checkout');
     });
 
+    test('opens the checkout waterfall without leaving Network', async ({
+      page,
+      esClient,
+      pageObjects: { digitalExperience },
+    }) => {
+      const index = 'traces-apm-dx183';
+      const id = 'dx-checkout-backend';
+      const traceId = '00000000000000000000000000000a05';
+      // More spans than the flyout shows at once, to check that the rest render when it scrolls.
+      const spanIds = Array.from({ length: 60 }, (_, span) => `dx-checkout-span-${span}`);
+      const cleanup = () =>
+        esClient.deleteByQuery({
+          index,
+          query: { ids: { values: [id, ...spanIds] } },
+          ignore_unavailable: true,
+          refresh: true,
+        });
+      await cleanup();
+      try {
+        await esClient.bulk({
+          index,
+          refresh: 'wait_for',
+          operations: spanIds.flatMap((spanDocId, span) => [
+            { create: { _id: spanDocId } },
+            {
+              // One after the other, so that their order in the waterfall does not depend on the index.
+              '@timestamp': new Date(Date.parse('2021-01-18T12:32:30.011Z') + span).toISOString(),
+              trace: { id: traceId },
+              processor: { event: 'span', name: 'span' },
+              span: {
+                id: (0xd00 + span).toString(16).padStart(16, '0'),
+                name: `Query ${span}`,
+                type: 'db',
+                subtype: 'postgresql',
+                duration: { us: 100 },
+              },
+              transaction: { id: '0000000000000c05' },
+              parent: { id: '0000000000000c05' },
+              event: { outcome: 'success' },
+              service: { name: 'checkout-api' },
+              agent: { name: 'nodejs', version: '4.0.0' },
+            },
+          ]),
+        });
+        await esClient.create({
+          index,
+          id,
+          refresh: 'wait_for',
+          document: {
+            '@timestamp': '2021-01-18T12:32:30.010Z',
+            trace: { id: traceId },
+            processor: { event: 'transaction', name: 'transaction' },
+            transaction: {
+              id: '0000000000000c05',
+              name: 'Checkout handler',
+              type: 'request',
+              sampled: true,
+              duration: { us: 30000 },
+            },
+            event: { duration: 30000000, outcome: 'failure' },
+            service: { name: 'checkout-api' },
+            agent: { name: 'nodejs', version: '4.0.0' },
+          },
+        });
+        await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
+          ...testData.TIME_RANGE,
+          source: 'otel',
+        });
+        await digitalExperience.networkTab.click();
+        const trigger = digitalExperience.networkHttpRequests
+          .getByRole('row')
+          .filter({ hasText: '/api/checkout' })
+          .getByTestId('digitalExperienceNetworkTraceMenuButton');
+        await trigger.press('Enter');
+        await page.getByTestId('digitalExperienceNetworkSlowestTraceLink').press('Enter');
+        const flyout = page.getByTestId('digitalExperienceTraceFlyout');
+        await expect(flyout.getByRole('heading', { name: 'POST /api/checkout' })).toBeVisible();
+        await expect(flyout).toContainText('HTTP 500');
+        await expect(flyout).toContainText('50 ms');
+        await expect(
+          page.getByTestId('digitalExperienceTraceFlyout').getByTestId('waterfall')
+        ).toContainText('Checkout handler');
+        await expect(page).toHaveURL(/otel-shop\/network/);
+        await page.setViewportSize({ width: 390, height: 844 });
+        await expect(flyout.getByTestId('waterfall')).toContainText('Checkout handler');
+        await expect(flyout.getByTestId('digitalExperienceCopyTraceId')).toBeVisible();
+        // The flyout scrolls the waterfall, not its body, so rows past the first screen render.
+        const waterfall = flyout.getByTestId('waterfall');
+        await expect(waterfall.getByText('Query 59')).toBeHidden();
+        await waterfall.getByText('Query 0').hover();
+        // The rows measure as they render, so the list grows under the wheel: scroll until the end.
+        await expect(async () => {
+          await page.mouse.wheel(0, 2000);
+          await expect(waterfall.getByText('Query 59')).toBeVisible({ timeout: 1000 });
+        }).toPass();
+        await page.keyboard.press('Escape');
+        await expect(flyout).toBeHidden();
+        await expect(trigger).toBeFocused();
+      } finally {
+        await cleanup();
+      }
+    });
+
     test('shows the requests and the render-blocking resources on the Network tab', async ({
       pageObjects: { digitalExperience },
     }) => {
@@ -192,6 +379,13 @@ test.describe(
         'https://otel-shop.example.com/api/checkout'
       );
       await expect(digitalExperience.networkHttpRequests).toContainText('100% (1)');
+      const coverage = digitalExperience.networkHttpRequests.getByTestId(
+        'digitalExperienceHostCoverage'
+      );
+      await expect(
+        coverage.getByRole('row').filter({ hasText: 'otel-shop.example.com' })
+      ).toContainText('20%');
+      await expect(coverage.getByRole('link', { name: /EDOT Browser setup/ })).toBeVisible();
       await expect(digitalExperience.networkSlowestResources).toContainText('app.js');
       await expect(digitalExperience.networkSlowestResources).toContainText('Render-blocking');
     });

@@ -75,16 +75,26 @@ export const AttachmentTile: React.FC<AttachmentTileProps> = ({
         &:focus-within .agentBuilderAttachmentTileRemoveButton {
           opacity: 1;
         }
+        ${
+          hideContentOnHover &&
+          canRemoveAttachment &&
+          css`
+            &:hover .agentBuilderAttachmentTileContent,
+            &:focus-within .agentBuilderAttachmentTileContent {
+              opacity: 0;
+            }
+          `
+        }
       `}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       data-test-subj={dataTestSubj ?? `agentBuilderAttachmentPill-${attachmentId}`}
     >
       <div
+        className="agentBuilderAttachmentTileContent"
         css={css`
           width: 100%;
           height: 100%;
-          opacity: ${hideContentOnHover && canRemoveAttachment && isHovered ? 0 : 1};
         `}
       >
         {onClick ? (

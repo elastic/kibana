@@ -290,7 +290,7 @@ describe('EndpointServiceFactory', () => {
       expect(error).toBeInstanceOf(NotFoundError);
       expect(error).toMatchObject({
         message: 'Agent 123 not found',
-        code: ENDPOINT_ROUTE_ERROR_CODES.AGENT_NOT_IN_SPACE,
+        attributes: { code: ENDPOINT_ROUTE_ERROR_CODES.AGENT_NOT_IN_SPACE },
       });
     });
 

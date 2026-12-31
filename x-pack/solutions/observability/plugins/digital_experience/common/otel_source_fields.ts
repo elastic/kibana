@@ -15,6 +15,9 @@ import {
 } from '@kbn/apm-types';
 import {
   BROWSER_CSS_SELECTOR,
+  BROWSER_NAVIGATION_SAME_DOCUMENT,
+  BROWSER_USER_ACTION_NAME,
+  BROWSER_USER_ACTION_NAME_SOURCE,
   NAVIGATION_TIMING_LOAD_EVENT_END,
   URL_TEMPLATE,
   WEB_VITAL_NAME,
@@ -33,7 +36,13 @@ export const SOURCE_SESSION_ID_FIELD = attributeField(SESSION_ID);
 export const SOURCE_SERVICE_NAME_FIELD = resourceAttributeField(SERVICE_NAME);
 export const SOURCE_URL_FIELD = attributeField(URL_FULL);
 export const SOURCE_URL_TEMPLATE_FIELD = attributeField(URL_TEMPLATE);
+/** Whether a navigation stayed in the same document: an in-app route change, not a page load. */
+export const SOURCE_NAVIGATION_SAME_DOCUMENT_FIELD = attributeField(
+  BROWSER_NAVIGATION_SAME_DOCUMENT
+);
 export const SOURCE_CSS_SELECTOR_FIELD = attributeField(BROWSER_CSS_SELECTOR);
+export const SOURCE_USER_ACTION_NAME_FIELD = attributeField(BROWSER_USER_ACTION_NAME);
+export const SOURCE_USER_ACTION_NAME_SOURCE_FIELD = attributeField(BROWSER_USER_ACTION_NAME_SOURCE);
 export const SOURCE_WEB_VITAL_NAME_FIELD = attributeField(WEB_VITAL_NAME);
 export const SOURCE_WEB_VITAL_VALUE_FIELD = attributeField(WEB_VITAL_VALUE);
 export const SOURCE_EXCEPTION_TYPE_FIELD = attributeField(EXCEPTION_TYPE);

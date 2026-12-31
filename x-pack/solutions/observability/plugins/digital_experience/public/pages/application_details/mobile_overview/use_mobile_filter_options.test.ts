@@ -21,6 +21,7 @@ const OPTIONS: MobileFilterOptions = {
   device: [],
   network: [],
   country: [],
+  screen: [],
 };
 
 const fetch = jest.fn();

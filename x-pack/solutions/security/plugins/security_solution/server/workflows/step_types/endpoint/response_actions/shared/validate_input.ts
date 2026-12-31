@@ -20,6 +20,9 @@ import {
 import type { ResponseActionStepCommonInput } from '../../../../../../common/workflows/step_types/endpoint/response_actions/schemas';
 import { toResponseActionExecutionError } from './errors';
 
+/** Request parameters mapped from validated step input. */
+export type ResponseActionRequestParameters = Readonly<Record<string, string | number | boolean>>;
+
 export interface ValidatedResponseActionInput {
   endpointIds: string[];
   waitMs: number;
@@ -29,25 +32,28 @@ export interface ValidatedResponseActionInput {
     comment?: string;
     alert_ids?: string[];
     case_ids?: string[];
+    parameters?: ResponseActionRequestParameters;
   };
 }
 
-export const validateResponseActionInput = (
+export const validateResponseActionInput = <TInput extends ResponseActionStepCommonInput>(
   input: unknown,
   {
     inputSchema,
     kind,
     stepId,
+    toParameters,
   }: {
-    inputSchema: z.ZodType<ResponseActionStepCommonInput>;
+    inputSchema: z.ZodType<TInput>;
     kind: ResponseActionStepKind;
     stepId: string;
+    toParameters?: (input: TInput) => ResponseActionRequestParameters;
   }
 ): ValidatedResponseActionInput | ExecutionError => {
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success) {
     const issues = parsed.error.issues
-      .map(({ path, message }) => `${path.join('.')}: ${message}`)
+      .map(({ path, message }) => (path.length > 0 ? `${path.join('.')}: ${message}` : message))
       .join('; ');
     return toResponseActionExecutionError(
       'INVALID_INPUT',
@@ -92,6 +98,7 @@ export const validateResponseActionInput = (
       ...(comment !== undefined ? { comment } : {}),
       ...(alertIds !== undefined ? { alert_ids: alertIds } : {}),
       ...(caseIds !== undefined ? { case_ids: caseIds } : {}),
+      ...(toParameters ? { parameters: toParameters(parsed.data) } : {}),
     },
   };
 };

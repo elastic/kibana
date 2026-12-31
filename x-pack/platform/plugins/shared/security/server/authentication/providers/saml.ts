@@ -7,6 +7,7 @@
 
 import { errors } from '@elastic/elasticsearch';
 import Boom from '@hapi/boom';
+import { createHash } from 'crypto';
 
 import type { KibanaRequest } from '@kbn/core/server';
 import { HTTPAuthorizationHeader, isUiamCredential } from '@kbn/core-security-server';
@@ -34,6 +35,13 @@ import { Tokens } from '../tokens';
 type RequestId = string;
 
 /**
+ * The longest a UIAM session can go without activating the user profile on token refresh. Past this
+ * age the profile is activated again even if the user data hasn't changed, so that the profile is
+ * still synchronized from time to time.
+ */
+const USER_PROFILE_ACTIVATION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/**
  * The state supported by the provider (for the SAML handshake or established session).
  */
 interface ProviderState extends Partial<TokenPair> {
@@ -47,6 +55,51 @@ interface ProviderState extends Partial<TokenPair> {
    * fragment capturing stage).
    */
   realm?: string;
+
+  /**
+   * The last user profile activation of a UIAM session: the hash of the user data the profile was
+   * activated with, and the time of the activation. It lets the provider skip activating the profile
+   * on token refresh when nothing has changed since.
+   */
+  userProfileActivation?: { userDataHash: string; activatedAt: number };
+}
+
+function getUserDataHash({ username, roles, full_name: fullName, email }: AuthenticationInfo) {
+  return createHash('sha256')
+    .update(JSON.stringify([username, [...roles].sort(), fullName ?? null, email ?? null]))
+    .digest('base64');
+}
+
+/**
+ * Returns why the user profile of a UIAM session has to be activated on token refresh, or
+ * `undefined` if the last activation is still current.
+ */
+function getUserProfileActivationReason(
+  { userProfileId, state: { userProfileActivation } }: SessionValue<ProviderState>,
+  userDataHash: string
+) {
+  if (!userProfileId) {
+    return 'the session has no user profile';
+  }
+
+  if (!userProfileActivation) {
+    return 'the session has no record of the last user profile activation';
+  }
+
+  if (userProfileActivation.userDataHash !== userDataHash) {
+    return 'the user data has changed since the last user profile activation';
+  }
+
+  const activationAgeMs = Date.now() - userProfileActivation.activatedAt;
+  if (activationAgeMs < 0) {
+    return 'the last user profile activation is dated in the future';
+  }
+
+  if (activationAgeMs >= USER_PROFILE_ACTIVATION_MAX_AGE_MS) {
+    return 'the last user profile activation is too old';
+  }
+
+  return undefined;
 }
 
 /**
@@ -516,13 +569,15 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
       );
     }
 
+    const isUiamToken = this.isUiamToken(result.access_token);
+
     return AuthenticationResult.redirectTo(
       redirectURLFromRelayState ||
         redirectURLForRequestId ||
         `${this.options.basePath.get(request)}/`,
       {
         user: this.authenticationInfoToAuthenticatedUser(result.authentication),
-        userProfileGrant: this.isUiamToken(result.access_token)
+        userProfileGrant: isUiamToken
           ? {
               type: 'uiamAccessToken',
               accessToken: result.access_token,
@@ -533,6 +588,12 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
           accessToken: result.access_token,
           refreshToken: result.refresh_token,
           realm: result.realm,
+          ...(isUiamToken && {
+            userProfileActivation: {
+              userDataHash: getUserDataHash(result.authentication),
+              activatedAt: Date.now(),
+            },
+          }),
           ...(areAnyRequestIdsRemaining && { requestIdMap: remainingRequestIdMap }),
         },
       }
@@ -741,25 +802,51 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
 
     this.logger.debug('Request has been authenticated via refreshed token.');
     const { accessToken, refreshToken, authenticationInfo } = refreshTokenResult;
+    const user = this.authenticationInfoToAuthenticatedUser(authenticationInfo);
+    const realm = this.realm || session.state.realm;
 
-    const isUiamToken = this.isUiamToken(accessToken);
+    if (!this.isUiamToken(accessToken)) {
+      return AuthenticationResult.succeeded(user, {
+        authHeaders: {
+          authorization: new HTTPAuthorizationHeader('Bearer', accessToken).toString(),
+        },
+        state: { accessToken, refreshToken, realm },
+      });
+    }
 
-    return AuthenticationResult.succeeded(
-      this.authenticationInfoToAuthenticatedUser(authenticationInfo),
-      {
-        authHeaders: isUiamToken
-          ? this.options.uiam.getAuthenticationHeaders(accessToken)
-          : { authorization: new HTTPAuthorizationHeader('Bearer', accessToken).toString() },
-        ...(isUiamToken && {
-          userProfileGrant: {
-            type: 'uiamAccessToken',
-            accessToken,
-            clientAuthentication: this.options.uiam.getClientAuthentication(),
-          },
-        }),
-        state: { accessToken, refreshToken, realm: this.realm || session.state.realm },
-      }
-    );
+    // Activating the user profile on every UIAM token refresh would add an Elasticsearch call to each
+    // refresh, even though the user data rarely changes. So the profile is activated only if the
+    // session has none yet, the user data changed since the last activation, or the last activation
+    // is too old. The new activation is recorded in the state before it happens. That is safe
+    // because the authenticator activates the profile before it saves the session, and doesn't save
+    // the session at all if the activation fails.
+    const userDataHash = getUserDataHash(authenticationInfo);
+    const userProfileActivationReason = getUserProfileActivationReason(session, userDataHash);
+    const shouldActivateUserProfile = userProfileActivationReason !== undefined;
+    if (shouldActivateUserProfile) {
+      this.logger.debug(
+        `The user profile will be activated because ${userProfileActivationReason}.`
+      );
+    }
+
+    return AuthenticationResult.succeeded(user, {
+      authHeaders: this.options.uiam.getAuthenticationHeaders(accessToken),
+      ...(shouldActivateUserProfile && {
+        userProfileGrant: {
+          type: 'uiamAccessToken',
+          accessToken,
+          clientAuthentication: this.options.uiam.getClientAuthentication(),
+        },
+      }),
+      state: {
+        accessToken,
+        refreshToken,
+        realm,
+        userProfileActivation: shouldActivateUserProfile
+          ? { userDataHash, activatedAt: Date.now() }
+          : session.state.userProfileActivation,
+      },
+    });
   }
 
   /**

@@ -10,6 +10,7 @@ import type {
   AlertTemplateId,
   AlertWebVital,
   MobileFreezeKind,
+  ReleaseRegressionMetric,
   TrafficDropMetric,
 } from '../../../common/types/alerts';
 
@@ -26,6 +27,10 @@ export const ALERT_TEMPLATE_LABELS: Readonly<Record<AlertTemplateId, string>> = 
   traffic_drop: i18n.translate('xpack.digitalExperience.alerts.template.trafficDrop', {
     defaultMessage: 'Traffic drop',
   }),
+  release_regression: i18n.translate(
+    'xpack.digitalExperience.alerts.template.releaseRegressionLabel',
+    { defaultMessage: 'Release regression' }
+  ),
   mobile_crash_free_sessions: i18n.translate(
     'xpack.digitalExperience.alerts.template.mobileCrashFreeSessions',
     { defaultMessage: 'Crash-free sessions' }
@@ -37,6 +42,7 @@ export const ALERT_TEMPLATE_LABELS: Readonly<Record<AlertTemplateId, string>> = 
 
 export const isPercentageTemplate = (templateId: AlertTemplateId): boolean =>
   templateId === 'js_error_rate' ||
+  templateId === 'release_regression' ||
   templateId === 'mobile_crash_free_sessions' ||
   templateId === 'mobile_freeze_rate';
 
@@ -53,7 +59,7 @@ export const getThresholdUnitLabel = ({
 }: {
   templateId: AlertTemplateId;
   vital?: AlertWebVital;
-  metric?: TrafficDropMetric;
+  metric?: TrafficDropMetric | ReleaseRegressionMetric;
 }): string => {
   if (templateId === 'web_vital') {
     return vital === 'cls' ? 'score' : 'ms';

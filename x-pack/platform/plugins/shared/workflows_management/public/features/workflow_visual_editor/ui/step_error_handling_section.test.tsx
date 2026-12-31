@@ -16,8 +16,14 @@ const RETRYING =
   'name: n\ntype: console\non-failure:\n  retry:\n    max-attempts: 3\n    delay: 5s\n';
 
 /** The section as the panel mounts it: the fragment lives in state and is parsed on every change. */
-const Harness = ({ onWrite }: { onWrite: (fragment: string) => void }) => {
-  const [fragment, setFragment] = useState(RETRYING);
+const Harness = ({
+  onWrite,
+  initial = RETRYING,
+}: {
+  onWrite: (fragment: string) => void;
+  initial?: string;
+}) => {
+  const [fragment, setFragment] = useState(initial);
   return (
     <I18nProvider>
       <StepErrorHandlingSection
@@ -36,11 +42,12 @@ const Harness = ({ onWrite }: { onWrite: (fragment: string) => void }) => {
 const retryIn = (fragment: string): unknown =>
   (parseDocument(fragment).toJS() as { 'on-failure': { retry: unknown } })['on-failure'].retry;
 
-const setup = () => {
+const setup = (initial?: string) => {
   const onWrite = jest.fn();
-  render(<Harness onWrite={onWrite} />);
+  render(<Harness onWrite={onWrite} initial={initial} />);
   return {
     delay: screen.getByTestId('workflowStepConfigErrorDelay') as HTMLInputElement,
+    condition: screen.getByTestId('workflowStepConfigErrorRetryCondition') as HTMLInputElement,
     maxAttempts: screen.getByTestId('workflowStepConfigErrorMaxAttempts') as HTMLInputElement,
     lastWritten: () => onWrite.mock.calls.at(-1)?.[0] as string,
     writes: () => onWrite.mock.calls.length,
@@ -48,6 +55,59 @@ const setup = () => {
 };
 
 describe('StepErrorHandlingSection retry controls', () => {
+  describe('Retry condition', () => {
+    const CONDITION = '${{ error.details.status == 429 }}';
+
+    it('is offered only while retry is on', () => {
+      render(<Harness onWrite={jest.fn()} initial={'name: n\ntype: console\n'} />);
+
+      expect(screen.queryByTestId('workflowStepConfigErrorRetryCondition')).not.toBeInTheDocument();
+    });
+
+    it('shows the condition the step already has', () => {
+      const { condition } = setup(
+        `name: n\ntype: console\non-failure:\n  retry:\n    max-attempts: 3\n    condition: "${CONDITION}"\n`
+      );
+
+      expect(condition).toHaveValue(CONDITION);
+    });
+
+    it('writes what is typed as the retry condition and keeps the other retry settings', () => {
+      const { condition, lastWritten } = setup();
+
+      fireEvent.change(condition, { target: { value: CONDITION } });
+
+      expect(retryIn(lastWritten())).toEqual({
+        'max-attempts': 3,
+        delay: '5s',
+        condition: CONDITION,
+      });
+    });
+
+    it('stays when the max attempts or the delay change', () => {
+      const { condition, maxAttempts, delay, lastWritten } = setup();
+
+      fireEvent.change(condition, { target: { value: CONDITION } });
+      fireEvent.change(maxAttempts, { target: { value: '5' } });
+      fireEvent.change(delay, { target: { value: '30s' } });
+
+      expect(retryIn(lastWritten())).toEqual({
+        'max-attempts': 5,
+        delay: '30s',
+        condition: CONDITION,
+      });
+    });
+
+    it('removes the key when it is cleared, and keeps the retry', () => {
+      const { condition, lastWritten } = setup();
+
+      fireEvent.change(condition, { target: { value: CONDITION } });
+      fireEvent.change(condition, { target: { value: '  ' } });
+
+      expect(retryIn(lastWritten())).toEqual({ 'max-attempts': 3, delay: '5s' });
+    });
+  });
+
   describe('Delay', () => {
     it('removes the delay when it is emptied: the retry then waits for nothing', () => {
       const { delay, lastWritten } = setup();

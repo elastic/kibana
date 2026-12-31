@@ -21,6 +21,7 @@ import type {
 
 export const PROPOSAL_DECIDED_EVENT_TYPE = 'proposals_proposal_decided';
 export const PROPOSAL_REOPENED_EVENT_TYPE = 'proposals_proposal_reopened';
+export const PROPOSAL_ABORTED_EVENT_TYPE = 'proposals_proposal_aborted';
 
 interface ProposalDecidedEventProps {
   proposal_id: string;
@@ -45,8 +46,59 @@ interface ProposalReopenedEventProps {
   impact?: ProposalImpact;
 }
 
+interface ProposalAbortedEventProps {
+  proposal_id: string;
+  gate?: ProposalGate;
+  origin?: ProposalOrigin;
+  conversation_id: string;
+  confidence?: ProposalConfidence;
+  impact?: ProposalImpact;
+  revision?: number;
+}
+
 /** Registers the proposals EBT event types. Call once, from the plugin's `setup`. */
 export const registerProposalsEbtEvents = (analytics: AnalyticsServiceSetup): void => {
+  analytics.registerEventType<ProposalAbortedEventProps>({
+    eventType: PROPOSAL_ABORTED_EVENT_TYPE,
+    schema: {
+      proposal_id: {
+        type: 'keyword',
+        _meta: { description: 'Id of the proposal that was aborted before anyone decided it.' },
+      },
+      gate: {
+        type: 'keyword',
+        _meta: {
+          description: 'Whether a gate workflow (workflow) or nothing (none) held the proposal.',
+          optional: true,
+        },
+      },
+      origin: {
+        type: 'keyword',
+        _meta: { description: 'Product that created the proposal.', optional: true },
+      },
+      conversation_id: {
+        type: 'keyword',
+        _meta: { description: 'Conversation the proposal was created in.' },
+      },
+      confidence: {
+        type: 'keyword',
+        _meta: { description: 'Confidence the proposer gave the proposal.', optional: true },
+      },
+      impact: {
+        type: 'keyword',
+        _meta: { description: 'Impact the proposer gave the proposal.', optional: true },
+      },
+      revision: {
+        type: 'long',
+        _meta: {
+          description:
+            'Position of the aborted proposal in its revision chain. The first proposal is 1.',
+          optional: true,
+        },
+      },
+    },
+  });
+
   analytics.registerEventType<ProposalReopenedEventProps>({
     eventType: PROPOSAL_REOPENED_EVENT_TYPE,
     schema: {
@@ -184,6 +236,37 @@ export const reportProposalDecided = (
   } catch (error) {
     logger.debug(
       `Failed to report the proposal decision: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+  }
+};
+
+/**
+ * Reports a proposal the service has just aborted. The rationale can name rules and users, and
+ * is never reported. Never throws, for the same reason as the decision.
+ */
+export const reportProposalAborted = (
+  analytics: AnalyticsServiceStart,
+  logger: Logger,
+  proposal: Pick<
+    Proposal,
+    'id' | 'gate' | 'origin' | 'conversationId' | 'confidence' | 'impact' | 'revision'
+  >
+): void => {
+  try {
+    analytics.reportEvent<ProposalAbortedEventProps>(PROPOSAL_ABORTED_EVENT_TYPE, {
+      proposal_id: proposal.id,
+      gate: proposal.gate,
+      origin: proposal.origin,
+      conversation_id: proposal.conversationId,
+      confidence: proposal.confidence,
+      impact: proposal.impact,
+      revision: proposal.revision,
+    });
+  } catch (error) {
+    logger.debug(
+      `Failed to report the proposal abort: ${
         error instanceof Error ? error.message : String(error)
       }`
     );

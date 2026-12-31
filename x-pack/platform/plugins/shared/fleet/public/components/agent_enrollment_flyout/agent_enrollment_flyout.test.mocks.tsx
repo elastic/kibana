@@ -102,6 +102,9 @@ export const mockAgentPolicySelectionStep = jest.fn().mockReturnValue({
   children: <>TEST</>,
 });
 
+// Calls through to the real step; lets tests read the props compute_steps passes to it.
+export const mockInstallManagedAgentStep = jest.fn();
+
 /**
  * These steps functions use hooks inside useMemo which is not compatible with jest currently
  */
@@ -110,6 +113,9 @@ jest.mock('./steps', () => {
   return {
     ...module,
     AgentPolicySelectionStep: mockAgentPolicySelectionStep,
+    InstallManagedAgentStep: mockInstallManagedAgentStep.mockImplementation(
+      module.InstallManagedAgentStep
+    ),
     AgentEnrollmentKeySelectionStep: jest.fn().mockReturnValue({
       'data-test-subj': 'agent-enrollment-key-selection-step',
       title: 'agent-enrollment-key-selection-step',

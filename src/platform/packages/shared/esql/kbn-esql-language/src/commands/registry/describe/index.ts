@@ -12,18 +12,23 @@ import { Commands } from '../../definitions/keywords';
 import { newLineAndPipeCompleteItems } from '../complete_items';
 import type { ICommand } from '../registry';
 
-const columnNames = [
-  'name',
-  'type',
-  'role',
-  'field',
-  'origin',
-  'metric_type',
-  'unit',
-  'interval',
-  'time_zone',
-  'description',
-];
+/** The columns of the rows `DESCRIBE` returns, one row per column of the query it describes. */
+export const DESCRIBE_COLUMNS = {
+  name: 'name',
+  type: 'type',
+  role: 'role',
+  field: 'field',
+  origin: 'origin',
+  metricType: 'metric_type',
+  unit: 'unit',
+  interval: 'interval',
+  timeZone: 'time_zone',
+  description: 'description',
+  originalTypes: 'original_types',
+  suggestedCast: 'suggested_cast',
+} as const;
+
+const columnNames = Object.values(DESCRIBE_COLUMNS);
 
 export const describeCommand: ICommand = {
   name: Commands.DESCRIBE,

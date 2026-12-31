@@ -9,6 +9,7 @@ import type { ExportProvider } from '../../types';
 import {
   getExportProviderFieldErrors as getFieldErrors,
   getExportProviderAccountKeyError,
+  getExportPath,
   getExportProviderKeyDestinationMismatch,
 } from './export_providers';
 
@@ -382,6 +383,12 @@ describe('getExportProviderAccountKeyError', () => {
     ['a URL-safe base64 "_" character', `${'A'.repeat(85)}_==`],
   ])('is invalid_format for %s', (_desc, key) => {
     expect(getExportProviderAccountKeyError(key)).toBe('invalid_format');
+  });
+});
+
+describe('getExportPath', () => {
+  it('is `<action id>/upload.zip`', () => {
+    expect(getExportPath('abc')).toBe('abc/upload.zip');
   });
 });
 

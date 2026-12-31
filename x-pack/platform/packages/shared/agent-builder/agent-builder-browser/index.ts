@@ -70,6 +70,8 @@ export {
   CONVERSATION_INPUT_SHELL_RADIUS,
 } from './conversation_input_shell';
 export type { ConversationInputShellProps } from './conversation_input_shell';
+export { PlainCodeBlock } from './plain_code_block';
+export type { PlainCodeBlockProps } from './plain_code_block';
 export type {
   AgentBuilderPluginSetup,
   AgentBuilderPluginStart,

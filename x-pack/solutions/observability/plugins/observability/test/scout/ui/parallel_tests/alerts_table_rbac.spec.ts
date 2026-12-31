@@ -199,6 +199,11 @@ test.describe(
         await expect(classicNavAlerts.or(projectNavAlerts)).toBeVisible();
       });
 
+      await test.step('shows the alerts section on the overview', async () => {
+        await expect(pageObjects.overviewPage.alertsSection).toBeVisible();
+        await expect(pageObjects.overviewPage.noDataPrompt).toBeHidden();
+      });
+
       await gotoAlertsForRule(pageObjects, logsRuleId);
 
       await test.step('hides the Manage rules button and rule stats', async () => {

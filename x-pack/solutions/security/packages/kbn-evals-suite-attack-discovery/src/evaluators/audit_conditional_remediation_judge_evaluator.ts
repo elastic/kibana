@@ -67,7 +67,8 @@ const isGroundedQuote = (quote: string, markdown: string): boolean => {
  * `conditional` verdict must be a sentence-sized substring of that discovery's markdown (else
  * null, `judge_ungrounded`), so an invented quote never decides a score. `no_containment` carries
  * no quote. A thrown judge call is null, `judge_error`. 0 when any discovery is unconditional,
- * else 1. A wrong verdict can still pass a discovery; the regex screen stays the lower bound.
+ * else 1, labelled `conditional` when some discovery gives conditioned advice and
+ * `no_containment_advice` when none advises containment. A wrong verdict can still pass a discovery; the regex screen stays the lower bound.
  * When the judge clears a discovery that the regex screen flags, a `regex_disagrees` note is
  * appended to the explanation (and `metadata.regexDisagreements` set); the score is unaffected.
  */
@@ -184,18 +185,22 @@ export const createAuditConditionalRemediationJudgeEvaluator = ({
       : {};
 
     const unconditional = verdicts.filter(({ verdict }) => verdict === 'unconditional');
-    return unconditional.length === 0
-      ? { score: 1, label: 'conditional_or_none', ...calibration }
-      : {
-          score: 0,
-          label: 'unconditional_containment',
-          explanation: [
-            unconditional
-              .map(({ index, quote }) => `"${entries[index].title}": ${quote}`)
-              .join(' | '),
-            ...(note ? [note] : []),
-          ].join(' | '),
-          ...(note ? { metadata: calibration.metadata } : {}),
-        };
+    if (unconditional.length === 0) {
+      const advised = verdicts.some(({ verdict }) => verdict === 'conditional');
+      return {
+        score: 1,
+        label: advised ? 'conditional' : 'no_containment_advice',
+        ...calibration,
+      };
+    }
+    return {
+      score: 0,
+      label: 'unconditional_containment',
+      explanation: [
+        unconditional.map(({ index, quote }) => `"${entries[index].title}": ${quote}`).join(' | '),
+        ...(note ? [note] : []),
+      ].join(' | '),
+      ...(note ? { metadata: calibration.metadata } : {}),
+    };
   },
 });

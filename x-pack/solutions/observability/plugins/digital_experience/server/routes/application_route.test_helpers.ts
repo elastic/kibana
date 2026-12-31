@@ -62,6 +62,7 @@ export const applicationRouteTestCases = ({
       context: {
         core: Promise.resolve({
           elasticsearch: { client: { asCurrentUser: esClient } },
+          savedObjects: { client: {} },
           // The route guard reads the `digitalExperience.enabled` flag before the handler runs.
           featureFlags: {
             getBooleanValue: async () => {

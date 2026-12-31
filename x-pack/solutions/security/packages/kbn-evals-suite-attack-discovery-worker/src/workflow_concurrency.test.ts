@@ -5,27 +5,44 @@
  * 2.0.
  */
 
-import Fs from 'fs';
-import Path from 'path';
-import { REPO_ROOT } from '@kbn/repo-info';
+import { getManagedWorkflowDefinition } from '@kbn/workflows/managed';
 import { parse } from 'yaml';
+import { RUNNER_WORKFLOW_ID } from './constants';
 import { WORKFLOW_CONCURRENCY_MAX } from './floor_worker';
 
-const DEFINITIONS = Path.resolve(
-  REPO_ROOT,
-  'src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero'
-);
+const FLOOR_WORKFLOW_ID = 'system-security-floor-attack-discovery';
+
+const renderFloor = (): string => {
+  const definition = getManagedWorkflowDefinition(FLOOR_WORKFLOW_ID) as
+    | { yamlTemplate(values: Record<string, unknown>): string }
+    | undefined;
+  if (!definition) throw new Error(`${FLOOR_WORKFLOW_ID} is not in the managed registry`);
+  return definition.yamlTemplate({
+    settingsVersion: 1,
+    autonomyLevel: 'manual',
+    scheduleInterval: '24h',
+    serviceAccountId: 'kibana/alertzero_attack_discovery',
+  });
+};
+
+const readRunner = (): string => {
+  const definition = getManagedWorkflowDefinition(RUNNER_WORKFLOW_ID) as
+    | { yaml?: string }
+    | undefined;
+  if (!definition?.yaml) throw new Error(`${RUNNER_WORKFLOW_ID} is not in the managed registry`);
+  return definition.yaml;
+};
 
 describe('floor and runner workflow concurrency', () => {
   // The active-execution page size is derived from WORKFLOW_CONCURRENCY_MAX, a copy of these yaml values.
-  it.each(['floor_attack_discovery.yaml', 'attack_discovery_runner.yaml'])(
-    '%s keeps the concurrency the worker setup assumes',
-    (file) => {
-      const { settings } = parse(Fs.readFileSync(Path.join(DEFINITIONS, file), 'utf-8')) as {
-        settings?: { concurrency?: { max?: number; strategy?: string } };
-      };
-      expect(settings?.concurrency?.max).toBe(WORKFLOW_CONCURRENCY_MAX);
-      expect(settings?.concurrency?.strategy).toBe('cancel-in-progress');
-    }
-  );
+  it.each([
+    [FLOOR_WORKFLOW_ID, renderFloor],
+    [RUNNER_WORKFLOW_ID, readRunner],
+  ])('%s keeps the concurrency the worker setup assumes', (_id, readYaml) => {
+    const { settings } = parse(readYaml()) as {
+      settings?: { concurrency?: { max?: number; strategy?: string } };
+    };
+    expect(settings?.concurrency?.max).toBe(WORKFLOW_CONCURRENCY_MAX);
+    expect(settings?.concurrency?.strategy).toBe('cancel-in-progress');
+  });
 });
