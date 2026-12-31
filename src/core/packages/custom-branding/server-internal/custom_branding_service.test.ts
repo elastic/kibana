@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { mockCoreContext } from '@kbn/core-base-server-mocks';
+import { mockCoreContext } from '@kbn/core-base-server/mocks';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import { CustomBrandingService } from './custom_branding_service';
 

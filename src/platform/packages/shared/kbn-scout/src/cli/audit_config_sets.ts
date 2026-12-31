@@ -16,6 +16,7 @@ import ts from 'typescript';
 import type { ScoutServerConfig } from '../types';
 import { loadRawServerConfig } from '../servers/configs/loader/read_config_file';
 import { getScoutCiExcludedConfigs } from '../tests_discovery/search_configs';
+import { UPGRADE_CONFIG_PATH_PATTERN } from '../upgrade/constants';
 
 const CONFIG_SETS_DIR = 'src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets';
 const DEFAULT_SET = 'default';
@@ -264,12 +265,15 @@ export function listConfigSetFiles(repoRoot: string): ConfigSetFile[] {
 
 /**
  * Config sets with at least one test config that CI runs in a Scout lane. A set nobody runs in
- * CI costs no lane, so the audit ignores it.
+ * CI costs no lane, so the audit ignores it. Upgrade configs never run in a Scout lane: the
+ * upgrade runner starts their servers.
  */
 export const findSetsRunInCi = (): Set<string> => {
   const excluded = new Set(getScoutCiExcludedConfigs());
   return new Set(
-    testConfigs.all.filter(({ path }) => !excluded.has(path)).map(({ server }) => server.configSet)
+    testConfigs.all
+      .filter(({ path }) => !excluded.has(path) && !UPGRADE_CONFIG_PATH_PATTERN.test(`/${path}`))
+      .map(({ server }) => server.configSet)
   );
 };
 

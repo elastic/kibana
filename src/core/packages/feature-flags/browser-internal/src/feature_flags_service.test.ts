@@ -20,7 +20,7 @@ import {
   StandardResolutionReasons,
 } from '@openfeature/web-sdk';
 import { OFREPWebProvider } from '@openfeature/ofrep-web-provider';
-import { coreContextMock } from '@kbn/core-base-browser-mocks';
+import { coreContextMock } from '@kbn/core-base-browser/mocks';
 import type { FeatureFlagsStart } from '@kbn/core-feature-flags-browser';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import type { HttpSetupMock } from '@kbn/core-http-browser-mocks';

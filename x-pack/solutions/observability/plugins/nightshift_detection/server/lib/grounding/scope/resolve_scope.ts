@@ -72,7 +72,11 @@ const resolveSourceScope = async (
   if (toMs <= fromMs) return { status: 'not_readable', reason: 'to is not after from' };
   const maxMinutes = GROUNDING_BOUNDS.max_window_minutes;
   if (toMs - fromMs > maxMinutes * MINUTE_MS) {
-    return { status: 'window_too_wide', max_minutes: maxMinutes };
+    return {
+      status: 'window_too_wide',
+      max_minutes: maxMinutes,
+      suggested_window: { from: new Date(toMs - maxMinutes * MINUTE_MS).toISOString(), to },
+    };
   }
   if (where.length === 0) return { status: 'where_required' };
   if (!getNamedSourceIds(attachments).has(sourceId)) {

@@ -85,6 +85,7 @@ export const StreamingText = ({
       attachmentRefs={attachmentRefs}
       conversationId={conversationId}
       isStreaming
+      codeBlockBackground="plain"
     />
   );
 };
