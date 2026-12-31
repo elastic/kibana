@@ -7,8 +7,12 @@
 
 import React, { useState } from 'react';
 import type { EuiFormControlLayoutProps, EuiSelectableOption } from '@elastic/eui';
-import { EuiButtonEmpty, EuiFormControlLayout, EuiInputPopover, EuiSelectable } from '@elastic/eui';
-import { useMultiSuperSelectStyles } from './use_multi_super_select_styles';
+import {
+  EuiFormControlButton,
+  EuiFormControlLayout,
+  EuiInputPopover,
+  EuiSelectable,
+} from '@elastic/eui';
 
 interface MultiSuperSelect<T> {
   prepend: EuiFormControlLayoutProps['prepend'];
@@ -27,17 +31,20 @@ export const MultiSuperSelect = <T = string,>({
 }: MultiSuperSelect<T>) => {
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
 
-  const styles = useMultiSuperSelectStyles(isPopoverOpen);
-
   const closePopover = () => setIsPopoverOpen(false);
 
   const onPopoverButtonClick = () => setIsPopoverOpen((prev) => !prev);
 
   const popoverButton = (
-    <EuiFormControlLayout isDropdown prepend={prepend} compressed fullWidth>
-      <EuiButtonEmpty onClick={onPopoverButtonClick} css={styles.control} aria-label={ariaLabel}>
-        {inputDisplay}
-      </EuiButtonEmpty>
+    <EuiFormControlLayout prepend={prepend} compressed fullWidth>
+      <EuiFormControlButton
+        value={inputDisplay}
+        iconType="chevronSingleDown"
+        iconSide="right"
+        onClick={onPopoverButtonClick}
+        aria-label={ariaLabel}
+        aria-expanded={isPopoverOpen}
+      />
     </EuiFormControlLayout>
   );
 

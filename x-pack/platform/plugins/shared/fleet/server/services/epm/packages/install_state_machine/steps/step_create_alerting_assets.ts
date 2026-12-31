@@ -180,10 +180,6 @@ export async function createInactivityMonitoringTemplate(
   const { packageInfo, spaceId, installAsAdditionalSpace = false } = params;
   const { name: pkgName, title: pkgTitle } = packageInfo;
 
-  if (!appContextService.getExperimentalFeatures().enableIntegrationInactivityAlerting) {
-    return;
-  }
-
   if (packageInfo.type !== 'integration') {
     return;
   }

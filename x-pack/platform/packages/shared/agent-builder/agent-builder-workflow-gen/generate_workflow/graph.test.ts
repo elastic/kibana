@@ -38,6 +38,7 @@ steps:
         .fn()
         .mockResolvedValue({ connectorTypes: {}, totalConnectors: 0 }),
       getTriggerSchemaOptions: jest.fn().mockReturnValue({ includeFormTrigger: false }),
+      getRegisteredTriggers: jest.fn().mockResolvedValue([]),
       validateWorkflow: jest.fn().mockResolvedValue({
         valid: true,
         diagnostics: [],

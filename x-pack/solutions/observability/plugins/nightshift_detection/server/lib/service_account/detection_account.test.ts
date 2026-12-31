@@ -103,7 +103,7 @@ describe('DetectionAccountService', () => {
 
       expect(withScopedRequestForWorkload).toHaveBeenCalledWith(
         expect.objectContaining({ spaceId: SPACE_ID, expectedServiceAccountId: ACCOUNT_ID }),
-        fn
+        expect.any(Function)
       );
     });
 

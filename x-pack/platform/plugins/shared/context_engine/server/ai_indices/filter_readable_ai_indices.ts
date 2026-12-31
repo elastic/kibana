@@ -12,16 +12,16 @@ import type {
   ShardFailure,
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
-import type { AiIndexItem } from '../../common/http_api/ai_indices';
+import type { AiIndexSearchTarget } from './service';
 
-interface ProbeAiIndicesParams {
+interface ProbeAiIndicesParams<T extends AiIndexSearchTarget> {
   esClient: ElasticsearchClient;
-  aiIndices: AiIndexItem[];
+  aiIndices: T[];
   logger: Logger;
 }
 
-export interface ProbedAiIndex {
-  aiIndex: AiIndexItem;
+export interface ProbedAiIndex<T extends AiIndexSearchTarget = AiIndexSearchTarget> {
+  aiIndex: T;
   /** Absent when readable. `privilege` is true for a refusal, false for unavailability. */
   failure?: { reason: string; privilege: boolean; throttled?: boolean };
   missing?: boolean;
@@ -88,11 +88,11 @@ const isThrottledFailure = (item: MsearchResponseItem): boolean =>
  * registered. A caller with no read privilege on any index is refused the whole `msearch`: that
  * 403 propagates.
  */
-export const probeAiIndices = async ({
+export const probeAiIndices = async <T extends AiIndexSearchTarget>({
   esClient,
   aiIndices,
   logger,
-}: ProbeAiIndicesParams): Promise<ProbedAiIndex[]> => {
+}: ProbeAiIndicesParams<T>): Promise<Array<ProbedAiIndex<T>>> => {
   if (aiIndices.length === 0) {
     return [];
   }
@@ -123,9 +123,9 @@ export const probeAiIndices = async ({
 };
 
 /** Keeps the AI Indices whose probe succeeded, dropping failures of either kind. */
-export const filterReadableAiIndices = async (
-  params: ProbeAiIndicesParams
-): Promise<AiIndexItem[]> =>
+export const filterReadableAiIndices = async <T extends AiIndexSearchTarget>(
+  params: ProbeAiIndicesParams<T>
+): Promise<T[]> =>
   (await probeAiIndices(params))
     .filter(({ failure }) => failure === undefined)
     .map(({ aiIndex }) => aiIndex);

@@ -11,19 +11,38 @@ import { ALERT_SEVERITY_VALUES, type AlertSeverity } from '@kbn/rule-data-utils'
 import type { CatalogRule } from '../../../../data/rules/use_rule_catalog';
 import type { TriggerFormValues } from './automation_form_values';
 
+type AlertTrigger = Extract<TriggerFormValues, { kind: 'alert' }>;
+
+const cleanSources = (trigger: AlertTrigger) =>
+  trigger.alertSources.map((source) => source.trim()).filter(Boolean);
+
+/** Whether the selected alert sources include classic (Kibana rule) alerts. */
+export const allowsClassicAlerts = (trigger: AlertTrigger): boolean => {
+  const sources = cleanSources(trigger);
+  return (
+    sources.length === 0 ||
+    sources.includes(CLASSIC_ALERT_SOURCE) === (trigger.alertSourceMode !== 'exclude')
+  );
+};
+
+/** Rule type, action group and message filters need fields only classic alerts carry. */
+export const hasClassicOnlyFilters = (trigger: AlertTrigger): boolean =>
+  trigger.ruleTypeIds.length > 0 ||
+  trigger.actionGroups.length > 0 ||
+  trigger.messageFilter.trim() !== '';
+
 /** Returns the severity options supported by the selected alert families. */
 export const getSupportedAlertSeverities = (
-  trigger: Extract<TriggerFormValues, { kind: 'alert' }>,
+  trigger: AlertTrigger,
   catalog?: CatalogRule[]
 ): readonly AlertSeverity[] => {
-  const sources = trigger.alertSources.map((source) => source.trim()).filter(Boolean);
-  const allowsClassic =
-    sources.length === 0 ||
-    sources.includes(CLASSIC_ALERT_SOURCE) === (trigger.alertSourceMode !== 'exclude');
+  const sources = cleanSources(trigger);
+  const allowsClassic = allowsClassicAlerts(trigger);
   const allowsUniversal =
-    sources.length === 0 ||
-    trigger.alertSourceMode === 'exclude' ||
-    sources.some((source) => source !== CLASSIC_ALERT_SOURCE);
+    !hasClassicOnlyFilters(trigger) &&
+    (sources.length === 0 ||
+      trigger.alertSourceMode === 'exclude' ||
+      sources.some((source) => source !== CLASSIC_ALERT_SOURCE));
 
   // Tags, patterns and incomplete catalogs cannot rule out classic alerts, including future rules.
   const onlyUniversalRules =

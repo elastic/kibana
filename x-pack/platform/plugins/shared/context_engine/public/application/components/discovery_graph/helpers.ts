@@ -45,6 +45,9 @@ export const getTypeNodesOf = (
 
 export const getNodeId = (level: LevelId, key: string): string => `${level}:${key}`;
 
+/** The KI id in a KI node id, also for a KI that is not drawn. */
+export const getKiId = (kiNodeId: string): string => kiNodeId.slice(getNodeId('ki', '').length);
+
 const UINT32_RANGE = 2 ** 32;
 
 /** Deterministic pseudo-random number in [0, 1) derived from a string. */

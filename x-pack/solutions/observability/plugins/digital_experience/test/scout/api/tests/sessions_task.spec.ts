@@ -51,6 +51,12 @@ const SESSION_AFTER_NEW_KEY = 'DX-CONTRACT-SESSION-2';
 const CALM_SESSION = 'DX-CONTRACT-SESSION-3';
 /** Spans `UNION_LONG_INDEX` and `UNION_FLOAT_INDEX` so the task must resolve conflicting field types. */
 const UNION_SESSION = 'DX-CONTRACT-SESSION-UNION';
+/** Two applications that share one session id, whose events carry different attributes over time. */
+const VARYING_APP = 'dx-sessions-varying';
+const VARYING_OTHER_APP = 'dx-sessions-varying-other';
+const VARYING_SESSION = 'DX-CONTRACT-SESSION-VARYING';
+/** One event carries every attribute and the next carries none. */
+const VARYING_PARTIAL_SESSION = 'DX-CONTRACT-SESSION-PARTIAL';
 
 /** The element of the rage clicks; the dead click is on another one. */
 const FRUSTRATED_TARGET = '#pay';
@@ -289,8 +295,187 @@ const ingestUnionEvents = async (esClient: EsClient, startMs: number) => {
   }
 };
 
+/**
+ * Ingests sessions whose attributes change as they go, to pin which event each attribute group is
+ * read from: the latest event that carries any field of the group. The group's other fields stay
+ * null when that event lacks them, and an event with no attributes at all changes nothing.
+ */
+const ingestVaryingAttributeEvents = async (esClient: EsClient, startMs: number) => {
+  const at = (offsetMs: number) => new Date(startMs + offsetMs).toISOString();
+  const doc = (
+    app: string,
+    sessionId: string,
+    offsetMs: number,
+    eventName: string,
+    resourceAttributes: Record<string, unknown>,
+    attributes: Record<string, unknown> = {}
+  ) => ({
+    '@timestamp': at(offsetMs),
+    event_name: eventName,
+    resource: {
+      attributes: {
+        'service.name': app,
+        'telemetry.sdk.language': BROWSER_SDK_LANGUAGE,
+        ...resourceAttributes,
+      },
+    },
+    attributes: { 'session.id': sessionId, ...attributes },
+  });
+  const page = (app: string, path: string) => ({ 'url.full': `https://${app}.example.com${path}` });
+  const documents = [
+    doc(
+      VARYING_APP,
+      VARYING_SESSION,
+      0,
+      'browser.navigation',
+      {
+        'deployment.environment.name': 'varying-env',
+        'browser.name': 'Chrome',
+        'browser.version': '130',
+        'os.name': 'macOS',
+        'service.version': '1.0.0',
+      },
+      page(VARYING_APP, '/home')
+    ),
+    doc(
+      VARYING_APP,
+      VARYING_SESSION,
+      5 * SECOND_MS,
+      'browser.user_action.click',
+      { 'browser.name': 'Chrome', 'browser.version': '130', 'os.name': 'macOS' },
+      {
+        'browser.css_selector': 'a#cart',
+        'client.geo.country_iso_code': 'NL',
+        'client.geo.region_name': 'North Holland',
+        'client.geo.city_name': 'Amsterdam',
+      }
+    ),
+    // The browser updates and the visitor is on a phone from here on.
+    doc(
+      VARYING_APP,
+      VARYING_SESSION,
+      10 * SECOND_MS,
+      'browser.navigation',
+      {
+        'browser.name': 'Chrome',
+        'browser.version': '131',
+        'os.name': 'macOS',
+        'browser.mobile': true,
+        'service.version': '1.1.0',
+      },
+      { ...page(VARYING_APP, '/cart'), 'user.email': 'jane@example.com' }
+    ),
+    // A later geo with the country alone: the city and region of the earlier one do not carry over.
+    doc(
+      VARYING_APP,
+      VARYING_SESSION,
+      15 * SECOND_MS,
+      'exception',
+      {},
+      {
+        'exception.type': 'TypeError',
+        'exception.message': 'cart is undefined',
+        'user.email': 'john@example.com',
+        'client.geo.country_iso_code': 'DE',
+      }
+    ),
+    // Nothing but the click: it must not blank any group.
+    doc(
+      VARYING_APP,
+      VARYING_SESSION,
+      20 * SECOND_MS,
+      'browser.user_action.click',
+      {},
+      {
+        'browser.css_selector': 'a#pay',
+      }
+    ),
+    // The same session id in another application is a session of its own.
+    doc(
+      VARYING_OTHER_APP,
+      VARYING_SESSION,
+      SECOND_MS,
+      'browser.navigation',
+      {
+        'deployment.environment.name': 'varying-other-env',
+        'browser.name': 'Firefox',
+        'browser.version': '120',
+        'os.name': 'Windows',
+      },
+      {
+        ...page(VARYING_OTHER_APP, '/'),
+        'client.geo.country_iso_code': 'FR',
+        'client.geo.city_name': 'Paris',
+      }
+    ),
+    doc(
+      VARYING_OTHER_APP,
+      VARYING_SESSION,
+      4 * SECOND_MS,
+      'browser.user_action.click',
+      {},
+      {
+        'browser.css_selector': 'a#x',
+      }
+    ),
+    doc(
+      VARYING_APP,
+      VARYING_PARTIAL_SESSION,
+      0,
+      'browser.navigation',
+      {
+        'browser.name': 'Safari',
+        'browser.version': '17',
+        'os.name': 'iOS',
+        'browser.mobile': false,
+      },
+      {
+        ...page(VARYING_APP, '/partial'),
+        'user.id': 'user-1',
+        'client.geo.country_iso_code': 'US',
+        'client.geo.region_name': 'California',
+        'client.geo.city_name': 'San Francisco',
+      }
+    ),
+    doc(
+      VARYING_APP,
+      VARYING_PARTIAL_SESSION,
+      3 * SECOND_MS,
+      'browser.user_action.click',
+      {},
+      {
+        'browser.css_selector': 'a#y',
+      }
+    ),
+  ];
+  const { errors, items } = await esClient.bulk({
+    refresh: 'wait_for',
+    operations: documents.flatMap((document) => [{ create: { _index: LOGS_INDEX } }, document]),
+  });
+  if (errors) {
+    throw new Error(`Could not ingest the varying attribute events: ${JSON.stringify(items)}`);
+  }
+};
+
+const getSummaryOf = async (esClient: EsClient, app: string, sessionId: string) => {
+  const { hits } = await esClient.search<Record<string, unknown>>({
+    index: SESSIONS_INDEX_PATTERN,
+    ignore_unavailable: true,
+    query: {
+      bool: { filter: [{ term: { 'service.name': app } }, { term: { 'session.id': sessionId } }] },
+    },
+  });
+  return hits.hits[0]?._source;
+};
+
 const deleteEvents = async (esClient: EsClient) => {
   await deleteUnionDataStreams(esClient);
+  await esClient.deleteByQuery({
+    index: [LOGS_INDEX],
+    query: { terms: { 'resource.attributes.service.name': [VARYING_APP, VARYING_OTHER_APP] } },
+    refresh: true,
+    ignore_unavailable: true,
+  });
   await esClient.deleteByQuery({
     index: [LOGS_INDEX, TRACES_INDEX, REPLAY_INDEX],
     query: { term: { 'resource.attributes.service.name': APP } },
@@ -384,6 +569,7 @@ apiTest.describe(
           await ingestEvents(esClient, SESSION, startMs, { replay: true });
           await ingestEvents(esClient, CALM_SESSION, startMs, { frustrated: false });
           await ingestUnionEvents(esClient, startMs);
+          await ingestVaryingAttributeEvents(esClient, startMs);
           const status = await enable(apiClient);
           expect(status).toMatchObject({ installed: true, apiKeyInvalid: false });
 
@@ -391,11 +577,14 @@ apiTest.describe(
             .poll(
               async () => {
                 await runSessionsTask(kbnClient);
-                const summaries = await Promise.all(
-                  [SESSION, CALM_SESSION, UNION_SESSION].map((sessionId) =>
+                const summaries = await Promise.all([
+                  ...[SESSION, CALM_SESSION, UNION_SESSION].map((sessionId) =>
                     getSummary(esClient, sessionId)
-                  )
-                );
+                  ),
+                  getSummaryOf(esClient, VARYING_APP, VARYING_SESSION),
+                  getSummaryOf(esClient, VARYING_OTHER_APP, VARYING_SESSION),
+                  getSummaryOf(esClient, VARYING_APP, VARYING_PARTIAL_SESSION),
+                ]);
                 return summaries.every((summary) => summary !== undefined);
               },
               { timeout: SUMMARIZE_TIMEOUT_MS, intervals: [POLL_MS] }
@@ -487,6 +676,40 @@ apiTest.describe(
               cls: { count: 1, good: 1, needs_improvement: 0, poor: 0 },
             },
             load_time: { count: 2 },
+          });
+
+          // Each group reads its latest event that carries any of its fields.
+          expect(await getSummaryOf(esClient, VARYING_APP, VARYING_SESSION)).toMatchObject({
+            service: { name: VARYING_APP, version: '1.1.0' },
+            event_count: 5,
+            environment: 'varying-env',
+            user: { key: 'john@example.com' },
+            user_agent: {
+              browser: 'Chrome',
+              browser_version: '131',
+              os: 'macOS',
+              device: 'Mobile',
+            },
+            geo: { country_iso: 'DE', region: null, city: null },
+          });
+          expect(await getSummaryOf(esClient, VARYING_OTHER_APP, VARYING_SESSION)).toMatchObject({
+            service: { name: VARYING_OTHER_APP, version: null },
+            event_count: 2,
+            environment: 'varying-other-env',
+            user: { key: null },
+            user_agent: {
+              browser: 'Firefox',
+              browser_version: '120',
+              os: 'Windows',
+              device: null,
+            },
+            geo: { country_iso: 'FR', region: null, city: 'Paris' },
+          });
+          expect(await getSummaryOf(esClient, VARYING_APP, VARYING_PARTIAL_SESSION)).toMatchObject({
+            event_count: 2,
+            user: { key: 'user-1' },
+            user_agent: { browser: 'Safari', browser_version: '17', os: 'iOS', device: 'Desktop' },
+            geo: { country_iso: 'US', region: 'California', city: 'San Francisco' },
           });
 
           await expect

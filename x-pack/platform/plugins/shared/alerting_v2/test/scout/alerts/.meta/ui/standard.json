@@ -1,5 +1,5 @@
 {
-  "sha1": "c9460244c78c61f24eadbdee19c3230cbfcbd203",
+  "sha1": "88d26d7b4eef6efefd0be19379ccc9c92ea24dff",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -39,7 +39,7 @@
     {
       "id": "e0bdffc85eed1d1-b09eb1a312f8f14",
       "title": "Alerts page - read/write privileges editor sees the mutating episode actions menu",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -48,14 +48,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/ui/tests/alerts_privileges.spec.ts",
-        "line": 72,
+        "line": 73,
         "column": 15
       }
     },
     {
       "id": "e0bdffc85eed1d1-b9996e6bd3ada37",
       "title": "Alerts page - read/write privileges read-only user only sees the read-safe open-in-discover action",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -64,7 +64,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/ui/tests/alerts_privileges.spec.ts",
-        "line": 77,
+        "line": 78,
         "column": 5
       }
     },
@@ -306,6 +306,54 @@
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/ui/tests/episode_action_policy_history.spec.ts",
         "line": 36,
         "column": 23
+      }
+    },
+    {
+      "id": "520aaaf1565b57f-4cc7a68dadfc9a9",
+      "title": "Alerts page - full runbook flyout changing the shown alert closes the full runbook and keeps the details open",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/ui/tests/episode_full_runbook_flyout.spec.ts",
+        "line": 89,
+        "column": 24
+      }
+    },
+    {
+      "id": "520aaaf1565b57f-60b3e750af03835",
+      "title": "Alerts page - full runbook flyout Back returns from the full runbook to the same alert details",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/ui/tests/episode_full_runbook_flyout.spec.ts",
+        "line": 98,
+        "column": 66
+      }
+    },
+    {
+      "id": "520aaaf1565b57f-c2958c63c6dd5ce",
+      "title": "Alerts page - full runbook flyout close on the full runbook closes its whole history group",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/ui/tests/episode_full_runbook_flyout.spec.ts",
+        "line": 105,
+        "column": 9
       }
     },
     {

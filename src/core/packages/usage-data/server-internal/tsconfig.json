@@ -13,7 +13,7 @@
   "kbn_references": [
     "@kbn/config",
     "@kbn/logging",
-    "@kbn/core-base-server-internal",
+    "@kbn/core-base-server",
     "@kbn/core-logging-server-internal",
     "@kbn/core-http-server",
     "@kbn/core-http-server-internal",
@@ -27,7 +27,6 @@
     "@kbn/core-usage-data-server",
     "@kbn/core-usage-data-base-server-internal",
     "@kbn/config-mocks",
-    "@kbn/core-base-server-mocks",
     "@kbn/core-http-server-mocks",
     "@kbn/core-metrics-server-mocks",
     "@kbn/core-saved-objects-server-mocks",

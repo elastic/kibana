@@ -9,7 +9,7 @@
 
 import type { InternalLoggingServicePreboot } from '@kbn/core-logging-server-internal';
 import type { AnalyticsServicePreboot } from '@kbn/core-analytics-server';
-import type { InternalPrebootServicePreboot } from '@kbn/core-preboot-server-internal';
+import type { InternalPrebootServicePreboot } from '@kbn/core-preboot-server/internal';
 import type { InternalContextPreboot } from '@kbn/core-http-context-server-internal';
 import type { InternalHttpServicePreboot } from '@kbn/core-http-server-internal';
 import type { InternalElasticsearchServicePreboot } from '@kbn/core-elasticsearch-server-internal';

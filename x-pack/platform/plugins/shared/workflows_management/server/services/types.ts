@@ -14,7 +14,8 @@ import type {
   SecurityServiceStart,
 } from '@kbn/core/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
-import type { CheckPrivilegesWithRequest } from '@kbn/security-plugin-types-server';
+import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
+import type { ExecutionCredentialClientContract } from '@kbn/task-manager-plugin/server';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import type {
   IWorkflowLogsQueryService,
@@ -41,7 +42,8 @@ export interface WorkflowStorageDeps {
 /** Deps for WorkflowCrudService (CRUD + deletion + disable-all). */
 export interface WorkflowCrudDeps extends WorkflowStorageDeps {
   runAsModesEnabled?: boolean;
-  authz?: { checkPrivilegesWithRequest: CheckPrivilegesWithRequest };
+  authz?: SecurityPluginStart['authz'];
+  ownerCredentials?: ExecutionCredentialClientContract;
   getSpaceId: (request: KibanaRequest) => string;
   getServiceAccountBindings: () => WorkflowsExecutionEnginePluginStart['serviceAccountBindings'];
   getSecurity: () => SecurityServiceStart | undefined;
@@ -55,6 +57,14 @@ export interface WorkflowCrudDeps extends WorkflowStorageDeps {
   stepExecutionsDataClient: StepExecutionsDataClient;
   /** Keeps the `workflow-form` saved objects in step with the form triggers. */
   formsSystemClient?: WorkflowFormsSystemClient;
+  /** Retires searchable SML metadata right after a private write commits. */
+  onPrivateVisibilityCleanup?: (
+    id: string,
+    spaceId: string,
+    request: KibanaRequest
+  ) => Promise<void>;
+  /** Whether the secrets plugin is enabled. With it, the `secret-validation` rules check the YAML. */
+  secretsEnabled: boolean;
 }
 
 /** Deps for WorkflowSearchService. */
@@ -91,4 +101,8 @@ export interface WorkflowValidationDeps {
   ) => Promise<Array<{ id: string; name?: string; definition?: unknown }>>;
   /** `workflowsManagement.forms.enabled`. Without it, `type: form` fails like an unknown trigger. */
   formsEnabled: boolean;
+  /** Whether the secrets plugin is enabled. With it, the `secret-validation` rules check the YAML. */
+  secretsEnabled: boolean;
+  /** `workflowsManagement.runAsModes.enabled`. When true, `settings.run_as: owner` is valid. */
+  runAsModesEnabled?: boolean;
 }

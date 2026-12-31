@@ -17,16 +17,20 @@ import { KillDescendantsField } from './kill_descendants_field';
 
 interface AdditionalConfigFieldProps {
   basePath: string;
+  /** The selected command. Not read from the form data by path, see `ActionTypeField`. */
+  command: string;
   disabled: boolean;
   readDefaultValueOnForm: boolean;
 }
 
-export const ConfigFieldsComponent = (props: AdditionalConfigFieldProps) => {
-  const { basePath, disabled, readDefaultValueOnForm } = props;
-  const commandPath = `${basePath}.command`;
+export const ConfigFieldsComponent = ({
+  basePath,
+  command,
+  disabled,
+  readDefaultValueOnForm,
+}: AdditionalConfigFieldProps) => {
   const overWritePath = `${basePath}.config.overwrite`;
-  const [data] = useFormData({ watch: [commandPath, overWritePath] });
-  const currentCommand = get(data, commandPath);
+  const [data] = useFormData({ watch: [overWritePath] });
   const currentOverwrite = get(data, overWritePath);
   const isAutomatedRunScriptEnabled = useIsExperimentalFeatureEnabled(
     'responseActionsEndpointAutomatedRunScript'
@@ -35,7 +39,7 @@ export const ConfigFieldsComponent = (props: AdditionalConfigFieldProps) => {
     'responseActionsEndpointKillProcessDescendants'
   );
 
-  if (currentCommand === 'kill-process' || currentCommand === 'suspend-process') {
+  if (command === 'kill-process' || command === 'suspend-process') {
     return (
       <>
         <EuiSpacer />
@@ -52,7 +56,7 @@ export const ConfigFieldsComponent = (props: AdditionalConfigFieldProps) => {
           readDefaultValueOnForm={readDefaultValueOnForm}
           isRequired={!currentOverwrite}
         />
-        {currentCommand === 'kill-process' && isKillProcessDescendantsEnabled && (
+        {command === 'kill-process' && isKillProcessDescendantsEnabled && (
           <>
             <EuiSpacer />
             <KillDescendantsField
@@ -67,8 +71,14 @@ export const ConfigFieldsComponent = (props: AdditionalConfigFieldProps) => {
     );
   }
 
-  if (currentCommand === 'runscript' && isAutomatedRunScriptEnabled) {
-    return <RunscriptConfig {...props} />;
+  if (command === 'runscript' && isAutomatedRunScriptEnabled) {
+    return (
+      <RunscriptConfig
+        basePath={basePath}
+        disabled={disabled}
+        readDefaultValueOnForm={readDefaultValueOnForm}
+      />
+    );
   }
 
   return null;

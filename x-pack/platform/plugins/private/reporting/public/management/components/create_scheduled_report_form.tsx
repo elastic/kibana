@@ -10,7 +10,7 @@ import { convertToRRule } from '@kbn/response-ops-recurring-schedule-form/utils/
 import type { ReportingAPIClient } from '@kbn/reporting-public';
 import { useKibana } from '@kbn/reporting-public';
 import type { Rrule } from '@kbn/task-manager-plugin/server/task';
-import { mountReactNode } from '@kbn/core-mount-utils-browser-internal';
+import { mountReactNode } from '@kbn/core-mount-utils-browser/internal';
 import type { ReportingSharingData } from '@kbn/reporting-public/share/share_context_menu';
 import { EuiLink } from '@elastic/eui';
 import { REPORTING_MANAGEMENT_SCHEDULES } from '@kbn/reporting-common';

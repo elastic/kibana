@@ -86,7 +86,6 @@ export interface UpdateKiOptions {
   writer: KiWriter;
   /** Marks the KI as edited by a person when the update changes what it says. */
   personEdit?: boolean;
-  backingIndex?: string;
   /** Bypasses the deleted-KI guard, allowing updates to an already soft-deleted KI. */
   force?: boolean;
   lifecycle?: { status: KiLifecycleStatus };
@@ -106,7 +105,6 @@ export const updateKi = async (
     ki,
     writer,
     personEdit = false,
-    backingIndex,
     force = false,
     lifecycle,
     refresh = true,
@@ -118,7 +116,6 @@ export const updateKi = async (
     aiIndexId,
     dest,
     kiId,
-    backingIndex,
     includeSource: true,
     abortSignal,
   });
@@ -171,7 +168,6 @@ export interface SoftDeleteKiOptions {
   writer: KiWriter;
   /** Whether deleting a dreamed fact or entity also deletes the relationships that link it. */
   deleteLinkedRelationships: boolean;
-  backingIndex?: string;
   refresh?: boolean;
   abortSignal?: AbortSignal;
 }
@@ -187,7 +183,6 @@ export const softDeleteKi = async (
     kiId,
     writer,
     deleteLinkedRelationships,
-    backingIndex,
     refresh = true,
     abortSignal,
   } = options;
@@ -197,7 +192,6 @@ export const softDeleteKi = async (
     aiIndexId,
     dest,
     kiId,
-    backingIndex,
     includeSource: true,
     abortSignal,
   });
@@ -259,7 +253,6 @@ export interface RestoreKiOptions {
   dest: AiIndexDest;
   kiId: string;
   writer: KiWriter;
-  backingIndex?: string;
   refresh?: boolean;
   abortSignal?: AbortSignal;
 }
@@ -269,14 +262,13 @@ export const restoreKi = async (
   esClient: ElasticsearchClient,
   options: RestoreKiOptions
 ): Promise<{ id: string }> => {
-  const { aiIndexId, dest, kiId, writer, backingIndex, refresh = true, abortSignal } = options;
+  const { aiIndexId, dest, kiId, writer, refresh = true, abortSignal } = options;
 
   const revision = await getKiRevision({
     esClient,
     aiIndexId,
     dest,
     kiId,
-    backingIndex,
     abortSignal,
   });
   if (!isKiDeleted(revision.source)) {

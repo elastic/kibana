@@ -38,7 +38,7 @@ describe('usePrefetchKi', () => {
     });
     const { result, prefetchSpy } = renderUsePrefetchKi(core, 'sample-ki');
 
-    result.current({ id: 'ki-1', index: 'ai-index-idx-sample-ki' });
+    result.current({ id: 'ki-1' });
 
     expect(prefetchSpy).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -47,7 +47,6 @@ describe('usePrefetchKi', () => {
           'ai_index',
           'sample-ki',
           'ki',
-          'ai-index-idx-sample-ki',
           'ki-1',
           'active,deleted,verification_failed',
         ],
@@ -65,14 +64,13 @@ describe('usePrefetchKi', () => {
         'ai_index',
         'sample-ki',
         'ki',
-        'ai-index-idx-sample-ki',
         'ki-1',
         'active,deleted,verification_failed',
       ],
       { id: 'ki-1', document: { title: 'Cached' } }
     );
 
-    result.current({ id: 'ki-1', index: 'ai-index-idx-sample-ki' });
+    result.current({ id: 'ki-1' });
 
     expect(prefetchSpy).not.toHaveBeenCalled();
   });
@@ -87,18 +85,9 @@ describe('usePrefetchKi', () => {
     );
     const { result, prefetchSpy } = renderUsePrefetchKi(core, 'sample-ki');
 
-    result.current({ id: 'ki-1', index: 'ai-index-idx-sample-ki' });
-    result.current({ id: 'ki-1', index: 'ai-index-idx-sample-ki' });
+    result.current({ id: 'ki-1' });
+    result.current({ id: 'ki-1' });
 
     expect(prefetchSpy).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not prefetch when index is empty', () => {
-    const core = coreMock.createStart();
-    const { result, prefetchSpy } = renderUsePrefetchKi(core, 'sample-ki');
-
-    result.current({ id: 'ki-1', index: '' });
-
-    expect(prefetchSpy).not.toHaveBeenCalled();
   });
 });

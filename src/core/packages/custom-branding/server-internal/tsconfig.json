@@ -10,9 +10,8 @@
   "kbn_references": [
     "@kbn/core-custom-branding-common",
     "@kbn/core-custom-branding-server",
-    "@kbn/core-base-server-mocks",
+    "@kbn/core-base-server",
     "@kbn/core-http-server",
-    "@kbn/core-base-server-internal",
     "@kbn/logging",
   ],
   "include": [

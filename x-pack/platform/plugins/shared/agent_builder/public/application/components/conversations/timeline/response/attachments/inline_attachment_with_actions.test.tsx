@@ -361,6 +361,40 @@ describe('InlineAttachmentWithActions', () => {
     expect(mockRenderInlineContent).toHaveBeenCalledTimes(2);
   });
 
+  it('rerenders attachment content when only the origin sync time changes', () => {
+    const savedAttachment = (originSyncedAt: string): UnknownAttachment => ({
+      ...createAttachment('first', 1),
+      origin: 'skill-1',
+      versionData: {
+        version: 1,
+        versionCount: 1,
+        createdAt: '2026-12-01T09:00:00.000Z',
+        originSyncedAt,
+      },
+    });
+    const { rerender } = render(
+      <InlineAttachmentWithActions
+        attachment={savedAttachment('2026-12-01T10:00:00.000Z')}
+        attachmentsService={mockAttachmentsService}
+        conversationId="conversation-1"
+        isSidebar={false}
+      />
+    );
+
+    expect(mockRenderInlineContent).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <InlineAttachmentWithActions
+        attachment={savedAttachment('2026-12-01T10:05:00.000Z')}
+        attachmentsService={mockAttachmentsService}
+        conversationId="conversation-1"
+        isSidebar={false}
+      />
+    );
+
+    expect(mockRenderInlineContent).toHaveBeenCalledTimes(2);
+  });
+
   it('shows the previewing badge from getPreviewState$', () => {
     const previewState$ = new BehaviorSubject<AttachmentPreviewState>('previewing');
     const attachmentsService = {
