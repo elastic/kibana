@@ -23,8 +23,9 @@ export function createInMemoryTickTriage({
     async enqueue(signals) {
       queued.push(...signals.filter((signal) => !rejects?.(signal)));
       onEnqueue?.();
-      if (signals.some((signal) => rejects?.(signal))) {
-        throw new Error('test-series-recovered: rejected by the test');
+      const rejected = signals.find((signal) => rejects?.(signal));
+      if (rejected) {
+        throw new Error(`${rejected.data.fingerprint}: rejected by the test`);
       }
     },
     async run({ judge }) {
@@ -32,8 +33,9 @@ export function createInMemoryTickTriage({
       await store.write(signals);
       return {
         events: { opened: 0, changed: 0, closed: 0 },
+        waiting: 0,
         outcomes: {},
-        signals: signals.map(({ data, status }) => ({
+        publishedSignals: signals.map(({ data, status }) => ({
           strategy: data.strategy,
           bucketStart: data.bucket_start,
           breached: status === 'breached',

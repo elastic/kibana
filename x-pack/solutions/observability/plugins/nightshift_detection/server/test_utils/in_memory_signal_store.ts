@@ -6,7 +6,7 @@
  */
 
 import type { DetectionSignal } from '../../common/detection_signal';
-import type { DetectionSignalStore, WriteSignalsResult } from '../lib/signals/signal_store';
+import type { DetectionSignalStore, PublishSignalParams } from '../lib/signals/signal_store';
 import type { DetectionSignalReading } from '../lib/strategies/types';
 
 /** A signal store in memory, for tests. It keeps what was written and can be told to reject a series. */
@@ -16,7 +16,7 @@ export class InMemorySignalStore implements DetectionSignalStore {
 
   constructor(private readonly rejectedFingerprints: string[] = []) {}
 
-  public async write(signals: DetectionSignal[]): Promise<WriteSignalsResult> {
+  public async write(signals: DetectionSignal[]) {
     const failures = signals
       .filter(({ data }) => this.rejectedFingerprints.includes(data.fingerprint))
       .map(({ data }) => ({ fingerprint: data.fingerprint, reason: 'rejected by the test' }));
@@ -32,11 +32,11 @@ export class InMemorySignalStore implements DetectionSignalStore {
     return new Map();
   }
 
-  public async publish(signal: DetectionSignal, readingId: string): Promise<void> {
+  public async publish({ detectionSignal, readingId }: PublishSignalParams): Promise<void> {
     if (this.readingIds.has(readingId)) {
       return;
     }
-    const { failures } = await this.write([signal]);
+    const { failures } = await this.write([detectionSignal]);
     if (failures.length > 0) {
       throw new Error(failures[0].reason);
     }

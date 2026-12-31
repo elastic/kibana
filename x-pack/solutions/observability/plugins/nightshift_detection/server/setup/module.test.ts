@@ -429,14 +429,19 @@ describe('module', () => {
   });
 
   it('gives every tick scope the signal store of its own request', async () => {
-    const { container, alerting } = createContainer();
+    const { container, alerting, core } = createContainer();
+    jest.mocked(core.elasticsearch.client.asInternalUser.search).mockResolvedValue({
+      hits: { hits: [] },
+    } as never);
     const requests = [httpServerMock.createKibanaRequest(), httpServerMock.createKibanaRequest()];
 
     // A tick forks the container and binds its request, as the scoped tick runner does.
     for (const request of requests) {
       const tick = new Container({ parent: container, defaultScope: 'Singleton' });
       tick.bind(Request).toConstantValue(request);
-      await tick.get(DetectionSignalStore).write([SIGNAL]);
+      await tick
+        .get(DetectionSignalStore)
+        .publish({ detectionSignal: SIGNAL, readingId: 'reading' });
     }
 
     const { calls } = jest.mocked(alerting.getAlertEventsClientWithRequest).mock;

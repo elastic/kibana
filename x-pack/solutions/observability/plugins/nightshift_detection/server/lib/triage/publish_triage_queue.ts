@@ -5,46 +5,62 @@
  * 2.0.
  */
 
-import type { ServiceTypeOf } from '@kbn/core-di';
 import type { ActivityLog } from '../activity/activity_log';
 import type { EventStore, StoredEvent } from '../events/event_store';
 import type { DetectionSignalStore } from '../signals/signal_store';
+import { persistTriageDecision } from './persist_triage_decision';
 import type { TriagePublication, TriageQueue } from './triage_queue_store';
 
-const READINGS_PER_TICK = 50;
-const MAX_ATTEMPTS = 5;
-const PAGE_SIZE = 200;
-
-type Queue = ServiceTypeOf<typeof TriageQueue>;
-type QueuePage = Awaited<ReturnType<Queue['readReady']>>;
+type QueuePage = Awaited<ReturnType<TriageQueue['readReady']>>;
 export type QueueEntry = QueuePage['entries'][number];
 
 export interface TriageRunCounts {
   outcomes: Partial<
     Record<NonNullable<NonNullable<TriagePublication['triage']>['outcome']>, number>
   >;
-  signals: Array<{ strategy: string; bucketStart: number; breached: boolean }>;
+  /** The detection signals this run published, in publication order. */
+  publishedSignals: Array<{
+    strategy: string;
+    bucketStart: number;
+    breached: boolean;
+    scheduledAt?: string;
+  }>;
   events: { opened: number; changed: number; closed: number };
+  waiting: number;
 }
 
-/** Recovers accepted writes first, then decides and publishes readings in queue order. */
+const READINGS_PER_TICK = 50;
+const MAX_ATTEMPTS = 5;
+const PAGE_SIZE = 200;
+
+/**
+ * The queue half of triage: pages the readings awaiting triage, recovers saved decisions first,
+ * decides the rest in queue order, and moves each entry through pending, decided and published.
+ * What a decision writes is `persistTriageDecision`'s job; this function never writes an event or
+ * a detection signal itself.
+ *
+ * The decision must be saved on the entry before `persistTriageDecision` runs, so a lost lease
+ * resumes the saved decision and never calls the agent again. If triage moves into a workflow,
+ * this ledger and its recovery are the part a workflow's own step persistence may replace;
+ * `decideSignalTriage`, `applyTriageOutcome`, `validateAnswer` and `persistTriageDecision` stay.
+ */
 export async function publishTriageQueue({
   spaceId,
   runId,
-  signal,
+  abortSignal,
   queue,
   events,
-  signals,
+  detectionSignals,
   activity,
   addedSince,
   prepare,
 }: {
   spaceId: string;
   runId: string;
-  signal: AbortSignal;
-  queue: Pick<Queue, 'readReady' | 'transition'>;
+  abortSignal: AbortSignal;
+  queue: Pick<TriageQueue, 'readReady' | 'transition'>;
   events: Pick<EventStore, 'readById' | 'write'>;
-  signals: Pick<DetectionSignalStore, 'publish'>;
+  detectionSignals: Pick<DetectionSignalStore, 'publish'>;
   activity: Pick<ActivityLog, 'record'>;
   addedSince?: number;
   prepare: () => Promise<{
@@ -54,8 +70,9 @@ export async function publishTriageQueue({
 }): Promise<TriageRunCounts> {
   const counts: TriageRunCounts = {
     outcomes: {},
-    signals: [],
+    publishedSignals: [],
     events: { opened: 0, changed: 0, closed: 0 },
+    waiting: 0,
   };
   let prepared: Awaited<ReturnType<typeof prepare>> | undefined;
   let processed = 0;
@@ -64,12 +81,12 @@ export async function publishTriageQueue({
   for (const phase of ['decided', 'pending'] as const) {
     let after: QueuePage['after'];
     do {
-      if (signal.aborted) {
+      if (abortSignal.aborted) {
         return counts;
       }
       const page = await queue.readReady({ phase, limit: PAGE_SIZE, after, addedSince });
       for (const entry of page.entries) {
-        if (signal.aborted) {
+        if (abortSignal.aborted) {
           return counts;
         }
         const { queue_id: readingId, signal: reading, status, retries } = entry;
@@ -86,7 +103,8 @@ export async function publishTriageQueue({
           }
           if (processed >= READINGS_PER_TICK) {
             if (reading.status === 'breached' && retries + 1 < MAX_ATTEMPTS) {
-              await queue.transition(entry, { type: 'defer', runId }, false);
+              await queue.transition(entry, { type: 'defer', runId }, { refresh: false });
+              counts.waiting++;
               activity.record({
                 step: 'cap',
                 action: 'deferred',
@@ -107,62 +125,66 @@ export async function publishTriageQueue({
                   : { comparison: 'not_compared' },
             };
           } else {
-            prepared ??= await prepare();
-            if (signal.aborted) {
-              return counts;
+            try {
+              prepared ??= await prepare();
+              if (abortSignal.aborted) {
+                return counts;
+              }
+              decision = await prepared.decide(entry);
+            } catch (error) {
+              if (abortSignal.aborted) {
+                return counts;
+              }
+              throw error;
             }
-            decision = await prepared.decide(entry);
-            if (signal.aborted) {
+            if (abortSignal.aborted) {
               return counts;
             }
           }
-          await queue.transition(entry, { type: 'decide', decision }, false);
+          await queue.transition(entry, { type: 'decide', decision }, { refresh: false });
         }
-        if (signal.aborted) {
+        if (abortSignal.aborted) {
           return counts;
         }
 
-        // A crash after either write resumes this same decision and event version.
-        const { triage, event, version } = decision;
-        if (event) {
-          const existing =
-            status.phase === 'decided' ? await events.readById(spaceId, event.event_id) : undefined;
-          if (signal.aborted) {
-            return counts;
-          }
-          const saved =
-            existing?.event.last_reading_id === readingId
-              ? existing
-              : { event, version: await events.write(event, version) };
-          prepared?.accept(saved);
-          if (triage?.outcome === 'new_event') {
-            counts.events.opened++;
-          } else {
-            counts.events.changed++;
-          }
-        }
-        if (signal.aborted) {
+        const persisted = await persistTriageDecision({
+          spaceId,
+          readingId,
+          reading,
+          decision,
+          resuming: status.phase === 'decided',
+          abortSignal,
+          events,
+          detectionSignals,
+          onEventSaved: ({ saved, write }) => {
+            prepared?.accept(saved);
+            if (write) {
+              counts.events[write]++;
+            }
+          },
+        });
+        if (!persisted) {
           return counts;
         }
+        const { triage } = decision;
         if (triage) {
-          await signals.publish(
-            { ...reading, data: { ...reading.data, triage } },
-            readingId,
-            status.phase === 'decided'
-          );
-          counts.signals.push({
+          counts.publishedSignals.push({
             strategy: reading.data.strategy,
             bucketStart: reading.data.bucket_start,
             breached: reading.status === 'breached',
+            scheduledAt: reading.scheduled_timestamp,
           });
           if (triage.outcome) {
             counts.outcomes[triage.outcome] = (counts.outcomes[triage.outcome] ?? 0) + 1;
           }
         }
+        if (abortSignal.aborted) {
+          return counts;
+        }
         await queue.transition(
           { ...entry, status: { phase: 'decided', decision } },
           { type: 'publish' },
-          false
+          { refresh: false }
         );
         processed++;
       }

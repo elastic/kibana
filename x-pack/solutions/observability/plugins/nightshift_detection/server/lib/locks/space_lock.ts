@@ -30,7 +30,7 @@ export class SpaceLock {
     callback,
   }: {
     spaceId: string;
-    callback: () => Promise<T>;
+    callback: (lease?: AbortSignal) => Promise<T>;
   }): Promise<SpaceLockOutcome<T>> {
     const lockId = `nightshift-detection:${this.purpose}:${spaceId}`;
     let started = false;
@@ -39,9 +39,9 @@ export class SpaceLock {
       try {
         const result = await withLock(
           { esClient: this.esClient, logger: this.logger, lockId, metadata: { spaceId } },
-          () => {
+          (lease) => {
             started = true;
-            return callback();
+            return callback(lease);
           }
         );
 

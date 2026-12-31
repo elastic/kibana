@@ -20,22 +20,19 @@ import {
   type DetectionSignal,
 } from '../../../common/detection_signal';
 import { DetectionEngineSystemClient } from '../engine/tokens';
-import { getErrorMessage } from '../errors/get_error_message';
 import { getSeriesKey, type SeriesId } from '../strategies/series_key';
 import type { DetectionSignalReading } from '../strategies/types';
-import type { DetectionSignalStore, WriteSignalsResult } from './signal_store';
+import type { DetectionSignalStore, PublishSignalParams } from './signal_store';
 import { getSeriesFingerprint } from './wrap_reading';
-
-const BUCKET_START_FIELD = 'signal.bucket_start';
-/** One history read returns at most this many readings, the newest. */
-const MAX_HISTORY_READINGS = 10_000;
-/** Signals written at the same time; Alerting v2 takes one signal per call. */
-const WRITE_CONCURRENCY = 10;
 
 type SignalEventsWriter = Pick<
   Awaited<ReturnType<AlertingServerStart['getAlertEventsClientWithRequest']>>,
   'createSignalEvent'
 >;
+
+const BUCKET_START_FIELD = 'signal.bucket_start';
+/** One history read returns at most this many readings, the newest. */
+const MAX_HISTORY_READINGS = 10_000;
 
 /** Matches the signals of the given series: the fingerprint, and the source or no source at all. */
 function getSeriesFilter(series: SeriesId[]): QueryDslQueryContainer {
@@ -62,7 +59,7 @@ function getSeriesFilter(series: SeriesId[]): QueryDslQueryContainer {
  * back with the engine's system client. Alerting v2 owns the data stream, its template and its
  * retention; this store installs nothing.
  *
- * Legacy writes have no document ID. Triage publishes with a stable ID for the reading.
+ * Triage publishes with a stable ID for the reading.
  */
 @injectable()
 export class RuleEventsSignalStore implements DetectionSignalStore {
@@ -80,85 +77,11 @@ export class RuleEventsSignalStore implements DetectionSignalStore {
     @inject(CoreLogger) private readonly logger: Logger
   ) {}
 
-  /**
-   * Writes the signals, at most {@link WRITE_CONCURRENCY} at a time, and reports the ones that
-   * failed. Alerting v2 stores a signal in the space of the request, so a batch with a signal of
-   * another space is refused before anything is written. A signal stored under another series
-   * than the one it was wrapped for still counts as failed, as a last check.
-   */
-  public async write(signals: DetectionSignal[]): Promise<WriteSignalsResult> {
-    return this.writeSignals(signals);
-  }
-
-  private async writeSignals(
-    signals: DetectionSignal[],
-    documentId?: string
-  ): Promise<WriteSignalsResult> {
-    const failures: WriteSignalsResult['failures'] = [];
-    if (signals.length === 0) {
-      return { written: 0, failures };
-    }
-
-    const failAll = (reason: string): WriteSignalsResult => ({
-      written: 0,
-      failures: signals.map((signal) => ({ fingerprint: signal.data.fingerprint, reason })),
-    });
-
-    let requestSpaceId: string;
-    let client: SignalEventsWriter;
-    try {
-      requestSpaceId = this.spaces.spacesService.getSpaceId(this.request);
-      client = await this.alerting.getAlertEventsClientWithRequest(this.request);
-    } catch (error) {
-      // The run reports failures per signal; a throw here would lose the batch's list.
-      return failAll(`could not reach Alerting v2: ${getErrorMessage(error)}`);
-    }
-
-    if (signals.some((signal) => signal.space_id !== requestSpaceId)) {
-      return failAll(`the request is in space ${requestSpaceId}, and a signal of the batch is not`);
-    }
-
-    for (let start = 0; start < signals.length; start += WRITE_CONCURRENCY) {
-      const batch = signals.slice(start, start + WRITE_CONCURRENCY);
-      const reasons = await Promise.all(
-        batch.map(async (signal) => {
-          try {
-            const event = {
-              source: signal.source,
-              fingerprint: getSeriesFingerprint(signal.data),
-              status: signal.status,
-              severity: signal.severity,
-              timestamp: signal.scheduled_timestamp,
-              data: signal.data,
-            };
-            const { group_hash: groupHash } = documentId
-              ? await client.createSignalEvent(event, { documentId })
-              : await client.createSignalEvent(event);
-
-            return groupHash === signal.group_hash
-              ? undefined
-              : `stored in series ${groupHash}, not ${signal.group_hash}: the request is not in the space of the signal`;
-          } catch (error) {
-            return getErrorMessage(error);
-          }
-        })
-      );
-
-      reasons.forEach((reason, index) => {
-        if (reason !== undefined) {
-          failures.push({ fingerprint: batch[index].data.fingerprint, reason });
-        }
-      });
-    }
-
-    return { written: signals.length - failures.length, failures };
-  }
-
-  public async publish(
-    signal: DetectionSignal,
-    readingId: string,
-    recovering = false
-  ): Promise<void> {
+  public async publish({
+    detectionSignal: signal,
+    readingId,
+    recovering = false,
+  }: PublishSignalParams): Promise<void> {
     const spaceId = this.spaces.spacesService.getSpaceId(this.request);
     if (signal.space_id !== spaceId) {
       throw new Error('Triage signal belongs to another space');
@@ -191,9 +114,20 @@ export class RuleEventsSignalStore implements DetectionSignalStore {
     if (hits.hits.length > 0) {
       return;
     }
-    const { failures } = await this.writeSignals([signal], documentId);
-    if (failures.length > 0) {
-      throw new Error(failures[0].reason);
+    const client = await this.alerting.getAlertEventsClientWithRequest(this.request);
+    const { group_hash: groupHash } = await client.createSignalEvent(
+      {
+        source: signal.source,
+        fingerprint: getSeriesFingerprint(signal.data),
+        status: signal.status,
+        severity: signal.severity,
+        timestamp: signal.scheduled_timestamp,
+        data: signal.data,
+      },
+      { documentId }
+    );
+    if (groupHash !== signal.group_hash) {
+      throw new Error('Alerting v2 published the signal under a different series');
     }
   }
 

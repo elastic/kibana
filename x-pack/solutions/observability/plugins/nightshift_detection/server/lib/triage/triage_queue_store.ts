@@ -22,6 +22,7 @@ export interface TriagePublication {
   version?: StoredEvent['version'];
 }
 
+/** A ledger of readings awaiting triage and their saved decisions, not event storage. */
 export type TriageQueue = TriageQueueStore<TriagePublication>;
 export const TriageQueue = createToken<TriageQueue>('nightshiftDetection.TriageQueue');
 
@@ -196,7 +197,7 @@ export class TriageQueueStore<Decision extends object> {
   public async transition(
     entry: TriageQueueEntry<Decision>,
     action: TriageQueueAction<Decision>,
-    refresh: boolean | 'wait_for' = 'wait_for'
+    { refresh = 'wait_for' }: { refresh?: boolean | 'wait_for' } = {}
   ): Promise<void> {
     const { signal, status, retries } = entry;
     if (signal.space_id !== this.spaceId) throw new Error('Signal belongs to another space');

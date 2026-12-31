@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { DetectionSignal } from '../../../common/detection_signal';
+import { MINUTE_MS } from '../../../common/time';
 import type { SignalTriage } from '../../../common/signal_triage';
 import { InMemorySignalStore } from '../../test_utils/in_memory_signal_store';
 import { createTestStrategy } from '../../test_utils/test_strategy';
@@ -16,13 +16,16 @@ import { applyTriageOutcome } from './apply_triage_outcome';
 import { publishTriageQueue, type QueueEntry } from './publish_triage_queue';
 
 const SPACE_ID = 'default';
-const MINUTE = 60_000;
 
-function createEntry(
-  fingerprint: string,
-  index: number,
-  role: 'primary' | 'supporting'
-): QueueEntry {
+function createEntry({
+  fingerprint,
+  index,
+  role,
+}: {
+  fingerprint: string;
+  index: number;
+  role: 'primary' | 'supporting';
+}): QueueEntry {
   const reading = {
     fingerprint,
     status: 'breached' as const,
@@ -34,8 +37,8 @@ function createEntry(
     role,
     value: 30,
     unit: 'count',
-    bucket_start: MINUTE * index,
-    bucket_end: MINUTE * (index + 1),
+    bucket_start: MINUTE_MS * index,
+    bucket_end: MINUTE_MS * (index + 1),
     compare_with_normal: false,
     details: {},
   };
@@ -45,13 +48,13 @@ function createEntry(
     strategyId: descriptor.id,
     strategyVersion: descriptor.version,
     spaceId: SPACE_ID,
-    scheduledMinute: 4 * MINUTE,
+    scheduledMinute: 4 * MINUTE_MS,
   });
   if (wrapped.dropped) {
     throw new Error(wrapped.note);
   }
   return {
-    '@timestamp': new Date(4 * MINUTE).toISOString(),
+    '@timestamp': new Date(4 * MINUTE_MS).toISOString(),
     queue_id: fingerprint,
     bucket_minute: reading.bucket_start,
     bucket_start: reading.bucket_start,
@@ -64,10 +67,10 @@ function createEntry(
   };
 }
 
-it('recovers the accepted update, then publishes an unmatched supporting reading once', async () => {
-  const first = createEntry('search', 0, 'primary');
-  const second = createEntry('edge', 1, 'primary');
-  const unmatched = createEntry('database', 2, 'supporting');
+it.each([false, true])('recovers a saved reading after retry (%s)', async (eventAdvanced) => {
+  const first = createEntry({ fingerprint: 'search', index: 0, role: 'primary' });
+  const second = createEntry({ fingerprint: 'edge', index: 1, role: 'primary' });
+  const unmatched = createEntry({ fingerprint: 'database', index: 2, role: 'supporting' });
   const entries = new Map([first, second, unmatched].map((entry) => [entry.queue_id, entry]));
   const storedEvents = new Map<string, StoredEvent>();
   const signals = new InMemorySignalStore();
@@ -79,7 +82,7 @@ it('recovers the accepted update, then publishes an unmatched supporting reading
     publishTriageQueue({
       spaceId: SPACE_ID,
       runId,
-      signal: new AbortController().signal,
+      abortSignal: new AbortController().signal,
       queue: {
         readReady: async ({ phase }) => ({
           entries: [...entries.values()].filter(({ status }) => status.phase === phase),
@@ -101,7 +104,10 @@ it('recovers the accepted update, then publishes an unmatched supporting reading
         readById: async (_spaceId, eventId) => storedEvents.get(eventId),
         write: async (event: EngineEvent, version) => {
           const previous = storedEvents.get(event.event_id);
-          if (previous?.version !== version) {
+          if (
+            previous?.version.seqNo !== version?.seqNo ||
+            previous?.version.primaryTerm !== version?.primaryTerm
+          ) {
             throw new Error('A committed event was updated again');
           }
           const nextVersion = { seqNo: (version?.seqNo ?? 0) + 1, primaryTerm: 1 };
@@ -109,9 +115,9 @@ it('recovers the accepted update, then publishes an unmatched supporting reading
           return nextVersion;
         },
       },
-      signals: {
-        publish: async (reading: DetectionSignal, readingId) => {
-          await signals.publish(reading, readingId);
+      detectionSignals: {
+        publish: async ({ detectionSignal, readingId }) => {
+          await signals.publish({ detectionSignal, readingId });
           if (readingId === second.queue_id && failOnce) {
             failOnce = false;
             throw new Error('publication acknowledgement lost');
@@ -148,17 +154,38 @@ it('recovers the accepted update, then publishes an unmatched supporting reading
       },
     });
   await expect(run('first-run')).rejects.toThrow('publication acknowledgement lost');
+  if (eventAdvanced) {
+    const saved = storedEvents.get('incident');
+    if (!saved) {
+      throw new Error('Expected the event before simulating a successor');
+    }
+    storedEvents.set('incident', {
+      event: {
+        ...saved.event,
+        last_reading_id: 'later-reading',
+        title: 'Updated by a successor',
+        members: saved.event.members.map((member) =>
+          member.title === 'edge' ? { ...member, last_seen: 5 * MINUTE_MS } : member
+        ),
+      },
+      version: { ...saved.version, seqNo: saved.version.seqNo + 1 },
+    });
+  }
   await run('retry');
   await run('nothing-left');
 
   expect(decisions).toEqual(['search', 'edge', 'database']);
   expect([...storedEvents.values()]).toEqual([
     expect.objectContaining({
-      version: { seqNo: 2, primaryTerm: 1 },
+      version: { seqNo: eventAdvanced ? 4 : 2, primaryTerm: 1 },
       event: expect.objectContaining({
+        ...(eventAdvanced && { title: 'Updated by a successor' }),
         members: [
           expect.objectContaining({ title: 'search' }),
-          expect.objectContaining({ title: 'edge' }),
+          expect.objectContaining({
+            title: 'edge',
+            last_seen: (eventAdvanced ? 5 : 2) * MINUTE_MS,
+          }),
         ],
       }),
     }),

@@ -21,6 +21,20 @@ const readProcessedUntil = async (client: DetectionStateClient, spaceId = SPACE_
   (await client.readGeneratorStates({ spaceId, strategyIds: [STRATEGY_ID] })).get(STRATEGY_ID);
 
 describe('DetectionStateClient', () => {
+  it('keeps enqueue progress separate from the checkpoint read by older ticks', async () => {
+    const client = createClient();
+    const strategy = { spaceId: SPACE_ID, strategyId: STRATEGY_ID };
+    const query = { spaceId: SPACE_ID, strategyIds: [STRATEGY_ID] };
+    await client.advanceGeneratorState({ ...strategy, processedUntil: 100 });
+    await client.advanceEnqueueCheckpoint({ ...strategy, processedUntil: 200 });
+
+    expect(await readProcessedUntil(client)).toBe(100);
+    expect((await client.readEnqueueCheckpoints(query)).get(STRATEGY_ID)).toBe(200);
+
+    await client.advanceGeneratorState({ ...strategy, processedUntil: 300 });
+    expect((await client.readEnqueueCheckpoints(query)).get(STRATEGY_ID)).toBe(300);
+  });
+
   describe('advanceGeneratorState', () => {
     it('moves an existing generator state forward, not only the first one', async () => {
       const client = createClient();

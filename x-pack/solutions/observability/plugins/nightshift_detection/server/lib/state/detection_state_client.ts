@@ -11,6 +11,7 @@ import { StateConflictError } from '../errors/state_conflict_error';
 import {
   DETECTION_STATE_SO_TYPE,
   type GeneratorStateAttributes,
+  type TriagerBudgetAttributes,
 } from './detection_state_saved_object';
 
 function getGeneratorStateId(strategyId: string) {
@@ -18,6 +19,10 @@ function getGeneratorStateId(strategyId: string) {
 }
 
 const TRIAGE_QUEUE_STATE_ID = 'triage_queue_scan';
+const TRIAGER_BUDGET_STATE_ID = 'triager_budget';
+const BUDGET_WRITE_ATTEMPTS = 3;
+
+const getEnqueueStateId = (strategyId: string): string => `triage_enqueue:${strategyId}`;
 
 /** A write that lost to another writer, or whose object is gone since it was read. */
 function isLostWrite(error: unknown, { updating }: { updating: boolean }) {
@@ -47,10 +52,40 @@ export class DetectionStateClient {
     spaceId: string;
     strategyIds: string[];
   }): Promise<Map<string, number>> {
+    return this.readCheckpoints({ spaceId, strategyIds, getId: getGeneratorStateId });
+  }
+
+  /** Resumes from the latest enqueue or the last publication made by an older engine. */
+  public async readEnqueueCheckpoints({
+    spaceId,
+    strategyIds,
+  }: {
+    spaceId: string;
+    strategyIds: string[];
+  }): Promise<Map<string, number>> {
+    const [published, queued] = await Promise.all([
+      this.readGeneratorStates({ spaceId, strategyIds }),
+      this.readCheckpoints({ spaceId, strategyIds, getId: getEnqueueStateId }),
+    ]);
+    for (const [strategy, checkpoint] of queued) {
+      published.set(strategy, Math.max(published.get(strategy) ?? checkpoint, checkpoint));
+    }
+    return published;
+  }
+
+  private async readCheckpoints({
+    spaceId,
+    strategyIds,
+    getId,
+  }: {
+    spaceId: string;
+    strategyIds: string[];
+    getId(strategyId: string): string;
+  }): Promise<Map<string, number>> {
     const { saved_objects: objects } = await this.repository.bulkGet<GeneratorStateAttributes>(
       strategyIds.map((strategyId) => ({
         type: DETECTION_STATE_SO_TYPE,
-        id: getGeneratorStateId(strategyId),
+        id: getId(strategyId),
       })),
       { namespace: spaceId }
     );
@@ -65,7 +100,7 @@ export class DetectionStateClient {
           'error' in object
             ? await this.getObject<GeneratorStateAttributes>({
                 spaceId,
-                id: getGeneratorStateId(strategyId),
+                id: getId(strategyId),
               })
             : object;
 
@@ -74,6 +109,58 @@ export class DetectionStateClient {
     );
 
     return new Map(checkpoints.filter((checkpoint) => checkpoint !== undefined));
+  }
+
+  public async advanceEnqueueCheckpoint({
+    spaceId,
+    strategyId,
+    processedUntil,
+  }: {
+    spaceId: string;
+    strategyId: string;
+    processedUntil: number;
+  }): Promise<void> {
+    await this.advanceCheckpoint({ spaceId, id: getEnqueueStateId(strategyId), processedUntil });
+  }
+
+  /** Reserves a call before invocation, even if the tick later loses its lock or summary. */
+  public async reserveJudgeCall({
+    spaceId,
+    now,
+    limit,
+  }: {
+    spaceId: string;
+    now: number;
+    limit: number;
+  }): Promise<boolean> {
+    const dayStart = new Date(now).setUTCHours(0, 0, 0, 0);
+    for (let attempt = 0; attempt < BUDGET_WRITE_ATTEMPTS; attempt++) {
+      const current = await this.getObject<TriagerBudgetAttributes>({
+        spaceId,
+        id: TRIAGER_BUDGET_STATE_ID,
+      });
+      if (current && current.attributes.day_start > dayStart) {
+        return false;
+      }
+      const calls = current?.attributes.day_start === dayStart ? current.attributes.calls : 0;
+      if (calls >= limit) {
+        return false;
+      }
+      try {
+        await this.writeState(
+          spaceId,
+          TRIAGER_BUDGET_STATE_ID,
+          { day_start: dayStart, calls: calls + 1 },
+          current
+        );
+        return true;
+      } catch (error) {
+        if (!(error instanceof StateConflictError)) {
+          throw error;
+        }
+      }
+    }
+    return false;
   }
 
   /**
@@ -127,15 +214,27 @@ export class DetectionStateClient {
       return;
     }
 
-    const attributes: GeneratorStateAttributes = { processed_until: processedUntil };
+    await this.writeState(spaceId, id, { processed_until: processedUntil }, current);
+  }
 
+  private async writeState(
+    spaceId: string,
+    id: string,
+    attributes: GeneratorStateAttributes | TriagerBudgetAttributes,
+    current: { version?: string } | undefined
+  ): Promise<void> {
     try {
       if (current) {
-        await this.repository.update(DETECTION_STATE_SO_TYPE, id, attributes, {
-          version: current.version,
-          namespace: spaceId,
-          refresh: false,
-        });
+        await this.repository.update<GeneratorStateAttributes | TriagerBudgetAttributes>(
+          DETECTION_STATE_SO_TYPE,
+          id,
+          attributes,
+          {
+            version: current.version,
+            namespace: spaceId,
+            refresh: false,
+          }
+        );
       } else {
         await this.repository.create(DETECTION_STATE_SO_TYPE, attributes, {
           id,

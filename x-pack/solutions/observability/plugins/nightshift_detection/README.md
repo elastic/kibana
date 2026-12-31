@@ -245,7 +245,9 @@ Two clients, two identities:
   their writes go through Core's data stream client: the same kibana_system user.
 
 The tick queues generated readings in `.nightshift-detection_engine-triage-queue` before advancing
-the generator checkpoint. Core scopes those immutable revisions to the run's space and retains them
+its enqueue checkpoint. The legacy checkpoint advances only after the tick drains queued work,
+so older Kibana nodes can resume from a published window during rollout or rollback. Core scopes
+the immutable revisions to the run's space and retains them
 for 30 days. Under the space's run lock, a tick recovers saved decisions first, then triages by oldest
 minute and highest importance. The tick can defer a reading at its capacity limit for up to five
 attempts. A delayed enqueue cannot outrank a saved decision or publication.
@@ -263,7 +265,7 @@ Publication as a significant event is handled separately by #2083.
 
 Every run records what it decided, in words for people, in the hidden
 `.nightshift-detection_engine-activity` data stream (30 days). A tick records, per strategy, the window
-it `generate`d (`covered`, `failed`, `aborted`, `backlog_skipped`) and what it could `write`
+it `generate`d (`covered`, `truncated`, `failed`, `aborted`, `backlog_skipped`) and what it could `write`
 (`queued`, `dropped`, `failed`) before recording triage decisions; a rule reconciliation records one `rules` entry per rule it created,
 deleted, turned on or off, skipped or failed to change, and per strategy whose resources failed. A
 reconciliation has a run id of its own, returned by `_reconcile`. Entries carry a `sequence`, their
@@ -354,8 +356,11 @@ The account's role must exist, and the engine never creates it:
 
 - Stateful: create `nightshift_detection` with `ensureNightshiftServiceAccountRoles` from
   `@kbn/nightshift-shared` (tests, evals and local development do).
-- Serverless: the role `_nightshift_detection` is predefined. Judge mode requires its Agent Builder
-  `invoke_bound_agents` privilege because the tick invokes the triager as the detection account.
+- Serverless: the role `_nightshift_detection` is predefined.
+
+Scheduled judge calls require the detection account to have Agent Builder's `invoke_bound_agents`
+privilege in the space. The tick checks the grant before invoking the bound triager and uses templates
+when the account lacks it.
 
 ## Watching ticks
 

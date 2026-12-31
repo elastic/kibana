@@ -35,7 +35,10 @@ export const readCoveredMinutes = async ({
   to: number;
   abortSignal?: AbortSignal;
 }): Promise<number[]> => {
-  const response = await esClient.search<{ window?: { from?: unknown; to?: unknown } }>(
+  const response = await esClient.search<{
+    window?: { from?: unknown; to?: unknown };
+    notes?: string[];
+  }>(
     {
       index: ACTIVITY_DATA_STREAM,
       size: MAX_WINDOWS,
@@ -43,7 +46,7 @@ export const readCoveredMinutes = async ({
       allow_partial_search_results: false,
       track_total_hits: true,
       sort: [{ 'window.from': 'asc' }],
-      _source: ['window'],
+      _source: ['window', 'notes'],
       query: {
         bool: {
           filter: [
@@ -74,6 +77,14 @@ export const readCoveredMinutes = async ({
 
   const minutes = new Set<number>();
   for (const { _source: source } of response.hits.hits) {
+    // Older ticks marked truncated generation as covered and described the cap in their notes.
+    if (
+      source?.notes?.includes(
+        `${strategy}: reading stopped at a cap, so the window is partly covered`
+      )
+    ) {
+      continue;
+    }
     const windowFrom = toEpoch(source?.window?.from);
     const windowTo = toEpoch(source?.window?.to);
     if (windowFrom === undefined || windowTo === undefined) {

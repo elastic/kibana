@@ -27,6 +27,9 @@ import type {
 
 /** What the runner needs, passed in so nothing is module state. */
 export interface RunTriagerDeps {
+  judgeUnavailableNote?: string;
+  /** Reserves a durable daily slot for callers that enforce a budget across ticks. */
+  reserveCall?: () => Promise<boolean>;
   judge?: {
     runner: TriagerAgentRunner;
     /** Installs the agent in the space and waits until it is searchable. */
@@ -226,7 +229,11 @@ export const runTriager = async (
     batches
       .flat()
       .forEach(({ caseId }) =>
-        useTemplate(caseId, 'agent_error', 'Agent Builder is unavailable for triage.')
+        useTemplate(
+          caseId,
+          'agent_error',
+          deps.judgeUnavailableNote ?? 'Agent Builder is unavailable for triage.'
+        )
       );
     templateAll(templated, 'budget');
     return collect(ordered, state);
@@ -264,7 +271,17 @@ export const runTriager = async (
       }
     }
 
-    if (!budget.tryConsume()) {
+    let reserved = true;
+    if (deps.reserveCall && budget.remaining() > 0) {
+      try {
+        reserved = await deps.reserveCall();
+      } catch (error) {
+        logger.error(`Could not reserve a judge call: ${getErrorMessage(error)}`);
+        templateAll(batch, 'agent_error');
+        continue;
+      }
+    }
+    if (!reserved || !budget.tryConsume()) {
       templateAll(batch, 'budget');
       continue;
     }
