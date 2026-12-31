@@ -27,12 +27,9 @@ export const COLUMN_RULES = i18n.translate('xpack.alertingV2.executionHistory.co
   defaultMessage: 'Rules',
 });
 
-export const COLUMN_EPISODES = i18n.translate(
-  'xpack.alertingV2.executionHistory.columns.episodes',
-  {
-    defaultMessage: 'Alerts',
-  }
-);
+export const COLUMN_ALERTS = i18n.translate('xpack.alertingV2.executionHistory.columns.alerts', {
+  defaultMessage: 'Alerts',
+});
 
 export const COLUMN_ACTION_GROUPS = i18n.translate(
   'xpack.alertingV2.executionHistory.columns.actionGroups',

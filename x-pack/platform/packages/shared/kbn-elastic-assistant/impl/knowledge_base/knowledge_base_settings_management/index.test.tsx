@@ -27,7 +27,7 @@ import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { Router } from '@kbn/shared-ux-router';
 import type { History } from 'history';
 import { createMemoryHistory } from 'history';
-import { docLinksServiceMock } from '@kbn/core-doc-links-browser-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';
 
 const mockContext = {
   basePromptContexts: MOCK_QUICK_PROMPTS,

@@ -22,7 +22,7 @@ import Brok from 'brok';
 import type { Logger, LoggerFactory } from '@kbn/logging';
 import type { AuthenticatedUser } from '@kbn/core-security-common';
 import type { InternalExecutionContextSetup } from '@kbn/core-execution-context-server-internal';
-import type { InternalUserActivityServiceSetup } from '@kbn/core-user-activity-server-internal';
+import type { InternalUserActivityServiceSetup } from '@kbn/core-user-activity-server/internal';
 import type { CoreVersionedRouter, Router } from '@kbn/core-http-router-server-internal';
 import { CoreKibanaRequest, isSafeMethod } from '@kbn/core-http-router-server-internal';
 import type {
@@ -51,7 +51,7 @@ import Boom, { isBoom } from '@hapi/boom';
 import { identity, isNil, isObject, omitBy } from 'lodash';
 import type { IHttpEluMonitorConfig } from '@kbn/core-http-server/src/elu_monitor';
 import type { Env } from '@kbn/config';
-import type { CoreContext } from '@kbn/core-base-server-internal';
+import type { CoreContext } from '@kbn/core-base-server/internal';
 import { type Attributes, metrics, ValueType } from '@opentelemetry/api';
 import { getSpaceIdFromPath } from '@kbn/core-spaces-common';
 import type { HttpConfig } from './http_config';
