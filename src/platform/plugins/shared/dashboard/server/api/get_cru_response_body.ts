@@ -9,7 +9,11 @@
 
 import { getMeta } from '@kbn/as-code-shared-schemas';
 import type { RequestTiming } from '@kbn/core-http-server';
-import type { SavedObject, SavedObjectsUpdateResponse } from '@kbn/core-saved-objects-api-server';
+import type {
+  SavedObject,
+  SavedObjectsClientContract,
+  SavedObjectsUpdateResponse,
+} from '@kbn/core-saved-objects-api-server';
 import type { DashboardState } from '@kbn/as-code-dashboard-schema';
 import type { DashboardSavedObjectAttributes } from '../dashboard_saved_object';
 import type { getDashboardStateSchema } from './dashboard_state_schemas';
@@ -18,30 +22,43 @@ import { transformDashboardOut } from './transforms';
 import type { Operation, Warnings } from './types';
 
 // CRU is Create, Read, Update
-export function getDashboardCRUResponseBody(
+export async function getDashboardCRUResponseBody(
   savedObject:
     | SavedObject<DashboardSavedObjectAttributes>
     | SavedObjectsUpdateResponse<DashboardSavedObjectAttributes>,
   operation: Operation,
   strictValidationSchema: ReturnType<typeof getDashboardStateSchema>,
-  isDashboardAppRequest: boolean = false,
-  serverTiming?: RequestTiming
+  {
+    isDashboardAppRequest = false,
+    serverTiming,
+    savedObjectsClient,
+  }: {
+    isDashboardAppRequest?: boolean;
+    serverTiming?: RequestTiming;
+    /** Used only by reads, to replace panels; create and update return what was stored. */
+    savedObjectsClient?: SavedObjectsClientContract;
+  }
 ) {
+  const isRead = operation === 'read';
   const timer = serverTiming?.start('transform-dashboard-out');
 
   let dashboardState: DashboardState;
   const warnings: Warnings = [];
   try {
     let dashboardStateWarnings;
-    ({ dashboardState, warnings: dashboardStateWarnings } = transformDashboardOut(
+    ({ dashboardState, warnings: dashboardStateWarnings } = await transformDashboardOut(
       savedObject.attributes,
       savedObject.references,
-      isDashboardAppRequest,
       strictValidationSchema,
-      operation === 'read'
+      {
+        isDashboardAppRequest,
+        // Panels are only replaced on reads; writes return what was stored
+        replacePanels: isRead,
+        savedObjectsClient: isRead ? savedObjectsClient : undefined,
+      }
     ));
     warnings.push(...dashboardStateWarnings);
-    if (!isDashboardAppRequest && operation === 'read') {
+    if (!isDashboardAppRequest && isRead) {
       const { data: scopedDashboardState, warnings: scopeWarnings } = stripUnmappedKeys(
         dashboardState as Partial<DashboardState>
       );
@@ -63,7 +80,7 @@ export function getDashboardCRUResponseBody(
       }),
     },
     meta: getMeta(savedObject),
-    ...(operation === 'read' && warnings?.length && { warnings }),
+    ...(isRead && warnings?.length && { warnings }),
   };
 
   return result;

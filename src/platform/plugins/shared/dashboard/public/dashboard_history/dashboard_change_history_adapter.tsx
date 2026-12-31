@@ -17,6 +17,7 @@ import {
   DASHBOARD_UNSAVED_CHANGES_ACTION,
 } from '../../common/constants';
 import type { DashboardApi } from '../dashboard_api/types';
+import { showWarningToast } from '../dashboard_api/load_dashboard_api/show_warning_toast';
 import { dashboardClient } from '../dashboard_client';
 
 export const createDashboardChangeHistoryAdapter = (
@@ -56,7 +57,7 @@ export const createDashboardChangeHistoryAdapter = (
   restoreChange: dashboardApi
     ? async ({ objectId, changeId, signal }) => {
         try {
-          const response = await http.post<RestoreChangeResponse>(
+          const { data, warnings } = await http.post<RestoreChangeResponse>(
             buildPath(`${DASHBOARD_CHANGE_HISTORY_API_PATH}/{objectId}/{changeId}/_restore`, {
               objectId,
               changeId,
@@ -67,8 +68,10 @@ export const createDashboardChangeHistoryAdapter = (
           );
           // the restore route bypasses dashboardClient.update(), so evict the stale cached read
           await dashboardClient.invalidateCache(objectId);
-          await dashboardApi.setState(response);
+          await dashboardApi.setState(data);
           await dashboardApi.runQuickSave({ restored: true });
+          // the next save stores the dashboard without the panels the restore dropped
+          if (warnings?.length) showWarningToast({ warnings });
         } catch (e) {
           throw mapChangeHistoryHttpError(e);
         }

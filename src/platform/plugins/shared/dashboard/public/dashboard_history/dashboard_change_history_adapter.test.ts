@@ -13,11 +13,16 @@ import type { HttpSetup } from '@kbn/core-http-browser';
 import { DEFAULT_DASHBOARD_STATE } from '../../common/default_dashboard_state';
 import { getDashboardApi } from '../dashboard_api/get_dashboard_api';
 import { saveDashboard } from '../dashboard_api/save_modal/save_dashboard';
+import { showWarningToast } from '../dashboard_api/load_dashboard_api/show_warning_toast';
 import { dashboardClient } from '../dashboard_client';
 import { createDashboardChangeHistoryAdapter } from './dashboard_change_history_adapter';
 
 jest.mock('../dashboard_api/save_modal/save_dashboard', () => ({
   saveDashboard: jest.fn(),
+}));
+
+jest.mock('../dashboard_api/load_dashboard_api/show_warning_toast', () => ({
+  showWarningToast: jest.fn(),
 }));
 
 jest.mock('../dashboard_client', () => ({
@@ -111,7 +116,7 @@ describe('createDashboardChangeHistoryAdapter', () => {
     it('posts to the restore route and applies the restored state', async () => {
       const http = getHttp();
       const restored = { ...DEFAULT_DASHBOARD_STATE, title: 'Restored' };
-      http.post.mockResolvedValue(restored);
+      http.post.mockResolvedValue({ data: restored });
       const dashboardApi = getTestDashboardApi();
 
       const adapter = createDashboardChangeHistoryAdapter(http, dashboardApi);
@@ -128,6 +133,25 @@ describe('createDashboardChangeHistoryAdapter', () => {
       // ensure that normal saving works as expected
       await dashboardApi.runQuickSave();
       expect(saveDashboard).toHaveBeenCalled();
+      expect(showWarningToast).not.toHaveBeenCalled();
+    });
+
+    it('shows the warnings of panels the restore dropped', async () => {
+      const http = getHttp();
+      const warnings = [
+        {
+          type: 'dropped_panel' as const,
+          panel_type: 'legacy_vis',
+          panel_config: {},
+          message: 'Unable to replace panel. Error: read failed',
+        },
+      ];
+      http.post.mockResolvedValue({ data: DEFAULT_DASHBOARD_STATE, warnings });
+
+      const adapter = createDashboardChangeHistoryAdapter(http, getTestDashboardApi());
+      await adapter.restoreChange?.({ objectId: 'dash-1', changeId: 'c1' });
+
+      expect(showWarningToast).toHaveBeenCalledWith({ warnings });
     });
   });
 });

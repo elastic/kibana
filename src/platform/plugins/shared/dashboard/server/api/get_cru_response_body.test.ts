@@ -8,12 +8,13 @@
  */
 
 import type { SavedObject } from '@kbn/core-saved-objects-api-server';
+import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import type { DashboardSavedObjectAttributes } from '../dashboard_saved_object';
 import { getDashboardCRUResponseBody } from './get_cru_response_body';
 import { transformDashboardOut } from './transforms';
 
 jest.mock('./transforms', () => ({
-  transformDashboardOut: jest.fn().mockReturnValue({
+  transformDashboardOut: jest.fn().mockResolvedValue({
     dashboardState: { title: 'Test' },
     warnings: [],
   }),
@@ -39,9 +40,22 @@ describe('getDashboardCRUResponseBody', () => {
     ['read', true],
     ['create', false],
     ['update', false],
-  ] as const)('%s sets migratePanelTypes to %s', (operation, migratePanelTypes) => {
-    getDashboardCRUResponseBody(savedObject, operation, jest.fn() as never);
+  ] as const)('%s replaces panels: %s', async (operation, replacesPanels) => {
+    const savedObjectsClient = savedObjectsClientMock.create();
+    const strictValidationSchema = jest.fn() as never;
+    await getDashboardCRUResponseBody(savedObject, operation, strictValidationSchema, {
+      savedObjectsClient,
+    });
 
-    expect(jest.mocked(transformDashboardOut).mock.calls[0][4]).toBe(migratePanelTypes);
+    expect(transformDashboardOut).toHaveBeenCalledWith(
+      savedObject.attributes,
+      savedObject.references,
+      strictValidationSchema,
+      {
+        isDashboardAppRequest: false,
+        replacePanels: replacesPanels,
+        savedObjectsClient: replacesPanels ? savedObjectsClient : undefined,
+      }
+    );
   });
 });

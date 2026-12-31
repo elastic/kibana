@@ -173,14 +173,14 @@ export async function update(
         version: expectedVersion,
       }
     );
-    const snapshot = getHistorySnapshot({
+    const snapshot = await getHistorySnapshot({
       dashboardId: id,
       attributes: soAttributes,
       references: soReferences,
       strictValidationSchema,
     });
     if (snapshot && newSequence !== undefined) {
-      const previousSnapshot = getHistorySnapshot({
+      const previousSnapshot = await getHistorySnapshot({
         dashboardId: id,
         attributes: existing.attributes,
         references: existing.references,
@@ -220,13 +220,10 @@ export async function update(
   );
 
   return {
-    body: getDashboardCRUResponseBody(
-      updated,
-      'update',
-      strictValidationSchema,
+    body: await getDashboardCRUResponseBody(updated, 'update', strictValidationSchema, {
       isDashboardAppRequest,
-      serverTiming
-    ),
+      serverTiming,
+    }),
     operation: 'update',
   };
 }

@@ -21,4 +21,13 @@ describe('embeddable server registry', () => {
     );
     expect(registry.getEmbeddableTransforms('unknown').getReplacementPanel).toBeUndefined();
   });
+
+  test('returns the getPanelToStore of the registered definition with its transforms', () => {
+    const registry = getEmbeddableServerRegistry(getDrilldownRegistry());
+    const getPanelToStore = jest.fn();
+    registry.registerEmbeddableServerDefinition('source', { title: 'Source', getPanelToStore });
+
+    expect(registry.getEmbeddableTransforms('source').getPanelToStore).toBe(getPanelToStore);
+    expect(registry.getEmbeddableTransforms('unknown').getPanelToStore).toBeUndefined();
+  });
 });
