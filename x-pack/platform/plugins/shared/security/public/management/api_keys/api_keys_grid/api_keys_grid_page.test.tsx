@@ -607,4 +607,33 @@ describe('APIKeysGridPage', () => {
       });
     });
   });
+
+  describe('Search by creation date', () => {
+    it('sends a range query on creation when searching by creation date', async () => {
+      coreStart.application.capabilities = {
+        ...coreStart.application.capabilities,
+        api_keys: { save: true },
+      };
+
+      const { findByTestId, findByText } = renderApiKeysPage();
+      await findByText(/first-api-key/);
+      coreStart.http.post.mockClear();
+
+      fireEvent.change(await findByTestId('apiKeysSearchBar'), {
+        target: { value: "creation>='2024-01-01'" },
+      });
+
+      await waitFor(() => {
+        const queryCalls = (
+          coreStart.http.post.mock.calls as unknown as Array<[string, { body: string }]>
+        ).filter(([url]) => url === '/internal/security/api_key/_query');
+        expect(queryCalls.length).toBeGreaterThanOrEqual(1);
+        const [, { body }] = queryCalls[queryCalls.length - 1];
+        const { query } = JSON.parse(body);
+        expect(query.bool.must).toContainEqual({
+          range: { creation: { gte: Date.UTC(2024, 0, 1) } },
+        });
+      });
+    });
+  });
 });

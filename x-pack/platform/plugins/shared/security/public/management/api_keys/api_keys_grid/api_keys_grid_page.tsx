@@ -32,6 +32,7 @@ import { Route } from '@kbn/shared-ux-router';
 
 import { ApiKeysCpsCallout } from './api_keys_cps_callout';
 import { ApiKeysEmptyPrompt } from './api_keys_empty_prompt';
+import { getApiKeysEsQuery } from './api_keys_search_query';
 import { ApiKeysTable, categorizeAggregations } from './api_keys_table';
 import type { QueryFilters } from './api_keys_table';
 import { InvalidateProvider } from './invalidate_provider';
@@ -99,7 +100,7 @@ export const APIKeysGridPage: FunctionComponent<APIKeysGridPageProps> = ({ cpsMa
   >([]);
 
   const [state, queryApiKeysAndAggregations] = useAsyncFn((tableStateArgs: ApiKeysTableState) => {
-    const queryContainer = EuiSearchBar.Query.toESQuery(tableStateArgs.query);
+    const queryContainer = getApiKeysEsQuery(tableStateArgs.query);
 
     // Enhance the query to support partial matches for name and owner field
     if (queryContainer.bool?.must) {
