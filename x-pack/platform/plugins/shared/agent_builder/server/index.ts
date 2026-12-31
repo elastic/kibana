@@ -38,7 +38,6 @@ export const plugin: PluginInitializer<
 export { config } from './config';
 
 export { ExecutionStatus } from '@kbn/agent-builder-common';
-export { apiPrivileges as agentBuilderApiPrivileges } from '../common/features';
 export type {
   ConversationExecutionParams,
   ConversationAgentExecution,

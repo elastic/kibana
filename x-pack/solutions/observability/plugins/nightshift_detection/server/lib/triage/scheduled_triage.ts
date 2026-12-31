@@ -8,7 +8,6 @@
 import { inject, injectable, optional } from 'inversify';
 import { createHash } from 'crypto';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
-import { agentBuilderApiPrivileges } from '@kbn/agent-builder-plugin/server';
 import type {
   CoreStart as CoreStartServices,
   ElasticsearchClient,
@@ -21,7 +20,10 @@ import { CoreStart, PluginInitializer, Request } from '@kbn/core-di-server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
-import { NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID } from '../../../common/constants';
+import {
+  AGENT_BUILDER_INVOKE_BOUND_AGENTS_PRIVILEGE,
+  NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID,
+} from '../../../common/constants';
 import type { DetectionSignal } from '../../../common/detection_signal';
 import type { IDependencyMap } from '../../../common/dependency_map';
 import type { NightshiftDetectionConfig } from '../../config';
@@ -395,7 +397,7 @@ export class ScheduledTriage {
           {
             application: 'kibana-.kibana',
             resources: [`space:${spaceId}`],
-            privileges: [`api:${agentBuilderApiPrivileges.invokeBoundAgents}`],
+            privileges: [`api:${AGENT_BUILDER_INVOKE_BOUND_AGENTS_PRIVILEGE}`],
           },
         ],
       });
