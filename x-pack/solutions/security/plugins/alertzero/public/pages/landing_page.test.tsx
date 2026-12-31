@@ -25,7 +25,7 @@ import { queryKeys } from '../query_keys';
 import { useWorkers } from '../hooks/use_workers_api';
 import { useInvestigationsCount } from '../hooks/use_investigations_api';
 import { of } from 'rxjs';
-import { MockChromeContextProvider } from '@kbn/core-chrome-browser-context-mocks';
+import { MockChromeContextProvider } from '@kbn/core-chrome-browser-mocks/context';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { AppChromeLayout } from '../components/app_chrome';
 import { LandingPage } from './landing_page';

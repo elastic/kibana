@@ -30,7 +30,7 @@
     "@kbn/react-query",
     "@kbn/core-chrome-browser",
     "@kbn/app-header",
-    "@kbn/core-chrome-browser-context-mocks",
+    "@kbn/core-chrome-browser-mocks",
     "@kbn/ui-callout",
     "@kbn/kibana-utils-common",
     "@kbn/scout-search"

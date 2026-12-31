@@ -34,7 +34,7 @@ import { useProposalChartsSummary } from '../../hooks/use_proposal_charts_summar
 import { useRunningSummary } from '../../hooks/use_running_summary';
 import type { ProposalItem } from '../../../common/proposals/list';
 import { of } from 'rxjs';
-import { MockChromeContextProvider } from '@kbn/core-chrome-browser-context-mocks';
+import { MockChromeContextProvider } from '@kbn/core-chrome-browser-mocks/context';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { AppChromeLayout } from '../../components/app_chrome';
 import { ConversationsPage } from './conversations_page';

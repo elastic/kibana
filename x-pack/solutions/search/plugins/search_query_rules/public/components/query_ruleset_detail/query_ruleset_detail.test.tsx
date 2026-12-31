@@ -8,7 +8,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
-import { MockChromeContextProvider } from '@kbn/core-chrome-browser-context-mocks';
+import { MockChromeContextProvider } from '@kbn/core-chrome-browser-mocks/context';
 import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
 import React from 'react';
 import { QueryRulesetDetail } from './query_ruleset_detail';

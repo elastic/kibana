@@ -10,4 +10,4 @@
 export {
   MockChromeContextProvider,
   type MockChromeContextProviderProps,
-} from './mock_chrome_context_provider';
+} from './src/mock_chrome_context_provider';

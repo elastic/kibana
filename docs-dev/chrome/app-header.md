@@ -469,7 +469,7 @@ Pass `chrome` to override the default mock chrome service when a test needs cust
 ```
 
 `MockChromeContextProvider` (the generic chrome-only provider it wraps) is also re-exported here, and
-lives in `@kbn/core-chrome-browser-context-mocks` for non-header code.
+lives in `@kbn/core-chrome-browser-mocks/context` for non-header code.
 
 Assert against `APP_HEADER_TEST_SUBJECTS` (from the package root) so component and test can't drift:
 

@@ -5262,9 +5262,6 @@ importers:
       '@kbn/content-management-storybook':
         specifier: workspace:*
         version: link:src/platform/packages/shared/content-management/kbn-content-management-storybook
-      '@kbn/core-chrome-browser-context-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/chrome/browser-context-mocks
       '@kbn/core-chrome-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/chrome/browser-mocks
@@ -7010,8 +7007,6 @@ importers:
   src/core/packages/chrome/browser-components: {}
 
   src/core/packages/chrome/browser-context: {}
-
-  src/core/packages/chrome/browser-context-mocks: {}
 
   src/core/packages/chrome/browser-hooks: {}
 

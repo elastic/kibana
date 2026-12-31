@@ -12,7 +12,7 @@ import { createMemoryHistory, type MemoryHistory } from 'history';
 import { Router } from '@kbn/shared-ux-router';
 import { EuiProvider } from '@elastic/eui';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
-import { MockChromeContextProvider } from '@kbn/core-chrome-browser-context-mocks';
+import { MockChromeContextProvider } from '@kbn/core-chrome-browser-mocks/context';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { of } from 'rxjs';
 import { AppStatus, type CoreStart } from '@kbn/core/public';

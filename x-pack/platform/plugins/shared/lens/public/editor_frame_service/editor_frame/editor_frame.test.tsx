@@ -19,7 +19,7 @@ import type {
   LensAppState,
 } from '@kbn/lens-common';
 import { coreMock } from '@kbn/core/public/mocks';
-import { MockChromeContextProvider } from '@kbn/core-chrome-browser-context-mocks';
+import { MockChromeContextProvider } from '@kbn/core-chrome-browser-mocks/context';
 import type { DatasourceMock } from '../../mocks';
 import {
   createMockVisualization,
