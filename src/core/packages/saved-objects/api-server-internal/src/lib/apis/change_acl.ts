@@ -66,7 +66,7 @@ export interface PerformChangeAclParams {
  *
  * @param params See {@link PerformChangeAclParams}.
  * @param context The API execution context of the repository.
- * @returns The object's new version, its new ACL, and warnings about the change.
+ * @returns The object's new version, and warnings about the change.
  * @throws A bad request error when the repository has no OLS extension, when the type has no
  *   access policy, when OLS is disabled, or when the extension refuses the change. A not found
  *   error when the object does not exist in the namespace, or when the caller cannot view it. A
@@ -178,7 +178,6 @@ export const performChangeAcl = async (
     type,
     id,
     version: encodeHitVersion(response),
-    acl: next,
     warnings,
   };
 

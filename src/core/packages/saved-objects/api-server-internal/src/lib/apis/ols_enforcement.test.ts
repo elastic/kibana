@@ -1747,7 +1747,6 @@ describe('object-level security in the repository', () => {
           type: ACL_TYPE,
           id: 'visible',
           version: encodeHitVersion({ _seq_no: 6, _primary_term: 2 }),
-          acl: readAclFromRawSource({ acl: NEXT_ACL }),
           warnings,
         });
       });

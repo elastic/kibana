@@ -447,6 +447,8 @@ describe('races in Saved Objects writes with object-level security', () => {
         version: await getVersion(asOwner, 'replace'),
         warnings: [],
       });
+      // The response carries no ACL contents: plugin code never handles them.
+      expect(result).not.toHaveProperty('acl');
       expect(changeEvents).toEqual([`replace:replace:${OWNER.id}`]);
       await expect(
         createRepositoryAs({ principal: OTHER }).get(TYPE, 'replace')

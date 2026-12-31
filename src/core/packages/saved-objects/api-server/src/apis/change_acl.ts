@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { AclWarning, StoredAcl } from '@kbn/ols';
+import type { AclWarning } from '@kbn/ols';
 import type { MutatingOperationRefreshSetting, SavedObjectsBaseOptions } from './base';
 
 /**
@@ -26,7 +26,8 @@ export interface SavedObjectsChangeAclOptions extends SavedObjectsBaseOptions {
 }
 
 /**
- * Result of {@link SavedObjectsClientContract.changeAcl}.
+ * Result of {@link SavedObjectsClientContract.changeAcl}. It does not include the stored ACL, so
+ * plugin code never handles ACL contents.
  *
  * @public
  */
@@ -37,8 +38,6 @@ export interface SavedObjectsChangeAclResponse {
   id: string;
   /** The new version of the object. A later change is prepared against it. */
   version: string;
-  /** The ACL that is now stored with the object. */
-  acl: StoredAcl;
   /** Recipients whose grants are stored but limited by their current feature privileges. */
   warnings: AclWarning[];
 }
