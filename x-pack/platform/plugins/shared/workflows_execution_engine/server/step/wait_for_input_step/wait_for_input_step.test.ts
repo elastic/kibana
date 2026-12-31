@@ -638,6 +638,7 @@ describe('WaitForInputStepImpl', () => {
         context: {
           otherKey: 'preserved',
           resumeInput: null,
+          resumeInputStepExecutionId: null,
           pendingInteractiveResume: false,
           resumeInputTakenFor: null,
         },

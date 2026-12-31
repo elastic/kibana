@@ -15,11 +15,14 @@ import {
   WorkflowResumeNotAppliedError,
 } from '@kbn/workflows/common/errors';
 import { resolveResumeRequest } from '../lib/resolve_resume_request';
-import type { RevertResumeContextResult } from '../repositories/resume_context_revert';
+import {
+  clearedResumeInput,
+  hasStaleResumeInput,
+  type RevertResumeContextResult,
+} from '../repositories/resume_context_revert';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import type { InternalResumeWorkflowExecution, ResumeWorkflowExecutionResponse } from '../types';
-import { buildStepExecutionId } from '../utils';
-import { removeCurrentNodeFromStackFrames } from '../workflow_context_manager/step_execution_runtime_factory';
+import { getWaitingStepExecutionId } from '../workflow_context_manager/step_execution_id';
 import {
   FAST_RESUME_WINDOW_MS,
   isFastResume,
@@ -76,30 +79,28 @@ type ResumeProgress = 'in_progress' | 'idle' | 'unknown';
 const toMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-const prepareResume = async (
-  deps: ResumeWaitingWorkflowExecutionDeps,
-  {
+const executionChanged = (executionId: string) =>
+  new WorkflowResumeNotAppliedError(
     executionId,
-    spaceId,
-    input,
-    request,
-    resumedBy,
-    stepExecutionId,
-    fastResume,
-  }: ResumeWaitingWorkflowExecutionParams
-): Promise<PreparedResume> => {
-  await deps.assertLicensed();
-
-  const snapshot = await deps.workflowExecutionRepository.getWorkflowExecutionWithVersion(
-    executionId,
-    spaceId
+    new WorkflowExecutionInvalidStatusError(
+      executionId,
+      'execution changed',
+      ExecutionStatus.WAITING_FOR_INPUT
+    )
   );
 
+const getWaitingCheckpoint = async (
+  repository: ResumeWaitingWorkflowExecutionDeps['workflowExecutionRepository'],
+  executionId: string,
+  spaceId: string,
+  stepExecutionId?: string
+) => {
+  const snapshot = await repository.getWorkflowExecutionWithVersion(executionId, spaceId);
   if (!snapshot) {
     throw new WorkflowExecutionNotFoundError(executionId);
   }
 
-  const { execution, seqNo, primaryTerm } = snapshot;
+  const { execution } = snapshot;
   if (execution.status !== ExecutionStatus.WAITING_FOR_INPUT) {
     throw new WorkflowExecutionInvalidStatusError(
       executionId,
@@ -124,23 +125,60 @@ const prepareResume = async (
     );
   }
 
-  // HITL node IDs are step IDs. Include the scope so another iteration cannot accept this answer.
-  const { currentNodeId } = execution;
-  if (
-    stepExecutionId !== undefined &&
-    (!currentNodeId ||
-      buildStepExecutionId(
-        executionId,
-        currentNodeId,
-        removeCurrentNodeFromStackFrames(currentNodeId, execution.scopeStack ?? [])
-      ) !== stepExecutionId)
-  ) {
+  const waitingStepId = getWaitingStepExecutionId(executionId, execution);
+  if (stepExecutionId !== undefined && waitingStepId !== stepExecutionId) {
     throw new WorkflowExecutionInvalidStatusError(
       executionId,
       'waiting on another step',
       ExecutionStatus.WAITING_FOR_INPUT
     );
   }
+
+  if (!hasStaleResumeInput(executionId, execution)) return { ...snapshot, waitingStepId };
+
+  // ES merges objects. Remove an earlier wait's answer before writing the new answer,
+  // otherwise omitted fields can inherit values from the old response.
+  const { seqNo, primaryTerm } = snapshot;
+  const cleared = await repository.tryUpdateWorkflowExecutionWithVersion(
+    { id: executionId, context: { ...execution.context, ...clearedResumeInput } },
+    { seqNo, primaryTerm },
+    { refresh: false }
+  );
+  if (!cleared) throw executionChanged(executionId);
+  const fresh = await repository.getWorkflowExecutionWithVersion(executionId, spaceId);
+  if (
+    !fresh ||
+    fresh.execution.status !== ExecutionStatus.WAITING_FOR_INPUT ||
+    fresh.execution.finishedAt ||
+    fresh.execution.cancelRequested ||
+    fresh.execution.context?.resumeInput != null ||
+    getWaitingStepExecutionId(executionId, fresh.execution) !== waitingStepId
+  ) {
+    throw executionChanged(executionId);
+  }
+  return { ...fresh, waitingStepId };
+};
+
+const prepareResume = async (
+  deps: ResumeWaitingWorkflowExecutionDeps,
+  {
+    executionId,
+    spaceId,
+    input,
+    request,
+    resumedBy,
+    stepExecutionId,
+    fastResume,
+  }: ResumeWaitingWorkflowExecutionParams
+): Promise<PreparedResume> => {
+  await deps.assertLicensed();
+
+  const { execution, seqNo, primaryTerm, waitingStepId } = await getWaitingCheckpoint(
+    deps.workflowExecutionRepository,
+    executionId,
+    spaceId,
+    stepExecutionId
+  );
 
   const handOffRequest = resolveResumeRequest(execution, request);
   if (
@@ -161,6 +199,7 @@ const prepareResume = async (
     resumeContext: {
       ...execution.context,
       resumeInput: input,
+      resumeInputStepExecutionId: waitingStepId ?? null,
       resumedBy: resolvedResumedBy,
       resumedAt,
       pendingInteractiveResume: request !== undefined,
@@ -174,7 +213,7 @@ const prepareResume = async (
   };
 };
 
-/** Nothing has been written yet, so any failure other than the execution's state is not applied. */
+/** The new answer has not been written yet, so preflight failures can release the claim. */
 const prepareClaimedResume = async (
   deps: ResumeWaitingWorkflowExecutionDeps,
   params: ResumeWaitingWorkflowExecutionParams
@@ -183,6 +222,7 @@ const prepareClaimedResume = async (
     return await prepareResume(deps, params);
   } catch (error) {
     if (
+      error instanceof WorkflowResumeNotAppliedError ||
       error instanceof WorkflowExecutionNotFoundError ||
       error instanceof WorkflowExecutionInvalidStatusError
     ) {
@@ -309,22 +349,15 @@ export const resumeWaitingWorkflowExecution = async (
   try {
     applied = await deps.workflowExecutionRepository.tryUpdateWorkflowExecutionWithVersion(
       { id: executionId, context: prepared.resumeContext },
-      prepared.revision
+      prepared.revision,
+      { refresh: false }
     );
   } catch (error) {
-    if (!request) throw error;
     // A failed write may still have landed, so only the revert can tell what is pending.
     return settleFailedHandOff(deps, params, prepared, error, { checkProgress: false });
   }
   if (!applied) {
-    throw new WorkflowResumeNotAppliedError(
-      executionId,
-      new WorkflowExecutionInvalidStatusError(
-        executionId,
-        'execution changed',
-        ExecutionStatus.WAITING_FOR_INPUT
-      )
-    );
+    throw executionChanged(executionId);
   }
   if (!request) {
     await deps.internalResumeWorkflowExecution(executionId, spaceId, undefined);

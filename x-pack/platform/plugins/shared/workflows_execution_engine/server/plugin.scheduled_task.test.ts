@@ -233,7 +233,10 @@ describe('workflow:scheduled task runner', () => {
       state: taskState,
       shouldDeleteTask: true,
     });
-    expect(mockGetWorkflow).toHaveBeenCalledWith(workflowId, spaceId, { includeGlobal: true });
+    expect(mockGetWorkflow).toHaveBeenCalledWith(workflowId, spaceId, {
+      includeGlobal: true,
+      signal: expect.any(AbortSignal),
+    });
     expect(mockCheckAndSkipIfExistingScheduledExecution).not.toHaveBeenCalled();
     expect(mockRunWorkflow).not.toHaveBeenCalled();
     expect(errorSpy).toHaveBeenCalledWith(
@@ -276,7 +279,10 @@ describe('workflow:scheduled task runner', () => {
     expect(result).toEqual({
       state: taskState,
     });
-    expect(mockGetWorkflow).toHaveBeenCalledWith(workflowId, spaceId, { includeGlobal: true });
+    expect(mockGetWorkflow).toHaveBeenCalledWith(workflowId, spaceId, {
+      includeGlobal: true,
+      signal: expect.any(AbortSignal),
+    });
     expect(mockCheckAndSkipIfExistingScheduledExecution).not.toHaveBeenCalled();
     expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
     expect(mockRunWorkflow).not.toHaveBeenCalled();
@@ -321,7 +327,11 @@ describe('workflow:scheduled task runner', () => {
     const authenticate = jest.fn();
     const atSpace = jest.fn();
     const setCustomTaskRunEventFields = jest.fn();
-    const tick = (params = {}, fakeRequest?: KibanaRequest) =>
+    const tick = (
+      params = {},
+      fakeRequest?: KibanaRequest,
+      signal = new AbortController().signal
+    ) =>
       taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]
         .createTaskRunner(
           taskManagerMock.createRunContext({
@@ -332,6 +342,7 @@ describe('workflow:scheduled task runner', () => {
               ...params,
             }),
             fakeRequest,
+            signal,
             setCustomTaskRunEventFields,
           })
         )
@@ -352,6 +363,35 @@ describe('workflow:scheduled task runner', () => {
       authenticate.mockResolvedValue({ username: owner.username, enabled: true });
       scoped.asCurrentUser.security.authenticate.mockImplementation(authenticate);
       jest.spyOn(coreStart.elasticsearch.client, 'asScoped').mockReturnValue(scoped);
+    });
+
+    it('does not record a failed Owner execution if cancelled during profile resolution', async () => {
+      const controller = new AbortController();
+      const started = Promise.withResolvers<void>();
+      const check = Promise.withResolvers<{ hasPrivilegeUids: string[] }>();
+      atSpace.mockImplementationOnce(() => {
+        started.resolve();
+        return check.promise;
+      });
+      const result = tick({}, undefined, controller.signal);
+      await started.promise;
+      controller.abort();
+      await expect(result).rejects.toThrow('aborted');
+      check.resolve({ hasPrivilegeUids: [owner.profile_uid] });
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+      expect(ownerCredentials.withRequest).not.toHaveBeenCalled();
+    });
+
+    it('logs the underlying scheduled Owner error and passes cancellation through to ES', async () => {
+      const warn = jest.spyOn(initializerContext.logger.get(), 'warn');
+      authenticate.mockRejectedValueOnce(new Error('lookup offline'));
+      await tick();
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('lookup offline'));
+      expect(authenticate).toHaveBeenCalledWith({}, { signal: expect.any(AbortSignal) });
+      expect(mockCreateWorkflowExecution.mock.calls[0][0].error.message).not.toContain(
+        'lookup offline'
+      );
     });
 
     it('authenticates every tick and records the owner separately from the schedule', async () => {

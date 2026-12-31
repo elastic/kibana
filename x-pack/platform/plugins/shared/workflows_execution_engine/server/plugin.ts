@@ -176,6 +176,7 @@ import type {
   WorkflowsExecutionEnginePluginStart,
   WorkflowsExecutionEnginePluginStartDeps,
 } from './types';
+import { getUiamKeyCreator } from './uiam_key_creator';
 import { generateExecutionTaskScope } from './utils';
 import {
   buildWorkflowRenderContext,
@@ -974,6 +975,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               const dependencies: ContextDependencies = {
                 ...setupDependencies,
                 coreStart,
+                resolveUiamKeyCreator: (request) => getUiamKeyCreator(request, coreStart),
                 authz: pluginsStart.security?.authz,
                 actions: pluginsStart.actions,
                 taskManager: pluginsStart.taskManager,
@@ -1312,7 +1314,9 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               try {
                 const workflow = await workflowRepository.getWorkflow(workflowId, spaceId, {
                   includeGlobal: true,
+                  signal: taskAbortController.signal,
                 });
+                throwIfWorkflowTaskAborted(taskAbortController.signal);
                 if (!workflow) {
                   // Keep this as error for a while to ensure that such message appears only once per workflow
                   logger.error(
@@ -1378,6 +1382,13 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   spaceId,
                   dependencies,
                   fakeRequest,
+                  {
+                    signal: taskAbortController.signal,
+                    onError: (error) =>
+                      logger.warn(
+                        `Owner verification for scheduled workflow ${workflowId} in space ${spaceId} failed: ${error.message}`
+                      ),
+                  },
                   async (admission) => {
                     if (admission.action === 'missing_request') {
                       logger.warn(

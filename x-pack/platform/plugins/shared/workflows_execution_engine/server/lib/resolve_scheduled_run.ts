@@ -22,6 +22,7 @@ import {
 import { withRunRequest } from './resolve_run_request';
 import { assertRunAsSupported } from './unsupported_run_as_mode';
 import type { ContextDependencies } from '../workflow_context_manager/types';
+import { throwIfWorkflowTaskAborted } from '../workflow_task_shutdown';
 
 export type ScheduledTaskParams = Pick<OwnerCredentialParams, 'spaceId'> &
   Partial<Pick<OwnerCredentialParams, 'workflowUid' | 'activationId'>> & {
@@ -65,21 +66,30 @@ export const withScheduledRun = async <T>(
   spaceId: string,
   dependencies: ContextDependencies,
   fakeRequest: KibanaRequest | undefined,
+  verification: { signal: AbortSignal; onError: (error: Error) => void },
   callback: (admission: ScheduledRun) => Promise<T>
 ): Promise<T> => {
   if (isOwnerWorkflow(workflow)) {
     let entered = false;
     try {
-      return await withOwnerRequest(workflow, spaceId, dependencies, (owner) => {
-        entered = true;
-        return callback({
-          action: 'record',
-          ...owner,
-          admittedProfileUid: workflow.run_as_owner?.profile_uid,
-        });
-      });
+      return await withOwnerRequest(
+        workflow,
+        spaceId,
+        dependencies,
+        (owner) => {
+          entered = true;
+          return callback({
+            action: 'record',
+            ...owner,
+            admittedProfileUid: workflow.run_as_owner?.profile_uid,
+          });
+        },
+        undefined,
+        verification
+      );
     } catch (error) {
       if (entered) throw error;
+      throwIfWorkflowTaskAborted(verification.signal);
       const params = getOwnerCredentialParams(workflow, spaceId);
       return callback({
         action: 'record',

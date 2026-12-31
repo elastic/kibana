@@ -331,7 +331,11 @@ describe('WorkflowCrudService', () => {
           const taskManager = taskManagerMock.createStart();
           taskManager.get.mockResolvedValue(taskManagerMock.createTask());
           taskManager.schedule.mockResolvedValue(taskManagerMock.createTask());
-          const scheduler = new WorkflowTaskScheduler(deps.logger, taskManager, async () => null);
+          const scheduler = new WorkflowTaskScheduler(deps.logger, taskManager, async (id) => ({
+            ...existing,
+            ...client.index.mock.calls[0][0].document,
+            id,
+          }));
           deps.getTaskScheduler = () => scheduler;
           const scheduledYaml = yaml.replace(
             'type: manual',

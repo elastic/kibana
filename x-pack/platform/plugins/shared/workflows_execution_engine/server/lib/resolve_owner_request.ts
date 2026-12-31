@@ -25,7 +25,10 @@ import {
   withVerifiedOwnerCredential,
 } from '@kbn/workflows/server';
 import type { ContextDependencies } from '../workflow_context_manager/types';
-import { throwIfWorkflowTaskAborted } from '../workflow_task_shutdown';
+import {
+  throwIfWorkflowTaskAborted,
+  WorkflowTaskManagerAbortError,
+} from '../workflow_task_shutdown';
 
 export type StoredWorkflow = Pick<
   EsWorkflow,
@@ -172,23 +175,42 @@ export const withOwnerRequest = async <T>(
   expected?: OwnerExecution,
   options?: { signal?: AbortSignal; onError?: (error: Error) => void }
 ): Promise<T> => {
-  const params = currentActivation(workflow, spaceId, expected);
-  const profiles = await checkProfiles(
-    dependencies,
-    spaceId,
-    new Set([params.owner.profile_uid]),
-    options?.onError
-  );
-  throwIfWorkflowTaskAborted(options?.signal);
-  assertOwnerAccess(workflow, params, profiles);
-  const effectiveIdentity = getOwnerEffectiveIdentity(params);
-  const result = await withVerifiedOwnerCredential(
-    params,
-    { ...verifyOwnerDeps(dependencies), ...options },
-    (runRequest) => callback({ runRequest, effectiveIdentity })
-  );
-  if (result.status !== 'valid') throw errorForCredentialStatus(result.status);
-  return result.value;
+  const signal = options?.signal;
+  throwIfWorkflowTaskAborted(signal);
+  // Profile and credential-store calls have no signal API. Stop waiting on abort, and
+  // detach before entering execution so cancellation never races an active runner.
+  const aborted = Promise.withResolvers<never>();
+  const abort = () => aborted.reject(signal?.reason ?? new WorkflowTaskManagerAbortError());
+  const detach = () => signal?.removeEventListener('abort', abort);
+  signal?.addEventListener('abort', abort, { once: true });
+  const verify = async () => {
+    const params = currentActivation(workflow, spaceId, expected);
+    const profiles = await checkProfiles(
+      dependencies,
+      spaceId,
+      new Set([params.owner.profile_uid]),
+      options?.onError
+    );
+    throwIfWorkflowTaskAborted(options?.signal);
+    assertOwnerAccess(workflow, params, profiles);
+    const effectiveIdentity = getOwnerEffectiveIdentity(params);
+    const result = await withVerifiedOwnerCredential(
+      params,
+      { ...verifyOwnerDeps(dependencies), ...options },
+      (runRequest) => {
+        detach();
+        throwIfWorkflowTaskAborted(signal);
+        return callback({ runRequest, effectiveIdentity });
+      }
+    );
+    if (result.status !== 'valid') throw errorForCredentialStatus(result.status);
+    return result.value;
+  };
+  try {
+    return await Promise.race([verify(), aborted.promise]);
+  } finally {
+    detach();
+  }
 };
 
 const BULK_CREDENTIAL_CONCURRENCY = 5;

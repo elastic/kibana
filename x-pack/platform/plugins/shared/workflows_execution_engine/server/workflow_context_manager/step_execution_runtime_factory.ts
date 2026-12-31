@@ -8,56 +8,16 @@
 import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import type { StackFrame } from '@kbn/workflows';
+import { removeCurrentNodeFromStackFrames } from './step_execution_id';
 import { StepExecutionRuntime } from './step_execution_runtime';
 import type { StepIoService } from './step_io_service';
 import type { ContextDependencies } from './types';
 import { WorkflowContextManager } from './workflow_context_manager';
 import type { WorkflowExecutionState } from './workflow_execution_state';
 import type { WorkflowRuntimeGraph } from './workflow_runtime_graph';
-import { WorkflowScopeStack } from './workflow_scope_stack';
 import { WorkflowTemplatingEngine } from '../templating_engine';
 import { buildStepExecutionId } from '../utils';
 import type { IWorkflowEventLogger } from '../workflow_event_logger';
-
-/**
- * Guards against duplicate node entries in stack frames by removing the current node if it exists on top.
- *
- * This defensive function ensures stack frame consistency before creating a step execution runtime.
- * During workflow execution, scope entry (via `enterScope()`) can occur for the same node that is
- * about to execute, resulting in the node appearing on top of its own stack frames. This function
- * detects and removes such self-references to prevent context resolution issues and maintain clean
- * execution state.
- *
- * @param nodeId - The ID of the node for which the step execution runtime is being created
- * @param stackFrames - The current stack frames from the workflow execution
- * @returns Modified stack frames with the current node removed if it was on top, otherwise unchanged
- *
- * @example
- * ```typescript
- * // Scenario: "enter-foreach" node just called enterScope() for itself
- * // stackFrames = [{stepId: "loop", nestedScopes: [{nodeId: "enter-foreach", ...}]}]
- * const cleaned = removeCurrentNodeFromStackFrames("enter-foreach", stackFrames);
- * // cleaned = [] - the self-reference is removed
- * ```
- */
-export function removeCurrentNodeFromStackFrames(
-  nodeId: string,
-  stackFrames: StackFrame[]
-): StackFrame[] {
-  const workflowScopeStack = WorkflowScopeStack.fromStackFrames(stackFrames);
-
-  if (workflowScopeStack.isEmpty()) {
-    return stackFrames;
-  }
-
-  const onTop = workflowScopeStack.getCurrentScope();
-
-  if (onTop.nodeId === nodeId) {
-    return workflowScopeStack.exitScope().stackFrames;
-  }
-
-  return stackFrames;
-}
 
 /**
  * Factory class responsible for creating StepExecutionRuntime instances.
