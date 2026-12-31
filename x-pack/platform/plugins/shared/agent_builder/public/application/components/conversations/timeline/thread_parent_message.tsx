@@ -75,6 +75,7 @@ const renderParentTurnBody = (
       attachmentRefs={parentTurn.attachmentRefs}
       conversationId={parentConversationId}
       readOnly
+      codeBlockBackground="plain"
     />
   );
 };

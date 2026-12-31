@@ -18,7 +18,7 @@ project:
   sourceRoot: src/core/packages/deprecations/browser-internal
 dependsOn:
   - '@kbn/i18n'
-  - '@kbn/core-base-browser-internal'
+  - '@kbn/core-base-browser'
   - '@kbn/core-http-browser'
   - '@kbn/core-http-browser-mocks'
   - '@kbn/core-deprecations-common'

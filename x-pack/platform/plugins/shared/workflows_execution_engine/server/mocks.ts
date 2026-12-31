@@ -23,7 +23,9 @@ export {
 };
 
 export const workflowsExecutionEngineMock = {
-  createSetup: jest.fn().mockReturnValue({} as jest.Mocked<WorkflowsExecutionEnginePluginSetup>),
+  createSetup: jest.fn().mockReturnValue({
+    registerOwnerCredentialClient: jest.fn(),
+  } as jest.Mocked<WorkflowsExecutionEnginePluginSetup>),
   createStart: jest.fn().mockReturnValue({
     getTriggerQuotaUsage: jest.fn().mockResolvedValue({}),
     serviceAccountBindings: {

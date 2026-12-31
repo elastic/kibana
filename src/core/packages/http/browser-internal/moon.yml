@@ -17,7 +17,7 @@ project:
   owner: '@elastic/kibana-core'
   sourceRoot: src/core/packages/http/browser-internal
 dependsOn:
-  - '@kbn/core-base-browser-internal'
+  - '@kbn/core-base-browser'
   - '@kbn/core-http-browser'
   - '@kbn/core-spaces-common'
   - '@kbn/core-http-common'

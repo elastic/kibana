@@ -35,7 +35,7 @@ import {
   HIGHLIGHT_CLASS_NAME,
   INPUT_TEST_SUBJ,
 } from '@kbn/data-grid-in-table-search';
-import { capabilitiesServiceMock } from '@kbn/core-capabilities-browser-mocks';
+import { capabilitiesServiceMock } from '@kbn/core-capabilities-browser/mocks';
 import { CELL_CLASS } from '../utils/get_render_cell_value';
 import { DataLoadingState, UnifiedDataTable } from './data_table';
 import { ColumnControlWithSummary } from './column_control_with_summary';

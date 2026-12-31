@@ -38,7 +38,13 @@ export const resolveEvidence = (
         ? { seriesQuery: query }
         : {}),
     ...(history !== undefined
-      ? { history: { query: history.query, dataStartQuery: history.data_start_query } }
+      ? {
+          history: {
+            query: history.query,
+            dataStartQuery: history.data_start_query,
+            ...(history.on_demand && { onDemand: history.on_demand }),
+          },
+        }
       : {}),
   };
 };

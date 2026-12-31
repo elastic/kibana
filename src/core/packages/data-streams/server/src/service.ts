@@ -18,7 +18,7 @@ import {
 import type { InternalElasticsearchServiceStart } from '@kbn/core-elasticsearch-server-internal';
 
 import type { Logger } from '@kbn/logging';
-import type { CoreContext, CoreService } from '@kbn/core-base-server-internal';
+import type { CoreContext, CoreService } from '@kbn/core-base-server/internal';
 import type { GetFieldsOf, MappingsDefinition } from '@kbn/es-mappings';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import { firstValueFrom } from 'rxjs';

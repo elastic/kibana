@@ -6,7 +6,7 @@
  */
 
 import type { BaselineComparisonResult } from '../../../../common/baseline_comparison';
-import type { TriagerToolUsage } from '../../../../common/triager_replay';
+import type { GroundingFailure, TriagerToolUsage } from '../../../../common/triager_replay';
 import type { JudgeCase } from '../../judge_case/judge_case_types';
 
 /**
@@ -83,7 +83,7 @@ export interface InstructionsVersion {
   shipped: string;
 }
 
-export type GroundingFailure = 'plan_mismatch' | 'unavailable';
+export type { GroundingFailure } from '../../../../common/triager_replay';
 
 /** What one agent run returned, with the failure kinds the runner turns into reasons. */
 export type AgentRunOutput = (
