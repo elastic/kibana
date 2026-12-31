@@ -199,6 +199,19 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
           clientSecret: 'scout',
         },
       },
+      {
+        placeholder: '__WIZ_CONNECTOR_ID__',
+        name: 'scout-rebuild-wiz',
+        connectorTypeId: '.wiz',
+        config: { apiUrl: 'https://api.us1.app.wiz.io/graphql' },
+        // Creating a connector does not call out, so the token URL is never reached.
+        secrets: {
+          authType: 'oauth_client_credentials',
+          tokenUrl: 'https://auth.app.wiz.io/oauth/token',
+          clientId: 'scout',
+          clientSecret: 'scout',
+        },
+      },
     ],
     knownGaps: [],
   },

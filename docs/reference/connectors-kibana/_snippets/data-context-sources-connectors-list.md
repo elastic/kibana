@@ -136,6 +136,7 @@
 **Cloud security**
 
 - [Upwind Security](/reference/connectors-kibana/upwind-action-type.md): Investigate threats, cloud assets, and security findings, archive detections and stories, tag assets, add malware indicators, and turn threat policies on or off in Upwind.
+- [Wiz](/reference/connectors-kibana/wiz-action-type.md): Triage and resolve issues and runtime threats, and look up the affected cloud resources, vulnerabilities, and misconfigurations in Wiz.
 
 **Threat intelligence**
 

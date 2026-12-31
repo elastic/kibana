@@ -129,5 +129,10 @@
     "category": "permanent",
     "apiType": "no_public_spec",
     "reason": "Netskope publishes its REST API v2 OpenAPI only as a Swagger UI inside each customer tenant (https://yourtenant.goskope.com/apidocs, behind the tenant login); no public spec file exists and the licence of the tenant-served file is unknown, so it is not redistributed."
+  },
+  ".wiz": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "Wiz publishes no public machine-readable schema for its GraphQL API. The API reference on docs.wiz.io is behind a sign-in, and no schema, OpenAPI file or Postman collection was found in the public Wiz GitHub organizations (wiz-sec, wiz-sec-public)."
   }
 }
