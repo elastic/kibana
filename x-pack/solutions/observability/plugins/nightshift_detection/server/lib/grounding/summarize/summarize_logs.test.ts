@@ -12,7 +12,7 @@ import {
   compileCountEvidenceQuery,
   compileDataStartQuery,
 } from '../../strategies/known_failures/compile_known_failure_query';
-import { readShorterHistory, summarizeLogs } from './summarize_logs';
+import { groupLogs, readEvidenceHistory, summarizeLogs } from './summarize_logs';
 import type { ResolvedScope } from '../types';
 
 const logger = loggingSystemMock.createLogger();
@@ -1086,7 +1086,42 @@ describe('summarizeLogs', () => {
       });
     });
 
-    it('retries the history alone over fewer days', async () => {
+    it('leaves the adjacent baseline unmeasured without evidence of earlier population coverage', async () => {
+      const split = Date.parse('2026-12-01T10:00:00.000Z');
+      const buckets = tableOf(
+        [
+          ['errors', 'long'],
+          ['bucket', 'date'],
+        ],
+        ...Array.from({ length: 120 }, (_, minute): [number, string] => [
+          minute === 30 ? 2 : minute >= 60 ? 4 : 0,
+          new Date(split + (minute - 60) * 60_000).toISOString(),
+        ])
+      );
+      const { esClient, queries } = createEsqlClient((query) => {
+        if (query === SERIES_QUERY) return buckets;
+        if (query === DATA_START_QUERY) return DATA_START;
+        return isNewest(query) ? NEWEST : PATTERNS;
+      });
+
+      const result = await summarizeLogs({
+        scope: evidenceScope({
+          seriesQuery: SERIES_QUERY,
+          seriesSplitAt: new Date(split).toISOString(),
+          history: { query: HISTORY_QUERY, dataStartQuery: DATA_START_QUERY, onDemand: true },
+        }),
+        esClient,
+        logger,
+      });
+
+      expect(result).toMatchObject({ status: 'found', series: { since_change: { minutes: 60 } } });
+      expect(result).not.toHaveProperty('series.since_change.before_per_hour');
+      expect(result).not.toHaveProperty('history');
+      expect(queries).not.toContain(HISTORY_QUERY);
+      expect(queries).not.toContain(DATA_START_QUERY);
+    });
+
+    it.each([1, 3, 7])('reads only the requested %i days of on-demand history', async (days) => {
       const esql = 'FROM logs-* | WHERE level == "error"';
       const to = Date.parse('2026-12-01T10:00:00.000Z');
       const from = to - 7 * 24 * 3_600_000;
@@ -1094,9 +1129,10 @@ describe('summarizeLogs', () => {
         query.includes('STATS') ? hourly(40, 38, 42) : DATA_START
       );
 
-      const outcome = await readShorterHistory({
+      const outcome = await readEvidenceHistory({
         scope: evidenceScope({
           history: {
+            onDemand: true,
             query: compileCountEvidenceQuery({
               esql,
               from,
@@ -1112,30 +1148,34 @@ describe('summarizeLogs', () => {
             }),
           },
         }),
-        days: 1,
+        days,
         esClient,
         logger,
       });
 
       expect(outcome).toMatchObject({ status: 'found', history: { digest: { hours: 3 } } });
-      // The same queries as a history planned over one day.
       expect(queries).toEqual([
         compileCountEvidenceQuery({
           esql,
-          from: to - 24 * 3_600_000,
+          from: to - days * 24 * 3_600_000,
           to,
           bucketMinutes: 60,
           cpsEnabled: false,
         }),
-        compileDataStartQuery({ esql, from: to - 25 * 3_600_000, to, cpsEnabled: false }),
+        compileDataStartQuery({
+          esql,
+          from: to - (days * 24 + 1) * 3_600_000,
+          to,
+          cpsEnabled: false,
+        }),
       ]);
     });
 
-    it('refuses to retry a history the item does not have, and reads nothing', async () => {
+    it('refuses to read a history the item does not have, and reads nothing', async () => {
       const { esClient, queries } = createEsqlClient(() => tableOf([]));
 
       expect(
-        await readShorterHistory({ scope: evidenceScope(), days: 1, esClient, logger })
+        await readEvidenceHistory({ scope: evidenceScope(), days: 1, esClient, logger })
       ).toMatchObject({ status: 'not_readable' });
       expect(queries).toEqual([]);
     });
@@ -1177,6 +1217,45 @@ describe('summarizeLogs', () => {
         failing: [{ field: 'http.status', value: 500, match: 'equals' }],
         reachPopulation,
       });
+    it('keeps successful groups alongside failures and signals omitted groups', async () => {
+      const { esClient, queries } = createEsqlClient((query) =>
+        query.includes('LIMIT 0')
+          ? NEWEST
+          : tableOf(
+              [
+                ['count', 'long'],
+                ['failing', 'long'],
+                ['key1', 'keyword'],
+                ['key2', 'keyword'],
+              ],
+              ...Array.from({ length: 11 }, (_, i): [number, number, string, string] => [
+                20 - i,
+                i,
+                'shop',
+                `node-${i}`,
+              ])
+            )
+      );
+      const result = await groupLogs({
+        scope: failingScope(),
+        fields: ['kubernetes.namespace', 'host.name'],
+        esClient,
+        logger,
+      });
+      expect(queries[1]).toContain(
+        'COUNT(*) WHERE http.status == 500 BY key1 = kubernetes.namespace, key2 = host.name'
+      );
+      expect(result).toMatchObject({ status: 'found', truncated: true });
+      if (result.status !== 'found') throw new Error(result.status);
+      expect(result.groups).toHaveLength(10);
+      expect(result.groups[0]).toMatchObject({
+        values: ['shop', 'node-0'],
+        count: 20,
+        failing: 0,
+        ref: expect.stringMatching(/^logs-.*#1$/),
+      });
+    });
+
     const counts = (rows: Array<[number, number]>) =>
       tableOf(
         [

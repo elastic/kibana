@@ -33,21 +33,21 @@ jest.mock('./lib/get_user', () => ({
 // A credential other than the starter's, as Owner mode will resolve.
 const runRequest = httpServerMock.createKibanaRequest();
 Object.defineProperty(runRequest, 'isFakeRequest', { value: true });
-const { resolveRunRequest: actualResolveRunRequest } = jest.requireActual<
+const { withRunRequest: actualWithRunRequest } = jest.requireActual<
   typeof import('./lib/resolve_run_request')
 >('./lib/resolve_run_request');
-const mockResolveRunRequest = jest.fn(
-  async ({
-    starterRequest,
-  }: Parameters<typeof actualResolveRunRequest>[0]): Promise<RunRequests> => ({
-    starterRequest,
-    runRequest,
-  })
+const mockWithRunRequest = jest.fn(
+  async <T>(
+    { starterRequest }: Parameters<typeof actualWithRunRequest>[0],
+    callback: (requests: RunRequests) => Promise<T>
+  ): Promise<T> => callback({ starterRequest, runRequest })
 );
 jest.mock('./lib/resolve_run_request', () => ({
   ...jest.requireActual('./lib/resolve_run_request'),
-  resolveRunRequest: (args: Parameters<typeof actualResolveRunRequest>[0]) =>
-    mockResolveRunRequest(args),
+  withRunRequest: <T>(
+    args: Parameters<typeof actualWithRunRequest>[0],
+    callback: (requests: RunRequests) => Promise<T>
+  ) => mockWithRunRequest(args, callback),
 }));
 
 const mockRunWorkflow = jest.fn().mockResolvedValue(undefined);
@@ -133,7 +133,10 @@ describe('starter and run requests', () => {
 
     await pluginStart.executeWorkflow(workflow, { spaceId: 'default' }, starterRequest);
 
-    expect(mockResolveRunRequest).toHaveBeenCalledWith(expect.objectContaining({ starterRequest }));
+    expect(mockWithRunRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ starterRequest }),
+      expect.any(Function)
+    );
     expect(mockRunWorkflow).not.toHaveBeenCalled();
     expect(taskManager.schedule).toHaveBeenCalledWith(
       expect.anything(),
@@ -170,7 +173,7 @@ describe('starter and run requests', () => {
       ...workflow,
       definition: { ...workflow.definition, settings: { run_as: 'owner' } },
     };
-    mockResolveRunRequest.mockImplementationOnce(actualResolveRunRequest);
+    mockWithRunRequest.mockImplementationOnce(actualWithRunRequest as never);
 
     await expect(
       pluginStart.executeWorkflowStep(ownerWorkflow, 'step-1', {}, {}, starterRequest)

@@ -146,7 +146,7 @@ export const recordingClient = (calls: RecordedCall[], reads: Set<string>, quiet
       : record(config.method ?? 'GET', config.url ?? '', config, config.data);
   return Object.assign(client, {
     get: (url: string, config?: RequestConfig) => record('GET', url, config),
-    delete: (url: string, config?: RequestConfig) => record('DELETE', url, config),
+    delete: (url: string, config?: RequestConfig) => record('DELETE', url, config, config?.data),
     head: (url: string, config?: RequestConfig) => record('HEAD', url, config),
     options: (url: string, config?: RequestConfig) => record('OPTIONS', url, config),
     post: (url: string, data?: unknown, config?: RequestConfig) =>
