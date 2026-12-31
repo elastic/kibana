@@ -51,6 +51,8 @@ spec:
           access_level: MANAGE_BUILD_AND_READ
         kibana-tech-leads:
           access_level: MANAGE_BUILD_AND_READ
+        kibana-security:
+          access_level: BUILD_AND_READ
       schedules:
         Weekly build:
           cronline: 0 15 * * 1 America/New_York
