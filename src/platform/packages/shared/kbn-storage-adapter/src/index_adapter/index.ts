@@ -396,6 +396,28 @@ export class StorageIndexAdapter<
     }
   }
 
+  /**
+   * Fails a delete when the alias resolves to 1 index that isn't marked `is_write_index: true`.
+   * Elasticsearch still writes through a single-index alias without the flag, but the adapter
+   * always sets it, so a missing flag means something outside the adapter changed the alias.
+   * Reporting the document as not found would hide that while `get` can still find it.
+   */
+  private assertWriteIndex<TWriteIndex>(
+    writeIndex: TWriteIndex | undefined,
+    indexNames: string[],
+    operation: string
+  ): asserts writeIndex is TWriteIndex {
+    if (!writeIndex) {
+      throw new Error(
+        `${operation} refused: Storage alias [${getAliasName(
+          this.storage.name
+        )}] resolves to [${indexNames.join(
+          ', '
+        )}], but no index is marked as its write index (is_write_index: true). Nothing was deleted.`
+      );
+    }
+  }
+
   private describeMultipleIndices(indexNames: string[]) {
     return `Storage alias [${getAliasName(this.storage.name)}] resolves to ${
       indexNames.length
@@ -496,7 +518,10 @@ export class StorageIndexAdapter<
    * - the index has the right version (if not, update it)
    */
   private async validateComponentsBeforeWriting<T>(
-    cb: (resolved: { indexNames: string[] }) => Promise<T>
+    cb: (resolved: {
+      indexNames: string[];
+      writeIndex: { name: string; state: IndicesIndexState } | undefined;
+    }) => Promise<T>
   ): Promise<T> {
     const expectedSchemaVersion = getSchemaVersion(this.storage);
     await this.createOrUpdateIndexTemplate();
@@ -514,7 +539,7 @@ export class StorageIndexAdapter<
       }
     }
 
-    return await cb({ indexNames });
+    return await cb({ indexNames, writeIndex });
   }
 
   private async ensureMappingsBeforeReading<T>(cb: () => Promise<T>): Promise<T> {
@@ -673,9 +698,18 @@ export class StorageIndexAdapter<
 
     const hasDelete = operations.some((operation) => 'delete' in operation);
 
-    const attemptBulk = async ({ indexNames }: { indexNames: string[] }) => {
-      if (hasDelete) {
+    const attemptBulk = async ({
+      indexNames,
+      writeIndex,
+    }: {
+      indexNames: string[];
+      writeIndex: { name: string; state: IndicesIndexState } | undefined;
+    }) => {
+      // With no index yet, the index was just created with its write alias, so there is
+      // nothing to check.
+      if (hasDelete && indexNames.length > 0) {
         this.assertSingleBackingIndex(indexNames, 'Bulk delete');
+        this.assertWriteIndex(writeIndex, indexNames, 'Bulk delete');
       }
       return wrapEsCall(
         this.esClient.bulk(
@@ -744,8 +778,12 @@ export class StorageIndexAdapter<
   /**
    * Deletes by `_id` directly, so an unrefreshed document is deleted too. The write index is
    * resolved first: a delete must never target a missing alias, because Elasticsearch could then
-   * auto-create a concrete index under the alias name. It throws, and deletes nothing, while the
-   * alias resolves to more than 1 index.
+   * auto-create a concrete index under the alias name. It returns `not_found` only when the alias
+   * resolves to no index. It throws, and deletes nothing, while the alias resolves to more than 1
+   * index or to an index that isn't marked as the write index.
+   *
+   * A versioned delete (`if_seq_no` + `if_primary_term`) of a document that no longer exists
+   * throws a 409, not `not_found`: Elasticsearch treats a missing document as a version conflict.
    */
   private delete: StorageClientDelete = async (
     { id, refresh = 'wait_for', if_seq_no: ifSeqNo, if_primary_term: ifPrimaryTerm, ...request },
@@ -755,10 +793,11 @@ export class StorageIndexAdapter<
     this.logger.debug(`Deleting document with id ${id}`);
 
     const { writeIndex, indexNames } = await this.resolveAlias();
-    this.assertSingleBackingIndex(indexNames, 'Delete');
-    if (!writeIndex) {
+    if (indexNames.length === 0) {
       return { acknowledged: true, result: 'not_found' };
     }
+    this.assertSingleBackingIndex(indexNames, 'Delete');
+    this.assertWriteIndex(writeIndex, indexNames, 'Delete');
 
     try {
       await wrapEsCall(
