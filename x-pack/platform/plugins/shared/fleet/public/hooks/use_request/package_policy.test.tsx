@@ -1,3 +1,10 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
 /**
  * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
  * or more contributor license agreements. Licensed under the Elastic License
@@ -9,22 +16,18 @@
 import { renderHook } from '@testing-library/react';
 import { useQuery } from '@kbn/react-query';
 
-
 import { useGetPackagePoliciesQuery } from './package_policy';
 
 jest.mock('@kbn/react-query', () => ({
   useQuery: jest.fn(),
 }));
 
-
 const mockUseQuery = useQuery as jest.Mock;
-
 
 describe('useGetPackagePoliciesQuery', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockUseQuery.mockReturnValue({});
-
   });
 
   it('includes the query in the cache key', () => {
@@ -41,8 +44,7 @@ describe('useGetPackagePoliciesQuery', () => {
 
   it('uses a different cache key when the query changes', () => {
     const { rerender } = renderHook(
-      ({ kuery }: { kuery: string }) =>
-        useGetPackagePoliciesQuery({ page: 1, perPage: 10, kuery }),
+      ({ kuery }: { kuery: string }) => useGetPackagePoliciesQuery({ page: 1, perPage: 10, kuery }),
       { initialProps: { kuery: 'name:foo' } }
     );
 
