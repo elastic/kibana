@@ -1770,36 +1770,50 @@ describe('object-level security in the repository', () => {
         expect(events).toEqual(['ols_decided:0']);
       });
 
-      it('audits no change when Elasticsearch refuses the write', async () => {
-        client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'visible', { acl: RUN_ONLY_ACL }));
-        mockAuthorizedChange();
-        client.index.mockRejectedValueOnce(new Error('write failed'));
+      /** Returns the error that the Elasticsearch client throws for a reply with a status code. */
+      const responseError = (statusCode: number) =>
+        new esErrors.ResponseError({
+          statusCode,
+          body: { error: { type: 'some_exception', reason: 'refused' } },
+          headers: { 'x-elastic-product': 'Elasticsearch' },
+          warnings: [],
+          meta: {} as estypes.RequestBase as never,
+        });
 
-        await expect(
-          createRepository().changeAcl(ACL_TYPE, 'visible', CHANGE, { version: READ_VERSION })
-        ).rejects.toThrow('write failed');
+      it.each([400, 401, 403, 404, 413, 429])(
+        'audits no change when Elasticsearch refuses the write with %s',
+        async (statusCode) => {
+          client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'visible', { acl: RUN_ONLY_ACL }));
+          mockAuthorizedChange();
+          client.index.mockRejectedValueOnce(responseError(statusCode));
 
-        expect(events).toEqual(['ols_decided:0']);
-      });
+          await expect(
+            createRepository().changeAcl(ACL_TYPE, 'visible', CHANGE, { version: READ_VERSION })
+          ).rejects.toMatchObject({ output: { statusCode } });
+
+          expect(events).toEqual(['ols_decided:0']);
+        }
+      );
 
       it.each([
         ['a timeout', new esErrors.TimeoutError('Request timed out')],
         ['a lost connection', new esErrors.ConnectionError('socket hang up')],
-      ])(
-        'audits the change with an unknown outcome when the reply is lost to %s',
-        async (_, transportError) => {
-          client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'visible', { acl: RUN_ONLY_ACL }));
-          mockAuthorizedChange();
-          client.index.mockRejectedValueOnce(transportError);
+        ['a 502 from a proxy', responseError(502)],
+        ['a 504 from a proxy', responseError(504)],
+        ['a 500', responseError(500)],
+        ['an unexpected error', new Error('write failed')],
+      ])('audits the change with an unknown outcome after %s', async (_, writeError) => {
+        client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'visible', { acl: RUN_ONLY_ACL }));
+        mockAuthorizedChange();
+        client.index.mockRejectedValueOnce(writeError);
 
-          // The write may be stored, so the change is audited, but not as stored.
-          await expect(
-            createRepository().changeAcl(ACL_TYPE, 'visible', CHANGE, { version: READ_VERSION })
-          ).rejects.toMatchObject({ output: { statusCode: 503 } });
+        // The write can be stored, so the change is audited, but not as stored.
+        await expect(
+          createRepository().changeAcl(ACL_TYPE, 'visible', CHANGE, { version: READ_VERSION })
+        ).rejects.toThrow();
 
-          expect(events).toEqual(['ols_decided:0', 'ols_update:unknown']);
-        }
-      );
+        expect(events).toEqual(['ols_decided:0', 'ols_update:unknown']);
+      });
 
       it('returns the stored change when its audit events cannot be written', async () => {
         client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'visible', { acl: RUN_ONLY_ACL }));

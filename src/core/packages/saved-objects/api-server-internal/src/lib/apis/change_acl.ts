@@ -20,6 +20,24 @@ import type { RepositoryAuditScope } from './helpers';
 import type { ApiExecutionContext } from './types';
 
 /**
+ * Whether Elasticsearch answered a write with a refusal, so the write is not stored: a bad
+ * request, missing credentials or privileges, a missing index, a document that is too large, or
+ * too many requests. A 404 that did not come from Elasticsearch is an unavailable error, so it does
+ * not count.
+ *
+ * @param error The error of the write, decorated by the repository's Elasticsearch client.
+ * @returns `true` when the write is known not to be stored.
+ */
+const isRefusedByElasticsearch = (error: Error) =>
+  SavedObjectsErrorHelpers.isBadRequestError(error) ||
+  SavedObjectsErrorHelpers.isEsCannotExecuteScriptError(error) ||
+  SavedObjectsErrorHelpers.isNotAuthorizedError(error) ||
+  SavedObjectsErrorHelpers.isForbiddenError(error) ||
+  SavedObjectsErrorHelpers.isNotFoundError(error) ||
+  SavedObjectsErrorHelpers.isRequestEntityTooLargeError(error) ||
+  SavedObjectsErrorHelpers.isTooManyRequestsError(error);
+
+/**
  * Parameters of {@link performChangeAcl}.
  */
 export interface PerformChangeAclParams {
@@ -144,9 +162,10 @@ export const performChangeAcl = async (
         // change is not stored, so it is not audited.
         throw createStaleWriteConflictError(type, id);
       }
-      if (SavedObjectsErrorHelpers.isEsUnavailableError(error)) {
-        // The write may be stored even though its reply was lost, so the change is audited with
-        // an unknown outcome.
+      if (!isRefusedByElasticsearch(error)) {
+        // Only Elasticsearch's own refusal shows that the change is not stored. After any other
+        // error, such as a timeout, a lost connection, or a 502 from a proxy, the change can be
+        // stored even though its reply was lost, so it is audited with an unknown outcome.
         commitAuditSafely(commitAudit, 'unknown');
       }
       throw error;
