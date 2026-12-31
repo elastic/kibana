@@ -13,6 +13,20 @@ export interface ExecutionCredentialExpectation {
   params: Readonly<Record<string, unknown>>;
 }
 
+/** Non-secret binding metadata. The ID is local to the registered owner. */
+export interface ExecutionCredentialMetadata extends ExecutionCredentialExpectation {
+  readonly id: string;
+  readonly spaceId: string;
+  readonly updatedAt?: string;
+}
+
+export interface ExecutionCredentialScanOptions {
+  /** Number of bindings per page, from 1 to 100. */
+  readonly pageSize: number;
+  /** Maximum pages to read in this snapshot, from 1 to 100. */
+  readonly maxPages: number;
+}
+
 /** Options when minting or replacing a stored credential from an authenticated request. */
 export interface ExecutionCredentialWriteOpts {
   request: KibanaRequest;
@@ -25,6 +39,10 @@ export interface ExecutionCredentialWriteOpts {
  * @internal
  */
 export interface ExecutionCredentialClientContract {
+  /** Read this owner's bindings oldest first, starting a new bounded snapshot on every call. */
+  scanMetadata(
+    options: ExecutionCredentialScanOptions
+  ): AsyncIterable<readonly ExecutionCredentialMetadata[]>;
   create(
     id: string,
     input: ExecutionCredentialExpectation,

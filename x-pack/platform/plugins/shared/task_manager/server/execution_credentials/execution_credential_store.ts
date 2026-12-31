@@ -17,6 +17,7 @@ import { SavedObjectsErrorHelpers, SPACES_EXTENSION_ID } from '@kbn/core/server'
 import type { FakeRequestEnricher } from '@kbn/core-security-server';
 import { isUiamCredential } from '@kbn/core-security-server';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-shared';
+import { nodeBuilder } from '@kbn/es-query';
 import type {
   ApiKeyFakeRequestSource,
   ApiKeySOFields,
@@ -40,6 +41,8 @@ import { ExecutionCredentialError } from './errors';
 import type {
   ExecutionCredentialClientContract,
   ExecutionCredentialExpectation,
+  ExecutionCredentialMetadata,
+  ExecutionCredentialScanOptions,
   ExecutionCredentialWriteOpts,
 } from './types';
 
@@ -228,6 +231,7 @@ export const createExecutionCredentialClient = (
   ownerType: string,
   getStore: () => ExecutionCredentialStore
 ): ExecutionCredentialClientContract => ({
+  scanMetadata: (options) => getStore().scanMetadata(ownerType, options),
   create: async (id, input, opts) => await getStore().create(ownerType, id, input, opts),
   replace: async (id, expected, opts) => await getStore().replace(ownerType, id, expected, opts),
   removeIfExists: async (id) => await getStore().removeIfExists(ownerType, id),
@@ -453,6 +457,49 @@ export class ExecutionCredentialStore {
     } catch (error) {
       await this.rollbackCreatedKeys(id, createdTargets);
       throw error;
+    }
+  }
+
+  public async *scanMetadata(
+    ownerType: string,
+    { pageSize, maxPages }: ExecutionCredentialScanOptions
+  ): AsyncGenerator<readonly ExecutionCredentialMetadata[]> {
+    this.assertOwnerRegistered('scan', ownerType);
+    if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+      throw new RangeError('pageSize must be an integer from 1 to 100');
+    }
+    if (!Number.isInteger(maxPages) || maxPages < 1 || maxPages > 100) {
+      throw new RangeError('maxPages must be an integer from 1 to 100');
+    }
+    const prefix = toExecutionCredentialStoredId(ownerType, '');
+    const finder = this.credentialSoClient.createPointInTimeFinder<
+      Pick<ExecutionCredentialAttributes, 'ownerType' | 'spaceId' | 'params'>
+    >({
+      type: EXECUTION_CREDENTIAL_SO_NAME,
+      filter: nodeBuilder.is(`${EXECUTION_CREDENTIAL_SO_NAME}.attributes.ownerType`, ownerType),
+      fields: ['ownerType', 'spaceId', 'params'],
+      perPage: pageSize,
+      sort: [
+        { field: 'updated_at', order: 'asc' },
+        { field: '_shard_doc', order: 'asc' },
+      ],
+    });
+    let pages = 0;
+    try {
+      for await (const { saved_objects: bindings } of finder.find()) {
+        if (!bindings.length) break;
+        yield bindings.map(({ id, attributes, updated_at: updatedAt }) => {
+          if (attributes.ownerType !== ownerType || !id.startsWith(prefix)) {
+            throw new ExecutionCredentialError('scan', 'credential does not belong to this owner');
+          }
+          const localId = id.slice(prefix.length);
+          validateCredentialId(localId);
+          return { id: localId, spaceId: attributes.spaceId, params: attributes.params, updatedAt };
+        });
+        if (++pages === maxPages) break;
+      }
+    } finally {
+      await finder.close();
     }
   }
 
