@@ -125,8 +125,8 @@ apiTest.describe(
                 throw new Error('The exception proposal has no comment to revise');
               }
               expect(pending.comment).toContain(initial);
-              expect(initial).toContain(EXCEPTION_PROPOSAL.reasoning);
-              expect(initial).toContain(EXCEPTION_PROPOSAL.fp_pattern);
+              expect(initial).toContain(`Reason: ${EXCEPTION_PROPOSAL.summary}`);
+              expect(initial).toContain(`Pattern: ${EXCEPTION_PROPOSAL.fp_pattern}`);
               expect(initial).toContain(`selectedConversationId=${pending.conversationId}`);
               expect(initial).not.toContain('selectedProposalId=');
 
