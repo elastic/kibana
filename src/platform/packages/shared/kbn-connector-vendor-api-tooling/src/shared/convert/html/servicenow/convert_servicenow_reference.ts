@@ -13,7 +13,8 @@ import MarkdownIt from 'markdown-it';
 import type { JsonSchema, OpenApiDocument } from '../../../../emulator/schema/types';
 import { isRecord } from '../../../../emulator/schema/schema_walk';
 import { inferSchema, parameterTypeOf, toLiteral } from '../infer_schema';
-import { parseJson, textOf } from '../../page_text';
+import { textOf } from '../../page_text';
+import { parseJson } from '../../../../utils/parse_json';
 
 interface ServiceNowFormat {
   readonly title: string;

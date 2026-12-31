@@ -15,7 +15,7 @@
 
 import type { ConnectorDrift, SpecChange } from '../../drift_types';
 import type { NewerVersion } from '../../sources/newer_version';
-import { byText } from '../../../shared/common/values';
+import { byText } from '../../../utils/text';
 import { code, listed } from '../drift_issue/issue_markdown';
 import type { ChangeArea, ChangePart, ListPart } from './change_parts';
 import { changeAreas } from './refresh_changes';

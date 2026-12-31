@@ -111,9 +111,9 @@ const CONVENTIONS: readonly Convention[] = [
     pattern: /const escapeRegExp\b/,
   },
   {
-    rule: 'use byText from shared/common/values',
+    rule: 'use byText from utils/text',
     pattern: /\(?a < b \? -1 : a > b \? 1 : 0\)?/,
-    definedIn: 'shared/common/values.ts',
+    definedIn: 'utils/text.ts',
   },
   {
     rule: 'import from the module that defines it, as only the package index re-exports',

@@ -16,7 +16,7 @@ import {
 } from '../../emulator/protocols/openapi/openapi_paths';
 import type { ManifestPagination } from '../../shared/common/manifest';
 import { isRecord } from '../../emulator/schema/schema_walk';
-import { comparableName } from '../../shared/common/values';
+import { comparableName } from '../../utils/text';
 
 export interface PaginationProposal {
   readonly pagination: ManifestPagination;

@@ -14,7 +14,7 @@ import {
   operationsOfPage,
   pageNameOf,
 } from '../convert/html/tenable_sc/convert_tenable_sc_reference';
-import { mapConcurrently } from './map_concurrently';
+import { mapConcurrently } from '../../utils/map_concurrently';
 
 export interface LoadTenableScReferenceOptions {
   /** The folder of the reference's pages, which `pages` are relative to. */

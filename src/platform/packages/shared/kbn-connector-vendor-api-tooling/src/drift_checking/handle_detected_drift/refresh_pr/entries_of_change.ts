@@ -21,7 +21,7 @@ import {
 } from '../../spec_diff/oasdiff_text';
 import type { SecurityGrant } from '../../spec_diff/oasdiff_text';
 import type { Area, Entry, Sign } from './change_entry';
-import { byText } from '../../../shared/common/values';
+import { byText } from '../../../utils/text';
 import { MAX_VARIANTS_NAMED } from './change_entry';
 import { baseNameOf, fieldOf, tidy, variantNames, withoutSelectors } from './change_paths';
 import { ownerOfPart } from '../../spec_diff/field_type';

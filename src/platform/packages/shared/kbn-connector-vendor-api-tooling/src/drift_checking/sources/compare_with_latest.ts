@@ -20,7 +20,7 @@ import type {
   ProtocolFormat,
   VendorApiManifest,
 } from '../../shared/common/manifest';
-import { toStableJson } from '../../shared/common/stable_json';
+import { toStableJson } from '../../utils/stable_json';
 import type { SnapshotDocuments } from '../spec_diff/field_type';
 import { fieldTypesOf } from '../spec_diff/field_type';
 import type { GraphQLRootField } from '../graphql/graphql_schema';
@@ -35,7 +35,6 @@ import type { SpecLoaders } from '../../shared/spec/spec_loaders';
 import {
   MANIFEST,
   readManifest,
-  readOptional,
   SILENT_LOG,
   snapshotFile,
 } from '../../shared/common/vendor_api_files';
@@ -43,6 +42,7 @@ import { updateVendorApi } from '../../record_connectors/record/update_vendor_ap
 import { problemsOfFailure, responseProblemsOf } from './response_problems';
 import { errorMessage } from '../../utils/error_message';
 import { serverUrls } from '../spec_diff/locate_operation';
+import { readOptional } from '../../utils/read_optional';
 
 /**
  * Classifies an `oasdiff` change for a vendor API. `oasdiff`'s own levels already treat a

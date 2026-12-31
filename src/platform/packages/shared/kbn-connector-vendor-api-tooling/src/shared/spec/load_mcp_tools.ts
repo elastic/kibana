@@ -8,7 +8,7 @@
  */
 
 import type { McpTool } from '../../emulator/protocols/mcp/mcp_protocol';
-import { mapConcurrently } from './map_concurrently';
+import { mapConcurrently } from '../../utils/map_concurrently';
 import { parseSpecText } from './parse_spec_text';
 import { errorMessage } from '../../utils/error_message';
 import { isRecord } from '../../emulator/schema/schema_walk';

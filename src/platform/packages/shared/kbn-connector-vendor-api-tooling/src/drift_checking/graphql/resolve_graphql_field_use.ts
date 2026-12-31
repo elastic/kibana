@@ -30,7 +30,7 @@ import {
 } from './graphql_schema';
 import type { GraphQLRootField } from './graphql_schema';
 import type { RecordedFieldUse } from '../../record_connectors/record/recorded_field_use';
-import { within } from '../../shared/common/field_path';
+import { within } from '../../utils/field_path';
 import type { SpecChange } from '../drift_types';
 
 /**

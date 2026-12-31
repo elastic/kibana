@@ -11,6 +11,7 @@ import { execFile } from 'child_process';
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
+import { isMissingFile } from '../../utils/read_optional';
 
 /** One change `oasdiff changelog` reports between two OpenAPI documents. */
 export interface OasdiffEntry {
@@ -106,7 +107,7 @@ export const createOasdiff =
       const trimmed = output.trim();
       return trimmed ? (JSON.parse(trimmed) as OasdiffEntry[]) : [];
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      if (isMissingFile(error)) {
         return undefined;
       }
       throw error;

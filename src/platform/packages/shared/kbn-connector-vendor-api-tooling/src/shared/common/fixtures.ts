@@ -10,7 +10,8 @@
 import { join } from 'path';
 import { lazySchema, z } from '@kbn/zod/v4';
 import type { ResponseFixture } from '../../emulator/engine/stored_responses';
-import { FIXTURES, readOptional } from './vendor_api_files';
+import { FIXTURES } from './vendor_api_files';
+import { readOptional } from '../../utils/read_optional';
 
 /** What fixtures and recordings store of a request; each adds its path parameters. */
 export const storedRequestSchema = lazySchema(() =>

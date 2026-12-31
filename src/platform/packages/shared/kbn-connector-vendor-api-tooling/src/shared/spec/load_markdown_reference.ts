@@ -14,7 +14,7 @@ import {
   readLlmsIndex,
 } from '../convert/markdown/convert_markdown_reference';
 import type { MarkdownSourceFormat } from '../common/manifest';
-import { mapConcurrently } from './map_concurrently';
+import { mapConcurrently } from '../../utils/map_concurrently';
 
 // Sources select pages by prefix; this stops an index from fanning out into unbounded fetches.
 const MAX_PAGES = 500;

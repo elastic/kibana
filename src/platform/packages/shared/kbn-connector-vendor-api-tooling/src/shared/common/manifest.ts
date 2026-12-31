@@ -8,7 +8,7 @@
  */
 
 import { lazySchema, z } from '@kbn/zod/v4';
-import { toStableJson } from './stable_json';
+import { toStableJson } from '../../utils/stable_json';
 
 /** Markdown API references with an `llms.txt` index, by the template their pages follow. */
 export const markdownSourceFormatSchema = z.enum(['databricks-markdown', 'brave-markdown']);

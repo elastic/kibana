@@ -8,7 +8,7 @@
  */
 
 import { groupBy, omit, uniqBy } from 'lodash';
-import { toStableJson } from '../../shared/common/stable_json';
+import { toStableJson } from '../../utils/stable_json';
 import { operationOfLabel } from '../../shared/common/matched_operation';
 
 /** The response-side checks, each with its own opt-out in an action's `responseChecks`. */

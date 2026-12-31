@@ -33,7 +33,7 @@ import { snapshotFile } from '../../shared/common/vendor_api_files';
 import { parseProtocolSnapshot, projectProtocolSpec } from '../../shared/spec/protocol_sources';
 import type { ActionsRecording } from './record_actions';
 import { forEachRef } from '../../emulator/schema/json_tree';
-import { toStableJson } from '../../shared/common/stable_json';
+import { toStableJson } from '../../utils/stable_json';
 import { projectSpec } from '../../shared/spec/project_spec';
 
 export type SourceFlags = Required<

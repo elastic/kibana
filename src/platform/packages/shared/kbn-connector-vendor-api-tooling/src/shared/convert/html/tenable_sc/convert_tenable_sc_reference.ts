@@ -13,11 +13,11 @@ import { errorMessage } from '../../../../utils/error_message';
 import { isRecord } from '../../../../emulator/schema/schema_walk';
 import type { JsonSchema, OpenApiDocument } from '../../../../emulator/schema/types';
 import { inferSchema } from '../infer_schema';
-import { parseJson } from '../../page_text';
 import type { TenableScOperation } from './tenable_sc_operations';
 import { TENABLE_SC_OPERATIONS } from './tenable_sc_operations';
 import { assertHasOperations } from '../reference_operations';
 import type { ReferencePaths } from '../reference_operations';
+import { parseJson } from '../../../../utils/parse_json';
 
 export const TENABLE_SC_REFERENCE_FORMAT = 'tenable-sc-html';
 

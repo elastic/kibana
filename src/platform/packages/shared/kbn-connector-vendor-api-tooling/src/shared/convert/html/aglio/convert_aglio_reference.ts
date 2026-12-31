@@ -12,9 +12,10 @@ import { load } from 'cheerio';
 import type { OpenApiDocument } from '../../../../emulator/schema/types';
 import type { ParameterType } from '../infer_schema';
 import { inferSchema, parameterTypeOf, toLiteral } from '../infer_schema';
-import { parseJson, textOf } from '../../page_text';
+import { textOf } from '../../page_text';
 import { addOperation, assertHasOperations, REFERENCE_METHODS } from '../reference_operations';
 import type { ReferencePaths } from '../reference_operations';
+import { parseJson } from '../../../../utils/parse_json';
 
 interface AglioFormat {
   readonly title: string;

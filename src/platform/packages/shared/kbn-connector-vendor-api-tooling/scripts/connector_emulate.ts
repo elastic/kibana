@@ -34,13 +34,14 @@ import type { FoundConnector } from '../src/shared/common/find_connector';
 import { listConnectors } from '../src/shared/common/find_connector';
 import { fetchText } from '../src/shared/spec/fetch_text';
 import { readRecordings, readResponseFixtures } from '../src/emulator/serve/load_responses';
-import { hasManifest, readOptional, RECORDINGS } from '../src/shared/common/vendor_api_files';
+import { hasManifest, RECORDINGS } from '../src/shared/common/vendor_api_files';
 import { groupByName, parseFormat, parseNamed } from '../src/shared/common/source_flags';
 import type { LoadSpecSourcesOptions } from '../src/shared/spec/load_spec_sources';
 import { loadSpecSources } from '../src/shared/spec/load_spec_sources';
 import type { VendorSpecs } from '../src/shared/spec/load_vendor_specs';
 import { loadVendorSpecs } from '../src/shared/spec/load_vendor_specs';
 import { plural } from '../src/utils/plural';
+import { readOptional } from '../src/utils/read_optional';
 
 const DEFAULT_PORT = 5690;
 const DEFAULT_CA_DIRECTORY = path.join(REPO_ROOT, 'data', 'connector_emulate');

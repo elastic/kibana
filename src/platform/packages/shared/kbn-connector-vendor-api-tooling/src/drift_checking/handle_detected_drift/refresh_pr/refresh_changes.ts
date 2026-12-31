@@ -21,7 +21,7 @@
  */
 
 import type { SpecChange } from '../../drift_types';
-import { byText } from '../../../shared/common/values';
+import { byText } from '../../../utils/text';
 import type { Entry } from './change_entry';
 import { AREAS, DEFAULT_NAMES_SHOWN, SIGN_WORDS, SIGNS } from './change_entry';
 import {

@@ -22,11 +22,11 @@ import {
   MANIFEST,
   OVERLAY,
   readManifest,
-  readOptional,
   SILENT_LOG,
   snapshotFile,
 } from '../common/vendor_api_files';
 import { loadProtocolSpec, parseProtocolSnapshot } from './protocol_sources';
+import { readOptional } from '../../utils/read_optional';
 
 /** The overlay in a connector's `vendor_api` folder, or `undefined` when it has none. */
 export const readOverlay = async (directory: string): Promise<OverlayDocument | undefined> => {

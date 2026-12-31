@@ -17,6 +17,7 @@ import type {
   ReferenceResponse,
   ReferenceSecurity,
 } from './types';
+import { capitalized } from '../../../utils/text';
 
 export interface ReferenceServer {
   readonly url: string;
@@ -146,7 +147,7 @@ const toPascalCase = (scope: string): string =>
   scope
     .split(/[^A-Za-z0-9]+/)
     .filter(Boolean)
-    .map((part) => `${part[0].toUpperCase()}${part.slice(1)}`)
+    .map(capitalized)
     .join('');
 
 /** Component names for object pages: the object's name, prefixed by its scope when shared. */

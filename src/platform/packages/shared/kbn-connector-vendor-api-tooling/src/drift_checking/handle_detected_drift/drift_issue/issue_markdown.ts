@@ -53,6 +53,3 @@ export const listed = (items: readonly string[], max = MAX_LISTED): string => {
 /** Text as a link into the repository, or as it is when the connector's folder isn't known. */
 export const link = (text: string, folder: string | undefined, file = ''): string =>
   folder === undefined ? text : `[${text}](${REPO_BLOB_URL}/${folder}${file ? `/${file}` : ''})`;
-
-export const capitalized = (text: string): string =>
-  `${text.charAt(0).toUpperCase()}${text.slice(1)}`;

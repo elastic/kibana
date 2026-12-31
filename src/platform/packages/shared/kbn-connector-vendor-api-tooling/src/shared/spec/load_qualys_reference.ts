@@ -15,7 +15,7 @@ import {
   pageNameOf,
   parameterPageLinksOf,
 } from '../convert/html/qualys/convert_qualys_reference';
-import { mapConcurrently } from './map_concurrently';
+import { mapConcurrently } from '../../utils/map_concurrently';
 
 export interface LoadQualysReferenceOptions {
   /** The folder of the reference's pages, which `pages` are relative to. */

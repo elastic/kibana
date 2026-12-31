@@ -17,7 +17,8 @@ import type {
   OpenRpcMethod,
 } from '../../../../emulator/protocols/jsonrpc/openrpc';
 import { inferSchema } from '../../html/infer_schema';
-import { onOneLine, parseJson, textOf } from '../../page_text';
+import { onOneLine, textOf } from '../../page_text';
+import { parseJson } from '../../../../utils/parse_json';
 
 /** A fetched page of Bitdefender's GravityZone API reference, a page per method. */
 export interface BitdefenderReferencePage {

@@ -8,9 +8,8 @@
  */
 
 /**
- * Maps over items a few at a time, keeping their order. Sources published as one document per page
- * or per tool need many small fetches, and a bound keeps a large one quick without hammering the
- * vendor's host.
+ * Maps over items a few at a time, keeping their order. The bound keeps many small fetches quick
+ * without hammering their host.
  */
 export const mapConcurrently = async <T, R>(
   items: readonly T[],

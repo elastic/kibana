@@ -8,7 +8,7 @@
  */
 
 import type { ActionDrift, ConnectorDrift, SpecChange } from '../../drift_types';
-import { within } from '../../../shared/common/field_path';
+import { within } from '../../../utils/field_path';
 import { usesCoordinate } from '../../graphql/resolve_graphql_field_use';
 import type { ParsedAddition } from '../../spec_diff/oasdiff_text';
 import { additionOf } from '../../spec_diff/oasdiff_text';

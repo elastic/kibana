@@ -18,6 +18,7 @@ import {
   storedResponseSchema,
   toResponseFixtures,
 } from '../../shared/common/fixtures';
+import { isMissingFile } from '../../utils/read_optional';
 
 const recordingSchema = lazySchema(() =>
   z
@@ -66,7 +67,7 @@ export const readRecordings = async (
   try {
     stats = await fs.stat(fileOrFolder);
   } catch (error) {
-    if (optional && (error as NodeJS.ErrnoException).code === 'ENOENT') {
+    if (optional && isMissingFile(error)) {
       return [];
     }
     throw error;

@@ -14,12 +14,3 @@ export const onOneLine = (text: string): string => text.replace(/\s+/g, ' ').tri
 
 /** An element's text on one line. */
 export const textOf = (element: Cheerio<AnyNode>): string => onOneLine(element.text());
-
-/** The value of a JSON example, or `undefined` for one that isn't valid JSON. */
-export const parseJson = (text: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-};

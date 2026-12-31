@@ -16,6 +16,7 @@ import type {
   OpenRpcMethod,
 } from '../../../../emulator/protocols/jsonrpc/openrpc';
 import { onOneLine, textOf } from '../../page_text';
+import { comparableName } from '../../../../utils/text';
 
 /** A fetched page of Zabbix's API reference, such as `.../reference/host/get`. */
 export interface ZabbixReferencePage {
@@ -133,8 +134,6 @@ const tablesAfter = ($: CheerioAPI, heading: Cheerio<AnyNode>): Cheerio<AnyNode>
   return section.filter('table').add(section.find('table'));
 };
 
-const comparable = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]/g, '');
-
 const readObjectPage = ({ url, html }: ZabbixReferencePage): ObjectPage => {
   const $ = load(html);
   const api = zabbixApiOf(url);
@@ -149,7 +148,7 @@ const readObjectPage = ({ url, html }: ZabbixReferencePage): ObjectPage => {
       return;
     }
     tables.set(heading.attr('id') ?? '', rows);
-    if (main === undefined && comparable(heading.text()) === comparable(api)) {
+    if (main === undefined && comparableName(heading.text()) === comparableName(api)) {
       main = rows;
     }
   });

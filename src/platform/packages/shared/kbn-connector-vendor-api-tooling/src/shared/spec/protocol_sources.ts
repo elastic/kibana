@@ -42,7 +42,7 @@ import type { ProtocolFormat } from '../common/manifest';
 import { protocolSnapshotFormat } from '../common/manifest';
 import { isMcpToolDefinition, loadMcpTools } from './load_mcp_tools';
 import { parseSpecText } from './parse_spec_text';
-import { toStableJson } from '../common/stable_json';
+import { toStableJson } from '../../utils/stable_json';
 import { isRecord, SUBSCHEMA_MAP_KEYWORDS } from '../../emulator/schema/schema_walk';
 import { loadJsonRpcReference } from '../convert/jsonrpc/load_jsonrpc_reference';
 

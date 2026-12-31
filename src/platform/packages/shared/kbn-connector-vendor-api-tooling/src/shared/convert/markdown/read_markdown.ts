@@ -8,6 +8,7 @@
  */
 
 import type { FieldConstraints } from './types';
+import { parseJson } from '../../../utils/parse_json';
 
 interface MarkdownSection {
   readonly heading: string;
@@ -77,11 +78,7 @@ export const readJsonBlock = (lines: readonly string[]): unknown => {
   if (start === -1 || end === -1) {
     return undefined;
   }
-  try {
-    return JSON.parse(lines.slice(start + 1, end).join('\n'));
-  } catch {
-    return undefined;
-  }
+  return parseJson(lines.slice(start + 1, end).join('\n'));
 };
 
 const splitRow = (line: string): string[] =>

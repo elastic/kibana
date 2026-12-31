@@ -20,7 +20,7 @@ import {
 } from '../../emulator/protocols/openapi/openapi_paths';
 import { operationLabel } from '../../shared/common/matched_operation';
 import { isRecord } from '../../emulator/schema/schema_walk';
-import { comparableName } from '../../shared/common/values';
+import { comparableName } from '../../utils/text';
 
 /** An action input that accepts values the vendor rejects. */
 export interface LooseInput {

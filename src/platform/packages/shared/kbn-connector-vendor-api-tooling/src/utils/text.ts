@@ -13,3 +13,6 @@ export const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 
 /** A field's name without its case and separators, so `page_size` and `pageSize` compare equal. */
 export const comparableName = (name: string): string =>
   name.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+export const capitalized = (text: string): string =>
+  `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
