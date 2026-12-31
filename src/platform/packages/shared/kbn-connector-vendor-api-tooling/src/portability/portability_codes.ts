@@ -41,7 +41,7 @@ export const FRAMEWORK_ISSUES = {
   '313365': 'Auth type that discovers the tenant and its host',
   '313366': 'Named input validators for safety checks',
   '313367': 'File uploads, and times counted from now',
-  '313368': 'Handler fallbacks as input defaults',
+  '313368': 'Handler fallbacks as `$ifSet` defaults',
   '313369': 'Chained requests remodeled as one call, or split up for Workflows',
 } as const;
 
@@ -57,7 +57,7 @@ export const PORTABILITY_CODES = {
     state: 'not_portable',
     blocker: '313368',
     description:
-      "Only the handler's own fixed fallback for an input is in the way, which can become the input's `default` in the connector's schema.",
+      "Only the handler's own fixed fallback for an input is in the way, which the `default` of a conditional value can state once the format has them.",
   },
   config_default: {
     state: 'not_portable',
