@@ -73,7 +73,7 @@ export const UploadFileWizard = () => {
           index={uploadedResults.index}
           mappings={uploadedResults.mappings}
           pipelines={uploadedResults.pipelines}
-          requestFooter={<ApiKeySplitButton fill={false} />}
+          requestFooter={<ApiKeySplitButton telemetryPrefix={getTelemetryId('uploadFile')} />}
           testSubjPrefix="elasticsearchHomeUploadFileSearch"
           telemetryPrefix="uploadFile-search"
         />

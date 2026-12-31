@@ -17,9 +17,8 @@ project:
   owner: '@elastic/kibana-security'
   sourceRoot: src/core/packages/user-settings/server-internal
 dependsOn:
-  - '@kbn/core-base-server-mocks'
+  - '@kbn/core-base-server'
   - '@kbn/core-http-server'
-  - '@kbn/core-base-server-internal'
   - '@kbn/logging'
   - '@kbn/core-http-server-mocks'
   - '@kbn/core-ui-settings-common'

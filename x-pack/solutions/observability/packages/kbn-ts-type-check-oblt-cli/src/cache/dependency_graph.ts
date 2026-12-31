@@ -63,3 +63,29 @@ export function computeEffectiveRebuildSet(
 
   return result;
 }
+
+/**
+ * Computes the transitive dependency closure (`typeCheckConfigPath`s) for a
+ * single project via BFS over `kbn_references`, including `rootProject` itself.
+ */
+export function computeProjectClosure(
+  rootProject: TsProject,
+  tsProjects: TsProject[]
+): Set<string> {
+  const forwardDeps = buildForwardDependencyMap(tsProjects);
+  const closure = new Set<string>([rootProject.typeCheckConfigPath]);
+  const queue = [rootProject.typeCheckConfigPath];
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+
+    for (const dep of forwardDeps.get(current) ?? []) {
+      if (!closure.has(dep)) {
+        closure.add(dep);
+        queue.push(dep);
+      }
+    }
+  }
+
+  return closure;
+}

@@ -22,11 +22,14 @@ import type {
 import { i18n } from '@kbn/i18n';
 import type { CoreStart } from '@kbn/core/public';
 
+import type { Query } from '@kbn/es-query';
 import {
   annotationConversionFailureToReason,
   convertQueryAnnotationsToEsql,
   generateEsqlQuery,
+  getChartScopedFilterQuery,
   getFailureTooltipText,
+  getPanelQueryCondition,
   isEsqlQuerySuccess,
   type EsqlConversionFailureReason,
   type ColumnRoles,
@@ -172,6 +175,9 @@ export const useEsqlConversionCheck = (
     }
 
     const layers = datasourceState.layers as Record<string, FormBasedLayer>;
+    // The flyout has no query bar, so the panel's saved `state.query` is the one the chart uses.
+    // Panel filter pills are not inlined: they keep applying as request filters after conversion.
+    const panelQuery = getChartScopedFilterQuery(attributes.state.query);
 
     const hasNonStaticReferenceLine = layerIds.some((layerId) => {
       const layerType = activeVisualization.getLayerType(layerId, state) ?? layerTypes.DATA;
@@ -239,16 +245,35 @@ export const useEsqlConversionCheck = (
           col.operationType !== 'static_value'
       );
 
+      const indexPattern = framePublicAPI.dataViews.indexPatterns[layer.indexPatternId];
+      if (!indexPattern) {
+        convertibleLayers.push(makeNonConvertibleLayer(layerId, layerTypes.DATA, 'unknown'));
+        continue;
+      }
+
+      const panelCondition = getPanelQueryCondition({
+        panelQuery,
+        indexPattern,
+        ignoreGlobalFilters: layer.ignoreGlobalFilters,
+      });
+      if (!panelCondition.success) {
+        convertibleLayers.push(
+          makeNonConvertibleLayer(layerId, layerTypes.DATA, panelCondition.reason)
+        );
+        continue;
+      }
+
       let esqlLayer;
       try {
         esqlLayer = generateEsqlQuery(
           esAggEntries,
           layer,
-          framePublicAPI.dataViews.indexPatterns[layer.indexPatternId],
+          indexPattern,
           coreStart.uiSettings,
           framePublicAPI.dateRange,
           startDependencies.data.nowProvider.get(),
-          columnRoles
+          columnRoles,
+          panelCondition.condition
         );
       } catch (e) {
         convertibleLayers.push(makeNonConvertibleLayer(layerId, layerTypes.DATA, 'unknown'));
@@ -282,14 +307,15 @@ export const useEsqlConversionCheck = (
           framePublicAPI,
           coreStart,
           startDependencies,
-          columnRoles
+          columnRoles,
+          panelQuery
         )
       : undefined;
 
     // If a trendline layer exists but failed to convert, disable the button
     // rather than silently dropping the trendline
     if (trendlineLayerId && trendlineResult && !trendlineResult.success) {
-      return getEsqlConversionDisabledSettings('trendline_not_supported');
+      return getEsqlConversionDisabledSettings(trendlineResult.reason ?? 'trendline_not_supported');
     }
 
     // Guard: converting only a subset of data layers would leave a form-based data
@@ -384,7 +410,8 @@ function tryConvertTrendlineLayer(
   framePublicAPI: FramePublicAPI,
   coreStart: CoreStart,
   startDependencies: LensPluginStartDependencies,
-  columnRoles: ColumnRoles
+  columnRoles: ColumnRoles,
+  panelQuery: Query | undefined
 ):
   | { success: true; layer: ConvertibleLayer }
   | { success: false; reason?: EsqlConversionFailureReason } {
@@ -429,15 +456,27 @@ function tryConvertTrendlineLayer(
       col.operationType !== 'static_value'
   );
 
+  if (!indexPattern) return { success: false };
+
+  const panelCondition = getPanelQueryCondition({
+    panelQuery,
+    indexPattern,
+    ignoreGlobalFilters: layer.ignoreGlobalFilters,
+  });
+  if (!panelCondition.success) {
+    return { success: false, reason: panelCondition.reason };
+  }
+
   try {
     const esqlLayer = generateEsqlQuery(
       esAggEntries,
       { ...layer, columns },
-      framePublicAPI.dataViews.indexPatterns[layer.indexPatternId],
+      indexPattern,
       coreStart.uiSettings,
       framePublicAPI.dateRange,
       startDependencies.data.nowProvider.get(),
-      columnRoles
+      columnRoles,
+      panelCondition.condition
     );
     if (!isEsqlQuerySuccess(esqlLayer)) {
       return { success: false, reason: esqlLayer?.reason };

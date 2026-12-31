@@ -165,7 +165,7 @@ export const AddDataStep = ({
               </EuiFlexItem>
             )}
             <EuiFlexItem grow={false}>
-              <ApiKeySplitButton fill={false} />
+              <ApiKeySplitButton telemetryPrefix={getTelemetryId('guidedApi')} />
             </EuiFlexItem>
           </EuiFlexGroup>
         }

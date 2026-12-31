@@ -9,6 +9,12 @@ import type { WorkflowProperties } from '../storage/workflow_storage';
 
 export const INITIAL_WORKFLOW_VERSION = 1;
 
+/** ACL-only writes need a distinct precondition even when two saves share a millisecond. */
+export const nextWorkflowUpdatedAt = (previous: string, now: Date): string => {
+  const timestamp = Date.parse(previous);
+  return timestamp >= now.getTime() ? new Date(timestamp + 1).toISOString() : now.toISOString();
+};
+
 /** Monotonic definition version for the next successful primary write. */
 export const getNextWorkflowVersion = (existing?: Pick<WorkflowProperties, 'version'>): number =>
   (existing?.version ?? 0) + 1;

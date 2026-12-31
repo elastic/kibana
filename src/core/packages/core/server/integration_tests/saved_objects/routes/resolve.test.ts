@@ -18,7 +18,7 @@ import {
   coreUsageDataServiceMock,
 } from '@kbn/core-usage-data-server-mocks';
 import { executionContextServiceMock } from '@kbn/core-execution-context-server-mocks';
-import { userActivityServiceMock } from '@kbn/core-user-activity-server-mocks';
+import { userActivityServiceMock } from '@kbn/core-user-activity-server/mocks';
 import {
   registerResolveRoute,
   type InternalSavedObjectsRequestHandlerContext,
@@ -28,7 +28,7 @@ import { loggerMock } from '@kbn/logging-mocks';
 import { deprecationMock, setupConfig } from './routes_test_utils';
 import { contextServiceMock, coreMock } from '../../../mocks';
 import { createInternalHttpService } from '../../utilities';
-import { docLinksServiceMock } from '@kbn/core-doc-links-server-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 
 const coreId = Symbol('core');
 
