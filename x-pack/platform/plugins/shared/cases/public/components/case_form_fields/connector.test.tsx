@@ -24,6 +24,7 @@ import '../connectors/jira/case_fields';
 import '../connectors/resilient/case_fields';
 
 jest.mock('../connectors/servicenow/use_get_choices');
+jest.mock('../connectors/json_editor_field', () => ({ JsonEditorField: () => null }));
 
 const useGetChoicesMock = useGetChoices as jest.Mock;
 
