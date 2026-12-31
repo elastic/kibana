@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { isEqual, uniqWith } from 'lodash';
 import type { z } from '@kbn/zod/v4';
 import { isRecord } from '../emulator/schema/schema_walk';
 import { resolveLocalObject } from '../emulator/schema/json_tree';
@@ -92,6 +93,20 @@ const matchesType = (value: unknown, type: string): boolean => {
   }
 };
 
+/** The items of a union's array forms, which are a union themselves when the forms differ. */
+const itemsOf = (options: readonly RawSchema[]): Pick<RawSchema, 'items'> => {
+  const items = uniqWith(
+    options.flatMap((option): RawSchema[] =>
+      option.type === 'array' && option.items !== undefined ? [option.items].flat() : []
+    ),
+    isEqual
+  );
+  if (items.length === 0) {
+    return {};
+  }
+  return { items: items.length === 1 ? items[0] : { anyOf: items } };
+};
+
 const mergeAlternatives = (
   root: RawSchema,
   schema: RawSchema,
@@ -125,6 +140,9 @@ const mergeAlternatives = (
         merged.enum = [...new Set(options.flatMap((option) => option.enum ?? []))];
       }
     }
+    if (onlyType === 'array') {
+      Object.assign(merged, itemsOf(options));
+    }
     loosened.push(`${where}: one of several ${onlyType} forms`);
     return merged;
   }
@@ -152,9 +170,11 @@ const mergeAlternatives = (
     return { type: 'object', properties, description: schema.description };
   }
   loosened.push(`${where}: one of ${types.join(', ')}`);
+  const type = types.includes('string') ? 'string' : (types[0] ?? 'string');
   return {
-    type: types.includes('string') ? 'string' : (types[0] ?? 'string'),
+    type,
     description: schema.description,
+    ...(type === 'array' && itemsOf(options)),
   };
 };
 
