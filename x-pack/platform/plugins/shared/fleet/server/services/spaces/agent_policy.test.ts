@@ -10,6 +10,7 @@ import { agentPolicyService } from '../agent_policy';
 import { getAgentsByKuery } from '../agents';
 import { appContextService } from '../app_context';
 import { packagePolicyService } from '../package_policy';
+import { syncPrevRevisionSpaces } from '../package_policies/prev_revision';
 
 import { buildPolicyBaseIdWithFallbackKuery } from '../../../common/services/version_specific_policies_utils';
 
@@ -22,6 +23,7 @@ jest.mock('./helpers');
 jest.mock('../agent_policy');
 jest.mock('../package_policy');
 jest.mock('../agents');
+jest.mock('../package_policies/prev_revision');
 
 const mockValidatePackagePoliciesUniqueNameAcrossSpaces =
   validatePackagePoliciesUniqueNameAcrossSpaces as jest.Mocked<
@@ -69,6 +71,7 @@ describe('updateAgentPolicySpaces', () => {
     jest.mocked(getAgentsByKuery).mockResolvedValue({
       agents: [],
     } as any);
+    jest.mocked(syncPrevRevisionSpaces).mockResolvedValue();
   });
 
   afterEach(() => {
@@ -137,6 +140,8 @@ describe('updateAgentPolicySpaces', () => {
       { namespace: 'default', refresh: 'wait_for' }
     );
 
+    expect(syncPrevRevisionSpaces).toHaveBeenCalledWith(['package-policy-1', 'package-policy-2']);
+
     expect(
       jest.mocked(appContextService.getInternalUserSOClientWithoutSpaceExtension()).bulkUpdate
     ).toHaveBeenCalledWith([
@@ -148,6 +153,22 @@ describe('updateAgentPolicySpaces', () => {
         },
       },
     ]);
+  });
+
+  it('does not fail the space change when the previous revisions spaces cannot be updated', async () => {
+    jest.mocked(syncPrevRevisionSpaces).mockRejectedValue(new Error('boom'));
+
+    await expect(
+      updateAgentPolicySpaces({
+        agentPolicy: { id: 'policy1', name: 'Policy 1', space_ids: ['test'] },
+        currentSpaceId: 'default',
+        authorizedSpaces: ['test', 'default'],
+      })
+    ).resolves.toBeUndefined();
+
+    expect(
+      jest.mocked(appContextService.getInternalUserSOClientWithoutSpaceExtension()).bulkUpdate
+    ).toHaveBeenCalled();
   });
 
   it('moves the agents of the policy by their base policy id, so agents on #sentinel are moved too', async () => {

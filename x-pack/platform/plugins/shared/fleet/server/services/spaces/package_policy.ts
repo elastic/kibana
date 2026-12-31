@@ -8,6 +8,7 @@
 import { ALL_SPACES_ID, PACKAGE_POLICY_SAVED_OBJECT_TYPE } from '../../../common/constants';
 
 import { appContextService } from '../app_context';
+import { syncPrevRevisionSpaces } from '../package_policies/prev_revision';
 
 export async function updatePackagePolicySpaces({
   packagePolicyId,
@@ -38,4 +39,11 @@ export async function updatePackagePolicySpaces({
       throw soRes.error;
     }
   }
+
+  // Rollback snapshots (`:prev`) are best effort: do not fail the space change for them.
+  await syncPrevRevisionSpaces([packagePolicyId]).catch((error) =>
+    appContextService
+      .getLogger()
+      .error(`Error updating spaces of previous package policy revision: ${error}`)
+  );
 }

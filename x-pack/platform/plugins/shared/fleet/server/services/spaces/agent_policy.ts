@@ -26,6 +26,7 @@ import { packagePolicyService } from '../package_policy';
 import { FleetError, HostedAgentPolicyRestrictionRelatedError } from '../../errors';
 import type { UninstallTokenSOAttributes } from '../security/uninstall_token_service';
 import { closePointInTime, getAgentsByKuery, openPointInTime } from '../agents';
+import { syncPrevRevisionSpaces } from '../package_policies/prev_revision';
 
 import { validatePackagePoliciesUniqueNameAcrossSpaces } from './policy_namespaces';
 
@@ -142,6 +143,13 @@ export async function updateAgentPolicySpaces({
       throw soRes.error;
     }
   }
+
+  // Rollback snapshots (`:prev`) are best effort: do not fail the space change for them.
+  await syncPrevRevisionSpaces(existingPackagePolicies.map(({ id }) => id)).catch((error) =>
+    appContextService
+      .getLogger()
+      .error(`Error updating spaces of previous package policy revisions: ${error}`)
+  );
 
   // Update uninstall tokens
   const uninstallTokensRes = await soClient.find<UninstallTokenSOAttributes>({
