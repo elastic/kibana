@@ -93,7 +93,8 @@ export const bulkEnableRules = async <Params extends RuleParams>(
   const actionsClient = await context.getActionsClient();
 
   try {
-    bulkEnableRulesParamsSchema.validate(params);
+    // changeTracking is not in the schema, so only ids and filter are validated
+    bulkEnableRulesParamsSchema.validate({ ids, filter });
   } catch (error) {
     throw Boom.badRequest(`Error validating bulk enable rules data - ${error.message}`);
   }
@@ -115,7 +116,11 @@ export const bulkEnableRules = async <Params extends RuleParams>(
     action: 'ENABLE',
     logger: context.logger,
     bulkOperation: (filterKueryNode: KueryNode | null) =>
-      bulkEnableRulesWithOCC(context, { filter: filterKueryNode, totalNumOfRules: total }),
+      bulkEnableRulesWithOCC(context, {
+        filter: filterKueryNode,
+        totalNumOfRules: total,
+        changeTracking: params.changeTracking,
+      }),
     filter: kueryNodeFilterWithAuth,
   });
 
@@ -167,7 +172,15 @@ export const bulkEnableRules = async <Params extends RuleParams>(
 
 const bulkEnableRulesWithOCC = async (
   context: RulesClientContext,
-  { filter, totalNumOfRules }: { filter: KueryNode | null; totalNumOfRules: number }
+  {
+    filter,
+    totalNumOfRules,
+    changeTracking,
+  }: {
+    filter: KueryNode | null;
+    totalNumOfRules: number;
+    changeTracking?: BulkEnableRulesParams['changeTracking'];
+  }
 ) => {
   const rulesFinder = await withSpan(
     {
@@ -421,7 +434,7 @@ const bulkEnableRulesWithOCC = async (
     rulesClientContext: context,
     changesContext: {
       action: RuleChangeTrackingAction.ruleEnable,
-      metadata: { bulkCount: totalNumOfRules },
+      metadata: { bulkCount: totalNumOfRules, ...changeTracking?.metadata },
     },
   });
 

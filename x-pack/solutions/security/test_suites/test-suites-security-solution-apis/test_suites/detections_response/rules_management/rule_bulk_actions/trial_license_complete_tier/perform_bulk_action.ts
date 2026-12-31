@@ -6,10 +6,12 @@
  */
 
 import expect from 'expect';
+import { chunk } from 'lodash';
 import { v4 as uuidV4 } from 'uuid';
 import {
   DETECTION_ENGINE_RULES_BULK_ACTION,
   DETECTION_ENGINE_RULES_URL,
+  MAX_MANUAL_RULE_RUN_BULK_SIZE,
   MAX_MANUAL_RULE_RUN_LOOKBACK_WINDOW_DAYS,
   NOTIFICATION_THROTTLE_RULE,
 } from '@kbn/security-solution-plugin/common/constants';
@@ -38,6 +40,7 @@ import { createSupertestErrorLogger } from '../../../../edr_workflows/utils';
 import { ROLE } from '../../../../../config/services/security_solution_edr_workflows_roles_users';
 import {
   binaryToString,
+  findAllBackfills,
   getSimpleMlRule,
   getCustomQueryRuleParams,
   getSimpleRule,
@@ -2855,6 +2858,42 @@ export default ({ getService }: FtrProviderContext): void => {
         expect(body.message).toContain(
           `[0]: Backfill cannot look back more than ${MAX_MANUAL_RULE_RUN_LOOKBACK_WINDOW_DAYS} days`
         );
+      });
+
+      it('should return 400 error and schedule nothing when there are too many enabled rules', async () => {
+        const total = MAX_MANUAL_RULE_RUN_BULK_SIZE + 1;
+        const params = Array.from({ length: total }, (_, i) =>
+          getCustomQueryRuleParams({ rule_id: `rule-${i}`, enabled: true, interval: '25m' })
+        );
+        const ids: string[] = [];
+        for (const batch of chunk(params, 10)) {
+          const rules = await Promise.all(batch.map((rule) => createRule(supertest, log, rule)));
+          ids.push(...rules.map(({ id }) => id));
+        }
+
+        const endDate = moment();
+        const startDate = endDate.clone().subtract(1, 'h');
+
+        const { body } = await detectionsApi
+          .performRulesBulkAction({
+            query: {},
+            body: {
+              query: '',
+              action: BulkActionTypeEnum.run,
+              [BulkActionTypeEnum.run]: {
+                start_date: startDate.toISOString(),
+                end_date: endDate.toISOString(),
+              },
+            },
+          })
+          .expect(400);
+
+        expect(body.message).toContain(
+          `array size is [${total}], but cannot be greater than [${MAX_MANUAL_RULE_RUN_BULK_SIZE}]`
+        );
+
+        const backfills = await findAllBackfills(supertest);
+        expect(backfills.filter(({ rule }) => ids.includes(rule.id))).toHaveLength(0);
       });
 
       it('should return 500 error if some rules do not exist', async () => {

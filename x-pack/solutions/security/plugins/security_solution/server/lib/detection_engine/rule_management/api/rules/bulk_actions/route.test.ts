@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { NEVER, Subject } from 'rxjs';
 import { gapFillStatus } from '@kbn/alerting-plugin/common';
 import { DETECTION_ENGINE_RULES_BULK_ACTION } from '../../../../../../../common/constants';
 import { mlServicesMock } from '../../../../../machine_learning/mocks';
@@ -36,8 +37,6 @@ import { duplicateExceptions as _duplicateExceptions } from '../../../logic/acti
 jest.mock('../../../../../machine_learning/authz');
 jest.mock('../../../logic/actions/duplicate_exceptions');
 
-let bulkGetRulesMock: jest.Mock;
-
 const validateRuleResponseActionsMock = _validateRuleResponseActions as jest.Mock;
 const duplicateExceptionsMock = _duplicateExceptions as jest.Mock;
 
@@ -60,7 +59,6 @@ describe('Perform bulk action route', () => {
     server = serverMock.create();
     ({ clients, context } = requestContextMock.createTools());
     ml = mlServicesMock.createSetupContract();
-    bulkGetRulesMock = (await context.alerting.getRulesClient()).bulkGetRules as jest.Mock;
 
     context.securitySolution.getEndpointService.mockReturnValue(
       createMockEndpointAppContextService()
@@ -232,10 +230,7 @@ describe('Perform bulk action route', () => {
 
     it('returns 200 with skipped rules when rules are not found at fetch time', async () => {
       const missingId = 'missing-rule-id';
-      bulkGetRulesMock.mockResolvedValue({
-        rules: [],
-        errors: [{ id: missingId, error: { statusCode: 404 } }],
-      });
+      clients.rulesClient.find.mockResolvedValue(getEmptyFindResult());
       clients.detectionRulesClient.bulkDeleteRules.mockResolvedValue({
         rules: [],
         errors: [],
@@ -265,10 +260,7 @@ describe('Perform bulk action route', () => {
 
     it('returns 500 when rules fail to be fetched for a reason other than not found', async () => {
       const brokenId = 'broken-rule-id';
-      bulkGetRulesMock.mockResolvedValue({
-        rules: [],
-        errors: [{ id: brokenId, error: { statusCode: 500 } }],
-      });
+      clients.rulesClient.find.mockRejectedValue(new Error('Internal error'));
       clients.detectionRulesClient.bulkDeleteRules.mockResolvedValue({
         rules: [],
         errors: [],
@@ -292,16 +284,13 @@ describe('Perform bulk action route', () => {
         total: 1,
       });
       expect(response.body.attributes.errors).toEqual([
-        { message: 'Error resolving the rule', status_code: 500, rules: [{ id: brokenId }] },
+        { message: 'Internal error', status_code: 500, rules: [{ id: brokenId }] },
       ]);
     });
 
     it('returns 200 with skipped rules when rules are not found at fetch time during dry run', async () => {
       const missingId = 'missing-rule-id';
-      bulkGetRulesMock.mockResolvedValue({
-        rules: [],
-        errors: [{ id: missingId, error: { statusCode: 404 } }],
-      });
+      clients.rulesClient.find.mockResolvedValue(getEmptyFindResult());
 
       const response = await server.inject(
         requestMock.create({
@@ -614,11 +603,6 @@ describe('Perform bulk action route', () => {
     });
 
     it('returns partial failure error if one if rules from ids params can`t be fetched', async () => {
-      bulkGetRulesMock.mockImplementation(() => ({
-        rules: [mockRule],
-        errors: [{ id: 'failed-mock-id', error: { statusCode: 404 } }],
-      }));
-
       const request = requestMock.create({
         method: 'patch',
         path: DETECTION_ENGINE_RULES_BULK_ACTION,
@@ -656,6 +640,35 @@ describe('Perform bulk action route', () => {
         message: 'Bulk edit partially failed',
         status_code: 500,
       });
+      expect(clients.rulesClient.bulkDisableRules).toHaveBeenCalledWith({
+        ids: [mockRule.id],
+        changeTracking: { metadata: { bulkCount: 2 } },
+      });
+    });
+
+    it('reports not found errors without calling bulkEdit when no edit rules can be fetched', async () => {
+      clients.rulesClient.find.mockResolvedValue(getEmptyFindResult());
+
+      const response = await server.inject(
+        requestMock.create({
+          method: 'patch',
+          path: DETECTION_ENGINE_RULES_BULK_ACTION,
+          body: { ...getPerformBulkActionEditSchemaMock(), query: undefined, ids: ['missing-id'] },
+        }),
+        requestContextMock.convertContext(context)
+      );
+
+      expect(clients.rulesClient.bulkEdit).not.toHaveBeenCalled();
+      expect(response.status).toEqual(500);
+      expect(response.body.attributes.summary).toEqual({
+        failed: 1,
+        skipped: 0,
+        succeeded: 0,
+        total: 1,
+      });
+      expect(response.body.attributes.errors).toEqual([
+        { message: 'Rule not found', status_code: 500, rules: [{ id: 'missing-id' }] },
+      ]);
     });
   });
 
@@ -1032,11 +1045,6 @@ describe('Perform bulk action route', () => {
     });
 
     it('validates endpoint response actions for duplicate bulk action', async () => {
-      bulkGetRulesMock.mockResolvedValue({
-        rules: [mockRule],
-        errors: [],
-      });
-
       const request = requestMock.create({
         method: 'post',
         path: DETECTION_ENGINE_RULES_BULK_ACTION,
@@ -1066,9 +1074,9 @@ describe('Perform bulk action route', () => {
           params: { savedQueryId: 'saved-query-1' },
         },
       ];
-      bulkGetRulesMock.mockResolvedValue({
-        rules: [{ ...mockRule, params: { ...mockRule.params, responseActions } }],
-        errors: [],
+      clients.rulesClient.find.mockResolvedValue({
+        ...getFindResultWithSingleHit(),
+        data: [{ ...mockRule, params: { ...mockRule.params, responseActions } }],
       });
 
       const request = requestMock.create({
@@ -1099,10 +1107,6 @@ describe('Perform bulk action route', () => {
   });
 
   describe('rule duplication', () => {
-    beforeEach(() => {
-      bulkGetRulesMock.mockResolvedValue({ rules: [mockRule], errors: [] });
-    });
-
     it('creates the duplicate rule with cloned exceptions when include_exceptions is true', async () => {
       const clonedExceptions = [
         {
@@ -1264,36 +1268,332 @@ describe('Perform bulk action route', () => {
     });
   });
 
-  it('should process large number of rules, larger than configured concurrency', async () => {
+  describe('batching', () => {
     const rulesNumber = 6_000;
-    clients.rulesClient.find.mockResolvedValue(
-      getFindResultWithMultiHits({
-        data: Array.from({ length: rulesNumber }).map(() => mockRule),
-        total: rulesNumber,
-      })
-    );
-    clients.rulesClient.bulkDisableRules.mockResolvedValue({
-      rules: Array.from({ length: rulesNumber }).map(() => mockRule),
-      errors: [],
-      total: rulesNumber,
+    const rules = Array.from({ length: rulesNumber }, (_, i) => ({ ...mockRule, id: `rule-${i}` }));
+    const allRules = getFindResultWithMultiHits({ data: rules, total: rulesNumber });
+
+    const rulesFor = (ids: string[]) => rules.filter(({ id }) => ids.includes(id));
+
+    beforeEach(() => {
+      clients.rulesClient.find.mockResolvedValue(allRules);
+      clients.rulesClient.bulkDisableRules.mockImplementation(async ({ ids = [] }) => ({
+        rules: rulesFor(ids),
+        errors: [],
+        total: ids.length,
+      }));
+      clients.rulesClient.bulkEnableRules.mockImplementation(async ({ ids = [] }) => ({
+        rules: rulesFor(ids),
+        errors: [],
+        total: ids.length,
+        taskIdsFailedToBeEnabled: [],
+      }));
+      clients.rulesClient.bulkEdit.mockImplementation(async (options) => {
+        const ids = 'ids' in options ? (options.ids ?? []) : [];
+        return {
+          rules: rulesFor(ids),
+          skipped: [],
+          errors: [],
+          total: ids.length,
+        };
+      });
+      clients.detectionRulesClient.bulkDeleteRules.mockImplementation(async ({ rules: batch }) => ({
+        rules: batch,
+        skipped: [],
+        errors: [],
+      }));
     });
 
-    const response = await server.inject(
-      getBulkDisableRuleActionRequest(),
-      requestContextMock.convertContext(context)
+    const requestFor = (action: 'disable' | 'enable' | 'edit' | 'delete') => {
+      if (action === 'disable') {
+        return getBulkDisableRuleActionRequest();
+      }
+      if (action === 'edit') {
+        return getBulkActionEditRequest();
+      }
+      return requestMock.create({
+        method: 'patch',
+        path: DETECTION_ENGINE_RULES_BULK_ACTION,
+        body: { ...getBulkDisableRuleActionSchemaMock(), action: BulkActionTypeEnum[action] },
+      });
+    };
+
+    const batchIdsFor = (action: 'disable' | 'enable' | 'edit' | 'delete'): string[][] => {
+      if (action === 'delete') {
+        return clients.detectionRulesClient.bulkDeleteRules.mock.calls.map(([{ rules: batch }]) =>
+          batch.map(({ id }) => id)
+        );
+      }
+      const client =
+        action === 'enable'
+          ? clients.rulesClient.bulkEnableRules
+          : action === 'edit'
+            ? clients.rulesClient.bulkEdit
+            : clients.rulesClient.bulkDisableRules;
+      return client.mock.calls.map(([options]) => ('ids' in options ? (options.ids ?? []) : []));
+    };
+
+    it.each(['disable', 'enable', 'edit', 'delete'] as const)(
+      'processes 6000 rules for %s in batches of 1000',
+      async (action) => {
+        const response = await server.inject(
+          requestFor(action),
+          requestContextMock.convertContext(context)
+        );
+
+        expect(response.status).toEqual(200);
+        expect(response.body).toEqual(
+          expect.objectContaining({
+            success: true,
+            rules_count: rulesNumber,
+            attributes: {
+              summary: { failed: 0, skipped: 0, succeeded: rulesNumber, total: rulesNumber },
+              results: someBulkActionResults(),
+            },
+          })
+        );
+
+        const resultList =
+          action === 'delete'
+            ? response.body.attributes.results.deleted
+            : response.body.attributes.results.updated;
+        const otherList =
+          action === 'delete'
+            ? response.body.attributes.results.updated
+            : response.body.attributes.results.deleted;
+        expect(resultList).toHaveLength(rulesNumber);
+        expect(otherList).toHaveLength(0);
+        expect(response.body.attributes.results.created).toHaveLength(0);
+
+        const batches = batchIdsFor(action);
+        const ids = batches.flat();
+        expect(batches).toHaveLength(6);
+        batches.forEach((batch) => expect(batch).toHaveLength(1000));
+        expect(ids).toHaveLength(rulesNumber);
+        expect(new Set(ids)).toEqual(new Set(rules.map(({ id }) => id)));
+      }
     );
 
-    expect(response.status).toEqual(200);
-    expect(response.body).toEqual(
-      expect.objectContaining({
-        success: true,
-        rules_count: rulesNumber,
-        attributes: {
-          summary: { failed: 0, skipped: 0, succeeded: rulesNumber, total: rulesNumber },
-          results: someBulkActionResults(),
-        },
-      })
-    );
+    it('reports the total rule count to change tracking on every batch', async () => {
+      await server.inject(
+        getBulkDisableRuleActionRequest(),
+        requestContextMock.convertContext(context)
+      );
+
+      clients.rulesClient.bulkDisableRules.mock.calls.forEach(([{ changeTracking }]) =>
+        expect(changeTracking).toEqual({ metadata: { bulkCount: rulesNumber } })
+      );
+    });
+
+    describe('when a batch fails', () => {
+      const notProcessed = 'Not processed: bulk action stopped after an earlier batch failed';
+      const unavailable = Object.assign(new Error('Cluster unavailable'), { statusCode: 503 });
+
+      const failOnCall = (call: number) => {
+        let calls = 0;
+        clients.rulesClient.bulkDisableRules.mockImplementation(async ({ ids = [] }) => {
+          calls++;
+          if (calls === call) {
+            throw unavailable;
+          }
+          return { rules: rulesFor(ids), errors: [], total: ids.length };
+        });
+      };
+
+      it('stops, and reports the failed batch and the remaining ids as errors', async () => {
+        failOnCall(2);
+
+        const response = await server.inject(
+          getBulkDisableRuleActionRequest(),
+          requestContextMock.convertContext(context)
+        );
+
+        expect(response.status).toEqual(500);
+        expect(response.body.message).toEqual('Bulk edit partially failed');
+        expect(response.body.attributes.summary).toEqual({
+          failed: 5000,
+          skipped: 0,
+          succeeded: 1000,
+          total: rulesNumber,
+        });
+        expect(response.body.attributes.results.updated).toHaveLength(1000);
+        expect(response.body.attributes.errors).toEqual([
+          expect.objectContaining({ message: 'Cluster unavailable', status_code: 503 }),
+          expect.objectContaining({ message: notProcessed, status_code: 500 }),
+        ]);
+
+        const [failed, rest] = response.body.attributes.errors;
+        expect(failed.rules).toHaveLength(1000);
+        expect(failed.rules[0]).toEqual({ id: 'rule-1000', name: mockRule.name });
+        expect(rest.rules).toHaveLength(4000);
+        expect(rest.rules[0]).toEqual({ id: 'rule-2000' });
+        expect(clients.rulesClient.bulkDisableRules).toHaveBeenCalledTimes(2);
+      });
+
+      it('stops the same way when a batch fails to load', async () => {
+        clients.rulesClient.find
+          .mockResolvedValueOnce(allRules)
+          .mockResolvedValueOnce(allRules)
+          .mockRejectedValueOnce(unavailable);
+
+        const response = await server.inject(
+          getBulkDisableRuleActionRequest(),
+          requestContextMock.convertContext(context)
+        );
+
+        expect(response.status).toEqual(500);
+        expect(response.body.message).toEqual('Bulk edit partially failed');
+        expect(response.body.attributes.summary).toEqual({
+          failed: 5000,
+          skipped: 0,
+          succeeded: 1000,
+          total: rulesNumber,
+        });
+        expect(response.body.attributes.errors).toEqual([
+          expect.objectContaining({ message: 'Cluster unavailable', status_code: 503 }),
+          expect.objectContaining({ message: notProcessed, status_code: 500 }),
+        ]);
+
+        const [failed, rest] = response.body.attributes.errors;
+        expect(failed.rules).toHaveLength(1000);
+        expect(failed.rules[0]).toEqual({ id: 'rule-1000' });
+        expect(rest.rules).toHaveLength(4000);
+        expect(clients.rulesClient.find).toHaveBeenCalledTimes(3);
+        expect(clients.rulesClient.bulkDisableRules).toHaveBeenCalledTimes(1);
+      });
+
+      it('reports no remaining ids when the last batch fails', async () => {
+        failOnCall(6);
+
+        const response = await server.inject(
+          getBulkDisableRuleActionRequest(),
+          requestContextMock.convertContext(context)
+        );
+
+        expect(response.status).toEqual(500);
+        expect(response.body.attributes.summary).toEqual({
+          failed: 1000,
+          skipped: 0,
+          succeeded: 5000,
+          total: rulesNumber,
+        });
+        expect(response.body.attributes.errors).toEqual([
+          expect.objectContaining({ message: 'Cluster unavailable', status_code: 503 }),
+        ]);
+      });
+
+      it('does not count rules that failed to load again', async () => {
+        clients.rulesClient.find
+          .mockResolvedValueOnce(allRules)
+          .mockResolvedValueOnce(allRules)
+          .mockResolvedValueOnce(
+            getFindResultWithMultiHits({ data: rules.slice(1000, 1990), total: 990 })
+          );
+        failOnCall(2);
+
+        const response = await server.inject(
+          getBulkDisableRuleActionRequest(),
+          requestContextMock.convertContext(context)
+        );
+
+        expect(response.body.attributes.summary).toEqual({
+          failed: 5000,
+          skipped: 0,
+          succeeded: 1000,
+          total: rulesNumber,
+        });
+        const counts = Object.fromEntries(
+          response.body.attributes.errors.map(
+            ({ message, rules: failed }: { message: string; rules: unknown[] }) => [
+              message,
+              failed.length,
+            ]
+          )
+        );
+        expect(counts).toEqual({
+          'Rule not found': 10,
+          'Cluster unavailable': 990,
+          [notProcessed]: 4000,
+        });
+      });
+
+      it('reports a delete batch failure the same way', async () => {
+        let calls = 0;
+        clients.detectionRulesClient.bulkDeleteRules.mockImplementation(
+          async ({ rules: batch }) => {
+            calls++;
+            if (calls === 3) {
+              throw unavailable;
+            }
+            return { rules: batch, skipped: [], errors: [] };
+          }
+        );
+
+        const response = await server.inject(
+          requestFor('delete'),
+          requestContextMock.convertContext(context)
+        );
+
+        expect(response.status).toEqual(500);
+        expect(response.body.attributes.summary).toEqual({
+          failed: 4000,
+          skipped: 0,
+          succeeded: 2000,
+          total: rulesNumber,
+        });
+        expect(response.body.attributes.results.deleted).toHaveLength(2000);
+        expect(clients.detectionRulesClient.bulkDeleteRules).toHaveBeenCalledTimes(3);
+      });
+
+      it.each([
+        { action: BulkActionTypeEnum.run, method: 'scheduleBackfill' },
+        { action: BulkActionTypeEnum.fill_gaps, method: 'bulkFillGapsByRuleIds' },
+      ] as const)('returns the original error for $action', async ({ action, method }) => {
+        const enabled = rules.map((rule) => ({ ...rule, enabled: true }));
+        clients.rulesClient.find.mockResolvedValue(
+          getFindResultWithMultiHits({ data: enabled, total: rulesNumber })
+        );
+        clients.rulesClient[method].mockRejectedValue(
+          Object.assign(new Error('Invalid backfill'), { statusCode: 400 })
+        );
+        const date = new Date().toISOString();
+
+        const response = await server.inject(
+          requestMock.create({
+            method: 'patch',
+            path: DETECTION_ENGINE_RULES_BULK_ACTION,
+            body: { query: '', action, [action]: { start_date: date, end_date: date } },
+          }),
+          requestContextMock.convertContext(context)
+        );
+
+        expect(response.status).toEqual(400);
+        expect(response.body).toEqual({ message: 'Invalid backfill', status_code: 400 });
+        expect(clients.rulesClient[method]).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('stops between batches when the request is aborted', async () => {
+      const completed$ = new Subject<void>();
+      const { create } = requestMock;
+      jest.spyOn(requestMock, 'create').mockImplementation((options) =>
+        Object.defineProperty(create(options), 'events', {
+          value: { aborted$: NEVER, completed$ },
+        })
+      );
+      clients.rulesClient.bulkDisableRules.mockImplementationOnce(async ({ ids = [] }) => {
+        completed$.next();
+        return { rules: rules.filter(({ id }) => ids.includes(id)), errors: [], total: ids.length };
+      });
+
+      const response = await server.inject(
+        getBulkDisableRuleActionRequest(),
+        requestContextMock.convertContext(context)
+      );
+
+      expect(response.body.message).toEqual('Bulk action was aborted');
+      expect(clients.rulesClient.bulkDisableRules).toHaveBeenCalledTimes(1);
+    });
   });
 });
 
