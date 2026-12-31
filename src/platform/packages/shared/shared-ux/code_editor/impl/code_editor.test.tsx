@@ -325,6 +325,24 @@ describe('<CodeEditor />', () => {
       expect(getHint().getAttribute('data-code-hint-status')).toBe('active');
     });
 
+    test('should focus the hint only after it becomes active when hitting the ESC key', () => {
+      fireEvent.keyDown(getHint(), { key: keys.ENTER });
+      expect(getHint().getAttribute('data-code-hint-status')).toBe('inactive');
+
+      const focusStatuses: Array<string | null> = [];
+      const focusSpy = jest.spyOn(getHint(), 'focus').mockImplementation(() => {
+        focusStatuses.push(getHint().getAttribute('data-code-hint-status'));
+      });
+
+      fireEvent.keyDown(screen.getByTestId('monacoEditorTextarea'), {
+        keyCode: monaco.KeyCode.Escape,
+      });
+
+      expect(focusSpy).toHaveBeenCalledTimes(1);
+      expect(focusStatuses).toEqual(['active']);
+      focusSpy.mockRestore();
+    });
+
     test('should detect that the suggestion menu is open and not show the hint on ESC', async () => {
       fireEvent.keyDown(getHint(), { key: keys.ENTER });
 
