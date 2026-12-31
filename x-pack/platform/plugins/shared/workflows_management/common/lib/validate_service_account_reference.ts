@@ -197,7 +197,8 @@ export const collectServiceAccountDiagnostics = async (
 export const validateServiceAccountReference = async (
   document: Document,
   lineCounter: LineCounter,
-  lookup: ServiceAccountLookup
+  lookup?: ServiceAccountLookup,
+  availableRunAsModes?: readonly RunAsMode[]
 ): Promise<YamlValidationResult[]> => {
   const runAs = getRunAsNodeValue(document);
   if (!runAs?.range) return [];
@@ -217,6 +218,7 @@ export const validateServiceAccountReference = async (
 
   const issues = await collectServiceAccountIssues(id, {
     checkRunAsModeAvailability: true,
+    availableRunAsModes,
     lookup,
   });
   return issues.map((issue) => ({

@@ -550,6 +550,22 @@ describe('WorkflowApi', () => {
   });
 
   describe('createWorkflowFromTemplateRemix', () => {
+    it('sends sharing and template version in the same write', async () => {
+      const access = {
+        access_mode: 'private',
+        entries: [{ type: 'user', id: 'bob', role: 'viewer' }],
+      } as const;
+      await api.createWorkflowFromTemplateRemix({
+        yaml: 'name: Remixed',
+        template: { slug: 'demo', version: '1.0.0' },
+        access_control: { ...access, entries: [...access.entries] },
+      });
+      expect(http.post).toHaveBeenCalledWith('/internal/workflows/library/templates/demo/remix', {
+        body: JSON.stringify({ yaml: 'name: Remixed', version: '1.0.0', access_control: access }),
+        version: INTERNAL_VERSION,
+      });
+    });
+
     it('should call POST /internal/workflows/library/templates/{slug}/remix with the YAML and version', async () => {
       await api.createWorkflowFromTemplateRemix({
         yaml: 'name: Remixed',

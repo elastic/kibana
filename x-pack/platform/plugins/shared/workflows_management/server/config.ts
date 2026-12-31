@@ -157,5 +157,5 @@ export const config: PluginConfigDescriptor<WorkflowsManagementConfig> = {
   schema: configSchema,
   // The editor builds the YAML schema in the browser, so it needs the forms switch. The import
   // flyout needs the payload limit to explain a rejected import.
-  exposeToBrowser: { forms: { enabled: true }, import: true },
+  exposeToBrowser: { forms: { enabled: true }, runAsModes: { enabled: true }, import: true },
 };

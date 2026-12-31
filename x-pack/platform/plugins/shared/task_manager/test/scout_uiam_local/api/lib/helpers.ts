@@ -110,6 +110,30 @@ export const readInvalidationMarkerKeyIds = async (
     .filter((id): id is string => id !== undefined);
 };
 
+/**
+ * Counts the `api_key_to_invalidate` marker saved objects that hold the given key id. Tasks of one
+ * type can share a key, so a key can be queued more than once, which
+ * {@link readInvalidationMarkerKeyIds} does not show.
+ */
+export const countInvalidationMarkers = async (
+  esClient: Client,
+  apiKeyId: string
+): Promise<number> => {
+  await esClient.indices.refresh({ index: TASK_MANAGER_INDEX }).catch(() => {});
+  const { count } = await esClient.count({
+    index: TASK_MANAGER_INDEX,
+    query: {
+      bool: {
+        filter: [
+          { term: { type: 'api_key_to_invalidate' } },
+          { term: { 'api_key_to_invalidate.apiKeyId': apiKeyId } },
+        ],
+      },
+    },
+  });
+  return count;
+};
+
 export const deleteTaskManagerTaskSilently = async (
   apiClient: ApiClientFixture,
   cookieHeader: CookieHeader,
