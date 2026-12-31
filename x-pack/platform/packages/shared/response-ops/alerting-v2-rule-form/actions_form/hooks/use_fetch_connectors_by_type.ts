@@ -9,6 +9,7 @@ import { CoreStart, useService } from '@kbn/core-di-browser';
 import { i18n } from '@kbn/i18n';
 import { useQuery } from '@kbn/react-query';
 import { useMemo } from 'react';
+import { isSlackIncomingWebhook } from '../helpers/is_slack_incoming_webhook';
 
 export interface SingleStepConnector {
   id: string;
@@ -26,6 +27,7 @@ interface RawConnectorResponse {
   is_deprecated?: boolean;
   /** False when a connector that both sends and receives has outbound actions turned off. */
   is_outbound_actions_enabled?: boolean;
+  config?: { authType?: string };
 }
 
 const CONNECTORS_API_PATH = '/api/actions/connectors';
@@ -59,8 +61,11 @@ export const useFetchConnectorsByType = ({
       // A connector with outbound actions off cannot run an action, so it is not offered.
       return all
         .filter(
-          ({ is_outbound_actions_enabled: isOutboundActionsEnabled }) =>
-            isOutboundActionsEnabled !== false
+          ({
+            is_outbound_actions_enabled: isOutboundActionsEnabled,
+            connector_type_id: typeId,
+            config,
+          }) => isOutboundActionsEnabled !== false && !isSlackIncomingWebhook(typeId, config)
         )
         .map(toSingleStepConnector);
     },
