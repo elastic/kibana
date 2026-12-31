@@ -12,10 +12,13 @@ import { createTestStrategy } from '../../test_utils/test_strategy';
 import { wrapReading } from '../signals/wrap_reading';
 import type { EngineEvent, StoredEvent } from '../events/event_store';
 import { InMemoryActivityLog } from '../../test_utils/in_memory_activity_log';
+import { StateConflictError } from '../errors/state_conflict_error';
 import { applyTriageOutcome } from './apply_triage_outcome';
 import { publishTriageQueue, type QueueEntry } from './publish_triage_queue';
 
 const SPACE_ID = 'default';
+
+type QueueAction = Parameters<Parameters<typeof publishTriageQueue>[0]['queue']['transition']>[1];
 
 function createEntry({
   fingerprint,
@@ -195,4 +198,89 @@ it.each([false, true])('recovers a saved reading after retry (%s)', async (event
     { comparison: 'not_compared', outcome: 'joined', event_id: 'incident' },
     { comparison: 'not_compared', outcome: 'unmatched_supporting' },
   ]);
+});
+
+describe('a queue write that conflicts', () => {
+  const setup = (entry: QueueEntry) => {
+    const stored = new Map<string, QueueEntry>([[entry.queue_id, entry]]);
+    const signals = new InMemorySignalStore();
+    const activity = new InMemoryActivityLog();
+    const decide = jest.fn(async (pending: QueueEntry) => {
+      const triage: SignalTriage = { comparison: 'not_compared', outcome: 'unmatched_supporting' };
+      const event = applyTriageOutcome({
+        signal: pending.signal,
+        triage,
+        threshold: null,
+        nodes: [],
+        current: undefined,
+        readingId: pending.queue_id,
+        now: pending.bucket_start,
+      });
+      return { triage, event };
+    });
+    const run = (
+      transition: (entry: QueueEntry, action: QueueAction) => Promise<void>,
+      snapshot: QueueEntry[] = [entry]
+    ) =>
+      publishTriageQueue({
+        spaceId: SPACE_ID,
+        runId: 'run',
+        abortSignal: new AbortController().signal,
+        queue: {
+          readReady: async ({ phase }) => ({
+            entries: snapshot.filter(({ status }) => status.phase === phase),
+          }),
+          transition: (queued, action) => transition(queued, action),
+        },
+        events: {
+          readById: async () => undefined,
+          write: async () => ({ seqNo: 1, primaryTerm: 1 }),
+        },
+        detectionSignals: signals,
+        activity,
+        prepare: async () => ({ accept: () => undefined, decide }),
+      });
+    return { stored, signals, activity, decide, run };
+  };
+
+  it('leaves two concurrent identical decides as one document and no failure', async () => {
+    const entry = createEntry({ fingerprint: 'search', index: 0, role: 'supporting' });
+    const { stored, signals, activity, run } = setup(entry);
+    // The first create wins. The second is rejected and its lookup finds nothing (not refreshed).
+    const transition = async (pending: QueueEntry, action: QueueAction) => {
+      if (action.type !== 'decide') {
+        return;
+      }
+      if (stored.get(pending.queue_id)?.status.phase === 'decided') {
+        throw new StateConflictError(pending.queue_id, 'not_visible');
+      }
+      stored.set(pending.queue_id, {
+        ...pending,
+        status: { phase: 'decided', decision: action.decision },
+      });
+    };
+
+    const [first, second] = await Promise.all([run(transition), run(transition)]);
+
+    expect(signals.written).toHaveLength(1);
+    expect([first.waiting, second.waiting].sort()).toEqual([0, 1]);
+    expect(activity.recorded).toEqual([expect.objectContaining({ action: 'queue_conflict' })]);
+  });
+
+  it('persists nothing when a different revision already won, and keeps other conflicts fatal', async () => {
+    const entry = createEntry({ fingerprint: 'search', index: 0, role: 'supporting' });
+    const { signals, run } = setup(entry);
+
+    const counts = await run(async ({ queue_id: id }) => {
+      throw new StateConflictError(id, 'revision_mismatch');
+    });
+    expect(counts.waiting).toBe(1);
+    expect(signals.written).toEqual([]);
+
+    await expect(
+      run(async ({ queue_id: id }) => {
+        throw new StateConflictError(id);
+      })
+    ).rejects.toMatchObject({ name: 'StateConflictError' });
+  });
 });

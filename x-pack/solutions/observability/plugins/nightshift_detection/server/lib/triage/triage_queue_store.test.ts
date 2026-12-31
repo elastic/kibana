@@ -133,7 +133,19 @@ describe('TriageQueueStore', () => {
     create.mockResolvedValueOnce(conflict);
     await expect(
       store.transition(pending, { type: 'decide', decision: { ...decision, eventId: 'other' } })
-    ).rejects.toMatchObject({ name: 'StateConflictError' });
+    ).rejects.toMatchObject({ name: 'StateConflictError', reason: 'revision_mismatch' });
+  });
+
+  it('reports a concurrent identical decide that is not searchable yet as not visible', async () => {
+    const { store, page, create, search } = setup();
+    await store.enqueue(signal);
+    const [pending] = (await page()).entries;
+    search.mockResolvedValue({ hits: { hits: [] } });
+    create.mockResolvedValueOnce(conflict);
+    await expect(store.transition(pending, { type: 'decide', decision })).rejects.toMatchObject({
+      name: 'StateConflictError',
+      reason: 'not_visible',
+    });
   });
 
   it('rejects a defer when a different run has already incremented the retry', async () => {
