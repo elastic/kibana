@@ -125,6 +125,28 @@ describe('HypothesisTreeNode', () => {
     expect(node).toHaveTextContent('+1 more');
   });
 
+  it('shows the emoji of a Slack trigger stored with shortcodes', async () => {
+    renderNode({
+      kind: 'trigger',
+      title: 'Kibana ECH migration',
+      subjects: [
+        {
+          type: 'slack_thread',
+          id: 'team:T1/channel:C1/thread:1',
+          summary:
+            ':cloud-analytics-alert-prod: | :large_orange_circle: | Kibana ECH migration failed',
+          created_at: 'x',
+        },
+      ],
+      ...flags,
+    });
+
+    const node = screen.getByTestId('investigationHypothesisTreeNode-trigger');
+    expect(node).not.toHaveTextContent(':large_orange_circle:');
+    await waitFor(() => expect(node).toHaveTextContent('| 🟠 | Kibana ECH migration failed'));
+    expect(node).not.toHaveTextContent(':cloud-analytics-alert-prod:');
+  });
+
   it('links an alert trigger to the alert without selecting the node', () => {
     renderNode({
       kind: 'trigger',
