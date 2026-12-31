@@ -10,6 +10,7 @@ import { css } from '@emotion/react';
 import {
   EuiEmptyPrompt,
   EuiFieldSearch,
+  EuiFilterGroup,
   EuiFlexGroup,
   EuiFlexItem,
   EuiSkeletonText,
@@ -24,6 +25,14 @@ import { hasSearchWords, useAuthz, useGetSettingsQuery } from '../../../../hooks
 import { NoEprCallout } from '../../components/no_epr_callout';
 import { GridColumn } from '../../components/package_list_grid/grid';
 import { CategoryFacets } from '../browse_integrations/components/side_bar';
+import {
+  SetupMethodFilter,
+  SortFilter,
+} from '../browse_integrations/components/search_and_filters_bar';
+import type {
+  BrowseIntegrationSortType,
+  SetupMethodFilterType,
+} from '../browse_integrations/types';
 import {
   applyCardFilter,
   useFilteredIntegrationCards,
@@ -100,6 +109,8 @@ const CatalogueContent: React.FC<CatalogueProps & { prereleaseIntegrationsEnable
   const { euiTheme } = useEuiTheme();
   const [searchTerm, setSearchTerm] = useState(initialSearch);
   const [selectedCategory, setSelectedCategory] = useState('');
+  const [sort, setSort] = useState<BrowseIntegrationSortType>();
+  const [setupMethods, setSetupMethods] = useState<SetupMethodFilterType[]>([]);
   const [openCollectionId, setOpenCollectionId] = useState<string>();
   // The grid is virtualised against its scroll container, so it renders once that is mounted.
   const [gridScrollElement, setGridScrollElement] = useState<HTMLDivElement | null>(null);
@@ -143,9 +154,15 @@ const CatalogueContent: React.FC<CatalogueProps & { prereleaseIntegrationsEnable
   );
 
   const filters = useMemo(
-    () => ({ q: hasSearchWords(searchTerm) ? searchTerm : undefined }),
-    [searchTerm]
+    () => ({
+      q: hasSearchWords(searchTerm) ? searchTerm : undefined,
+      sort,
+      setupMethod: setupMethods.length > 0 ? setupMethods : undefined,
+    }),
+    [searchTerm, sort, setupMethods]
   );
+  // A host that allows one deployment mode has already chosen how to collect.
+  const showSetupMethodFilter = stableAllowedDeploymentModes?.length !== 1;
   const selectedCategories = useMemo(
     () => (selectedCategory ? [selectedCategory] : []),
     [selectedCategory]
@@ -215,20 +232,40 @@ const CatalogueContent: React.FC<CatalogueProps & { prereleaseIntegrationsEnable
         </EuiFlexItem>
       )}
       <EuiFlexItem grow={false}>
-        <EuiFieldSearch
-          fullWidth
-          autoFocus
-          value={searchTerm}
-          onChange={(event) => setSearchTerm(event.target.value)}
-          placeholder={i18n.translate(
-            'xpack.fleet.addIntegrationModal.catalogue.searchPlaceholder',
-            { defaultMessage: 'Search for integrations' }
-          )}
-          aria-label={i18n.translate('xpack.fleet.addIntegrationModal.catalogue.searchAriaLabel', {
-            defaultMessage: 'Search for integrations',
-          })}
-          data-test-subj="fleetCatalogueSearch"
-        />
+        <EuiFlexGroup gutterSize="s" alignItems="center" wrap responsive={false}>
+          <EuiFlexItem
+            css={css`
+              min-width: ${euiTheme.base * 15}px;
+            `}
+          >
+            <EuiFieldSearch
+              compressed
+              fullWidth
+              autoFocus
+              value={searchTerm}
+              onChange={(event) => setSearchTerm(event.target.value)}
+              placeholder={i18n.translate(
+                'xpack.fleet.addIntegrationModal.catalogue.searchPlaceholder',
+                { defaultMessage: 'Search for integrations' }
+              )}
+              aria-label={i18n.translate(
+                'xpack.fleet.addIntegrationModal.catalogue.searchAriaLabel',
+                {
+                  defaultMessage: 'Search for integrations',
+                }
+              )}
+              data-test-subj="fleetCatalogueSearch"
+            />
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiFilterGroup compressed>
+              <SortFilter sort={sort} onChange={setSort} />
+              {showSetupMethodFilter && (
+                <SetupMethodFilter selectedMethods={setupMethods} onChange={setSetupMethods} />
+              )}
+            </EuiFilterGroup>
+          </EuiFlexItem>
+        </EuiFlexGroup>
       </EuiFlexItem>
       <EuiFlexItem
         css={css`

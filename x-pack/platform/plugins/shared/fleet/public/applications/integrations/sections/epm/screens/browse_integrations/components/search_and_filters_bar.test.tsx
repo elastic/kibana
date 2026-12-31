@@ -211,7 +211,18 @@ describe('SearchAndFiltersBar', () => {
       const { getByTestId } = renderSearchAndFiltersBar();
       const sortButton = getByTestId('browseIntegrations.searchBar.sortBtn');
 
-      expect(sortButton).toHaveTextContent('A-Z');
+      expect(sortButton).toHaveTextContent('Sort: A-Z');
+    });
+
+    it('writes the selected sort option to the URL', () => {
+      const addUrlFilters = jest.fn();
+      mockUseAddUrlFilters.mockReturnValue(addUrlFilters);
+
+      const { getByTestId } = renderSearchAndFiltersBar();
+      fireEvent.click(getByTestId('browseIntegrations.searchBar.sortBtn'));
+      fireEvent.click(getByTestId('browseIntegrations.searchBar.sortByZAOption'));
+
+      expect(addUrlFilters).toHaveBeenCalledWith({ sort: 'z-a' });
     });
   });
 
@@ -254,7 +265,7 @@ describe('SearchAndFiltersBar', () => {
 
       // Sort button should show selection
       const sortButton = getByTestId('browseIntegrations.searchBar.sortBtn');
-      expect(sortButton).toHaveTextContent('A-Z');
+      expect(sortButton).toHaveTextContent('Sort: A-Z');
     });
   });
 });

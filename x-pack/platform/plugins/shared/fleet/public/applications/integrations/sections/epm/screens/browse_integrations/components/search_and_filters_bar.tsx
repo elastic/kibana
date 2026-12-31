@@ -61,10 +61,11 @@ export const StickyFlexItem = styled(EuiFlexItem)`
   padding-top: ${(props) => props.theme.euiTheme.size.m};
 `;
 
-const SortFilter: React.FC = () => {
-  const urlFilters = useUrlFilters();
-  const addUrlFilters = useAddUrlFilters();
-
+/** Sorts the integrations; the caller keeps the sort state and renders the filter group. */
+export const SortFilter: React.FC<{
+  sort?: BrowseIntegrationSortType;
+  onChange: (sort: BrowseIntegrationSortType) => void;
+}> = ({ sort, onChange }) => {
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const togglePopover = useCallback(() => setIsOpen((prevIsOpen) => !prevIsOpen), []);
   const closePopover = useCallback(() => setIsOpen(false), []);
@@ -114,58 +115,61 @@ const SortFilter: React.FC = () => {
   );
 
   const selectedOption = useMemo(() => {
-    if (!urlFilters.sort) {
+    if (!sort) {
       return options[0];
     }
 
-    return options.find((option) => option.key === urlFilters.sort) ?? options[0];
-  }, [urlFilters.sort, options]);
+    return options.find((option) => option.key === sort) ?? options[0];
+  }, [sort, options]);
 
   return (
-    <EuiFilterGroup compressed>
-      <EuiPopover
-        id="browseIntegrationsSortPopover"
-        aria-label={i18n.translate(
-          'xpack.fleet.epm.browseIntegrations.searchAndFilterBar.sortPopoverAriaLabel',
-          { defaultMessage: 'Sort options' }
-        )}
-        isOpen={isOpen}
-        closePopover={closePopover}
-        panelPaddingSize="s"
-        button={
-          <EuiFilterButton
-            data-test-subj="browseIntegrations.searchBar.sortBtn"
-            iconType="chevronSingleDown"
-            onClick={togglePopover}
-            isSelected={isOpen}
-          >
-            {selectedOption.label}
-          </EuiFilterButton>
-        }
-      >
-        <EuiSelectable
-          searchable={false}
-          singleSelection={true}
-          options={options}
-          onChange={(newOptions) => {
-            const selected = newOptions.find((option) => option.checked);
-            if (selected) {
-              addUrlFilters({ sort: selected.key as BrowseIntegrationSortType });
-              closePopover();
-            }
-          }}
-          listProps={{
-            showIcons: false,
-          }}
+    <EuiPopover
+      id="browseIntegrationsSortPopover"
+      aria-label={i18n.translate(
+        'xpack.fleet.epm.browseIntegrations.searchAndFilterBar.sortPopoverAriaLabel',
+        { defaultMessage: 'Sort options' }
+      )}
+      isOpen={isOpen}
+      closePopover={closePopover}
+      panelPaddingSize="s"
+      button={
+        <EuiFilterButton
+          data-test-subj="browseIntegrations.searchBar.sortBtn"
+          iconType="chevronSingleDown"
+          onClick={togglePopover}
+          isSelected={isOpen}
         >
-          {(list) => list}
-        </EuiSelectable>
-      </EuiPopover>
-    </EuiFilterGroup>
+          <FormattedMessage
+            id="xpack.fleet.epm.browseIntegrations.searchAndFilterBar.sortButtonLabel"
+            defaultMessage="Sort: {sortOption}"
+            values={{ sortOption: selectedOption.label }}
+          />
+        </EuiFilterButton>
+      }
+    >
+      <EuiSelectable
+        searchable={false}
+        singleSelection={true}
+        options={options}
+        onChange={(newOptions) => {
+          const selected = newOptions.find((option) => option.checked);
+          if (selected) {
+            onChange(selected.key as BrowseIntegrationSortType);
+            closePopover();
+          }
+        }}
+        listProps={{
+          showIcons: false,
+        }}
+      >
+        {(list) => list}
+      </EuiSelectable>
+    </EuiPopover>
   );
 };
 
-const SetupMethodFilter: React.FC<{
+/** Filters the integrations by how they collect data. Renders nothing where agentless isn't available. */
+export const SetupMethodFilter: React.FC<{
   selectedMethods?: SetupMethodFilterType[];
   onChange: (methods: SetupMethodFilterType[]) => void;
 }> = ({ selectedMethods = [], onChange }) => {
@@ -178,8 +182,8 @@ const SetupMethodFilter: React.FC<{
     () => [
       {
         label: i18n.translate(
-          'xpack.fleet.epm.browseIntegrations.searchAndFilterBar.setupMethodAgentlessOption',
-          { defaultMessage: 'Managed Integration' }
+          'xpack.fleet.epm.browseIntegrations.searchAndFilterBar.setupMethodAgentlessOptionLabel',
+          { defaultMessage: 'Agentless' }
         ),
         key: SETUP_METHOD_AGENTLESS,
         checked: selectedMethods.includes(SETUP_METHOD_AGENTLESS) ? 'on' : undefined,
@@ -187,8 +191,8 @@ const SetupMethodFilter: React.FC<{
       },
       {
         label: i18n.translate(
-          'xpack.fleet.epm.browseIntegrations.searchAndFilterBar.setupMethodElasticAgentOption',
-          { defaultMessage: 'Elastic Agent' }
+          'xpack.fleet.epm.browseIntegrations.searchAndFilterBar.setupMethodAgentOptionLabel',
+          { defaultMessage: 'Agent' }
         ),
         key: SETUP_METHOD_ELASTIC_AGENT,
         checked: selectedMethods.includes(SETUP_METHOD_ELASTIC_AGENT) ? 'on' : undefined,
@@ -221,8 +225,8 @@ const SetupMethodFilter: React.FC<{
     <EuiPopover
       id="browseIntegrationsSetupMethodPopover"
       aria-label={i18n.translate(
-        'xpack.fleet.epm.browseIntegrations.searchAndFilterBar.setupMethodPopoverAriaLabel',
-        { defaultMessage: 'Ingestion method options' }
+        'xpack.fleet.epm.browseIntegrations.searchAndFilterBar.howToCollectPopoverAriaLabel',
+        { defaultMessage: 'How to collect options' }
       )}
       isOpen={isOpen}
       closePopover={closePopover}
@@ -238,8 +242,8 @@ const SetupMethodFilter: React.FC<{
           numActiveFilters={activeCount}
         >
           <FormattedMessage
-            id="xpack.fleet.epm.browseIntegrations.searchAndFilterBar.setupMethodLabel"
-            defaultMessage="Ingestion method"
+            id="xpack.fleet.epm.browseIntegrations.searchAndFilterBar.howToCollectLabel"
+            defaultMessage="How to collect"
           />
         </EuiFilterButton>
       }
@@ -518,6 +522,13 @@ export const SearchAndFiltersBar: React.FC<SearchAndFiltersBarProps> = ({
     [addUrlFilters]
   );
 
+  const handleSortChange = useCallback(
+    (sort: BrowseIntegrationSortType) => {
+      addUrlFilters({ sort });
+    },
+    [addUrlFilters]
+  );
+
   const handleSignalChange = useCallback(
     (signals: SignalFilterType[]) => {
       addUrlFilters({ signal: signals.length > 0 ? signals : undefined });
@@ -590,7 +601,9 @@ export const SearchAndFiltersBar: React.FC<SearchAndFiltersBarProps> = ({
         </EuiFlexItem>
 
         <EuiFlexItem grow={false}>
-          <SortFilter />
+          <EuiFilterGroup compressed>
+            <SortFilter sort={urlFilters.sort} onChange={handleSortChange} />
+          </EuiFilterGroup>
         </EuiFlexItem>
       </EuiFlexGroup>
 

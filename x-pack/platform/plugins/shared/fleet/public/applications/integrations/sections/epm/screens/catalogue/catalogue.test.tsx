@@ -19,6 +19,12 @@ const mockUseGetSettingsQuery = jest.fn();
 const mockUseAuthz = jest.fn();
 const mockUseLocalSearch = jest.fn();
 const mockGridColumn = jest.fn();
+const mockUseAgentless = jest.fn();
+
+jest.mock(
+  '../../../../../fleet/sections/agent_policy/create_package_policy_page/single_page_layout/hooks/setup_technology',
+  () => ({ useAgentless: () => mockUseAgentless() })
+);
 
 jest.mock('../../components/no_epr_callout', () => ({
   NoEprCallout: ({ statusCode }: { statusCode?: number }) => (
@@ -149,6 +155,7 @@ describe('Catalogue', () => {
     mockUseAuthz.mockReturnValue({ fleet: { readSettings: true } });
     mockUseGetSettingsQuery.mockReturnValue({ data: undefined, isFetched: true });
     mockUseAvailablePackages.mockReturnValue(availablePackages());
+    mockUseAgentless.mockReturnValue({ isAgentlessEnabled: true });
   });
 
   const renderCatalogue = (props: Partial<React.ComponentProps<typeof Catalogue>> = {}) =>
@@ -386,6 +393,49 @@ describe('Catalogue', () => {
 
     expect(shownCardIds()).toEqual(['epr:mysql']);
   });
+
+  it('sorts the integrations', () => {
+    renderCatalogue();
+
+    fireEvent.click(screen.getByTestId('browseIntegrations.searchBar.sortBtn'));
+    fireEvent.click(screen.getByTestId('browseIntegrations.searchBar.sortByZAOption'));
+
+    expect(screen.getByTestId('browseIntegrations.searchBar.sortBtn')).toHaveTextContent(
+      'Sort: Z-A'
+    );
+    expect(shownCardIds()).toEqual(['collection:nginx', 'epr:mysql', 'epr:aws-cloudtrail']);
+  });
+
+  it('filters by ingestion method', () => {
+    mockUseAvailablePackages.mockReturnValue(
+      availablePackages({
+        allCards: [{ ...awsCloudtrail, supportsAgentless: true }, mysql, nginxCollection],
+      })
+    );
+    renderCatalogue();
+
+    fireEvent.click(screen.getByTestId('browseIntegrations.searchBar.setupMethodBtn'));
+    fireEvent.click(screen.getByTestId('browseIntegrations.searchBar.setupMethodAgentlessOption'));
+
+    expect(shownCardIds()).toEqual(['epr:aws-cloudtrail']);
+  });
+
+  it.each([
+    ['agentless is not available', false, undefined],
+    ['the host allows one deployment mode', true, ['default' as const]],
+  ])(
+    'hides the ingestion method filter when %s',
+    (_, isAgentlessEnabled, allowedDeploymentModes) => {
+      mockUseAgentless.mockReturnValue({ isAgentlessEnabled });
+
+      renderCatalogue({ allowedDeploymentModes });
+
+      expect(
+        screen.queryByTestId('browseIntegrations.searchBar.setupMethodBtn')
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId('browseIntegrations.searchBar.sortBtn')).toBeInTheDocument();
+    }
+  );
 
   it('shows a loading state', () => {
     mockUseAvailablePackages.mockReturnValue(

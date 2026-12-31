@@ -60,6 +60,31 @@ test.describe('Fleet Add integration modal', { tag: ['@local-stateful-classic'] 
     expect(page.url()).toBe(hostUrl);
   });
 
+  test('sorts the integrations', async ({ page }) => {
+    await page.testSubj.click('hostOpenAddIntegration');
+    const modal = page.testSubj.locator('fleetAddIntegrationModal');
+    const cardIds = () =>
+      modal
+        .locator('[data-test-subj^="integration-card:"]')
+        .evaluateAll((cards) => cards.map((card) => card.getAttribute('data-test-subj')));
+    const aToZ = [
+      'integration-card:epr:apache',
+      'integration-card:epr:apache-logs',
+      'integration-card:epr:apache-metrics',
+      'integration-card:epr:mysql',
+      'integration-card:epr:nginx',
+      'integration-card:collection:redis',
+    ];
+    await expect(modal.getByTestId('integration-card:collection:redis')).toBeVisible();
+    expect(await cardIds()).toStrictEqual(aToZ);
+
+    await modal.getByTestId('browseIntegrations.searchBar.sortBtn').click();
+    await page.testSubj.click('browseIntegrations.searchBar.sortByZAOption');
+
+    await expect(modal.getByTestId('browseIntegrations.searchBar.sortBtn')).toHaveText('Sort: Z-A');
+    expect(await cardIds()).toStrictEqual([...aToZ].reverse());
+  });
+
   test('lists the variants of a collection and reports the picked one', async ({ page }) => {
     const hostUrl = page.url();
 
