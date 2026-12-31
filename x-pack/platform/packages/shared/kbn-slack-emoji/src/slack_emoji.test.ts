@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EMOJI_DATA_VERSION } from './emoji_data_version';
+import { EMOJI_DATA_COMMIT, EMOJI_DATA_VERSION } from './emoji_data_version';
 import slackEmoji from './slack_emoji.json';
 
 const REGENERATE =
@@ -13,10 +13,10 @@ const REGENERATE =
 
 describe('slack_emoji.json', () => {
   it('is generated from the pinned iamcal/emoji-data release', () => {
-    const { version } = slackEmoji;
-    if (version !== EMOJI_DATA_VERSION) {
+    const { version, commit } = slackEmoji;
+    if (version !== EMOJI_DATA_VERSION || commit !== EMOJI_DATA_COMMIT) {
       throw new Error(
-        `slack_emoji.json was generated from iamcal/emoji-data ${version}, but ${EMOJI_DATA_VERSION} is pinned. CI regenerates it on pull requests; to do it yourself, run: ${REGENERATE}`
+        `slack_emoji.json was generated from iamcal/emoji-data ${version} (${commit}), but ${EMOJI_DATA_VERSION} (${EMOJI_DATA_COMMIT}) is pinned. CI regenerates it on pull requests; to do it yourself, run: ${REGENERATE}`
       );
     }
   });

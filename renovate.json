@@ -2692,7 +2692,7 @@
         "^x-pack/platform/packages/shared/kbn-slack-emoji/src/emoji_data_version\\.ts$"
       ],
       "matchStrings": [
-        "// renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nexport const EMOJI_DATA_VERSION = '(?<currentValue>[^']+)';"
+        "// renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nexport const EMOJI_DATA_VERSION = '(?<currentValue>[^']+)';\\nexport const EMOJI_DATA_COMMIT = '(?<currentDigest>[0-9a-f]{40})';"
       ],
       "versioningTemplate": "semver"
     },
