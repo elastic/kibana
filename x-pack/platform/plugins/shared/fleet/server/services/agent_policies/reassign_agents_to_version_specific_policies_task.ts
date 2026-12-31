@@ -59,9 +59,18 @@ const getAgentVersionsOfVariant = async (
       agent_versions: { terms: { field: 'agent.version', size: MAX_AGENT_VERSIONS_PER_MINOR } },
     },
   });
-  const buckets =
-    (aggregations?.agent_versions as { buckets?: Array<{ key: string }> } | undefined)?.buckets ??
-    [];
+  const agentVersionsAgg = aggregations?.agent_versions as
+    | { buckets?: Array<{ key: string }>; sum_other_doc_count?: number }
+    | undefined;
+  if (agentVersionsAgg?.sum_other_doc_count) {
+    // The agents on the versions that were cut off are reassigned by the periodic assignment task
+    appContextService
+      .getLogger()
+      .warn(
+        `More than ${MAX_AGENT_VERSIONS_PER_MINOR} distinct agent versions for variant ${variantVersion}, agents of the other versions are not reassigned now`
+      );
+  }
+  const buckets = agentVersionsAgg?.buckets ?? [];
   return buckets
     .map(({ key }) => key)
     .filter((agentVersion) => resolveVariantVersion(agentVersion) === variantVersion);

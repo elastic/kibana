@@ -274,6 +274,25 @@ describe('getVersionSpecificPolicies', () => {
     ]);
   });
 
+  it('evaluates package level conditions against the version of the variant', async () => {
+    const policies = await getVersionSpecificPolicies(
+      soClient,
+      fleetServerPolicy,
+      {
+        id: 'policy1',
+        inputs: [{ id: 'from-9.4.5', meta: { package: { agentVersion: '>=9.4.5' } } }],
+      } as any,
+      ['9.4.6', '9.4']
+    );
+    // `9.4` is coerced to `9.4.0`, so only the patch variant keeps the input that needs `>=9.4.5`
+    expect(
+      policies.map(({ policy_id: id, data }) => [id, (data.inputs as any[]).map((i) => i.id)])
+    ).toEqual([
+      ['policy1#9.4.6', ['from-9.4.5']],
+      ['policy1#9.4', []],
+    ]);
+  });
+
   it('should create version specific policies with common agent versions and both package and template level condition', async () => {
     const policies = await getVersionSpecificPolicies(soClient, fleetServerPolicy, {
       id: 'policyBothConditions',

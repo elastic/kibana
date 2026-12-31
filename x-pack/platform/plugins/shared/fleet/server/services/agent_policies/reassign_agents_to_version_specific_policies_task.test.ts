@@ -6,6 +6,7 @@
  */
 
 import * as AgentService from '../agents';
+import { appContextService } from '../app_context';
 
 import { reassignAgentsToVersionSpecificPolicies } from './reassign_agents_to_version_specific_policies_task';
 import { getPatchVariantVersionsForMinors } from '../../../common/services/otel_component_versions';
@@ -19,6 +20,7 @@ jest.mock('../app_context', () => ({
   appContextService: {
     getLogger: jest.fn().mockReturnValue({
       debug: jest.fn(),
+      warn: jest.fn(),
     }),
     getInternalUserESClient: jest.fn(),
     getInternalUserSOClientWithoutSpaceExtension: jest.fn(),
@@ -113,6 +115,29 @@ describe('ReassignAgentsToVersionSpecificPoliciesTask', () => {
         },
         variantPolicyId
       );
+    });
+
+    it('warns and reassigns the agents of the versions read when there are more versions', async () => {
+      jest
+        .mocked(AgentService.getAgentsByKuery)
+        .mockImplementation(async (_esClient, _soClient, { aggregations }) => ({
+          total: 1,
+          agents: [],
+          page: 1,
+          perPage: 0,
+          ...(aggregations
+            ? {
+                aggregations: {
+                  agent_versions: { buckets: [{ key: '9.4.6' }], sum_other_doc_count: 5 },
+                } as any,
+              }
+            : {}),
+        }));
+      await reassignAgentsToVersionSpecificPolicies('policy-with-agents#9.4.6');
+      expect(appContextService.getLogger().warn).toHaveBeenCalledWith(
+        expect.stringContaining('More than 200 distinct agent versions')
+      );
+      expect(AgentService.reassignAgents).toHaveBeenCalled();
     });
 
     it('does nothing when no agent maps to the variant', async () => {

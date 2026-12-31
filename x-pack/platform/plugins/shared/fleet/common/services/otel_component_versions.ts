@@ -48,6 +48,16 @@ export const getPatchVariantVersions = (
   return [...versions].sort(compare);
 };
 
+// `getPatchVariantVersions()` of the default table, computed once: `resolveVariantVersion` runs per agent
+const DEFAULT_PATCH_VARIANT_VERSIONS = getPatchVariantVersions();
+
+const getPatchVariantVersionsOf = (
+  featureVersions: Readonly<Record<string, readonly string[]>>
+): string[] =>
+  featureVersions === OTEL_FEATURE_MIN_AGENT_VERSIONS
+    ? DEFAULT_PATCH_VARIANT_VERSIONS
+    : getPatchVariantVersions(featureVersions);
+
 /**
  * Patch variant versions of the given minors, e.g. `['9.4']` -> `['9.4.3', '9.4.6']`.
  */
@@ -56,7 +66,7 @@ export const getPatchVariantVersionsForMinors = (
   featureVersions: Readonly<Record<string, readonly string[]>> = OTEL_FEATURE_MIN_AGENT_VERSIONS
 ): string[] => {
   const minorSet = new Set(minors);
-  return getPatchVariantVersions(featureVersions).filter((version) =>
+  return getPatchVariantVersionsOf(featureVersions).filter((version) =>
     minorSet.has(toMinor(version) ?? '')
   );
 };
@@ -75,7 +85,7 @@ export const resolveVariantVersion = (
     return null;
   }
   const minor = `${coerced.major}.${coerced.minor}`;
-  const patchVariant = getPatchVariantVersions(featureVersions)
+  const patchVariant = getPatchVariantVersionsOf(featureVersions)
     .filter((version) => toMinor(version) === minor && compare(coerced, version) >= 0)
     .at(-1);
   return patchVariant ?? minor;
