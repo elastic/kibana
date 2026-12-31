@@ -8,6 +8,7 @@
  */
 
 import type { ConnectorSpec } from '@kbn/connector-specs';
+import { parse } from 'yaml';
 import { z } from '@kbn/zod/v4';
 import { pickAuth, portConnector } from './port_connector';
 import type { AuthRewrite } from './secret_auth';
@@ -143,5 +144,41 @@ describe('portConnector', () => {
     } as unknown as ConnectorSpec);
     expect(Object.keys(withLiteral.actions)).toEqual(['literal']);
     expect(withLiteral.skippedActions).toMatchObject({ one: { code: 'handler_default' } });
+  });
+
+  it('builds a spec whose test and config come from its own actions', async () => {
+    interface Context {
+      readonly client: { get: (url: string) => Promise<{ data: unknown }> };
+      readonly config: Record<string, string>;
+    }
+    const read = (url: (config: Record<string, string>) => string) => ({
+      input: z.object({}),
+      scope: 'read',
+      handler: async ({ client, config }: Context) => (await client.get(url(config))).data,
+    });
+    const port = await portConnector({
+      metadata: {
+        id: '.test',
+        displayName: 'Test',
+        description: 'Test',
+        minimumLicense: 'enterprise',
+        supportedFeatureIds: ['workflows'],
+      },
+      auth: { types: ['bearer'] },
+      schema: z.object({ apiUrl: z.url(), team: z.string() }),
+      actions: {
+        one: read(({ apiUrl, team }) => `${apiUrl}/items?team=${team}`),
+        two: read(({ apiUrl }) => `${apiUrl}/users`),
+      },
+    } as unknown as ConnectorSpec);
+
+    const both = parse(port.specFor?.(['one', 'two'])?.yaml ?? '');
+    expect(both.test.description).toBe('Calls one.');
+    expect(Object.keys(both.config.properties).sort()).toEqual(['baseUrl', 'team']);
+
+    const second = parse(port.specFor?.(['two'])?.yaml ?? '');
+    expect(Object.keys(second.actions)).toEqual(['two']);
+    expect(second.test.description).toBe('Calls two.');
+    expect(Object.keys(second.config.properties)).toEqual(['baseUrl']);
   });
 });

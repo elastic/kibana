@@ -7,7 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { collectPortability } from './collect_portability';
+import { parse } from 'yaml';
+import { checkDeclarativeSpec } from './check_declarative_spec';
+import { collectPortability, collectPortabilityWithSpecs } from './collect_portability';
 
 describe('collectPortability', () => {
   it('gives every action of a connector a state and its vendor-spec facts', async () => {
@@ -28,6 +30,31 @@ describe('collectPortability', () => {
       expect(document.blocker).toBe('never');
     }
   }, 120_000);
+
+  it('gives a spec with the actions it calls portable, which the parser accepts', async () => {
+    // Mattermost loses listTeams to the run against the vendor's spec, after the port took it.
+    const { documents, specs } = await collectPortabilityWithSpecs({
+      connectorIds: ['abuseipdb', 'gmail', 'mattermost', 'postgresql'],
+    });
+
+    expect(specs.map(({ connectorId }) => connectorId)).not.toContain('.postgresql');
+    expect(specs.map(({ connectorId }) => connectorId)).toContain('.abuseipdb');
+    // Gmail's writes check the granted scope before they make the request.
+    expect(specs.find(({ connectorId }) => connectorId === '.gmail')?.missing).toContain(
+      'markAsRead'
+    );
+    expect(specs.find(({ connectorId }) => connectorId === '.abuseipdb')?.missing).toEqual([]);
+    for (const { connectorId, yaml = '', missing } of specs) {
+      const portable = documents.filter(
+        ({ connector_id: id, state }) => id === connectorId && state === 'portable'
+      );
+      expect(checkDeclarativeSpec(yaml)).toEqual({
+        valid: true,
+        actions: portable.map(({ action }) => action).filter((name) => !missing.includes(name)),
+      });
+      expect(parse(yaml)).toMatchObject({ schemaVersion: 1, id: connectorId });
+    }
+  }, 300_000);
 
   it('carries the exemption of a connector that can have no vendor spec', async () => {
     const documents = await collectPortability({ connectorIds: ['cisco_ftd'] });

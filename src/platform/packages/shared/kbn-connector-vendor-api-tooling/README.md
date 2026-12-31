@@ -38,7 +38,7 @@ Paths are relative to this package's root unless they say otherwise, and command
 | `record_connectors/response_checks/` | The boundary, pagination and error response checks. |
 | `record_connectors/connector_coverage/` | `--coverage`: which connectors are recorded, exempt or neither, and what they talk to. |
 | `drift_checking/` | `detectDrift`, which compares the artifacts with the latest specs, and the report it writes (`drift_types.ts`, `drift_coverage.ts`). It builds on `spec_diff/` (what changed between two snapshots), `graphql/` (the same for GraphQL schemas), `sources/` (checking each source against its latest version) and `actions/` (what a change means for the actions that call it). `handle_detected_drift/` holds `surfaceDrift`, which turns the report into issues and the refresh PR (`drift_issue/`, `refresh_pr/`). |
-| `portability/` | `--portability`: whether Kibana's declarative connector format can express each action. It runs every handler against a recording client, turns the request into a declarative action that Kibana's own parser has to accept, and joins the result with what the package knows of the vendor's spec. See [Portability to the declarative format](#portability-to-the-declarative-format). |
+| `portability/` | `--portability`, `--write-specs`: whether Kibana's declarative connector format can express each action. It runs every handler against a recording client, turns the request into a declarative action that Kibana's own parser has to accept, and joins the result with what the package knows of the vendor's spec. See [Portability to the declarative format](#portability-to-the-declarative-format). |
 
 `src/record_connectors/connector_spec_vendor_api_contract.test.ts` is the contract test that runs all of this for every recorded connector.
 
@@ -681,7 +681,15 @@ Connectors can also ship out of band as declarative specs: one templated HTTP re
 node scripts/connector_vendor_api --portability
 ```
 
-It writes one JSON document per action as NDJSON (default `target/connector_vendor_api/portability.ndjson`, or `--report`; `--json` writes one JSON array to `portability.json` instead), without network access. It takes about a minute for every connector. Each document has:
+To port the connectors, write the specs too, one `<connector id>.yaml` each:
+
+```bash
+node scripts/connector_vendor_api --portability --write-specs <folder> [--connector <id>]
+```
+
+A spec holds the actions the report calls `portable`, and has been read by Kibana's own parser. A connector gets none when it has no usable test request, which a spec needs; the command names those. It also names the portable actions a spec lacks: their handlers check something, such as a granted OAuth scope, before making the request, so the request was never recorded.
+
+The report has one JSON document per action as NDJSON (default `target/connector_vendor_api/portability.ndjson`, or `--report`; `--json` writes one JSON array to `portability.json` instead), without network access. It takes about a minute for every connector. Each document has:
 
 - `connector_id` and `action`.
 - `state`: `portable` when the format can express the action today, `not_portable` when it can't. Whether the action is already ported is not known here, as the declarative specs live elsewhere.

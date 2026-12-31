@@ -174,16 +174,24 @@ const toResults = (
   });
 };
 
+/** What porting connectors gives: a result per action, and how to build each connector's spec. */
+export interface PortedConnectors {
+  readonly results: PortabilityResult[];
+  /** By `metadata.id`, for the connectors that have one. */
+  readonly specFor: ReadonlyMap<string, NonNullable<ConnectorPort['specFor']>>;
+}
+
 /**
  * Whether Kibana's declarative connector format can express each action of each connector in
  * `@kbn/connector-specs`: every action runs with placeholder inputs against a recording client, and
  * the single request it makes becomes a declarative action Kibana's own parser has to accept.
  */
-export const portConnectors = async ({ connectorIds }: PortConnectorsOptions = {}): Promise<
-  PortabilityResult[]
-> => {
+export const portConnectorsWithSpecs = async ({
+  connectorIds,
+}: PortConnectorsOptions = {}): Promise<PortedConnectors> => {
   const wanted = connectorIds?.map(toConnectorId);
   const results: PortabilityResult[] = [];
+  const specFor = new Map<string, NonNullable<ConnectorPort['specFor']>>();
   for (const { connector: spec, specModule } of await listConnectors()) {
     if (wanted && !wanted.includes(spec.metadata.id)) {
       continue;
@@ -196,6 +204,14 @@ export const portConnectors = async ({ connectorIds }: PortConnectorsOptions = {
       port = failedPort(error);
     }
     results.push(...toResults(spec, port, facts));
+    if (port.specFor) {
+      specFor.set(spec.metadata.id, port.specFor);
+    }
   }
-  return results;
+  return { results, specFor };
 };
+
+/** The results of `portConnectorsWithSpecs` alone. */
+export const portConnectors = async (
+  options: PortConnectorsOptions = {}
+): Promise<PortabilityResult[]> => (await portConnectorsWithSpecs(options)).results;

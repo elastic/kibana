@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { difference } from 'lodash';
 import { readExemptions } from '../record_connectors/connector_coverage/exemptions';
 import { listConnectors } from '../shared/common/find_connector';
 import { readManifest } from '../shared/common/vendor_api_files';
@@ -15,7 +16,7 @@ import { PORTABILITY_CODES } from './portability_codes';
 import type { PortConnectorsOptions } from './port_connectors';
 import type { EmulatorEvidence } from './emulator_evidence';
 import { confirmedCode, gatherEmulatorEvidence, needsEmulatorEvidence } from './emulator_evidence';
-import { portConnectors } from './port_connectors';
+import { portConnectorsWithSpecs } from './port_connectors';
 import type { VendorSpecStatus } from './vendor_spec_facts';
 import { vendorSpecFactsOf } from './vendor_spec_facts';
 
@@ -53,12 +54,27 @@ export interface PortabilityDocument {
   readonly exemption_blocked_by: number | null;
 }
 
-/** One portability document per action of every connector in `all_specs.ts`, or of `connectorIds`. */
-export const collectPortability = async (
+/** The declarative spec of a connector's portable actions. */
+export interface PortedSpec {
+  readonly connectorId: string;
+  /** `undefined` when no request can test the connector, which a spec needs. */
+  readonly yaml: string | undefined;
+  /**
+   * The portable actions it lacks: all of them without a spec, otherwise those whose handler stops
+   * at a check of its own before it makes the request the spec would hold.
+   */
+  readonly missing: readonly string[];
+}
+
+/**
+ * The portability documents of `collectPortability`, and the spec of each connector with a portable
+ * action, which holds the actions the documents call portable, but for its `missing` ones.
+ */
+export const collectPortabilityWithSpecs = async (
   options: PortConnectorsOptions = {}
-): Promise<PortabilityDocument[]> => {
+): Promise<{ documents: PortabilityDocument[]; specs: PortedSpec[] }> => {
   const exemptions = readExemptions();
-  const results = await portConnectors(options);
+  const { results, specFor } = await portConnectorsWithSpecs(options);
   const found = new Map(
     (await listConnectors()).map((entry) => [entry.connector.metadata.id, entry])
   );
@@ -97,7 +113,7 @@ export const collectPortability = async (
     }
   }
 
-  return results.map((result): PortabilityDocument => {
+  const documents = results.map((result): PortabilityDocument => {
     const { connector, action, state, reason, loosened, reshaped } = result;
     const facts = factsOf(result);
     const seen = evidence.get(`${connector} ${action}`);
@@ -122,4 +138,20 @@ export const collectPortability = async (
       exemption_blocked_by: facts.exemptionBlockedBy,
     };
   });
+
+  const portable = Object.groupBy(
+    documents.filter(({ state }) => state === 'portable'),
+    ({ connector_id: id }) => id
+  );
+  const specs = Object.entries(portable).map(([connectorId, actions = []]): PortedSpec => {
+    const names = actions.map(({ action }) => action);
+    const spec = specFor.get(connectorId)?.(names);
+    return { connectorId, yaml: spec?.yaml, missing: difference(names, spec?.actions ?? []) };
+  });
+  return { documents, specs };
 };
+
+/** One portability document per action of every connector in `all_specs.ts`, or of `connectorIds`. */
+export const collectPortability = async (
+  options: PortConnectorsOptions = {}
+): Promise<PortabilityDocument[]> => (await collectPortabilityWithSpecs(options)).documents;
