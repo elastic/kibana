@@ -32,6 +32,10 @@ import { handleModelRefusal, logModelRefusal } from '../helpers/handle_model_ref
 /** Span attribute set on the active refine span when a refusal made the node return the unrefined results. */
 export const REFINE_REFUSAL_FALLBACK_ATTRIBUTE = 'attack_discovery.refine_refusal_fallback';
 
+/** Span attribute set on the active refine span when running out of retries made the node return the unrefined results. */
+export const REFINE_RETRIES_EXHAUSTED_FALLBACK_ATTRIBUTE =
+  'attack_discovery.refine_retries_exhausted_fallback';
+
 export const getRefineNode = <T extends GraphInsightTypes>({
   llm,
   logger,
@@ -85,33 +89,43 @@ export const getRefineNode = <T extends GraphInsightTypes>({
     // when the retries or the hallucination limit are exhausted, the unrefined results are the answer. With
     // `useUnrefined`, the counters go back to what they were: the invoke wrappers run `throwIfErrorCountsExceeded`
     // after the graph finishes, and it throws once a counter reaches its limit even when there are discoveries.
+    const getLimitsReached = ({
+      generationAttempts: attempts,
+      hallucinationFailures: failures,
+    }: Pick<BaseGraphState<T>, 'generationAttempts' | 'hallucinationFailures'>) => ({
+      maxHallucinationFailuresReached: getMaxHallucinationFailuresReached({
+        hallucinationFailures: failures,
+        maxHallucinationFailures,
+      }),
+      maxRetriesReached: getMaxRetriesReached({
+        generationAttempts: attempts,
+        maxGenerationAttempts,
+      }),
+    });
+
     const withUnrefinedFallback = (nextState: BaseGraphState<T>): BaseGraphState<T> => {
       if (onRetriesExhausted !== 'useUnrefined' || !unrefinedResults?.length) {
         return nextState;
       }
 
-      const exhausted = getUseUnrefinedResults({
-        maxHallucinationFailuresReached: getMaxHallucinationFailuresReached({
-          hallucinationFailures: nextState.hallucinationFailures,
-          maxHallucinationFailures,
-        }),
-        maxRetriesReached: getMaxRetriesReached({
-          generationAttempts: nextState.generationAttempts,
-          maxGenerationAttempts,
-        }),
-      });
+      const limitsReached = getLimitsReached(nextState);
 
-      if (!exhausted) {
+      if (!getUseUnrefinedResults(limitsReached)) {
         return nextState;
       }
 
-      logger?.warn(
-        `refine node is using the unrefined results from the generate call on attempt ${generationAttempts}, because the refine call ran out of retries`
-      );
+      const limit = limitsReached.maxHallucinationFailuresReached
+        ? `the hallucination limit (${maxHallucinationFailures})`
+        : `the generation attempt limit (${maxGenerationAttempts})`;
+      const fallbackMessage = `refine node is using the unrefined results from the generate call on attempt ${generationAttempts}, because ${limit} was reached`;
+
+      logger?.warn(fallbackMessage);
+      trace.getActiveSpan()?.setAttribute(REFINE_RETRIES_EXHAUSTED_FALLBACK_ATTRIBUTE, true);
 
       return {
         ...nextState,
         insights: unrefinedResults,
+        errors: [...nextState.errors, fallbackMessage],
         generationAttempts,
         hallucinationFailures,
       };
@@ -242,21 +256,10 @@ export const getRefineNode = <T extends GraphInsightTypes>({
           `refine node raw response that failed to parse (${llm._llmType()}) from attempt ${generationAttempts}:\n${rawResponse}`
       );
 
-      const maxRetriesReached = getMaxRetriesReached({
-        generationAttempts: generationAttempts + 1,
-        maxGenerationAttempts,
-      });
-
-      const maxHallucinationFailuresReached = getMaxHallucinationFailuresReached({
-        hallucinationFailures,
-        maxHallucinationFailures,
-      });
-
       // we will use the unrefined results if we have reached the maximum number of retries or hallucination failures:
-      const useUnrefinedResults = getUseUnrefinedResults({
-        maxHallucinationFailuresReached,
-        maxRetriesReached,
-      });
+      const useUnrefinedResults = getUseUnrefinedResults(
+        getLimitsReached({ generationAttempts: generationAttempts + 1, hallucinationFailures })
+      );
 
       if (useUnrefinedResults) {
         logger?.debug(

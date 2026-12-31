@@ -29,7 +29,11 @@ import {
 import { getAttackDiscoveriesGenerationSchema } from '../../../../../attack_discovery/graphs/default_attack_discovery_graph/schemas';
 import type { AttackDiscoveryGraphState } from '../../../../types';
 import { getChainWithFormatInstructions } from '../helpers/get_chain_with_format_instructions';
-import { getRefineNode, REFINE_REFUSAL_FALLBACK_ATTRIBUTE } from '.';
+import {
+  getRefineNode,
+  REFINE_REFUSAL_FALLBACK_ATTRIBUTE,
+  REFINE_RETRIES_EXHAUSTED_FALLBACK_ATTRIBUTE,
+} from '.';
 
 const attackDiscoveryTimestamp = '2024-10-11T17:55:59.702Z';
 const prompts = {
@@ -572,7 +576,11 @@ ${ATTACK_DISCOVERY_REFINE}
 
       expect(state.insights).toEqual(withLastAttempt.unrefinedResults);
       expect(state.generationAttempts).toBe(9); // <-- not incremented, so it stays below the limit
-      expect(state.errors).toEqual([expect.stringContaining('unable to parse')]); // <-- the failure is still recorded
+      expect(state.hallucinationFailures).toBe(0);
+      expect(state.errors).toEqual([
+        expect.stringContaining('unable to parse'), // <-- the failed call is still recorded
+        expect.stringContaining('the generation attempt limit (10) was reached'), // <-- and so is the fallback
+      ]);
     });
 
     it('returns the unrefined results without counting the failed call when a hallucination reaches the limit', async () => {
@@ -586,6 +594,9 @@ ${ATTACK_DISCOVERY_REFINE}
       expect(state.hallucinationFailures).toBe(4); // <-- not incremented, so it stays below the limit
       expect(state.generationAttempts).toBe(1);
       expect(state.combinedRefinements).toBe('');
+      expect(state.errors).toEqual([
+        expect.stringContaining('the hallucination limit (5) was reached'),
+      ]);
     });
 
     it('returns the unrefined results without counting the failed call when a hallucination uses the last allowed attempt', async () => {
@@ -598,16 +609,57 @@ ${ATTACK_DISCOVERY_REFINE}
       expect(state.insights).toEqual(withLastAttempt.unrefinedResults);
       expect(state.generationAttempts).toBe(9);
       expect(state.hallucinationFailures).toBe(0);
+      expect(state.errors).toEqual([
+        expect.stringContaining('the generation attempt limit (10) was reached'),
+      ]);
     });
 
-    it('logs a warning when it falls back', async () => {
+    it('returns the unrefined results without counting the failed call when repeated responses use the last allowed attempt', async () => {
+      const repeatedResponse = '{"key": "value"}';
+      getMockInvoke().mockResolvedValueOnce(repeatedResponse);
+      const withRepeatedRefinements = {
+        ...initialGraphState,
+        combinedRefinements: repeatedResponse.repeat(2),
+        generationAttempts: 9,
+        refinements: [repeatedResponse, repeatedResponse],
+      };
+
+      const state = await getNode()(withRepeatedRefinements);
+
+      expect(state.insights).toEqual(withRepeatedRefinements.unrefinedResults);
+      expect(state.generationAttempts).toBe(9);
+      expect(state.refinements).toEqual([]); // <-- the repeated refinements were discarded
+      expect(state.errors).toEqual([
+        expect.stringContaining('the generation attempt limit (10) was reached'),
+      ]);
+    });
+
+    it('logs a warning that names the limit when it falls back', async () => {
       getMockInvoke().mockResolvedValueOnce(unparsable);
 
       await getNode()({ ...initialGraphState, generationAttempts: 9 });
 
       expect(mockLogger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('using the unrefined results from the generate call')
+        expect.stringContaining(
+          'using the unrefined results from the generate call on attempt 9, because the generation attempt limit (10) was reached'
+        )
       );
+    });
+
+    it('sets the fallback attribute on the active span', async () => {
+      const mockSetAttribute = jest.fn();
+      const getActiveSpanSpy = jest
+        .spyOn(trace, 'getActiveSpan')
+        .mockReturnValueOnce({ setAttribute: mockSetAttribute } as never);
+      getMockInvoke().mockResolvedValueOnce(unparsable);
+
+      await getNode()({ ...initialGraphState, generationAttempts: 9 });
+
+      expect(mockSetAttribute).toHaveBeenCalledWith(
+        REFINE_RETRIES_EXHAUSTED_FALLBACK_ATTRIBUTE,
+        true
+      );
+      getActiveSpanSpy.mockRestore(); // restores only this spy: jest.restoreAllMocks() would also reset the jest.fn() module mocks above
     });
 
     it('keeps retrying while the limits are not reached', async () => {
@@ -617,6 +669,7 @@ ${ATTACK_DISCOVERY_REFINE}
 
       expect(state.insights).toBeNull();
       expect(state.generationAttempts).toBe(2); // <-- incremented
+      expect(state.errors).toEqual([expect.stringContaining('unable to parse')]);
       expect(mockLogger.warn).not.toHaveBeenCalled();
     });
 
@@ -629,8 +682,9 @@ ${ATTACK_DISCOVERY_REFINE}
         unrefinedResults: [],
       });
 
-      expect(state.insights).not.toEqual(mockUnrefinedAttackDiscoveries);
+      expect(state.insights).toEqual([]); // <-- nothing to return, as before
       expect(state.generationAttempts).toBe(10); // <-- counted, so the caller fails the run
+      expect(state.errors).toEqual([expect.stringContaining('unable to parse')]);
     });
 
     it('returns the refined results as usual when the refine call succeeds on the last allowed attempt', async () => {
@@ -638,8 +692,8 @@ ${ATTACK_DISCOVERY_REFINE}
 
       const state = await getNode()({ ...initialGraphState, generationAttempts: 9 });
 
-      expect(state.insights).not.toEqual(mockUnrefinedAttackDiscoveries);
-      expect(state.insights).not.toBeNull();
+      expect(state.insights).toEqual(getParsedAttackDiscoveriesMock(attackDiscoveryTimestamp));
+      expect(state.errors).toEqual([]);
     });
   });
 });

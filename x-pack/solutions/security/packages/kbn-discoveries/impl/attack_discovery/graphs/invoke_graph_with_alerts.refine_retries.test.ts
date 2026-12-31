@@ -56,6 +56,18 @@ const prompts = {
 const UNPARSABLE = 'this is not json';
 const HALLUCINATED = '{{ host.name hostNameValue }}';
 
+// the generate call returns these discoveries, so they are what a fallback to the unrefined results must return
+const getExpectedDiscoveries = (): Array<{ title: string; alertIds: string[] }> =>
+  (
+    JSON.parse(getRawAttackDiscoveriesMock()) as {
+      insights: Array<{ title: string; alertIds: string[] }>;
+    }
+  ).insights.map(({ title, alertIds }) => ({ title, alertIds }));
+
+const toTitlesAndAlertIds = (
+  discoveries: Array<{ title: string; alertIds: string[] }> | null | undefined
+) => (discoveries ?? []).map(({ title, alertIds }) => ({ title, alertIds }));
+
 describe('invokeAttackDiscoveryGraphWithAlerts when the refine call runs out of retries', () => {
   const logger = {
     debug: jest.fn(),
@@ -92,7 +104,7 @@ describe('invokeAttackDiscoveryGraphWithAlerts when the refine call runs out of 
 
     const result = await invoke();
 
-    expect(result.discoveries?.length).toBeGreaterThan(0);
+    expect(toTitlesAndAlertIds(result.discoveries)).toEqual(getExpectedDiscoveries());
   });
 
   it('returns the unrefined discoveries when the refine call returns empty content, as a content filter on a `.gen-ai` connector does', async () => {
@@ -101,7 +113,7 @@ describe('invokeAttackDiscoveryGraphWithAlerts when the refine call runs out of 
 
     const result = await invoke();
 
-    expect(result.discoveries?.length).toBeGreaterThan(0);
+    expect(toTitlesAndAlertIds(result.discoveries)).toEqual(getExpectedDiscoveries());
   });
 
   it('returns the unrefined discoveries when the refine response is hallucinated until the hallucination limit', async () => {
@@ -110,7 +122,16 @@ describe('invokeAttackDiscoveryGraphWithAlerts when the refine call runs out of 
 
     const result = await invoke();
 
-    expect(result.discoveries?.length).toBeGreaterThan(0);
+    expect(toTitlesAndAlertIds(result.discoveries)).toEqual(getExpectedDiscoveries());
+  });
+
+  it('returns the unrefined discoveries when every refine response is the same unparsable text, at the default limits', async () => {
+    // the final attempts end in the repeated-response branch of the refine node, not the parse-failure one
+    useModelResponses([getRawAttackDiscoveriesMock(), ...Array(9).fill(UNPARSABLE)]);
+
+    const result = await invoke();
+
+    expect(toTitlesAndAlertIds(result.discoveries)).toEqual(getExpectedDiscoveries());
   });
 
   it('still fails when the generate call keeps failing until the attempt limit', async () => {
