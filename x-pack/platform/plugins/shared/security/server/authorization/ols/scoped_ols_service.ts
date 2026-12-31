@@ -8,13 +8,14 @@
 import type { estypes } from '@elastic/elasticsearch';
 
 import type { KibanaRequest, SavedObjectsAuditScope } from '@kbn/core/server';
-import type {
-  CoreScopedOlsService,
-  OlsFilterVisibleParams,
-  OlsGetPermissionsParams,
-  OlsGetReadFilterParams,
-  OlsObjectAccessParams,
-  OlsValidateInitialAclParams,
+import {
+  type CoreScopedOlsService,
+  HTTPAuthorizationHeader,
+  type OlsFilterVisibleParams,
+  type OlsGetPermissionsParams,
+  type OlsGetReadFilterParams,
+  type OlsObjectAccessParams,
+  type OlsValidateInitialAclParams,
 } from '@kbn/core-security-server';
 import { ALL_SPACES_ID, DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import {
@@ -274,20 +275,23 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
     );
 
     // The login action is what lets a role use Kibana in a space at all. Without it, nothing
-    // counts, neither an operation nor recovery, as in every other Kibana privilege check.
-    const { privileges } = await this.params.authz
-      .checkPrivilegesWithRequest(this.request)
-      .atSpace(spaceId, {
-        kibana: [
-          ...new Set([
-            ...[...operationActions.values()].flat(),
-            ...(enabled ? [recoveryAction] : []),
-            authzActions.login,
-          ]),
-        ],
-      });
+    // counts, neither an operation nor recovery, as in every other Kibana privilege check. A request
+    // without credentials holds no privileges, so it makes no privilege request.
+    const kibanaPrivileges = this.hasNoCredentials()
+      ? []
+      : (
+          await this.params.authz.checkPrivilegesWithRequest(this.request).atSpace(spaceId, {
+            kibana: [
+              ...new Set([
+                ...[...operationActions.values()].flat(),
+                ...(enabled ? [recoveryAction] : []),
+                authzActions.login,
+              ]),
+            ],
+          })
+        ).privileges.kibana;
     const granted = new Set(
-      privileges.kibana.filter(({ authorized }) => authorized).map(({ privilege }) => privilege)
+      kibanaPrivileges.filter(({ authorized }) => authorized).map(({ privilege }) => privilege)
     );
     const canAccessSpace = granted.has(authzActions.login);
 
@@ -801,6 +805,10 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
    * privileges as for {@link hasRecovery}: the recovery action and the login action.
    */
   private checkRecoveryAtSpaces(type: string, spaceIds: string[]) {
+    if (this.hasNoCredentials()) {
+      return;
+    }
+
     const unchecked = [...new Set(spaceIds)].filter(
       (spaceId) =>
         spaceId !== ALL_SPACES_ID && !this.state.recovery.has(getRecoveryKey(type, spaceId))
@@ -829,9 +837,29 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
     }
   }
 
+  /**
+   * Tells whether the request carries no credentials that Kibana authenticated: a fake request
+   * without an `Authorization` header, such as the one a plugin builds for a public route or for
+   * incoming events, or a real request that Kibana did not authenticate, such as one to a route
+   * without authentication. Such a request holds no privileges, recovery included. A privilege
+   * check would fail for a fake request, and for a real one it would use credentials that
+   * principal resolution ignores.
+   *
+   * @returns Whether the request carries no credentials that Kibana authenticated.
+   */
+  private hasNoCredentials() {
+    return this.request.isFakeRequest
+      ? !HTTPAuthorizationHeader.parseFromRequest(this.request)
+      : this.request.auth.isAuthenticated === false;
+  }
+
   private async hasRecovery(type: string, spaceId: string) {
     const key = getRecoveryKey(type, spaceId);
     let recovery = this.state.recovery.get(key);
+    if (!recovery && this.hasNoCredentials()) {
+      recovery = Promise.resolve(false);
+      this.state.recovery.set(key, recovery);
+    }
     if (!recovery) {
       const checkPrivileges = this.params.authz.checkPrivilegesWithRequest(this.request);
       const payload = { kibana: [getRecoveryAction(this.params.authz.actions, type)] };
