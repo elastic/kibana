@@ -41,25 +41,49 @@ interface WorkflowAccessOptions {
   id: string;
   spaceId: string;
   operation?: 'execute' | 'edit';
+  ownerRun?: boolean;
 }
 
 export interface WorkflowAccessResult {
   allowed: boolean;
-  /** The profile the check resolved. Only private workflows resolve one. */
+  /** The profile used for private workflows and retained for delegated Owner starts. */
   profileId?: string;
 }
+
+/** An Owner child is started by the parent's credential, never its original caller. */
+export const getOwnerStarterProfileId = async (
+  request: KibanaRequest,
+  core: Pick<CoreStart, 'userProfile' | 'security'>
+): Promise<string | undefined> => {
+  const { authc, authz } = core.security;
+  const principal = authc.getPrincipal(request);
+  if (principal?.type === 'service_account' || principal?.type === 'anonymous') return;
+  if (principal?.type === 'user' && principal.userProfileId) return principal.userProfileId;
+  if (!request.isFakeRequest) {
+    if (authz.ols) {
+      const resolved = await authz.ols.asScoped(request).getPrincipal();
+      return resolved?.type === 'user' ? resolved.id : undefined;
+    }
+    // A session must not identify a different caller's API key.
+    if (await authc.getRedactedSessionId(request)) return;
+  }
+  return (await core.userProfile.getCurrentProfileId({ request })) ?? undefined;
+};
 
 /** Checks access like `hasWorkflowAccess`, and returns the profile the check used. */
 export const resolveWorkflowAccess = async (
   workflow: WorkflowAccessSubject,
   request: KibanaRequest,
   core: Pick<CoreStart, 'userProfile' | 'security'>,
-  { id, spaceId, operation = 'execute' }: WorkflowAccessOptions
+  { id, spaceId, operation = 'execute', ownerRun }: WorkflowAccessOptions
 ): Promise<WorkflowAccessResult> => {
-  const originalRequest = getWorkflowOriginalRequest(request);
-  const profileId =
-    workflow.access_control?.access_mode === 'private'
-      ? ((await core.userProfile.getCurrentProfileId({ request: originalRequest })) ?? undefined)
+  const originalRequest = ownerRun ? request : getWorkflowOriginalRequest(request);
+  const profileId = ownerRun
+    ? await getOwnerStarterProfileId(request, core)
+    : workflow.access_control?.access_mode === 'private'
+      ? ((await core.userProfile.getCurrentProfileId({
+          request: originalRequest,
+        })) ?? undefined)
       : undefined;
   const allowed = checkWorkflowAccess(
     workflow,
@@ -88,12 +112,15 @@ export const hasWorkflowAccess = async (
  */
 export const hasExecutionAccess = async (
   workflow: WorkflowAccessSubject,
-  { admittedProfileUid }: Pick<EsWorkflowExecution, 'admittedProfileUid'>,
+  {
+    admittedProfileUid,
+    effectiveIdentity,
+  }: Pick<EsWorkflowExecution, 'admittedProfileUid' | 'effectiveIdentity'>,
   request: KibanaRequest,
   core: Pick<CoreStart, 'userProfile' | 'security'>,
   options: WorkflowAccessOptions
 ): Promise<boolean> => {
-  if (!admittedProfileUid) {
+  if (!admittedProfileUid && effectiveIdentity?.type !== 'user') {
     return hasWorkflowAccess(workflow, request, core, options);
   }
   const { id, spaceId, operation = 'execute' } = options;
