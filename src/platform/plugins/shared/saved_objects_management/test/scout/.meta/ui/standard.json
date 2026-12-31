@@ -1,5 +1,5 @@
 {
-  "sha1": "1e7012ebb2fd5d92869807d0c797b6403337bece",
+  "sha1": "68f9615420d92d781fd6ea4a70be16c43a39912c",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -29,7 +29,7 @@
       "location": {
         "file": "src/platform/plugins/shared/saved_objects_management/test/scout/ui/tests/feature_controls.spec.ts",
         "line": 26,
-        "column": 42
+        "column": 26
       }
     },
     {
@@ -42,8 +42,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/saved_objects_management/test/scout/ui/tests/feature_controls.spec.ts",
-        "line": 34,
-        "column": 9
+        "line": 32,
+        "column": 16
       }
     },
     {
@@ -56,8 +56,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/saved_objects_management/test/scout/ui/tests/feature_controls.spec.ts",
-        "line": 43,
-        "column": 8
+        "line": 39,
+        "column": 5
       }
     },
     {
@@ -70,7 +70,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/saved_objects_management/test/scout/ui/tests/feature_controls.spec.ts",
-        "line": 51,
+        "line": 47,
         "column": 23
       }
     },
@@ -84,7 +84,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/saved_objects_management/test/scout/ui/tests/feature_controls.spec.ts",
-        "line": 57,
+        "line": 53,
         "column": 5
       }
     },

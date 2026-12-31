@@ -11,9 +11,11 @@
     "**/*.ts"
   ],
   "kbn_references": [
-    "@kbn/doc-links"
+    "@kbn/doc-links",
+    "@kbn/core-base-server",
+    "@kbn/utility-types",
   ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

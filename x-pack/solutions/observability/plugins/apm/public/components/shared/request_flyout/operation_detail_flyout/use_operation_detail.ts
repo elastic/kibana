@@ -8,6 +8,7 @@
 import { escapeKuery } from '@kbn/es-query';
 import { i18n } from '@kbn/i18n';
 import { useMemo } from 'react';
+import { mergeKueries } from '../../../../../common/utils/kuery_utils';
 import { FETCH_STATUS } from '../../../../hooks/use_fetcher';
 import { useRequestFlyoutFetcher } from '../use_request_flyout_fetcher';
 import { ChartType, getTimeSeriesColor } from '../../charts/helper/get_timeseries_color';
@@ -40,10 +41,13 @@ export function useOperationDetail({
 }) {
   const {
     connection: { sourceServiceName },
-    filters: { environment, start, end },
+    filters: { environment, start, end, kuery: selectionKuery },
   } = useRequestFlyoutContext();
 
-  const kuery = `service.name : "${escapeKuery(sourceServiceName)}"`;
+  const kuery = mergeKueries([
+    `service.name : "${escapeKuery(sourceServiceName)}"`,
+    selectionKuery ?? '',
+  ]);
   const query = useMemo(
     () => ({ dependencyName, spanName, environment, start, end, kuery }),
     [dependencyName, spanName, environment, start, end, kuery]

@@ -25,9 +25,12 @@ redirect to the Observability overview.
 `scripts/seed_nightshift_investigations.ts` fills the landing page with 14 investigations: every
 severity, open and closed, investigations without findings yet, and alert, significant event,
 question, and Slack thread subjects. Run it from the repo root against a running stack with
-`agenticInvestigations`, `proposals`, and `nightshiftInvestigations` enabled:
+`agenticInvestigations`, `proposals`, `nightshiftInvestigations` and the `nightshift.enabled`
+feature flag enabled. The first command binds the default space to the Nightshift service
+accounts. Run it once per fresh stack.
 
 ```sh
+node x-pack/solutions/observability/plugins/nightshift_investigations/scripts/setup_local_dev.js --space-only
 node -r @kbn/setup-node-env x-pack/solutions/observability/plugins/nightshift/scripts/seed_nightshift_investigations.ts \
   --es-url http://localhost:9200 --kibana-url http://localhost:5601
 ```
@@ -44,6 +47,13 @@ needed.
 
 The conversation ids are derived from the scenarios, so a re-run replaces the earlier seeds.
 `--clean` only removes them. `--help` lists the connection flags.
+
+For alert and scheduled automations with example run histories, use the current user and local
+data with `--standalone`. This works without a Slack connection.
+
+```sh
+node -r @kbn/setup-node-env x-pack/solutions/observability/plugins/nightshift/scripts/seed_nightshift_automations.ts --standalone
+```
 
 ## Turning `nightshift.enabled` off and on
 

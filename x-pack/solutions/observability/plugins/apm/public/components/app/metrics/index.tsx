@@ -6,7 +6,8 @@
  */
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { EuiSpacer } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
+import { EuiCallOut, EuiEmptyPrompt, EuiLoadingLogo, EuiSpacer } from '@elastic/eui';
 import { isElasticAgentName, isJRubyAgentName } from '@kbn/elastic-agent-utils/src/agent_guards';
 import { isAWSLambdaAgentName } from '../../../../common/agent_name';
 import type { IngestionTimeRanges } from '../../../../common/metrics_types';
@@ -58,7 +59,7 @@ export function Metrics() {
   const ingestionTimeRanges = mixedIngestionData?.ingestionTimeRanges;
 
   const isAWSLambda = isAWSLambdaAgentName(serverlessType);
-  const { dataView, apmIndices } = useAdHocApmDataView();
+  const { dataView, apmIndices, status } = useAdHocApmDataView();
 
   const [forcedIngestionType, setForcedIngestionType] = useState<IngestionType | null>(null);
   const isInternalNavigationRef = useRef(false);
@@ -135,7 +136,49 @@ export function Metrics() {
     />
   );
 
-  if (hasDashboardFile && dataView) {
+  if (hasDashboardFile) {
+    if (status === FETCH_STATUS.LOADING) {
+      return (
+        <>
+          {mixedAgentCallout}
+          {mixedAgentCallout && <EuiSpacer size="m" />}
+          <EuiEmptyPrompt
+            icon={<EuiLoadingLogo size="xl" />}
+            title={
+              <h2>
+                {i18n.translate('xpack.apm.metrics.loadingDashboard', {
+                  defaultMessage: 'Loading metrics',
+                })}
+              </h2>
+            }
+          />
+        </>
+      );
+    }
+
+    if (!dataView) {
+      return (
+        <>
+          {mixedAgentCallout}
+          {mixedAgentCallout && <EuiSpacer size="m" />}
+          <EuiCallOut
+            announceOnMount
+            color="danger"
+            iconType="error"
+            title={i18n.translate('xpack.apm.metrics.dataViewError', {
+              defaultMessage: 'Unable to load the data view for the metrics dashboard.',
+            })}
+          />
+          {isElasticAgentName(agentName ?? '') && !effectiveAgentFields.telemetrySdkName && (
+            <>
+              <EuiSpacer size="m" />
+              <ServiceMetrics />
+            </>
+          )}
+        </>
+      );
+    }
+
     return (
       <>
         {mixedAgentCallout}

@@ -11,7 +11,7 @@
     "**/*.ts"
   ],
   "kbn_references": [
-    "@kbn/core-base-browser-internal",
+    "@kbn/core-base-browser",
     "@kbn/core-analytics-browser",
     "@kbn/core-analytics-browser-mocks",
     "@kbn/core-execution-context-common",

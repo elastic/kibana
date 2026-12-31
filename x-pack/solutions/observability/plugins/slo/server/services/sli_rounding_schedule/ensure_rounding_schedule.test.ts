@@ -46,7 +46,8 @@ describe('ensureRoundingSchedule', () => {
     measure = jest.fn().mockResolvedValue({ hasDatedIndices: true, docsPerDay: 10_000_000 });
   });
 
-  const ensure = () => ensureRoundingSchedule({ repository, logger, measure, now: NOW });
+  const ensureWithWrite = () => ensureRoundingSchedule({ repository, logger, measure, now: NOW });
+  const ensure = async () => (await ensureWithWrite()).schedule;
 
   it('creates a schedule measured from the SLI data volume', async () => {
     const roundingSchedule = [
@@ -80,7 +81,9 @@ describe('ensureRoundingSchedule', () => {
       })
     );
 
-    await expect(ensure()).resolves.toEqual([{ from: null, rounding: 'M' }]);
+    await expect(ensureWithWrite()).resolves.toEqual({
+      schedule: [{ from: null, rounding: 'M' }],
+    });
     expect(measure).not.toHaveBeenCalled();
     expect(repository.saveInternal).not.toHaveBeenCalled();
   });
@@ -117,6 +120,25 @@ describe('ensureRoundingSchedule', () => {
       { defaultRounding: 'M', roundingSchedule },
       'v3'
     );
+  });
+
+  it('returns the replaced installer state and the version of its write', async () => {
+    const previous = {
+      defaultRounding: 'M' as const,
+      roundingSchedule: [{ from: null, rounding: 'M' as const }],
+    };
+    repository.getRoundingState.mockResolvedValue(
+      aState({ requested: 'weekly', internal: previous, version: 'v3' })
+    );
+    repository.saveInternal.mockResolvedValue('v4');
+
+    await expect(ensureWithWrite()).resolves.toEqual({
+      schedule: [
+        { from: null, rounding: 'M' },
+        { from: '2026-12-11T00:00:00.000Z', rounding: 'w' },
+      ],
+      write: { previous, version: 'v4' },
+    });
   });
 
   it('re-reads and retries after a version conflict', async () => {

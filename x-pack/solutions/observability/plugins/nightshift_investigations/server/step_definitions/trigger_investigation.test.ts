@@ -38,6 +38,15 @@ jest.mock('@kbn/workflows-extensions/server', () => ({
 const request = {} as KibanaRequest;
 const alertsClient = {};
 const logger = loggingSystemMock.createLogger();
+const burnRateAlert = {
+  'kibana.alert.uuid': 'alert-1',
+  'kibana.alert.rule.uuid': 'rule-1',
+  'kibana.alert.rule.name': 'Checkout burn rate',
+  'kibana.alert.rule.rule_type_id': 'slo.rules.burnRate',
+  'kibana.alert.rule.category': 'SLO burn rate',
+  'kibana.alert.status': 'active',
+  'kibana.alert.start': '2026-12-07T14:17:00.000Z',
+};
 const createContext = (
   input: Record<string, unknown>,
   triggeredBy = 'scheduled',
@@ -1187,5 +1196,141 @@ describe('automation budget enforcement before dispatch', () => {
     ).toEqual({ output: { skip_reason: 'message_filter' } });
     expect(start).not.toHaveBeenCalled();
     expect(soClient.get).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['starts', 'CRITICAL: The burn rate for the past 1h is 14.5', undefined],
+    ['skips', 'HIGH: The burn rate for the past 6h is 6.94', 'message_filter'],
+  ])(
+    '%s an alert by the regex on its reason before reading the budget',
+    async (_name, reason, skipReason) => {
+      const { definition, start, soClient } = setup(2, 0);
+      soClient.get.mockResolvedValueOnce({
+        id: 'a1',
+        type: 'nightshift-automation',
+        references: [],
+        attributes: {
+          workflowId: 'wf-1',
+          trigger: {
+            rows: [
+              {
+                kind: 'alert',
+                ruleTypeIds: ['slo.rules.burnRate'],
+                messageFilter: '^CRITICAL:',
+                messageFilterMatchMode: 'regex',
+              },
+            ],
+          },
+          runtime: {},
+        },
+      });
+      jest
+        .mocked(fetchInvestigationAlertSnapshots)
+        .mockResolvedValueOnce([{ ...parseAlertSnapshot(burnRateAlert), reason } as never]);
+      const result = await definition.handler(
+        createContext(
+          {
+            automation_id: 'a1',
+            subject_type: 'alert',
+            subject_id: 'alert-1',
+            context: { alerts: [parseAlertSnapshot(burnRateAlert)] },
+          },
+          'alerting.v1.alertStatusChanged',
+          {},
+          {
+            rule: { id: 'rule-1', name: 'Checkout burn rate', ruleTypeId: 'slo.rules.burnRate' },
+            alert: { uuid: 'alert-1', status: 'active', actionGroup: 'slo.burnRate.alert' },
+          }
+        )
+      );
+      expect(fetchInvestigationAlertSnapshots).toHaveBeenCalledWith(
+        expect.objectContaining({ alertIds: ['alert-1'] })
+      );
+      if (skipReason) {
+        expect(result).toEqual({ output: { skip_reason: skipReason } });
+        expect(start).not.toHaveBeenCalled();
+      } else {
+        expect(start).toHaveBeenCalledTimes(1);
+      }
+    }
+  );
+
+  describe('an alert the reason filter cannot check', () => {
+    const runFilteredAlert = async (ruleTypeId: string) => {
+      const { definition, start, soClient } = setup(2, 0);
+      soClient.get.mockResolvedValueOnce({
+        id: 'a1',
+        type: 'nightshift-automation',
+        references: [],
+        attributes: {
+          workflowId: 'wf-1',
+          trigger: {
+            rows: [{ kind: 'alert', messageFilter: '^CRITICAL:', messageFilterMatchMode: 'regex' }],
+          },
+          runtime: {},
+        },
+      });
+      const result = await definition.handler(
+        createContext(
+          { automation_id: 'a1', subject_type: 'alert', subject_id: 'alert-1' },
+          'alerting.v1.alertStatusChanged',
+          {},
+          {
+            rule: { id: 'rule-1', name: 'Checkout latency', ruleTypeId },
+            alert: { uuid: 'alert-1', status: 'active', actionGroup: 'threshold_met' },
+          }
+        )
+      );
+      return { result, start };
+    };
+
+    beforeEach(() => {
+      jest.mocked(fetchInvestigationAlertSnapshots).mockReset();
+    });
+
+    it('skips a rule type it does not support as a non-match, without a lookup', async () => {
+      const { result, start } = await runFilteredAlert('apm.transaction_duration');
+      expect(result).toEqual({ output: { skip_reason: 'message_filter' } });
+      expect(fetchInvestigationAlertSnapshots).not.toHaveBeenCalled();
+      expect(start).not.toHaveBeenCalled();
+    });
+
+    it('skips an alert the lookup cannot find as not found, with a warning, without failing', async () => {
+      jest
+        .mocked(fetchInvestigationAlertSnapshots)
+        .mockRejectedValue(Boom.notFound('Alert with id alert-1 not found'));
+      logger.warn.mockClear();
+      const { result, start } = await runFilteredAlert('slo.rules.burnRate');
+      expect(result).toEqual({ output: { skip_reason: 'alert_not_found' } });
+      expect(start).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Could not find alert alert-1 (rule type slo.rules.burnRate)')
+      );
+    });
+
+    it.each([
+      ['a forbidden lookup', Boom.forbidden('Unauthorized to find alerts')],
+      [
+        'an Elasticsearch security exception',
+        Object.assign(new Error('security_exception'), {
+          statusCode: 403,
+        }),
+      ],
+    ])('skips %s as unreadable, without failing or retrying', async (_name, error) => {
+      jest.mocked(fetchInvestigationAlertSnapshots).mockRejectedValue(error);
+      const { result, start } = await runFilteredAlert('slo.rules.burnRate');
+      expect(result).toEqual({ output: { skip_reason: 'alert_unreadable' } });
+      expect(fetchInvestigationAlertSnapshots).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Could not read alert alert-1 (rule type slo.rules.burnRate)')
+      );
+      expect(start).not.toHaveBeenCalled();
+    });
+
+    it('still fails on other lookup errors', async () => {
+      const failure = new Error('lookup failed');
+      jest.mocked(fetchInvestigationAlertSnapshots).mockRejectedValue(failure);
+      await expect(runFilteredAlert('slo.rules.burnRate')).rejects.toBe(failure);
+    });
   });
 });
