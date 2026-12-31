@@ -219,6 +219,7 @@ network:
     - ansible.readthedocs.io
     - api-dashboard.search.brave.com
     - api.catonetworks.com
+    - api.eu.newrelic.com
     - api.github.com
     - api.greynoise.io
     - api.monday.com
@@ -258,6 +259,11 @@ network:
     - helpcenter.threatq.com
     - i.1password.com
     - iam.googleapis.com
+    - mcp.box.com
+    - mcp.buildkite.com
+    - mcp.dropbox.com
+    - mcp.monday.com
+    - mcp.tavily.com
     - monitoring.googleapis.com
     - openapi.gitbook.com
     - otx.alienvault.com

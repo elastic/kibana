@@ -63,13 +63,20 @@
   },
   "sources": {
     "mcp": {
-      "captured": true,
+      "authenticated": {
+        "fetch": "tools_list",
+        "oauth": {
+          "grant": "refresh_token",
+          "tokenUrl": "https://api.dropboxapi.com/oauth2/token"
+        },
+        "secret": "dropbox"
+      },
       "endpoints": [
         "https://mcp.dropbox.com/mcp"
       ],
       "fetchedAt": "2026-11-17T17:31:19.389Z",
       "format": "mcp",
-      "note": "Dropbox's MCP server answers initialize with 401, so its tools/list can't be fetched. Captured once on 2026-11-17 with a short-lived access token from a scoped app, and committed as the snapshot. The token's scopes have to cover every tool the connector calls, including sharing.write, or the server lists fewer tools than it serves. It answers over server-sent events, so a capture takes the JSON out of the data: frame. Refreshing it means capturing it again with a token.",
+      "note": "Dropbox's MCP server answers initialize with 401, so its tools/list is fetched with an access token. Those are short-lived, so each run exchanges the refresh token of a scoped app for one. Its scopes have to cover every tool the connector calls, including sharing.write, or the server lists fewer tools than it serves.",
       "url": "https://mcp.dropbox.com/mcp"
     }
   }
