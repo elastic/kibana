@@ -8,7 +8,7 @@
  */
 
 import { BehaviorSubject, firstValueFrom, map, ReplaySubject, Subject, zip } from 'rxjs';
-import type { CoreContext, CoreService } from '@kbn/core-base-server-internal';
+import type { CoreContext, CoreService } from '@kbn/core-base-server/internal';
 import type { Logger } from '@kbn/logging';
 import type {
   InternalHttpServicePreboot,

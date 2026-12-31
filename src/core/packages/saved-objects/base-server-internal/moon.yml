@@ -19,7 +19,7 @@ project:
 dependsOn:
   - '@kbn/logging'
   - '@kbn/config-schema'
-  - '@kbn/core-base-server-internal'
+  - '@kbn/core-base-server'
   - '@kbn/core-saved-objects-server'
   - '@kbn/core-saved-objects-utils-server'
   - '@kbn/std'
