@@ -660,6 +660,55 @@ describe('parseAndVerifyDataStreams', () => {
     );
   });
 
+  const parseDataStreamManifest = (manifest: string) =>
+    parseAndVerifyDataStreams({
+      paths: ['input_only-0.1.0/data_stream/stream1/manifest.yml'],
+      pkgName: 'input_only',
+      pkgVersion: '0.1.0',
+      assetsMap: {
+        'input_only-0.1.0/data_stream/stream1/manifest.yml': Buffer.from(manifest, 'utf8'),
+      },
+    });
+
+  it.each(['invalid', 'logs-*'])('should throw when data stream type is %s', (type) => {
+    expect(() =>
+      parseDataStreamManifest(`
+          title: Custom Logs
+          type: '${type}'
+          dataset: ds`)
+    ).toThrow(`Invalid manifest for data stream 'stream1': invalid type '${type}'`);
+  });
+
+  it.each(['*', 'foo-bar', 'Upper', '_hidden', '.hidden', 'foo@package', 'foo bar'])(
+    'should throw when data stream dataset is %s',
+    (dataset) => {
+      expect(() =>
+        parseDataStreamManifest(`
+          title: Custom Logs
+          type: logs
+          dataset: '${dataset}'`)
+      ).toThrow(`Invalid manifest for data stream 'stream1': invalid dataset '${dataset}'`);
+    }
+  );
+
+  it('should throw when data stream dataset is not a string', () => {
+    expect(() =>
+      parseDataStreamManifest(`
+          title: Custom Logs
+          type: logs
+          dataset:
+            nested: value`)
+    ).toThrow("Invalid manifest for data stream 'stream1': invalid dataset");
+  });
+
+  it('should default dataset to package name and data stream path', () => {
+    expect(
+      parseDataStreamManifest(`
+          title: Custom Logs
+          type: logs`)
+    ).toEqual([expect.objectContaining({ dataset: 'input_only.stream1' })]);
+  });
+
   it('should parse valid data stream', async () => {
     expect(
       parseAndVerifyDataStreams({

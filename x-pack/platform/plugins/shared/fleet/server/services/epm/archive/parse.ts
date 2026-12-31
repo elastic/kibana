@@ -37,6 +37,7 @@ import {
   RegistryStreamKeys,
   RegistryDataStreamKeys,
 } from '../../../../common/types';
+import { isValidDataset, isValidDataStreamType } from '../../../../common/services';
 import { PackageInvalidArchiveError } from '../../../errors';
 import { getErrorMessage } from '../../../errors/utils';
 import { pkgToPkgKey } from '../registry';
@@ -460,6 +461,26 @@ export function parseAndVerifyDataStreams(opts: {
       );
     }
 
+    const typeValidation = isValidDataStreamType(String(type));
+    if (!typeValidation.valid) {
+      throw new PackageInvalidArchiveError(
+        `Invalid manifest for data stream '${dataStreamPath}': invalid type '${type}': ${typeValidation.error}`
+      );
+    }
+
+    const resolvedDataset = dataset || `${pkgName}.${dataStreamPath}`;
+    const datasetValidation =
+      typeof resolvedDataset === 'string'
+        ? isValidDataset(resolvedDataset)
+        : { valid: false, error: 'Dataset must be a string' };
+    if (!datasetValidation.valid || resolvedDataset.includes('@')) {
+      throw new PackageInvalidArchiveError(
+        `Invalid manifest for data stream '${dataStreamPath}': invalid dataset '${resolvedDataset}'${
+          datasetValidation.error ? `: ${datasetValidation.error}` : ''
+        }`
+      );
+    }
+
     const ingestPipeline = parseDefaultIngestPipeline(fullDataStreamPath, paths);
     const streams = parseAndVerifyStreams(manifestStreams, dataStreamPath);
     const parsedElasticsearchEntry = parseDataStreamElasticsearchEntry(
@@ -474,7 +495,7 @@ export function parseAndVerifyDataStreams(opts: {
       release,
       type,
       package: pkgName,
-      dataset: dataset || `${pkgName}.${dataStreamPath}`,
+      dataset: resolvedDataset,
       path: dataStreamPath,
       elasticsearch: parsedElasticsearchEntry,
     };
