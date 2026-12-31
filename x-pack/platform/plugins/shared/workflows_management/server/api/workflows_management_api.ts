@@ -8,6 +8,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import type { estypes } from '@elastic/elasticsearch';
+import Boom from '@hapi/boom';
 import pMap from 'p-map';
 import { WORKFLOW_KI_TYPE } from '@kbn/agent-builder-elastic-ai-index-ki-types';
 import type {
@@ -136,7 +137,7 @@ import type {
   WorkflowExecutionStatusCountsParams,
   WorkflowExecutionStatusItem,
 } from '../services/workflow_execution_query_service';
-import { assertDraftRunAsUnchanged } from '../services/workflow_run_as';
+import { assertDraftRunAsUnchanged, getSavedRunAs } from '../services/workflow_run_as';
 import { ensureWorkflowServiceAccountMutationAuthorized } from '../services/workflow_service_account_binding';
 
 export type SmlIndexAttachmentFn = (params: SmlIndexAttachmentParams) => Promise<void>;
@@ -1385,17 +1386,15 @@ export class WorkflowsManagementApi {
   private async resolveSavedRunAs(
     existingWorkflow: WorkflowDetailDto | null,
     spaceId: string
-  ): Promise<{ savedRunAs?: string } | undefined> {
+  ): Promise<string | undefined> {
     if (
-      !existingWorkflow ||
-      existingWorkflow.definition ||
-      !this.workflowsService.getSavedWorkflowRunAs
+      existingWorkflow &&
+      !existingWorkflow.definition &&
+      this.workflowsService.getSavedWorkflowRunAs
     ) {
-      return undefined;
+      return this.workflowsService.getSavedWorkflowRunAs(existingWorkflow.id, spaceId);
     }
-    return {
-      savedRunAs: await this.workflowsService.getSavedWorkflowRunAs(existingWorkflow.id, spaceId),
-    };
+    return getSavedRunAs(existingWorkflow);
   }
 
   public async testWorkflow({
@@ -1459,12 +1458,20 @@ export class WorkflowsManagementApi {
     }
 
     const workflowJson = transformWorkflowYamlJsontoEsWorkflow(validation.parsedWorkflow);
+    const savedRunAs = await this.resolveSavedRunAs(existingWorkflow, spaceId);
     if (workflowYaml) {
-      assertDraftRunAsUnchanged(
-        existingWorkflow,
-        workflowJson.definition?.settings?.run_as,
-        await this.resolveSavedRunAs(existingWorkflow, spaceId)
-      );
+      assertDraftRunAsUnchanged(existingWorkflow, workflowJson.definition?.settings?.run_as, {
+        savedRunAs,
+      });
+    }
+    // The editor can submit the saved YAML verbatim. Run the stored definition in that case,
+    // not a client-supplied draft or a fresh parse with different defaults.
+    const savedOwner = savedRunAs === 'owner';
+    if (
+      savedOwner &&
+      (!existingWorkflow?.definition || resolvedYaml !== existingWorkflow.yaml || isDebugRun)
+    ) {
+      throw Boom.badRequest('Run as owner requires the latest saved workflow without debugging.');
     }
     if (isDebugRun && getRunAsServiceAccountId(workflowJson.definition?.settings)) {
       await this.assertBoundWorkflowDebugAuthorized(request);
@@ -1476,7 +1483,7 @@ export class WorkflowsManagementApi {
         id: resolvedWorkflowId,
         name: workflowJson.name,
         enabled: workflowJson.enabled,
-        definition: workflowJson.definition,
+        definition: savedOwner ? existingWorkflow?.definition : workflowJson.definition,
         yaml: resolvedYaml,
         version: existingWorkflow?.version,
         ...(existingWorkflow?.workflowUid ? { workflowUid: existingWorkflow.workflowUid } : {}),
@@ -1488,7 +1495,7 @@ export class WorkflowsManagementApi {
         templateVersion: existingWorkflow?.templateVersion,
         templateOrigin: existingWorkflow?.templateOrigin,
       },
-      { isTestRun: true, isEphemeral: Boolean(workflowYaml) }
+      { isTestRun: true, isEphemeral: Boolean(workflowYaml) && !savedOwner }
     );
     // A test run is still a top-level run: it holds the same concurrency slot and would
     // fail the same way on an inherited step. Unsaved drafts of delegated-identity-only
@@ -1550,11 +1557,15 @@ export class WorkflowsManagementApi {
     }
 
     const workflowToCreate = transformWorkflowYamlJsontoEsWorkflow(validation.parsedWorkflow);
-    assertDraftRunAsUnchanged(
-      existingWorkflow,
-      workflowToCreate.definition?.settings?.run_as,
-      await this.resolveSavedRunAs(existingWorkflow, spaceId)
-    );
+    const savedRunAs = await this.resolveSavedRunAs(existingWorkflow, spaceId);
+    assertDraftRunAsUnchanged(existingWorkflow, workflowToCreate.definition?.settings?.run_as, {
+      savedRunAs,
+    });
+    if (savedRunAs === 'owner') {
+      throw Boom.badRequest(
+        'Run as owner requires a full workflow test. Individual steps cannot run as the owner.'
+      );
+    }
     const workflowsExecutionEngine = await this.getWorkflowsExecutionEngine();
     const executeResponse = await workflowsExecutionEngine.executeWorkflowStep(
       {

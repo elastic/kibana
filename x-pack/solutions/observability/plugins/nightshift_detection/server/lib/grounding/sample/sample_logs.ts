@@ -277,6 +277,13 @@ export const sampleLogs = async ({
     names,
     fields: settings.fields,
   });
+  const shown = new Set(rows.flatMap(({ row }) => Object.keys(row)));
+  const oldestColumns = opposite?.result === 'read' ? (opposite.table.columns ?? []) : [];
+  const fieldTypes = Object.fromEntries(
+    [...(run.table.columns ?? []), ...oldestColumns].flatMap(({ name, type }) =>
+      type && shown.has(name) ? [[name, type]] : []
+    )
+  );
   const partial = run.partial || (opposite && (opposite.result === 'error' || opposite.partial));
 
   return {
@@ -286,6 +293,7 @@ export const sampleLogs = async ({
       {
         rows,
         truncated: exceedsRowLimit,
+        ...(!settings.fields && Object.keys(fieldTypes).length > 0 && { field_types: fieldTypes }),
         ...(opposite?.result === 'error' ? { oldest_read_failed: true as const } : {}),
         ...(fieldsOmitted ? { fields_omitted: true } : {}),
         ...(unknownFields.length > 0 ? { unknown_fields: unknownFields } : {}),

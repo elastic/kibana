@@ -56,16 +56,12 @@ export const leftoverPlaceholder = (
 };
 
 /**
- * Replaces placeholders by templates. `objects` maps whole sampled values (arrays, free-form
- * objects, enums) to their input.
+ * Replaces placeholders by templates. `objects` maps whole sampled values (arrays and free-form
+ * objects) to their input. An enum's value is no placeholder: `mergeEnum` finds where it is sent.
  */
 export const templatize = (value: unknown, context: TemplateContext, where: string): unknown => {
   const { placeholders, objects } = context;
   if (typeof value === 'string') {
-    const enumEntry = objects.find((entry) => entry.isEnum && entry.value === value);
-    if (enumEntry && where !== 'url') {
-      return `{{ ${enumEntry.templatePath} }}`;
-    }
     // A form body sends an array as its items joined with commas, as Kibana's form encoding does.
     const joined =
       where === 'form' &&
@@ -77,6 +73,16 @@ export const templatize = (value: unknown, context: TemplateContext, where: stri
     if (exact !== undefined) {
       return `{{ ${exact} }}`;
     }
+    // Only the number itself: a longer text such as `5.0` holds the template within a text.
+    const number =
+      String(Number(value)) === value ? placeholders.byToken.get(Number(value)) : undefined;
+    if (where === 'body' && number !== undefined) {
+      // A template that is a whole value keeps its input's type, so JSON would hold a number.
+      fail(
+        `it changes an input before sending it (${number}, a number, into text)`,
+        'template_filter'
+      );
+    }
     return replaceTokens(value, placeholders);
   }
   if (typeof value === 'number' && placeholders.byToken.has(value)) {
@@ -84,7 +90,6 @@ export const templatize = (value: unknown, context: TemplateContext, where: stri
   }
   const whole = objects.find(
     (entry) =>
-      !entry.isEnum &&
       entry.templatePath !== 'input' &&
       JSON.stringify(entry.value) === JSON.stringify(value) &&
       value !== null &&
