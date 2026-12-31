@@ -156,6 +156,25 @@ describe('renderFailingSuiteIssueBody', () => {
     expect(body).toContain('Last failure:\n\n```text\n');
   });
 
+  it('names the environment of the builds when their run scope has one of its own', () => {
+    const esForward = {
+      pipeline: 'kibana-es-forward-compatibility-testing-9-dot-x',
+      branch: '8.19',
+      runScope: 'es-forward-compatibility-9.7',
+    };
+
+    const where =
+      'are failing on `8.19` in `kibana-es-forward-compatibility-testing-9-dot-x` ' +
+      'with Elasticsearch 9.7, after passing in [#100]';
+
+    expect(renderFailingSuiteIssueBody(suite, esForward)).toContain(where);
+    expect(renderFailingSuiteComment(suite, esForward)).toContain(where);
+    // any other run scope says nothing more than the pipeline does
+    expect(renderFailingSuiteIssueBody(suite, { ...ctx, runScope: 'on-merge' })).toBe(
+      renderFailingSuiteIssueBody(suite, ctx)
+    );
+  });
+
   it('leaves out what it does not know and links related issues', () => {
     const body = renderFailingSuiteIssueBody(
       {

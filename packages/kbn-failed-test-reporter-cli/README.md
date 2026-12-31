@@ -12,9 +12,11 @@ given: after 20 passing builds, they failed every attempt of one build and faile
 within 5 builds, whether that one passed on retry or not.
 A suite that already has an issue of its own, flaky
 or failing, gets a comment on it instead, with the builds the tests failed in and the commits
-since they last passed: at most once a day for each pipeline and branch while the break lasts
-(`failing.postedAt` in the issue's metadata), and right away when the issue is closed and was
+since they last passed: at most once a day for each pipeline, branch and run scope while the break
+lasts (`failing.postedAt` in the issue's metadata), and right away when the issue is closed and was
 updated in the last 30 days, which reopens it.
+A build that declares a run scope (`SCOUT_TEST_RUN_SCOPE`) is only compared with the builds of
+that scope: an ES forward compatibility build with those of the same Elasticsearch minor.
 
 `REPORT_FAILED_TESTS_PER_TEST_ISSUES=false` keeps it from opening or updating per-test issues: a
 failure that a suite issue tracks still bumps it, and one that none tracks is indexed and written
@@ -77,7 +79,9 @@ With `--judgedTogether` (`FLAKY_TESTS_JUDGED_TOGETHER` in the pipeline: `kibana-
 same local environment), only those pipelines' builds are counted together, those the report
 doesn't read ignored. Every
 other pipeline is judged per branch on its own: those running the tests in another environment,
-FIPS mode (`kibana-fips`) and Elastic Cloud (ECH and MKI), with far fewer builds. A test failing 4
+FIPS mode (`kibana-fips`), newer Elasticsearch versions
+(`kibana-es-forward-compatibility-testing-9-dot-x`) and Elastic Cloud (ECH and MKI), with far fewer
+builds. A test failing 4
 of the 14 FIPS builds on `main` is flaky there, even with 500 clean on-merge builds of `main`.
 Their branch entries carry the pipeline (`byBranch[].pipeline`), and the issue names it: "`main`
 in `kibana-fips`". The issue's `suite.branches` only lists the branch, so `/skip` skips the suite
@@ -85,9 +89,9 @@ on that branch in every pipeline. A pipeline added to the report is judged on it
 added to those judged together too.
 
 Breakages don't count as flakiness. A breakage is a run of at least 3 failed builds in a row in one
-pipeline, config and target, a failure that passed on a retry included, with less than a 1% chance
-for a test failing at random as often. A test in a breakage up to its latest build is broken right
-now and is dropped from the report. A test whose breakages are over is checked against the
+pipeline, run scope, config and target, a failure that passed on a retry included, with less than a
+1% chance for a test failing at random as often. A test in a breakage up to its latest build is
+broken right now and is dropped from the report. A test whose breakages are over is checked against the
 thresholds again without their builds: it's dropped if it no longer clears them, and otherwise
 kept, counted and ranked without those builds. Each test dropped this way is logged with the
 breakage that dropped it, or the longest one, and each test kept with how many builds it lost.

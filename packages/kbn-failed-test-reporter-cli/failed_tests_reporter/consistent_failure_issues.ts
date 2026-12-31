@@ -64,7 +64,7 @@ const LOGGED_BUILDS = 6;
 export const MAX_NEW_ISSUES_PER_JOB = 5;
 /** A suite whose issue was closed in these last days gets it reopened rather than a new one. */
 const CLOSED_ISSUES_DAYS = 30;
-/** Time between two posts of a break on an issue, per pipeline and branch: a daily reminder. */
+/** Time between two posts of a break on an issue, per pipeline, branch and run scope. */
 const POST_INTERVAL_MS = MS_PER_DAY;
 
 /** What frameworks without a Scout target (Jest, FTR, Cypress) record as the target mode. */
@@ -73,6 +73,8 @@ const UNKNOWN_TARGET_MODE = 'unknown';
 export interface CurrentBuild {
   pipeline: string;
   branch: string;
+  /** The build's `SCOUT_TEST_RUN_SCOPE`; the history is read for that scope only. */
+  runScope?: string;
 }
 
 export interface ConsistentFailureIssuesOptions {
@@ -270,7 +272,7 @@ const describeFailingBuilds = (builds: readonly BuildRun[]): string => {
  * and branch: after passing build after build they failed every attempt of one build and failed
  * in another close by, by the test events of those builds (`findConsistentFailure`). A file an
  * issue is already about gets none: a suite issue, open or recently closed,
- * gets a comment instead, at most once a day per pipeline and branch, and is reopened;
+ * gets a comment instead, at most once a day per pipeline, branch and run scope, and is reopened;
  * per-test issues get their own failure comments, unless `replacePerTestIssues` closes them as
  * duplicates of the suite's issue, filed regardless. Nor do files beyond `MAX_NEW_ISSUES_PER_JOB`
  * get one, so a job that breaks everything files a few issues, not dozens. The same break is found
@@ -305,12 +307,13 @@ export const reportConsistentFailureIssues = async (
   }
   log.info(
     `Checking ${candidates.length} failed tests for a consistent failure on ${build.pipeline} ` +
-      `${build.branch}, over the last ${HISTORY_DAYS} days of builds`
+      `${build.branch}, over the last ${HISTORY_DAYS} days of builds` +
+      (build.runScope ? ` of the run scope ${build.runScope}` : '')
   );
   const since = new Date(now.getTime() - HISTORY_DAYS * MS_PER_DAY);
   const runs = await fetchRecentRuns(
     es,
-    { pipeline: build.pipeline, branch: build.branch, since },
+    { pipeline: build.pipeline, branch: build.branch, runScope: build.runScope, since },
     candidates
   );
 
@@ -342,10 +345,12 @@ export const reportConsistentFailureIssues = async (
   const issues = await listFailedTestIssues(github, now);
   const index = indexIssues(issues.map(describeIssue));
   const key = postedAtKey(build);
+  /** What posts were recorded under before the run scope was part of the key. */
+  const unscopedKey = postedAtKey({ pipeline: build.pipeline, branch: build.branch });
 
   /**
    * Posts the break on the issue already about the suite, at most once per `POST_INTERVAL_MS` for
-   * this pipeline and branch while it is open, and reopens it, with the post, if closed. The time
+   * the build's key while it is open, and reopens it, with the post, if closed. The time
    * of the last post is read from GitHub as it is now, as other jobs of the build find the same
    * break, and recorded once the comment is posted: a comment that failed isn't taken as posted,
    * and the next build posts it. The per-test issues `replacing` join the body's "Previously
@@ -360,7 +365,7 @@ export const reportConsistentFailureIssues = async (
     const ref = { filePath: suite.filePath, url: issue.html_url };
     const body = (await github.getIssue(issue.number))?.body ?? issue.body;
     const postedAt = failingPostedAt(body);
-    const last = postedAt[key];
+    const last = postedAt[key] ?? postedAt[unscopedKey];
     const reopen = issue.state === 'closed';
     if (
       !reopen &&

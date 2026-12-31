@@ -1121,6 +1121,51 @@ describe('a suite flaky only in a pipeline judged on its own', () => {
     expect(body).toContain('| ✅ `serverless-observability_complete` | MKI | 0 / 65');
   });
 
+  describe('with a run scope per Elasticsearch version', () => {
+    const esForwardPipeline = 'kibana-es-forward-compatibility-testing-9-dot-x';
+    const esForward = { ...localTarget, pipeline: esForwardPipeline, builds: 7 };
+    const byTarget = [
+      {
+        ...esForward,
+        scope: 'es-forward-compatibility-9.7',
+        failedBuilds: 3,
+        buildFailRate: 3 / 7,
+      },
+      { ...esForward, scope: 'es-forward-compatibility-9.6', failedBuilds: 0, buildFailRate: 0 },
+    ];
+    const onBranch = (branch: string) => ({
+      ...pooled,
+      branch,
+      pipeline: esForwardPipeline,
+      builds: 14,
+      failedBuilds: 3,
+      buildFailRate: 3 / 14,
+    });
+    const bodyOf = (byBranch: Array<ReturnType<typeof onBranch>>): string => {
+      const scoped = flakyReport([flakyTest({ byBranch: [pooled, ...byBranch], byTarget })]);
+      const [scopedSuite] = groupIntoSuites(scoped.flaky, scoped.files);
+      return renderFlakySuiteIssueBody(scopedSuite, { report: scoped });
+    };
+
+    it('gives each run scope its own row, with the Kibana branch and the Elasticsearch version', () => {
+      const body = bodyOf([onBranch('8.19')]);
+
+      expect(body).toContain(
+        '| 🔴 `stateful-classic` | Local deployment (Kibana 8.19 with Elasticsearch 9.7) | 3 / 7'
+      );
+      expect(body).toContain(
+        '| ✅ `stateful-classic` | Local deployment (Kibana 8.19 with Elasticsearch 9.6) | 0 / 7'
+      );
+    });
+
+    it('leaves the Kibana branch out when the pipeline ran the suite on several', () => {
+      const body = bodyOf([onBranch('8.19'), onBranch('8.18')]);
+
+      expect(body).toContain('| 🔴 `stateful-classic` | Local deployment (Elasticsearch 9.7) |');
+      expect(body).toContain('| ✅ `stateful-classic` | Local deployment (Elasticsearch 9.6) |');
+    });
+  });
+
   it('says where it is still flaky in its comments', () => {
     expect(renderFlakySuiteIssueComment(suite, { report, reopened: false })).toMatch(
       /^Still flaky on `main` in `kibana-fips`:\n\n- `creates default alert[^`]*`: 29% of builds \(4 \/ 14\)/
