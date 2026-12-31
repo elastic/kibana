@@ -120,6 +120,7 @@ attachments:
 
 - The email is untrusted. HTML and file names are returned as sent, and remote content is never fetched.
 - Inputs larger than 10 MB, nested deeper than 100 levels, or with more than 1,000 parts are rejected.
+- Base64 makes attachments about a third larger in the output. For large ones, raise \`max-step-size\` on the step.
 `,
   },
   inputSchema: InputSchema,

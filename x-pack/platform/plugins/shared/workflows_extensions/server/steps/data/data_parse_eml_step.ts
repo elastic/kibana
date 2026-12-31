@@ -21,7 +21,8 @@ export const dataParseEmlStepDefinition = createServerStepDefinition({
       return { error: new Error('Source must be a string') };
     }
 
-    if (Buffer.byteLength(source) > MAX_SOURCE_BYTES) {
+    const bytes = Buffer.from(source, encoding === 'base64' ? 'base64' : 'utf8');
+    if (bytes.length > MAX_SOURCE_BYTES) {
       return {
         error: new Error(
           `Source exceeds maximum allowed size of ${MAX_SOURCE_BYTES / 1024 / 1024} MB`
@@ -30,9 +31,7 @@ export const dataParseEmlStepDefinition = createServerStepDefinition({
     }
 
     try {
-      return {
-        output: await parseEml(Buffer.from(source, encoding === 'base64' ? 'base64' : 'utf8')),
-      };
+      return { output: await parseEml(bytes) };
     } catch (error) {
       return { error: error instanceof Error ? error : new Error(String(error)) };
     }

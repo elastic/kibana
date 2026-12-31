@@ -241,11 +241,23 @@ describe('dataParseEmlStepDefinition', () => {
     }
   );
 
+  it('applies the size limit to the decoded bytes of a base64 source', async () => {
+    const body = 'a'.repeat(9 * 1024 * 1024);
+    const { output, error } = await parse(
+      Buffer.from(`Subject: Large\n\n${body}`).toString('base64'),
+      'base64'
+    );
+
+    expect(error).toBeUndefined();
+    expect(output?.text?.trim().length).toBe(body.length);
+  });
+
   it.each([
-    ['ASCII', 'a'.repeat(10 * 1024 * 1024 + 1)],
-    ['multibyte', '€'.repeat(4 * 1024 * 1024)],
-  ])('rejects a %s source over the size limit', async (_name, source) => {
-    const { error } = await parse(source);
+    ['ASCII', 'a'.repeat(10 * 1024 * 1024 + 1), 'text'],
+    ['multibyte', '€'.repeat(4 * 1024 * 1024), 'text'],
+    ['base64', Buffer.alloc(10 * 1024 * 1024 + 1).toString('base64'), 'base64'],
+  ] as const)('rejects a %s source over the size limit', async (_name, source, encoding) => {
+    const { error } = await parse(source, encoding);
 
     expect(error?.message).toBe('Source exceeds maximum allowed size of 10 MB');
   });

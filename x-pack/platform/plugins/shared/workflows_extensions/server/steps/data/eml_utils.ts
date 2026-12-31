@@ -55,7 +55,7 @@ export const parseEml = async (source: Buffer): Promise<ParsedEml> => {
   const email = await PostalMime.parse(skipLeadingBytes(source), PARSER_OPTIONS);
   // The parser never rejects malformed input, it returns the whole source as the body.
   if (email.headers.length === 0) {
-    throw new Error('Source is not an email. If it is base64-encoded, set encoding to base64');
+    throw new Error('Source is not an email. Check that encoding matches the source');
   }
   return {
     from: toMailboxes(email.from && [email.from])[0] ?? null,
