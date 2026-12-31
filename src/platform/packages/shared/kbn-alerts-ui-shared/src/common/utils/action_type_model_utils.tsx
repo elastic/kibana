@@ -90,9 +90,9 @@ function getDocsUrlFromSpec(spec: ConnectorSpecResponse, docLinks: DocLinksStart
 }
 
 function getIconFromSpec(actionTypeId: string): IconType {
-  const bundledIcon = resolveConnectorTypeIcon({ actionTypeId });
-  if (bundledIcon) {
-    return bundledIcon;
+  const icon = resolveConnectorTypeIcon({ actionTypeId });
+  if (icon) {
+    return icon;
   }
 
   return (iconProps: Omit<EuiIconProps, 'type'>) => (

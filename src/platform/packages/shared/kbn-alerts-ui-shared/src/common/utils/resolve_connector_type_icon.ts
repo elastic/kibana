@@ -16,34 +16,19 @@ export const DEFAULT_CONNECTOR_TYPE_ICON = 'plugs';
 
 export interface ResolveConnectorTypeIconParams {
   actionTypeId: string;
-  iconUrl?: string;
   basePath?: Pick<IBasePath, 'prepend'>;
   actionTypeRegistry?: {
     has(id: string): boolean;
     get(id: string): { iconClass: IconType } | undefined;
   };
-  /** Set to false for callers that require an icon known without querying the server. */
-  includeRoute?: boolean;
 }
 
 /** Resolves a connector icon and returns undefined when no source is available. */
 export const resolveConnectorTypeIcon = ({
   actionTypeId,
-  iconUrl,
   basePath,
   actionTypeRegistry,
-  includeRoute = true,
 }: ResolveConnectorTypeIconParams): IconType | undefined => {
-  const iconPath = `/internal/actions/connector_types/${encodeURIComponent(actionTypeId)}/icon`;
-  const routeUrl = `${iconPath}?${ELASTIC_INTERNAL_ORIGIN_QUERY_PARAM}=true`;
-
-  if (iconUrl) {
-    const source = iconUrl === iconPath ? routeUrl : iconUrl;
-    return basePath && source.startsWith('/') && !source.startsWith('//')
-      ? basePath.prepend(source)
-      : source;
-  }
-
   const bundledIcon = ConnectorIconsMap.get(actionTypeId);
   if (bundledIcon) {
     return bundledIcon;
@@ -56,7 +41,11 @@ export const resolveConnectorTypeIcon = ({
     return classicIcon;
   }
 
-  if (basePath && includeRoute) {
-    return basePath.prepend(routeUrl);
+  if (basePath) {
+    return basePath.prepend(
+      `/internal/actions/connector_types/${encodeURIComponent(
+        actionTypeId
+      )}/icon?${ELASTIC_INTERNAL_ORIGIN_QUERY_PARAM}=true`
+    );
   }
 };

@@ -17,13 +17,6 @@ const routeUrl =
   '/base/internal/actions/connector_types/.catalog%2Fa/icon?elasticInternalOrigin=true';
 
 describe('resolveConnectorTypeIcon', () => {
-  it.each(['logoSlack', 'https://example.com/icon.svg', '//example.com/icon.svg'])(
-    'preserves an explicit icon of %s',
-    (iconUrl) => {
-      expect(resolveConnectorTypeIcon({ actionTypeId, iconUrl, basePath })).toBe(iconUrl);
-    }
-  );
-
   it('encodes the identifier and prepends the Kibana base path to the route', () => {
     expect(resolveConnectorTypeIcon({ actionTypeId, basePath })).toBe(routeUrl);
   });
