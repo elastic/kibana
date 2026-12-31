@@ -9,7 +9,9 @@
 
 import { setStubKibanaServices } from '../../../services/mocks';
 import { dataService } from '../../../services/kibana_services';
-import { buildESQLPreFilter } from './filter_utils';
+import type { FilterableSource } from '@kbn/data-source';
+import type { FetchContext } from '@kbn/presentation-publishing';
+import { buildESQLPreFilter, buildOptionsListDashboardFilters } from './filter_utils';
 
 describe('buildESQLPreFilter', () => {
   beforeAll(() => {
@@ -116,5 +118,103 @@ describe('buildESQLPreFilter', () => {
     });
 
     expect(result).toBeUndefined();
+  });
+});
+
+describe('buildOptionsListDashboardFilters', () => {
+  const dataSource = {
+    id: 'data-view-id',
+    title: 'animals',
+    fields: [],
+    getFieldByName: () => undefined,
+    isTimeBased: () => true,
+  } as unknown as FilterableSource;
+
+  const timeFilter = {
+    meta: { type: 'range', key: '@timestamp' },
+    query: { range: { '@timestamp': { gte: 'now-15m', lte: 'now' } } },
+  };
+
+  const buildFilter = (
+    value: string,
+    meta: { disabled?: boolean; negate?: boolean } = {}
+  ): FetchContext['filters'] extends (infer F)[] | undefined ? F : never =>
+    ({
+      meta: { type: 'phrase', key: 'sound.keyword', params: { query: value }, ...meta },
+      query: { match_phrase: { 'sound.keyword': value } },
+    }) as never;
+
+  const build = (fetchContext: Partial<FetchContext>, useGlobalFilters = true) =>
+    JSON.stringify(
+      buildOptionsListDashboardFilters(
+        dataSource,
+        { isReload: false, ...fetchContext } as FetchContext,
+        useGlobalFilters
+      )
+    );
+
+  let createFilterSpy: jest.SpyInstance;
+
+  beforeAll(() => {
+    setStubKibanaServices();
+  });
+
+  beforeEach(() => {
+    createFilterSpy = jest
+      .spyOn(dataService.query.timefilter.timefilter, 'createFilter')
+      .mockReturnValue(timeFilter as never);
+  });
+
+  afterEach(() => {
+    createFilterSpy.mockRestore();
+  });
+
+  it('includes the dashboard query', () => {
+    expect(build({ query: { language: 'kuery', query: 'animal.keyword : "dog"' } })).toContain(
+      'dog'
+    );
+  });
+
+  it('includes the dashboard time range as a time filter', () => {
+    const timeRange = { from: 'now-15m', to: 'now' };
+    expect(build({ timeRange })).toContain('@timestamp');
+    expect(createFilterSpy).toHaveBeenCalledWith(dataSource, timeRange);
+  });
+
+  it('uses the timeslice instead of the time range when global filters are used', () => {
+    const timeRange = { from: 'now-15m', to: 'now' };
+    build({ timeRange, timeslice: [0, 1000] });
+    expect(createFilterSpy).toHaveBeenCalledWith(dataSource, {
+      from: new Date(0).toISOString(),
+      to: new Date(1000).toISOString(),
+    });
+  });
+
+  it('includes enabled dashboard filters', () => {
+    const result = build({ filters: [buildFilter('bark')] });
+    expect(result).toContain('bark');
+    expect(result).toContain('must');
+  });
+
+  it('does not include disabled dashboard filters', () => {
+    expect(build({ filters: [buildFilter('bark', { disabled: true })] })).not.toContain('bark');
+  });
+
+  it('keeps negated dashboard filters as a negation', () => {
+    const result = JSON.parse(build({ filters: [buildFilter('bark', { negate: true })] }));
+    const { must_not: mustNot } = result[0].bool;
+    expect(JSON.stringify(mustNot)).toContain('bark');
+  });
+
+  it('omits dashboard filters, but keeps the query, when global filters are not used', () => {
+    const result = build(
+      {
+        query: { language: 'kuery', query: 'animal.keyword : "dog"' },
+        filters: [buildFilter('bark')],
+      },
+      false
+    );
+    expect(result).not.toContain('bark');
+    expect(result).toContain('dog');
   });
 });
