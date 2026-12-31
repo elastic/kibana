@@ -1476,6 +1476,47 @@ owner: elastic`,
       });
     });
 
+    it('does not fetch registry package info when building it from the archive', async () => {
+      const soClient = savedObjectsClientMock.create();
+      soClient.get.mockRejectedValue(SavedObjectsErrorHelpers.createGenericNotFoundError());
+
+      await expect(
+        getPackageInfo({
+          savedObjectsClient: soClient,
+          pkgName: 'my-package',
+          pkgVersion: '1.0.0',
+        })
+      ).resolves.toMatchObject({ latestVersion: '1.0.0' });
+
+      expect(MockRegistry.fetchInfo).not.toHaveBeenCalled();
+      expect(MockRegistry.getPackage).toHaveBeenCalled();
+    });
+
+    it('reads an installed package while the registry looks up the latest version', async () => {
+      const soClient = savedObjectsClientMock.create();
+      soClient.get.mockResolvedValue({
+        id: 'my-package',
+        attributes: { name: 'my-package', version: '1.0.0', install_version: '1.0.0' },
+      } as any);
+      let resolveLatest: (pkg: RegistryPackage) => void = () => {};
+      MockRegistry.fetchFindLatestPackageOrUndefined.mockReturnValue(
+        new Promise((resolve) => {
+          resolveLatest = resolve;
+        })
+      );
+
+      const result = getPackageInfo({
+        savedObjectsClient: soClient,
+        pkgName: 'my-package',
+        pkgVersion: '1.0.0',
+      });
+      await new Promise((r) => setTimeout(r, 0));
+      expect(MockRegistry.getPackage).toHaveBeenCalled();
+
+      resolveLatest({ name: 'my-package', version: '1.1.0' } as RegistryPackage);
+      await expect(result).resolves.toMatchObject({ latestVersion: '1.1.0' });
+    });
+
     describe('skipArchive', () => {
       it('avoids loading archive when skipArchive = true', async () => {
         const soClient = savedObjectsClientMock.create();

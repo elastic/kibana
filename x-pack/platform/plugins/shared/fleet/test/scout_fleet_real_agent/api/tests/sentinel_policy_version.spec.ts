@@ -44,7 +44,10 @@ apiTest.describe(
     const getAgentDoc = async (esClient: EsClient, agentId: string) =>
       (await esClient.get<FleetAgentDoc>({ index: '.fleet-agents', id: agentId }))._source!;
 
-    /** Latest revision of every `.fleet-policies` doc of the policy, by `policy_id`. */
+    /**
+     * Latest revision of every `.fleet-policies` doc of the policy, by `policy_id`. Fleet doesn't
+     * wait for these writes to be searchable, so poll when a doc was just written.
+     */
     const getPolicyDocs = async (esClient: EsClient) => {
       const response = await esClient.search<{
         policy_id: string;
@@ -150,6 +153,15 @@ apiTest.describe(
           })
           .toBe(sentinelPolicyId);
 
+        await expect
+          .poll(
+            async () => {
+              const docs = await getPolicyDocs(esClient);
+              return docs.has(agentPolicyId) && docs.has(sentinelPolicyId);
+            },
+            { timeout: POLL_TIMEOUT_MS, intervals: POLL_INTERVALS_MS }
+          )
+          .toBe(true);
         const policyDocs = await getPolicyDocs(esClient);
         const base = policyDocs.get(agentPolicyId)!;
         const sentinel = policyDocs.get(sentinelPolicyId)!;
@@ -227,7 +239,12 @@ apiTest.describe(
         }
 
         await expectAgentOnPolicy(esClient, agents[0].agentId, sentinelPolicyId);
-        expect((await getPolicyDocs(esClient)).has(sentinelPolicyId)).toBe(true);
+        await expect
+          .poll(async () => (await getPolicyDocs(esClient)).has(sentinelPolicyId), {
+            timeout: POLL_TIMEOUT_MS,
+            intervals: POLL_INTERVALS_MS,
+          })
+          .toBe(true);
       }
     );
 

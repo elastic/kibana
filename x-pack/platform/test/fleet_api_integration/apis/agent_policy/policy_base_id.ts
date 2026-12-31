@@ -51,6 +51,7 @@ export default function (providerContext: FtrProviderContext) {
       });
 
       it('should set policy_base_id on .fleet-policies documents equal to base policy id', async () => {
+        await es.indices.refresh({ index: AGENT_POLICY_INDEX });
         const result = await es.search({
           index: AGENT_POLICY_INDEX,
           query: { term: { policy_id: agentPolicyId } },
@@ -79,6 +80,7 @@ export default function (providerContext: FtrProviderContext) {
           refresh: 'wait_for',
         });
 
+        await es.indices.refresh({ index: AGENT_POLICY_INDEX });
         const result = await es.search({
           index: AGENT_POLICY_INDEX,
           query: { term: { policy_id: versionedId } },

@@ -348,6 +348,8 @@ export const createPackagePolicyHandler: FleetRequestHandler<
         spaceId,
         createDatasetTemplates: create_dataset_templates,
         acknowledgeAgentVersionIncompatibility,
+        // The UI reads the policies back by ID after a save
+        skipRefreshWait: true,
       },
       context,
       request
@@ -416,7 +418,7 @@ export const createPackagePolicyHandler: FleetRequestHandler<
   }
 };
 
-export const updatePackagePolicyHandler: FleetRequestHandler<
+const _updatePackagePolicyHandler: FleetRequestHandler<
   TypeOf<typeof UpdatePackagePolicyRequestSchema.params>,
   TypeOf<typeof UpdatePackagePolicyRequestSchema.query>,
   TypeOf<typeof UpdatePackagePolicyRequestSchema.body>
@@ -594,7 +596,8 @@ export const updatePackagePolicyHandler: FleetRequestHandler<
       esClient,
       request.params.packagePolicyId,
       newData,
-      { user, force, acknowledgeAgentVersionIncompatibility },
+      // The UI reads the policies back by ID after a save
+      { user, force, acknowledgeAgentVersionIncompatibility, skipRefreshWait: true },
       context
     );
     return response.ok({
@@ -615,6 +618,14 @@ export const updatePackagePolicyHandler: FleetRequestHandler<
     throw fleetContext.authz.fleet.readAgents ? error : redactAgentVersionIncompatibleError(error);
   }
 };
+
+// One cache session for the whole save, so each package's info is read once
+export const updatePackagePolicyHandler: FleetRequestHandler<
+  TypeOf<typeof UpdatePackagePolicyRequestSchema.params>,
+  TypeOf<typeof UpdatePackagePolicyRequestSchema.query>,
+  TypeOf<typeof UpdatePackagePolicyRequestSchema.body>
+> = (context, request, response) =>
+  runWithCache(async () => _updatePackagePolicyHandler(context, request, response));
 
 export const deletePackagePolicyHandler: RequestHandler<
   unknown,

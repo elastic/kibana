@@ -20,6 +20,7 @@ export default function (providerContext: FtrProviderContext) {
   const retry = getService('retry');
 
   async function getLatestFleetPolicies(policyId: string): Promise<any> {
+    await es.indices.refresh({ index: '.fleet-policies' });
     const policyDocRes = await es.search({
       index: '.fleet-policies',
       query: {

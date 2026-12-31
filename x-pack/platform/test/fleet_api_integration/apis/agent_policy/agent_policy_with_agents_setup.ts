@@ -37,6 +37,7 @@ export default function (providerContext: FtrProviderContext) {
   }
 
   async function assertFleetServerPoliciesForPolicy(policyId: string, spaceId?: string) {
+    await esClient.indices.refresh({ index: AGENT_POLICY_INDEX });
     const res = await esClient.search({
       index: AGENT_POLICY_INDEX,
       ignore_unavailable: true,

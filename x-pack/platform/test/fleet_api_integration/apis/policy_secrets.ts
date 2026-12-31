@@ -295,6 +295,7 @@ export default function (providerContext: FtrProviderContext) {
     };
 
     const getLatestPolicyRevision = async (id: string): Promise<{ data: FullAgentPolicy }> => {
+      await es.indices.refresh({ index: '.fleet-policies' });
       const res = await es.search({
         index: '.fleet-policies',
         query: {

@@ -100,6 +100,27 @@ describe('ensureAgentPoliciesFleetServerKeysAndPolicies', () => {
     );
   });
 
+  it('should refresh .fleet-policies before reading the deployed revisions', async () => {
+    const logger = loggingSystemMock.createLogger();
+    const esClient = elasticsearchServiceMock.createInternalClient();
+    const soClient = savedObjectsClientMock.create();
+    mockSetupQueries(esClient, { revisions: { policy1: 1, policy2: 2 } });
+
+    await ensureAgentPoliciesFleetServerKeysAndPolicies({
+      logger,
+      esClient,
+      soClient,
+    });
+
+    expect(esClient.indices.refresh).toHaveBeenCalledWith({
+      index: '.fleet-policies',
+      ignore_unavailable: true,
+    });
+    expect(esClient.indices.refresh.mock.invocationCallOrder[0]).toBeLessThan(
+      mockedAgentPolicyService.getLatestFleetPolicyRevisions.mock.invocationCallOrder[0]
+    );
+  });
+
   it('should only generate enrollment keys for policies that are missing one', async () => {
     const logger = loggingSystemMock.createLogger();
     const esClient = elasticsearchServiceMock.createInternalClient();

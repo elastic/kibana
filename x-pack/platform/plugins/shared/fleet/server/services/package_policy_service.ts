@@ -93,6 +93,8 @@ export interface PackagePolicyClient {
       createDatasetTemplates?: boolean;
       /** Proceed even if some active agents don't satisfy the package's agent version condition. */
       acknowledgeAgentVersionIncompatibility?: boolean;
+      /** Don't wait for the agent policy revision bumps to be searchable. See `update`. */
+      skipRefreshWait?: boolean;
     },
     context?: RequestHandlerContext,
     request?: KibanaRequest
@@ -226,6 +228,11 @@ export interface PackagePolicyClient {
       bumpRevision?: boolean;
       /** Proceed even if some active agents don't satisfy the package's agent version condition. */
       acknowledgeAgentVersionIncompatibility?: boolean;
+      /**
+       * Return without waiting for the writes to be searchable. For Fleet's own save routes.
+       * Leave unset if you search package policies right after updating them.
+       */
+      skipRefreshWait?: boolean;
     },
     /** Request context so update callbacks can use the caller's Elasticsearch client. */
     context?: RequestHandlerContext

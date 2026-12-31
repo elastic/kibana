@@ -32,6 +32,7 @@ export default function (providerContext: FtrProviderContextWithServices) {
   }
 
   async function getFleetPolicies(baseId: string) {
+    await es.indices.refresh({ index: '.fleet-policies' });
     const res = await es.search({
       index: '.fleet-policies',
       query: {
@@ -642,6 +643,7 @@ export default function (providerContext: FtrProviderContextWithServices) {
       });
 
       // Cleanup the stale variant doc so it doesn't interfere with subsequent tests or task runs.
+      await es.indices.refresh({ index: '.fleet-policies' });
       await es.deleteByQuery({
         index: '.fleet-policies',
         refresh: true,

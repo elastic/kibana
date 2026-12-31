@@ -519,12 +519,14 @@ export async function getPackageInfo({
   if (cacheResult) {
     return cacheResult;
   }
-  const [savedObject, latestPackage] = await Promise.all([
-    getInstallationObject({ savedObjectsClient, pkgName }),
-    Registry.fetchFindLatestPackageOrUndefined(pkgName, { prerelease }),
-  ]);
+  // Once the version is known, the latest package is only needed for `latestVersion`, so an
+  // installed package reads its archive while the registry answers.
+  const latestPackagePromise = Registry.fetchFindLatestPackageOrUndefined(pkgName, { prerelease });
+  const savedObject = await getInstallationObject({ savedObjectsClient, pkgName });
+  const latestPackageEarly =
+    !savedObject || pkgVersion === '' ? await latestPackagePromise : undefined;
 
-  if (!savedObject && !latestPackage) {
+  if (!savedObject && !latestPackageEarly) {
     throw new PackageNotFoundError(`[${pkgName}] package not installed or found in registry`);
   }
 
@@ -532,20 +534,19 @@ export async function getPackageInfo({
   const resolvedPkgVersion =
     pkgVersion !== ''
       ? pkgVersion
-      : (savedObject?.attributes.install_version ?? latestPackage!.version);
+      : (savedObject?.attributes.install_version ?? latestPackageEarly!.version);
 
   // If same version is available in registry and skipArchive is true, use the info from the registry (faster),
-  // otherwise build it from the archive
+  // otherwise build it from the archive. The registry info is only used in the first case.
   let paths: string[];
-  const registryInfo = await Registry.fetchInfo(pkgName, resolvedPkgVersion).catch(() => undefined);
+  const registryInfo =
+    skipArchive || airGappedUtils().shouldSkipRegistryRequests
+      ? await Registry.fetchInfo(pkgName, resolvedPkgVersion).catch(() => undefined)
+      : undefined;
   let packageInfo;
   // We need to get input only packages from source to get all fields
   // see https://github.com/elastic/package-registry/issues/864
-  if (
-    registryInfo &&
-    (skipArchive || airGappedUtils().shouldSkipRegistryRequests) &&
-    registryInfo.type !== 'input'
-  ) {
+  if (registryInfo && registryInfo.type !== 'input') {
     packageInfo = registryInfo;
     // Fix the paths
     paths =
@@ -561,6 +562,8 @@ export async function getPackageInfo({
       ignoreUnverified,
     }));
   }
+
+  const latestPackage = latestPackageEarly ?? (await latestPackagePromise);
 
   const additions: EpmPackageAdditions = {
     latestVersion:
