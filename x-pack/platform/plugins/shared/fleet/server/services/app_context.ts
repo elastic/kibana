@@ -23,7 +23,10 @@ import type { SavedObjectTaggingStart } from '@kbn/saved-objects-tagging-plugin/
 import type { SavedObjectsServiceStart } from '@kbn/core-saved-objects-server';
 import { SPACES_EXTENSION_ID } from '@kbn/core-saved-objects-server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
-import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
+import type {
+  ElasticsearchClient,
+  ElasticsearchServiceStart,
+} from '@kbn/core-elasticsearch-server';
 import type { SecurityServiceStart } from '@kbn/core-security-server';
 import type { Logger } from '@kbn/logging';
 import type { FeatureFlagsStart } from '@kbn/core-feature-flags-server';
@@ -64,6 +67,7 @@ class AppContextService {
   private encryptedSavedObjectsStart: EncryptedSavedObjectsPluginStart | undefined;
   private data: DataPluginStart | undefined;
   private esClient: ElasticsearchClient | undefined;
+  private elasticsearchStart: ElasticsearchServiceStart | undefined;
   private experimentalFeatures: ExperimentalFeatures = allowedExperimentalValues;
   private securityCoreStart: SecurityServiceStart | undefined;
   private securitySetup: SecurityPluginSetup | undefined;
@@ -100,6 +104,7 @@ class AppContextService {
   public start(appContext: FleetAppContext) {
     this.data = appContext.data;
     this.esClient = appContext.elasticsearch.client.asInternalUser;
+    this.elasticsearchStart = appContext.elasticsearch;
     this.encryptedSavedObjectsStart = appContext.encryptedSavedObjectsStart;
     this.encryptedSavedObjects = appContext.encryptedSavedObjectsStart?.getClient();
     this.encryptedSavedObjectsSetup = appContext.encryptedSavedObjectsSetup;
@@ -258,6 +263,14 @@ class AppContextService {
     }
     // soClient as kibana internal users, be careful on how you use it, security is not enabled
     return this.esClient;
+  }
+
+  /** Returns an Elasticsearch client acting with the privileges of the user behind the request. */
+  public getScopedESClient(request: KibanaRequest): ElasticsearchClient {
+    if (!this.elasticsearchStart) {
+      throw new Error('Elasticsearch start service not set.');
+    }
+    return this.elasticsearchStart.client.asScoped(request).asCurrentUser;
   }
 
   public getIsProductionMode() {

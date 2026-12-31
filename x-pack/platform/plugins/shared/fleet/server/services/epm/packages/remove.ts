@@ -452,11 +452,13 @@ export async function deletePrerequisiteAssets(
   // separate the assets into Index Templates and other assets.
 
   try {
-    // must first unset any default pipeline associated with any existing indices
-    // by setting empty string
+    // must first unset any default pipeline associated with any existing indices.
+    // Remove the setting rather than setting it to an empty string: an index kept after
+    // uninstall (see `delete_dest_index` below) would otherwise reject every write with
+    // "pipeline with id [] does not exist" once the package is installed again.
     await pMap(
       indexAssets,
-      (asset) => updateIndexSettings(esClient, asset.id, { default_pipeline: '' }),
+      (asset) => updateIndexSettings(esClient, asset.id, { 'index.default_pipeline': null }),
       {
         concurrency: MAX_CONCURRENT_ES_ASSETS_OPERATIONS,
       }
