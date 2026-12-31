@@ -25,7 +25,7 @@ jest.mock('../..', () => ({
   appContextService: {
     getSecurity: jest.fn(),
     getInternalUserSOClientWithoutSpaceExtension: jest.fn().mockReturnValue({}),
-    getExperimentalFeatures: jest.fn().mockReturnValue({ enableResolveDependencies: false }),
+    getExperimentalFeatures: jest.fn().mockReturnValue({}),
   },
   packagePolicyService: {
     list: jest.fn(),
@@ -41,7 +41,6 @@ jest.mock('.', () => ({
 }));
 
 const mockGetSecurity = appContextService.getSecurity as jest.Mock;
-const mockGetExperimentalFeatures = appContextService.getExperimentalFeatures as jest.Mock;
 const mockGetInstallationObject = getInstallationObject as jest.MockedFunction<
   typeof getInstallationObject
 >;
@@ -89,8 +88,6 @@ beforeEach(() => {
   mockFns.useRbacForRequest.mockReturnValue(true);
   mockFns.atSpaces.mockResolvedValue({ hasAllRequested: true });
   mockGetSecurity.mockReturnValue(makeSecurityStub());
-  // Dependency resolution disabled by default — walker exits early, tests are root-only.
-  mockGetExperimentalFeatures.mockReturnValue({ enableResolveDependencies: false });
   // getInstallationObject returns undefined — no dep installations to traverse.
   mockGetInstallationObject.mockResolvedValue(undefined);
   // Return empty policy list so the dependency walker finds nothing to traverse.
@@ -333,31 +330,7 @@ describe('assertUninstallAuthorizedForAffectedSpaces', () => {
   });
 
   describe('dependency closure', () => {
-    it('does not traverse dependencies when enableResolveDependencies is false', async () => {
-      // dep-space is only reachable through the dependency; root is in default.
-      // If the walker incorrectly traverses deps, it would add dep-space and could 403.
-      mockGetExperimentalFeatures.mockReturnValue({ enableResolveDependencies: false });
-      mockGetInstallationObject.mockResolvedValue({
-        attributes: makeInstallation({ name: 'dep-pkg', installed_kibana_space_id: 'dep-space' }),
-      } as any);
-
-      await assertUninstallAuthorizedForAffectedSpaces({
-        request: mockRequest,
-        pkgName: 'nginx',
-        installation: makeInstallation({
-          dependencies: [{ name: 'dep-pkg', version: '1.0.0' }],
-        }),
-        packagePolicies: [],
-        savedObjectsClient: mockSavedObjectsClient,
-      });
-
-      const [calledSpaces] = mockFns.atSpaces.mock.calls[0];
-      expect(calledSpaces).not.toContain('dep-space');
-    });
-
-    it('includes dependency spaces when enableResolveDependencies is true and dep would be removed', async () => {
-      mockGetExperimentalFeatures.mockReturnValue({ enableResolveDependencies: true });
-
+    it('includes dependency spaces when dep would be removed', async () => {
       const depInstallation = makeInstallation({
         name: 'dep-pkg',
         installed_kibana_space_id: 'dep-space',
@@ -388,7 +361,6 @@ describe('assertUninstallAuthorizedForAffectedSpaces', () => {
       // Root -> A -> C (shared), Root -> B -> C (shared).
       // C.is_dependency_of = [A, B]. Pre-auth must include C's space because both A
       // and B are being removed, making C eventually orphaned at runtime.
-      mockGetExperimentalFeatures.mockReturnValue({ enableResolveDependencies: true });
 
       const depC = makeInstallation({
         name: 'dep-c',
@@ -443,7 +415,6 @@ describe('assertUninstallAuthorizedForAffectedSpaces', () => {
     });
 
     it('throws FleetUnauthorizedError when dep is in an inaccessible space and would be removed', async () => {
-      mockGetExperimentalFeatures.mockReturnValue({ enableResolveDependencies: true });
       mockFns.atSpaces.mockResolvedValue({ hasAllRequested: false });
 
       const depInstallation = makeInstallation({

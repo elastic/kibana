@@ -15,84 +15,174 @@ import {
   EuiSpacer,
   EuiText,
   EuiTitle,
+  useEuiTheme,
+  useIsWithinMaxBreakpoint,
 } from '@elastic/eui';
+
+import { useIsWithinChromeApplicationBreakpoints } from '@kbn/core-chrome-layout';
+import { anthropicIcon, cursorIcon, openaiIcon } from '@kbn/custom-icons';
 import { i18n } from '@kbn/i18n';
 import { useHomeConfig, useHomeServices, useTelemetryId } from '../context';
-import { ConnectionDetails } from './connection_details';
+import agentIllustrationDark from '../assets/agent_illustration_dark.svg';
+import agentIllustrationDarkStatic from '../assets/agent_illustration_dark_static.svg';
+import agentIllustrationLight from '../assets/agent_illustration_light.svg';
+import agentIllustrationLightStatic from '../assets/agent_illustration_light_static.svg';
+import { brandIcon } from './chat_with_data_section_styles';
+import { IntegratedConnectionDetails } from './integrated_connection_details';
+import {
+  agentIllustration,
+  headerContainer,
+  headerDotField,
+  headerIllustration,
+} from './integrated_home_header_styles';
 import { PromptModal } from './prompt_modal';
+
+const PROMPT_AGENT_ICONS = [
+  {
+    key: 'anthropic',
+    icon: anthropicIcon,
+    title: i18n.translate('xpack.elasticsearchHome.integratedHome.header.anthropicIconAriaLabel', {
+      defaultMessage: 'Anthropic Claude logo',
+    }),
+  },
+  {
+    key: 'cursor',
+    icon: cursorIcon,
+    title: i18n.translate('xpack.elasticsearchHome.integratedHome.header.cursorIconAriaLabel', {
+      defaultMessage: 'Cursor logo',
+    }),
+  },
+  {
+    key: 'openai',
+    icon: openaiIcon,
+    title: i18n.translate('xpack.elasticsearchHome.integratedHome.header.openAIIconAriaLabel', {
+      defaultMessage: 'OpenAI logo',
+    }),
+  },
+];
+
+const AGENT_ILLUSTRATIONS = {
+  LIGHT: { animated: agentIllustrationLight, still: agentIllustrationLightStatic },
+  DARK: { animated: agentIllustrationDark, still: agentIllustrationDarkStatic },
+} as const;
 
 export const IntegratedHomeHeader = () => {
   const { cloud, docLinks } = useHomeServices();
   const { ideSetup } = useHomeConfig();
   const getTelemetryId = useTelemetryId();
   const [isPromptModalOpen, setIsPromptModalOpen] = useState(false);
-  const projectName = cloud?.serverless.projectName;
   const isServerless = cloud?.isServerlessEnabled === true;
+  const theme = useEuiTheme();
+  const illustration = AGENT_ILLUSTRATIONS[theme.colorMode];
+  const isHorizontalHeaderLayout = useIsWithinChromeApplicationBreakpoints(['l', 'xl']);
+  const isMobile = useIsWithinMaxBreakpoint('s');
 
   return (
-    <EuiPanel hasBorder paddingSize="l" data-test-subj="elasticsearchHomeHeader">
-      {projectName && (
-        <>
-          <EuiText size="s" data-test-subj="elasticsearchHomeHeaderProjectName">
-            <p>{projectName}</p>
-          </EuiText>
-          <EuiSpacer size="m" />
-        </>
-      )}
-      <EuiTitle size="m">
-        <h1>
-          {isServerless
-            ? i18n.translate('xpack.elasticsearchHome.integratedHome.header.projectTitle', {
-                defaultMessage: 'Your project is ready for data.',
-              })
-            : i18n.translate('xpack.elasticsearchHome.integratedHome.header.clusterTitle', {
-                defaultMessage: 'Your cluster is ready for data.',
-              })}
-        </h1>
-      </EuiTitle>
-      <EuiSpacer size="m" />
-      <ConnectionDetails />
-      <EuiSpacer size="m" />
-      <EuiText size="m">
-        <p>
-          {i18n.translate('xpack.elasticsearchHome.integratedHome.header.description', {
-            defaultMessage:
-              'Start by connecting your application to add data and build your search experience.',
-          })}
-        </p>
-      </EuiText>
-      <EuiSpacer size="m" />
-      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
-        <EuiFlexItem grow={false}>
-          <EuiButton
-            fill
-            iconType="sparkles"
-            onClick={() => setIsPromptModalOpen(true)}
-            data-test-subj="elasticsearchHomeHeaderPromptAgentButton"
-            data-telemetry-id={getTelemetryId('header-promptAgent')}
-          >
-            {i18n.translate('xpack.elasticsearchHome.integratedHome.header.promptAgent', {
-              defaultMessage: 'Prompt your agent',
-            })}
-          </EuiButton>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiButtonEmpty
-            color="text"
-            href={docLinks.links.agentBuilder.mcpServer}
-            target="_blank"
-            data-test-subj="elasticsearchHomeHeaderInstallMcpButton"
-            data-telemetry-id={getTelemetryId('header-installMcp')}
-          >
-            {i18n.translate('xpack.elasticsearchHome.integratedHome.header.installMcp', {
-              defaultMessage: 'Install the MCP',
-            })}
-          </EuiButtonEmpty>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      {isPromptModalOpen && (
-        <PromptModal prompt={ideSetup.prompt} onClose={() => setIsPromptModalOpen(false)} />
-      )}
-    </EuiPanel>
+    <div css={headerContainer}>
+      <div aria-hidden css={headerDotField(theme)} />
+      <EuiPanel
+        paddingSize="none"
+        data-test-subj="elasticsearchHomeHeader"
+        hasShadow={true}
+        hasBorder={false}
+      >
+        <EuiFlexGroup
+          direction={isHorizontalHeaderLayout ? 'row' : 'columnReverse'}
+          alignItems={isHorizontalHeaderLayout ? 'center' : 'stretch'}
+          gutterSize="xl"
+          responsive={false}
+        >
+          <EuiFlexItem grow={2}>
+            <EuiPanel color="transparent" hasBorder={false} paddingSize="xl">
+              <EuiTitle size="m">
+                <h1>
+                  {isServerless
+                    ? i18n.translate('xpack.elasticsearchHome.integratedHome.header.projectTitle', {
+                        defaultMessage: 'Your project is ready for data.',
+                      })
+                    : i18n.translate('xpack.elasticsearchHome.integratedHome.header.clusterTitle', {
+                        defaultMessage: 'Your cluster is ready for data.',
+                      })}
+                </h1>
+              </EuiTitle>
+              <EuiSpacer size="m" />
+              <IntegratedConnectionDetails />
+              <EuiSpacer size="m" />
+              <EuiText size="m">
+                <p>
+                  {i18n.translate('xpack.elasticsearchHome.integratedHome.header.description', {
+                    defaultMessage:
+                      'Start by connecting your application to add data and build your search experience.',
+                  })}
+                </p>
+              </EuiText>
+              <EuiSpacer size="m" />
+              <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false} wrap>
+                <EuiFlexItem grow={false}>
+                  <EuiButton
+                    fill
+                    iconType="sparkles"
+                    onClick={() => setIsPromptModalOpen(true)}
+                    data-test-subj="elasticsearchHomeHeaderPromptAgentButton"
+                    data-telemetry-id={getTelemetryId('promptAgent')}
+                  >
+                    {i18n.translate('xpack.elasticsearchHome.integratedHome.header.promptAgent', {
+                      defaultMessage: 'Prompt your agent',
+                    })}
+                  </EuiButton>
+                </EuiFlexItem>
+                <EuiFlexItem grow={false}>
+                  <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false} wrap>
+                    <EuiFlexItem grow={false}>
+                      <EuiButtonEmpty
+                        color="primary"
+                        flush={isMobile ? 'both' : undefined}
+                        href={docLinks.links.agentBuilder.mcpServer}
+                        target="_blank"
+                        data-test-subj="elasticsearchHomeHeaderInstallMcpButton"
+                        data-telemetry-id={getTelemetryId('installMcp')}
+                      >
+                        {i18n.translate(
+                          'xpack.elasticsearchHome.integratedHome.header.installMcp',
+                          { defaultMessage: 'Install the MCP' }
+                        )}
+                      </EuiButtonEmpty>
+                    </EuiFlexItem>
+                    <EuiFlexItem grow={false}>
+                      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+                        {PROMPT_AGENT_ICONS.map(({ key, icon, title }) => (
+                          <EuiFlexItem grow={false} key={key}>
+                            <span
+                              role="img"
+                              aria-label={title}
+                              css={brandIcon(icon, 'textSubdued')}
+                            />
+                          </EuiFlexItem>
+                        ))}
+                      </EuiFlexGroup>
+                    </EuiFlexItem>
+                  </EuiFlexGroup>
+                </EuiFlexItem>
+              </EuiFlexGroup>
+            </EuiPanel>
+          </EuiFlexItem>
+          <EuiFlexItem grow={1} css={headerIllustration(theme, isHorizontalHeaderLayout)}>
+            <picture>
+              <source media="(prefers-reduced-motion: reduce)" srcSet={illustration.still} />
+              <img
+                src={illustration.animated}
+                alt=""
+                width={390}
+                height={271}
+                css={agentIllustration}
+              />
+            </picture>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+        {isPromptModalOpen && (
+          <PromptModal prompt={ideSetup.prompt} onClose={() => setIsPromptModalOpen(false)} />
+        )}
+      </EuiPanel>
+    </div>
   );
 };

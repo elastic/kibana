@@ -18,7 +18,11 @@ import type { RequestFlyoutChildSession } from './types';
 export function renderRequestFlyoutChild({
   child,
   close,
-  context: { deps, connection, filters },
+  context: {
+    deps,
+    connection,
+    filters: { kuery: _selectionKuery, ...filters },
+  },
   childSession,
   historyKey,
 }: {
@@ -41,6 +45,7 @@ export function renderRequestFlyoutChild({
           }}
           onClose={close}
           historyKey={historyKey}
+          session={childSession}
         />
       );
     case 'operation':
@@ -63,6 +68,7 @@ export function renderRequestFlyoutChild({
           resource={child.resource}
           historyKey={historyKey}
           onClose={close}
+          session={childSession}
         />
       );
   }

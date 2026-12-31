@@ -16,6 +16,7 @@ import {
 } from './command_badge';
 import { serializeEditorContent } from './serialize';
 import {
+  ATTACHMENT_PLACEHOLDER_ATTRIBUTE,
   createAttachmentPlaceholderElement,
   getPlaceholderNamesFromElement,
   insertAttachmentPlaceholderChip,
@@ -56,6 +57,8 @@ export interface MessageEditorController {
   focus: () => void;
   getContent: () => string;
   setContent: (text: string) => void;
+  /** Replaces the text and keeps the attachment chips, so the attached files stay in sync. */
+  replaceText: (text: string) => void;
   clear: () => void;
   insertText: (text: string) => void;
   /** Inserts an attachment placeholder chip at the caret, or at the end when the caret is outside */
@@ -219,6 +222,29 @@ const useMessageEditorInstance = ({
   return messageEditor;
 };
 
+// Rebuilds the editor from `text`, with `chips` (taken from the editor before) in front of it.
+const fillEditor = (editor: HTMLDivElement, text: string, chips: HTMLElement[] = []): void => {
+  editor.innerHTML = '';
+  for (const chip of chips) {
+    editor.appendChild(chip);
+  }
+  if (chips.length > 0 && text) {
+    editor.appendChild(document.createTextNode(' '));
+  }
+  for (const segment of deserializeInputSegments(text)) {
+    if (segment.type === 'text') {
+      editor.appendChild(createTextFragment(segment.value));
+    } else if (segment.type === 'badge') {
+      editor.appendChild(createCommandBadgeElement(segment.data));
+    } else if (segment.type === 'attachment') {
+      editor.appendChild(
+        createAttachmentPlaceholderElement(segment.name, segment.kind, segment.attachmentId)
+      );
+    }
+  }
+  ensureCaretTargetBeforeFirstBadge(editor);
+};
+
 /**
  * Imperative API for the consumer to read, write, and clear the editor content.
  *
@@ -253,24 +279,22 @@ const useMessageEditorController = ({
         if (!ref.current) {
           return;
         }
-        const segments = deserializeInputSegments(text);
-        ref.current.innerHTML = '';
-
-        for (const segment of segments) {
-          if (segment.type === 'text') {
-            ref.current.appendChild(createTextFragment(segment.value));
-          } else if (segment.type === 'badge') {
-            ref.current.appendChild(createCommandBadgeElement(segment.data));
-          } else if (segment.type === 'attachment') {
-            ref.current.appendChild(
-              createAttachmentPlaceholderElement(segment.name, segment.kind, segment.attachmentId)
-            );
-          }
-        }
-
-        ensureCaretTargetBeforeFirstBadge(ref.current);
+        fillEditor(ref.current, text);
         syncIsEmpty();
         placeCursorAtEnd(ref.current);
+      },
+      replaceText: (text: string) => {
+        const editor = ref.current;
+        if (!editor) {
+          return;
+        }
+        const chips = Array.from(
+          editor.querySelectorAll<HTMLElement>(`[${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}]`)
+        );
+        fillEditor(editor, text, chips);
+        syncIsEmpty();
+        placeCursorAtEnd(editor);
+        notifyInput();
       },
       clear: () => {
         if (ref.current) {
