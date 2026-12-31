@@ -251,6 +251,21 @@ describe('SubjectView', () => {
     expect(within(row).getByTestId('investigationSubjectExternal')).toBeInTheDocument();
   });
 
+  it('shows emoji for a Slack thread summary stored with shortcodes', async () => {
+    renderView({
+      ...base,
+      subjectType: 'slack_thread',
+      subjectId: 'team:T1/channel:C1/thread:1',
+      summary: ':cloud-analytics-alert-prod: | :large_orange_circle: | Kibana ECH migration failed',
+      slack: { channel: 'oncall', thread_ts: '1' },
+    });
+
+    const title = screen.getByTestId('investigationSubjectTitle');
+    expect(title).not.toHaveTextContent(':large_orange_circle:');
+    await waitFor(() => expect(title).toHaveTextContent('| 🟠 | Kibana ECH migration failed'));
+    expect(title).not.toHaveTextContent(':cloud-analytics-alert-prod:');
+  });
+
   it('does not link a Slack permalink that is not an HTTPS URL', () => {
     renderView({
       ...base,
