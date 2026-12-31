@@ -55,7 +55,7 @@ export const Wiz: ConnectorSpec = {
         },
         overrides: {
           // No default: the edit form starts without the saved secrets, so a default would replace the saved URL.
-          fields: { tokenUrl: z.enum(TOKEN_URLS) },
+          fields: { tokenUrl: lazySchema(() => z.enum(TOKEN_URLS)) },
           label: i18n.translate('connectorSpecs.wiz.auth.label', {
             defaultMessage: 'Wiz service account',
           }),
