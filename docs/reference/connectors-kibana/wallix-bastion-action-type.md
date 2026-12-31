@@ -9,13 +9,13 @@ applies_to:
 
 # WALLIX Bastion connector [wallix-bastion-action-type]
 
-The WALLIX Bastion connector shows who uses privileged access, on which target, and with whose approval. It reads sessions, users, sign-ins, access requests, and target accounts. You can also use it to end sessions, disable and enable users, reject and cancel access requests, and replace the credentials of target accounts. It uses version 3.12 of the WALLIX Bastion REST API.
+WALLIX Bastion is a privileged access management product that people go through to open sessions on servers and applications, for example over RDP or SSH. With the WALLIX Bastion connector, you can check who uses this privileged access, on which target, and with whose approval. The connector reads sessions, users, sign-ins, access requests, and target accounts. It can also end sessions, disable and enable users, reject and cancel access requests, and replace the credentials of target accounts. It uses version 3.12 of the WALLIX Bastion REST API.
 
 A target is a device, such as a server, or an application that people reach through WALLIX Bastion. A target account is the account that they use on the target. When the access to a target needs an approval, people send an access request, and approvers accept or reject it.
 
 A local user is a user created in WALLIX Bastion itself. A user of a directory domain comes from an LDAP, Active Directory, or Entra ID domain.
 
-You can use this connector in **Agent Builder** and **Workflows**. Agents can only read data, and they can't use `getSessionMetadata`, which reads the text of a session.
+You can use this connector in **Agent Builder** and **Workflows**. Agents can use the actions that read data, except `getSessionMetadata`, which reads the text of a session.
 
 ## Prerequisites [wallix-bastion-prerequisites]
 
@@ -23,8 +23,9 @@ Before you create a connector:
 
 - On {{serverless-full}}, you need a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder and Workflows. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
 - On {{stack}} deployments or clusters, you need an [Enterprise subscription](https://www.elastic.co/subscriptions).
-- You need WALLIX Bastion 12. Use version 12.5.0 or later, which fixes security flaws in the REST API. If you stay on version 12.0, use 12.0.27 or later, which also fixes them. For the list of fixes, refer to the [WALLIX Bastion release notes](https://pam.wallix.one/documentation/release-notes/bastion-rn-en.html).
-- {{kib}} must be able to reach the Bastion over `https`. With {{serverless-full}}, the Bastion must be reachable from the internet.
+- You need WALLIX Bastion 12. Use version 12.5.0 or later, or version 12.0.27 or later if you stay on 12.0. These versions fix security flaws in the REST API. For the list of fixes, refer to the [WALLIX Bastion release notes](https://pam.wallix.one/documentation/release-notes/bastion-rn-en.html).
+- To create the API key, you need a WALLIX Bastion user with the `product_administrator` profile.
+- {{kib}} must be able to reach the Bastion over `https`. With {{ech}} or {{serverless-full}}, the Bastion must be reachable from the internet.
 
 ## Create connectors in {{kib}} [define-wallix-bastion-ui]
 
@@ -32,7 +33,7 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
 ### Required permissions [wallix-bastion-required-permissions]
 
-The connector acts as one Bastion user, called the connector user on this page, with an API key. In WALLIX Bastion, a profile is a set of rights that you give to a user or to an API key. A right counts only when both the profile of the connector user and the profile of the key have it. Give both profiles the rights of the actions that you plan to use:
+The connector uses an API key and acts as one Bastion user, called the connector user on this page. In WALLIX Bastion, a profile is a set of rights that you give to a user or to an API key. A right counts only when both the profile of the connector user and the profile of the key have it. Give both profiles the rights of the actions that you plan to use:
 
 | Right in the profile | Actions |
 | --- | --- |
@@ -48,14 +49,14 @@ The following rules also apply:
 - To reject or cancel a request, the connector user must belong to a group that is selected in the **Approvers** section of the authorization. An authorization gives a user group access to a group of targets, and sets whether this access needs an approval.
 - When you set **Manage Approvals** to **Modify**, WALLIX Bastion can ask you to also set **Manage Authorizations**, **User groups**, and **Target groups** to **View**.
 - **Session audit**: **View** also lets the connector end sessions. For a connector that only reads, turn off `killSession` and the other [change actions](#wallix-bastion-change-actions) on the connector. Refer to [Limit a connector's actions](docs-content://explore-analyze/ai-features/agent-builder/connectors.md#limit-a-connectors-actions).
-- WALLIX Bastion can hide the users who have a right that the connector user doesn't have, other than **Session audit** and **Target account access**. `getUser` and `disableUser` can fail for these users. To read or disable one of them, sign in to the web interface of WALLIX Bastion as a user with the `product_administrator` profile.
+- WALLIX Bastion can hide a user from the connector when this user has a right that the connector user doesn't have. **Session audit** and **Target account access** don't count. `getUser` and `disableUser` can then fail. To read or disable such a user, sign in to the web interface of WALLIX Bastion as a user with the `product_administrator` profile.
 - A profile that is limited to some user groups or target groups also hides what is outside these groups.
 
 To read what each right allows in the web interface of WALLIX Bastion, refer to the [WALLIX Bastion administration guide](https://pam.wallix.one/documentation/admin-doc/bastion_en_administration_guide.pdf).
 
 ### Get API credentials [wallix-bastion-api-credentials]
 
-Only a user with the `product_administrator` profile can create an API key.
+To create an API key, you need a user with the `product_administrator` profile.
 
 1. In WALLIX Bastion, go to **Users** → **Profiles** and create a profile with only the [rights](#wallix-bastion-required-permissions) that you need. Set its type to **Read-only**, which WALLIX Bastion requires for API keys. This type means that nobody can edit the profile later. It doesn't limit the profile to reading.
 2. Go to **Users** → **Accounts** and create a local user for the connector, with this profile.
@@ -73,7 +74,7 @@ WALLIX Bastion connectors have the following configuration properties:
 Bastion URL
 :   The `https` address of the Bastion, for example `https://bastion.example.com`. Leave out the path, because the connector replaces any path with `/api/v3.12`. If you use a reverse proxy, serve the Bastion at the root of the host name.
 
-    Enter the final address. Behind a redirect, the change actions, such as `killSession`, fail.
+    Enter the final address. If the address redirects to another one, the change actions, such as `killSession`, fail.
 
 Bastion username
 :   The name of the Bastion user that the connector acts as.
@@ -95,7 +96,7 @@ Use the [Action configuration settings](/reference/configuration-reference/alert
 
 ### Test connectors [wallix-bastion-connector-test]
 
-You can test a connector when you create or edit it in {{kib}}. The test lists one open session. It checks the URL, the certificate, the API key, the username, and the **Session audit** right. It doesn't check the other rights.
+You can test a connector when you create or edit it in {{kib}}. The test checks the URL, the certificate, the API key, the username, and the **Session audit** right. It doesn't check the other rights.
 
 If the test fails, refer to [Troubleshooting](#wallix-bastion-troubleshooting).
 
@@ -136,7 +137,7 @@ A workflow published as an Agent Builder tool doesn't ask for confirmation by de
 `getSessionMetadata` _(Not exposed to agents)_
 :   Reads what WALLIX Bastion recorded as text in one session, such as commands, window titles, and typed text. Required input: `sessionId`. Returns `metadata`.
 
-    The text can contain passwords. Before you use this action, refer to [Text of a session](#wallix-bastion-session-text).
+    The text can contain passwords. Before you use this action, refer to [Handle session text safely in workflows](#wallix-bastion-session-text).
 
 `listUsers`
 :   Finds local users. Optional inputs: `username`, `email`, `limit`, and `offset`. Returns `users`, each with `user_name`, `display_name`, `email`, `profile`, `groups`, `user_auths`, `ip_source`, `is_disabled`, `is_locked`, and `expiration_date`.
@@ -189,7 +190,7 @@ These actions return the change that you requested, not its result. To check tha
 | `rejectApproval`, `cancelApproval` | `listApprovals` with the `approvalId`: `status` is `rejected` or `cancelled` |
 | `rotateAccountCredential` | `listAccounts` with the `accountId`, before and after the change: the credential of the `type` that you replaced has a new `id` |
 
-`killSession`
+`killSession` _(Not exposed to agents)_
 :   Ends an open session. Required inputs:
 
     - `sessionId`: The `id` of the session in `listSessions`.
@@ -197,22 +198,22 @@ These actions return the change that you requested, not its result. To check tha
 
     The user can connect again unless you first [close the access](#wallix-bastion-contain). If the **Disable local user when session is killed** option of WALLIX Bastion is on, the action also disables the local user.
 
-`disableUser`
+`disableUser` _(Not exposed to agents)_
 :   Disables a local user, who can then no longer sign in to the web interface of WALLIX Bastion or to the proxies that open the sessions. Required input: `username`.
 
     Sessions that are already open can continue. End them with `killSession`.
 
     With a version earlier than 12.4.4, `disableUser` and `enableUser` can erase the password history of the user, who can then reuse an earlier password.
 
-`enableUser`
+`enableUser` _(Not exposed to agents)_
 :   Enables a local user, who can then sign in again. Required input: `username`.
 
-`rejectApproval`
+`rejectApproval` _(Not exposed to agents)_
 :   Rejects a pending access request. Required inputs: `approvalId` (the `id` of the request in `listApprovals`) and `comment`, up to 255 characters. One rejection is final, even when the request needs several approvers.
 
     WALLIX Bastion sends the comment to the user by email. Don't mention an investigation in it.
 
-`cancelApproval`
+`cancelApproval` _(Not exposed to agents)_
 :   Cancels an accepted access request that hasn't expired. The user can't open a new session with this request. Required inputs: `approvalId` (the `id` of the request in `listApprovals`) and `comment`, up to 255 characters.
 
     WALLIX Bastion can tell the user about the cancellation by email and include the comment. Don't mention an investigation in the comment.
@@ -221,7 +222,7 @@ These actions return the change that you requested, not its result. To check tha
 
     The user can send a new request. If the authorization uses automatic approval, the user gets the access again. To prevent a new access, disable the user first, as described in [Contain a user](#wallix-bastion-contain).
 
-`rotateAccountCredential`
+`rotateAccountCredential` _(Not exposed to agents)_
 :   Replaces the password or SSH key of a target account with a generated one, in WALLIX Bastion and on the target. Required inputs: `accountId` (the `id` of the account in `listAccounts`) and `credentialType` (`password` or `ssh_key`).
 
     People and services that use the old credential lose their access. Ask the owner of the target first. WALLIX Bastion needs the Password Manager license, and the domain of the account needs a password change policy.
@@ -236,7 +237,7 @@ These actions return the change that you requested, not its result. To check tha
 
 ## Contain a user [wallix-bastion-contain]
 
-Close the access before you end the sessions. Otherwise, the user can open a new session as soon as the first one ends.
+To keep a user from getting back in, close their access before you end their sessions. Otherwise, the user can open a new session as soon as the first one ends.
 
 1. Read the user with `getUser` and the open sessions with `listSessions`.
 2. Close the access. For a local user, run `disableUser`. For a user of a directory domain, disable the user in the directory. If a session has an accepted request, also run `cancelApproval`.
@@ -248,7 +249,7 @@ Close the access before you end the sessions. Otherwise, the user can open a new
 
 This workflow disables a local user, ends the open sessions of this user, and reports whether the user is disabled and which open sessions it still finds. If `read_user` doesn't find a local user, the workflow stops and changes nothing. For a user of a directory domain, follow [Contain a user](#wallix-bastion-contain) instead.
 
-The workflow ends at most 100 sessions, and only those whose username is exactly the same. This comparison is case-sensitive.
+The workflow ends at most 100 sessions. It ends a session only if its username exactly matches the `user_name` that `read_user` returns, including uppercase and lowercase letters.
 
 ```yaml
 name: Disable a WALLIX Bastion user and end their sessions
@@ -342,7 +343,7 @@ When `limit` or `offset` comes from a template, write it with `${{ }}` to keep i
 
 Use `{{ }}` for an ID or a text input such as `username`. If the template finds nothing, the action gets an empty value and refuses it. With `${{ }}`, the input is left out instead. `listSessions` then runs without that filter and can return the sessions of other users.
 
-## Text of a session [wallix-bastion-session-text]
+## Handle session text safely in workflows [wallix-bastion-session-text]
 
 `getSessionMetadata` returns text that the user of the session typed or saw. Agents can't use this action. Before you use it in a workflow, consider the following:
 
@@ -363,7 +364,7 @@ Use `{{ }}` for an ID or a text input such as `username`. If the template finds 
 ## Troubleshooting [wallix-bastion-troubleshooting]
 
 HTTP 301, 302, 303, 307, or 308
-:   The **Bastion URL** leads to a redirect, which the actions that make changes don't follow. Enter the final address. Before version 12.1, the Bastion can also redirect when it doesn't recognize the host name. In this case, follow the advice for HTTP 400.
+:   The **Bastion URL** leads to a redirect, which the change actions don't follow. Enter the final address. Before version 12.1, the Bastion can also redirect when it doesn't recognize the host name. In this case, follow the advice for HTTP 400.
 
 HTTP 400 for every action
 :   The Bastion doesn't recognize the host name of the **Bastion URL**. Use the name that the Bastion expects, or add the name to the **Trusted hostnames for HTTP_HOST header** option in WALLIX Bastion.
