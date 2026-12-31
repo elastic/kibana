@@ -39,12 +39,10 @@ const CLEAN: ReconcileRulesResponse = {
 };
 
 function createCalls({
-  isDiscoveryEnabled = false,
   health = 'healthy',
   retireDiscovery = jest.fn(async () => handover('retired')),
   purgeDiscovery = jest.fn(async () => handover('purged')),
 }: {
-  isDiscoveryEnabled?: boolean;
   health?: EngineHealthStatus;
   retireDiscovery?: jest.Mock;
   purgeDiscovery?: jest.Mock;
@@ -52,7 +50,7 @@ function createCalls({
   const logger = loggingSystemMock.createLogger();
   const getHealth = jest.fn(async (_params: { spaceId: string }) => ({ status: health }));
   const calls = new DiscoveryHandoverCalls(
-    { isDiscoveryEnabled, retireDiscovery, purgeDiscovery },
+    { retireDiscovery, purgeDiscovery },
     { getHealth } as unknown as ConstructorParameters<typeof DiscoveryHandoverCalls>[1],
     logger
   );
@@ -67,14 +65,6 @@ describe('DiscoveryHandoverCalls', () => {
       await calls.retireAfterEnable(SPACE);
 
       expect(retireDiscovery.mock.calls).toEqual([[{ spaceId: asSpaceId(SPACE) }]]);
-    });
-
-    it('leaves the space alone while the deployment keeps Discovery on', async () => {
-      const { calls, retireDiscovery } = createCalls({ isDiscoveryEnabled: true });
-
-      await calls.retireAfterEnable(SPACE);
-
-      expect(retireDiscovery).not.toHaveBeenCalled();
     });
 
     it('logs a retire that throws instead of failing the setup', async () => {
@@ -141,14 +131,7 @@ describe('DiscoveryHandoverCalls', () => {
       expect(retireDiscovery).toHaveBeenCalledTimes(1);
     });
 
-    it.each<
-      [
-        string,
-        Partial<Parameters<DiscoveryHandoverCalls['advanceAfterReconcile']>[0]> & {
-          isDiscoveryEnabled?: boolean;
-        },
-      ]
-    >([
+    it.each<[string, Partial<Parameters<DiscoveryHandoverCalls['advanceAfterReconcile']>[0]>]>([
       [
         'a failed operation',
         {
@@ -168,9 +151,8 @@ describe('DiscoveryHandoverCalls', () => {
       ],
       ['another reconciliation holding the space', { reconciliation: { status: 'busy' } }],
       ['an aborted reconcile call', { abortSignal: AbortSignal.abort() }],
-      ['a deployment that keeps Discovery on', { isDiscoveryEnabled: true }],
-    ])('neither retires nor purges after %s', async (_, { isDiscoveryEnabled, ...overrides }) => {
-      const { calls, purgeDiscovery, retireDiscovery } = createCalls({ isDiscoveryEnabled });
+    ])('neither retires nor purges after %s', async (_, overrides) => {
+      const { calls, purgeDiscovery, retireDiscovery } = createCalls();
 
       await advance(calls, overrides);
 

@@ -23,9 +23,10 @@ import { EngineHealthService } from '../health/engine_health_service';
 
 /**
  * The engine's side of the handover: it retires Discovery in a space once it is set up there, and
- * purges what Discovery left once it has shown it works. Nothing happens while the deployment keeps
- * Discovery on (`xpack.significantEvents.discovery.enabled`). Neither call throws: a failed
- * handover step must not fail the engine's own setup or reconciliation.
+ * purges what Discovery left once it has shown it works. Setting a space up is what switches it,
+ * whatever `xpack.significantEvents.discovery.enabled` says: spaces nobody set up keep Discovery.
+ * Neither call throws: a failed handover step must not fail the engine's own setup or
+ * reconciliation.
  */
 @injectable()
 export class DiscoveryHandoverCalls {
@@ -35,7 +36,7 @@ export class DiscoveryHandoverCalls {
     @inject(PluginStart<SignificantEventsServerStart>('significantEvents'))
     private readonly significantEvents: Pick<
       SignificantEventsServerStart,
-      'isDiscoveryEnabled' | 'retireDiscovery' | 'purgeDiscovery'
+      'retireDiscovery' | 'purgeDiscovery'
     >,
     @inject(EngineHealthService) private readonly health: Pick<EngineHealthService, 'getHealth'>,
     @inject(CoreLogger) logger: Logger
@@ -49,9 +50,6 @@ export class DiscoveryHandoverCalls {
    * reconciliation.
    */
   public async retireAfterEnable(spaceId: string): Promise<void> {
-    if (this.significantEvents.isDiscoveryEnabled) {
-      return;
-    }
     try {
       this.logOutcome({ step: 'retire', spaceId, handover: await this.retire(spaceId) });
     } catch (error) {
@@ -68,7 +66,7 @@ export class DiscoveryHandoverCalls {
    * no strategy error and no rule skipped for the space's budget, so every knowledge indicator has
    * its rule before Discovery's go. With the engine `healthy` there it purges Discovery, otherwise,
    * or when the space isn't retired yet, it retires it: a retire that threw on `_enable`, or a space
-   * set up before the deployment turned Discovery off, is handed over this way. One reconciliation
+   * set up before setting up started the handover, is handed over this way. One reconciliation
    * never both retires and purges a space. A purge deletes Discovery's rules and workflows and
    * can't be undone. Retire and purge do nothing in a space past them.
    *
@@ -87,11 +85,7 @@ export class DiscoveryHandoverCalls {
     /** Fires when the reconcile's caller went away; nobody waits for the handover then. */
     abortSignal: AbortSignal;
   }): Promise<void> {
-    if (
-      this.significantEvents.isDiscoveryEnabled ||
-      abortSignal.aborted ||
-      !isClean(reconciliation)
-    ) {
+    if (abortSignal.aborted || !isClean(reconciliation)) {
       return;
     }
     try {
