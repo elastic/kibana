@@ -7,7 +7,7 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import { environmentSchema } from '@kbn/apm-types';
 import { defineRoute } from '../types';
-import { kuerySchema, rangeSchema } from '../../default_api_types';
+import { kuerySchema, rangeSchema, serviceTransactionsSchema } from '../../default_api_types';
 
 /** The most time columns a latency map asks for, with room for the one alignment may add. */
 export const TRACES_LATENCY_MAP_MAX_COLUMNS = 500;
@@ -34,7 +34,10 @@ export const tracesLatencyMapStatsRoute = defineRoute<TracesLatencyMapStatsRespo
   endpoint: 'GET /internal/apm/traces/latency_map/stats',
   params: lazySchema(() =>
     z.object({
-      query: environmentSchema.merge(kuerySchema).merge(rangeSchema),
+      query: environmentSchema
+        .merge(kuerySchema)
+        .merge(rangeSchema)
+        .merge(serviceTransactionsSchema),
     })
   ),
 });
@@ -46,6 +49,7 @@ export const tracesLatencyMapCellsRoute = defineRoute<TracesLatencyMapCellsRespo
       body: environmentSchema
         .merge(kuerySchema)
         .merge(rangeSchema)
+        .merge(serviceTransactionsSchema)
         .extend({
           /** The start of the first time column, in epoch milliseconds: a multiple of `binMs`. */
           fromMs: z.number().int().nonnegative(),

@@ -93,6 +93,40 @@ describe('getTracesLatencyMapStats', () => {
     expect(filters).toContain(`"gte":${start}`);
   });
 
+  it('reads the transactions of a service, root or not, in place of the root transactions', async () => {
+    const { search, apmEventClient } = createClient(aggregations);
+    await getTracesLatencyMapStats({
+      ...filterParams,
+      serviceName: 'cart',
+      transactionType: 'request',
+      searchAggregatedTransactions: true,
+      apmEventClient,
+    });
+
+    const [, request] = search.mock.calls[0];
+    const filters = JSON.stringify(request.query.bool.filter);
+    expect(filters).not.toContain('transaction.root');
+    expect(filters).toContain('{"term":{"service.name":"cart"}}');
+    expect(filters).toContain('{"term":{"transaction.type":"request"}}');
+    expect(filters).toContain('"service.environment":"production"');
+  });
+
+  it('reads every transaction type of a service when none is given', async () => {
+    const { search, apmEventClient } = createClient(aggregations);
+    await getTracesLatencyMapStats({
+      ...filterParams,
+      serviceName: 'cart',
+      searchAggregatedTransactions: false,
+      apmEventClient,
+    });
+
+    const [, request] = search.mock.calls[0];
+    const filters = JSON.stringify(request.query.bool.filter);
+    expect(filters).not.toContain('parent.id');
+    expect(filters).not.toContain('transaction.type');
+    expect(filters).toContain('{"term":{"service.name":"cart"}}');
+  });
+
   it('asks for HDR percentiles of a classic duration histogram', async () => {
     const { search, apmEventClient } = createClient(aggregations);
     await getTracesLatencyMapStats({

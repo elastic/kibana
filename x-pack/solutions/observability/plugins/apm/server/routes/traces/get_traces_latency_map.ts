@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import type { AggregationsAggregationRange } from '@elastic/elasticsearch/lib/api/types';
+import type {
+  AggregationsAggregationRange,
+  QueryDslQueryContainer,
+} from '@elastic/elasticsearch/lib/api/types';
 import { clamp } from 'lodash';
 import { ProcessorEvent } from '@kbn/observability-plugin/common';
 import { getDurationFieldForTransactions } from '@kbn/apm-data-access-plugin/server/utils';
@@ -19,7 +22,10 @@ import type { APMEventClient } from '../../lib/helpers/create_es_client/create_a
 import { getProcessorEventForTransactions } from '../../lib/helpers/transactions';
 import { withApmSpan } from '../../utils/with_apm_span';
 import { hasExponentialHistogramMapping } from '../correlations/queries/has_exponential_histogram_mapping';
-import { getRootTransactionFilters } from './get_root_transaction_filters';
+import {
+  getRootTransactionFilters,
+  getServiceTransactionFilters,
+} from './get_root_transaction_filters';
 
 interface TracesLatencyMapParams {
   environment: string;
@@ -28,7 +34,19 @@ interface TracesLatencyMapParams {
   end: number;
   searchAggregatedTransactions: boolean;
   apmEventClient: APMEventClient;
+  /** The map of one service's transactions, in place of the root transactions of every service. */
+  serviceName?: string;
+  transactionType?: string;
 }
+
+const getLatencyMapFilters = ({
+  serviceName,
+  transactionType,
+  ...params
+}: Omit<TracesLatencyMapParams, 'apmEventClient'>): QueryDslQueryContainer[] =>
+  serviceName
+    ? getServiceTransactionFilters({ ...params, serviceName, transactionType })
+    : getRootTransactionFilters(params);
 
 /** As the other percentiles of APM read a duration: within 1% of the value. */
 export const HDR_SIGNIFICANT_DIGITS = 2;
@@ -76,7 +94,7 @@ export const getTracesLatencyMapStats = ({
       size: 0,
       query: {
         bool: {
-          filter: getRootTransactionFilters({ ...filterParams, searchAggregatedTransactions }),
+          filter: getLatencyMapFilters({ ...filterParams, searchAggregatedTransactions }),
         },
       },
       aggs: {
@@ -145,7 +163,7 @@ export const getTracesLatencyMapCells = ({
       size: 0,
       query: {
         bool: {
-          filter: getRootTransactionFilters({ ...filterParams, searchAggregatedTransactions }),
+          filter: getLatencyMapFilters({ ...filterParams, searchAggregatedTransactions }),
         },
       },
       aggs: {

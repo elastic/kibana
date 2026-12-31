@@ -95,6 +95,46 @@ describe('createTracesLatencyMapLoader', () => {
     ]);
   });
 
+  it('narrows both requests to the transactions of a service', async () => {
+    const callApmApi = jest
+      .fn()
+      .mockResolvedValueOnce({ min: 0, p90: 0, p95: 0, p99: 0, max: 0, count: 0 })
+      .mockResolvedValueOnce({ cells: [] });
+    const loader = createTracesLatencyMapLoader({
+      callApmApi: callApmApi as unknown as APMClient,
+      environment: 'production',
+      kuery: '',
+      serviceName: 'frontend',
+      transactionType: 'request',
+    });
+    const timeGrid = { fromMs: Date.parse(source.timeRange.from), binMs: 60_000, bins: 15 };
+
+    await loader.loadStats(source, { signal });
+    await loader.loadCells(source, { timeGrid, rowEdges: [100_000] }, { signal });
+
+    const service = { serviceName: 'frontend', transactionType: 'request' };
+    expect(callApmApi.mock.calls[0][1].params.query).toMatchObject(service);
+    expect(callApmApi.mock.calls[1][1].params.body).toMatchObject(service);
+  });
+
+  it('leaves the transaction type out while the flyout has none', async () => {
+    const callApmApi = jest
+      .fn()
+      .mockResolvedValue({ min: 0, p90: 0, p95: 0, p99: 0, max: 0, count: 0 });
+    const loader = createTracesLatencyMapLoader({
+      callApmApi: callApmApi as unknown as APMClient,
+      environment: 'production',
+      kuery: '',
+      serviceName: 'frontend',
+      transactionType: '',
+    });
+
+    await loader.loadStats(source, { signal });
+
+    expect(callApmApi.mock.calls[0][1].params.query).toMatchObject({ serviceName: 'frontend' });
+    expect(callApmApi.mock.calls[0][1].params.query).not.toHaveProperty('transactionType');
+  });
+
   it('leaves a failed request to the map, which shows it', async () => {
     const callApmApi = jest.fn().mockRejectedValue(new Error('Bad Gateway'));
     const loader = createTracesLatencyMapLoader({

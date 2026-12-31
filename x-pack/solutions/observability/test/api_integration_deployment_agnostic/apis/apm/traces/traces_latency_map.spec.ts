@@ -29,17 +29,29 @@ export default function ApiTest({ getService }: DeploymentAgnosticFtrProviderCon
   const rowEdges = [50, 300, 1000, 3000].map((ms) => ms * MS_TO_US);
   const grid = { fromMs: start, binMs: MINUTE, bins: 15, rowEdges };
 
-  const fetchStats = (kuery = '') =>
+  interface Service {
+    serviceName?: string;
+    transactionType?: string;
+  }
+
+  const fetchStats = (kuery = '', service: Service = {}) =>
     apmApiClient.readUser({
       endpoint: 'GET /internal/apm/traces/latency_map/stats',
-      params: { query: { ...range, kuery, environment: 'ENVIRONMENT_ALL' } },
+      params: { query: { ...range, kuery, environment: 'ENVIRONMENT_ALL', ...service } },
     });
 
-  const fetchCells = (overrides: Partial<typeof grid> = {}, kuery = '') =>
+  const fetchCells = (overrides: Partial<typeof grid> = {}, kuery = '', service: Service = {}) =>
     apmApiClient.readUser({
       endpoint: 'POST /internal/apm/traces/latency_map/cells',
       params: {
-        body: { ...range, kuery, environment: 'ENVIRONMENT_ALL', ...grid, ...overrides },
+        body: {
+          ...range,
+          kuery,
+          environment: 'ENVIRONMENT_ALL',
+          ...grid,
+          ...overrides,
+          ...service,
+        },
       },
     });
 
@@ -99,6 +111,9 @@ export default function ApiTest({ getService }: DeploymentAgnosticFtrProviderCon
         const java = apm
           .service({ name: 'synth-java', environment: 'production', agentName: 'java' })
           .instance('instance-b');
+        const node = apm
+          .service({ name: 'synth-node', environment: 'production', agentName: 'nodejs' })
+          .instance('instance-c');
 
         await apmSynthtraceEsClient.index([
           timerange(start, end)
@@ -131,6 +146,22 @@ export default function ApiTest({ getService }: DeploymentAgnosticFtrProviderCon
                 .timestamp(timestamp)
                 .duration(index % 2 === 0 ? 400 : 4000)
                 .success()
+                .children(
+                  java
+                    .span({ spanName: 'GET synth-node', spanType: 'external', spanSubtype: 'http' })
+                    .destination('synth-node')
+                    .timestamp(timestamp)
+                    .duration(200)
+                    .success()
+                    .children(
+                      // A transaction that is never a root: only a service's map counts it.
+                      node
+                        .transaction({ transactionName: 'GET /inventory' })
+                        .timestamp(timestamp + 10)
+                        .duration(150)
+                        .success()
+                    )
+                )
             ),
         ]);
       });
@@ -306,6 +337,31 @@ export default function ApiTest({ getService }: DeploymentAgnosticFtrProviderCon
           );
           expect(checkout?.averageResponseTime).to.be(4000 * MS_TO_US);
           expect(countTraces(groups.body.items)).to.be(SLOW_FAILED + MIXED / 2);
+        });
+      });
+
+      describe('narrowed to a service', () => {
+        it('maps the transactions of the service, root or not', async () => {
+          const service = { serviceName: 'synth-node' };
+          const [stats, cells, all] = await Promise.all([
+            fetchStats('', service),
+            fetchCells({}, '', service),
+            fetchStats(),
+          ]);
+          expect(all.body.count).to.be(TOTAL);
+          expect(stats.body.count).to.be(MIXED);
+          expect(stats.body.min).to.be.within(140 * MS_TO_US, 160 * MS_TO_US);
+          expect(sumBy(cells.body.cells, 'count')).to.be(MIXED);
+          expect(cells.body.cells.every(({ yi }) => yi === 0)).to.be(true);
+        });
+
+        it('maps the transactions of one type of the service', async () => {
+          const [request, other] = await Promise.all([
+            fetchStats('', { serviceName: 'synth-go', transactionType: 'request' }),
+            fetchStats('', { serviceName: 'synth-go', transactionType: 'other' }),
+          ]);
+          expect(request.body.count).to.be(FAST + SLOW_FAILED);
+          expect(other.body.count).to.be(0);
         });
       });
 
