@@ -44,7 +44,7 @@ export interface RunSummary {
   /** Signals per triage outcome. Stored, never searched. */
   outcomes?: Record<string, number>;
   published_signals?: number;
-  triage_stop?: 'deadline' | 'cancelled' | 'lock_lost';
+  triage_stop?: 'deadline' | 'cancelled';
   events?: { opened: number; changed: number; closed: number };
   judge?: { calls: number; template_fallbacks: number };
   tokens?: { prompt_tokens: number; cached_tokens: number; completion_tokens: number };

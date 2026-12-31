@@ -49,7 +49,7 @@ export interface TickTriageResult {
   judge: { calls: number; template_fallbacks: number };
   published_signals: number;
   published_range?: { from: string; to: string };
-  stopped?: 'deadline' | 'cancelled' | 'lock_lost';
+  stopped?: 'deadline' | 'cancelled';
 }
 
 /** What a tick did. */
