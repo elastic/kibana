@@ -137,6 +137,10 @@ Note: if you need to do simultaneous Kibana and Fleet Server development, refer 
 
 Refer to [Feature flags in Fleet](dev_docs/feature_flags.md) for how to gate functionality (use Kibana feature flags).
 
+### API stability
+
+Refer to [API stability: experimental to stable](dev_docs/api_stability.md) for how new APIs are added as experimental and promoted to stable.
+
 ### Tests
 
 #### Unit tests
