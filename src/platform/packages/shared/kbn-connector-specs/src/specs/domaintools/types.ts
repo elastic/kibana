@@ -127,8 +127,15 @@ export const EnrichDomainInputSchema = lazySchema(() =>
       .array(DomainSchema)
       .min(1)
       .max(100)
-      .describe('Domains to enrich, 1-100, for example ["example.com", "example.net"].'),
-    parsedWhois: z.boolean().optional().describe('Include the parsed WHOIS record in each result.'),
+      .describe(
+        'Domains to enrich, 1-100, for example ["example.com", "example.net"]. Each result is a full profile: send only the domains you need to keep the answer small.'
+      ),
+    parsedWhois: z
+      .boolean()
+      .optional()
+      .describe(
+        'Include the parsed WHOIS record in each result. It makes every result much larger; leave it off unless you need the registrant or contact fields.'
+      ),
   })
 );
 export type EnrichDomainInput = z.infer<typeof EnrichDomainInputSchema>;
@@ -232,7 +239,7 @@ export const ReverseIpInputSchema = lazySchema(() =>
         .max(10000)
         .default(25)
         .describe(
-          'Maximum domain names returned per IP address, 1-10000 (default 25). For more names, raise limit.'
+          'Maximum domain names returned per IP address, 1-10000 (default 25). Keep it small (100 or less) for an answer you read; large limits are for workflows that process the list.'
         ),
     })
     .superRefine(exactlyOneOf(['ip', 'domain'], 'reverseIp'))

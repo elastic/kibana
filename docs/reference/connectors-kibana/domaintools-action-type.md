@@ -101,7 +101,7 @@ The DomainTools connector exposes the following actions.
     - Optional: `pageSize` and `position`.
 
 `enrichDomain`
-:   Returns the Iris Enrich profiles of up to 100 `domains` in one request, in `response.results`. Domains that DomainTools has no profile for are listed in `response.missing_domains`. To enrich the domains of an alert, use this action. It's lighter than `irisInvestigate`, and its queries don't count against your Iris Investigate quota.
+:   Returns the Iris Enrich profiles of up to 100 `domains` in one request, in `response.results`. Domains that DomainTools has no profile for are listed in `response.missing_domains`. To enrich the domains of an alert, use this action. It's lighter than `irisInvestigate`, and its queries don't count against your Iris Investigate quota. Each result is a full profile, so fewer `domains` and no `parsedWhois` keep the response small.
     - Required: `domains`.
     - Optional: `parsedWhois: true`.
 
@@ -136,7 +136,7 @@ The DomainTools connector exposes the following actions.
     - Optional: `exclude`, `scope`, and `mode`.
 
 `reverseIp`
-:   Returns the domains hosted on an IPv4 address (`ip`), or on the IP addresses of a `domain`. `response.ip_addresses.domain_count` is the total number that DomainTools knows for an address, and `domain_names` lists at most `limit` of them. `limit` is 1 to 10,000 (default 25). For an address that hosts many domains, the list can be incomplete even with a high `limit`.
+:   Returns the domains hosted on an IPv4 address (`ip`), or on the IP addresses of a `domain`. `response.ip_addresses.domain_count` is the total number that DomainTools knows for an address, and `domain_names` lists at most `limit` of them. `limit` is 1 to 10,000 (default 25). For an address that hosts many domains, the list can be incomplete even with a high `limit`. Keep `limit` small when an agent reads the answer; large values are for workflows that process the list.
 
     For a domain with several IP addresses, `response.ip_addresses` is a list.
     - Required: exactly one of `ip` or `domain`.
