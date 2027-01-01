@@ -137,4 +137,23 @@ describe('Security Solution plugin', () => {
       expect(manageOldSiemRoutes).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe('application links', () => {
+    it('filters the links only once the license resolves, and again when it changes', async () => {
+      const { license$ } = startPlugin();
+      await jest.advanceTimersByTimeAsync(1000);
+
+      expect(getFilteredLinks).not.toHaveBeenCalled();
+
+      license$.next(licensingMock.createLicense({ license: { type: 'platinum' } }));
+      await jest.advanceTimersByTimeAsync(1000);
+
+      expect(getFilteredLinks).toHaveBeenCalledTimes(1);
+
+      license$.next(licensingMock.createLicense({ license: { type: 'enterprise' } }));
+      await jest.advanceTimersByTimeAsync(1000);
+
+      expect(getFilteredLinks).toHaveBeenCalledTimes(2);
+    });
+  });
 });
