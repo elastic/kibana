@@ -45824,7 +45824,7 @@ paths:
       tags:
         - Fleet agentless policies
       x-space-isolated: false
-      x-state: Experimental; added in 9.5.0
+      x-state: Generally available; added in 9.5.0
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -46174,7 +46174,7 @@ paths:
       tags:
         - Fleet agentless policies
       x-space-isolated: false
-      x-state: Experimental; added in 9.3.0
+      x-state: Generally available; added in 9.3.0
   /api/fleet/agentless_policies/_upgrade:
     post:
       description: |-
@@ -46270,7 +46270,7 @@ paths:
       tags:
         - Fleet agentless policies
       x-space-isolated: false
-      x-state: Experimental; added in 9.5.0
+      x-state: Generally available; added in 9.5.0
   /api/fleet/agentless_policies/_upgrade/dryrun:
     post:
       description: |-
@@ -46441,7 +46441,7 @@ paths:
       tags:
         - Fleet agentless policies
       x-space-isolated: false
-      x-state: Experimental; added in 9.5.0
+      x-state: Generally available; added in 9.5.0
   /api/fleet/agentless_policies/{policyId}:
     delete:
       description: |-
@@ -46582,7 +46582,7 @@ paths:
       tags:
         - Fleet agentless policies
       x-space-isolated: false
-      x-state: Experimental; added in 9.3.0
+      x-state: Generally available; added in 9.3.0
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -46696,7 +46696,7 @@ paths:
       tags:
         - Fleet agentless policies
       x-space-isolated: false
-      x-state: Experimental; added in 9.5.0
+      x-state: Generally available; added in 9.5.0
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -47044,7 +47044,7 @@ paths:
       tags:
         - Fleet agentless policies
       x-space-isolated: false
-      x-state: Experimental; added in 9.5.0
+      x-state: Generally available; added in 9.5.0
   /api/fleet/agents:
     get:
       description: |-
@@ -61625,7 +61625,7 @@ paths:
       tags:
         - Fleet managed integrations
       x-space-isolated: false
-      x-state: Experimental; added in 9.5.0
+      x-state: Generally available; added in 9.5.0
     post:
       description: |-
         **Spaces method and path for this operation:**
@@ -61975,7 +61975,7 @@ paths:
       tags:
         - Fleet managed integrations
       x-space-isolated: false
-      x-state: Experimental; added in 9.3.0
+      x-state: Generally available; added in 9.3.0
   /api/fleet/managed_integrations/_upgrade:
     post:
       description: |-
@@ -62071,7 +62071,7 @@ paths:
       tags:
         - Fleet managed integrations
       x-space-isolated: false
-      x-state: Experimental; added in 9.5.0
+      x-state: Generally available; added in 9.5.0
   /api/fleet/managed_integrations/_upgrade/dryrun:
     post:
       description: |-
@@ -62242,7 +62242,7 @@ paths:
       tags:
         - Fleet managed integrations
       x-space-isolated: false
-      x-state: Experimental; added in 9.5.0
+      x-state: Generally available; added in 9.5.0
   /api/fleet/managed_integrations/{policyId}:
     delete:
       description: |-
@@ -62383,7 +62383,7 @@ paths:
       tags:
         - Fleet managed integrations
       x-space-isolated: false
-      x-state: Experimental; added in 9.3.0
+      x-state: Generally available; added in 9.3.0
     get:
       description: |-
         **Spaces method and path for this operation:**
@@ -62497,7 +62497,7 @@ paths:
       tags:
         - Fleet managed integrations
       x-space-isolated: false
-      x-state: Experimental; added in 9.5.0
+      x-state: Generally available; added in 9.5.0
     put:
       description: |-
         **Spaces method and path for this operation:**
@@ -62845,7 +62845,7 @@ paths:
       tags:
         - Fleet managed integrations
       x-space-isolated: false
-      x-state: Experimental; added in 9.5.0
+      x-state: Generally available; added in 9.5.0
   /api/fleet/message_signing_service/rotate_key_pair:
     post:
       description: |-

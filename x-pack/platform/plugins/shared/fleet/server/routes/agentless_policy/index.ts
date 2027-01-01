@@ -157,7 +157,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
             tags: [tag],
             availability: {
               since: '9.3.0',
-              stability: 'experimental',
+              stability: 'stable',
             },
           },
           fleetAuthz: {
@@ -214,7 +214,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
             tags: [tag],
             availability: {
               since: '9.5.0',
-              stability: 'experimental',
+              stability: 'stable',
             },
           },
           fleetAuthz: {
@@ -267,7 +267,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
             tags: [tag],
             availability: {
               since: '9.5.0',
-              stability: 'experimental',
+              stability: 'stable',
             },
           },
           fleetAuthz: {
@@ -325,7 +325,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
             tags: [tag],
             availability: {
               since: '9.5.0',
-              stability: 'experimental',
+              stability: 'stable',
             },
           },
           fleetAuthz: {
@@ -387,7 +387,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
             tags: [tag],
             availability: {
               since: '9.3.0',
-              stability: 'experimental',
+              stability: 'stable',
             },
           },
           fleetAuthz: {
@@ -449,7 +449,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
             tags: [tag],
             availability: {
               since: '9.5.0',
-              stability: 'experimental',
+              stability: 'stable',
             },
           },
           fleetAuthz: {
@@ -503,7 +503,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
             tags: [tag],
             availability: {
               since: '9.5.0',
-              stability: 'experimental',
+              stability: 'stable',
             },
           },
           fleetAuthz: {
