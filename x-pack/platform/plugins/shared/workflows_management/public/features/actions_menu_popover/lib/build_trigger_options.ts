@@ -129,6 +129,7 @@ export function buildBuiltInTriggerOptions(
       }),
       iconType: 'link',
       iconColor: euiTheme.colors.vis.euiColorVis6,
+      stability: 'tech_preview',
     },
   ];
 }

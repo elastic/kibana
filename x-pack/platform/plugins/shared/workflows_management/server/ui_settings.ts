@@ -145,6 +145,7 @@ export const registerUISettings = (
         }),
         schema: schema.boolean(),
         value: true,
+        technicalPreview: true,
         requiresPageReload: false,
       },
     });

@@ -85,7 +85,11 @@ describe('build_trigger_options', () => {
       const result = buildBuiltInTriggerOptions(mockEuiTheme, { includeFormTrigger: true });
 
       expect(result.map((option) => option.id)).toEqual(['manual', 'alert', 'scheduled', 'form']);
-      expect(result[3]).toMatchObject({ label: 'Form', iconType: 'link' });
+      expect(result[3]).toMatchObject({
+        label: 'Form',
+        iconType: 'link',
+        stability: 'tech_preview',
+      });
     });
   });
 

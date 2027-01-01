@@ -42,6 +42,7 @@ import { WorkflowsManagementUiActions } from '@kbn/workflows/common/privileges';
 import type { WorkflowFormResponse } from '../../../../common/forms';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useTelemetry } from '../../../hooks/use_telemetry';
+import { FormsTechnicalPreviewBadge } from '../../../shared/ui/forms_technical_preview_badge';
 import {
   FORM_OFFLINE_REASON_TEXT,
   getFormShareStatusView,
@@ -527,6 +528,9 @@ export const WorkflowFormShareModal = ({
               </EuiModalHeaderTitle>
             </EuiFlexItem>
             <EuiFlexItem grow={false}>{statusBadge}</EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <FormsTechnicalPreviewBadge />
+            </EuiFlexItem>
           </EuiFlexGroup>
         </EuiModalHeader>
         <EuiModalBody>
