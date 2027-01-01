@@ -8,7 +8,7 @@
  */
 
 import type { IConfigService, ConfigValidateParameters } from '@kbn/config';
-import { CriticalError } from '@kbn/core-base-server-internal';
+import { CriticalError } from '@kbn/core-base-server/internal';
 
 const ignoredPaths = ['dev.', 'elastic.apm.'];
 

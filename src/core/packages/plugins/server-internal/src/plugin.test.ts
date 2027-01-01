@@ -16,7 +16,7 @@ import { schema } from '@kbn/config-schema';
 import { Env } from '@kbn/config';
 
 import { configServiceMock, getEnvOptions } from '@kbn/config-mocks';
-import type { CoreContext } from '@kbn/core-base-server-internal';
+import type { CoreContext } from '@kbn/core-base-server/internal';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { NodeInfo } from '@kbn/core-node-server';
 import { nodeServiceMock } from '@kbn/core-node-server/mocks';

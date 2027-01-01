@@ -186,6 +186,7 @@ describe('sampleLogs', () => {
     expect(sample).toMatchObject({
       status: 'found',
       truncated: false,
+      field_types: { message: 'keyword', 'host.name': 'keyword' },
       rows: [{ row: { message: 'boom' } }, { row: { message: 'bang' } }],
     });
   });

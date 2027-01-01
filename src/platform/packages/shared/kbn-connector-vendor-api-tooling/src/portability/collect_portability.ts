@@ -15,7 +15,7 @@ import { PORTABILITY_CODES } from './portability_codes';
 import type { PortConnectorsOptions } from './port_connectors';
 import type { EmulatorEvidence } from './emulator_evidence';
 import { confirmedCode, gatherEmulatorEvidence, needsEmulatorEvidence } from './emulator_evidence';
-import { portConnectors } from './port_connectors';
+import { portConnectorsWithSpecs } from './port_connectors';
 import type { VendorSpecStatus } from './vendor_spec_facts';
 import { vendorSpecFactsOf } from './vendor_spec_facts';
 
@@ -29,9 +29,9 @@ export interface PortabilityDocument {
   readonly code: PortabilityReasonCode | null;
   readonly reason: string | null;
   /**
-   * For a `not_portable` action: the sub-issue of elastic/kibana#310028 whose format change would
-   * unlock it, or `never`. `null` for a portable action, for one whose port failed, and for a
-   * `handler_default`, `current_time` or `body_type`, which no planned format change unlocks.
+   * For a `not_portable` action: the sub-issue of elastic/kibana#310028 whose change to the format,
+   * the actions framework or the connector would unlock it, or `never`. `null` for a portable
+   * action, and for one whose port failed.
    */
   readonly blocker: string | null;
   /**
@@ -43,8 +43,8 @@ export interface PortabilityDocument {
   readonly reshaped: boolean | null;
   /**
    * The most distinct vendor operations the action called in one run against the connector's
-   * vendor spec, for an action whose code rested on a handler failing on a placeholder response;
-   * `null` for the others.
+   * vendor spec, for a portable action, a `handler_default` or `config_default` one, or one whose handler failed on a
+   * placeholder response; `null` for the others, and without a vendor spec.
    */
   readonly emulator_operations: number | null;
   readonly vendor_spec: VendorSpecStatus;
@@ -53,12 +53,30 @@ export interface PortabilityDocument {
   readonly exemption_blocked_by: number | null;
 }
 
-/** One portability document per action of every connector in `all_specs.ts`, or of `connectorIds`. */
-export const collectPortability = async (
+/** A portable action a spec lacks, with the code of its document, which says why. */
+export type MissingAction = Pick<PortabilityDocument, 'action' | 'code'>;
+
+/** The declarative spec of a connector's portable actions. */
+export interface PortedSpec {
+  readonly connectorId: string;
+  /** `undefined` when no request can test the connector, which a spec needs. */
+  readonly yaml: string | undefined;
+  /**
+   * The portable actions it lacks: all of them without a spec, otherwise those whose request the
+   * port didn't record, such as one a handler only makes after a check of its own.
+   */
+  readonly missing: readonly MissingAction[];
+}
+
+/**
+ * The portability documents of `collectPortability`, and the spec of each connector with a portable
+ * action, which holds the actions the documents call portable, but for its `missing` ones.
+ */
+export const collectPortabilityWithSpecs = async (
   options: PortConnectorsOptions = {}
-): Promise<PortabilityDocument[]> => {
+): Promise<{ documents: PortabilityDocument[]; specs: PortedSpec[] }> => {
   const exemptions = readExemptions();
-  const results = await portConnectors(options);
+  const { results, specFor } = await portConnectorsWithSpecs(options);
   const found = new Map(
     (await listConnectors()).map((entry) => [entry.connector.metadata.id, entry])
   );
@@ -72,8 +90,8 @@ export const collectPortability = async (
       exemption: exemptions[connector],
     });
 
-  // A code that rests on a handler failing on a placeholder response is checked against a run with
-  // the vendor spec's realistic ones, where the connector has one.
+  // What an empty placeholder response can hide is checked against a run with the vendor spec's
+  // realistic ones, where the connector has one.
   const toCheck = Object.entries(
     Object.groupBy(
       results.filter(
@@ -97,7 +115,7 @@ export const collectPortability = async (
     }
   }
 
-  return results.map((result): PortabilityDocument => {
+  const documents = results.map((result): PortabilityDocument => {
     const { connector, action, state, reason, loosened, reshaped } = result;
     const facts = factsOf(result);
     const seen = evidence.get(`${connector} ${action}`);
@@ -106,15 +124,15 @@ export const collectPortability = async (
     return {
       connector_id: connector,
       action,
-      state,
+      state: reclassified ? 'not_portable' : state,
       code,
       reason:
         reclassified && seen
-          ? `${reason}; run against the vendor's spec, one run calls ${seen.operations} operations`
+          ? `${reason === null ? '' : `${reason}; `}run against the vendor's spec, one run calls ${seen.operations} operations`
           : reason,
       blocker: code === null ? null : PORTABILITY_CODES[code].blocker,
-      loosened,
-      reshaped,
+      loosened: reclassified ? null : loosened,
+      reshaped: reclassified ? null : reshaped,
       emulator_operations: seen?.operations ?? null,
       vendor_spec: facts.status,
       exemption_api_type: facts.exemptionApiType,
@@ -122,4 +140,23 @@ export const collectPortability = async (
       exemption_blocked_by: facts.exemptionBlockedBy,
     };
   });
+
+  const portable = Object.groupBy(
+    documents.filter(({ state }) => state === 'portable'),
+    ({ connector_id: id }) => id
+  );
+  const specs = Object.entries(portable).map(([connectorId, actions = []]): PortedSpec => {
+    const names = actions.map(({ action }) => action);
+    const spec = specFor.get(connectorId)?.(names);
+    const missing = actions
+      .filter(({ action }) => !spec?.actions.includes(action))
+      .map(({ action, code }) => ({ action, code }));
+    return { connectorId, yaml: spec?.yaml, missing };
+  });
+  return { documents, specs };
 };
+
+/** One portability document per action of every connector in `all_specs.ts`, or of `connectorIds`. */
+export const collectPortability = async (
+  options: PortConnectorsOptions = {}
+): Promise<PortabilityDocument[]> => (await collectPortabilityWithSpecs(options)).documents;

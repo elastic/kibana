@@ -12,6 +12,10 @@ import {
   getToolCallDirPath,
   getToolCallEntryAbsolutePath,
 } from '../../runner/store/volumes/tool_results/utils';
+import {
+  enforceResultSizeLimit,
+  MAX_TOOL_RESULT_BYTES,
+} from '../../runner/utils/enforce_result_size_limit';
 import { buildGuardedToolContent } from './tool_result_guardrail';
 
 const otherResult = (data: unknown): ToolResult => ({
@@ -156,6 +160,27 @@ describe('buildGuardedToolContent', () => {
     expect(message).toContain('not recoverable');
     expect(message).not.toContain('list_files');
     expect(message).not.toContain('read_file');
+  });
+
+  it('does not promise the full result when the storage limit already cut it', () => {
+    const { results } = enforceResultSizeLimit([
+      otherResult({ text: 'x'.repeat(MAX_TOOL_RESULT_BYTES * 2) }),
+    ]);
+
+    const content = buildGuardedToolContent({
+      results,
+      toolId: 'my_tool',
+      toolCallId: 'call-1',
+      maxTokens: 100,
+    });
+
+    const { content: message } = JSON.parse(content);
+    expect(message).not.toContain('full, untruncated');
+    expect(message).toContain(
+      'Only the first part of the result (the rest exceeded the storage limit) was saved to the virtual filesystem at'
+    );
+    expect(message).toContain('/tool_calls/my_tool_call-1/result.json');
+    expect(message).toContain('`read_file`');
   });
 
   it('preview text is capped at maxTokens tokens worth of the stringified results', () => {

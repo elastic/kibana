@@ -11,7 +11,7 @@ import { readFileSync } from 'fs';
 import type { Duration } from 'moment';
 import type { TypeOf } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
-import type { ServiceConfigDescriptor } from '@kbn/core-base-server-internal';
+import type { ServiceConfigDescriptor } from '@kbn/core-base-server/internal';
 import type { IConfigService } from '@kbn/config';
 import type { Logger } from '@kbn/logging';
 

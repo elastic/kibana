@@ -36,6 +36,8 @@ export const selectWorkflowTags = createSelector(
   (workflow) => workflow?.tags ?? []
 );
 
+export const selectPendingAccess = createSelector(selectDetail, (detail) => detail.pendingAccess);
+
 /** The baseline only changes when a create session is seeded, so it is classified once, not on every edit. */
 const selectIsBaselineStructurallyEmpty = createSelector(
   [(state: RootState) => state.detail.baselineYaml],
@@ -44,11 +46,12 @@ const selectIsBaselineStructurallyEmpty = createSelector(
 
 /**
  * Document dirtiness for leave-confirm + header badge.
- * Saved workflows: YAML differs from last saved. Never-saved: differs from create
- * baseline (or, while none was seeded, always), except an empty scaffold (no triggers/steps) that is structurally empty again with
- * everything else unchanged stays clean — visual add-then-delete drops keys and would otherwise
- * false-positive vs the scaffold. Editing the name, description, consts or outputs is still a
- * change, and so is emptying a scaffold that had steps (a remix).
+ * Saved workflows: YAML differs from last saved or access changes are staged. Never-saved: differs
+ * from create baseline (or, while none was seeded, always), except an empty scaffold (no
+ * triggers/steps) that is structurally empty again with everything else unchanged stays clean —
+ * visual add-then-delete drops keys and would otherwise false-positive vs the scaffold. Editing the
+ * name, description, consts or outputs is still a change, and so is emptying a scaffold that had
+ * steps (a remix).
  */
 export const selectHasChanges = createSelector(
   [
@@ -56,8 +59,12 @@ export const selectHasChanges = createSelector(
     (state: RootState) => state.detail.yamlString,
     (state: RootState) => state.detail.baselineYaml,
     selectIsBaselineStructurallyEmpty,
+    selectPendingAccess,
   ],
-  (savedYaml, yamlString, baselineYaml, isBaselineEmpty) => {
+  (savedYaml, yamlString, baselineYaml, isBaselineEmpty, pendingAccess) => {
+    if (pendingAccess) {
+      return true;
+    }
     if (savedYaml != null || baselineYaml === undefined) {
       return yamlString !== savedYaml;
     }

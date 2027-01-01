@@ -15,7 +15,7 @@ import { getFlattenedObject } from '@kbn/std';
 
 import type { Logger } from '@kbn/logging';
 import type { IConfigService } from '@kbn/config';
-import type { CoreContext, CoreService } from '@kbn/core-base-server-internal';
+import type { CoreContext, CoreService } from '@kbn/core-base-server/internal';
 import { type PluginName, PluginType } from '@kbn/core-base-common';
 import type { InternalEnvironmentServicePreboot } from '@kbn/core-environment-server/internal';
 import type { InternalNodeServicePreboot } from '@kbn/core-node-server/internal';

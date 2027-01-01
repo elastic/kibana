@@ -21,6 +21,22 @@ export const carriesSecret = (call: RecordedCall): boolean => {
   return SECRET.test(JSON.stringify({ ...call, data: body }));
 };
 
+/**
+ * The fixed prefix, such as `ApiToken`, a handler sends its secret after in a header, or `undefined`
+ * when it sends the secret any other way, or anywhere else too.
+ */
+export const secretPrefix = (call: RecordedCall): string | undefined => {
+  const headers = Object.entries(call.headers ?? {});
+  for (const [name, value] of headers) {
+    const [, prefix] = /^([A-Za-z][\w-]*) kbnsecret[a-zA-Z0-9_]*q$/.exec(String(value)) ?? [];
+    const others = Object.fromEntries(headers.filter(([other]) => other !== name));
+    if (prefix !== undefined && !carriesSecret({ ...call, headers: others })) {
+      return prefix;
+    }
+  }
+  return undefined;
+};
+
 export interface AuthRewrite {
   readonly type: 'api_key_query' | 'api_key_header';
   readonly defaults: { readonly paramNames: string[] } | { readonly headerField: string };

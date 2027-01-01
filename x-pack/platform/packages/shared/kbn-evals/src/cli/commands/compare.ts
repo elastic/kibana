@@ -23,6 +23,7 @@ import { getEvaluationsKbnClient } from '../../utils/evaluations_kbn_client';
 import { getSpaceIdsFromEnv } from '../../utils/space_ids';
 import { buildExecutionCompareUrl } from '../../utils/evals_ui_url';
 import { readSpaceIdsFlag } from '../run_helpers';
+import { parseExecutionIdModelSegment } from '../../utils/build_execution_id';
 import { formatCompareReport } from '../../utils/reporting/compare_report';
 import { formatMarkdownCompareReport } from '../../utils/reporting/compare_markdown_report';
 import {
@@ -325,9 +326,16 @@ export const compareCmd: Command<void> = {
         abortComparison('⚠️ Pinned-baseline comparison skipped', message);
         return;
       }
-      const taskModelId = targetExperimentId.split('::').pop();
+      const { modelId: taskModelId, reasoningEffort } = parseExecutionIdModelSegment(
+        targetExperimentId.split('::').pop() ?? ''
+      );
+      const describeEffort = (effort?: string) => effort ?? 'the provider default';
 
-      log.info(`Looking up pinned baseline for suite "${suiteId}" (model: ${taskModelId})...`);
+      log.info(
+        `Looking up pinned baseline for suite "${suiteId}" (model: ${taskModelId}${
+          reasoningEffort ? ` @${reasoningEffort}` : ''
+        })...`
+      );
 
       let pinned;
       try {
@@ -347,6 +355,18 @@ export const compareCmd: Command<void> = {
           `Seed one from a green run on main: \`node scripts/evals ext pin-baseline --suite ${suiteId} --execution-id <id>\``;
         log.warning(message);
         emitMarkdownNote('ℹ️ No pinned baseline', message);
+        return;
+      }
+      // The registry keeps one latest pin per (suite, task model), whatever effort it ran at, and
+      // a verdict across two efforts would measure the effort, not the change under test.
+      const pinnedReasoningEffort = pinned.task_model?.reasoning_effort;
+      if (pinnedReasoningEffort !== reasoningEffort) {
+        const message =
+          `The pinned baseline for suite \`${suiteId}\` and model \`${taskModelId}\` ran at ` +
+          `reasoning effort ${describeEffort(pinnedReasoningEffort)}, this run at ` +
+          `${describeEffort(reasoningEffort)}. Pin a run at the same effort to compare them.`;
+        log.warning(message);
+        emitMarkdownNote('ℹ️ No pinned baseline at this reasoning effort', message);
         return;
       }
 
@@ -391,15 +411,20 @@ export const compareCmd: Command<void> = {
         }
       }
 
-      // Extract model ID from the composite for model-matched baseline lookup,
-      // so we don't compare haiku scores against a sonnet baseline (or vice versa).
-      const taskModelId = targetExperimentId.includes('::')
-        ? targetExperimentId.split('::').pop()
+      // Extract the model (and reasoning effort, when the run set one) from the composite for a
+      // model-matched baseline lookup, so we don't compare haiku scores against a sonnet
+      // baseline, or a high-effort run against a low-effort one.
+      const modelSegment = targetExperimentId.includes('::')
+        ? parseExecutionIdModelSegment(targetExperimentId.split('::').pop()!)
         : undefined;
+      const taskModelId = modelSegment?.modelId;
+      const reasoningEffort = modelSegment?.reasoningEffort;
 
       log.info(
         `Looking up latest baseline experiment for suite "${suiteId}" on branch "${baselineBranch}"${
-          taskModelId ? ` (model: ${taskModelId})` : ''
+          taskModelId
+            ? ` (model: ${taskModelId}${reasoningEffort ? ` @${reasoningEffort}` : ''})`
+            : ''
         }...`
       );
 
@@ -407,6 +432,7 @@ export const compareCmd: Command<void> = {
         suiteId,
         branch: baselineBranch,
         taskModelId,
+        reasoningEffort,
         excludeExecutionId: targetExperimentId,
       });
 

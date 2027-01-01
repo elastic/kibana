@@ -10,7 +10,7 @@
 import { BehaviorSubject } from 'rxjs';
 import { schema } from '@kbn/config-schema';
 
-import { mockCoreContext } from '@kbn/core-base-server-mocks';
+import { mockCoreContext } from '@kbn/core-base-server/mocks';
 import { httpServiceMock } from '@kbn/core-http-server-mocks';
 import {
   MockUiSettingsClientConstructor,

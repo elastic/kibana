@@ -8,7 +8,7 @@
  */
 
 import { createContext, useContext } from 'react';
-import type { CoreEnv } from '@kbn/core-base-browser-internal';
+import type { CoreEnv } from '@kbn/core-base-browser/internal';
 
 /** The environment context */
 const CoreEnvContext = createContext<CoreEnv | undefined>(undefined);

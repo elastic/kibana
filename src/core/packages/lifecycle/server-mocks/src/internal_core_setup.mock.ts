@@ -8,13 +8,13 @@
  */
 
 import { analyticsServiceMock } from '@kbn/core-analytics-server-mocks';
-import { capabilitiesServiceMock } from '@kbn/core-capabilities-server-mocks';
+import { capabilitiesServiceMock } from '@kbn/core-capabilities-server/mocks';
 import { deprecationsServiceMock } from '@kbn/core-deprecations-server-mocks';
-import { docLinksServiceMock } from '@kbn/core-doc-links-server-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { environmentServiceMock } from '@kbn/core-environment-server/mocks';
 import { executionContextServiceMock } from '@kbn/core-execution-context-server-mocks';
-import { userActivityServiceMock } from '@kbn/core-user-activity-server-mocks';
+import { userActivityServiceMock } from '@kbn/core-user-activity-server/mocks';
 import { contextServiceMock } from '@kbn/core-http-context-server-mocks';
 import { httpResourcesMock } from '@kbn/core-http-resources-server-mocks';
 import { httpServiceMock } from '@kbn/core-http-server-mocks';
@@ -31,7 +31,7 @@ import { userSettingsServiceMock } from '@kbn/core-user-settings-server-mocks';
 import { securityServiceMock } from '@kbn/core-security-server-mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-server-mocks';
 import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-server-mocks';
-import { pricingServiceMock } from '@kbn/core-pricing-server-mocks';
+import { pricingServiceMock } from '@kbn/core-pricing-server/mocks';
 import { injectionServiceMock } from '@kbn/core-di-mocks';
 import { dataStreamServiceMock } from '@kbn/core-data-streams-server/internal.mocks';
 import { pubSubServiceMock } from '@kbn/core-pubsub-server-mocks';

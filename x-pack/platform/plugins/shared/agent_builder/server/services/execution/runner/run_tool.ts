@@ -85,6 +85,8 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
     toolParams: initialToolParams,
     toolCallId = generateFakeToolCallId(),
     source = 'unknown',
+    // the results of a direct call, or of a call made by another tool, go to that caller only
+    storeResults = !isDirectCall(source) && parentManager.context.stack.at(-1)?.type !== 'tool',
   } = toolExecutionParams;
 
   const context = forkContextForToolRun({
@@ -221,9 +223,9 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
           tool_result_id: result.tool_result_id ?? getToolResultId(),
         }) as ToolResult
     );
-    // Storage guardrail: cap the total persisted size for non-MCP calls
-    const guardedResults =
-      source === 'mcp' ? resultsWithIds : enforceResultSizeLimit(resultsWithIds);
+    // Storage guardrail: cap the total persisted size of the results that can be stored
+    const limited = storeResults ? enforceResultSizeLimit(resultsWithIds) : undefined;
+    const guardedResults = limited?.results ?? resultsWithIds;
     runToolReturn = { results: guardedResults };
 
     reportToolCallTelemetry({
@@ -232,7 +234,9 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
       toolType: tool.type,
       toolCallId,
       source,
-      results: guardedResults,
+      results: resultsWithIds,
+      resultBytes: limited?.originalBytes,
+      resultTruncated: limited?.truncated,
       duration,
     });
   } else {
@@ -263,7 +267,7 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
   const afterToolHooksResult = await hooks.run(HookLifecycle.afterToolCall, postContext);
   runToolReturn = afterToolHooksResult.toolReturn;
 
-  if (runToolReturn.results && !isExcludedFromFilestore(tool.id)) {
+  if (runToolReturn.results && storeResults && !isExcludedFromFilestore(tool.id)) {
     resultStore.add({
       tool_id: tool.id,
       tool_call_id: toolCallId,
@@ -378,6 +382,8 @@ const reportToolCallTelemetry = ({
   toolCallId,
   source,
   results,
+  resultBytes,
+  resultTruncated,
   duration,
 }: {
   parentManager: RunnerManager;
@@ -386,6 +392,9 @@ const reportToolCallTelemetry = ({
   toolCallId: string;
   source: string;
   results: ToolResult[];
+  /** Size of the results before the storage limit; not measured when the limit does not apply. */
+  resultBytes?: number;
+  resultTruncated?: boolean;
   duration: number;
 }): void => {
   const { analyticsService } = parentManager.deps;
@@ -427,6 +436,8 @@ const reportToolCallTelemetry = ({
         toolCallId,
         source,
         resultTypes: results.map((r) => r.type),
+        resultBytes,
+        resultTruncated,
         duration,
       });
     }
@@ -434,6 +445,10 @@ const reportToolCallTelemetry = ({
     parentManager.deps.logger.warn(`Failed to report tool call telemetry: ${e}`);
   }
 };
+
+/** Whether the results go straight to an MCP or HTTP API client, instead of into a conversation. */
+const isDirectCall = (source: ToolHandlerExecutionParams['source']): boolean =>
+  source === 'mcp' || source === 'user';
 
 const hasOnlyErrorResults = (results: Array<{ type: string }>): boolean =>
   results.length > 0 && results.every((r) => r.type === ToolResultType.error);
