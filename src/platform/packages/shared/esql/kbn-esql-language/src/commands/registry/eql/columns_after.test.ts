@@ -15,7 +15,7 @@ import { columnsAfter } from './columns_after';
 const INDEX_FIELDS: ESQLFieldWithMetadata[] = [
   { name: '@timestamp', type: 'date', userDefined: false },
   { name: 'process.name', type: 'keyword', userDefined: false },
-  { name: 'join_keys', type: 'text', userDefined: false },
+  { name: '_join_keys', type: 'text', userDefined: false },
 ];
 
 const getColumns = async (query: string) => {
@@ -49,7 +49,7 @@ describe('EQL > columnsAfter', () => {
     expect(columns).toEqual([
       ['@timestamp', 'date'],
       ['process.name', 'keyword'],
-      ['join_keys', 'text'],
+      ['_join_keys', 'text'],
     ]);
   });
 
@@ -62,7 +62,7 @@ describe('EQL > columnsAfter', () => {
     expect(columns).toEqual([
       ['_sequence', 'long'],
       ['_sequence_stage', 'integer'],
-      ['join_keys', 'keyword'],
+      ['_join_keys', 'keyword'],
       ['@timestamp', 'date'],
       ['process.name', 'keyword'],
     ]);
@@ -71,7 +71,7 @@ describe('EQL > columnsAfter', () => {
   it('adds no match columns for an event query', async () => {
     const { columns } = await getColumns('EQL logs "process where true"');
 
-    expect(columns.map(([name]) => name)).toEqual(['@timestamp', 'process.name', 'join_keys']);
+    expect(columns.map(([name]) => name)).toEqual(['@timestamp', 'process.name', '_join_keys']);
   });
 
   it('keeps the match columns for a query parameter, which can hold a sequence query', async () => {
@@ -80,7 +80,7 @@ describe('EQL > columnsAfter', () => {
     expect(columns.map(([name]) => name)).toEqual([
       '_sequence',
       '_sequence_stage',
-      'join_keys',
+      '_join_keys',
       '@timestamp',
       'process.name',
     ]);

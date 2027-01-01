@@ -28,13 +28,13 @@ describe('EQL > summary', () => {
 
   it('reports the match columns of a query parameter as new', () => {
     expect(getSummary('EQL logs ?eql_query').newColumns).toEqual(
-      new Set(['_sequence', '_sequence_stage', 'join_keys'])
+      new Set(['_sequence', '_sequence_stage', '_join_keys'])
     );
   });
 
   it('reports the match columns of a sequence query as new', () => {
     expect(getSummary('EQL logs "sequence [any where true] [any where true]"').newColumns).toEqual(
-      new Set(['_sequence', '_sequence_stage', 'join_keys'])
+      new Set(['_sequence', '_sequence_stage', '_join_keys'])
     );
   });
 });
