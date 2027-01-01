@@ -1,0 +1,1751 @@
+{
+  "components": {
+    "parameters": {
+      "appName": {
+        "in": "query",
+        "name": "app_name",
+        "schema": {
+          "$ref": "#/components/schemas/IdentifierString"
+        }
+      },
+      "appPartner": {
+        "in": "query",
+        "name": "app_partner",
+        "schema": {
+          "$ref": "#/components/schemas/IdentifierString"
+        }
+      },
+      "appVersion": {
+        "in": "query",
+        "name": "app_version",
+        "schema": {
+          "$ref": "#/components/schemas/IdentifierString"
+        }
+      },
+      "domainOrIpPath": {
+        "in": "path",
+        "name": "query",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "domainPath": {
+        "in": "path",
+        "name": "domain",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/ApexDomain"
+        }
+      },
+      "domainQueryRequired": {
+        "in": "query",
+        "name": "domain",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/ApexDomain"
+        }
+      },
+      "excludeTerms": {
+        "in": "query",
+        "name": "exclude",
+        "schema": {
+          "$ref": "#/components/schemas/BasicString"
+        }
+      },
+      "ipAddressPath": {
+        "in": "path",
+        "name": "ip",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/IPv4Address"
+        }
+      },
+      "responseFormat": {
+        "in": "query",
+        "name": "format",
+        "schema": {
+          "$ref": "#/components/schemas/ResponseFormat"
+        }
+      },
+      "resultsLimit": {
+        "in": "query",
+        "name": "limit",
+        "schema": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "resultsOffset": {
+        "in": "query",
+        "name": "offset",
+        "schema": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "reverseWhoisMode": {
+        "in": "query",
+        "name": "mode",
+        "schema": {
+          "enum": [
+            "quote",
+            "purchase"
+          ],
+          "type": "string"
+        }
+      },
+      "reverseWhoisScope": {
+        "in": "query",
+        "name": "scope",
+        "schema": {
+          "default": "current",
+          "enum": [
+            "current",
+            "historic"
+          ],
+          "type": "string"
+        }
+      },
+      "reverseWhoisTerms": {
+        "in": "query",
+        "name": "terms",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/BasicString"
+        }
+      },
+      "whoisHistoryMode": {
+        "in": "query",
+        "name": "mode",
+        "schema": {
+          "default": "list",
+          "enum": [
+            "list",
+            "count",
+            "check_existence"
+          ],
+          "type": "string"
+        }
+      },
+      "whoisHistorySort": {
+        "in": "query",
+        "name": "sort",
+        "schema": {
+          "enum": [
+            "date_asc",
+            "date_desc"
+          ],
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "DomainRiskScoreSuccess": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/DomainRiskScore"
+            }
+          },
+          "application/xml": {
+            "schema": {
+              "$ref": "#/components/schemas/XmlResponse"
+            }
+          },
+          "text/html": {
+            "schema": {
+              "$ref": "#/components/schemas/HtmlResponse"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "HostDomainsSuccess": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/HostDomains"
+            }
+          },
+          "application/xml": {
+            "schema": {
+              "$ref": "#/components/schemas/XmlResponse"
+            }
+          },
+          "text/html": {
+            "schema": {
+              "$ref": "#/components/schemas/HtmlResponse"
+            }
+          }
+        }
+      },
+      "HostingHistorySuccess": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/HostingHistory"
+            }
+          },
+          "application/xml": {
+            "schema": {
+              "$ref": "#/components/schemas/XmlResponse"
+            }
+          },
+          "text/html": {
+            "schema": {
+              "$ref": "#/components/schemas/HtmlResponse"
+            }
+          }
+        }
+      },
+      "InternalServerError": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "ParsedWhoisSuccess": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ParsedWhoisDomain"
+                },
+                {
+                  "$ref": "#/components/schemas/ParsedWhoisIp"
+                }
+              ]
+            }
+          },
+          "application/xml": {
+            "schema": {
+              "$ref": "#/components/schemas/XmlResponse"
+            }
+          },
+          "text/html": {
+            "schema": {
+              "$ref": "#/components/schemas/HtmlResponse"
+            }
+          }
+        }
+      },
+      "ReverseIpSuccess": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ReverseIp"
+            }
+          },
+          "application/xml": {
+            "schema": {
+              "$ref": "#/components/schemas/XmlResponse"
+            }
+          },
+          "text/html": {
+            "schema": {
+              "$ref": "#/components/schemas/HtmlResponse"
+            }
+          }
+        }
+      },
+      "ReverseWhoisSuccess": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ReverseWhois"
+            }
+          },
+          "application/xml": {
+            "schema": {
+              "$ref": "#/components/schemas/XmlResponse"
+            }
+          },
+          "text/html": {
+            "schema": {
+              "$ref": "#/components/schemas/HtmlResponse"
+            }
+          }
+        }
+      },
+      "ServiceUnavailable": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "WhoisHistorySuccess": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/WhoisHistory"
+            }
+          },
+          "application/xml": {
+            "schema": {
+              "$ref": "#/components/schemas/XmlResponse"
+            }
+          },
+          "text/html": {
+            "schema": {
+              "$ref": "#/components/schemas/HtmlResponse"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "ApexDomain": {
+        "pattern": "^(?!\\-)(?:[a-zA-Z0-9-]{1,63}\\.)+[a-zA-Z]{2,63}$",
+        "type": "string"
+      },
+      "BasicString": {
+        "maxLength": 255,
+        "minLength": 1,
+        "type": "string"
+      },
+      "DomainRiskComponent": {
+        "discriminator": {
+          "mapping": {
+            "proximity": "#/components/schemas/Proximity",
+            "threat_profile": "#/components/schemas/ThreatProfile",
+            "threat_profile_malware": "#/components/schemas/ThreatProfileMalware",
+            "threat_profile_phishing": "#/components/schemas/ThreatProfilePhishing",
+            "threat_profile_spam": "#/components/schemas/ThreatProfileSpam",
+            "zerolist": "#/components/schemas/ZeroListedScore"
+          },
+          "propertyName": "name"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Proximity"
+          },
+          {
+            "$ref": "#/components/schemas/ThreatProfile"
+          },
+          {
+            "$ref": "#/components/schemas/ThreatProfileMalware"
+          },
+          {
+            "$ref": "#/components/schemas/ThreatProfilePhishing"
+          },
+          {
+            "$ref": "#/components/schemas/ThreatProfileSpam"
+          },
+          {
+            "$ref": "#/components/schemas/ZeroListedScore"
+          }
+        ]
+      },
+      "DomainRiskScore": {
+        "properties": {
+          "response": {
+            "properties": {
+              "components": {
+                "items": {
+                  "$ref": "#/components/schemas/DomainRiskComponent"
+                },
+                "type": "array"
+              },
+              "domain": {
+                "$ref": "#/components/schemas/ApexDomain"
+              },
+              "risk_score": {
+                "$ref": "#/components/schemas/RiskScoreValue"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "resources": {
+            "properties": {
+              "support": {
+                "format": "uri",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "HostDomains": {
+        "properties": {
+          "response": {
+            "properties": {
+              "ip_addresses": {
+                "$ref": "#/components/schemas/ReverseIpAddressEntry"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "HostingHistory": {
+        "properties": {
+          "response": {
+            "properties": {
+              "domain_name": {
+                "type": "string"
+              },
+              "ip_history": {
+                "items": {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "N",
+                        "C",
+                        "D"
+                      ],
+                      "type": "string"
+                    },
+                    "action_in_words": {
+                      "type": "string"
+                    },
+                    "actiondate": {
+                      "format": "date",
+                      "type": "string"
+                    },
+                    "domain": {
+                      "type": "string"
+                    },
+                    "post_ip": {
+                      "format": "ipv4",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "pre_ip": {
+                      "format": "ipv4",
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "nameserver_history": {
+                "items": {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "T",
+                        "N",
+                        "C"
+                      ],
+                      "type": "string"
+                    },
+                    "action_in_words": {
+                      "type": "string"
+                    },
+                    "actiondate": {
+                      "format": "date",
+                      "type": "string"
+                    },
+                    "domain": {
+                      "type": "string"
+                    },
+                    "post_mns": {
+                      "type": "string"
+                    },
+                    "pre_mns": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "registrar_history": {
+                "deprecated": true,
+                "items": {},
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "HtmlResponse": {
+        "type": "string"
+      },
+      "IPv4Address": {
+        "format": "ipv4",
+        "type": "string"
+      },
+      "IdentifierString": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "ParsedWhoisContact": {
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "fax": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "org": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "postal": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "street": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ParsedWhoisDomain": {
+        "properties": {
+          "response": {
+            "properties": {
+              "name_servers": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "parsed_whois": {
+                "properties": {
+                  "contacts": {
+                    "properties": {
+                      "admin": {
+                        "$ref": "#/components/schemas/ParsedWhoisContact"
+                      },
+                      "billing": {
+                        "$ref": "#/components/schemas/ParsedWhoisContact"
+                      },
+                      "registrant": {
+                        "$ref": "#/components/schemas/ParsedWhoisContact"
+                      },
+                      "tech": {
+                        "$ref": "#/components/schemas/ParsedWhoisContact"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "created_date": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "domain": {
+                    "type": "string"
+                  },
+                  "expired_date": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "name_servers": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "other_properties": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "registrar": {
+                    "properties": {
+                      "abuse_contact_email": {
+                        "type": "string"
+                      },
+                      "abuse_contact_phone": {
+                        "type": "string"
+                      },
+                      "iana_id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "format": "uri",
+                        "type": "string"
+                      },
+                      "whois_server": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "statuses": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "updated_date": {
+                    "format": "date-time",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "domain",
+                  "created_date",
+                  "updated_date",
+                  "expired_date",
+                  "statuses",
+                  "name_servers",
+                  "registrar",
+                  "contacts"
+                ],
+                "type": "object"
+              },
+              "record_source": {
+                "type": "string"
+              },
+              "registrant": {
+                "type": "string"
+              },
+              "registration": {
+                "properties": {
+                  "created": {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  "expires": {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  "registrar": {
+                    "type": "string"
+                  },
+                  "statuses": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "updated": {
+                    "format": "date",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "created",
+                  "expires",
+                  "updated",
+                  "registrar",
+                  "statuses"
+                ],
+                "type": "object"
+              },
+              "whois": {
+                "properties": {
+                  "date": {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  "record": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "date",
+                  "record"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "registration",
+              "name_servers",
+              "whois",
+              "parsed_whois",
+              "record_source"
+            ],
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "ParsedWhoisIp": {
+        "properties": {
+          "response": {
+            "properties": {
+              "parsed_whois": {
+                "properties": {
+                  "contacts": {
+                    "items": {
+                      "$ref": "#/components/schemas/ParsedWhoisIpContact"
+                    },
+                    "type": "array"
+                  },
+                  "networks": {
+                    "items": {
+                      "$ref": "#/components/schemas/ParsedWhoisIpNetwork"
+                    },
+                    "type": "array"
+                  },
+                  "other_properties": {
+                    "items": {
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "referral_servers": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "routes": {
+                    "items": {
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "networks",
+                  "contacts"
+                ],
+                "type": "object"
+              },
+              "record_source": {
+                "type": "string"
+              },
+              "registrant": {
+                "type": "string"
+              },
+              "source": {
+                "enum": [
+                  "ARIN",
+                  "RIPE",
+                  "APNIC",
+                  "LACNIC",
+                  "AFRINIC"
+                ],
+                "type": "string"
+              },
+              "whois": {
+                "properties": {
+                  "date": {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  "record": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "date",
+                  "record"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "whois",
+              "source",
+              "parsed_whois",
+              "record_source"
+            ],
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "ParsedWhoisIpContact": {
+        "properties": {
+          "abuse_mailbox": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "address": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "changed_by": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "contact_keys": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "country": {
+            "type": "string"
+          },
+          "created_date": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "descr": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "email": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "fax": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mnt_keys": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notify_email": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "other": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "phone": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ref": {
+            "format": "uri",
+            "type": "string"
+          },
+          "remarks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "source": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "organization",
+              "person"
+            ],
+            "type": "string"
+          },
+          "updated_date": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ParsedWhoisIpNetwork": {
+        "properties": {
+          "asn": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "changed_by": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "contact_keys": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "country": {
+            "type": "string"
+          },
+          "created_date": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "customer": {
+            "type": "string"
+          },
+          "descr": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mnt_keys": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notify_email": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "org": {
+            "type": "string"
+          },
+          "other": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "parent": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": "string"
+          },
+          "phone": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "range": {
+            "properties": {
+              "cidr": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "count": {
+                "type": "integer"
+              },
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "ref": {
+            "format": "uri",
+            "type": "string"
+          },
+          "remarks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "updated_date": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Proximity": {
+        "properties": {
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "enum": [
+              "proximity"
+            ],
+            "type": "string"
+          },
+          "risk_score": {
+            "$ref": "#/components/schemas/RiskScoreValue"
+          }
+        },
+        "required": [
+          "name",
+          "risk_score"
+        ],
+        "type": "object"
+      },
+      "ResponseFormat": {
+        "enum": [
+          "html",
+          "json",
+          "xml"
+        ],
+        "type": "string"
+      },
+      "ReverseIp": {
+        "properties": {
+          "response": {
+            "properties": {
+              "ip_addresses": {
+                "oneOf": [
+                  {
+                    "items": {
+                      "$ref": "#/components/schemas/ReverseIpAddressEntry"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ReverseIpAddressEntry"
+                  }
+                ]
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "ReverseIpAddressEntry": {
+        "properties": {
+          "domain_count": {
+            "type": "integer"
+          },
+          "domain_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ip_address": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ReverseWhois": {
+        "properties": {
+          "response": {
+            "properties": {
+              "domain_count": {
+                "properties": {
+                  "current": {
+                    "type": "integer"
+                  },
+                  "historic": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "domains": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "report_cost": {
+                "properties": {
+                  "current": {
+                    "type": "integer"
+                  },
+                  "historic": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "report_price": {
+                "properties": {
+                  "current": {
+                    "type": "integer"
+                  },
+                  "historic": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "RiskScoreValue": {
+        "maximum": 100,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "ThreatProfile": {
+        "properties": {
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "enum": [
+              "threat_profile"
+            ],
+            "type": "string"
+          },
+          "risk_score": {
+            "$ref": "#/components/schemas/RiskScoreValue"
+          }
+        },
+        "required": [
+          "name",
+          "risk_score"
+        ],
+        "type": "object"
+      },
+      "ThreatProfileMalware": {
+        "properties": {
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "enum": [
+              "threat_profile_malware"
+            ],
+            "type": "string"
+          },
+          "risk_score": {
+            "$ref": "#/components/schemas/RiskScoreValue"
+          }
+        },
+        "required": [
+          "name",
+          "risk_score"
+        ],
+        "type": "object"
+      },
+      "ThreatProfilePhishing": {
+        "properties": {
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "enum": [
+              "threat_profile_phishing"
+            ],
+            "type": "string"
+          },
+          "risk_score": {
+            "$ref": "#/components/schemas/RiskScoreValue"
+          }
+        },
+        "required": [
+          "name",
+          "risk_score"
+        ],
+        "type": "object"
+      },
+      "ThreatProfileSpam": {
+        "properties": {
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "enum": [
+              "threat_profile_spam"
+            ],
+            "type": "string"
+          },
+          "risk_score": {
+            "$ref": "#/components/schemas/RiskScoreValue"
+          }
+        },
+        "required": [
+          "name",
+          "risk_score"
+        ],
+        "type": "object"
+      },
+      "WhoisHistory": {
+        "properties": {
+          "response": {
+            "properties": {
+              "history": {
+                "items": {
+                  "properties": {
+                    "date": {
+                      "format": "date",
+                      "type": "string"
+                    },
+                    "is_private": {
+                      "enum": [
+                        0,
+                        1
+                      ],
+                      "type": "integer"
+                    },
+                    "whois": {
+                      "properties": {
+                        "name_servers": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "record": {
+                          "type": "string"
+                        },
+                        "registrant": {
+                          "type": "string"
+                        },
+                        "registration": {
+                          "properties": {
+                            "created": {
+                              "format": "date",
+                              "type": "string"
+                            },
+                            "expires": {
+                              "format": "date",
+                              "type": "string"
+                            },
+                            "registrar": {
+                              "type": "string"
+                            },
+                            "statuses": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "server": {
+                          "format": "hostname",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "record_count": {
+                "type": "number"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "XmlResponse": {
+        "type": "string"
+      },
+      "ZeroListedScore": {
+        "properties": {
+          "name": {
+            "enum": [
+              "zerolist"
+            ],
+            "type": "string"
+          },
+          "risk_score": {
+            "enum": [
+              0
+            ],
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "risk_score"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "header_auth": {
+        "in": "header",
+        "name": "X-Api-Key",
+        "type": "apiKey"
+      },
+      "hmac_auth": {
+        "in": "query",
+        "name": "signature",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "DomainTools Lookups and Monitors API"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/v1/reverse-whois/": {
+      "get": {
+        "operationId": "getReverseWhois",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/reverseWhoisTerms"
+          },
+          {
+            "$ref": "#/components/parameters/excludeTerms"
+          },
+          {
+            "$ref": "#/components/parameters/reverseWhoisScope"
+          },
+          {
+            "$ref": "#/components/parameters/reverseWhoisMode"
+          },
+          {
+            "$ref": "#/components/parameters/appPartner"
+          },
+          {
+            "$ref": "#/components/parameters/appName"
+          },
+          {
+            "$ref": "#/components/parameters/appVersion"
+          },
+          {
+            "$ref": "#/components/parameters/responseFormat"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReverseWhoisSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/risk/": {
+      "get": {
+        "operationId": "getDomainRiskScore",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/domainQueryRequired"
+          },
+          {
+            "$ref": "#/components/parameters/appPartner"
+          },
+          {
+            "$ref": "#/components/parameters/appName"
+          },
+          {
+            "$ref": "#/components/parameters/appVersion"
+          },
+          {
+            "$ref": "#/components/parameters/responseFormat"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/DomainRiskScoreSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/{domain}/hosting-history/": {
+      "get": {
+        "operationId": "getHostingHistory",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/domainPath"
+          },
+          {
+            "$ref": "#/components/parameters/appPartner"
+          },
+          {
+            "$ref": "#/components/parameters/appName"
+          },
+          {
+            "$ref": "#/components/parameters/appVersion"
+          },
+          {
+            "$ref": "#/components/parameters/responseFormat"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/HostingHistorySuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/{domain}/reverse-ip/": {
+      "get": {
+        "operationId": "getReverseIpForDomain",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/domainPath"
+          },
+          {
+            "$ref": "#/components/parameters/resultsLimit"
+          },
+          {
+            "$ref": "#/components/parameters/appPartner"
+          },
+          {
+            "$ref": "#/components/parameters/appName"
+          },
+          {
+            "$ref": "#/components/parameters/appVersion"
+          },
+          {
+            "$ref": "#/components/parameters/responseFormat"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ReverseIpSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/{domain}/whois/history/": {
+      "get": {
+        "operationId": "getWhoisHistory",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/domainPath"
+          },
+          {
+            "$ref": "#/components/parameters/whoisHistorySort"
+          },
+          {
+            "$ref": "#/components/parameters/resultsLimit"
+          },
+          {
+            "$ref": "#/components/parameters/resultsOffset"
+          },
+          {
+            "$ref": "#/components/parameters/whoisHistoryMode"
+          },
+          {
+            "$ref": "#/components/parameters/appPartner"
+          },
+          {
+            "$ref": "#/components/parameters/appName"
+          },
+          {
+            "$ref": "#/components/parameters/appVersion"
+          },
+          {
+            "$ref": "#/components/parameters/responseFormat"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/WhoisHistorySuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/{ip}/host-domains/": {
+      "get": {
+        "operationId": "getHostDomains",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ipAddressPath"
+          },
+          {
+            "$ref": "#/components/parameters/resultsLimit"
+          },
+          {
+            "$ref": "#/components/parameters/appPartner"
+          },
+          {
+            "$ref": "#/components/parameters/appName"
+          },
+          {
+            "$ref": "#/components/parameters/appVersion"
+          },
+          {
+            "$ref": "#/components/parameters/responseFormat"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/HostDomainsSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/{query}/whois/parsed/": {
+      "get": {
+        "operationId": "getParsedWhois",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/domainOrIpPath"
+          },
+          {
+            "$ref": "#/components/parameters/appPartner"
+          },
+          {
+            "$ref": "#/components/parameters/appName"
+          },
+          {
+            "$ref": "#/components/parameters/appVersion"
+          },
+          {
+            "$ref": "#/components/parameters/responseFormat"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/ParsedWhoisSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "header_auth": []
+    },
+    {
+      "hmac_auth": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://api.domaintools.com"
+    }
+  ]
+}

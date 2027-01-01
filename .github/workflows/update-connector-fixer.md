@@ -245,6 +245,7 @@ network:
     - docs.ansible.com
     - docs.apivoid.com
     - docs.databricks.com
+    - docs.domaintools.com
     - docs.googleapis.com
     - docs.qualys.com
     - docs.sublime.security

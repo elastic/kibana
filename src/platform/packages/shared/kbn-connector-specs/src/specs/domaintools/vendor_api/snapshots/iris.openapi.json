@@ -1,0 +1,3521 @@
+{
+  "components": {
+    "parameters": {
+      "active": {
+        "in": "query",
+        "name": "active",
+        "schema": {
+          "type": "boolean"
+        }
+      },
+      "adsense": {
+        "in": "query",
+        "name": "adsense",
+        "schema": {
+          "$ref": "#/components/schemas/IdentifierString"
+        }
+      },
+      "appName": {
+        "in": "query",
+        "name": "app_name",
+        "schema": {
+          "$ref": "#/components/schemas/IdentifierString"
+        }
+      },
+      "appPartner": {
+        "in": "query",
+        "name": "app_partner",
+        "schema": {
+          "$ref": "#/components/schemas/IdentifierString"
+        }
+      },
+      "appVersion": {
+        "in": "query",
+        "name": "app_version",
+        "schema": {
+          "$ref": "#/components/schemas/IdentifierString"
+        }
+      },
+      "baiduCode": {
+        "in": "query",
+        "name": "baidu_analytics",
+        "schema": {
+          "$ref": "#/components/schemas/IdentifierString"
+        }
+      },
+      "changedSince": {
+        "in": "query",
+        "name": "changed_since",
+        "schema": {
+          "$ref": "#/components/schemas/TimestampFilter"
+        }
+      },
+      "contactName": {
+        "in": "query",
+        "name": "contact_name",
+        "schema": {
+          "$ref": "#/components/schemas/GenericString"
+        }
+      },
+      "contactPhone": {
+        "in": "query",
+        "name": "contact_phone",
+        "schema": {
+          "$ref": "#/components/schemas/GenericString"
+        }
+      },
+      "contactStreet": {
+        "in": "query",
+        "name": "contact_street",
+        "schema": {
+          "$ref": "#/components/schemas/GenericString"
+        }
+      },
+      "createDate": {
+        "in": "query",
+        "name": "create_date",
+        "schema": {
+          "$ref": "#/components/schemas/DateOperatorsFilter"
+        }
+      },
+      "createDateWithin": {
+        "in": "query",
+        "name": "create_date_within",
+        "schema": {
+          "$ref": "#/components/schemas/MaxDaysSince"
+        }
+      },
+      "dataUpdatedAfter": {
+        "in": "query",
+        "name": "data_updated_after",
+        "schema": {
+          "$ref": "#/components/schemas/DataUpdatedAfterFilter"
+        }
+      },
+      "datetimeCountsSince": {
+        "in": "query",
+        "name": "datetime_counts_since",
+        "schema": {
+          "$ref": "#/components/schemas/TimestampFilter"
+        }
+      },
+      "discoveredBefore": {
+        "in": "query",
+        "name": "discovered_before",
+        "schema": {
+          "$ref": "#/components/schemas/TimestampFilter"
+        }
+      },
+      "discoveredSince": {
+        "in": "query",
+        "name": "discovered_since",
+        "schema": {
+          "$ref": "#/components/schemas/TimestampFilter"
+        }
+      },
+      "domainLastIp": {
+        "in": "query",
+        "name": "ip",
+        "required": false,
+        "schema": {
+          "$ref": "#/components/schemas/IPv4Address"
+        }
+      },
+      "domainsQuery": {
+        "in": "query",
+        "name": "domain",
+        "schema": {
+          "$ref": "#/components/schemas/ApexDomainList"
+        }
+      },
+      "domainsQueryRequired": {
+        "in": "query",
+        "name": "domain",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/ApexDomainList"
+        }
+      },
+      "emailAny": {
+        "in": "query",
+        "name": "email",
+        "schema": {
+          "$ref": "#/components/schemas/EmailAddress"
+        }
+      },
+      "emailDnsSoa": {
+        "in": "query",
+        "name": "email_dns_soa",
+        "schema": {
+          "$ref": "#/components/schemas/EmailAddress"
+        }
+      },
+      "emailDomain": {
+        "in": "query",
+        "name": "email_domain",
+        "schema": {
+          "$ref": "#/components/schemas/ApexDomain"
+        }
+      },
+      "escalatedSince": {
+        "in": "query",
+        "name": "escalated_since",
+        "schema": {
+          "$ref": "#/components/schemas/TimestampFilter"
+        }
+      },
+      "escalationTypes": {
+        "explode": true,
+        "in": "query",
+        "name": "escalation_types[]",
+        "schema": {
+          "$ref": "#/components/schemas/EscalationTypeEnum"
+        },
+        "style": "form"
+      },
+      "expirationDate": {
+        "in": "query",
+        "name": "expiration_date",
+        "schema": {
+          "$ref": "#/components/schemas/DateFilter"
+        }
+      },
+      "facebookCode": {
+        "in": "query",
+        "name": "facebook",
+        "schema": {
+          "$ref": "#/components/schemas/IdentifierString"
+        }
+      },
+      "firstSeenSince": {
+        "in": "query",
+        "name": "first_seen_since",
+        "schema": {
+          "$ref": "#/components/schemas/TimestampFilter"
+        }
+      },
+      "firstSeenWithin": {
+        "in": "query",
+        "name": "first_seen_within",
+        "schema": {
+          "$ref": "#/components/schemas/TimeWindowSeconds"
+        }
+      },
+      "googleAnalytics4Code": {
+        "in": "query",
+        "name": "ga4",
+        "schema": {
+          "$ref": "#/components/schemas/IdentifierString"
+        }
+      },
+      "googleAnalyticsCode": {
+        "in": "query",
+        "name": "google_analytics",
+        "schema": {
+          "$ref": "#/components/schemas/IdentifierString"
+        }
+      },
+      "googleTagManagerCode": {
+        "in": "query",
+        "name": "google_tag_manager",
+        "schema": {
+          "$ref": "#/components/schemas/IdentifierString"
+        }
+      },
+      "hotJarCode": {
+        "in": "query",
+        "name": "hotjar",
+        "schema": {
+          "$ref": "#/components/schemas/IdentifierString"
+        }
+      },
+      "ianaId": {
+        "in": "query",
+        "name": "iana_id",
+        "schema": {
+          "$ref": "#/components/schemas/IdentifierString"
+        }
+      },
+      "includeCounts": {
+        "in": "query",
+        "name": "include_counts",
+        "schema": {
+          "$ref": "#/components/schemas/BooleanOptInFlag"
+        }
+      },
+      "includeDomainData": {
+        "in": "query",
+        "name": "include_domain_data",
+        "schema": {
+          "$ref": "#/components/schemas/BooleanOptInFlag"
+        }
+      },
+      "ipCountryCode": {
+        "in": "query",
+        "name": "ip_country_code",
+        "schema": {
+          "pattern": "^[A-Z]{2}$",
+          "type": "string"
+        }
+      },
+      "irisContainsSearch": {
+        "in": "query",
+        "name": "search",
+        "schema": {
+          "$ref": "#/components/schemas/BasicString"
+        }
+      },
+      "irisResultsLimit": {
+        "in": "query",
+        "name": "limit",
+        "schema": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "limitMonitors": {
+        "in": "query",
+        "name": "limit",
+        "schema": {
+          "maximum": 500,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "mailserverDomain": {
+        "in": "query",
+        "name": "mailserver_domain",
+        "schema": {
+          "$ref": "#/components/schemas/ApexDomain"
+        }
+      },
+      "mailserverHost": {
+        "in": "query",
+        "name": "mailserver_host",
+        "schema": {
+          "$ref": "#/components/schemas/Fqdn"
+        }
+      },
+      "mailserverIp": {
+        "in": "query",
+        "name": "mailserver_ip",
+        "schema": {
+          "$ref": "#/components/schemas/IPv4Address"
+        }
+      },
+      "matomoCode": {
+        "in": "query",
+        "name": "matomo",
+        "schema": {
+          "$ref": "#/components/schemas/IdentifierString"
+        }
+      },
+      "monitorId": {
+        "in": "query",
+        "name": "monitor_id",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "mxExists": {
+        "in": "query",
+        "name": "mx_exists",
+        "schema": {
+          "type": "boolean"
+        }
+      },
+      "nameserverDomain": {
+        "in": "query",
+        "name": "nameserver_domain",
+        "schema": {
+          "$ref": "#/components/schemas/Hostname"
+        }
+      },
+      "nameserverHost": {
+        "in": "query",
+        "name": "nameserver_host",
+        "required": false,
+        "schema": {
+          "$ref": "#/components/schemas/Hostname"
+        }
+      },
+      "nameserverIp": {
+        "in": "query",
+        "name": "nameserver_ip",
+        "schema": {
+          "$ref": "#/components/schemas/IPv4Address"
+        }
+      },
+      "nextPageUrl": {
+        "in": "query",
+        "name": "next",
+        "schema": {
+          "$ref": "#/components/schemas/BooleanOptInFlag"
+        }
+      },
+      "notTaggedWithAll": {
+        "in": "query",
+        "name": "not_tagged_with_all",
+        "schema": {
+          "$ref": "#/components/schemas/CommaSeparatedTags"
+        }
+      },
+      "notTaggedWithAny": {
+        "in": "query",
+        "name": "not_tagged_with_any",
+        "schema": {
+          "$ref": "#/components/schemas/CommaSeparatedTags"
+        }
+      },
+      "order": {
+        "in": "query",
+        "name": "order",
+        "schema": {
+          "enum": [
+            "asc",
+            "desc"
+          ],
+          "type": "string"
+        }
+      },
+      "parsedDomainRdapFlag": {
+        "in": "query",
+        "name": "parsed_domain_rdap",
+        "schema": {
+          "$ref": "#/components/schemas/BooleanOptInFlag"
+        }
+      },
+      "parsedWhoisFlag": {
+        "in": "query",
+        "name": "parsed_whois",
+        "schema": {
+          "$ref": "#/components/schemas/BooleanOptInFlag"
+        }
+      },
+      "preview": {
+        "in": "query",
+        "name": "preview",
+        "required": false,
+        "schema": {
+          "$ref": "#/components/schemas/BooleanOptInFlag"
+        }
+      },
+      "rank": {
+        "in": "query",
+        "name": "rank",
+        "schema": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "redirectDomain": {
+        "in": "query",
+        "name": "redirect_domain",
+        "schema": {
+          "$ref": "#/components/schemas/GenericString"
+        }
+      },
+      "registrant": {
+        "in": "query",
+        "name": "registrant",
+        "schema": {
+          "$ref": "#/components/schemas/OrgNameString"
+        }
+      },
+      "registrantHistoricalWhois": {
+        "in": "query",
+        "name": "historical_registrant",
+        "schema": {
+          "$ref": "#/components/schemas/OrgNameString"
+        }
+      },
+      "registrantOrg": {
+        "in": "query",
+        "name": "registrant_org",
+        "schema": {
+          "$ref": "#/components/schemas/OrgNameString"
+        }
+      },
+      "registrar": {
+        "in": "query",
+        "name": "registrar",
+        "schema": {
+          "$ref": "#/components/schemas/OrgNameString"
+        }
+      },
+      "responseFormat": {
+        "in": "query",
+        "name": "format",
+        "schema": {
+          "$ref": "#/components/schemas/ResponseFormat"
+        }
+      },
+      "resultsOffset": {
+        "in": "query",
+        "name": "offset",
+        "schema": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "resultsPageSize": {
+        "in": "query",
+        "name": "page_size",
+        "schema": {
+          "default": 100,
+          "maximum": 500,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "resultsPosition": {
+        "in": "query",
+        "name": "position",
+        "required": false,
+        "schema": {
+          "$ref": "#/components/schemas/PositionToken"
+        }
+      },
+      "resultsSortBy": {
+        "in": "query",
+        "name": "sort_by",
+        "schema": {
+          "enum": [
+            "first_seen_since",
+            "create_date",
+            "domain",
+            "risk_score"
+          ],
+          "type": "string"
+        }
+      },
+      "resultsSortDirection": {
+        "in": "query",
+        "name": "sort_direction",
+        "schema": {
+          "enum": [
+            "asc",
+            "dsc"
+          ],
+          "type": "string"
+        }
+      },
+      "riskScore": {
+        "in": "query",
+        "name": "risk_score",
+        "schema": {
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "riskScoreRanges": {
+        "explode": true,
+        "in": "query",
+        "name": "risk_score_ranges[]",
+        "schema": {
+          "items": {
+            "enum": [
+              "0-0",
+              "1-39",
+              "40-69",
+              "70-99",
+              "100-100"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "style": "form"
+      },
+      "searchHash": {
+        "in": "query",
+        "name": "search_hash",
+        "schema": {
+          "$ref": "#/components/schemas/SearchHashToken"
+        }
+      },
+      "serverType": {
+        "in": "query",
+        "name": "server_type",
+        "schema": {
+          "$ref": "#/components/schemas/BasicString"
+        }
+      },
+      "sortDetect": {
+        "explode": true,
+        "in": "query",
+        "name": "sort[]",
+        "schema": {
+          "items": {
+            "enum": [
+              "discovered_date",
+              "changed_date",
+              "risk_score"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "style": "form"
+      },
+      "sortMonitorList": {
+        "in": "query",
+        "name": "sort[]",
+        "schema": {
+          "enum": [
+            "term",
+            "created_date",
+            "domain_counts_changed",
+            "domain_counts_discovered"
+          ],
+          "type": "string"
+        }
+      },
+      "sslAltNames": {
+        "in": "query",
+        "name": "ssl_alt_names",
+        "schema": {
+          "$ref": "#/components/schemas/GenericString"
+        }
+      },
+      "sslCommonName": {
+        "in": "query",
+        "name": "ssl_common_name",
+        "schema": {
+          "$ref": "#/components/schemas/GenericString"
+        }
+      },
+      "sslDuration": {
+        "in": "query",
+        "name": "ssl_duration",
+        "schema": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "sslEmail": {
+        "in": "query",
+        "name": "ssl_email",
+        "schema": {
+          "$ref": "#/components/schemas/EmailAddress"
+        }
+      },
+      "sslHash": {
+        "in": "query",
+        "name": "ssl_hash",
+        "schema": {
+          "$ref": "#/components/schemas/Sha1HexString"
+        }
+      },
+      "sslIssuerCommonName": {
+        "in": "query",
+        "name": "ssl_issuer_common_name",
+        "schema": {
+          "$ref": "#/components/schemas/GenericString"
+        }
+      },
+      "sslNotAfter": {
+        "in": "query",
+        "name": "ssl_not_after",
+        "schema": {
+          "$ref": "#/components/schemas/DateFilter"
+        }
+      },
+      "sslNotBefore": {
+        "in": "query",
+        "name": "ssl_not_before",
+        "schema": {
+          "$ref": "#/components/schemas/DateFilter"
+        }
+      },
+      "sslOrg": {
+        "in": "query",
+        "name": "ssl_org",
+        "schema": {
+          "$ref": "#/components/schemas/OrgNameString"
+        }
+      },
+      "sslSubject": {
+        "in": "query",
+        "name": "ssl_subject",
+        "schema": {
+          "$ref": "#/components/schemas/SslSubjectDnString"
+        }
+      },
+      "statCounterProjectCode": {
+        "in": "query",
+        "name": "statcounter_project",
+        "schema": {
+          "$ref": "#/components/schemas/IdentifierString"
+        }
+      },
+      "statCounterSecurityCode": {
+        "in": "query",
+        "name": "statcounter_security",
+        "schema": {
+          "$ref": "#/components/schemas/IdentifierString"
+        }
+      },
+      "taggedWithAll": {
+        "in": "query",
+        "name": "tagged_with_all",
+        "schema": {
+          "$ref": "#/components/schemas/GenericString"
+        }
+      },
+      "taggedWithAny": {
+        "in": "query",
+        "name": "tagged_with_any",
+        "schema": {
+          "$ref": "#/components/schemas/GenericString"
+        }
+      },
+      "tlds": {
+        "allowReserved": true,
+        "explode": true,
+        "in": "query",
+        "name": "tlds[]",
+        "schema": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "style": "form"
+      },
+      "topLevelDomain": {
+        "in": "query",
+        "name": "tld",
+        "schema": {
+          "$ref": "#/components/schemas/TopLevelDomain"
+        }
+      },
+      "websiteTitle": {
+        "in": "query",
+        "name": "website_title",
+        "schema": {
+          "$ref": "#/components/schemas/WebsiteTitleString"
+        }
+      },
+      "whoisFreeText": {
+        "in": "query",
+        "name": "whois",
+        "schema": {
+          "$ref": "#/components/schemas/GenericString"
+        }
+      },
+      "whoisHistoricalFreeText": {
+        "in": "query",
+        "name": "historical_free_text",
+        "schema": {
+          "$ref": "#/components/schemas/GenericString"
+        }
+      },
+      "yandexCode": {
+        "in": "query",
+        "name": "yandex_metrica",
+        "schema": {
+          "$ref": "#/components/schemas/IdentifierString"
+        }
+      }
+    },
+    "responses": {
+      "AccountSuccess": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/AccountInformation"
+            }
+          },
+          "application/xml": {
+            "schema": {
+              "$ref": "#/components/schemas/XmlResponse"
+            }
+          },
+          "text/html": {
+            "schema": {
+              "$ref": "#/components/schemas/HtmlResponse"
+            }
+          }
+        }
+      },
+      "BadRequest": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "DetectMonitorSuccess": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/MonitorList"
+            }
+          }
+        }
+      },
+      "DetectUnprocessableEntity": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/DetectValidationError"
+            }
+          }
+        }
+      },
+      "DetectWatchlistOk": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Watchlist"
+            }
+          }
+        }
+      },
+      "EnrichSuccess": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "response": {
+                  "properties": {
+                    "has_more_results": {
+                      "type": "boolean"
+                    },
+                    "limit_exceeded": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "missing_domains": {
+                      "items": {
+                        "$ref": "#/components/schemas/ApexDomain"
+                      },
+                      "type": "array"
+                    },
+                    "results": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnrichResult"
+                      },
+                      "type": "array"
+                    },
+                    "results_count": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "application/xml": {
+            "schema": {
+              "$ref": "#/components/schemas/XmlResponse"
+            }
+          },
+          "text/html": {
+            "schema": {
+              "$ref": "#/components/schemas/HtmlResponse"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "InternalServerError": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "InvestigateSuccess": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "response": {
+                  "properties": {
+                    "has_more_results": {
+                      "type": "boolean"
+                    },
+                    "limit_exceeded": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "missing_domains": {
+                      "items": {
+                        "$ref": "#/components/schemas/ApexDomain"
+                      },
+                      "type": "array"
+                    },
+                    "results": {
+                      "items": {
+                        "$ref": "#/components/schemas/InvestigateResult"
+                      },
+                      "type": "array"
+                    },
+                    "results_count": {
+                      "type": "integer"
+                    },
+                    "total_count": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "application/xml": {
+            "schema": {
+              "$ref": "#/components/schemas/XmlResponse"
+            }
+          },
+          "text/html": {
+            "schema": {
+              "$ref": "#/components/schemas/HtmlResponse"
+            }
+          }
+        }
+      },
+      "IrisPartialContent": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "ServiceUnavailable": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "AccountInformation": {
+        "properties": {
+          "response": {
+            "properties": {
+              "account": {
+                "properties": {
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "api_username": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "products": {
+                "items": {
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "ApexDomain": {
+        "pattern": "^(?!\\-)(?:[a-zA-Z0-9-]{1,63}\\.)+[a-zA-Z]{2,63}$",
+        "type": "string"
+      },
+      "ApexDomainList": {
+        "pattern": "^([a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}(,([a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,})*$",
+        "type": "string"
+      },
+      "BaseContact": {
+        "properties": {
+          "city": {},
+          "country": {},
+          "email": {
+            "items": {},
+            "type": "array"
+          },
+          "fax": {},
+          "name": {},
+          "org": {},
+          "phone": {},
+          "postal": {},
+          "state": {},
+          "street": {}
+        },
+        "type": "object"
+      },
+      "BaseSslInfo": {
+        "properties": {
+          "alt_names": {
+            "items": {},
+            "type": "array"
+          },
+          "common_name": {},
+          "duration": {},
+          "email": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hash": {},
+          "issuer_common_name": {},
+          "not_after": {},
+          "not_before": {},
+          "organization": {},
+          "sources": {
+            "properties": {
+              "active": {
+                "type": "integer"
+              },
+              "passive": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "subject": {}
+        },
+        "type": "object"
+      },
+      "BasicString": {
+        "maxLength": 255,
+        "minLength": 1,
+        "type": "string"
+      },
+      "BooleanOptInFlag": {
+        "type": "boolean"
+      },
+      "CommaSeparatedTags": {
+        "maxLength": 512,
+        "type": "string"
+      },
+      "DataUpdatedAfterFilter": {
+        "format": "date",
+        "type": "string"
+      },
+      "DateFilter": {
+        "format": "date",
+        "type": "string"
+      },
+      "DateOperatorsFilter": {
+        "pattern": "^(>|>=|<|<=)?\\d{4}-\\d{2}-\\d{2}$",
+        "type": "string"
+      },
+      "DetectDomain": {
+        "properties": {
+          "changed_date": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "create_date": {
+            "type": "integer"
+          },
+          "discovered_date": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "escalations": {
+            "items": {
+              "$ref": "#/components/schemas/DetectEscalation"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ip": {
+            "items": {
+              "properties": {
+                "country_code": {
+                  "type": "string"
+                },
+                "ip": {
+                  "type": "string"
+                },
+                "isp": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "monitor_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mx": {
+            "items": {
+              "properties": {
+                "host": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "mx_exists": {
+            "type": "boolean"
+          },
+          "name_server": {
+            "items": {
+              "properties": {
+                "host": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "registrant_contact_email": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "registrar": {
+            "type": "string"
+          },
+          "risk_score": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "risk_score_components": {
+            "$ref": "#/components/schemas/DetectRiskComponents"
+          },
+          "risk_score_status": {
+            "nullable": true,
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "type": "string"
+          },
+          "tld": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DetectDomainList": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "total_count": {
+            "type": "integer"
+          },
+          "watchlist_domains": {
+            "items": {
+              "$ref": "#/components/schemas/DetectDomain"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "DetectEscalation": {
+        "properties": {
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "escalation_type": {
+            "$ref": "#/components/schemas/EscalationTypeEnum"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DetectRiskComponents": {
+        "properties": {
+          "proximity": {
+            "type": "integer"
+          },
+          "threat_profile": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DetectThreatProfile"
+              },
+              {
+                "items": {},
+                "type": "array"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "DetectThreatProfile": {
+        "properties": {
+          "malware": {
+            "type": "integer"
+          },
+          "phishing": {
+            "type": "integer"
+          },
+          "spam": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "DetectValidationError": {
+        "properties": {
+          "error": {
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "messages": {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              "summary": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "resources": {
+            "properties": {
+              "support": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "DomainProfileTemplate": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "additional_whois_email": {
+            "items": {},
+            "type": "array"
+          },
+          "admin_contact": {
+            "$ref": "#/components/schemas/BaseContact"
+          },
+          "adsense": {},
+          "alexa": {
+            "type": "integer"
+          },
+          "baidu_codes": {
+            "items": {},
+            "type": "array"
+          },
+          "billing_contact": {
+            "$ref": "#/components/schemas/BaseContact"
+          },
+          "create_date": {},
+          "data_updated_timestamp": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "domain_risk": {
+            "$ref": "#/components/schemas/DomainRisk"
+          },
+          "email_domain": {
+            "items": {},
+            "type": "array"
+          },
+          "expiration_date": {},
+          "fb_codes": {
+            "items": {},
+            "type": "array"
+          },
+          "first_seen": {},
+          "ga4": {
+            "items": {},
+            "type": "array"
+          },
+          "google_analytics": {},
+          "gtm_codes": {
+            "items": {},
+            "type": "array"
+          },
+          "hotjar_codes": {
+            "items": {},
+            "type": "array"
+          },
+          "ip": {
+            "items": {
+              "properties": {
+                "address": {},
+                "asn": {
+                  "items": {},
+                  "type": "array"
+                },
+                "country_code": {},
+                "isp": {}
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "matomo_codes": {
+            "items": {},
+            "type": "array"
+          },
+          "mx": {
+            "items": {
+              "properties": {
+                "domain": {},
+                "host": {},
+                "ip": {
+                  "items": {},
+                  "type": "array"
+                },
+                "priority": {
+                  "type": "number"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "name_server": {
+            "items": {
+              "properties": {
+                "domain": {},
+                "host": {},
+                "ip": {
+                  "items": {},
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "parsed_domain_rdap": {
+            "$ref": "#/components/schemas/ParsedDomainRdap"
+          },
+          "parsed_whois": {
+            "$ref": "#/components/schemas/ParsedWhois"
+          },
+          "popularity_rank": {
+            "type": "number"
+          },
+          "redirect": {},
+          "redirect_domain": {},
+          "registrant_contact": {
+            "$ref": "#/components/schemas/BaseContact"
+          },
+          "registrant_name": {},
+          "registrant_org": {},
+          "registrar": {},
+          "registrar_status": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "server_type": {},
+          "soa_email": {
+            "items": {},
+            "type": "array"
+          },
+          "spf_info": {
+            "type": "string"
+          },
+          "ssl_email": {
+            "items": {},
+            "type": "array"
+          },
+          "ssl_info": {
+            "items": {
+              "$ref": "#/components/schemas/BaseSslInfo"
+            },
+            "type": "array"
+          },
+          "statcounter_project_codes": {
+            "items": {},
+            "type": "array"
+          },
+          "statcounter_security_codes": {
+            "items": {},
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "tagged_at": {
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "technical_contact": {
+            "$ref": "#/components/schemas/BaseContact"
+          },
+          "tld": {
+            "type": "string"
+          },
+          "website_response": {
+            "type": "number"
+          },
+          "website_title": {},
+          "whois_url": {
+            "format": "uri",
+            "type": "string"
+          },
+          "yandex_codes": {
+            "items": {},
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "DomainRisk": {
+        "properties": {
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/DomainRiskComponent"
+            },
+            "type": "array"
+          },
+          "risk_score": {
+            "$ref": "#/components/schemas/RiskScoreValue"
+          }
+        },
+        "type": "object"
+      },
+      "DomainRiskComponent": {
+        "discriminator": {
+          "mapping": {
+            "proximity": "#/components/schemas/Proximity",
+            "threat_profile": "#/components/schemas/ThreatProfile",
+            "threat_profile_malware": "#/components/schemas/ThreatProfileMalware",
+            "threat_profile_phishing": "#/components/schemas/ThreatProfilePhishing",
+            "threat_profile_spam": "#/components/schemas/ThreatProfileSpam",
+            "zerolist": "#/components/schemas/ZeroListedScore"
+          },
+          "propertyName": "name"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Proximity"
+          },
+          {
+            "$ref": "#/components/schemas/ThreatProfile"
+          },
+          {
+            "$ref": "#/components/schemas/ThreatProfileMalware"
+          },
+          {
+            "$ref": "#/components/schemas/ThreatProfilePhishing"
+          },
+          {
+            "$ref": "#/components/schemas/ThreatProfileSpam"
+          },
+          {
+            "$ref": "#/components/schemas/ZeroListedScore"
+          }
+        ]
+      },
+      "EmailAddress": {
+        "format": "email",
+        "maxLength": 254,
+        "type": "string"
+      },
+      "EnrichContact": {
+        "properties": {
+          "city": {
+            "$ref": "#/components/schemas/EnrichValue"
+          },
+          "country": {
+            "$ref": "#/components/schemas/EnrichValue"
+          },
+          "email": {
+            "items": {
+              "$ref": "#/components/schemas/EnrichValue"
+            },
+            "type": "array"
+          },
+          "fax": {
+            "$ref": "#/components/schemas/EnrichValue"
+          },
+          "name": {
+            "$ref": "#/components/schemas/EnrichValue"
+          },
+          "org": {
+            "$ref": "#/components/schemas/EnrichValue"
+          },
+          "phone": {
+            "$ref": "#/components/schemas/EnrichValue"
+          },
+          "postal": {
+            "$ref": "#/components/schemas/EnrichValue"
+          },
+          "state": {
+            "$ref": "#/components/schemas/EnrichValue"
+          },
+          "street": {
+            "$ref": "#/components/schemas/EnrichValue"
+          }
+        },
+        "type": "object"
+      },
+      "EnrichResult": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "additional_whois_email": {
+            "items": {
+              "$ref": "#/components/schemas/EnrichValue"
+            },
+            "type": "array"
+          },
+          "admin_contact": {
+            "$ref": "#/components/schemas/EnrichContact"
+          },
+          "adsense": {
+            "$ref": "#/components/schemas/EnrichTracker"
+          },
+          "alexa": {
+            "type": "integer"
+          },
+          "baidu_codes": {
+            "items": {
+              "$ref": "#/components/schemas/EnrichTracker"
+            },
+            "type": "array"
+          },
+          "billing_contact": {
+            "$ref": "#/components/schemas/EnrichContact"
+          },
+          "create_date": {
+            "$ref": "#/components/schemas/EnrichValue"
+          },
+          "data_updated_timestamp": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "domain_risk": {
+            "properties": {
+              "components": {
+                "items": {
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "risk_score": {
+                "maximum": 99,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "email_domain": {
+            "items": {
+              "$ref": "#/components/schemas/EnrichValue"
+            },
+            "type": "array"
+          },
+          "expiration_date": {
+            "$ref": "#/components/schemas/EnrichValue"
+          },
+          "fb_codes": {
+            "items": {
+              "$ref": "#/components/schemas/EnrichTracker"
+            },
+            "type": "array"
+          },
+          "first_seen": {
+            "$ref": "#/components/schemas/EnrichValue"
+          },
+          "ga4": {
+            "items": {
+              "$ref": "#/components/schemas/EnrichTracker"
+            },
+            "type": "array"
+          },
+          "google_analytics": {
+            "$ref": "#/components/schemas/EnrichTracker"
+          },
+          "gtm_codes": {
+            "items": {
+              "$ref": "#/components/schemas/EnrichTracker"
+            },
+            "type": "array"
+          },
+          "hotjar_codes": {
+            "items": {
+              "$ref": "#/components/schemas/EnrichTracker"
+            },
+            "type": "array"
+          },
+          "ip": {
+            "items": {
+              "properties": {
+                "address": {
+                  "$ref": "#/components/schemas/EnrichValue"
+                },
+                "asn": {
+                  "items": {
+                    "$ref": "#/components/schemas/EnrichValue"
+                  },
+                  "type": "array"
+                },
+                "country_code": {
+                  "$ref": "#/components/schemas/EnrichValue"
+                },
+                "isp": {
+                  "$ref": "#/components/schemas/EnrichValue"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "matomo_codes": {
+            "items": {
+              "$ref": "#/components/schemas/EnrichTracker"
+            },
+            "type": "array"
+          },
+          "mx": {
+            "items": {
+              "properties": {
+                "domain": {
+                  "$ref": "#/components/schemas/EnrichValue"
+                },
+                "host": {
+                  "$ref": "#/components/schemas/EnrichValue"
+                },
+                "ip": {
+                  "items": {
+                    "$ref": "#/components/schemas/EnrichValue"
+                  },
+                  "type": "array"
+                },
+                "priority": {
+                  "type": "number"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "name_server": {
+            "items": {
+              "properties": {
+                "domain": {
+                  "$ref": "#/components/schemas/EnrichValue"
+                },
+                "host": {
+                  "$ref": "#/components/schemas/EnrichValue"
+                },
+                "ip": {
+                  "items": {
+                    "$ref": "#/components/schemas/EnrichValue"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "parsed_domain_rdap": {
+            "type": "object"
+          },
+          "parsed_whois": {
+            "type": "object"
+          },
+          "popularity_rank": {
+            "type": "number"
+          },
+          "redirect": {
+            "$ref": "#/components/schemas/EnrichValue"
+          },
+          "redirect_domain": {
+            "$ref": "#/components/schemas/EnrichValue"
+          },
+          "registrant_contact": {
+            "$ref": "#/components/schemas/EnrichContact"
+          },
+          "registrant_name": {
+            "$ref": "#/components/schemas/EnrichValue"
+          },
+          "registrant_org": {
+            "$ref": "#/components/schemas/EnrichValue"
+          },
+          "registrar": {
+            "$ref": "#/components/schemas/EnrichValue"
+          },
+          "registrar_status": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "server_type": {
+            "$ref": "#/components/schemas/EnrichValue"
+          },
+          "soa_email": {
+            "items": {
+              "$ref": "#/components/schemas/EnrichValue"
+            },
+            "type": "array"
+          },
+          "spf_info": {
+            "type": "string"
+          },
+          "ssl_email": {
+            "items": {
+              "$ref": "#/components/schemas/EnrichValue"
+            },
+            "type": "array"
+          },
+          "ssl_info": {
+            "items": {
+              "properties": {
+                "alt_names": {
+                  "items": {
+                    "$ref": "#/components/schemas/EnrichValue"
+                  },
+                  "type": "array"
+                },
+                "common_name": {
+                  "$ref": "#/components/schemas/EnrichValue"
+                },
+                "duration": {
+                  "$ref": "#/components/schemas/EnrichValue"
+                },
+                "email": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "hash": {
+                  "$ref": "#/components/schemas/EnrichValue"
+                },
+                "issuer_common_name": {
+                  "$ref": "#/components/schemas/EnrichValue"
+                },
+                "not_after": {
+                  "$ref": "#/components/schemas/EnrichValue"
+                },
+                "not_before": {
+                  "$ref": "#/components/schemas/EnrichValue"
+                },
+                "organization": {
+                  "$ref": "#/components/schemas/EnrichValue"
+                },
+                "sources": {
+                  "properties": {
+                    "active": {
+                      "type": "integer"
+                    },
+                    "passive": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "subject": {
+                  "$ref": "#/components/schemas/EnrichValue"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "statcounter_project_codes": {
+            "items": {
+              "$ref": "#/components/schemas/EnrichTracker"
+            },
+            "type": "array"
+          },
+          "statcounter_security_codes": {
+            "items": {
+              "$ref": "#/components/schemas/EnrichTracker"
+            },
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "tagged_at": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "technical_contact": {
+            "$ref": "#/components/schemas/EnrichContact"
+          },
+          "tld": {
+            "type": "string"
+          },
+          "website_response": {
+            "type": "number"
+          },
+          "website_title": {
+            "$ref": "#/components/schemas/EnrichValue"
+          },
+          "whois_url": {
+            "type": "string"
+          },
+          "yandex_codes": {
+            "items": {
+              "$ref": "#/components/schemas/EnrichTracker"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "EnrichTracker": {
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "EnrichValue": {
+        "properties": {
+          "value": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "resources": {
+            "properties": {
+              "support": {
+                "format": "uri",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "EscalationTypeEnum": {
+        "enum": [
+          "blocked",
+          "google_safe"
+        ],
+        "type": "string"
+      },
+      "Escalations": {
+        "properties": {
+          "watchlist_domains": {
+            "items": {
+              "properties": {
+                "assigned_by": {
+                  "type": "string"
+                },
+                "assigned_date": {
+                  "type": "string"
+                },
+                "changed_date": {
+                  "type": "string"
+                },
+                "discovered_date": {
+                  "type": "string"
+                },
+                "domain": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "Fqdn": {
+        "format": "hostname",
+        "maxLength": 253,
+        "minLength": 1,
+        "pattern": "^(?=.{1,253}$)(?:(?!-)[a-zA-Z0-9-]{1,63}(?<!-)\\.)+[a-zA-Z]{2,63}$",
+        "type": "string"
+      },
+      "GenericString": {
+        "type": "string"
+      },
+      "Hostname": {
+        "format": "hostname",
+        "type": "string"
+      },
+      "HtmlResponse": {
+        "type": "string"
+      },
+      "IPv4Address": {
+        "format": "ipv4",
+        "type": "string"
+      },
+      "IdentifierString": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "InvestigateResult": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DomainProfileTemplate"
+          }
+        ],
+        "properties": {
+          "additional_whois_email": {
+            "items": {
+              "$ref": "#/components/schemas/PivotedValue"
+            },
+            "type": "array"
+          },
+          "admin_contact": {
+            "$ref": "#/components/schemas/PivotedContact"
+          },
+          "adsense": {
+            "$ref": "#/components/schemas/PivotedTracker"
+          },
+          "baidu_codes": {
+            "items": {
+              "$ref": "#/components/schemas/PivotedTracker"
+            },
+            "type": "array"
+          },
+          "billing_contact": {
+            "$ref": "#/components/schemas/PivotedContact"
+          },
+          "create_date": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "email_domain": {
+            "items": {
+              "$ref": "#/components/schemas/PivotedValue"
+            },
+            "type": "array"
+          },
+          "expiration_date": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "fb_codes": {
+            "items": {
+              "$ref": "#/components/schemas/PivotedTracker"
+            },
+            "type": "array"
+          },
+          "first_seen": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "ga4": {
+            "items": {
+              "$ref": "#/components/schemas/PivotedTracker"
+            },
+            "type": "array"
+          },
+          "google_analytics": {
+            "$ref": "#/components/schemas/PivotedTracker"
+          },
+          "gtm_codes": {
+            "items": {
+              "$ref": "#/components/schemas/PivotedTracker"
+            },
+            "type": "array"
+          },
+          "hotjar_codes": {
+            "items": {
+              "$ref": "#/components/schemas/PivotedTracker"
+            },
+            "type": "array"
+          },
+          "ip": {
+            "items": {
+              "properties": {
+                "address": {
+                  "$ref": "#/components/schemas/PivotedValue"
+                },
+                "asn": {
+                  "items": {
+                    "$ref": "#/components/schemas/PivotedValue"
+                  },
+                  "type": "array"
+                },
+                "country_code": {
+                  "$ref": "#/components/schemas/PivotedValue"
+                },
+                "isp": {
+                  "$ref": "#/components/schemas/PivotedValue"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "matomo_codes": {
+            "items": {
+              "$ref": "#/components/schemas/PivotedTracker"
+            },
+            "type": "array"
+          },
+          "mx": {
+            "items": {
+              "properties": {
+                "domain": {
+                  "$ref": "#/components/schemas/PivotedValue"
+                },
+                "host": {
+                  "$ref": "#/components/schemas/PivotedValue"
+                },
+                "ip": {
+                  "items": {
+                    "$ref": "#/components/schemas/PivotedValue"
+                  },
+                  "type": "array"
+                },
+                "priority": {
+                  "type": "number"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "name_server": {
+            "items": {
+              "properties": {
+                "domain": {
+                  "$ref": "#/components/schemas/PivotedValue"
+                },
+                "host": {
+                  "$ref": "#/components/schemas/PivotedValue"
+                },
+                "ip": {
+                  "items": {
+                    "$ref": "#/components/schemas/PivotedValue"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "redirect": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "redirect_domain": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "registrant_contact": {
+            "$ref": "#/components/schemas/PivotedContact"
+          },
+          "registrant_name": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "registrant_org": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "registrar": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "server_type": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "soa_email": {
+            "items": {
+              "$ref": "#/components/schemas/PivotedValue"
+            },
+            "type": "array"
+          },
+          "ssl_email": {
+            "items": {
+              "$ref": "#/components/schemas/PivotedValue"
+            },
+            "type": "array"
+          },
+          "ssl_info": {
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/BaseSslInfo"
+                }
+              ],
+              "properties": {
+                "alt_names": {
+                  "items": {
+                    "$ref": "#/components/schemas/PivotedValue"
+                  },
+                  "type": "array"
+                },
+                "common_name": {
+                  "$ref": "#/components/schemas/PivotedValue"
+                },
+                "duration": {
+                  "$ref": "#/components/schemas/PivotedValue"
+                },
+                "hash": {
+                  "$ref": "#/components/schemas/PivotedValue"
+                },
+                "issuer_common_name": {
+                  "$ref": "#/components/schemas/PivotedValue"
+                },
+                "not_after": {
+                  "$ref": "#/components/schemas/PivotedValue"
+                },
+                "not_before": {
+                  "$ref": "#/components/schemas/PivotedValue"
+                },
+                "organization": {
+                  "$ref": "#/components/schemas/PivotedValue"
+                },
+                "subject": {
+                  "$ref": "#/components/schemas/PivotedValue"
+                }
+              }
+            },
+            "type": "array"
+          },
+          "statcounter_project_codes": {
+            "items": {
+              "$ref": "#/components/schemas/PivotedTracker"
+            },
+            "type": "array"
+          },
+          "statcounter_security_codes": {
+            "items": {
+              "$ref": "#/components/schemas/PivotedTracker"
+            },
+            "type": "array"
+          },
+          "technical_contact": {
+            "$ref": "#/components/schemas/PivotedContact"
+          },
+          "website_title": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "yandex_codes": {
+            "items": {
+              "$ref": "#/components/schemas/PivotedTracker"
+            },
+            "type": "array"
+          }
+        }
+      },
+      "MaxDaysSince": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "Monitor": {
+        "properties": {
+          "created_by": {
+            "type": "string"
+          },
+          "created_date": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "domain_counts": {
+            "$ref": "#/components/schemas/MonitorDomainCounts"
+          },
+          "id": {
+            "type": "string"
+          },
+          "match_substring_variations": {
+            "type": "boolean"
+          },
+          "nameserver_exclusions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "term": {
+            "type": "string"
+          },
+          "text_exclusions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "updated_date": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MonitorDomainCounts": {
+        "properties": {
+          "changed": {
+            "type": "integer"
+          },
+          "escalated": {
+            "type": "integer"
+          },
+          "new": {
+            "type": "integer"
+          },
+          "watched": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "MonitorList": {
+        "properties": {
+          "limit": {
+            "type": "integer"
+          },
+          "monitors": {
+            "items": {
+              "$ref": "#/components/schemas/Monitor"
+            },
+            "type": "array"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "total_count": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "OrgNameString": {
+        "maxLength": 256,
+        "minLength": 1,
+        "pattern": "^[\\p{L}\\p{N} .,\\-&()'/\"]+$",
+        "type": "string"
+      },
+      "ParsedDomainRdap": {
+        "properties": {
+          "additional_whois_email": {
+            "items": {
+              "$ref": "#/components/schemas/PivotedValue"
+            },
+            "type": "array"
+          },
+          "admin_contact": {
+            "$ref": "#/components/schemas/RdapContact"
+          },
+          "create_date": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "email_domain": {
+            "items": {
+              "$ref": "#/components/schemas/PivotedValue"
+            },
+            "type": "array"
+          },
+          "expiration_date": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "registrant_contact": {
+            "$ref": "#/components/schemas/RdapContact"
+          },
+          "registrant_name": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "registrar": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "registrar_iana_id": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "registrar_status": {
+            "items": {
+              "$ref": "#/components/schemas/PivotedValue"
+            },
+            "type": "array"
+          },
+          "technical_contact": {
+            "$ref": "#/components/schemas/RdapContact"
+          }
+        },
+        "type": "object"
+      },
+      "ParsedWhois": {
+        "properties": {
+          "additional_whois_email": {
+            "items": {
+              "$ref": "#/components/schemas/PivotedValue"
+            },
+            "type": "array"
+          },
+          "admin_contact": {
+            "$ref": "#/components/schemas/WhoisContact"
+          },
+          "create_date": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "expiration_date": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "registrant_contact": {
+            "$ref": "#/components/schemas/WhoisContact"
+          },
+          "registrant_name": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "registrant_org": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "registrar": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "registrar_status": {
+            "items": {
+              "$ref": "#/components/schemas/PivotedValue"
+            },
+            "type": "array"
+          },
+          "technical_contact": {
+            "$ref": "#/components/schemas/WhoisContact"
+          }
+        },
+        "type": "object"
+      },
+      "PivotedContact": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BaseContact"
+          }
+        ],
+        "properties": {
+          "city": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "country": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "email": {
+            "items": {
+              "$ref": "#/components/schemas/PivotedValue"
+            },
+            "type": "array"
+          },
+          "fax": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "name": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "org": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "phone": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "postal": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "street": {
+            "$ref": "#/components/schemas/PivotedValue"
+          }
+        }
+      },
+      "PivotedTracker": {
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PivotedValue": {
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "value": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "PositionToken": {
+        "type": "string"
+      },
+      "Proximity": {
+        "properties": {
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "enum": [
+              "proximity"
+            ],
+            "type": "string"
+          },
+          "risk_score": {
+            "$ref": "#/components/schemas/RiskScoreValue"
+          }
+        },
+        "required": [
+          "name",
+          "risk_score"
+        ],
+        "type": "object"
+      },
+      "RdapContact": {
+        "properties": {
+          "city": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "country": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "email": {
+            "items": {
+              "$ref": "#/components/schemas/PivotedValue"
+            },
+            "type": "array"
+          },
+          "fax": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "name": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "org": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "phone": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "postal": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "street": {
+            "$ref": "#/components/schemas/PivotedValue"
+          }
+        },
+        "type": "object"
+      },
+      "ResponseFormat": {
+        "enum": [
+          "html",
+          "json",
+          "xml"
+        ],
+        "type": "string"
+      },
+      "RiskScoreValue": {
+        "maximum": 100,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "SearchHashToken": {
+        "type": "string"
+      },
+      "Sha1HexString": {
+        "pattern": "^[a-fA-F0-9]{40}$",
+        "type": "string"
+      },
+      "SslSubjectDnString": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      },
+      "ThreatProfile": {
+        "properties": {
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "enum": [
+              "threat_profile"
+            ],
+            "type": "string"
+          },
+          "risk_score": {
+            "$ref": "#/components/schemas/RiskScoreValue"
+          }
+        },
+        "required": [
+          "name",
+          "risk_score"
+        ],
+        "type": "object"
+      },
+      "ThreatProfileMalware": {
+        "properties": {
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "enum": [
+              "threat_profile_malware"
+            ],
+            "type": "string"
+          },
+          "risk_score": {
+            "$ref": "#/components/schemas/RiskScoreValue"
+          }
+        },
+        "required": [
+          "name",
+          "risk_score"
+        ],
+        "type": "object"
+      },
+      "ThreatProfilePhishing": {
+        "properties": {
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "enum": [
+              "threat_profile_phishing"
+            ],
+            "type": "string"
+          },
+          "risk_score": {
+            "$ref": "#/components/schemas/RiskScoreValue"
+          }
+        },
+        "required": [
+          "name",
+          "risk_score"
+        ],
+        "type": "object"
+      },
+      "ThreatProfileSpam": {
+        "properties": {
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "enum": [
+              "threat_profile_spam"
+            ],
+            "type": "string"
+          },
+          "risk_score": {
+            "$ref": "#/components/schemas/RiskScoreValue"
+          }
+        },
+        "required": [
+          "name",
+          "risk_score"
+        ],
+        "type": "object"
+      },
+      "TimeWindowSeconds": {
+        "format": "int64",
+        "minimum": 1,
+        "type": "integer"
+      },
+      "TimestampFilter": {
+        "oneOf": [
+          {
+            "maximum": -1,
+            "minimum": -432000,
+            "type": "integer"
+          },
+          {
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+            "type": "string"
+          }
+        ],
+        "title": "Timestamp filter"
+      },
+      "TopLevelDomain": {
+        "maxLength": 128,
+        "minLength": 2,
+        "pattern": "^[a-z]{2,63}(\\.[a-z]{2,63})*$",
+        "type": "string"
+      },
+      "Watchlist": {
+        "properties": {
+          "watchlist_domains": {
+            "items": {
+              "properties": {
+                "assigned_by": {
+                  "type": "string"
+                },
+                "assigned_date": {
+                  "type": "string"
+                },
+                "changed_date": {
+                  "type": "string"
+                },
+                "discovered_date": {
+                  "type": "string"
+                },
+                "domain": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "state": {
+                  "enum": [
+                    "watched",
+                    "ignored"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "WatchlistBase": {
+        "properties": {
+          "app_name": {
+            "$ref": "#/components/schemas/IdentifierString"
+          },
+          "app_partner": {
+            "$ref": "#/components/schemas/IdentifierString"
+          },
+          "app_version": {
+            "$ref": "#/components/schemas/IdentifierString"
+          },
+          "watchlist_domain_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "WatchlistEscalation": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WatchlistBase"
+          },
+          {
+            "properties": {
+              "escalation_type": {
+                "$ref": "#/components/schemas/EscalationTypeEnum"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "WatchlistState": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WatchlistBase"
+          },
+          {
+            "properties": {
+              "state": {
+                "enum": [
+                  "watched",
+                  "ignored"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "WebsiteTitleString": {
+        "maxLength": 512,
+        "minLength": 1,
+        "type": "string"
+      },
+      "WhoisContact": {
+        "properties": {
+          "city": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "country": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "email": {
+            "items": {
+              "$ref": "#/components/schemas/PivotedValue"
+            },
+            "type": "array"
+          },
+          "fax": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "name": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "org": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "phone": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "postal": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PivotedValue"
+          },
+          "street": {
+            "$ref": "#/components/schemas/PivotedValue"
+          }
+        },
+        "type": "object"
+      },
+      "XmlResponse": {
+        "type": "string"
+      },
+      "ZeroListedScore": {
+        "properties": {
+          "name": {
+            "enum": [
+              "zerolist"
+            ],
+            "type": "string"
+          },
+          "risk_score": {
+            "enum": [
+              0
+            ],
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "risk_score"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "header_auth": {
+        "in": "header",
+        "name": "X-Api-Key",
+        "type": "apiKey"
+      },
+      "hmac_auth": {
+        "in": "query",
+        "name": "signature",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "DomainTools Iris API"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/v1/account/": {
+      "get": {
+        "operationId": "getAccountInfo",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/appPartner"
+          },
+          {
+            "$ref": "#/components/parameters/appName"
+          },
+          {
+            "$ref": "#/components/parameters/appVersion"
+          },
+          {
+            "$ref": "#/components/parameters/responseFormat"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/AccountSuccess"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/v1/iris-detect/domains/": {
+      "patch": {
+        "operationId": "patchDetectDomains",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchlistState"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/DetectWatchlistOk"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/DetectUnprocessableEntity"
+          }
+        }
+      }
+    },
+    "/v1/iris-detect/domains/new/": {
+      "get": {
+        "operationId": "getDetectNewDomains",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/appName"
+          },
+          {
+            "$ref": "#/components/parameters/appPartner"
+          },
+          {
+            "$ref": "#/components/parameters/appVersion"
+          },
+          {
+            "$ref": "#/components/parameters/discoveredBefore"
+          },
+          {
+            "$ref": "#/components/parameters/discoveredSince"
+          },
+          {
+            "$ref": "#/components/parameters/includeDomainData"
+          },
+          {
+            "$ref": "#/components/parameters/irisContainsSearch"
+          },
+          {
+            "$ref": "#/components/parameters/irisResultsLimit"
+          },
+          {
+            "$ref": "#/components/parameters/monitorId"
+          },
+          {
+            "$ref": "#/components/parameters/mxExists"
+          },
+          {
+            "$ref": "#/components/parameters/resultsOffset"
+          },
+          {
+            "$ref": "#/components/parameters/order"
+          },
+          {
+            "$ref": "#/components/parameters/preview"
+          },
+          {
+            "$ref": "#/components/parameters/riskScoreRanges"
+          },
+          {
+            "$ref": "#/components/parameters/sortDetect"
+          },
+          {
+            "$ref": "#/components/parameters/tlds"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetectDomainList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/iris-detect/domains/watched/": {
+      "get": {
+        "operationId": "getDomainsWatched",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/appName"
+          },
+          {
+            "$ref": "#/components/parameters/appPartner"
+          },
+          {
+            "$ref": "#/components/parameters/appVersion"
+          },
+          {
+            "$ref": "#/components/parameters/changedSince"
+          },
+          {
+            "$ref": "#/components/parameters/discoveredBefore"
+          },
+          {
+            "$ref": "#/components/parameters/discoveredSince"
+          },
+          {
+            "$ref": "#/components/parameters/escalatedSince"
+          },
+          {
+            "$ref": "#/components/parameters/escalationTypes"
+          },
+          {
+            "$ref": "#/components/parameters/includeDomainData"
+          },
+          {
+            "$ref": "#/components/parameters/irisContainsSearch"
+          },
+          {
+            "$ref": "#/components/parameters/irisResultsLimit"
+          },
+          {
+            "$ref": "#/components/parameters/monitorId"
+          },
+          {
+            "$ref": "#/components/parameters/mxExists"
+          },
+          {
+            "$ref": "#/components/parameters/resultsOffset"
+          },
+          {
+            "$ref": "#/components/parameters/order"
+          },
+          {
+            "$ref": "#/components/parameters/preview"
+          },
+          {
+            "$ref": "#/components/parameters/riskScoreRanges"
+          },
+          {
+            "$ref": "#/components/parameters/sortDetect"
+          },
+          {
+            "$ref": "#/components/parameters/tlds"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetectDomainList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/iris-detect/escalations/": {
+      "post": {
+        "operationId": "postDetectEscalations",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchlistEscalation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Escalations"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/DetectUnprocessableEntity"
+          }
+        }
+      }
+    },
+    "/v1/iris-detect/monitors/": {
+      "get": {
+        "operationId": "getDetectMonitors",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/appName"
+          },
+          {
+            "$ref": "#/components/parameters/appPartner"
+          },
+          {
+            "$ref": "#/components/parameters/appVersion"
+          },
+          {
+            "$ref": "#/components/parameters/datetimeCountsSince"
+          },
+          {
+            "$ref": "#/components/parameters/includeCounts"
+          },
+          {
+            "$ref": "#/components/parameters/limitMonitors"
+          },
+          {
+            "$ref": "#/components/parameters/resultsOffset"
+          },
+          {
+            "$ref": "#/components/parameters/order"
+          },
+          {
+            "$ref": "#/components/parameters/sortMonitorList"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/DetectMonitorSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/iris-enrich/": {
+      "get": {
+        "operationId": "getIrisEnrich",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/appName"
+          },
+          {
+            "$ref": "#/components/parameters/appPartner"
+          },
+          {
+            "$ref": "#/components/parameters/appVersion"
+          },
+          {
+            "$ref": "#/components/parameters/domainsQueryRequired"
+          },
+          {
+            "$ref": "#/components/parameters/parsedDomainRdapFlag"
+          },
+          {
+            "$ref": "#/components/parameters/parsedWhoisFlag"
+          },
+          {
+            "$ref": "#/components/parameters/responseFormat"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/EnrichSuccess"
+          },
+          "206": {
+            "$ref": "#/components/responses/IrisPartialContent"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/iris-investigate/": {
+      "get": {
+        "operationId": "getIrisInvestigate",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/adsense"
+          },
+          {
+            "$ref": "#/components/parameters/baiduCode"
+          },
+          {
+            "$ref": "#/components/parameters/contactName"
+          },
+          {
+            "$ref": "#/components/parameters/contactPhone"
+          },
+          {
+            "$ref": "#/components/parameters/contactStreet"
+          },
+          {
+            "$ref": "#/components/parameters/domainLastIp"
+          },
+          {
+            "$ref": "#/components/parameters/domainsQuery"
+          },
+          {
+            "$ref": "#/components/parameters/emailAny"
+          },
+          {
+            "$ref": "#/components/parameters/emailDnsSoa"
+          },
+          {
+            "$ref": "#/components/parameters/emailDomain"
+          },
+          {
+            "$ref": "#/components/parameters/facebookCode"
+          },
+          {
+            "$ref": "#/components/parameters/googleAnalytics4Code"
+          },
+          {
+            "$ref": "#/components/parameters/googleAnalyticsCode"
+          },
+          {
+            "$ref": "#/components/parameters/googleTagManagerCode"
+          },
+          {
+            "$ref": "#/components/parameters/hotJarCode"
+          },
+          {
+            "$ref": "#/components/parameters/ianaId"
+          },
+          {
+            "$ref": "#/components/parameters/mailserverDomain"
+          },
+          {
+            "$ref": "#/components/parameters/mailserverHost"
+          },
+          {
+            "$ref": "#/components/parameters/mailserverIp"
+          },
+          {
+            "$ref": "#/components/parameters/matomoCode"
+          },
+          {
+            "$ref": "#/components/parameters/nameserverDomain"
+          },
+          {
+            "$ref": "#/components/parameters/nameserverHost"
+          },
+          {
+            "$ref": "#/components/parameters/nameserverIp"
+          },
+          {
+            "$ref": "#/components/parameters/redirectDomain"
+          },
+          {
+            "$ref": "#/components/parameters/registrant"
+          },
+          {
+            "$ref": "#/components/parameters/registrantHistoricalWhois"
+          },
+          {
+            "$ref": "#/components/parameters/registrantOrg"
+          },
+          {
+            "$ref": "#/components/parameters/registrar"
+          },
+          {
+            "$ref": "#/components/parameters/searchHash"
+          },
+          {
+            "$ref": "#/components/parameters/serverType"
+          },
+          {
+            "$ref": "#/components/parameters/sslAltNames"
+          },
+          {
+            "$ref": "#/components/parameters/sslCommonName"
+          },
+          {
+            "$ref": "#/components/parameters/sslDuration"
+          },
+          {
+            "$ref": "#/components/parameters/sslEmail"
+          },
+          {
+            "$ref": "#/components/parameters/sslHash"
+          },
+          {
+            "$ref": "#/components/parameters/sslOrg"
+          },
+          {
+            "$ref": "#/components/parameters/sslSubject"
+          },
+          {
+            "$ref": "#/components/parameters/sslIssuerCommonName"
+          },
+          {
+            "$ref": "#/components/parameters/statCounterProjectCode"
+          },
+          {
+            "$ref": "#/components/parameters/statCounterSecurityCode"
+          },
+          {
+            "$ref": "#/components/parameters/taggedWithAll"
+          },
+          {
+            "$ref": "#/components/parameters/taggedWithAny"
+          },
+          {
+            "$ref": "#/components/parameters/websiteTitle"
+          },
+          {
+            "$ref": "#/components/parameters/whoisFreeText"
+          },
+          {
+            "$ref": "#/components/parameters/whoisHistoricalFreeText"
+          },
+          {
+            "$ref": "#/components/parameters/yandexCode"
+          },
+          {
+            "$ref": "#/components/parameters/active"
+          },
+          {
+            "$ref": "#/components/parameters/createDate"
+          },
+          {
+            "$ref": "#/components/parameters/createDateWithin"
+          },
+          {
+            "$ref": "#/components/parameters/dataUpdatedAfter"
+          },
+          {
+            "$ref": "#/components/parameters/expirationDate"
+          },
+          {
+            "$ref": "#/components/parameters/firstSeenSince"
+          },
+          {
+            "$ref": "#/components/parameters/firstSeenWithin"
+          },
+          {
+            "$ref": "#/components/parameters/ipCountryCode"
+          },
+          {
+            "$ref": "#/components/parameters/notTaggedWithAll"
+          },
+          {
+            "$ref": "#/components/parameters/notTaggedWithAny"
+          },
+          {
+            "$ref": "#/components/parameters/rank"
+          },
+          {
+            "$ref": "#/components/parameters/riskScore"
+          },
+          {
+            "$ref": "#/components/parameters/sslNotAfter"
+          },
+          {
+            "$ref": "#/components/parameters/sslNotBefore"
+          },
+          {
+            "$ref": "#/components/parameters/topLevelDomain"
+          },
+          {
+            "$ref": "#/components/parameters/parsedDomainRdapFlag"
+          },
+          {
+            "$ref": "#/components/parameters/parsedWhoisFlag"
+          },
+          {
+            "$ref": "#/components/parameters/nextPageUrl"
+          },
+          {
+            "$ref": "#/components/parameters/responseFormat"
+          },
+          {
+            "$ref": "#/components/parameters/resultsPageSize"
+          },
+          {
+            "$ref": "#/components/parameters/resultsPosition"
+          },
+          {
+            "$ref": "#/components/parameters/resultsSortBy"
+          },
+          {
+            "$ref": "#/components/parameters/resultsSortDirection"
+          },
+          {
+            "$ref": "#/components/parameters/appName"
+          },
+          {
+            "$ref": "#/components/parameters/appPartner"
+          },
+          {
+            "$ref": "#/components/parameters/appVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/InvestigateSuccess"
+          },
+          "206": {
+            "$ref": "#/components/responses/IrisPartialContent"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "header_auth": []
+    },
+    {
+      "hmac_auth": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://api.domaintools.com"
+    }
+  ]
+}

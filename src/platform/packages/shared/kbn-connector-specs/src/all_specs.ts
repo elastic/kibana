@@ -20,6 +20,7 @@ export * from './specs/bitdefender_gravityzone/bitdefender_gravityzone';
 export * from './specs/brave_search/brave_search';
 export * from './specs/censys/censys';
 export * from './specs/databricks/databricks';
+export * from './specs/domaintools/domaintools';
 export * from './specs/gcp_cloud_functions/gcp_cloud_functions';
 export * from './specs/figma/figma';
 export * from './specs/github/github';

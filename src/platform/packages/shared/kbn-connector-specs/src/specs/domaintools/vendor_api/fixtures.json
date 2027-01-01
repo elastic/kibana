@@ -1,0 +1,164 @@
+{
+  "irisInvestigate": {
+    "input": [
+      {
+        "domain": "example.com"
+      },
+      {
+        "ip": "192.0.2.10"
+      },
+      {
+        "email": "admin@example.com"
+      }
+    ]
+  },
+  "irisPivot": {
+    "input": [
+      {
+        "pivotType": "ip",
+        "value": "192.0.2.10"
+      },
+      {
+        "pivotType": "email",
+        "value": "admin@example.com"
+      },
+      {
+        "pivotType": "ssl_hash",
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "pivotType": "nameserver_host",
+        "value": "ns1.example.com"
+      },
+      {
+        "pivotType": "nameserver_domain",
+        "value": "example.com"
+      },
+      {
+        "pivotType": "nameserver_ip",
+        "value": "192.0.2.53"
+      },
+      {
+        "pivotType": "registrant_org",
+        "value": "Example Org"
+      },
+      {
+        "pivotType": "mailserver_host",
+        "value": "mx.example.com"
+      },
+      {
+        "pivotType": "redirect_domain",
+        "value": "example.net"
+      }
+    ]
+  },
+  "enrichDomain": {
+    "input": {
+      "domains": [
+        "example.com",
+        "example.net"
+      ]
+    }
+  },
+  "reverseIp": {
+    "input": [
+      {
+        "ip": "192.0.2.10"
+      },
+      {
+        "domain": "example.com"
+      }
+    ]
+  },
+  "irisDetectGetNewDomains": {
+    "input": {
+      "riskScoreRanges": [
+        "70-99",
+        "100-100"
+      ],
+      "discoveredSince": "2026-12-01T00:00:00Z",
+      "limit": 50
+    }
+  },
+  "irisDetectGetBlocklistDomains": {
+    "input": {
+      "escalationType": "google_safe",
+      "escalatedSince": -3600
+    }
+  },
+  "irisDetectListMonitors": {
+    "input": {
+      "includeCounts": true,
+      "datetimeCountsSince": -86400,
+      "limit": 100
+    }
+  },
+  "getDomainReputation": {
+    "input": {
+      "domain": "example.com"
+    }
+  },
+  "lookupWhois": {
+    "input": [
+      {
+        "query": "example.com"
+      },
+      {
+        "query": "192.0.2.10"
+      }
+    ]
+  },
+  "getReverseWhois": {
+    "input": [
+      {
+        "terms": "admin@example.com",
+        "mode": "quote"
+      },
+      {
+        "terms": "Example Org",
+        "exclude": "Other",
+        "scope": "historic",
+        "mode": "purchase"
+      }
+    ]
+  },
+  "lookupWhoisHistory": {
+    "input": {
+      "domain": "example.com",
+      "limit": 10,
+      "offset": 0,
+      "sort": "date_desc",
+      "mode": "list"
+    }
+  },
+  "getHostingHistory": {
+    "input": {
+      "domain": "example.com"
+    }
+  },
+  "getAccountInformation": {
+    "input": {}
+  },
+  "irisDetectEscalateDomains": {
+    "input": {
+      "watchlistDomainIds": [
+        "AaLMA1gOE0"
+      ]
+    }
+  },
+  "irisDetectBlocklistDomains": {
+    "input": {
+      "watchlistDomainIds": [
+        "AaLMA1gOE0",
+        "AaLMA1oOE0"
+      ]
+    }
+  },
+  "irisDetectIgnoreDomains": {
+    "input": {
+      "watchlistDomainIds": [
+        "AaLMA1oOE0"
+      ]
+    }
+  }
+}

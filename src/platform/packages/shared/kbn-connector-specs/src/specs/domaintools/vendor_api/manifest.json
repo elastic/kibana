@@ -1,0 +1,214 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/v1/account/",
+        "source": "iris"
+      }
+    ],
+    "enrichDomain": [
+      {
+        "method": "get",
+        "path": "/v1/iris-enrich/",
+        "source": "iris"
+      }
+    ],
+    "getAccountInformation": [
+      {
+        "method": "get",
+        "path": "/v1/account/",
+        "source": "iris"
+      }
+    ],
+    "getDomainReputation": [
+      {
+        "method": "get",
+        "path": "/v1/risk/",
+        "source": "lookups"
+      }
+    ],
+    "getHostingHistory": [
+      {
+        "method": "get",
+        "path": "/v1/{domain}/hosting-history/",
+        "source": "lookups"
+      }
+    ],
+    "getReverseWhois": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/v1/reverse-whois/",
+        "source": "lookups"
+      }
+    ],
+    "irisDetectBlocklistDomains": [
+      {
+        "method": "post",
+        "path": "/v1/iris-detect/escalations/",
+        "source": "iris"
+      }
+    ],
+    "irisDetectEscalateDomains": [
+      {
+        "method": "post",
+        "path": "/v1/iris-detect/escalations/",
+        "source": "iris"
+      }
+    ],
+    "irisDetectGetBlocklistDomains": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "watchlist_domains",
+            "totalPath": "total_count"
+          },
+          "style": "offset"
+        },
+        "path": "/v1/iris-detect/domains/watched/",
+        "source": "iris"
+      }
+    ],
+    "irisDetectGetNewDomains": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "watchlist_domains",
+            "totalPath": "total_count"
+          },
+          "style": "offset"
+        },
+        "path": "/v1/iris-detect/domains/new/",
+        "source": "iris"
+      }
+    ],
+    "irisDetectIgnoreDomains": [
+      {
+        "method": "patch",
+        "path": "/v1/iris-detect/domains/",
+        "source": "iris"
+      }
+    ],
+    "irisDetectListMonitors": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "monitors",
+            "totalPath": "total_count"
+          },
+          "style": "offset"
+        },
+        "path": "/v1/iris-detect/monitors/",
+        "source": "iris"
+      }
+    ],
+    "irisInvestigate": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "cursorParam": "position",
+            "sizeParam": "page_size"
+          },
+          "response": {
+            "hasMorePath": "response.has_more_results",
+            "itemsPath": "response.results",
+            "nextPath": "response.position"
+          },
+          "style": "cursor"
+        },
+        "path": "/v1/iris-investigate/",
+        "source": "iris"
+      }
+    ],
+    "irisPivot": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "cursorParam": "position",
+            "sizeParam": "page_size"
+          },
+          "response": {
+            "hasMorePath": "response.has_more_results",
+            "itemsPath": "response.results",
+            "nextPath": "response.position"
+          },
+          "style": "cursor"
+        },
+        "path": "/v1/iris-investigate/",
+        "source": "iris"
+      }
+    ],
+    "lookupWhois": [
+      {
+        "method": "get",
+        "path": "/v1/{query}/whois/parsed/",
+        "source": "lookups"
+      }
+    ],
+    "lookupWhoisHistory": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "response.history"
+          },
+          "style": "offset"
+        },
+        "path": "/v1/{domain}/whois/history/",
+        "source": "lookups"
+      }
+    ],
+    "reverseIp": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/v1/{domain}/reverse-ip/",
+        "source": "lookups"
+      },
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/v1/{ip}/host-domains/",
+        "source": "lookups"
+      }
+    ]
+  },
+  "sources": {
+    "iris": {
+      "apiVersion": "1.0.2",
+      "fetchedAt": "2026-12-22T09:26:24.285Z",
+      "format": "openapi",
+      "url": "https://docs.domaintools.com/specs/iris.yml"
+    },
+    "lookups": {
+      "apiVersion": "1.0.5",
+      "fetchedAt": "2026-12-22T09:36:09.526Z",
+      "format": "openapi",
+      "url": "https://docs.domaintools.com/specs/lookups-monitors.yml"
+    }
+  }
+}

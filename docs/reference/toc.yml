@@ -120,6 +120,7 @@ toc:
           - file: connectors-kibana/crowdstrike2-action-type.md
           - file: connectors-kibana/databricks-action-type.md
           - file: connectors-kibana/datadog-action-type.md
+          - file: connectors-kibana/domaintools-action-type.md
           - file: connectors-kibana/dropbox-action-type.md
           - file: connectors-kibana/dynatrace-action-type.md
           - file: connectors-kibana/elasticsearch-action-type.md

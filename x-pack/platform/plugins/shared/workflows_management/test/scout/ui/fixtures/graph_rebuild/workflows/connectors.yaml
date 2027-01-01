@@ -91,3 +91,8 @@ steps:
     with:
       window: 30
       size: 100
+  - name: get_domain_reputation
+    type: domaintools.getDomainReputation
+    connector-id: __DOMAINTOOLS_CONNECTOR_ID__
+    with:
+      domain: example.com
