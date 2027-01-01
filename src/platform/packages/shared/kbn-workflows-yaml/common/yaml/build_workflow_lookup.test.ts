@@ -59,6 +59,34 @@ steps:
 
       expect(result).toEqual({});
     });
+
+    it('should not include step with an empty type', () => {
+      const yaml = `
+steps:
+  - name: step1
+    type:
+`;
+      const lineCounter = new LineCounter();
+      const yamlDocument = parseDocument(yaml, { lineCounter, keepSourceTokens: true });
+      const stepsNode = (yamlDocument.contents as any).get('steps');
+      const result = inspectStep(stepsNode, lineCounter);
+
+      expect(result).toEqual({});
+    });
+
+    it.each(['0', '1', '1.5', 'true', 'false'])('should keep type: %s as a string', (type) => {
+      const yaml = `
+steps:
+  - name: step1
+    type: ${type}
+`;
+      const lineCounter = new LineCounter();
+      const yamlDocument = parseDocument(yaml, { lineCounter, keepSourceTokens: true });
+      const stepsNode = (yamlDocument.contents as any).get('steps');
+      const result = inspectStep(stepsNode, lineCounter);
+
+      expect(result.step1.stepType).toBe(type);
+    });
   });
 
   describe('step properties', () => {

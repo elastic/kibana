@@ -177,8 +177,9 @@ export function inspectStep(
       if (YAML.isPair(item) && YAML.isScalar(item.key) && YAML.isScalar(item.value)) {
         if (item.key.value === 'name') {
           stepId = item.value.value as string;
-        } else if (item.key.value === 'type') {
-          stepType = item.value.value as string;
+        } else if (item.key.value === 'type' && item.value.value != null) {
+          // An unquoted `type: 1` or `type: true` is parsed as a number or a boolean.
+          stepType = String(item.value.value);
         }
       }
     });
