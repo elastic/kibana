@@ -9,13 +9,12 @@ module.exports = {
   preset: '@kbn/jest',
   rootDir: '../../../../..',
   roots: [
-    '<rootDir>/x-pack/platform/plugins/shared/notification_center/public',
     '<rootDir>/x-pack/platform/plugins/shared/notification_center/server',
     '<rootDir>/x-pack/platform/plugins/shared/notification_center/common',
   ],
   collectCoverage: true,
   collectCoverageFrom: [
-    '<rootDir>/x-pack/platform/plugins/shared/notification_center/{public,server,common}/**/*.{js,ts,tsx}',
+    '<rootDir>/x-pack/platform/plugins/shared/notification_center/{server,common}/**/*.{js,ts,tsx}',
   ],
   coverageReporters: ['html'],
 };

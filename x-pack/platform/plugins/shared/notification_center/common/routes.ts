@@ -11,5 +11,6 @@ export const GET_NOTIFICATIONS_PATH = `${NOTIFICATION_CENTER_API_BASE}/notificat
 export const GET_UNREAD_STATUS_PATH =
   `${NOTIFICATION_CENTER_API_BASE}/notifications/_unread_status` as const;
 export const MARK_READ_PATH = `${NOTIFICATION_CENTER_API_BASE}/notifications/_mark_read` as const;
+export const MARK_SEEN_PATH = `${NOTIFICATION_CENTER_API_BASE}/notifications/_mark_seen` as const;
 export const MARK_ALL_READ_PATH =
   `${NOTIFICATION_CENTER_API_BASE}/notifications/_mark_all_read` as const;

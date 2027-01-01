@@ -18,6 +18,7 @@ import type {
   NotificationTypeName,
   NotificationKindOf,
 } from './notification_registry_utils';
+import type { TitleSegment } from './rich_title';
 import type { StateNotificationIdParts, TimeseriesNotificationIdParts } from './notification_id';
 
 /** A stored notification (read contract); the shape the app programs against. */
@@ -39,13 +40,28 @@ export type NotificationInput = Omit<
  */
 export type NotificationDraft = z.input<typeof notificationWriteSchema>;
 
-/** Custom fields a producer supplies for every notification to give it context. */
+/** Who produced a notification. Distinct from the user it is addressed to. */
+export interface NotificationSender {
+  id: string;
+  name?: string;
+}
+
+/**
+ * Custom fields a producer supplies for every notification.
+ * Body copy is a title only; a separate description is not part of the contract.
+ */
 export interface NotificationContent {
   title: string;
-  description: string;
+  /** Styled runs of `title` (must join to it). Build both with `richTitle`. */
+  title_segments?: TitleSegment[];
   /** Defaults to `info`; reference the exported `SEVERITY` members. */
   severity?: Severity;
   cta?: Cta;
+  /** Recipients. Omit for a system notification. */
+  profile_uid?: string[];
+  /** Target spaces. Omit (or pass `['*']`) to show the notification in every space. */
+  space_ids?: string[];
+  sender?: NotificationSender;
 }
 
 /** Producer id parts for a `state` type: the current state of an entity. */
@@ -94,7 +110,9 @@ export interface NotificationQueryResult {
   truncated: boolean;
 }
 
-/** Whether the caller's profile-scoped notification state has anything unread. */
+/** Unread summary for the bell. `unreadCount` stops at the server cap when `capped` is set. */
 export interface NotificationUnreadStatus {
   hasUnread: boolean;
+  unreadCount: number;
+  capped: boolean;
 }

@@ -21,7 +21,6 @@ const content = (overrides: Record<string, unknown> = {}) => ({
   entity: 'my-endpoint',
   state: 'deprecated',
   title: 'Model deprecated',
-  description: 'Your endpoint model is deprecated.',
   ...overrides,
 });
 

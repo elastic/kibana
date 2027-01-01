@@ -34,6 +34,10 @@ apiTest.describe('Notification Center - mark read', { tag: [...tags.stateful.cla
     expect(await h.markRead(apiClient, { notification_id: '' })).toHaveStatusCode(400);
   });
 
+  apiTest('accepts a notification_id at the 512-char bound', async ({ apiClient }) => {
+    expect(await h.markRead(apiClient, { notification_id: 'x'.repeat(512) })).toHaveStatusCode(200);
+  });
+
   apiTest('rejects a notification_id longer than the 512-char bound', async ({ apiClient }) => {
     expect(await h.markRead(apiClient, { notification_id: 'x'.repeat(513) })).toHaveStatusCode(400);
   });

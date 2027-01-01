@@ -53,7 +53,7 @@ export const writeNotifications = async (
     refresh: true,
     operations: notifications.flatMap((notification) => [
       { create: { _index: NOTIFICATION_DATA_STREAM_NAME } },
-      notification,
+      { space_ids: ['*'], ...notification },
     ]),
   });
 
@@ -104,6 +104,26 @@ const login = async (target: SeedTarget): Promise<string> => {
     .getSetCookie()
     .map((entry) => entry.split(';')[0])
     .join('; ');
+};
+
+/** The `profile_uid` of the session user, so fixtures can address the person who opens the bell. */
+export const resolveProfileUid = async (target: SeedTarget): Promise<string> => {
+  const cookie = await login(target);
+  const response = await fetch(`${target.kibanaUrl}/internal/security/me`, {
+    headers: { ...HEADERS, cookie },
+  });
+  if (!response.ok) {
+    throw new Error(
+      `Could not read the profile of "${target.kibanaAuth.username}": ${response.status}`
+    );
+  }
+  const { profile_uid: uid } = (await response.json()) as { profile_uid?: string };
+  if (!uid) {
+    throw new Error(
+      `"${target.kibanaAuth.username}" has no user profile to address notifications to.`
+    );
+  }
+  return uid;
 };
 
 const userStorageRequest = async (

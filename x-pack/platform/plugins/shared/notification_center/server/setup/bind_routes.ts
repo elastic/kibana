@@ -10,6 +10,7 @@ import { Route } from '@kbn/core-di-server';
 import { GetNotificationsRoute } from '../routes/get_notifications';
 import { GetUnreadStatusRoute } from '../routes/get_unread_status';
 import { MarkAllReadRoute } from '../routes/mark_all_read';
+import { MarkSeenRoute } from '../routes/mark_seen';
 import { MarkReadRoute } from '../routes/mark_read';
 
 export const bindRoutes = ({ bind }: ContainerModuleLoadOptions): void => {
@@ -17,4 +18,5 @@ export const bindRoutes = ({ bind }: ContainerModuleLoadOptions): void => {
   bind(Route).toConstantValue(GetUnreadStatusRoute);
   bind(Route).toConstantValue(MarkReadRoute);
   bind(Route).toConstantValue(MarkAllReadRoute);
+  bind(Route).toConstantValue(MarkSeenRoute);
 };
