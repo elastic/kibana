@@ -26,14 +26,10 @@ import type { ExternalSourceListItem } from '../../hooks/use_fetch_external_sour
 import { getExternalSourceWebhookUrl } from '../../lib/external_sources/get_external_source_webhook_url';
 import { UserCapabilities } from '../../services/user_capabilities';
 import { ExternalSourceFlyout } from '../external_source_form/external_source_flyout';
+import { EXTERNAL_SOURCE_TYPE_LABELS } from '../external_source_form/types';
 import { DeleteExternalSourceConfirmModal } from './delete_external_source_confirm_modal';
 import { ExternalSourceActionsMenu } from './external_source_actions_menu';
-
-const TYPE_LABELS: Readonly<Record<ExternalSourceType, string>> = {
-  datadog: i18n.translate('xpack.alertingV2.externalSources.list.type.datadog', {
-    defaultMessage: 'Datadog',
-  }),
-};
+import { ExternalSourceTypeFilter } from './external_source_type_filter';
 
 /** The icon of the connector type behind an external source type; a generic plug when it has none. */
 const TypeIcon = ({ type }: { type: ExternalSourceType }) => {
@@ -74,7 +70,7 @@ const getColumns = ({
         <EuiFlexItem>
           <EuiText size="s">{name}</EuiText>
           <EuiText size="xs" color="subdued" data-test-subj={`externalSourceType-${id}`}>
-            {TYPE_LABELS[type]}
+            {EXTERNAL_SOURCE_TYPE_LABELS[type]}
           </EuiText>
         </EuiFlexItem>
       </EuiFlexGroup>
@@ -112,18 +108,33 @@ export const filterExternalSourcesByName = (
     : items.filter(({ name }) => name.toLowerCase().includes(needle));
 };
 
+/** Keeps the external sources of one of the given types; every source when no type is given. */
+export const filterExternalSourcesByType = (
+  items: readonly ExternalSourceListItem[],
+  types: readonly ExternalSourceType[]
+): ExternalSourceListItem[] =>
+  types.length === 0 ? [...items] : items.filter(({ type }) => types.includes(type));
+
+/** Keeps the external sources whose name matches the search text and whose type is selected. */
+export const filterExternalSources = (
+  items: readonly ExternalSourceListItem[],
+  { searchText, types }: { searchText: string; types: readonly ExternalSourceType[] }
+): ExternalSourceListItem[] =>
+  filterExternalSourcesByType(filterExternalSourcesByName(items, searchText), types);
+
 interface ExternalSourcesTableProps {
   items: ExternalSourceListItem[];
   isLoading: boolean;
   error?: Error | null;
 }
 
-/** The external sources of the current space, searched by name, sorted and paged in the browser. */
+/** The external sources of the current space, searched by name, filtered by type, sorted and paged in the browser. */
 export const ExternalSourcesTable = ({ items, isLoading, error }: ExternalSourcesTableProps) => {
   const { basePath } = useService(CoreStart('http'));
   const canWriteAlerts = useService(UserCapabilities).canWrite('alerts');
   const { mutate: deleteExternalSource, isLoading: isDeleting } = useDeleteExternalSource();
   const [searchText, setSearchText] = useState('');
+  const [selectedTypes, setSelectedTypes] = useState<ExternalSourceType[]>([]);
   const [sourceToEdit, setSourceToEdit] = useState<ExternalSourceListItem | null>(null);
   const [sourceToDelete, setSourceToDelete] = useState<ExternalSourceListItem | null>(null);
   const columns = useMemo(
@@ -137,7 +148,11 @@ export const ExternalSourcesTable = ({ items, isLoading, error }: ExternalSource
     [basePath, canWriteAlerts]
   );
   const closeEditFlyout = useCallback(() => setSourceToEdit(null), []);
-  const rows = useMemo(() => filterExternalSourcesByName(items, searchText), [items, searchText]);
+  const rows = useMemo(
+    () => filterExternalSources(items, { searchText, types: selectedTypes }),
+    [items, searchText, selectedTypes]
+  );
+  const isFiltering = searchText.trim() !== '' || selectedTypes.length > 0;
 
   const confirmDelete = () => {
     if (!sourceToDelete) {
@@ -148,15 +163,22 @@ export const ExternalSourcesTable = ({ items, isLoading, error }: ExternalSource
 
   return (
     <>
-      <EuiFieldSearch
-        fullWidth
-        incremental
-        value={searchText}
-        onChange={(event) => setSearchText(event.target.value)}
-        placeholder={SEARCH_LABEL}
-        aria-label={SEARCH_LABEL}
-        data-test-subj="externalSourcesListSearch"
-      />
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+        <EuiFlexItem>
+          <EuiFieldSearch
+            fullWidth
+            incremental
+            value={searchText}
+            onChange={(event) => setSearchText(event.target.value)}
+            placeholder={SEARCH_LABEL}
+            aria-label={SEARCH_LABEL}
+            data-test-subj="externalSourcesListSearch"
+          />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <ExternalSourceTypeFilter selectedTypes={selectedTypes} onChange={setSelectedTypes} />
+        </EuiFlexItem>
+      </EuiFlexGroup>
       <EuiSpacer size="m" />
       <EuiInMemoryTable
         tableCaption={i18n.translate('xpack.alertingV2.externalSources.list.tableCaption', {
@@ -170,13 +192,13 @@ export const ExternalSourcesTable = ({ items, isLoading, error }: ExternalSource
         loading={isLoading}
         error={error?.message}
         noItemsMessage={
-          searchText.trim() === ''
-            ? i18n.translate('xpack.alertingV2.externalSources.list.noItems', {
+          isFiltering
+            ? i18n.translate('xpack.alertingV2.externalSources.list.noMatches', {
+                defaultMessage: 'No external sources match your search.',
+              })
+            : i18n.translate('xpack.alertingV2.externalSources.list.noItems', {
                 defaultMessage:
                   'No external sources yet. Add an external source to start receiving alerts.',
-              })
-            : i18n.translate('xpack.alertingV2.externalSources.list.noMatches', {
-                defaultMessage: 'No external sources match your search.',
               })
         }
         data-test-subj="externalSourcesTable"
