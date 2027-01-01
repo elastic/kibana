@@ -15,6 +15,7 @@ import { isSmithyModel } from '../convert/smithy/smithy_model';
 import { convertSwagger2 } from '../convert/swagger2/convert_swagger2';
 import { bundleSpec } from './bundle_spec';
 import { loadMarkdownReference } from './load_markdown_reference';
+import { loadForescoutReference } from './load_forescout_reference';
 import { loadQualysReference } from './load_qualys_reference';
 import { loadTenableScReference } from './load_tenable_sc_reference';
 import type { ManifestSource } from '../common/manifest';
@@ -70,7 +71,9 @@ export const loadVendorSpec = async (
       document:
         declaredFormat === 'qualys-reference-html'
           ? await loadQualysReference({ url, pages, fetchText })
-          : await loadTenableScReference({ url, pages, fetchText }),
+          : declaredFormat === 'forescout-webapi-html'
+            ? await loadForescoutReference({ url, pages, fetchText })
+            : await loadTenableScReference({ url, pages, fetchText }),
     };
   }
   if (isHtmlFormat(declaredFormat)) {

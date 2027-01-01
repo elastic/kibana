@@ -161,7 +161,7 @@ describe('Markdown reference sources', () => {
     expect(() =>
       parseManifest(withSource({ format: 'openapi', url: 'https://x.com/a.json', pages: ['a/'] }))
     ).toThrow(
-      'applies to Markdown, Tenable.sc, Qualys and JSON-RPC references, and JSON-RPC, Tenable.sc and Qualys references need it'
+      'applies to Markdown, Tenable.sc, Qualys, Forescout and JSON-RPC references, and JSON-RPC, Tenable.sc, Qualys and Forescout references need it'
     );
     expect(() =>
       parseManifest(
@@ -194,22 +194,26 @@ describe('HTML reference sources', () => {
     expect(parseManifest(withSource({ format, url })).sources.docs.format).toBe(format);
   });
 
-  it('takes no pages, which only Markdown, Tenable.sc and Qualys references have', () => {
+  it('takes no pages, which only Markdown, Tenable.sc, Qualys and Forescout references have', () => {
     expect(() =>
       parseManifest(
         withSource({ format: 'threatq-html', url: 'https://x.com/a.html', pages: ['a/'] })
       )
     ).toThrow(
-      'applies to Markdown, Tenable.sc, Qualys and JSON-RPC references, and JSON-RPC, Tenable.sc and Qualys references need it'
+      'applies to Markdown, Tenable.sc, Qualys, Forescout and JSON-RPC references, and JSON-RPC, Tenable.sc, Qualys and Forescout references need it'
     );
   });
 
   it.each([
     ['tenable-sc-html', 'https://docs.tenable.com/security-center/api/'],
     ['qualys-reference-html', 'https://docs.qualys.com/en/vm/qweb-all-api/mergedProjects/'],
+    [
+      'forescout-webapi-html',
+      'https://docs.forescout.com/eyeextend/eyeextend-web-api-plugin/eyeextend-web-api-plugin/',
+    ],
   ])('requires the pages of a %s reference', (format, url) => {
     expect(() => parseManifest(withSource({ format, url }))).toThrow(
-      'Tenable.sc and Qualys references need it'
+      'Tenable.sc, Qualys and Forescout references need it'
     );
   });
 
@@ -219,6 +223,11 @@ describe('HTML reference sources', () => {
       'qualys-reference-html',
       'https://docs.qualys.com/en/vm/qweb-all-api/mergedProjects/',
       'qapi-scan/vm_scans/list_vm_scans.htm',
+    ],
+    [
+      'forescout-webapi-html',
+      'https://docs.forescout.com/eyeextend/eyeextend-web-api-plugin/eyeextend-web-api-plugin/',
+      'endpoints.htm',
     ],
   ])('takes the pages of the operations of a %s reference', (format, url, page) => {
     const { docs } = parseManifest(withSource({ format, url, pages: [page] })).sources;

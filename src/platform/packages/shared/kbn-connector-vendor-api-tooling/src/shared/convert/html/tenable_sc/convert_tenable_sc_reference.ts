@@ -9,10 +9,10 @@
 
 import { load } from 'cheerio';
 import type { CheerioAPI } from 'cheerio';
-import { errorMessage } from '../../../../emulator/schema/error_message';
 import { isRecord } from '../../../../emulator/schema/schema_walk';
 import type { JsonSchema, OpenApiDocument } from '../../../../emulator/schema/types';
-import { inferSchema, parseJson } from '../infer_schema';
+import { inferSchema } from '../infer_schema';
+import { jsonObjectsIn } from '../repair_json';
 import type { TenableScOperation } from './tenable_sc_operations';
 import { TENABLE_SC_OPERATIONS } from './tenable_sc_operations';
 
@@ -295,85 +295,6 @@ const queryNamesOf = (block: Block): string[] => {
     if (/^filter parameters?\b/i.test(title)) names.add('filter');
   }
   return [...names];
-};
-
-// The examples are typed by hand: a comma or a colon is sometimes missing, and \`...\` stands for more.
-const repairedJson = (text: string): string =>
-  text
-    .replace(/,?[ \t]*\.\.\.[ \t]*(,?)(?=[ \t]*\n|$)/g, '$1')
-    .replace(/("(?:[^"\\]|\\.)*"|[\]}]|\d|true|false|null)([ \t]*\n\s*)(["{[])/g, '$1,$2$3')
-    .replace(/("[A-Za-z_]\w*")\s*(?=[{[])/g, '$1 : ')
-    .replace(/,(\s*[}\]])/g, '$1');
-
-/**
- * What of an example that still isn't JSON (a bracket missing in the middle) comes before the
- * mistake, closed at the point where it went wrong.
- */
-const salvagedJson = (text: string): unknown => {
-  let failure: number | undefined;
-  try {
-    JSON.parse(text);
-  } catch (error) {
-    failure = Number(/position (\d+)/.exec(errorMessage(error))?.[1]);
-  }
-  if (failure === undefined || Number.isNaN(failure)) {
-    return undefined;
-  }
-  const kept = text
-    .slice(0, failure)
-    .replace(/[\s,]+$/, '')
-    .replace(/([{,])\s*"[^"]*"\s*:?$/, '$1')
-    .replace(/,$/, '');
-  const open: string[] = [];
-  let quoted = false;
-  for (let index = 0; index < kept.length; index += 1) {
-    const character = kept[index];
-    if (quoted) {
-      if (character === '\\') index += 1;
-      else if (character === '"') quoted = false;
-    } else if (character === '"') {
-      quoted = true;
-    } else if (character === '{' || character === '[') {
-      open.push(character === '{' ? '}' : ']');
-    } else if (character === '}' || character === ']') {
-      open.pop();
-    }
-  }
-  return quoted ? undefined : parseJson(kept + open.reverse().join(''));
-};
-
-/** The JSON objects in the text, which are the examples a page gives of an answer. */
-const jsonObjectsIn = (text: string): unknown[] => {
-  const found: unknown[] = [];
-  let depth = 0;
-  let start = 0;
-  let quoted = false;
-  for (let index = 0; index < text.length; index += 1) {
-    const character = text[index];
-    if (quoted) {
-      if (character === '\\') index += 1;
-      else if (character === '"') quoted = false;
-    } else if (character === '"' && depth > 0) {
-      quoted = true;
-    } else if (character === '{') {
-      if (depth === 0) start = index;
-      depth += 1;
-    } else if (character === '}' && depth > 0) {
-      depth -= 1;
-      if (depth === 0) {
-        const example = text.slice(start, index + 1);
-        const repaired = repairedJson(example);
-        const parsed = parseJson(example) ?? parseJson(repaired) ?? salvagedJson(repaired);
-        if (parsed !== undefined) found.push(parsed);
-      }
-    }
-  }
-  if (depth > 0) {
-    // A bracket missing in the example leaves its object open to the end of the text.
-    const parsed = salvagedJson(repairedJson(text.slice(start)));
-    if (parsed !== undefined) found.push(parsed);
-  }
-  return found;
 };
 
 // A success has `error_code` 0: the pages' examples all show it, and a connector reads anything
