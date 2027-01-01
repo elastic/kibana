@@ -36,7 +36,6 @@ const ACTION_INPUTS: Record<string, Record<string, unknown>> = {
   searchIoc: { ip: '8.8.8.8' },
   searchMetadata: { query: 'hash.sha256:abc' },
   getIocsByHash: { hash: SHA256 },
-  downloadArtifact: { hash: SHA256 },
   scanFile: FILE,
   scanUrl: { url: 'https://example.com/' },
   getScanResult: { scanId: '1' },
@@ -82,9 +81,9 @@ describe('PolySwarm connector', () => {
     expect(PolySwarm.test?.enabled).toBe(true);
   });
 
-  it('exposes the 30 actions, read-only ones as agent tools only', () => {
+  it('exposes the 29 actions, read-only ones as agent tools only', () => {
     const actions = Object.entries(PolySwarm.actions);
-    expect(actions).toHaveLength(30);
+    expect(actions).toHaveLength(29);
     expect(
       actions
         .filter(([, a]) => a.isTool)

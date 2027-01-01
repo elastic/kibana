@@ -131,30 +131,4 @@ export const lookupActions: ConnectorSpec['actions'] = {
       return { iocs: result };
     },
   },
-
-  downloadArtifact: {
-    isTool: false,
-    scope: 'read',
-    description: ACTION_DESCRIPTIONS.downloadArtifact,
-    input: HashLookupInputSchema,
-    handler: async (ctx, input: HashLookupInput) => {
-      try {
-        const { data } = await ctx.client.request<Buffer>({
-          method: 'GET',
-          url: apiUrl(
-            `/consumer/download/${hashType(input.hash)}/${encodeURIComponent(input.hash)}`
-          ),
-          params: { community: communityOf(ctx, input.community) },
-          responseType: 'arraybuffer',
-        });
-        return { contentBase64: data.toString('base64'), size: data.length };
-      } catch (error) {
-        // The download can be redirected to a signed storage link, which the error of the
-        // shared client holds: report only the status.
-        throw new Error(
-          `downloadArtifact: the download failed (status ${statusOf(error) ?? 'none'})`
-        );
-      }
-    },
-  },
 };

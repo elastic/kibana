@@ -17,7 +17,7 @@ const SANDBOX_ID =
 
 export const ACTION_DESCRIPTIONS = {
   getAccountFeatures:
-    'Return the features and quotas of the PolySwarm plan behind the API key (download, hunting, sandbox, metadata search and their limits). Use it before a plan-gated action or when an action fails with a 401 or 403 (invalid API key, or a feature the plan lacks).',
+    'Return the features and quotas of the PolySwarm plan behind the API key (hunting, sandbox, metadata search and their limits). Use it before a plan-gated action or when an action fails with a 401 or 403 (invalid API key, or a feature the plan lacks).',
   searchHash:
     'Look up the existing multi-engine verdict of a file by sha256, sha1 or md5 (no new scan). Returns found and the artifact records as PolySwarm sends them: PolyScore (0.0 only for known-good), detections, malware family, first and last seen. found is false, not an error, when PolySwarm has no record. A sha1 or md5 matching several samples is refused with a 400 that lists the candidate sha256 values: use one of them. The answer for a sample that was detonated in a sandbox can be several MB and fails above the Kibana response limit (1 MB by default).',
   searchUrl:
@@ -32,8 +32,6 @@ export const ACTION_DESCRIPTIONS = {
   searchMetadata: `Search the metadata index with a field:value query in Elasticsearch query string syntax (boolean logic, ranges, wildcards), for example polyunite.malware_family:Emotet. Field names are case-sensitive and unknown fields are ignored. include and exclude pick the returned fields. ${PAGE}`,
   getIocsByHash:
     'Return the indicators PolySwarm sandboxes saw for a sample by sha256, sha1 or md5, in iocs: ips, urls, ttps (MITRE techniques) and imphash (the import hash, an empty string when there is none). An empty result is normal for a sample never detonated. A sha1 or md5 matching several samples is refused with a 400 that lists the candidate sha256 values: use one of them.',
-  downloadArtifact:
-    'Download a sample by sha256, sha1 or md5 and return it as base64 (inert text, never run) with its size in bytes. A sample larger than the Kibana connector response limit (xpack.actions.maxResponseContentLength, 1 MB by default) fails. PolySwarm withholds known-good files.',
   createRuleset:
     'Create a YARA ruleset from a name, the YARA rules text and an optional description. Returns rulesetId for startLiveHunt, startHistoricalHunt and getRuleset. PolySwarm does not check the name for duplicates: two rulesets can have the same name.',
   getRuleset:

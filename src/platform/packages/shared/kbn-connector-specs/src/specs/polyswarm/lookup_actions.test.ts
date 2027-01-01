@@ -234,39 +234,3 @@ describe('getIocsByHash', () => {
     ]);
   });
 });
-
-describe('downloadArtifact', () => {
-  it('returns the file as base64 with its size', async () => {
-    mockClient.request.mockResolvedValueOnce({
-      data: Buffer.from('MZ-sample'),
-    });
-    await expect(run('downloadArtifact', { hash: SHA256 })).resolves.toEqual({
-      contentBase64: Buffer.from('MZ-sample').toString('base64'),
-      size: 9,
-    });
-    expect(sent()).toEqual([
-      {
-        method: 'GET',
-        url: `${API}/consumer/download/sha256/${SHA256}`,
-        params: { community: 'default' },
-        responseType: 'arraybuffer',
-      },
-    ]);
-  });
-
-  it('reports a failure by its status only, without the signed storage link of the error', async () => {
-    const url = 'https://s3.example/x?X-Amz-Signature=secret';
-    mockClient.request
-      .mockRejectedValueOnce(Object.assign(httpError(404), { message: url, config: { url } }))
-      .mockRejectedValueOnce(Object.assign(new Error('socket hang up'), { config: { url } }));
-    const errors = [
-      await run('downloadArtifact', { hash: SHA256 }).catch((e) => e),
-      await run('downloadArtifact', { hash: SHA256 }).catch((e) => e),
-    ];
-    expect(errors.map((e) => e.message)).toEqual([
-      'downloadArtifact: the download failed (status 404)',
-      'downloadArtifact: the download failed (status none)',
-    ]);
-    expect(errors.every((e) => !JSON.stringify(e).includes('Signature') && !e.cause)).toBe(true);
-  });
-});
