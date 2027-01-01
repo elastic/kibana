@@ -110,6 +110,14 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         },
       },
       {
+        placeholder: '__THREATCONNECT_CONNECTOR_ID__',
+        name: 'scout-rebuild-threatconnect',
+        connectorTypeId: '.threatconnect',
+        config: { url: 'https://app.threatconnect.com' },
+        // Creating a connector does not call out, so the token is never sent.
+        secrets: { authType: 'api_key_header_with_tls', apiKey: 'TC-Token scout' },
+      },
+      {
         placeholder: '__TENABLE_SC_CONNECTOR_ID__',
         name: 'scout-rebuild-tenable-sc',
         connectorTypeId: '.tenable_sc',

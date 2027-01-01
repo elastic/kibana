@@ -1,0 +1,275 @@
+overlay: 1.0.0
+info:
+  title: ThreatConnect API v3 corrections
+  version: 1.0.0
+actions:
+  - target: $.paths['/v3/indicators/{uniqueId}','/v3/groups/{uniqueId}','/v3/cases/{uniqueId}','/v3/tasks/{uniqueId}'][*].parameters[?@.name == 'uniqueId'].schema.enum
+    description: The spec lists the sample ids 1, 2 and 3 as the only values of the path id. Real ids are large integers, around 2.25e15.
+    remove: true
+  - target: $.paths['/v3/indicators','/v3/cases'].get.parameters
+    description: The spec leaves out the paging parameters. The API documentation describes resultStart, the offset of the first item.
+    update:
+      name: resultStart
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+  - target: $.paths['/v3/indicators','/v3/cases'].get.parameters
+    description: The spec leaves out the paging parameters. ThreatConnect refuses a resultLimit below 1 or above 10,000 with a 400 and returns 100 items without one.
+    update:
+      name: resultLimit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 10000
+        default: 100
+  - target: $.paths['/v3/indicators']['get','post'].parameters
+    description: &owner The spec leaves out owner, the name of the Organization, Community or Source to read or change.
+    update: &ownerParameter
+      name: owner
+      in: query
+      schema:
+        type: string
+  - target: $.paths['/v3/indicators/{uniqueId}']['put','delete'].parameters
+    description: *owner
+    update: *ownerParameter
+  - target: $.paths['/v3/indicatorAttributes','/v3/groups'].post.parameters
+    description: *owner
+    update: *ownerParameter
+  - target: $.paths['/v3/groups/{uniqueId}'].put.parameters
+    description: *owner
+    update: *ownerParameter
+  - target: $.paths['/v3/indicators','/v3/cases','/v3/security/owners'].get.responses['200'].content['application/json'].schema
+    description: The spec describes a list answer as a bare array (the next actions).
+    remove: true
+  - target: $.paths['/v3/indicators'].get.responses['200'].content['application/json']
+    description: A list answer is an object that holds the items in data, the status, and next, the URL of the next page, while more items exist. Seen on a cloud instance on 2026-12-30.
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            type: array
+            items:
+              $ref: '#/components/schemas/Indicator'
+          next:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/cases'].get.responses['200'].content['application/json']
+    description: A list answer is an object that holds the items in data, the status, and next, the URL of the next page, while more items exist. Seen on a cloud instance on 2026-12-30.
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            type: array
+            items:
+              $ref: '#/components/schemas/Case'
+          next:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/security/owners'].get.responses['200'].content['application/json']
+    description: A list answer is an object that holds the items in data, the status, and next, the URL of the next page, while more items exist. Seen on a cloud instance on 2026-12-30.
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            type: array
+            items:
+              $ref: '#/components/schemas/Owner'
+          next:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/indicators','/v3/indicatorAttributes','/v3/groups','/v3/cases','/v3/notes','/v3/artifacts','/v3/tasks'].post.responses['200'].content['application/json'].schema
+    description: The spec describes the answer as the bare object (the next actions).
+    remove: true
+  - target: $.paths['/v3/indicators/{uniqueId}','/v3/groups/{uniqueId}','/v3/cases/{uniqueId}','/v3/tasks/{uniqueId}'].put.responses['200'].content['application/json'].schema
+    description: The spec describes the answer as the bare object (the next actions).
+    remove: true
+  - target: $.paths['/v3/cases/{uniqueId}'].get.responses['200'].content['application/json'].schema
+    description: The spec describes the answer as the bare object (the next actions).
+    remove: true
+  - target: $.paths['/v3/cases/{uniqueId}'].get.responses['200'].content['application/json']
+    description: &single The answer is an object that holds the item in data, next to the status and, on a create or an update, a message. Seen on a cloud instance on 2026-12-22 and 2026-12-30.
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/Case'
+          status:
+            type: string
+  - target: $.paths['/v3/cases'].post.responses['200'].content['application/json']
+    description: *single
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/Case'
+          message:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/cases/{uniqueId}'].put.responses['200'].content['application/json']
+    description: *single
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/Case'
+          message:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/indicators'].post.responses['200'].content['application/json']
+    description: *single
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/Indicator'
+          message:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/indicators/{uniqueId}'].put.responses['200'].content['application/json']
+    description: *single
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/Indicator'
+          message:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/indicatorAttributes'].post.responses['200'].content['application/json']
+    description: *single
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/IndicatorAttributeData'
+          message:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/groups'].post.responses['200'].content['application/json']
+    description: *single
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/Group'
+          message:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/groups/{uniqueId}'].put.responses['200'].content['application/json']
+    description: *single
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/Group'
+          message:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/notes'].post.responses['200'].content['application/json']
+    description: *single
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/Note'
+          message:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/artifacts'].post.responses['200'].content['application/json']
+    description: *single
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/Artifact'
+          message:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/tasks'].post.responses['200'].content['application/json']
+    description: *single
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/Task'
+          message:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/tasks/{uniqueId}'].put.responses['200'].content['application/json']
+    description: *single
+    update:
+      schema:
+        type: object
+        required: [data, status]
+        properties:
+          data:
+            $ref: '#/components/schemas/Task'
+          message:
+            type: string
+          status:
+            type: string
+  - target: $.paths['/v3/indicators/{uniqueId}'].delete.responses['200']
+    description: The spec describes no body. The answer holds a message and the status. Seen on a cloud instance on 2026-12-22.
+    update:
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              message:
+                type: string
+              status:
+                type: string
+  - target: $.components.schemas['Note','Artifact','Task'].required
+    description: The spec requires both caseId and caseXid, and requires them again on notes nested in an artifact and on updates. ThreatConnect takes either one on a create, and an update or a nested note without them.
+    remove: true
+  - target: $.components.schemas['Indicator','Group','Case'].required
+    description: The spec uses one schema for creates, updates and references to associated items, so it requires the create fields everywhere. ThreatConnect accepts an update with only the changed fields and an association with only the id.
+    remove: true
+  - target: $.components.schemas.IndicatorAttributeData.required
+    description: The spec requires indicatorId on every attribute. An attribute nested in a new indicator has none.
+    remove: true

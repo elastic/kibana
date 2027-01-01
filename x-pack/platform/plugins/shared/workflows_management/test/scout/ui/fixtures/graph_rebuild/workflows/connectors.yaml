@@ -35,6 +35,12 @@ steps:
     with:
       admin: true
       pageSize: 25
+  - name: lookup_indicator
+    type: threatconnect.lookupIndicator
+    connector-id: __THREATCONNECT_CONNECTOR_ID__
+    with:
+      value: "1.2.3.4"
+      type: Address
   - name: get_plugin
     type: tenable_sc.getPlugin
     connector-id: __TENABLE_SC_CONNECTOR_ID__

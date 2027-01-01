@@ -1,0 +1,14 @@
+{
+  "lookupIndicator": {
+    "input": [
+      {
+        "value": "192.0.2.1",
+        "type": "Address",
+        "owner": "Example Organization"
+      },
+      {
+        "indicatorId": 2251799813685249
+      }
+    ]
+  }
+}

@@ -1,0 +1,4203 @@
+{
+  "components": {
+    "schemas": {
+      "AbstractEnrichment": {
+        "properties": {
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AdversaryAsset": {
+        "properties": {
+          "handle": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phoneNumber": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "webLink": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AiInsights": {
+        "properties": {
+          "aiProvider": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "bullets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "generatedBy": {
+            "$ref": "#/components/schemas/User"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastRetrievalDate": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "markdown": {
+            "type": "string"
+          },
+          "summary": {
+            "maxLength": 4000,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Artifact": {
+        "properties": {
+          "analyticsPriority": {
+            "type": "string"
+          },
+          "analyticsPriorityLevel": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "analyticsScore": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "analyticsStatus": {
+            "type": "string"
+          },
+          "analyticsType": {
+            "type": "string"
+          },
+          "artifactType": {
+            "$ref": "#/components/schemas/ArtifactType"
+          },
+          "associatedGroups": {
+            "$ref": "#/components/schemas/ListEntityGroup"
+          },
+          "associatedIndicators": {
+            "$ref": "#/components/schemas/ListEntityIndicator"
+          },
+          "caseId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "caseXid": {
+            "type": "string"
+          },
+          "dateAdded": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "derivedLink": {
+            "type": "boolean"
+          },
+          "fieldName": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "fileData": {
+            "type": "string"
+          },
+          "hashCode": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "intelType": {
+            "type": "string"
+          },
+          "links": {
+            "$ref": "#/components/schemas/ListEntityLink"
+          },
+          "notes": {
+            "$ref": "#/components/schemas/ListEntityNote"
+          },
+          "source": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "summary": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "taskId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taskXid": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "caseId",
+          "caseXid",
+          "summary",
+          "type"
+        ],
+        "type": "object"
+      },
+      "ArtifactType": {
+        "properties": {
+          "dataType": {
+            "type": "string"
+          },
+          "derivedLink": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "intelType": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Assignee": {
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "AtlasSecurityCoverage": {
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "value": {
+            "maxLength": 10,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AttackFinancialImpact": {
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastUpdated": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "risk": {
+            "maxLength": 10,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AttackSecurityCoverage": {
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "value": {
+            "maxLength": 10,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AttributeData": {
+        "properties": {
+          "createdBy": {
+            "$ref": "#/components/schemas/User"
+          },
+          "dateAdded": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "default": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastModified": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ownerId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "securityLabels": {
+            "$ref": "#/components/schemas/ListEntitySecurityLabel"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/AttributeSettings"
+          },
+          "shardId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 2147483647,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      },
+      "AttributeSettings": {
+        "properties": {
+          "associable": {
+            "type": "boolean"
+          },
+          "default": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "message": {
+            "maxLength": 400,
+            "minLength": 1,
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "pinnedByDefault": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "Case": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/components/schemas/ListEntityArtifact"
+          },
+          "assignee": {
+            "$ref": "#/components/schemas/Assignee"
+          },
+          "associatedCases": {
+            "$ref": "#/components/schemas/ListEntityCase"
+          },
+          "associatedGroups": {
+            "$ref": "#/components/schemas/ListEntityGroup"
+          },
+          "associatedIndicators": {
+            "$ref": "#/components/schemas/ListEntityIndicator"
+          },
+          "attributes": {
+            "$ref": "#/components/schemas/ListEntityCaseAttributeData"
+          },
+          "caseCloseTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "caseCloseUser": {
+            "$ref": "#/components/schemas/User"
+          },
+          "caseDetectionTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "caseDetectionUser": {
+            "$ref": "#/components/schemas/User"
+          },
+          "caseOccurrenceTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "caseOccurrenceUser": {
+            "$ref": "#/components/schemas/User"
+          },
+          "caseOpenTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "caseOpenUser": {
+            "$ref": "#/components/schemas/User"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/User"
+          },
+          "dateAdded": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 4000,
+            "minLength": 0,
+            "type": "string"
+          },
+          "detectionDue": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "detectionOverdue": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastUpdated": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "notes": {
+            "$ref": "#/components/schemas/ListEntityNote"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "ownerId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "related": {
+            "$ref": "#/components/schemas/ListEntityCase"
+          },
+          "relationship": {
+            "type": "string"
+          },
+          "resolution": {
+            "type": "string"
+          },
+          "responseDue": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "responseOverdue": {
+            "type": "boolean"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tags": {
+            "$ref": "#/components/schemas/ListEntityTag"
+          },
+          "tasks": {
+            "$ref": "#/components/schemas/ListEntityTask"
+          },
+          "timeToDetect": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timeToRespond": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "userAccess": {
+            "$ref": "#/components/schemas/ListEntityUser"
+          },
+          "workflowEvents": {
+            "$ref": "#/components/schemas/ListEntityWorkflowEvent"
+          },
+          "workflowTemplate": {
+            "$ref": "#/components/schemas/WorkflowTemplate"
+          },
+          "xid": {
+            "maxLength": 100,
+            "minLength": 10,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "severity",
+          "status"
+        ],
+        "type": "object"
+      },
+      "CaseAttributeData": {
+        "properties": {
+          "caseId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/User"
+          },
+          "dateAdded": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "default": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastModified": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ownerId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "securityLabels": {
+            "$ref": "#/components/schemas/ListEntitySecurityLabel"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/AttributeSettings"
+          },
+          "shardId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 2147483647,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "caseId",
+          "value"
+        ],
+        "type": "object"
+      },
+      "CommonGroup": {
+        "properties": {
+          "customAliases": {
+            "$ref": "#/components/schemas/ListEntityCommonGroupAlias"
+          },
+          "cwes": {
+            "$ref": "#/components/schemas/ListEntityCommonGroupSource"
+          },
+          "dateAdded": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 5000,
+            "minLength": 0,
+            "type": "string"
+          },
+          "external": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastModified": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "linkedGroups": {
+            "$ref": "#/components/schemas/ListEntityGroup"
+          },
+          "mitreAliases": {
+            "$ref": "#/components/schemas/ListEntityCommonGroupAlias"
+          },
+          "name": {
+            "maxLength": 500,
+            "minLength": 0,
+            "type": "string"
+          },
+          "ownerId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ownerName": {
+            "type": "string"
+          },
+          "references": {
+            "$ref": "#/components/schemas/ListEntityCommonGroupSource"
+          },
+          "securityLabels": {
+            "$ref": "#/components/schemas/ListEntitySecurityLabel"
+          },
+          "source": {
+            "maxLength": 500,
+            "minLength": 0,
+            "type": "string"
+          },
+          "sourceURLs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "subtype": {
+            "maxLength": 50,
+            "minLength": 0,
+            "type": "string"
+          },
+          "summary": {
+            "maxLength": 500,
+            "minLength": 0,
+            "type": "string"
+          },
+          "tags": {
+            "$ref": "#/components/schemas/ListEntityTag"
+          },
+          "type": {
+            "maxLength": 50,
+            "minLength": 0,
+            "type": "string"
+          },
+          "webLink": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "subtype",
+          "type"
+        ],
+        "type": "object"
+      },
+      "CommonGroupAlias": {
+        "properties": {
+          "alias": {
+            "maxLength": 500,
+            "minLength": 0,
+            "type": "string"
+          },
+          "external": {
+            "type": "boolean"
+          },
+          "groupId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastModified": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "alias"
+        ],
+        "type": "object"
+      },
+      "CommonGroupSource": {
+        "properties": {
+          "dateAdded": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastModified": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 500,
+            "minLength": 0,
+            "type": "string"
+          },
+          "summary": {
+            "maxLength": 500,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "summary"
+        ],
+        "type": "object"
+      },
+      "Contact": {
+        "properties": {
+          "city": {
+            "maxLength": 150,
+            "minLength": 0,
+            "type": "string"
+          },
+          "country": {
+            "maxLength": 45,
+            "minLength": 0,
+            "type": "string"
+          },
+          "email": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 150,
+            "minLength": 0,
+            "type": "string"
+          },
+          "organization": {
+            "maxLength": 150,
+            "minLength": 0,
+            "type": "string"
+          },
+          "phone": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "postalCode": {
+            "maxLength": 15,
+            "minLength": 0,
+            "type": "string"
+          },
+          "state": {
+            "maxLength": 150,
+            "minLength": 0,
+            "type": "string"
+          },
+          "street1": {
+            "maxLength": 150,
+            "minLength": 0,
+            "type": "string"
+          },
+          "street2": {
+            "maxLength": 150,
+            "minLength": 0,
+            "type": "string"
+          },
+          "type": {
+            "maxLength": 45,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DNSResolution": {
+        "properties": {
+          "addresses": {
+            "$ref": "#/components/schemas/ListEntityIndicator"
+          },
+          "dateOccurred": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "host": {
+            "$ref": "#/components/schemas/Indicator"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "FileAction": {
+        "properties": {
+          "indicator": {
+            "$ref": "#/components/schemas/Indicator"
+          },
+          "relationship": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "FileOccurrence": {
+        "properties": {
+          "date": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fileName": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "path": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "fileName",
+          "path"
+        ],
+        "type": "object"
+      },
+      "GeoLocation": {
+        "properties": {
+          "asn": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "city": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          },
+          "country": {
+            "maxLength": 55,
+            "minLength": 0,
+            "type": "string"
+          },
+          "countryCode": {
+            "maxLength": 2,
+            "minLength": 0,
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lat": {
+            "format": "double",
+            "type": "number"
+          },
+          "lon": {
+            "format": "double",
+            "type": "number"
+          },
+          "registeringOrg": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          },
+          "state": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Group": {
+        "properties": {
+          "aiLastRetrievalDate": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "aiProvider": {
+            "type": "string"
+          },
+          "assignments": {
+            "$ref": "#/components/schemas/ListEntityTaskAssignee"
+          },
+          "associatedArtifacts": {
+            "$ref": "#/components/schemas/ListEntityArtifact"
+          },
+          "associatedCases": {
+            "$ref": "#/components/schemas/ListEntityCase"
+          },
+          "associatedGroups": {
+            "$ref": "#/components/schemas/ListEntityGroup"
+          },
+          "associatedIndicators": {
+            "$ref": "#/components/schemas/ListEntityIndicator"
+          },
+          "associatedVictimAssets": {
+            "$ref": "#/components/schemas/ListEntityVictimAsset"
+          },
+          "attributes": {
+            "$ref": "#/components/schemas/ListEntityGroupAttributeData"
+          },
+          "body": {
+            "maxLength": 65535,
+            "minLength": 0,
+            "type": "string"
+          },
+          "commonGroup": {
+            "$ref": "#/components/schemas/CommonGroup"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/User"
+          },
+          "customAiContent": {
+            "$ref": "#/components/schemas/AiInsights"
+          },
+          "dateAdded": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "documentDateAdded": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "documentType": {
+            "type": "string"
+          },
+          "downVoteCount": {
+            "type": "string"
+          },
+          "dueDate": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "emailDate": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "escalated": {
+            "type": "boolean"
+          },
+          "escalationDate": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "eventDate": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "eventType": {
+            "maxLength": 35,
+            "minLength": 0,
+            "type": "string"
+          },
+          "externalDateAdded": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "externalDateExpires": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "externalLastModified": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fileName": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          },
+          "fileSize": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fileText": {
+            "type": "string"
+          },
+          "fileType": {
+            "type": "string"
+          },
+          "firstSeen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "from": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "generatedReport": {
+            "type": "boolean"
+          },
+          "handles": {
+            "$ref": "#/components/schemas/ListEntityAdversaryAsset"
+          },
+          "header": {
+            "maxLength": 65535,
+            "minLength": 0,
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "insights": {
+            "$ref": "#/components/schemas/AiInsights"
+          },
+          "lastModified": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastSeen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "legacyLink": {
+            "type": "string"
+          },
+          "malware": {
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "ownerId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ownerName": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "publishDate": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reminded": {
+            "type": "boolean"
+          },
+          "reminderDate": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reviews": {
+            "$ref": "#/components/schemas/ListEntityIntelligenceReview"
+          },
+          "score": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "scoreBreakdown": {
+            "type": "string"
+          },
+          "scoreIncludesBody": {
+            "type": "boolean"
+          },
+          "securityLabels": {
+            "$ref": "#/components/schemas/ListEntitySecurityLabel"
+          },
+          "signatureDateAdded": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "subject": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          },
+          "tags": {
+            "$ref": "#/components/schemas/ListEntityTag"
+          },
+          "to": {
+            "type": "string"
+          },
+          "type": {
+            "maxLength": 2147483647,
+            "minLength": 1,
+            "type": "string"
+          },
+          "upVote": {
+            "type": "boolean"
+          },
+          "upVoteCount": {
+            "type": "string"
+          },
+          "urls": {
+            "$ref": "#/components/schemas/ListEntityAdversaryAsset"
+          },
+          "webLink": {
+            "type": "string"
+          },
+          "xid": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "type": "object"
+      },
+      "GroupAttributeData": {
+        "properties": {
+          "createdBy": {
+            "$ref": "#/components/schemas/User"
+          },
+          "dateAdded": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "default": {
+            "type": "boolean"
+          },
+          "group": {
+            "$ref": "#/components/schemas/Group"
+          },
+          "groupId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastModified": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ownerId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "securityLabels": {
+            "$ref": "#/components/schemas/ListEntitySecurityLabel"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/AttributeSettings"
+          },
+          "shardId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 2147483647,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "groupId",
+          "value"
+        ],
+        "type": "object"
+      },
+      "Indicator": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "activeLocked": {
+            "type": "boolean"
+          },
+          "address": {
+            "type": "string"
+          },
+          "associatedArtifacts": {
+            "$ref": "#/components/schemas/ListEntityArtifact"
+          },
+          "associatedCases": {
+            "$ref": "#/components/schemas/ListEntityCase"
+          },
+          "associatedGroups": {
+            "$ref": "#/components/schemas/ListEntityGroup"
+          },
+          "associatedIndicators": {
+            "$ref": "#/components/schemas/ListEntityIndicator"
+          },
+          "attributes": {
+            "$ref": "#/components/schemas/ListEntityIndicatorAttributeData"
+          },
+          "calLastChecked": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "calScore": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "confidence": {
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dateAdded": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "dnsActive": {
+            "type": "boolean"
+          },
+          "dnsResolution": {
+            "$ref": "#/components/schemas/ListEntityDNSResolution"
+          },
+          "enrichment": {
+            "$ref": "#/components/schemas/ListEntityAbstractEnrichment"
+          },
+          "externalDateAdded": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "externalDateExpires": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "externalLastModified": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "falsePositiveFlag": {
+            "type": "boolean"
+          },
+          "falsePositiveReportedByUser": {
+            "type": "boolean"
+          },
+          "falsePositives": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "fileActions": {
+            "$ref": "#/components/schemas/ListEntityFileAction"
+          },
+          "fileOccurrence": {
+            "$ref": "#/components/schemas/ListEntityFileOccurrence"
+          },
+          "fileOccurrences": {
+            "$ref": "#/components/schemas/ListEntityFileOccurrence"
+          },
+          "firstSeen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "flag1": {
+            "type": "boolean"
+          },
+          "flag2": {
+            "type": "boolean"
+          },
+          "flag3": {
+            "type": "boolean"
+          },
+          "geoLocation": {
+            "$ref": "#/components/schemas/GeoLocation"
+          },
+          "hostName": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "intValue1": {
+            "type": "integer"
+          },
+          "intValue2": {
+            "type": "integer"
+          },
+          "intValue3": {
+            "type": "integer"
+          },
+          "investigationLinks": {
+            "$ref": "#/components/schemas/ListEntityInvestigationLink"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "lastFalsePositive": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastModified": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastObserved": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastSeen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "legacyLink": {
+            "type": "string"
+          },
+          "md5": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "observations": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "ownerId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ownerName": {
+            "type": "string"
+          },
+          "privateFlag": {
+            "type": "boolean"
+          },
+          "rating": {
+            "maximum": 5,
+            "minimum": 0,
+            "type": "number"
+          },
+          "securityLabels": {
+            "$ref": "#/components/schemas/ListEntitySecurityLabel"
+          },
+          "sha1": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "tags": {
+            "$ref": "#/components/schemas/ListEntityTag"
+          },
+          "text": {
+            "type": "string"
+          },
+          "threatAssessConfidence": {
+            "format": "double",
+            "type": "number"
+          },
+          "threatAssessRating": {
+            "format": "double",
+            "type": "number"
+          },
+          "threatAssessScore": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "threatAssessScoreFalsePositive": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "threatAssessScoreObserved": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "trackedUsers": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Indicator"
+            },
+            "type": "object"
+          },
+          "type": {
+            "maxLength": 2147483647,
+            "minLength": 1,
+            "type": "string"
+          },
+          "value1": {
+            "type": "string"
+          },
+          "value2": {
+            "type": "string"
+          },
+          "value3": {
+            "type": "string"
+          },
+          "webLink": {
+            "type": "string"
+          },
+          "whois": {
+            "$ref": "#/components/schemas/ListEntityWhoIs"
+          },
+          "whoisActive": {
+            "type": "boolean"
+          },
+          "xid": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "IndicatorAttributeData": {
+        "properties": {
+          "createdBy": {
+            "$ref": "#/components/schemas/User"
+          },
+          "dateAdded": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "default": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "indicator": {
+            "$ref": "#/components/schemas/Indicator"
+          },
+          "indicatorId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastModified": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ownerId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "securityLabels": {
+            "$ref": "#/components/schemas/ListEntitySecurityLabel"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/AttributeSettings"
+          },
+          "shardId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 2147483647,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "indicatorId",
+          "value"
+        ],
+        "type": "object"
+      },
+      "IntelligenceReview": {
+        "properties": {
+          "comments": {
+            "maxLength": 500,
+            "minLength": 0,
+            "type": "string"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/User"
+          },
+          "dateAdded": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "deletable": {
+            "type": "boolean"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "groupId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastModified": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "rating": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reviewHelpful": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "InvestigationLink": {
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "path"
+        ],
+        "type": "object"
+      },
+      "JsonNode": {
+        "type": "object"
+      },
+      "Link": {
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "link": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityAbstractEnrichment": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AbstractEnrichment"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityAdversaryAsset": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AdversaryAsset"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityArtifact": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Artifact"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityAttributeData": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AttributeData"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityCase": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Case"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityCaseAttributeData": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/CaseAttributeData"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityCommonGroupAlias": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/CommonGroupAlias"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityCommonGroupSource": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/CommonGroupSource"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityDNSResolution": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/DNSResolution"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityFileAction": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/FileAction"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityFileOccurrence": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/FileOccurrence"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityGroup": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityGroupAttributeData": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/GroupAttributeData"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityIndicator": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Indicator"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityIndicatorAttributeData": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/IndicatorAttributeData"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityIntelligenceReview": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/IntelligenceReview"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityInvestigationLink": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/InvestigationLink"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityLink": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Link"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityNote": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Note"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntitySecurityLabel": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/SecurityLabel"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityString": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityTag": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Tag"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityTask": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Task"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityTaskAssignee": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/TaskAssignee"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityUser": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/User"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityVictim": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Victim"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityVictimAsset": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/VictimAsset"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityVictimAttributeData": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/VictimAttributeData"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityWhoIs": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/WhoIs"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListEntityWorkflowEvent": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countFailure": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "countSuccess": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count_type": {
+            "type": "string"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowEvent"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "prev": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Note": {
+        "properties": {
+          "artifactId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "author": {
+            "type": "string"
+          },
+          "caseId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "caseXid": {
+            "type": "string"
+          },
+          "dateAdded": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "edited": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastModified": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "taskId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taskXid": {
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 65500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "workflowEventId": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "caseId",
+          "caseXid",
+          "text"
+        ],
+        "type": "object"
+      },
+      "Owner": {
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ownerRole": {
+            "type": "string"
+          },
+          "permApps": {
+            "type": "string"
+          },
+          "permArtifact": {
+            "type": "string"
+          },
+          "permAttribute": {
+            "type": "string"
+          },
+          "permAttributeType": {
+            "type": "string"
+          },
+          "permCaseTag": {
+            "type": "string"
+          },
+          "permComment": {
+            "type": "string"
+          },
+          "permCopyData": {
+            "type": "string"
+          },
+          "permGroup": {
+            "type": "string"
+          },
+          "permIndicator": {
+            "type": "string"
+          },
+          "permInvite": {
+            "type": "string"
+          },
+          "permMembers": {
+            "type": "string"
+          },
+          "permPlaybooks": {
+            "type": "string"
+          },
+          "permPlaybooksExecute": {
+            "type": "string"
+          },
+          "permPost": {
+            "type": "string"
+          },
+          "permPublish": {
+            "type": "string"
+          },
+          "permSecurityLabel": {
+            "type": "string"
+          },
+          "permSettings": {
+            "type": "string"
+          },
+          "permTag": {
+            "type": "string"
+          },
+          "permTask": {
+            "type": "string"
+          },
+          "permTimeline": {
+            "type": "string"
+          },
+          "permUsers": {
+            "type": "string"
+          },
+          "permVictim": {
+            "type": "string"
+          },
+          "permWorkflowTemplate": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SecurityLabel": {
+        "properties": {
+          "attributes": {
+            "$ref": "#/components/schemas/ListEntityAttributeData"
+          },
+          "color": {
+            "maxLength": 10,
+            "minLength": 1,
+            "type": "string"
+          },
+          "dateAdded": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 400,
+            "minLength": 1,
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "victims": {
+            "$ref": "#/components/schemas/ListEntityVictim"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "Tag": {
+        "properties": {
+          "atlasSecurityCoverage": {
+            "$ref": "#/components/schemas/AtlasSecurityCoverage"
+          },
+          "description": {
+            "maxLength": 4000,
+            "minLength": 0,
+            "type": "string"
+          },
+          "financialImpact": {
+            "$ref": "#/components/schemas/AttackFinancialImpact"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastUsed": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "normalized": {
+            "type": "boolean"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "platforms": {
+            "$ref": "#/components/schemas/ListEntityString"
+          },
+          "securityCoverage": {
+            "$ref": "#/components/schemas/AttackSecurityCoverage"
+          },
+          "synonymousTagNames": {
+            "$ref": "#/components/schemas/ListEntityString"
+          },
+          "tactics": {
+            "$ref": "#/components/schemas/ListEntityString"
+          },
+          "techniqueId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "Task": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/components/schemas/ListEntityArtifact"
+          },
+          "assignee": {
+            "$ref": "#/components/schemas/Assignee"
+          },
+          "caseId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "caseXid": {
+            "type": "string"
+          },
+          "completedBy": {
+            "type": "string"
+          },
+          "completedDate": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "configPlaybook": {
+            "type": "string"
+          },
+          "configTask": {
+            "$ref": "#/components/schemas/JsonNode"
+          },
+          "dependentOnId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "maxLength": 1500,
+            "minLength": 0,
+            "type": "string"
+          },
+          "dueDate": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "duration": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "durationType": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "notes": {
+            "$ref": "#/components/schemas/ListEntityNote"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "workflowPhase": {
+            "format": "int32",
+            "maximum": 127,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "workflowStep": {
+            "format": "int32",
+            "maximum": 127,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "xid": {
+            "maxLength": 100,
+            "minLength": 10,
+            "type": "string"
+          }
+        },
+        "required": [
+          "caseId",
+          "caseXid",
+          "name"
+        ],
+        "type": "object"
+      },
+      "TaskAssignee": {
+        "properties": {
+          "dateAdded": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/User"
+          }
+        },
+        "required": [
+          "type",
+          "user"
+        ],
+        "type": "object"
+      },
+      "User": {
+        "properties": {
+          "customTqlTimeout": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "jobFunction": {
+            "type": "string"
+          },
+          "jobRole": {
+            "type": "string"
+          },
+          "lastLogin": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "lastPasswordChange": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "logoutIntervalMinutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "ownerRoles": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "password": {
+            "type": "string"
+          },
+          "passwordResetRequired": {
+            "type": "boolean"
+          },
+          "pseudonym": {
+            "type": "string"
+          },
+          "systemRole": {
+            "type": "string"
+          },
+          "termsAccepted": {
+            "type": "boolean"
+          },
+          "termsAcceptedDate": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "tqlTimeout": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "twoFactorResetRequired": {
+            "type": "boolean"
+          },
+          "uiTheme": {
+            "type": "string"
+          },
+          "userName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Victim": {
+        "properties": {
+          "assets": {
+            "$ref": "#/components/schemas/ListEntityVictimAsset"
+          },
+          "attributes": {
+            "$ref": "#/components/schemas/ListEntityVictimAttributeData"
+          },
+          "dateAdded": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "nationality": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "org": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "ownerId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ownerName": {
+            "type": "string"
+          },
+          "securityLabels": {
+            "$ref": "#/components/schemas/ListEntitySecurityLabel"
+          },
+          "suborg": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "tags": {
+            "$ref": "#/components/schemas/ListEntityTag"
+          },
+          "webLink": {
+            "type": "string"
+          },
+          "workLocation": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "VictimAsset": {
+        "properties": {
+          "accountName": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "address": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "addressType": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "networkType": {
+            "type": "string"
+          },
+          "phone": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "socialNetwork": {
+            "type": "string"
+          },
+          "type": {
+            "maxLength": 2147483647,
+            "minLength": 1,
+            "type": "string"
+          },
+          "victimId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "webLink": {
+            "type": "string"
+          },
+          "website": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "victimId"
+        ],
+        "type": "object"
+      },
+      "VictimAttributeData": {
+        "properties": {
+          "createdBy": {
+            "$ref": "#/components/schemas/User"
+          },
+          "dateAdded": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "default": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastModified": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ownerId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "securityLabels": {
+            "$ref": "#/components/schemas/ListEntitySecurityLabel"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/AttributeSettings"
+          },
+          "shardId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 2147483647,
+            "minLength": 1,
+            "type": "string"
+          },
+          "victimId": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "value",
+          "victimId"
+        ],
+        "type": "object"
+      },
+      "WhoIs": {
+        "properties": {
+          "contacts": {
+            "items": {
+              "$ref": "#/components/schemas/Contact"
+            },
+            "type": "array"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expires": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fullRecord": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "registrant": {
+            "type": "string"
+          },
+          "updated": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fullRecord"
+        ],
+        "type": "object"
+      },
+      "WorkflowEvent": {
+        "properties": {
+          "caseId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "caseXid": {
+            "type": "string"
+          },
+          "dateAdded": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "deleted": {
+            "type": "boolean"
+          },
+          "deletedReason": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "eventDate": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "link": {
+            "type": "string"
+          },
+          "linkText": {
+            "type": "string"
+          },
+          "notes": {
+            "$ref": "#/components/schemas/ListEntityNote"
+          },
+          "summary": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "systemGenerated": {
+            "type": "boolean"
+          },
+          "user": {
+            "$ref": "#/components/schemas/User"
+          }
+        },
+        "required": [
+          "caseId",
+          "caseXid",
+          "summary"
+        ],
+        "type": "object"
+      },
+      "WorkflowTemplate": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "assignee": {
+            "$ref": "#/components/schemas/Assignee"
+          },
+          "caseList": {
+            "$ref": "#/components/schemas/ListEntityCase"
+          },
+          "cases": {
+            "$ref": "#/components/schemas/ListEntityCase"
+          },
+          "configArtifact": {
+            "type": "string"
+          },
+          "configAttribute": {
+            "$ref": "#/components/schemas/JsonNode"
+          },
+          "configPlaybook": {
+            "type": "string"
+          },
+          "configTask": {
+            "$ref": "#/components/schemas/JsonNode"
+          },
+          "description": {
+            "maxLength": 4000,
+            "minLength": 0,
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "ownerId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "APIKeyAuth": {
+        "in": "header",
+        "name": "Authorization",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "ThreatConnect API"
+  },
+  "openapi": "3.0.1",
+  "paths": {
+    "/v3/artifacts": {
+      "post": {
+        "operationId": "createArtifact",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "createActivityLog",
+            "schema": {
+              "default": "",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Artifact"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Artifact"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/cases": {
+      "get": {
+        "operationId": "retrieveCases",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tql",
+            "schema": {
+              "default": "",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "count",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sorting",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Case"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "CreateCase",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "createActivityLog",
+            "schema": {
+              "default": "",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Case"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Case"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/cases/{uniqueId}": {
+      "get": {
+        "operationId": "retrieveCaseById",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "uniqueId",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1",
+                "2",
+                "3"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "count",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Case"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateCase",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "uniqueId",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1",
+                "2",
+                "3"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "createActivityLog",
+            "schema": {
+              "default": "",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Case"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Case"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/groups": {
+      "post": {
+        "operationId": "createGroup",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "createActivityLog",
+            "schema": {
+              "default": "",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Group"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Group"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/groups/{uniqueId}": {
+      "put": {
+        "operationId": "updateGroupById",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "uniqueId",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1",
+                "2",
+                "3"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "createActivityLog",
+            "schema": {
+              "default": "",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Group"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Group"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/indicatorAttributes": {
+      "post": {
+        "operationId": "createIndicatorAttribute",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "createActivityLog",
+            "schema": {
+              "default": "",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IndicatorAttributeData"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndicatorAttributeData"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/indicators": {
+      "get": {
+        "operationId": "retrieveIndicators",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tql",
+            "schema": {
+              "default": "",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "count",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sorting",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Indicator"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createIndicator",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "createActivityLog",
+            "schema": {
+              "default": "",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Indicator"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Indicator"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/indicators/{uniqueId}": {
+      "delete": {
+        "operationId": "deleteIndicatorById",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "uniqueId",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1",
+                "2",
+                "3"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "createActivityLog",
+            "schema": {
+              "default": "",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {}
+        }
+      },
+      "put": {
+        "operationId": "updateIndicatorById",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "uniqueId",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1",
+                "2",
+                "3"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "createActivityLog",
+            "schema": {
+              "default": "",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Indicator"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Indicator"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/notes": {
+      "post": {
+        "operationId": "createNote",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "createActivityLog",
+            "schema": {
+              "default": "",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Note"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Note"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/security/owners": {
+      "get": {
+        "operationId": "retrieveOwners",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tql",
+            "schema": {
+              "default": "",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "count",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sorting",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Owner"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/tasks": {
+      "post": {
+        "operationId": "createTask",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "createActivityLog",
+            "schema": {
+              "default": "",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Task"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v3/tasks/{uniqueId}": {
+      "put": {
+        "operationId": "updateTaskById",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "uniqueId",
+            "required": true,
+            "schema": {
+              "enum": [
+                "1",
+                "2",
+                "3"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "createActivityLog",
+            "schema": {
+              "default": "",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Task"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "APIKeyAuth": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://app.threatconnect.com/api"
+    }
+  ]
+}
