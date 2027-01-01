@@ -5,176 +5,111 @@
  * 2.0.
  */
 
+import type { PropsWithChildren } from 'react';
 import React from 'react';
-import { render, waitFor } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithI18n } from '@kbn/test-jest-helpers';
+import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { LicensePage } from './license_page';
+import type { PageTemplateProps } from './page_template';
 
-// Mock the dependencies at the top-level to be more consistent with Kibana patterns
 jest.mock('@kbn/kibana-react-plugin/public', () => ({
   ...jest.requireActual('@kbn/kibana-react-plugin/public'),
-  useKibana: () => ({
-    services: {
-      http: {
-        fetch: jest.fn(),
-      },
-      uiSettings: {
-        get: jest.fn().mockReturnValue('UTC'),
-      },
-      application: {
-        getUrlForApp: jest.fn(),
-      },
-      data: {
-        query: {
-          timefilter: {
-            timefilter: {
-              getBounds: jest.fn().mockReturnValue({
-                min: { toISOString: () => '2023-01-01T00:00:00.000Z' },
-                max: { toISOString: () => '2023-12-31T23:59:59.999Z' },
-              }),
-            },
-          },
+  useKibana: jest.fn(),
+}));
+
+// only keeps the part of the real template this page relies on: load the data, then render
+jest.mock('./page_template', () => ({
+  PageTemplate: ({ getPageData, children }: PropsWithChildren<PageTemplateProps>) => {
+    // a mock factory cannot close over the file's imports
+    const { useEffect, useState } = jest.requireActual('react');
+    const [loaded, setLoaded] = useState(false);
+    useEffect(() => {
+      getPageData?.().then(() => setLoaded(true));
+    }, [getPageData]);
+    return loaded ? <div data-test-subj="pageLoaded">{children}</div> : null;
+  },
+}));
+
+// the components barrel pulls in the jQuery charts, which do not load under Jest
+jest.mock('../../components', () => jest.requireActual('../../components/license'));
+
+jest.mock('../hooks/use_monitoring_time', () => ({
+  useMonitoringTimeContainerContext: () => ({ setIsDisabled: jest.fn() }),
+}));
+
+jest.mock('../../legacy_shims', () => ({
+  Legacy: { shims: { getBasePath: () => '' } },
+}));
+
+const fetch = jest.fn();
+
+// a stable reference, so that the page does not refetch on every render
+const services = {
+  http: { fetch },
+  uiSettings: { get: () => 'UTC' },
+  data: {
+    query: {
+      timefilter: {
+        timefilter: {
+          getBounds: () => ({
+            min: new Date('2023-01-01T00:00:00.000Z'),
+            max: new Date('2023-01-02T00:00:00.000Z'),
+          }),
         },
       },
     },
-  }),
-}));
-
-// Mock the GlobalStateContext
-jest.mock('../contexts/global_state_context', () => ({
-  GlobalStateContext: {
-    Provider: ({ children }: { children: React.ReactNode }) => children,
   },
-}));
+};
 
-// Create a reusable mock response builder
-const createMockResponse = (licenseData: any) => [
-  {
-    cluster_uuid: 'test-cluster',
-    cluster_name: 'Test Cluster',
-    isPrimary: true,
-    license: licenseData,
-  },
-];
+const renderWithLicense = async (expiryDateInMillis?: number) => {
+  fetch.mockResolvedValue([
+    {
+      cluster_uuid: 'test-cluster',
+      isPrimary: true,
+      license: { status: 'active', type: 'trial', expiry_date_in_millis: expiryDateInMillis },
+    },
+  ]);
+  renderWithI18n(<LicensePage />);
+  await screen.findByTestId('pageLoaded');
+};
 
 describe('LicensePage', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.mocked(useKibana).mockReturnValue({ services } as unknown as ReturnType<typeof useKibana>);
   });
 
-  describe('License Expiration Display', () => {
-    test('should display license expiration date from expiry_date_in_millis', async () => {
-      const mockResponse = createMockResponse({
-        status: 'active',
-        type: 'trial',
-        expiry_date_in_millis: 1681389467555, // April 15, 2023
-      });
+  it('shows the expiration date from expiry_date_in_millis', async () => {
+    await renderWithLicense(Date.parse('2100-04-15T12:00:00.000Z'));
 
-      const mockFetch = jest.fn().mockResolvedValue({
-        json: () => Promise.resolve(mockResponse),
-      });
-
-      /* eslint-disable-next-line @typescript-eslint/no-var-requires */
-      (require('@kbn/kibana-react-plugin/public').useKibana as jest.Mock).mockReturnValue({
-        services: {
-          http: {
-            fetch: mockFetch,
-          },
-        },
-      });
-
-      const { getByTestId } = render(<LicensePage />);
-
-      await waitFor(() => {
-        expect(mockFetch).toHaveBeenCalled();
-      });
-
-      // Check that the component renders with proper license data
-      expect(getByTestId('licenseText')).toBeInTheDocument();
-    });
-
-    test('should display "never expires" for permanent license', async () => {
-      const mockResponse = createMockResponse({
-        status: 'active',
-        type: 'basic',
-        expiry_date_in_millis: undefined, // No expiration
-      });
-
-      const mockFetch = jest.fn().mockResolvedValue({
-        json: () => Promise.resolve(mockResponse),
-      });
-
-      /* eslint-disable-next-line @typescript-eslint/no-var-requires */
-      (require('@kbn/kibana-react-plugin/public').useKibana as jest.Mock).mockReturnValue({
-        services: {
-          http: {
-            fetch: mockFetch,
-          },
-        },
-      });
-
-      const { getByTestId } = render(<LicensePage />);
-
-      await waitFor(() => {
-        expect(mockFetch).toHaveBeenCalled();
-      });
-
-      // Check that component renders for permanent license
-      expect(getByTestId('licenseText')).toBeInTheDocument();
-    });
-
-    test('should properly handle expired license scenarios', async () => {
-      const mockResponse = createMockResponse({
-        status: 'active',
-        type: 'trial',
-        expiry_date_in_millis: 1579532493876, // February 15, 2020 - already expired
-      });
-
-      const mockFetch = jest.fn().mockResolvedValue({
-        json: () => Promise.resolve(mockResponse),
-      });
-
-      /* eslint-disable-next-line @typescript-eslint/no-var-requires */
-      (require('@kbn/kibana-react-plugin/public').useKibana as jest.Mock).mockReturnValue({
-        services: {
-          http: {
-            fetch: mockFetch,
-          },
-        },
-      });
-
-      const { getByTestId } = render(<LicensePage />);
-
-      await waitFor(() => {
-        expect(mockFetch).toHaveBeenCalled();
-      });
-
-      // Check that component handles expired license properly
-      expect(getByTestId('licenseText')).toBeInTheDocument();
-    });
+    expect(screen.getByTestId('licenseText')).toHaveTextContent('Your Trial license is active');
+    expect(screen.getByTestId('licenseSubText')).toHaveTextContent(
+      'Your license will expire on April 15, 2100'
+    );
   });
 
-  describe('Error Handling', () => {
-    test('should handle fetch errors gracefully', async () => {
-      const mockFetch = jest.fn().mockRejectedValue(new Error('Network error'));
+  it('shows that a license without an expiration date never expires', async () => {
+    await renderWithLicense(undefined);
 
-      /* eslint-disable-next-line @typescript-eslint/no-var-requires */
-      (require('@kbn/kibana-react-plugin/public').useKibana as jest.Mock).mockReturnValue({
-        services: {
-          http: {
-            fetch: mockFetch,
-          },
-        },
-      });
+    expect(screen.getByTestId('licenseSubText')).toHaveTextContent(
+      'Your license will never expire.'
+    );
+  });
 
-      const { queryByTestId } = render(<LicensePage />);
+  it('shows an expired license as expired', async () => {
+    await renderWithLicense(Date.parse('2020-02-15T12:00:00.000Z'));
 
-      // Should not crash even with failed fetch
-      await waitFor(() => {
-        expect(mockFetch).toHaveBeenCalled();
-      });
+    expect(screen.getByTestId('licenseText')).toHaveTextContent('Your Trial license has expired');
+    expect(screen.getByTestId('licenseSubText')).toHaveTextContent(
+      'Your license expired on February 15, 2020'
+    );
+  });
 
-      // Expect that component gracefully handles errors
-      expect(queryByTestId('licenseText')).toBeInTheDocument(); // Or handle null case appropriately
-    });
+  it('renders no license when the request fails', async () => {
+    fetch.mockRejectedValue(new Error('Network error'));
+    renderWithI18n(<LicensePage />);
+    await screen.findByTestId('pageLoaded');
+
+    expect(screen.queryByTestId('licenseText')).not.toBeInTheDocument();
   });
 });

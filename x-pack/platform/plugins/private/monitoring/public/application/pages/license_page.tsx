@@ -84,12 +84,12 @@ function licenseComponent(
     const isPrimaryCluster = cluster.isPrimary;
     const license = cluster.license;
     let expiryDate = license?.expiry_date_in_millis;
+    // compare the raw milliseconds: a formatted date string never compares as expired
+    const isExpired = Date.now() > expiryDate;
 
     if (expiryDate !== undefined) {
       expiryDate = formatDateTimeLocal(expiryDate, timezone);
     }
-
-    const isExpired = Date.now() > expiryDate;
 
     return (
       <License
