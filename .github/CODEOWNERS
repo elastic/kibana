@@ -2872,6 +2872,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_exchange_on
 src/platform/packages/shared/kbn-connector-specs/src/specs/nvd/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/palo_alto_ngfw/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/palo_alto_scm/** @elastic/sec-data-signals
+src/platform/packages/shared/kbn-connector-specs/src/specs/proofpoint_tap/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/qualys/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/tenable_sc/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/upwind/** @elastic/sec-data-signals

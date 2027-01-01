@@ -83,8 +83,13 @@ describe('useSaveYamlWithConfirmation', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockSaveYaml.mockResolvedValue(undefined);
+    mockSaveYaml.mockResolvedValue(true);
     mockProposalContent = undefined;
+  });
+
+  it('does not continue to run when the save was rejected', async () => {
+    mockSaveYaml.mockResolvedValueOnce(undefined);
+    await expect(renderSave([true])()).resolves.toBe(false);
   });
 
   it('saves without confirmation when the workflow stays enabled', async () => {
@@ -163,6 +168,7 @@ describe('useSaveYamlWithConfirmation', () => {
     );
     mockSaveYaml.mockImplementation(async () => {
       expect(store.getState().detail.isCheckingSave).toBe(false);
+      return true;
     });
     const save = renderSave([true], confirmBreakingChange)();
 
