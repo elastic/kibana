@@ -12,6 +12,7 @@ import {
   validateDuplicatedObservableTypesInRequest,
   validateDuplicatedObservablesInRequest,
   validateObservableTypeKeyExists,
+  validateObservableTypeKeysExist,
   validateObservableTypeSettingsInRequest,
   validateObservableValue,
   pruneObservableTypeSettings,
@@ -220,6 +221,60 @@ describe('validators', () => {
         })
       ).rejects.toThrowErrorMatchingInlineSnapshot(
         `"Invalid observable type, key does not exist: random key"`
+      );
+    });
+  });
+
+  describe('validateObservableTypeKeysExist', () => {
+    const mockCasesClient = createCasesClientMock();
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+    });
+
+    it('reads the owner types once and does not throw when every key exists', async () => {
+      await expect(
+        validateObservableTypeKeysExist(mockCasesClient, {
+          caseOwner: 'securityFixture',
+          observableTypeKeys: [OBSERVABLE_TYPE_IPV4.key, OBSERVABLE_TYPE_EMAIL.key],
+        })
+      ).resolves.toBeUndefined();
+      expect(mockCasesClient.configure.get).toHaveBeenCalledTimes(1);
+    });
+
+    it('names each unknown key once', async () => {
+      await expect(
+        validateObservableTypeKeysExist(mockCasesClient, {
+          caseOwner: 'securityFixture',
+          observableTypeKeys: ['unknown-a', OBSERVABLE_TYPE_IPV4.key, 'unknown-b', 'unknown-a'],
+        })
+      ).rejects.toThrow('Invalid observable type, key does not exist: unknown-a, unknown-b');
+    });
+
+    it('names all of exactly 10 unknown keys, without a count of more', async () => {
+      const unknownKeys = Array.from({ length: 10 }, (_, i) => `unknown-${i}`);
+
+      // An Error, unlike a string, must match the whole message, so text after the last key fails.
+      await expect(
+        validateObservableTypeKeysExist(mockCasesClient, {
+          caseOwner: 'securityFixture',
+          observableTypeKeys: unknownKeys,
+        })
+      ).rejects.toThrow(
+        new Error(`Invalid observable type, key does not exist: ${unknownKeys.join(', ')}`)
+      );
+    });
+
+    it('names at most 10 unknown keys', async () => {
+      const unknownKeys = Array.from({ length: 12 }, (_, i) => `unknown-${i}`);
+
+      await expect(
+        validateObservableTypeKeysExist(mockCasesClient, {
+          caseOwner: 'securityFixture',
+          observableTypeKeys: unknownKeys,
+        })
+      ).rejects.toThrow(
+        `Invalid observable type, key does not exist: ${unknownKeys.slice(0, 10).join(', ')} and 2 more`
       );
     });
   });

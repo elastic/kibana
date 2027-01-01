@@ -55,6 +55,8 @@ export default ({ loadTestFile, getService }: FtrProviderContext): void => {
     loadTestFile(require.resolve('./internal/observables_across_stores'));
     // The enabled writer runs separately under config_trial_observables_type_writes.ts.
     loadTestFile(require.resolve('./internal/observables_legacy_writes'));
+    // the bulk create route reports the observables it skipped; config_trial_observables_type_writes.ts covers the enabled writer
+    loadTestFile(require.resolve('./internal/bulk_create_observables'));
     // the case view lists observables of both stores a page at a time
     loadTestFile(require.resolve('./internal/find_observables'));
     // the cases list search finds cases by observable value in both stores

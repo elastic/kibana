@@ -27,6 +27,8 @@ import type {
   AddObservableRequest,
   UpdateObservableRequest,
   BulkAddObservablesRequest,
+  BulkCreateObservablesRequest,
+  BulkCreateObservablesResponse,
   BulkDeleteObservablesRequest,
   BulkGetObservablesRequest,
   CasesPatchResponse,
@@ -67,6 +69,7 @@ import { similar } from './similar';
 import {
   addObservable,
   bulkAddObservables,
+  bulkCreateObservables,
   bulkDeleteObservables,
   bulkGetObservables,
   deleteObservable,
@@ -184,6 +187,13 @@ export interface CasesSubClient {
    */
   bulkAddObservables(params: BulkAddObservablesRequest): Promise<Case>;
   /**
+   * Adds up to 1,000 observables to the case and lists the ones it skipped as repeats or over the limit
+   */
+  bulkCreateObservables(
+    caseId: string,
+    params: BulkCreateObservablesRequest
+  ): Promise<BulkCreateObservablesResponse>;
+  /**
    * Bulk deletes observables from the case
    */
   bulkDeleteObservables(params: BulkDeleteObservablesRequest): Promise<Case>;
@@ -226,6 +236,7 @@ const usageCounterByMethod = {
   updateObservable: 'update_observable',
   deleteObservable: 'delete_observable',
   bulkAddObservables: 'bulk_add_observables',
+  bulkCreateObservables: 'bulk_create_observables',
   bulkDeleteObservables: 'bulk_delete_observables',
   bulkGetObservables: null,
   findObservables: null,
@@ -303,6 +314,12 @@ export const createCasesSubClient = (
       usageCounterByMethod.bulkAddObservables,
       clientArgs,
       (params: BulkAddObservablesRequest) => bulkAddObservables(params, clientArgs, casesClient)
+    ),
+    bulkCreateObservables: withUsageCounter(
+      usageCounterByMethod.bulkCreateObservables,
+      clientArgs,
+      (caseId: string, params: BulkCreateObservablesRequest) =>
+        bulkCreateObservables(caseId, params, clientArgs, casesClient)
     ),
     bulkDeleteObservables: withUsageCounter(
       usageCounterByMethod.bulkDeleteObservables,
