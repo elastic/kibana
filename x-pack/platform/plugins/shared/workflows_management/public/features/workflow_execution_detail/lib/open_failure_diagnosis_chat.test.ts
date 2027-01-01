@@ -59,6 +59,32 @@ describe('openFailureDiagnosisChat', () => {
     expect(args.attachments[0].items.length).toBeGreaterThanOrEqual(4);
   });
 
+  describe('when the workflow editor is mounted', () => {
+    const openEditorChat = jest.fn();
+
+    afterEach(() => openEditorChat.mockReset());
+
+    it('opens the chat in the editor session', () => {
+      openFailureDiagnosisChat({
+        agentBuilder,
+        http,
+        contextPackage,
+        workflowName: 'Demo',
+        editorChat: { openChat: openEditorChat },
+      });
+
+      expect(openChat).not.toHaveBeenCalled();
+      expect(openEditorChat).toHaveBeenCalledTimes(1);
+      const args = openEditorChat.mock.calls[0][0];
+      expect(args.newConversation).toBe(true);
+      expect(args.autoSendInitialMessage).toBe(true);
+      expect(args.initialMessage).toContain('triage_overview');
+      expect(args.attachments).toHaveLength(1);
+      expect(args.attachments[0].type).toBe('group');
+      expect(args).not.toHaveProperty('sessionTag');
+    });
+  });
+
   it('renames the conversation after conversation id is set', async () => {
     openFailureDiagnosisChat({
       agentBuilder,

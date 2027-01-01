@@ -31,14 +31,16 @@ jest.mock('../build_step_executions_tree', () => ({
   injectChildWorkflowSteps: jest.fn((tree) => ({ tree, childStepExecutions: [] })),
 }));
 
+let mockDiagnoseState = 'd';
+const mockOpenDiagnose = jest.fn();
 jest.mock('../../lib/use_error_panel_diagnose_availability', () => ({
   useErrorPanelDiagnoseAvailability: () => ({
-    state: 'd',
-    rawState: 'd',
+    state: mockDiagnoseState,
+    rawState: mockDiagnoseState,
     requiredLicenseTier: 'enterprise',
     diagnoseFeatureEnabled: false,
     isDiagnoseHandoffInFlight: false,
-    openDiagnose: jest.fn(),
+    openDiagnose: mockOpenDiagnose,
     openLicenseManagement: jest.fn(),
     licenseManagementHref: '/app/management/license_management',
   }),
@@ -77,6 +79,7 @@ jest.mock('../step_execution_tree_row', () => ({
     arrivalPulse,
     onSelect,
     onToggleExpand,
+    onDiagnoseFailedStep,
     'data-test-subj': dataTestSubj = 'step-execution-tree-item-label',
   }: {
     stepId: string;
@@ -103,6 +106,7 @@ jest.mock('../step_execution_tree_row', () => ({
     arrivalPulse?: boolean;
     onSelect: () => void;
     onToggleExpand?: () => void;
+    onDiagnoseFailedStep?: () => void;
     'data-test-subj'?: string;
   }) => (
     <span
@@ -178,6 +182,13 @@ jest.mock('../step_execution_tree_row', () => ({
         <span data-test-subj="workflowFailedStepErrorPanel" aria-label={errorPanelAriaLabel}>
           {errorPanelMessageOverride ?? 'error'}
         </span>
+      ) : null}
+      {onDiagnoseFailedStep ? (
+        <button
+          type="button"
+          data-test-subj={`workflowFailedStepDiagnose-${stepId}`}
+          onClick={onDiagnoseFailedStep}
+        />
       ) : null}
       {usage && usage.totalTokens > 0 ? (
         <span data-test-subj="workflowStepTreeTokenUsage">{usage.totalTokens}</span>
@@ -261,8 +272,11 @@ describe('WorkflowStepExecutionTree', () => {
     isDangerousStatus: jest.Mock;
   };
 
-  const { buildStepExecutionsTree } = jest.requireMock('../build_step_executions_tree') as {
+  const { buildStepExecutionsTree, injectChildWorkflowSteps } = jest.requireMock(
+    '../build_step_executions_tree'
+  ) as {
     buildStepExecutionsTree: jest.Mock;
+    injectChildWorkflowSteps: jest.Mock;
   };
 
   // Helper function to create a mock step execution
@@ -2439,6 +2453,110 @@ describe('WorkflowStepExecutionTree', () => {
       );
 
       expect(screen.queryByText('Not run')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('diagnose', () => {
+    beforeEach(() => {
+      mockDiagnoseState = 'a';
+      isTerminalStatus.mockReturnValue(true);
+      isDangerousStatus.mockImplementation((s) => s === ExecutionStatus.FAILED);
+    });
+
+    afterEach(() => {
+      mockDiagnoseState = 'd';
+    });
+
+    it('sends the child run, not the parent, for a failed child workflow step', async () => {
+      const callStep = createMockStepExecution({
+        id: 'call-exec',
+        stepId: 'call',
+        stepType: 'workflow.execute',
+        workflowRunId: 'exec-123',
+        workflowId: 'workflow-123',
+        status: ExecutionStatus.FAILED,
+        error: { type: 'Error', message: 'child failed' },
+      });
+      // Same step name as a parent step, so a lookup in the parent definition would find the wrong one.
+      const childStep = createMockStepExecution({
+        id: 'child-fetch-exec',
+        stepId: 'fetch',
+        workflowRunId: 'child-exec-1',
+        workflowId: 'child-workflow',
+        status: ExecutionStatus.FAILED,
+        error: { type: 'Error', message: 'boom' },
+      });
+      buildStepExecutionsTree.mockReturnValue([
+        {
+          stepExecutionId: 'call-exec',
+          stepId: 'call',
+          stepType: 'workflow.execute',
+          executionIndex: 0,
+          status: ExecutionStatus.FAILED,
+          children: [],
+        },
+      ]);
+      injectChildWorkflowSteps.mockImplementationOnce(() => ({
+        tree: [
+          {
+            stepExecutionId: 'child-fetch-exec',
+            stepId: 'fetch',
+            stepType: 'action',
+            executionIndex: 0,
+            status: ExecutionStatus.FAILED,
+            isChildWorkflowStep: true,
+            children: [],
+          },
+        ],
+        childStepExecutions: [childStep],
+      }));
+
+      render(
+        <TestWrapper>
+          <WorkflowStepExecutionTree
+            execution={createMockExecution({
+              status: ExecutionStatus.FAILED,
+              stepExecutions: [
+                createMockStepExecution({ id: 'parent-fetch-exec', stepId: 'fetch' }),
+                callStep,
+              ],
+            })}
+            definition={createMockDefinition({
+              steps: [{ name: 'fetch', type: 'console', with: { message: 'parent' } }],
+            })}
+            childExecutionsMap={
+              new Map([
+                [
+                  'call-exec',
+                  {
+                    parentStepExecutionId: 'call-exec',
+                    workflowId: 'child-workflow',
+                    workflowName: 'Child Workflow',
+                    executionId: 'child-exec-1',
+                    status: ExecutionStatus.FAILED,
+                    stepExecutions: [childStep],
+                  },
+                ],
+              ])
+            }
+            onStepExecutionClick={mockOnStepExecutionClick}
+            selectedId={null}
+            error={null}
+          />
+        </TestWrapper>
+      );
+
+      await userEvent.click(screen.getByTestId('workflowFailedStepDiagnose-fetch'));
+
+      expect(mockOpenDiagnose).toHaveBeenCalledTimes(1);
+      const [{ contextPackage, workflowName }] = mockOpenDiagnose.mock.calls[0];
+      expect(workflowName).toBe('Child Workflow');
+      expect(contextPackage).toMatchObject({
+        workflowId: 'child-workflow',
+        executionId: 'child-exec-1',
+        calledBy: { workflowId: 'workflow-123', executionId: 'exec-123', stepId: 'call' },
+      });
+      expect(contextPackage.stepYaml).toBeNull();
     });
   });
 

@@ -152,6 +152,7 @@ export const buildDiagnosisAttachments = (
         workflowId: contextPackage.workflowId,
         executionId: contextPackage.executionId,
         stepId: contextPackage.stepId,
+        ...(contextPackage.calledBy != null ? { calledBy: contextPackage.calledBy } : {}),
       },
     })
   );
@@ -172,7 +173,32 @@ export const buildDiagnosisAttachments = (
  * Visible first user message for the diagnosis handoff. Omits the attempt-history
  * clause when that attachment is absent.
  */
-export const buildDiagnosisPrompt = (stepName: string, includeAttemptHistory: boolean): string => {
+export const buildDiagnosisPrompt = (
+  stepName: string,
+  includeAttemptHistory: boolean,
+  contextPackage?: Pick<DiagnosisContextPackage, 'workflowId' | 'calledBy'>
+): string => {
+  const prompt = buildStepDiagnosisPrompt(stepName, includeAttemptHistory);
+  const calledBy = contextPackage?.calledBy;
+  if (contextPackage == null || calledBy == null) {
+    return prompt;
+  }
+  const childWorkflowSentence = i18n.translate(
+    'workflows.executionFlyout.failedStep.diagnosePromptChildWorkflow',
+    {
+      defaultMessage:
+        'The step ran in the child workflow {childWorkflowId}, which step {parentStepId} of the workflow {parentWorkflowId} started. The cause can be in either workflow, for example an input the parent passes.',
+      values: {
+        childWorkflowId: contextPackage.workflowId,
+        parentStepId: calledBy.stepId,
+        parentWorkflowId: calledBy.workflowId,
+      },
+    }
+  );
+  return `${prompt} ${childWorkflowSentence}`;
+};
+
+const buildStepDiagnosisPrompt = (stepName: string, includeAttemptHistory: boolean): string => {
   if (includeAttemptHistory) {
     return i18n.translate('workflows.executionFlyout.failedStep.diagnosePromptWithAttempts', {
       defaultMessage:
@@ -215,7 +241,7 @@ export const buildDiagnosisHandoffOpenChatPayload = ({
 
   return {
     conversationTitle: buildDiagnosisConversationTitle(workflowName, stepName),
-    initialMessage: buildDiagnosisPrompt(stepName, includeAttemptHistory),
+    initialMessage: buildDiagnosisPrompt(stepName, includeAttemptHistory, contextPackage),
     sessionTag: `workflow-execution-diagnose:${contextPackage.executionId}:${contextPackage.stepId}`,
     attachments: buildDiagnosisAttachments(contextPackage),
   };

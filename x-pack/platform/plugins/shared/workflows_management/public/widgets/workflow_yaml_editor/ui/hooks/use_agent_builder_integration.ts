@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch } from 'react-redux-v7';
 import { v4 } from 'uuid';
 import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
@@ -24,6 +24,7 @@ import { setAiAssisted } from '../../../../entities/workflows/store/workflow_det
 import {
   AttachmentBridge,
   consumeSidebarRestoreFor,
+  EditorChatContext,
   findLinkedWorkflowAttachment,
   hasPersistedConversation,
   ProposalManager,
@@ -654,6 +655,19 @@ export const useAgentBuilderIntegration = ({
     };
   }, []);
 
+  // Lets other surfaces on this page, such as the failed-step "Diagnose with AI"
+  // action, open the chat in this editor's session.
+  const editorChatRef = useContext(EditorChatContext);
+  useEffect(() => {
+    if (!editorChatRef || !isEditorMounted || !workflowId || !agentBuilder || !isChatAccessible) {
+      return;
+    }
+    editorChatRef.current = { openChat: openAgentChat };
+    return () => {
+      editorChatRef.current = null;
+    };
+  }, [editorChatRef, isEditorMounted, workflowId, agentBuilder, isChatAccessible, openAgentChat]);
+
   return {
     openAgentChat,
     isAgentBuilderAvailable: agentBuilder != null && isChatAccessible,
@@ -694,6 +708,10 @@ const buildWorkflowAttachment = ({
 }) => ({
   id: attachmentId,
   type: WORKFLOW_YAML_ATTACHMENT_TYPE,
+  // The agent sees only this in its attachment list, so it names the workflow.
+  description: workflowId
+    ? `Workflow open in the editor: "${workflowName}" (id ${workflowId})`
+    : 'Workflow open in the editor (not saved yet)',
   // Lets a later session find this attachment. A workflow being created has no
   // id yet; `updateAttachmentOrigin` links it after the first save.
   ...(workflowId ? { origin: workflowId } : {}),

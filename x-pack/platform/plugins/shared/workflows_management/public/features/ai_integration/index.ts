@@ -19,6 +19,9 @@ export {
   getActiveProposalContent,
 } from './active_proposal_manager';
 
+export { EditorChatContext } from './active_editor_chat';
+export type { EditorChat, EditorChatOpenOptions } from './active_editor_chat';
+
 export { findLinkedWorkflowAttachment, WORKFLOW_EDITOR_ATTACHMENT_ID } from './attachment_link';
 
 export {
