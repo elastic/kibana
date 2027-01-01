@@ -135,7 +135,7 @@
     "@apidevtools/json-schema-ref-parser": "15.3.6",
     "@appland/sql-parser": "1.5.1",
     "@arizeai/openinference-semantic-conventions": "1.1.0",
-    "@atlaskit/pragmatic-drag-and-drop": "4.0.0",
+    "@atlaskit/pragmatic-drag-and-drop": "4.0.1",
     "@atlaskit/pragmatic-drag-and-drop-hitbox": "3.0.0",
     "@aws-sdk/client-bedrock-runtime": "3.1168.0",
     "@babel/plugin-transform-class-static-block": "7.28.3",
