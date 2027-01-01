@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { docLinksServiceMock } from '@kbn/core-doc-links-browser-mocks';
-import { themeServiceMock } from '@kbn/core-theme-browser-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';
+import { themeServiceMock } from '@kbn/core-theme-browser/mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
 import { injectionServiceMock } from '@kbn/core-di-mocks';
 import { executionContextServiceMock } from '@kbn/core-execution-context-browser-mocks';
@@ -26,7 +26,7 @@ import { securityServiceMock } from '@kbn/core-security-browser-mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
 import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-browser-mocks';
-import { pricingServiceMock } from '@kbn/core-pricing-browser-mocks';
+import { pricingServiceMock } from '@kbn/core-pricing-browser/mocks';
 import { userStorageServiceMock } from '@kbn/core-user-storage-browser-mocks';
 import { lazyObject } from '@kbn/lazy-object';
 

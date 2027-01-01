@@ -19,7 +19,7 @@ import {
 import { KibanaMigrator, type KibanaMigratorOptions } from './kibana_migrator';
 import { DocumentMigrator } from './document_migrator';
 import { ByteSizeValue } from '@kbn/config-schema';
-import { docLinksServiceMock } from '@kbn/core-doc-links-server-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import { lastValueFrom } from 'rxjs';
 import { runV2Migration } from './run_v2_migration';
 import { runZeroDowntimeMigration } from './zdt';

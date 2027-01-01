@@ -19,7 +19,7 @@ import { firstValueFrom, from } from 'rxjs';
 import { map, toArray } from 'rxjs';
 import { resolve } from 'path';
 import { ConfigService, Env } from '@kbn/config';
-import type { CoreContext } from '@kbn/core-base-server-internal';
+import type { CoreContext } from '@kbn/core-base-server/internal';
 import type { NodeInfo } from '@kbn/core-node-server';
 import type { KibanaGroup } from '@kbn/projects-solutions-groups';
 import { PluginType } from '@kbn/core-base-common';

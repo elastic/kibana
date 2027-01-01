@@ -11,6 +11,7 @@ import { InvalidAccessControlError } from '@kbn/entity-access-control';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { WorkflowsManagementApiActions } from '@kbn/workflows';
 import { WorkflowNotFoundError } from '@kbn/workflows/common/errors';
+import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
 import { WorkflowConflictError } from '@kbn/workflows-yaml';
 import {
   assertWorkflowOperation,
@@ -20,6 +21,7 @@ import {
 } from './workflow_access_control';
 import { WorkflowAccessDeniedError } from './workflow_access_denied_error';
 import { WorkflowIdentities } from './workflow_identities';
+import { transformStorageDocumentToWorkflowDto } from '../api/lib/workflow_dto_transform';
 import type { WorkflowProperties } from '../storage/workflow_storage';
 
 const makeDocument = (): WorkflowProperties => ({
@@ -36,6 +38,7 @@ const makeDocument = (): WorkflowProperties => ({
   valid: true,
   created_at: '2026-09-10T00:00:00.000Z',
   updated_at: '2026-09-10T00:00:00.000Z',
+  workflowUid: 'wf-uid-1',
   owner_id: 'owner',
   access_control: { access_mode: 'private', entries: [] },
 });
@@ -127,9 +130,23 @@ describe('WorkflowAccessControlService', () => {
         elasticsearch: { cluster: ['manage_security'], index: {} },
       });
       expect(results[0].run_as_permissions).toEqual({
-        owner: { allowed: true },
-        initiator: { allowed: true },
+        owner: { allowed: false },
+        initiator: { allowed: false },
         service_account: { allowed: false, reason: 'needs_bind_permission' },
+      });
+    });
+
+    it('allows only the supported mode for a creator with the flag enabled', async () => {
+      const enabled = new WorkflowAccessControlService(
+        core,
+        crud,
+        authz,
+        new WorkflowIdentities(() => core, true)
+      );
+      expect((await enabled.toDto(document, request)).run_as_permissions).toEqual({
+        owner: { allowed: true },
+        initiator: { allowed: false },
+        service_account: { allowed: true },
       });
     });
 
@@ -171,7 +188,7 @@ describe('WorkflowAccessControlService', () => {
       expect(dto.run_as_permissions?.initiator.allowed).toBe(false);
     });
 
-    it('never infers a missing owner from the ACL or createdBy', async () => {
+    it('lets the legacy ACL owner_id opt in without inferring from createdBy or corrupt user modes', async () => {
       const legacy = makeDocument();
       expect(await service.toDto(legacy, request)).not.toHaveProperty('run_as_permissions');
       const enabled = new WorkflowAccessControlService(
@@ -180,12 +197,69 @@ describe('WorkflowAccessControlService', () => {
         authz,
         new WorkflowIdentities(() => core, true)
       );
-      const dto = await enabled.toDto(legacy, request);
-      expect(dto.run_as_permissions?.owner).toEqual({
+      const asOwner = await enabled.toDto(legacy, request);
+      expect(asOwner.run_as_permissions?.owner).toEqual({ allowed: true });
+      expect(asOwner.run_as_permissions?.service_account.allowed).toBe(true);
+
+      const asOther = await enabled.toDto({ ...legacy, owner_id: 'other-owner' }, request);
+      expect(asOther.run_as_permissions?.owner).toEqual({
+        allowed: false,
+        reason: 'not_owner',
+      });
+
+      const noAclOwner = await enabled.toDto({ ...legacy, owner_id: undefined }, request);
+      expect(noAclOwner.run_as_permissions?.owner).toEqual({
         allowed: false,
         reason: 'owner_has_no_profile',
       });
-      expect(dto.run_as_permissions?.service_account.allowed).toBe(true);
+
+      const corruptOwnerMode = await enabled.toDto(
+        {
+          ...legacy,
+          definition: { ...legacy.definition!, settings: { run_as: 'owner' } },
+        },
+        request
+      );
+      expect(corruptOwnerMode.run_as_permissions?.owner).toEqual({
+        allowed: false,
+        reason: 'owner_has_no_profile',
+      });
+
+      const corruptInvalidDraft = await enabled.toDto(
+        {
+          ...legacy,
+          definition: null,
+          yaml: 'name: Draft\nsettings:\n  run_as: owner\n',
+        },
+        request
+      );
+      expect(corruptInvalidDraft.run_as_permissions?.owner).toEqual({
+        allowed: false,
+        reason: 'owner_has_no_profile',
+      });
+
+      const globalDto = transformStorageDocumentToWorkflowDto('wf-global', {
+        ...legacy,
+        spaceId: GLOBAL_WORKFLOW_SPACE_ID,
+      });
+      expect(globalDto).not.toHaveProperty('spaceId');
+      const globalWorkflow = await enabled.toDto(globalDto, request, 'default');
+      expect(globalWorkflow.run_as_permissions).toEqual({
+        owner: { allowed: false },
+        initiator: { allowed: false },
+        service_account: { allowed: false },
+      });
+
+      const missingUid = await enabled.toDto({ ...legacy, workflowUid: undefined }, request);
+      expect(missingUid.run_as_permissions?.owner).toEqual({
+        allowed: false,
+        reason: 'missing_workflow_uid',
+      });
+      expect(missingUid.run_as_permissions?.initiator).toEqual({
+        allowed: false,
+        reason: 'missing_workflow_uid',
+      });
+      expect(missingUid.run_as_permissions?.service_account.allowed).toBe(true);
     });
   });
 
