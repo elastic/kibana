@@ -21,32 +21,9 @@ export interface CreateFilterControlOptions {
 }
 
 /**
- * Builds a declarative toolbar control for a registered filter dimension.
- *
- * Registering a filter via `features.filters` powers KQL search and facet
- * counts; it does **not** render a toolbar control. Call this to obtain a
- * component for the `<Filters>` slot, placing it wherever it belongs:
- *
- * @example
- * ```tsx
- * const TypeFilter = createFilterControl(typeFilter, {
- *   renderOptionContent: ({ label, value }) => (
- *     <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
- *       <EuiIcon type={iconByValue.get(value) ?? 'empty'} />
- *       <span>{label}</span>
- *     </EuiFlexGroup>
- *   ),
- * });
- *
- * <Filters>
- *   <Filters.Tags />
- *   <TypeFilter />
- *   <Filters.Sort />
- * </Filters>
- * ```
- *
- * Returns a fresh component each call, so memoize (or define at module scope)
- * for a stable identity — mirrors `useRecentlyAccessedDecoration`.
+ * Builds a toolbar control for a filter registered in `features.filters`. Returns a new component
+ * on each call, so define it at module scope.
+ * @see {@link https://github.com/elastic/kibana/blob/main/docs-dev/content-list/toolbar.md#add-a-custom-filter | Add a custom filter}
  */
 export const createFilterControl = (
   filterDefinition: ResolvedContentListFilter,

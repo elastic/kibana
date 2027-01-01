@@ -11,17 +11,8 @@ import type { DataSourceConfig } from '../datasource';
 import type { ContentListItemConfig } from '../item';
 
 /**
- * Identity configuration for content lists.
- *
- * At least one of `id` or `queryKeyScope` must be provided:
- *
- * - **`id` only**: `queryKeyScope` is derived as `${id}-listing`. Use when you want a simple
- *   identifier that also serves as the cache key base.
- *
- * - **`queryKeyScope` only**: Use when you only need cache isolation without a semantic identifier.
- *
- * - **Both**: `queryKeyScope` is used for caching/persistence, `id` is available for other
- *   purposes (e.g., `data-test-subj`, analytics).
+ * List identity: pass `id`, `queryKeyScope`, or both. `queryKeyScope` defaults to `${id}-listing`.
+ * @see {@link https://github.com/elastic/kibana/blob/main/docs-dev/content-list/providers.md#give-the-list-an-identity | Give the list an identity}
  */
 export type ContentListIdentity =
   | { id: string; queryKeyScope?: string }

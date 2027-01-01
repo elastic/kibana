@@ -20,12 +20,6 @@ export {
   DASHBOARD_MOCK_SEARCH_RESPONSE,
 } from './dashboards';
 
-// Maps
-export { type MapMockItem, MOCK_MAPS } from './maps';
-
-// Files
-export { type FileMockItem, MOCK_FILES } from './files';
-
 // Visualizations
 export { type VisualizationMockItem, MOCK_VISUALIZATIONS } from './visualizations';
 
@@ -38,8 +32,6 @@ export {
   createSimpleMockFindItems,
   extractTagIds,
   mockFindDashboards,
-  mockFindMaps,
-  mockFindFiles,
   mockFindVisualizations,
   NULL_USER,
 } from './helpers';

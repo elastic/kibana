@@ -163,34 +163,9 @@ export const EditAction = action.createPreset({ name: 'edit', resolve: buildEdit
 export const DeleteAction = action.createPreset({ name: 'delete', resolve: buildDeleteAction });
 
 /**
- * Content editor (view details) action preset component for `ContentListTable`.
- *
- * Declarative — renders nothing on its own. Opens the content editor flyout
- * for the row when clicked. The handler is sourced from
- * `features.contentEditor.open` on the provider, not from `item.actions`.
- *
- * Renders the row icon only when `features.contentEditor.open` is set on
- * the provider. When unset (no editor wired), the action skips itself and
- * the table omits the icon entirely — no consumer-side gating is needed.
- *
- * The user-facing label remains `'View details'`. The internal `ContentEditor`
- * naming reflects the action's actual scope (a list-level editor opened
- * against a row), which matters when consumers reach for `Action.ContentEditor`
- * in TypeScript autocomplete.
- *
- * @example
- * ```tsx
- * const { Column, Action } = ContentListTable;
- *
- * <ContentListTable>
- *   <Column.Name />
- *   <Column.Actions>
- *     <Action.Edit />
- *     <Action.ContentEditor />
- *     <Action.Delete />
- *   </Column.Actions>
- * </ContentListTable>
- * ```
+ * "View details" row action that opens the Content Editor. Renders only when the provider sets
+ * `features.contentEditor.open`.
+ * @see {@link https://github.com/elastic/kibana/blob/main/docs-dev/content-list/actions.md | Actions and selection}
  */
 export const ContentEditorAction = action.createPreset({
   name: 'contentEditor',

@@ -35,9 +35,7 @@ const DEFAULT_NAME_COLUMN_TITLE = i18n.translate(
  * is the only way to lock the column. The `ContentListTable` then appends
  * a trailing CSS pseudo-cell (`tr::after { display: table-cell; }`) to
  * absorb the leftover slack, putting the trailing whitespace after the
- * populated columns instead of inside the Name cell. See the package
- * README's "Defaults" section for the full width / minWidth / maxWidth
- * contract.
+ * populated columns instead of inside the Name cell.
  *
  * On viewports narrower than the sum of all column widths, the browser
  * shrinks `Column.Name` first (because it has the most slack to give up
@@ -47,6 +45,8 @@ const DEFAULT_NAME_COLUMN_TITLE = i18n.translate(
  * a media-query CSS override (`cssWideViewportNameWidth` in
  * `content_list_table.tsx`) so users with wide displays see more of the
  * title — the trailing pseudo-cell still absorbs whatever remains.
+ *
+ * @see {@link https://github.com/elastic/kibana/blob/main/docs-dev/content-list/table.md#size-and-sort-columns | Size and sort columns}
  */
 const DEFAULT_NAME_WIDTH = '64em';
 
@@ -207,7 +207,7 @@ export const buildNameColumn = (
  *   <Column.Name
  *     showDescription={false}
  *     showTags
- *     width="50%"
+ *     width="40em"
  *   />
  * </ContentListTable>
  * ```

@@ -76,6 +76,7 @@ export type {
   UseDeleteConfirmationOptions,
   BulkActionPartition,
   BulkActionSkippedItem,
+  FindItemsFn,
   FindItemsParams,
   FindItemsResult,
   DataSourceConfig,

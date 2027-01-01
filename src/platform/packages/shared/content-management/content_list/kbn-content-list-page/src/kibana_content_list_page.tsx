@@ -104,8 +104,8 @@ const KibanaContentListPageHeader = ({
 export interface KibanaContentListPageSectionProps {
   children: ReactNode;
   /**
-   * Accessible name for the section. Use it when the page heading is rendered
-   * outside this page. Takes precedence over `aria-labelledby`.
+   * Accessible name for the section. Set it when `AppHeader` renders the page
+   * heading. Takes precedence over `aria-labelledby`.
    */
   'aria-label'?: string;
   /**
@@ -146,11 +146,7 @@ const KibanaContentListPageSection = ({
 // ---------------------------------------------------------------------------
 
 export interface KibanaContentListPageProps {
-  /**
-   * Page content. Compose with {@link KibanaContentListPage.Header} and
-   * {@link KibanaContentListPage.Section} for consistent page chrome and
-   * `aria-labelledby` wiring.
-   */
+  /** Page content, usually one or more {@link KibanaContentListPage.Section} elements. */
   children: ReactNode;
   /**
    * Override the heading element `id` shared between {@link KibanaContentListPage.Header}
@@ -202,55 +198,8 @@ const KibanaContentListPageRoot = ({
 };
 
 /**
- * Kibana-specific page shell for content listing pages.
- *
- * A thin wrapper over {@link KibanaPageTemplate} that wires up a shared heading
- * `id` and `data-test-subj` for child components. Use the compound components
- * to build the page:
- *
- * - {@link KibanaContentListPage.Header} — page title, description, and actions.
- * - {@link KibanaContentListPage.Section} — a labelled `KibanaPageTemplate.Section`.
- * - {@link KibanaContentListPage.ActiveTab} — resolves the content of the tab selected by the application.
- *
- * The page renders full-width by default (`restrictWidth={false}`). The
- * `ContentListTable` column presets each have their own `maxWidth` cap, so
- * trailing whitespace lives inside the table rather than as a centred
- * page-section gutter. Pass `restrictWidth={true}` (or a specific
- * number/string) to opt back into a centred page chrome.
- *
- * @example
- * ```tsx
- * <KibanaContentListPage>
- *   <KibanaContentListPage.Header title="Maps" actions={<CreateButton />} />
- *   <KibanaContentListPage.Section>
- *     <ContentList>
- *       <ContentListToolbar />
- *       <ContentListTable title="Maps" />
- *       <ContentListFooter />
- *     </ContentList>
- *   </KibanaContentListPage.Section>
- * </KibanaContentListPage>
- * ```
- *
- * @example Restrict the page width (legacy 1200px chrome)
- * ```tsx
- * <KibanaContentListPage restrictWidth>
- *   <KibanaContentListPage.Header title="Maps" />
- *   <KibanaContentListPage.Section>{...}</KibanaContentListPage.Section>
- * </KibanaContentListPage>
- * ```
- *
- * @example Tabbed listing with the page heading rendered by `AppHeader`
- * ```tsx
- * <AppHeader title="Dashboards" tabs={headerTabs} />
- * <KibanaContentListPage>
- *   <KibanaContentListPage.Section aria-label="Dashboards">
- *     <KibanaSectionErrorBoundary key={activeTabId} sectionName="Dashboards">
- *       <KibanaContentListPage.ActiveTab tabs={tabs} activeTabId={activeTabId} />
- *     </KibanaSectionErrorBoundary>
- *   </KibanaContentListPage.Section>
- * </KibanaContentListPage>
- * ```
+ * Page shell for a route-level content list, rendered after `AppHeader`.
+ * @see {@link https://github.com/elastic/kibana/blob/main/docs-dev/content-list/layouts.md | Page layouts}
  */
 export const KibanaContentListPage = Object.assign(KibanaContentListPageRoot, {
   Header: KibanaContentListPageHeader,

@@ -52,8 +52,8 @@ export type TableListViewProps<T extends UserContentCommonSchema = UserContentCo
 };
 
 /**
- * @deprecated Use `KibanaContentListPage` from `@kbn/content-list-page` with `ContentList` from `@kbn/content-list` for new listings.
- * @see {@link https://github.com/elastic/kibana/blob/main/src/platform/packages/shared/content-management/content_list/kbn-content-list-page/README.md | Content List page guide}
+ * @deprecated Use `AppHeader` with `KibanaContentListPage.Section` and `ContentList` for new listing pages.
+ * @see {@link https://github.com/elastic/kibana/blob/main/docs-dev/content-list/layouts.md | Content List page guide}
  */
 export const TableListView = <T extends UserContentCommonSchema>({
   title,

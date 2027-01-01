@@ -51,7 +51,7 @@ export interface FilterFacetParams {
  *
  * How the implementation accesses the item set is provider-specific:
  * - Client provider: captures `getItems()` from the strategy via closure.
- * - Server provider: calls a server aggregation endpoint, ignoring items.
+ * - `ContentListProvider`: typically calls a server aggregation endpoint.
  */
 export interface FilterFacetConfig<T = unknown> {
   /**

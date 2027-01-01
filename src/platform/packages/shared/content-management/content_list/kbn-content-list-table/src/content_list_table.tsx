@@ -70,8 +70,8 @@ export interface ContentListTableProps {
    */
   noItemsMessage?: ReactNode;
   /**
-   * Column components as children.
-   * If no children provided, defaults to Name column.
+   * Column components as children. Without children, the table renders Name,
+   * Last updated, and Actions when actions are available.
    */
   children?: ReactNode;
   /**
@@ -256,45 +256,6 @@ const cssActionsCellNoWrap = css`
   }
 `;
 
-/**
- * ContentListTable - Table renderer for content listings.
- *
- * Integrates with EUI's EuiBasicTable and ContentListProvider for state management.
- * Supports configurable columns via compound components, row selection with
- * checkboxes, and empty states.
- *
- * Selection checkboxes are automatically added when `features.selection` is enabled
- * (the default). Selection state is managed by the provider and accessible to the
- * toolbar for bulk actions via {@link useContentListSelection}.
- *
- * @example Basic usage (defaults to Name column)
- * ```tsx
- * <ContentListProvider {...config}>
- *   <ContentListTable title="Dashboards" />
- * </ContentListProvider>
- * ```
- *
- * @example With actions column
- * ```tsx
- * const { Column, Action } = ContentListTable;
- *
- * <ContentListTable title="My Dashboards">
- *   <Column.Name />
- *   <Column.Actions>
- *     <Action.Edit />
- *     <Action.Delete />
- *   </Column.Actions>
- * </ContentListTable>
- * ```
- *
- * @example With selection and toolbar
- * ```tsx
- * <ContentListProvider {...config}>
- *   <ContentListToolbar />
- *   <ContentListTable title="Dashboards" />
- * </ContentListProvider>
- * ```
- */
 const DEFAULT_NO_ITEMS_MESSAGE = (
   <span data-test-subj="contentListNoResults">
     {i18n.translate('contentManagement.contentList.table.noItemsMessage', {
@@ -404,6 +365,10 @@ export const Action = Object.assign(BaseAction, {
   ContentEditor: ContentEditorAction,
 });
 
+/**
+ * Table for a Content List.
+ * @see {@link https://github.com/elastic/kibana/blob/main/docs-dev/content-list/table.md | Tables and columns}
+ */
 export const ContentListTable = Object.assign(ContentListTableComponent, {
   Column,
   Action,

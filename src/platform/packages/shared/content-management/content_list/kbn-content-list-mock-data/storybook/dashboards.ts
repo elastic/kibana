@@ -22,28 +22,7 @@ export interface DashboardMockItem extends UserContentCommonSchema {
   canFavorite: true;
 }
 
-/**
- * Mock dashboard items.
- *
- * The set is deliberately tuned to span the name-cell content permutation
- * matrix — short/long title × empty/short/long description × no/few/many
- * tags — so every story that consumes `MOCK_DASHBOARDS` exercises the
- * column-stack (narrow) and wrap-on-overflow row (≥ 2560px) layouts
- * without a dedicated fixture. Each entry's leading comment names its
- * permutation; the matrix uses `t{s,m,l}` for title length, `d{0,s,l}`
- * for description length, and `g{0,f,m}` for tag count.
- *
- * Pinned IDs preserved for story call-sites:
- *
- * - `dashboard-001`, `dashboard-003`, `dashboard-007` — initial favorites
- *   (see `services.ts` and `dashboard_listing.stories.tsx`).
- * - `dashboard-002`, `dashboard-005` — managed dashboards used by the
- *   bulk-delete partition story.
- */
 export const MOCK_DASHBOARDS: DashboardMockItem[] = [
-  // ts-ds-gm — sparse-but-favorited (short title, short description, many
-  // tags). At wide viewports this row collapses tightly onto one line,
-  // demonstrating the "pull cells together" intent of the row layout.
   {
     id: 'dashboard-001',
     type: 'dashboard',
@@ -67,8 +46,6 @@ export const MOCK_DASHBOARDS: DashboardMockItem[] = [
     managed: false,
     canFavorite: true,
   },
-  // tl-ds-gf — managed long-title row. Exercises wrap behavior with a
-  // title that alone consumes most of the cell width.
   {
     id: 'dashboard-002',
     type: 'dashboard',
@@ -88,9 +65,6 @@ export const MOCK_DASHBOARDS: DashboardMockItem[] = [
     managed: true,
     canFavorite: true,
   },
-  // ts-dl-gf — short title + long description (favorited). At wide
-  // viewports the long description wraps within the cell, while the short
-  // title and few tags stay inline.
   {
     id: 'dashboard-003',
     type: 'dashboard',
@@ -108,8 +82,6 @@ export const MOCK_DASHBOARDS: DashboardMockItem[] = [
     managed: false,
     canFavorite: true,
   },
-  // tl-dl-gf — the prototypical "rich" row. At wide viewports the title
-  // sits on its own line and the description wraps below.
   {
     id: 'dashboard-004',
     type: 'dashboard',
@@ -128,8 +100,6 @@ export const MOCK_DASHBOARDS: DashboardMockItem[] = [
     managed: false,
     canFavorite: true,
   },
-  // tm-ds-g0 — managed medium-title row with a short description and no
-  // tags. Visually quiet but still stacks in narrow viewports.
   {
     id: 'dashboard-005',
     type: 'dashboard',
@@ -145,9 +115,6 @@ export const MOCK_DASHBOARDS: DashboardMockItem[] = [
     managed: false,
     canFavorite: true,
   },
-  // ts-d0-g0 — most-sparse row: title only, nothing else. At wide
-  // viewports there is nothing to wrap so the cell renders a single
-  // inline element.
   {
     id: 'dashboard-006',
     type: 'dashboard',
@@ -163,9 +130,6 @@ export const MOCK_DASHBOARDS: DashboardMockItem[] = [
     managed: false,
     canFavorite: true,
   },
-  // tl-dl-gm — favorited kitchen-sink row: long title + long description
-  // + many tags. At wide viewports each part wraps to its own line,
-  // mirroring the narrow-viewport column stack.
   {
     id: 'dashboard-007',
     type: 'dashboard',
@@ -190,8 +154,6 @@ export const MOCK_DASHBOARDS: DashboardMockItem[] = [
     managed: false,
     canFavorite: true,
   },
-  // ts-ds-gf — baseline short/short/few row, the most "typical" content
-  // shape.
   {
     id: 'dashboard-008',
     type: 'dashboard',
@@ -207,8 +169,6 @@ export const MOCK_DASHBOARDS: DashboardMockItem[] = [
     managed: false,
     canFavorite: true,
   },
-  // tm-d0-gf — medium title + no description + few tags. Exercises the
-  // "tags only" wrap behavior (tags fill the row alongside the title).
   {
     id: 'dashboard-009',
     type: 'dashboard',
@@ -225,8 +185,6 @@ export const MOCK_DASHBOARDS: DashboardMockItem[] = [
     managed: false,
     canFavorite: true,
   },
-  // tl-ds-gm — long title + short description + many tags. Title and tag
-  // chain compete for horizontal space when the row tries to pack inline.
   {
     id: 'dashboard-010',
     type: 'dashboard',

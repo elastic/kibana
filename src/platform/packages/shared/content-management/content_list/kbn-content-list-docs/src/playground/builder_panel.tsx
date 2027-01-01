@@ -21,15 +21,13 @@ import {
   EuiSpacer,
   EuiSuperSelect,
   EuiText,
-  EuiToolTip,
   useGeneratedHtmlId,
 } from '@elastic/eui';
 
 import type { PlaygroundAction, PlaygroundState } from './playground_state';
-import { FILTER_DEFINITIONS } from './playground_state';
 import { BASE_FONT, JsxPropBlock, JsxPropDisplay, JsxTag } from './jsx_tag';
-import { ColumnCard, DraggableCard } from './column_card';
-import { ComponentPalette } from './component_palette';
+import { ColumnCard } from './column_card';
+import { ComponentControls } from './component_controls';
 
 // =============================================================================
 // Styles
@@ -83,13 +81,15 @@ const InlineText = ({ defaultValue, onSave, label }: InlineTextProps) => (
 
 interface InlineCheckboxProps {
   id: string;
+  label: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
 }
 
-const InlineCheckbox = ({ id, checked, onChange }: InlineCheckboxProps) => (
+const InlineCheckbox = ({ id, label, checked, onChange }: InlineCheckboxProps) => (
   <EuiCheckbox
     id={id}
+    aria-label={label}
     checked={checked}
     onChange={(e) => onChange(e.target.checked)}
     css={inlineCheckboxCss}
@@ -100,19 +100,10 @@ const InlineCheckbox = ({ id, checked, onChange }: InlineCheckboxProps) => (
 // BuilderPanel
 // =============================================================================
 
-/**
- * The full JSX-tree-shaped builder panel.
- *
- * Renders the component tree as indented JSX tags with inline controls for
- * provider props, droppable zones for table columns and toolbar filters,
- * and a palette of available components at the bottom.
- */
 export const BuilderPanel = ({ state, dispatch }: BuilderPanelProps) => {
   const idPrefix = useGeneratedHtmlId({ prefix: 'builder' });
 
-  const { provider, features, item, table, toolbar, data } = state;
-
-  const activeActions = table.columns.find((c) => c.type === 'actions')?.actions ?? [];
+  const { provider, features, item, table, data } = state;
   const [providerExpanded, setProviderExpanded] = useState(true);
 
   return (
@@ -190,15 +181,7 @@ export const BuilderPanel = ({ state, dispatch }: BuilderPanelProps) => {
 
       <EuiSpacer size="s" />
 
-      {/* ── Palette ────────────────────────────────────────────────── */}
-      <ComponentPalette
-        activeColumns={table.columns}
-        activeFilters={toolbar.filters}
-        activeActions={activeActions}
-        onAddColumn={(type) => dispatch({ type: 'ADD_COLUMN', columnType: type })}
-        onAddFilter={(type) => dispatch({ type: 'ADD_FILTER', filterType: type })}
-        onAddAction={(type) => dispatch({ type: 'ADD_ACTION', actionType: type })}
-      />
+      <ComponentControls columns={table.columns} dispatch={dispatch} />
 
       <EuiSpacer size="m" />
 
@@ -231,6 +214,7 @@ export const BuilderPanel = ({ state, dispatch }: BuilderPanelProps) => {
         <JsxPropDisplay name="isReadOnly">
           <InlineCheckbox
             id={`${idPrefix}-isReadOnly`}
+            label="Read-only"
             checked={provider.isReadOnly}
             onChange={(v) => dispatch({ type: 'SET_PROVIDER_PROP', key: 'isReadOnly', value: v })}
           />
@@ -241,22 +225,9 @@ export const BuilderPanel = ({ state, dispatch }: BuilderPanelProps) => {
           <JsxPropDisplay name="getHref">
             <InlineCheckbox
               id={`${idPrefix}-getHref`}
+              label="Link item names"
               checked={item.getHref}
-              onChange={(v) => dispatch({ type: 'SET_ITEM_PROP', key: 'getHref', value: v })}
-            />
-          </JsxPropDisplay>
-          <JsxPropDisplay name="actions.edit">
-            <InlineCheckbox
-              id={`${idPrefix}-onEdit`}
-              checked={item.onEdit}
-              onChange={(v) => dispatch({ type: 'SET_ITEM_PROP', key: 'onEdit', value: v })}
-            />
-          </JsxPropDisplay>
-          <JsxPropDisplay name="actions.delete">
-            <InlineCheckbox
-              id={`${idPrefix}-onDelete`}
-              checked={item.onDelete}
-              onChange={(v) => dispatch({ type: 'SET_ITEM_PROP', key: 'onDelete', value: v })}
+              onChange={(v) => dispatch({ type: 'SET_ITEM_HREF', value: v })}
             />
           </JsxPropDisplay>
         </JsxPropBlock>
@@ -266,6 +237,7 @@ export const BuilderPanel = ({ state, dispatch }: BuilderPanelProps) => {
           <JsxPropDisplay name="sorting">
             <InlineCheckbox
               id={`${idPrefix}-sorting`}
+              label="Sorting"
               checked={features.sorting}
               onChange={(v) => dispatch({ type: 'SET_FEATURE', key: 'sorting', value: v })}
             />
@@ -273,6 +245,7 @@ export const BuilderPanel = ({ state, dispatch }: BuilderPanelProps) => {
           <JsxPropDisplay name="pagination">
             <InlineCheckbox
               id={`${idPrefix}-pagination`}
+              label="Pagination"
               checked={features.pagination}
               onChange={(v) => dispatch({ type: 'SET_FEATURE', key: 'pagination', value: v })}
             />
@@ -280,6 +253,7 @@ export const BuilderPanel = ({ state, dispatch }: BuilderPanelProps) => {
           <JsxPropDisplay name="search">
             <InlineCheckbox
               id={`${idPrefix}-search`}
+              label="Search"
               checked={features.search}
               onChange={(v) => dispatch({ type: 'SET_FEATURE', key: 'search', value: v })}
             />
@@ -287,6 +261,7 @@ export const BuilderPanel = ({ state, dispatch }: BuilderPanelProps) => {
           <JsxPropDisplay name="starred">
             <InlineCheckbox
               id={`${idPrefix}-starred`}
+              label="Starred"
               checked={features.starred}
               onChange={(v) => dispatch({ type: 'SET_FEATURE', key: 'starred', value: v })}
             />
@@ -294,6 +269,7 @@ export const BuilderPanel = ({ state, dispatch }: BuilderPanelProps) => {
           <JsxPropDisplay name="tags">
             <InlineCheckbox
               id={`${idPrefix}-tags`}
+              label="Tags"
               checked={features.tags}
               onChange={(v) => dispatch({ type: 'SET_FEATURE', key: 'tags', value: v })}
             />
@@ -301,15 +277,9 @@ export const BuilderPanel = ({ state, dispatch }: BuilderPanelProps) => {
           <JsxPropDisplay name="userProfiles">
             <InlineCheckbox
               id={`${idPrefix}-userProfiles`}
+              label="User profiles"
               checked={features.userProfiles}
               onChange={(v) => dispatch({ type: 'SET_FEATURE', key: 'userProfiles', value: v })}
-            />
-          </JsxPropDisplay>
-          <JsxPropDisplay name="contentEditor.open">
-            <InlineCheckbox
-              id={`${idPrefix}-contentEditor`}
-              checked={features.contentEditor}
-              onChange={(v) => dispatch({ type: 'SET_FEATURE', key: 'contentEditor', value: v })}
             />
           </JsxPropDisplay>
         </JsxPropBlock>
@@ -322,55 +292,10 @@ export const BuilderPanel = ({ state, dispatch }: BuilderPanelProps) => {
         </JsxPropBlock>
       </JsxTag>
 
-      {/* ── Toolbar (child of ContentList) ───────────────────────── */}
-      {toolbar.filters.length === 0 ? (
-        <JsxTag name="ContentListToolbar" selfClosing indent={2} />
-      ) : (
-        <>
-          <JsxTag name="ContentListToolbar" indent={2} />
-
-          <div css={nestedContentCss}>
-            <JsxTag name="Filters" indent={0} />
-
-            <EuiDroppable droppableId="filters" type="FILTER" spacing="s">
-              {toolbar.filters.map((filter, idx) => {
-                const def = FILTER_DEFINITIONS.find((d) => d.type === filter.type);
-                return (
-                  <EuiDraggable
-                    key={filter.instanceId}
-                    index={idx}
-                    draggableId={filter.instanceId}
-                    customDragHandle
-                    hasInteractiveChildren
-                    spacing="s"
-                  >
-                    {(provided) => (
-                      <DraggableCard
-                        label={def?.label ?? filter.type}
-                        dragHandleProps={provided.dragHandleProps}
-                        onRemove={() =>
-                          dispatch({ type: 'REMOVE_FILTER', instanceId: filter.instanceId })
-                        }
-                      />
-                    )}
-                  </EuiDraggable>
-                );
-              })}
-            </EuiDroppable>
-
-            <JsxTag name="Filters" closing indent={0} />
-          </div>
-
-          <JsxTag name="ContentListToolbar" closing indent={2} />
-        </>
-      )}
+      <JsxTag name="ContentListToolbar" selfClosing indent={2} />
 
       {/* ── Table (child of ContentList) ─────────────────────────── */}
-      {table.columns.length === 0 ? (
-        <EuiToolTip content="No explicit columns — default columns are displayed.">
-          <JsxTag name="ContentListTable" selfClosing indent={2} />
-        </EuiToolTip>
-      ) : (
+      {table.columns.length > 0 && (
         <>
           <JsxTag name="ContentListTable" indent={2} />
 
@@ -392,21 +317,6 @@ export const BuilderPanel = ({ state, dispatch }: BuilderPanelProps) => {
                       onUpdate={(instanceId, props) =>
                         dispatch({ type: 'UPDATE_COLUMN_PROPS', instanceId, props })
                       }
-                      onRemove={(instanceId) => dispatch({ type: 'REMOVE_COLUMN', instanceId })}
-                      onRemoveAction={(instanceId) =>
-                        dispatch({ type: 'REMOVE_ACTION', instanceId })
-                      }
-                      warning={
-                        col.type === 'actions' &&
-                        !item.onEdit &&
-                        !item.onDelete &&
-                        !features.contentEditor &&
-                        !col.actions.some(
-                          (a) => !['edit', 'delete', 'contentEditor'].includes(a.type)
-                        )
-                          ? 'This column is hidden because no row entry points are wired (actions.edit, actions.delete, features.contentEditor.open) and no custom actions are present.'
-                          : undefined
-                      }
                     />
                   )}
                 </EuiDraggable>
@@ -415,11 +325,9 @@ export const BuilderPanel = ({ state, dispatch }: BuilderPanelProps) => {
           </div>
 
           <JsxTag name="ContentListTable" closing indent={2} />
+          <JsxTag name="ContentListFooter" selfClosing indent={2} />
         </>
       )}
-
-      {/* ── Footer (child of ContentList) ────────────────────────── */}
-      <JsxTag name="ContentListFooter" selfClosing indent={2} />
 
       <JsxTag name="ContentList" closing indent={1} />
       <JsxTag name="ContentListProvider" closing indent={0} />

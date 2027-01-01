@@ -27,9 +27,18 @@ const preview: Preview = {
     controls: { expanded: true },
     options: {
       storySort: {
+        includeNames: true,
         order: [
           'Content List',
-          ['Playground', 'Core Features', 'Core Features + Tags', '*', 'Components'],
+          [
+            'Playground',
+            'Layouts',
+            ['Core features list', 'Minimal list', '*'],
+            'Table',
+            'Toolbar',
+            'States',
+            '*',
+          ],
           '*',
         ],
       },

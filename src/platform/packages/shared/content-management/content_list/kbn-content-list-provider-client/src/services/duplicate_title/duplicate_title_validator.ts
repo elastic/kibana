@@ -84,9 +84,9 @@ const defaultDuplicateTitleWarning = (value: string): string =>
  *     dashboardListingErrorStrings.getDuplicateTitleWarning(value),
  * });
  *
- * <ContentListClientProvider
- *   contentEditor={{ customValidators: { title: [validator] } }}
- * />
+ * const features = {
+ *   contentEditor: { onSave, isReadonly: false, customValidators: { title: [validator] } },
+ * };
  * ```
  */
 export const createDuplicateTitleValidator = ({

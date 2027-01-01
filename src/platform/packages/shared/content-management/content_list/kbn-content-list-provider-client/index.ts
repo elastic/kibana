@@ -49,9 +49,8 @@ export type {
 } from './src/types';
 
 // Saved-object listing services — small, single-purpose helpers that build
-// args for `ContentListClientProvider`. See `services/<area>/` and the
-// README for how each helper maps to a `ContentListClientProviderProps`
-// field.
+// args for `ContentListClientProvider`. See
+// `docs-dev/content-list/saved-object-listings.md` for where each one goes.
 export {
   createTagsService,
   type TagsApi,

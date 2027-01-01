@@ -11,7 +11,8 @@
 // Types
 // =============================================================================
 
-export type ColumnType = 'name' | 'updatedAt' | 'actions' | 'type' | 'starred' | 'createdBy';
+export type DataColumnType = 'name' | 'updatedAt' | 'type' | 'starred' | 'createdBy';
+export type ColumnType = DataColumnType | 'actions';
 
 export interface ActiveColumn {
   instanceId: string;
@@ -28,13 +29,6 @@ export interface ActiveAction {
   type: ActionType;
 }
 
-export type FilterType = 'sort' | 'tags' | 'starred' | 'createdBy';
-
-export interface ActiveFilter {
-  instanceId: string;
-  type: FilterType;
-}
-
 export interface PlaygroundState {
   provider: {
     entity: string;
@@ -49,20 +43,13 @@ export interface PlaygroundState {
     tags: boolean;
     userProfiles: boolean;
     initialPageSize: number;
-    /** Whether `features.contentEditor.open` is wired on the provider. */
-    contentEditor: boolean;
   };
   item: {
     getHref: boolean;
-    onEdit: boolean;
-    onDelete: boolean;
   };
   table: {
     columns: ActiveColumn[];
     compressed: boolean;
-  };
-  toolbar: {
-    filters: ActiveFilter[];
   };
   data: {
     totalItems: number;
@@ -78,8 +65,6 @@ export interface PlaygroundState {
 export interface ColumnDefinition {
   type: ColumnType;
   label: string;
-  /** Whether multiple instances are allowed. */
-  allowMultiple: boolean;
   defaultProps: Record<string, unknown>;
   configurableProps: PropDefinition[];
 }
@@ -92,27 +77,14 @@ export interface PropDefinition {
   defaultValue: unknown;
 }
 
-/**
- * Each preset (`Column.Name`, `Column.UpdatedAt`, `Column.CreatedBy`,
- * `Column.Starred`, `Column.Actions`) ships with a baked-in default `width`
- * (and matching `minWidth` / `maxWidth`) — see the package README's
- * "Defaults" section for the full table. The `width` input on every column
- * below is therefore an **override**: leave it blank (`defaultValue: ''`)
- * to use the preset default, or supply a CSS length (e.g. `'14em'`,
- * `'200px'`) to override it. The reducer's `UPDATE_COLUMN_PROPS` case
- * propagates the override into the rendered preset attributes; an empty
- * string is filtered out before reaching the preset, so the default still
- * fires.
- */
 export const COLUMN_DEFINITIONS: ColumnDefinition[] = [
   {
     type: 'name',
     label: 'Column.Name',
-    allowMultiple: false,
-    defaultProps: { showDescription: true, showTags: false, showStarred: false },
+    defaultProps: { showDescription: true, showTags: true, showStarred: false },
     configurableProps: [
       { name: 'showDescription', label: 'showDescription', type: 'boolean', defaultValue: true },
-      { name: 'showTags', label: 'showTags', type: 'boolean', defaultValue: false },
+      { name: 'showTags', label: 'showTags', type: 'boolean', defaultValue: true },
       { name: 'showStarred', label: 'showStarred', type: 'boolean', defaultValue: false },
       { name: 'width', label: 'width (override)', type: 'string', defaultValue: '' },
       { name: 'columnTitle', label: 'columnTitle', type: 'string', defaultValue: '' },
@@ -121,7 +93,6 @@ export const COLUMN_DEFINITIONS: ColumnDefinition[] = [
   {
     type: 'updatedAt',
     label: 'Column.UpdatedAt',
-    allowMultiple: false,
     defaultProps: {},
     configurableProps: [
       { name: 'width', label: 'width (override)', type: 'string', defaultValue: '' },
@@ -131,10 +102,8 @@ export const COLUMN_DEFINITIONS: ColumnDefinition[] = [
   {
     type: 'type',
     label: 'Column (Type)',
-    allowMultiple: false,
     defaultProps: {},
     configurableProps: [
-      // Generic `<Column>` has no preset default; this is a required width.
       { name: 'width', label: 'width', type: 'string', defaultValue: '' },
       { name: 'columnTitle', label: 'columnTitle', type: 'string', defaultValue: '' },
     ],
@@ -142,7 +111,6 @@ export const COLUMN_DEFINITIONS: ColumnDefinition[] = [
   {
     type: 'starred',
     label: 'Column.Starred',
-    allowMultiple: false,
     defaultProps: {},
     configurableProps: [
       { name: 'width', label: 'width (override)', type: 'string', defaultValue: '' },
@@ -151,7 +119,6 @@ export const COLUMN_DEFINITIONS: ColumnDefinition[] = [
   {
     type: 'createdBy',
     label: 'Column.CreatedBy',
-    allowMultiple: false,
     defaultProps: {},
     configurableProps: [
       { name: 'width', label: 'width (override)', type: 'string', defaultValue: '' },
@@ -161,20 +128,12 @@ export const COLUMN_DEFINITIONS: ColumnDefinition[] = [
   {
     type: 'actions',
     label: 'Column.Actions',
-    allowMultiple: false,
     defaultProps: {},
     configurableProps: [
       { name: 'width', label: 'width (override)', type: 'string', defaultValue: '' },
       { name: 'columnTitle', label: 'columnTitle', type: 'string', defaultValue: '' },
     ],
   },
-];
-
-export const FILTER_DEFINITIONS: { type: FilterType; label: string }[] = [
-  { type: 'starred', label: 'Filters.Starred' },
-  { type: 'tags', label: 'Filters.Tags' },
-  { type: 'createdBy', label: 'Filters.CreatedBy' },
-  { type: 'sort', label: 'Filters.Sort' },
 ];
 
 export const ACTION_DEFINITIONS: { type: ActionType; label: string }[] = [
@@ -189,13 +148,10 @@ export const ACTION_DEFINITIONS: { type: ActionType; label: string }[] = [
 // =============================================================================
 
 type PlaygroundAction =
-  | { type: 'ADD_COLUMN'; columnType: ColumnType }
+  | { type: 'ADD_COLUMN'; columnType: DataColumnType }
   | { type: 'REMOVE_COLUMN'; instanceId: string }
   | { type: 'REORDER_COLUMNS'; columns: ActiveColumn[] }
   | { type: 'UPDATE_COLUMN_PROPS'; instanceId: string; props: Record<string, unknown> }
-  | { type: 'ADD_FILTER'; filterType: FilterType }
-  | { type: 'REMOVE_FILTER'; instanceId: string }
-  | { type: 'REORDER_FILTERS'; filters: ActiveFilter[] }
   | { type: 'SET_PROVIDER_PROP'; key: keyof PlaygroundState['provider']; value: string | boolean }
   | {
       type: 'SET_FEATURE';
@@ -203,7 +159,7 @@ type PlaygroundAction =
       value: boolean | number;
     }
   | { type: 'SET_DATA_PROP'; key: keyof PlaygroundState['data']; value: boolean | number }
-  | { type: 'SET_ITEM_PROP'; key: keyof PlaygroundState['item']; value: boolean }
+  | { type: 'SET_ITEM_HREF'; value: boolean }
   | { type: 'ADD_ACTION'; actionType: ActionType }
   | { type: 'REMOVE_ACTION'; instanceId: string }
   | { type: 'REORDER_ACTIONS'; actions: ActiveAction[] };
@@ -214,6 +170,21 @@ type PlaygroundAction =
 
 let nextId = 0;
 const generateId = (prefix: string) => `${prefix}-${++nextId}`;
+
+const COLUMN_REQUIRED_FEATURES: Partial<Record<ColumnType, 'starred' | 'userProfiles'>> = {
+  starred: 'starred',
+  createdBy: 'userProfiles',
+};
+
+const NAME_FEATURE_PROPS: Partial<Record<keyof PlaygroundState['features'], string>> = {
+  starred: 'showStarred',
+  tags: 'showTags',
+};
+
+const DEFAULT_DATA_COLUMNS: ActiveColumn[] = [
+  { instanceId: 'col-default-name', type: 'name', props: { showTags: true }, actions: [] },
+  { instanceId: 'col-default-updatedAt', type: 'updatedAt', props: {}, actions: [] },
+];
 
 // =============================================================================
 // Initial state
@@ -233,19 +204,13 @@ export const INITIAL_STATE: PlaygroundState = {
     tags: true,
     userProfiles: true,
     initialPageSize: 10,
-    contentEditor: false,
   },
   item: {
     getHref: true,
-    onEdit: false,
-    onDelete: false,
   },
   table: {
-    columns: [],
+    columns: DEFAULT_DATA_COLUMNS,
     compressed: false,
-  },
-  toolbar: {
-    filters: [],
   },
   data: {
     totalItems: 50,
@@ -269,19 +234,25 @@ export const playgroundReducer = (
         return state;
       }
 
-      if (!def.allowMultiple && state.table.columns.some((c) => c.type === action.columnType)) {
+      if (state.table.columns.some((c) => c.type === action.columnType)) {
         return state;
       }
 
+      const { columnType } = action;
+      const requiredFeature = COLUMN_REQUIRED_FEATURES[columnType];
       const newColumn: ActiveColumn = {
-        instanceId: generateId(`col-${action.columnType}`),
-        type: action.columnType,
-        props: { ...def.defaultProps },
+        instanceId: generateId(`col-${columnType}`),
+        type: columnType,
+        props:
+          columnType === 'name'
+            ? { ...def.defaultProps, showTags: state.features.tags }
+            : { ...def.defaultProps },
         actions: [],
       };
 
       return {
         ...state,
+        features: requiredFeature ? { ...state.features, [requiredFeature]: true } : state.features,
         table: { ...state.table, columns: [...state.table.columns, newColumn] },
       };
     }
@@ -298,58 +269,60 @@ export const playgroundReducer = (
     case 'REORDER_COLUMNS':
       return { ...state, table: { ...state.table, columns: action.columns } };
 
-    case 'UPDATE_COLUMN_PROPS':
-      return {
-        ...state,
-        table: {
-          ...state.table,
-          columns: state.table.columns.map((c) =>
-            c.instanceId === action.instanceId
-              ? { ...c, props: { ...c.props, ...action.props } }
-              : c
-          ),
-        },
-      };
-
-    case 'ADD_FILTER': {
-      if (state.toolbar.filters.some((f) => f.type === action.filterType)) {
+    case 'UPDATE_COLUMN_PROPS': {
+      const column = state.table.columns.find(({ instanceId }) => instanceId === action.instanceId);
+      if (!column) {
         return state;
       }
 
-      const newFilter: ActiveFilter = {
-        instanceId: generateId(`filter-${action.filterType}`),
-        type: action.filterType,
-      };
+      const props = { ...column.props, ...action.props };
+      const features =
+        column.type === 'name'
+          ? {
+              ...state.features,
+              starred: state.features.starred || props.showStarred === true,
+              tags: state.features.tags || props.showTags === true,
+            }
+          : state.features;
 
       return {
         ...state,
-        toolbar: { ...state.toolbar, filters: [...state.toolbar.filters, newFilter] },
-      };
-    }
-
-    case 'REMOVE_FILTER':
-      return {
-        ...state,
-        toolbar: {
-          ...state.toolbar,
-          filters: state.toolbar.filters.filter((f) => f.instanceId !== action.instanceId),
+        features,
+        table: {
+          ...state.table,
+          columns: state.table.columns.map((c) => (c === column ? { ...c, props } : c)),
         },
       };
-
-    case 'REORDER_FILTERS':
-      return { ...state, toolbar: { ...state.toolbar, filters: action.filters } };
+    }
 
     case 'SET_PROVIDER_PROP':
       return { ...state, provider: { ...state.provider, [action.key]: action.value } };
 
-    case 'SET_FEATURE':
-      return { ...state, features: { ...state.features, [action.key]: action.value } };
+    case 'SET_FEATURE': {
+      const { key, value } = action;
+      const features = { ...state.features, [key]: value };
+
+      if (value !== false) {
+        return { ...state, features };
+      }
+
+      const nameProp = NAME_FEATURE_PROPS[key];
+      const columns = state.table.columns
+        .filter(({ type }) => COLUMN_REQUIRED_FEATURES[type] !== key)
+        .map((column) =>
+          column.type === 'name' && nameProp && column.props[nameProp] === true
+            ? { ...column, props: { ...column.props, [nameProp]: false } }
+            : column
+        );
+
+      return { ...state, features, table: { ...state.table, columns } };
+    }
 
     case 'SET_DATA_PROP':
       return { ...state, data: { ...state.data, [action.key]: action.value } };
 
-    case 'SET_ITEM_PROP':
-      return { ...state, item: { ...state.item, [action.key]: action.value } };
+    case 'SET_ITEM_HREF':
+      return { ...state, item: { getHref: action.value } };
 
     case 'ADD_ACTION': {
       const actionsCol = state.table.columns.find((c) => c.type === 'actions');
@@ -407,9 +380,11 @@ export const playgroundReducer = (
         ...state,
         table: {
           ...state.table,
-          columns: state.table.columns.map((c) =>
-            c.instanceId === col.instanceId ? { ...c, actions: remaining } : c
-          ),
+          columns: remaining.length
+            ? state.table.columns.map((c) =>
+                c.instanceId === col.instanceId ? { ...c, actions: remaining } : c
+              )
+            : state.table.columns.filter((c) => c.instanceId !== col.instanceId),
         },
       };
     }

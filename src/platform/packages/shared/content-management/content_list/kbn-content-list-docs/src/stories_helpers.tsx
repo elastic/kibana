@@ -7,37 +7,27 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import reactElementToJSXString from 'react-element-to-jsx-string';
-import { css } from '@emotion/react';
 import {
   EuiBadge,
-  EuiButton,
-  EuiButtonEmpty,
-  EuiButtonIcon,
-  EuiCodeBlock,
   EuiDescriptionList,
-  EuiEmptyPrompt,
-  EuiFlexGroup,
-  EuiFlexItem,
   EuiFlyout,
   EuiFlyoutBody,
   EuiFlyoutHeader,
-  EuiLink,
-  EuiPageTemplate,
-  EuiPanel,
-  EuiSpacer,
-  EuiText,
   EuiTitle,
-  EuiToolTip,
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import {
-  useContentListItems,
-  useContentListSort,
-  useContentListPagination,
-  useContentListConfig,
+  ContentList,
+  ContentListEmptyState,
+  ContentListFooter,
+  ContentListProvider,
+  ContentListTable,
+  ContentListToolbar,
+} from '@kbn/content-list';
+import {
   MANAGED_USER_FILTER,
   MANAGED_USER_LABEL,
   NO_CREATOR_USER_FILTER,
@@ -45,6 +35,7 @@ import {
 } from '@kbn/content-list-provider';
 import type {
   ContentListItem,
+  ContentListProviderProps,
   FindItemsParams,
   FindItemsResult,
   FilterFacetConfig,
@@ -54,6 +45,7 @@ import type { Tag } from '@kbn/content-management-tags';
 import type { FavoritesClientPublic } from '@kbn/content-management-favorites-public';
 import type { UserContentCommonSchema } from '@kbn/content-management-table-list-view-common';
 import {
+  type DashboardMockItem,
   MOCK_DASHBOARDS,
   createMockFindItems,
   createMockFavoritesClient,
@@ -125,116 +117,86 @@ export const useContentEditorFlyout = (): {
   return { open, flyout };
 };
 
-// =============================================================================
-// Kibana-shaped Storybook chrome
-// =============================================================================
-
-export const DashboardListingStoryFrame = ({ children }: { children: ReactNode }) => (
-  <EuiPageTemplate panelled restrictWidth={false}>
-    <EuiPageTemplate.Header
-      data-test-subj="top-nav"
-      pageTitle="Dashboards"
-      tabs={[
-        {
-          label: 'Dashboards',
-          isSelected: true,
-          onClick: () => undefined,
-        },
-      ]}
-    />
-    <EuiPageTemplate.Section>{children}</EuiPageTemplate.Section>
-  </EuiPageTemplate>
+export const TimeBehaviorBadge = ({ restoresTime }: { restoresTime: boolean }) => (
+  <EuiBadge color={restoresTime ? 'primary' : 'hollow'}>
+    {restoresTime ? 'Restores time range' : 'Uses global time'}
+  </EuiBadge>
 );
 
-export const DashboardListingEmptyPromptMock = ({
-  inProgress = false,
-}: {
-  inProgress?: boolean;
-}) => {
-  const headingId = useGeneratedHtmlId({ prefix: 'dashboardListingHeading' });
-  return (
-    <EuiEmptyPrompt
-      iconType="dashboardApp"
-      title={
-        <h1 id={headingId} data-test-subj="emptyListPrompt">
-          {inProgress ? 'Dashboard in progress' : 'Create your first dashboard'}
-        </h1>
-      }
-      body={
-        <>
-          <p>
-            Analyze all of your Elastic data in one place by creating a dashboard and adding
-            visualizations.
-          </p>
-          {!inProgress && (
-            <p>
-              New to Kibana? <EuiLink href="#">Add some sample data</EuiLink> to take a test drive.
-            </p>
-          )}
-        </>
-      }
-      actions={
-        inProgress ? (
-          <EuiFlexGroup
-            alignItems="center"
-            justifyContent="center"
-            gutterSize="s"
-            responsive={false}
-          >
-            <EuiFlexItem grow={false}>
-              <EuiButtonEmpty size="s" color="danger" data-test-subj="discardDashboardPromptButton">
-                Reset changes
-              </EuiButtonEmpty>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiButton fill iconType="pencil" color="primary" data-test-subj="newItemButton">
-                Continue editing
-              </EuiButton>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        ) : (
-          <EuiButton fill iconType="plusCircle" data-test-subj="newItemButton">
-            Create a dashboard
-          </EuiButton>
-        )
-      }
-    />
+export const DASHBOARD_LABELS = {
+  entity: 'dashboard',
+  entityPlural: 'dashboards',
+} as const;
+
+const STARRED_DASHBOARD_IDS = ['dashboard-001', 'dashboard-003', 'dashboard-007'];
+
+const MANAGED_DASHBOARD_IDS = new Set(['dashboard-002', 'dashboard-005']);
+
+export const withManagedDashboards = (items: DashboardMockItem[]): DashboardMockItem[] =>
+  items.map((dashboard) =>
+    MANAGED_DASHBOARD_IDS.has(dashboard.id) ? { ...dashboard, managed: true } : dashboard
   );
+
+export const useMockDashboardProviderProps = ({
+  items: initialItems = MOCK_DASHBOARDS,
+  initialPageSize = 10,
+}: { items?: DashboardMockItem[]; initialPageSize?: number } = {}): {
+  providerProps: Required<
+    Pick<ContentListProviderProps, 'labels' | 'dataSource' | 'features' | 'services'>
+  >;
+  deleteItems: (items: ContentListItem[]) => Promise<void>;
+} => {
+  const currentItems = useRef(initialItems);
+  const [items, setItems] = useState(initialItems);
+  const favoritesClient = useMemo(() => createMockFavoritesClient(STARRED_DASHBOARD_IDS), []);
+
+  const dataSource = useMemo(
+    () => ({
+      debounceMs: 0,
+      findItems: (params: FindItemsParams) =>
+        createMockStoryFindItems({ items: currentItems.current, favoritesClient })(params),
+    }),
+    [favoritesClient]
+  );
+
+  const deleteItems = useCallback(async (toDelete: ContentListItem[]) => {
+    const ids = new Set(toDelete.map(({ id }) => id));
+    // The confirmation refetches immediately, before React commits the facet update.
+    currentItems.current = currentItems.current.filter(({ id }) => !ids.has(id));
+    setItems(currentItems.current);
+  }, []);
+
+  const features = useMemo(
+    () => ({
+      sorting: {
+        initialSort: { field: 'updatedAt', direction: 'desc' as const },
+        fields: [
+          { field: 'title', name: 'Name' },
+          { field: 'updatedAt', name: 'Last updated' },
+        ],
+      },
+      pagination: { initialPageSize, pageSizeOptions: [5, 10, 20] },
+      tags: createMockTagFacetProvider(items),
+      starred: true as const,
+      userProfiles: createMockUserProfileFacetProvider(items),
+    }),
+    [items, initialPageSize]
+  );
+
+  const services = useMemo(
+    () => ({
+      favorites: favoritesClient,
+      tags: mockTagsService,
+      userProfiles: mockContentListUserProfilesServices,
+    }),
+    [favoritesClient]
+  );
+
+  return {
+    providerProps: { labels: DASHBOARD_LABELS, dataSource, features, services },
+    deleteItems,
+  };
 };
-
-// =============================================================================
-// Generic listing headers
-// =============================================================================
-
-export const ListingPageHeaderMock = ({
-  title,
-  description,
-  actions,
-}: {
-  title: ReactNode;
-  description?: ReactNode;
-  actions?: ReactNode;
-}) => (
-  <>
-    <EuiFlexGroup alignItems="flexStart" justifyContent="spaceBetween" responsive={false}>
-      <EuiFlexItem>
-        <EuiTitle size="l">
-          <h1>{title}</h1>
-        </EuiTitle>
-        {description ? (
-          <>
-            <EuiSpacer size="xs" />
-            <EuiText color="subdued">
-              <p>{description}</p>
-            </EuiText>
-          </>
-        ) : null}
-      </EuiFlexItem>
-      {actions ? <EuiFlexItem grow={false}>{actions}</EuiFlexItem> : null}
-    </EuiFlexGroup>
-    <EuiSpacer size="l" />
-  </>
-);
 
 // =============================================================================
 // Mock Data
@@ -457,6 +419,20 @@ export const createMockUserProfileFacetProvider = (
  */
 const PART_SUFFIXES = ['Column', 'Action'];
 
+// Resolve names by component identity because production builds minify function names.
+const COMPONENT_NAMES_BY_TYPE = new Map<ReactElement['type'], string>(
+  Object.entries({
+    ContentList,
+    ContentListEmptyState,
+    ContentListFooter,
+    ContentListProvider,
+    ContentListTable,
+    ContentListToolbar,
+    Column: ContentListTable.Column,
+    Action: ContentListTable.Action,
+  }).map(([name, type]) => [type, name])
+);
+
 /**
  * Map assembly-generated `displayName` values to consumer-facing component
  * names.
@@ -469,10 +445,14 @@ const PART_SUFFIXES = ['Column', 'Action'];
  * falls back to pattern-matching the export name (`NameColumn` → `Column.Name`).
  */
 const formatComponentName = (element: React.ReactNode): string => {
-  const type = (element as ReactElement | undefined)?.type as unknown as
-    | { displayName?: string; name?: string }
-    | undefined;
-  const rawName: string = type?.displayName ?? type?.name ?? 'Unknown';
+  const elementType = React.isValidElement(element) ? element.type : undefined;
+  const componentName = elementType && COMPONENT_NAMES_BY_TYPE.get(elementType);
+  if (componentName) {
+    return componentName;
+  }
+
+  const type = elementType as { displayName?: string; name?: string } | undefined;
+  const rawName = type?.displayName ?? type?.name ?? 'Unknown';
 
   // Assembly names follow "Assembly.part[.preset]".
   const segments = rawName.split('.');
@@ -517,142 +497,3 @@ export const toJsx = (element: ReactElement): string =>
     useFragmentShortSyntax: true,
     filterProps: ['key'],
   });
-
-// =============================================================================
-// Styles
-// =============================================================================
-
-const sortColumnCss = css({ minWidth: 200 });
-const jsxColumnCss = css({ minWidth: 300 });
-
-// =============================================================================
-// State Diagnostic Panel
-// =============================================================================
-
-export interface StateDiagnosticPanelProps {
-  /** Whether the panel is open by default. */
-  defaultOpen?: boolean;
-  /** React element to serialize and display as JSX source code. */
-  element: ReactElement;
-}
-
-/**
- * Collapsible diagnostic panel that visualizes the current provider state
- * and the React markup being rendered.
- * Shared across Content List story files.
- */
-export const StateDiagnosticPanel = ({
-  defaultOpen = false,
-  element,
-}: StateDiagnosticPanelProps) => {
-  const [isOpen, setIsOpen] = useState(defaultOpen);
-  const { items, totalItems, isLoading, error } = useContentListItems();
-  const { field: sortField, direction: sortDirection } = useContentListSort();
-  const { pageIndex, pageSize, pageCount, isSupported: hasPagination } = useContentListPagination();
-  const config = useContentListConfig();
-  const jsx = useMemo(() => toJsx(element), [element]);
-
-  return (
-    <>
-      <EuiSpacer size="l" />
-      <EuiPanel color="subdued" hasBorder paddingSize={isOpen ? 'm' : 's'}>
-        <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiToolTip
-              content={isOpen ? 'Collapse diagnostic panel' : 'Expand diagnostic panel'}
-              disableScreenReaderOutput
-            >
-              <EuiButtonIcon
-                iconType={isOpen ? 'chevronSingleDown' : 'chevronSingleRight'}
-                onClick={() => setIsOpen(!isOpen)}
-                aria-label={isOpen ? 'Collapse diagnostic panel' : 'Expand diagnostic panel'}
-                size="s"
-              />
-            </EuiToolTip>
-          </EuiFlexItem>
-          <EuiFlexItem>
-            <EuiTitle size="xxs">
-              <h3>State Diagnostic Panel</h3>
-            </EuiTitle>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiFlexGroup gutterSize="s" responsive={false}>
-              <EuiFlexItem grow={false}>
-                <EuiBadge color="hollow">
-                  {items.length}/{totalItems} items
-                </EuiBadge>
-              </EuiFlexItem>
-              {isLoading && (
-                <EuiFlexItem grow={false}>
-                  <EuiBadge color="primary">Loading…</EuiBadge>
-                </EuiFlexItem>
-              )}
-            </EuiFlexGroup>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-
-        {isOpen && (
-          <>
-            <EuiSpacer size="m" />
-
-            <EuiFlexGroup gutterSize="m" wrap>
-              <EuiFlexItem grow={false}>
-                <EuiText size="s">
-                  <strong>Read-Only:</strong>{' '}
-                  {config.isReadOnly ? (
-                    <EuiBadge color="warning">Yes</EuiBadge>
-                  ) : (
-                    <EuiBadge color="hollow">No</EuiBadge>
-                  )}
-                </EuiText>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-
-            <EuiSpacer size="m" />
-
-            <EuiFlexGroup gutterSize="s" wrap>
-              <EuiFlexItem grow={1} css={sortColumnCss}>
-                <EuiTitle size="xxs">
-                  <h4>Sort</h4>
-                </EuiTitle>
-                <EuiCodeBlock language="json" fontSize="s" paddingSize="s">
-                  {JSON.stringify({ field: sortField, direction: sortDirection }, null, 2)}
-                </EuiCodeBlock>
-              </EuiFlexItem>
-              {hasPagination && (
-                <EuiFlexItem grow={1} css={sortColumnCss}>
-                  <EuiTitle size="xxs">
-                    <h4>Pagination</h4>
-                  </EuiTitle>
-                  <EuiCodeBlock language="json" fontSize="s" paddingSize="s">
-                    {JSON.stringify({ pageIndex, pageSize, pageCount, totalItems }, null, 2)}
-                  </EuiCodeBlock>
-                </EuiFlexItem>
-              )}
-              <EuiFlexItem grow={2} css={jsxColumnCss}>
-                <EuiTitle size="xxs">
-                  <h4>Page JSX</h4>
-                </EuiTitle>
-                <EuiCodeBlock language="tsx" fontSize="s" paddingSize="s">
-                  {jsx}
-                </EuiCodeBlock>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-
-            {error && (
-              <>
-                <EuiSpacer size="m" />
-                <EuiTitle size="xxs">
-                  <h4>Error</h4>
-                </EuiTitle>
-                <EuiCodeBlock language="text" fontSize="s" paddingSize="s">
-                  {error.message}
-                </EuiCodeBlock>
-              </>
-            )}
-          </>
-        )}
-      </EuiPanel>
-    </>
-  );
-};

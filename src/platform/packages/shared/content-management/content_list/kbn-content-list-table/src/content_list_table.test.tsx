@@ -434,14 +434,7 @@ describe('ContentListTable', () => {
   });
 
   describe('trailing spacer (CSS pseudo-cell)', () => {
-    /**
-     * Excess horizontal space on wide pages is absorbed by a CSS `::after`
-     * pseudo-cell on every `<tr>`, not by a real `<td>` column. The visible
-     * layout effect can only be observed in a real browser (jsdom doesn't
-     * lay out tables), but we can — and should — assert that no phantom
-     * DOM column has crept back in. The visual outcome is exercised by the
-     * storybook stories under `Content List / Dashboard Listing`.
-     */
+    // jsdom cannot check the visual layout, so assert that the spacer adds no DOM cells.
     it('does not add any phantom <td>/<th> columns to the rendered table', async () => {
       const Wrapper = createWrapper();
       render(

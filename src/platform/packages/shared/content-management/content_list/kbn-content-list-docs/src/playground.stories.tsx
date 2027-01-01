@@ -11,10 +11,6 @@ import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
 import { PlaygroundBuilder } from './playground/playground_builder';
 
-// =============================================================================
-// Storybook Meta
-// =============================================================================
-
 const meta: Meta = {
   title: 'Content List',
   decorators: [
@@ -28,19 +24,6 @@ const meta: Meta = {
 
 export default meta;
 
-// =============================================================================
-// Playground Story
-// =============================================================================
-
-/**
- * Interactive visual builder for composing a Content List page.
- *
- * The builder panel (left) renders the component tree as JSX-like markup
- * with inline controls. Columns and toolbar filters can be reordered via
- * drag-and-drop and added from a component palette. The preview panel
- * (right) shows the live rendered result and the generated JSX.
- *
- */
 export const Playground: StoryObj = {
   render: () => <PlaygroundBuilder />,
 };

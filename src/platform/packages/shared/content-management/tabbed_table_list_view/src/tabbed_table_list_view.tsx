@@ -54,8 +54,8 @@ type TabbedTableListViewProps = Pick<
 };
 
 /**
- * @deprecated Use `KibanaContentListPage` from `@kbn/content-list-page` for tabbed listings.
- * @see {@link https://github.com/elastic/kibana/blob/main/src/platform/packages/shared/content-management/content_list/kbn-content-list-page/README.md#tabbed-listing-pages | Content List tabbed listing guide}
+ * @deprecated Use `AppHeader` with `KibanaContentListPage.ActiveTab` for tabbed listings.
+ * @see {@link https://github.com/elastic/kibana/blob/main/docs-dev/content-list/layouts.md#tabbed-listings | Content List tabbed listing guide}
  */
 export const TabbedTableListView = ({
   title,

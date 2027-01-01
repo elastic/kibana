@@ -22,5 +22,6 @@ toc:
   - file: index.md
   - toc: kbn-ui
   - toc: chrome
+  - toc: content-list
   - toc: feedback
   - toc: event-bus

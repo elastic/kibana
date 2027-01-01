@@ -20,22 +20,7 @@ export interface ContentListFooterProps {
   'data-test-subj'?: string;
 }
 
-/**
- * Footer component for content lists.
- *
- * Renders pagination controls that match the layout of `EuiBasicTable`'s
- * `PaginationBar` ("Rows per page" on the left, page buttons on the right).
- *
- * When pagination is not enabled in the provider, renders nothing.
- *
- * @example
- * ```tsx
- * <ContentListProvider id="my-list" ...>
- *   <ContentListTable />
- *   <ContentListFooter />
- * </ContentListProvider>
- * ```
- */
+/** Pagination controls for a Content List. Renders nothing when pagination is disabled. */
 export const ContentListFooter = ({
   'data-test-subj': dataTestSubj = 'contentListFooter',
 }: ContentListFooterProps) => {
