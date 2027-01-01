@@ -408,6 +408,70 @@ describe('searchAiIndices', () => {
   });
 
   describe('query errors', () => {
+    const missingIndex = new errors.ResponseError(
+      elasticsearchClientMock.createApiResponse({
+        statusCode: 404,
+        body: {
+          error: {
+            type: 'index_not_found_exception',
+            reason: `no such index [${PLAIN.dest.value}]`,
+          },
+        },
+      })
+    );
+
+    it('re-probes destinations when a backing index disappears after the first probe', async () => {
+      givenAiIndices(PLAIN, STREAM);
+      probeAiIndicesMock.mockResolvedValueOnce([{ aiIndex: PLAIN }, { aiIndex: STREAM }]);
+      givenProbes({ aiIndex: PLAIN, missing: true }, { aiIndex: STREAM });
+      esClient.esql.query.mockRejectedValueOnce(missingIndex);
+      mockRows(row(STREAM_BACKING, 'kept'));
+
+      await expect(resultSources()).resolves.toEqual([['kept', 'stream']]);
+      expect(esClient.esql.query).toHaveBeenCalledTimes(2);
+      expect(esClient.esql.query.mock.calls[1][0].query).not.toContain(PLAIN.dest.value);
+    });
+
+    it('refreshes the requested IDs in the same space when an index leaves it', async () => {
+      givenAiIndices(STREAM);
+      aiIndexService.listByIds.mockResolvedValueOnce([PLAIN, STREAM]);
+      esClient.esql.query.mockRejectedValueOnce(
+        new errors.ResponseError(
+          elasticsearchClientMock.createApiResponse({
+            statusCode: 400,
+            body: {
+              error: {
+                type: 'verification_exception',
+                reason: `Unknown index [${PLAIN.dest.value}]`,
+              },
+            },
+          })
+        )
+      );
+      mockRows(row(STREAM_BACKING, 'kept'));
+
+      const aiIndexIds = [PLAIN.id, STREAM.id];
+      await expect(resultSources({ aiIndexIds })).resolves.toEqual([['kept', 'stream']]);
+      expect(aiIndexService.listByIds).toHaveBeenNthCalledWith(2, aiIndexIds, baseParams.spaceId);
+      expect(esClient.esql.query.mock.calls[1][0].query).not.toContain(PLAIN.dest.value);
+    });
+
+    it('returns nothing when the only destination disappears', async () => {
+      givenAiIndices(PLAIN);
+      esClient.esql.query.mockRejectedValue(missingIndex);
+
+      await expect(searchAiIndices(baseParams)).resolves.toEqual([]);
+      expect(esClient.esql.query).toHaveBeenCalledTimes(1);
+    });
+
+    it('limits retries when destinations keep disappearing', async () => {
+      givenAiIndices(PLAIN, STREAM);
+      esClient.esql.query.mockRejectedValue(missingIndex);
+
+      await expect(searchAiIndices(baseParams)).rejects.toBe(missingIndex);
+      expect(esClient.esql.query).toHaveBeenCalledTimes(2);
+    });
+
     it('returns nothing when ES|QL reports an unknown index', async () => {
       givenAiIndices(PLAIN);
       esClient.esql.query.mockRejectedValue(
