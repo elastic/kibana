@@ -17,7 +17,8 @@ You can use this connector in **Agent Builder** and **Workflows**.
 
 Before you create a Cisco Duo connector:
 
-- You need an Elastic subscription with Enterprise or higher (or an Elastic serverless project).
+- On {{serverless-full}}, you need a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder and Workflows. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
+- On {{stack}} deployments or clusters, you need an [Enterprise subscription](https://www.elastic.co/subscriptions).
 - You need a Cisco Duo account with **Owner** role privileges to create API applications in the Duo Admin Panel.
 
 ## Create connectors in {{kib}} [define-cisco-duo-ui]

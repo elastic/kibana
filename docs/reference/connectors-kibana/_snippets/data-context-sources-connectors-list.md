@@ -112,6 +112,7 @@
 - [Abnormal AI](/reference/connectors-kibana/abnormal-security-action-type.md): Investigate email threats, cases, and reported campaigns, remediate threats, and update case status in Abnormal AI.
 - [Microsoft Exchange Online](/reference/connectors-kibana/microsoft-exchange-online-action-type.md): Search and read mail across Exchange Online mailboxes, move, report or soft-delete messages, and review or disable inbox rules.
 - [Mimecast](/reference/connectors-kibana/mimecast-action-type.md): Trace messages, review held mail, remediation incidents, the threat feed, managed URLs, blocked-sender policies, and groups, and release or reject held mail and block URLs and senders in Mimecast.
+- [Proofpoint TAP](/reference/connectors-kibana/proofpoint-tap-action-type.md): Read threat events, campaigns, forensic reports, and the most attacked people in Proofpoint TAP, and decode rewritten URLs.
 - [Sublime Security](/reference/connectors-kibana/sublime-security-action-type.md): Search flagged email, get verdicts, and quarantine, trash, or restore message groups in Sublime Security.
 
 **Network security**
@@ -122,6 +123,7 @@
 - [Forescout DEX](/reference/connectors-kibana/forescout-dex-action-type.md): Update host properties and add or remove values in Forescout lists to drive policy enforcement.
 - [Cato Networks](/reference/connectors-kibana/cato-action-type.md): Block domains and IP addresses, quarantine users, isolate hosts, revoke sessions, and read XDR stories, events and policy rules in Cato SASE Cloud.
 - [Forescout eyeSight](/reference/connectors-kibana/forescout-eyesight-action-type.md): Find endpoints by IP address, MAC address, or policy, and read their properties, policies, and host fields.
+- [Check Point Firewall](/reference/connectors-kibana/check-point-firewall-action-type.md): Block IP addresses and subnets, manage groups, access rules and threat indicators, and publish and install policy on a Check Point Security Management Server.
 - [Cisco ISE](/reference/connectors-kibana/cisco-ise-action-type.md): Look up network sessions, quarantine endpoints with ANC policies, disconnect or re-authenticate sessions, and read endpoints, groups, and network devices in Cisco Identity Services Engine.
 - [Cisco Secure Access](/reference/connectors-kibana/cisco-secure-access-action-type.md): Block destinations, end VPN sessions, and read activity, threats, and domain intelligence in Cisco Secure Access.
 - [Fortinet FortiGate](/reference/connectors-kibana/fortigate-action-type.md): Block addresses, domains and URLs, quarantine hosts, and read firewall addresses, groups and policies on a FortiGate unit.
@@ -129,7 +131,12 @@
 - [Palo Alto Next-Gen Firewall](/reference/connectors-kibana/palo-alto-ngfw-action-type.md): Block IPs, URLs, users, and applications on Panorama or a PAN-OS firewall with tags, address groups, external dynamic lists, and security rules, then commit and push the change.
 - [Zscaler Internet Access](/reference/connectors-kibana/zscaler-action-type.md): Block or allow URLs and IP addresses, edit custom URL categories, and look up URL classifications in Zscaler Internet Access.
 - [Netskope](/reference/connectors-kibana/netskope-action-type.md): Search alerts, incidents, and events, update incidents, and manage URL lists and SCIM group membership.
+- [Palo Alto Strata Cloud Manager](/reference/connectors-kibana/palo-alto-scm-action-type.md): Block addresses, domains, and URLs with objects and security rules, quarantine devices, and push or roll back the configuration in Strata Cloud Manager.
 - [Cloudflare](/reference/connectors-kibana/cloudflare-action-type.md): Block or challenge attackers at the Cloudflare edge, manage WAF custom rules, IP lists and DNS records, purge the cache, and read firewall events.
+
+**Cloud security**
+
+- [Upwind Security](/reference/connectors-kibana/upwind-action-type.md): Investigate threats, cloud assets, and security findings, archive detections and stories, tag assets, add malware indicators, and turn threat policies on or off in Upwind.
 
 **Threat intelligence**
 
@@ -140,6 +147,7 @@
 - [Google Threat Intelligence](/reference/connectors-kibana/google-threat-intelligence-action-type.md): Search threat collections and IOC streams, enrich IP, domain, URL, and file indicators, and scan URLs.
 - [GreyNoise](/reference/connectors-kibana/greynoise-action-type.md): Detect and classify Internet scanning noise.
 - [MISP](/reference/connectors-kibana/misp-action-type.md): Search attributes and events, check indicators and warninglists, and write sightings, events, attributes, and tags back to MISP.
+- [National Vulnerability Database (NVD)](/reference/connectors-kibana/nvd-action-type.md): Look up CVE records, CVE change history, and product names (CPE) in the NIST National Vulnerability Database.
 - [Shodan](/reference/connectors-kibana/shodan-action-type.md): Perform Internet-wide asset discovery and vulnerability scanning.
 - [ThreatQ](/reference/connectors-kibana/threatq-action-type.md): Search and enrich intelligence, update indicators, link objects, and run operations.
 - [URLScan.io](/reference/connectors-kibana/urlscan-io-action-type.md): Search historical URL scans, detonate a URL in a sandboxed browser, and retrieve verdicts, screenshots, and page content.

@@ -46,6 +46,7 @@ export const createStartServicesMock = () => ({
   licensing: licensingMock.createStart(),
   cloud: cloudMock.createStart(),
   workflowsManagement: {
+    runAsModesEnabled: false,
     telemetry: {
       reportEvent: jest.fn(),
     },

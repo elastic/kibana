@@ -9,7 +9,7 @@ import Path from 'path';
 import Fsp from 'fs/promises';
 import { asyncForEachWithLimit } from '@kbn/std';
 
-import { LOCAL_CACHE_ROOT } from './constants';
+import { ARTIFACTS_STATE_FILE, LOCAL_CACHE_ROOT, SCOPED_ARTIFACTS_STATE_FILE } from './constants';
 
 export async function cleanCache() {
   const { TS_PROJECTS } = await import('@kbn/ts-projects');
@@ -26,6 +26,11 @@ export async function cleanCache() {
     force: true,
     recursive: true,
   });
+
+  await Promise.all([
+    Fsp.rm(ARTIFACTS_STATE_FILE, { force: true }),
+    Fsp.rm(SCOPED_ARTIFACTS_STATE_FILE, { force: true }),
+  ]);
 
   await asyncForEachWithLimit(TS_PROJECTS, 10, async (proj) => {
     await Fsp.rm(proj.typeCheckConfigPath, { force: true });

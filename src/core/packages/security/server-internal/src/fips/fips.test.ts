@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { CriticalError } from '@kbn/core-base-server-internal';
+import { CriticalError } from '@kbn/core-base-server/internal';
 
 const mockGetFipsFn = jest.fn();
 jest.mock('crypto', () => ({

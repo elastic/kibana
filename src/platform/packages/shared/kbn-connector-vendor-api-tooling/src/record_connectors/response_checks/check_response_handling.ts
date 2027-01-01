@@ -8,6 +8,7 @@
  */
 
 import type { ConnectorSpec } from '@kbn/connector-specs';
+import { isActionSupportedForAuthType } from '@kbn/connector-specs';
 import type { ProtocolSpec } from '../../emulator/fetch/protocol_spec';
 import type { OpenApiDocument } from '../../emulator/schema/types';
 import type { PaginatedOperation } from '../../emulator/engine/pagination_descriptor';
@@ -235,7 +236,11 @@ const runChecks = async ({
       });
       return { ...context, exceeded };
     };
-    const selected = await selectAuthType(openUnder, action, inputs[0], authTypes);
+    const supported = authTypes.filter((id) => isActionSupportedForAuthType(actions[action], id));
+    if (supported.length === 0) {
+      continue;
+    }
+    const selected = await selectAuthType(openUnder, action, inputs[0], supported);
     const open = (options?: OpenOptions) => openUnder(selected, options);
     const hasOverrides = (fixture.responses?.length ?? 0) > 0;
     const baselineOf = async (input: unknown): Promise<Baseline | undefined> => {

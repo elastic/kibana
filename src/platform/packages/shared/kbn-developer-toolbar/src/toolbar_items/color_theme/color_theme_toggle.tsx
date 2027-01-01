@@ -10,7 +10,7 @@
 import React from 'react';
 import { EuiBadge, EuiToolTip } from '@elastic/eui';
 import useObservable from 'react-use/lib/useObservable';
-import type { InternalThemeServiceStart } from '@kbn/core-theme-browser-internal-types';
+import type { InternalThemeServiceStart } from '@kbn/core-theme-browser/internal';
 
 interface Props {
   isDarkMode: boolean;

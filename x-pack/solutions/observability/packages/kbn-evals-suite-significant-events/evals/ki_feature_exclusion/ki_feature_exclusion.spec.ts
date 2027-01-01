@@ -122,8 +122,7 @@ evaluate.describe(
           async ({
             esClient,
             inferenceClient,
-            fetch,
-            connector,
+            agentBuilderClient,
             evaluationConnector,
             evaluators,
             traceEsClient,
@@ -167,8 +166,7 @@ evaluate.describe(
                     esClient,
                     excludeCount: input.exclude_count,
                     followUpRuns: input.follow_up_runs,
-                    fetch,
-                    connectorId: connector.id,
+                    agentBuilderClient,
                     sampleSize: input.sample_document_count,
                     log,
                   });

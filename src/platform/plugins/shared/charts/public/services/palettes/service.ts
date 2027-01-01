@@ -10,6 +10,7 @@
 import type { PaletteRegistry, PaletteDefinition } from '@kbn/coloring';
 import { getActivePaletteName } from '@kbn/coloring';
 import type { CoreTheme } from '@kbn/core/public';
+import { getKbnPalettes, type KbnPalettes } from '@kbn/palettes';
 import type { Observable } from 'rxjs';
 import { distinctUntilChanged, firstValueFrom, from, map, shareReplay, switchMap } from 'rxjs';
 
@@ -32,6 +33,7 @@ export class PaletteService {
   private theme$?: Observable<CoreTheme>;
   private palettes$?: Observable<PaletteRegistry>;
   private currentPalettes?: Record<string, PaletteDefinition<unknown>>;
+  private currentKbnPalettes?: KbnPalettes;
 
   public setup(theme$: Observable<CoreTheme>): PaletteServiceSetup {
     this.theme$ = theme$;
@@ -56,6 +58,7 @@ export class PaletteService {
             ),
             map((theme) => {
               this.currentPalettes = buildPalettes(theme);
+              this.currentKbnPalettes = getKbnPalettes(theme);
               return this.createRegistry();
             })
           )
@@ -72,7 +75,13 @@ export class PaletteService {
 
   private createRegistry(): PaletteRegistry {
     return {
-      get: (name: string) => this.currentPalettes![getActivePaletteName(name)],
+      get: (name: string) => {
+        const activeName = getActivePaletteName(name);
+        return (
+          this.currentPalettes![activeName] ??
+          this.currentPalettes![this.currentKbnPalettes?.query(activeName)?.id ?? activeName]
+        );
+      },
       getAll: () => Object.values(this.currentPalettes!),
     };
   }
