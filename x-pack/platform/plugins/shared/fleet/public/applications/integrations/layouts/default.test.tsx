@@ -129,12 +129,15 @@ describe('DefaultLayout Add integration button', () => {
     expect(result.queryByTestId('mockAddIntegrationModal')).not.toBeInTheDocument();
   });
 
-  it('does not render the button without the privilege to add integrations', () => {
+  it.each([
+    ['without the privilege to add integrations', { all: false, installPackages: false }, true],
+    ['without the privilege to browse integrations', { all: false, readPackageInfo: false }, false],
+  ])('header button %s', (_, integrationsAuthz, isRendered) => {
     const renderer = createIntegrationsTestRendererMock();
     const { authz } = renderer.startServices;
     renderer.startServices.authz = {
       ...authz,
-      integrations: { ...authz.integrations, all: false },
+      integrations: { ...authz.integrations, ...integrationsAuthz },
     };
     renderer.mountHistory.push('/installed');
     const result = renderer.render(
@@ -144,7 +147,9 @@ describe('DefaultLayout Add integration button', () => {
         </DefaultLayout>
       </AddIntegrationModalContext.Provider>
     );
-    expect(result.queryByTestId('integrationsHeaderAddIntegrationButton')).not.toBeInTheDocument();
+    expect(Boolean(result.queryByTestId('integrationsHeaderAddIntegrationButton'))).toBe(
+      isRendered
+    );
   });
 
   it('closes the modal and opens the add integration page on selection', async () => {
