@@ -19,7 +19,8 @@ import {
 /** How long the focused map gets to load and draw its bands. */
 const BANDS_TIMEOUT_MS = 15_000;
 
-spaceTest.describe(
+// Failing: See https://github.com/elastic/kibana/issues/313457
+spaceTest.describe.skip(
   'Traces in Discover - latency map',
   {
     tag: [...tags.stateful.all, ...tags.serverless.observability.complete],

@@ -1,5 +1,5 @@
 {
-  "sha1": "849403fad56841a880fa6a714759ebe4d6550d98",
+  "sha1": "ba8d8f65ddc7c4c41d21b5d74a74108f2150410c",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -128,26 +128,26 @@
     {
       "id": "751770a4a171e81-d4087bc05ad354c",
       "title": "Digital Experience applications list shows the Session Apdex of an EDOT Browser application with its default target, and sorts by it",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/applications_list.spec.ts",
-        "line": 22,
+        "line": 21,
         "column": 29
       }
     },
     {
       "id": "751770a4a171e81-9baac6560ae0074",
       "title": "Digital Experience applications list lists the applications of both sources and narrows them with the filters",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/applications_list.spec.ts",
-        "line": 37,
+        "line": 36,
         "column": 11
       }
     },

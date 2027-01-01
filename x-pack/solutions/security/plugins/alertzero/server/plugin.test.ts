@@ -14,7 +14,7 @@ import {
   TEMPLATE_ID_INVESTIGATION,
 } from '@kbn/alertzero-common';
 import { loggerMock } from '@kbn/logging-mocks';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import type { AlertZeroConfig } from './config';
 import { ALERTZERO_API_PRIVILEGE_READ, ALERTZERO_API_PRIVILEGE_WRITE } from '../common/constants';
 import { AlertZeroPlugin } from './plugin';
@@ -460,6 +460,42 @@ describe('AlertZeroPlugin feature-flag gating', () => {
       await plugin.start(coreStart, {} as never);
 
       expect(routeDependencies().getClusterClient()).toBe(coreStart.elasticsearch.client);
+    });
+
+    it('hands routes Hunt services whose match validation flag follows core feature flags until stop', async () => {
+      const plugin = new AlertZeroPlugin(createContext(createConfig({ enabled: true })));
+      setupEnabled(plugin);
+      const coreStart = coreMock.createStart();
+      jest.spyOn(coreStart.security.serviceAccounts, 'isEnabled').mockReturnValue(true);
+      const flag = new BehaviorSubject(true);
+      coreStart.featureFlags.getBooleanValue$.mockImplementation((key, fallback) =>
+        key === 'alertzero.hunt.matchValidation.enabled' ? flag : of(fallback)
+      );
+
+      await plugin.start(coreStart, {
+        spaces: undefined,
+        agentBuilder: { agents: { ensure: jest.fn() } },
+        workflowsExtensions: { initManagedWorkflowsClient: jest.fn() },
+        proposals: { getProposalsService: jest.fn().mockReturnValue({}) },
+        agenticInvestigations: { getImpactClient: jest.fn() },
+        inference: {},
+      } as never);
+      const huntServices = routeDependencies().getHuntServices();
+      const seen = [huntServices.isMatchValidationEnabled()];
+      flag.next(false);
+      seen.push(huntServices.isMatchValidationEnabled());
+      flag.next(true);
+      seen.push(huntServices.isMatchValidationEnabled());
+      plugin.stop();
+      flag.next(false);
+      seen.push(huntServices.isMatchValidationEnabled());
+
+      expect({
+        seen,
+        fallback: coreStart.featureFlags.getBooleanValue$.mock.calls.find(
+          ([key]) => key === 'alertzero.hunt.matchValidation.enabled'
+        )?.[1],
+      }).toEqual({ seen: [true, false, true, true], fallback: true });
     });
 
     it('grants no agentic investigations or escalations API privileges with the feature', () => {

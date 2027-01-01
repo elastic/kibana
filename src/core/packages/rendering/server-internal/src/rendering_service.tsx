@@ -15,7 +15,7 @@ import { getBrowserTracingConfiguration } from '@kbn/apm-config-loader';
 import type { ThemeVersion } from '@kbn/ui-shared-deps-npm';
 
 import type { Logger } from '@kbn/logging';
-import type { CoreContext } from '@kbn/core-base-server-internal';
+import type { CoreContext } from '@kbn/core-base-server/internal';
 import type { KibanaRequest, HttpAuth } from '@kbn/core-http-server';
 import type { IUiSettingsClient } from '@kbn/core-ui-settings-server';
 import type { UiPlugins } from '@kbn/core-plugins-base-server-internal';

@@ -22,29 +22,36 @@ import type {
 import { i18n } from '@kbn/i18n';
 import type { CoreStart } from '@kbn/core/public';
 
+import type { Query } from '@kbn/es-query';
 import {
   annotationConversionFailureToReason,
   convertQueryAnnotationsToEsql,
   generateEsqlQuery,
+  getChartScopedFilterQuery,
   getFailureTooltipText,
+  getPanelQueryCondition,
   isEsqlQuerySuccess,
   type EsqlConversionFailureReason,
   type ColumnRoles,
 } from '@kbn/lens-common';
 import { isQueryAnnotationConfig } from '@kbn/event-annotation-common';
 import type { EventAnnotationConfig } from '@kbn/event-annotation-common';
-import type { ConvertibleLayer } from './esql_conversion_types';
+import type { ConvertibleLayer, QueryChoiceByLayerId } from './esql_conversion_types';
 import { operationDefinitionMap } from '../../../datasources/form_based/operations';
 import type { LensPluginStartDependencies } from '../../../plugin';
 import { layerTypes } from '../../..';
 import { useLensSelector, selectPersistedDoc } from '../../../state_management';
 import { convertFormBasedToTextBasedLayer } from './convert_to_text_based_layer';
+import { addOptimizedQueries } from './esql_optimized_query';
 
 interface EsqlConversionSettings {
   isConvertToEsqlButtonDisabled: boolean;
   convertToEsqlButtonTooltip: string;
   convertibleLayers: ConvertibleLayer[];
-  attributes?: TypedLensSerializedState['attributes'];
+  /** Converted attributes with the query picked for each layer; undefined when conversion is not possible. */
+  buildAttributes?: (
+    queryChoiceByLayerId: QueryChoiceByLayerId
+  ) => TypedLensSerializedState['attributes'] | undefined;
 }
 
 const getEsqlConversionDisabledSettings = (
@@ -172,6 +179,9 @@ export const useEsqlConversionCheck = (
     }
 
     const layers = datasourceState.layers as Record<string, FormBasedLayer>;
+    // The flyout has no query bar, so the panel's saved `state.query` is the one the chart uses.
+    // Panel filter pills are not inlined: they keep applying as request filters after conversion.
+    const panelQuery = getChartScopedFilterQuery(attributes.state.query);
 
     const hasNonStaticReferenceLine = layerIds.some((layerId) => {
       const layerType = activeVisualization.getLayerType(layerId, state) ?? layerTypes.DATA;
@@ -239,16 +249,35 @@ export const useEsqlConversionCheck = (
           col.operationType !== 'static_value'
       );
 
+      const indexPattern = framePublicAPI.dataViews.indexPatterns[layer.indexPatternId];
+      if (!indexPattern) {
+        convertibleLayers.push(makeNonConvertibleLayer(layerId, layerTypes.DATA, 'unknown'));
+        continue;
+      }
+
+      const panelCondition = getPanelQueryCondition({
+        panelQuery,
+        indexPattern,
+        ignoreGlobalFilters: layer.ignoreGlobalFilters,
+      });
+      if (!panelCondition.success) {
+        convertibleLayers.push(
+          makeNonConvertibleLayer(layerId, layerTypes.DATA, panelCondition.reason)
+        );
+        continue;
+      }
+
       let esqlLayer;
       try {
         esqlLayer = generateEsqlQuery(
           esAggEntries,
           layer,
-          framePublicAPI.dataViews.indexPatterns[layer.indexPatternId],
+          indexPattern,
           coreStart.uiSettings,
           framePublicAPI.dateRange,
           startDependencies.data.nowProvider.get(),
-          columnRoles
+          columnRoles,
+          panelCondition.condition
         );
       } catch (e) {
         convertibleLayers.push(makeNonConvertibleLayer(layerId, layerTypes.DATA, 'unknown'));
@@ -282,14 +311,15 @@ export const useEsqlConversionCheck = (
           framePublicAPI,
           coreStart,
           startDependencies,
-          columnRoles
+          columnRoles,
+          panelQuery
         )
       : undefined;
 
     // If a trendline layer exists but failed to convert, disable the button
     // rather than silently dropping the trendline
     if (trendlineLayerId && trendlineResult && !trendlineResult.success) {
-      return getEsqlConversionDisabledSettings('trendline_not_supported');
+      return getEsqlConversionDisabledSettings(trendlineResult.reason ?? 'trendline_not_supported');
     }
 
     // Guard: converting only a subset of data layers would leave a form-based data
@@ -304,7 +334,8 @@ export const useEsqlConversionCheck = (
 
     // Trendline is auto-included in the conversion but not shown in the modal.
     // Non-data helper layers (reference lines/annotations) remain in their original datasource.
-    const convertibleDataLayers = convertibleLayers.filter(
+    const layersWithQueryChoice = addOptimizedQueries(convertibleLayers, layers);
+    const convertibleDataLayers = layersWithQueryChoice.filter(
       (layer) => layer.type === layerTypes.DATA && layer.isConvertibleToEsql
     );
     const layersToConvert = trendlineResult?.success
@@ -322,13 +353,22 @@ export const useEsqlConversionCheck = (
     }
     const visualizationState = annotationsConversion.state;
 
-    const newAttributes = convertFormBasedToTextBasedLayer({
-      layersToConvert,
-      attributes,
-      visualizationState,
-      datasourceStates,
-      framePublicAPI,
-    });
+    const buildAttributes: NonNullable<EsqlConversionSettings['buildAttributes']> = (
+      queryChoiceByLayerId
+    ) =>
+      convertFormBasedToTextBasedLayer({
+        layersToConvert: layersToConvert.map((layer) =>
+          layer.optimizedQuery !== undefined && queryChoiceByLayerId[layer.id] === 'optimized'
+            ? { ...layer, query: layer.optimizedQuery }
+            : layer
+        ),
+        attributes,
+        visualizationState,
+        datasourceStates,
+        framePublicAPI,
+      });
+
+    const newAttributes = buildAttributes({});
 
     if (newAttributes === undefined) {
       return getEsqlConversionDisabledSettings();
@@ -339,8 +379,8 @@ export const useEsqlConversionCheck = (
       convertToEsqlButtonTooltip: i18n.translate('xpack.lens.config.convertToEsqlTooltip', {
         defaultMessage: 'Convert visualization to ES|QL',
       }),
-      convertibleLayers,
-      attributes: newAttributes,
+      convertibleLayers: layersWithQueryChoice,
+      buildAttributes,
     };
   }, [
     activeVisualization,
@@ -384,7 +424,8 @@ function tryConvertTrendlineLayer(
   framePublicAPI: FramePublicAPI,
   coreStart: CoreStart,
   startDependencies: LensPluginStartDependencies,
-  columnRoles: ColumnRoles
+  columnRoles: ColumnRoles,
+  panelQuery: Query | undefined
 ):
   | { success: true; layer: ConvertibleLayer }
   | { success: false; reason?: EsqlConversionFailureReason } {
@@ -429,15 +470,27 @@ function tryConvertTrendlineLayer(
       col.operationType !== 'static_value'
   );
 
+  if (!indexPattern) return { success: false };
+
+  const panelCondition = getPanelQueryCondition({
+    panelQuery,
+    indexPattern,
+    ignoreGlobalFilters: layer.ignoreGlobalFilters,
+  });
+  if (!panelCondition.success) {
+    return { success: false, reason: panelCondition.reason };
+  }
+
   try {
     const esqlLayer = generateEsqlQuery(
       esAggEntries,
       { ...layer, columns },
-      framePublicAPI.dataViews.indexPatterns[layer.indexPatternId],
+      indexPattern,
       coreStart.uiSettings,
       framePublicAPI.dateRange,
       startDependencies.data.nowProvider.get(),
-      columnRoles
+      columnRoles,
+      panelCondition.condition
     );
     if (!isEsqlQuerySuccess(esqlLayer)) {
       return { success: false, reason: esqlLayer?.reason };

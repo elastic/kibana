@@ -8,6 +8,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import type { estypes } from '@elastic/elasticsearch';
+import Boom from '@hapi/boom';
+import pMap from 'p-map';
 import { WORKFLOW_KI_TYPE } from '@kbn/agent-builder-elastic-ai-index-ki-types';
 import type {
   AgentBuilderSmlPluginStart,
@@ -20,7 +22,9 @@ import type { AccessControlInput } from '@kbn/entity-access-control';
 import { i18n } from '@kbn/i18n';
 import {
   ExecutionStatus,
+  getRunAsServiceAccountId,
   getWorkflowJsonSchema,
+  isTerminalStatus,
   requiresDelegatedIdentity,
   toWorkflowExecutionEngineModel,
   transformWorkflowYamlJsontoEsWorkflow,
@@ -28,12 +32,12 @@ import {
 import type {
   BulkScheduleWorkflowResult,
   CreateWorkflowCommand,
-  EsWorkflow,
   EsWorkflowStepExecution,
   GetAvailableConnectorsResponse,
   ResumeWorkflowExecutionResponseDto,
   TriggerSchemaOptions,
   UpdatedWorkflowResponseDto,
+  UpdateWorkflowCommand,
   ValidateWorkflowResponseDto,
   WorkflowAccessControlRole,
   WorkflowAccessControlUpdateResponseDto,
@@ -133,12 +137,15 @@ import type {
   WorkflowExecutionStatusCountsParams,
   WorkflowExecutionStatusItem,
 } from '../services/workflow_execution_query_service';
+import { assertDraftRunAsUnchanged, getSavedRunAs } from '../services/workflow_run_as';
 import { ensureWorkflowServiceAccountMutationAuthorized } from '../services/workflow_service_account_binding';
 
 export type SmlIndexAttachmentFn = (params: SmlIndexAttachmentParams) => Promise<void>;
 
-const isEnablementOnlyUpdate = (workflow: Partial<EsWorkflow>): boolean => {
-  const fields = Object.keys(workflow);
+const isEnablementOnlyUpdate = (workflow: UpdateWorkflowCommand): boolean => {
+  const fields = Object.keys(workflow).filter(
+    (key) => key !== 'version' && key !== 'if_last_updated_at'
+  );
   return fields.length === 1 && fields[0] === 'enabled';
 };
 
@@ -309,12 +316,6 @@ const DEFAULT_EXECUTE_WORKFLOW_COMPLETION_TIMEOUT_SEC = 120;
 const INITIAL_EXECUTE_WORKFLOW_WAIT_MS = 1_000;
 const EXECUTE_WORKFLOW_CHECK_INTERVAL_MS = 2_500;
 
-const executeWorkflowFinalStatuses = [
-  ExecutionStatus.COMPLETED,
-  ExecutionStatus.FAILED,
-  ExecutionStatus.WAITING_FOR_INPUT,
-];
-
 export interface ExecuteWorkflowBaseParams {
   request: KibanaRequest;
   spaceId: string;
@@ -367,7 +368,10 @@ const withEnabledState = ({
   definition ? { ...definition, enabled: enabled ?? definition.enabled } : definition;
 
 const hasServiceAccount = (definition: unknown): boolean =>
-  isRecord(definition) && isRecord(definition.settings) && Boolean(definition.settings.run_as);
+  isRecord(definition) &&
+  isRecord(definition.settings) &&
+  typeof definition.settings.run_as === 'string' &&
+  Boolean(getRunAsServiceAccountId({ run_as: definition.settings.run_as }));
 
 /**
  * Whether the YAML is a managed workflow's stored YAML. Users can't save other YAML to a
@@ -384,7 +388,7 @@ export class WorkflowsManagementApi {
     'indexAttachment' | 'deleteAttachment'
   > | null = null;
   private smlLogger: Logger | null = null;
-  private readonly pendingSmlUpdates = new Map<string, Promise<void>>();
+  private readonly pendingSmlOps = new Map<string, Promise<void>>();
   private audit: WorkflowManagementAuditLog | null = null;
   private isIndexingCalledWorkflowIds = false;
 
@@ -412,6 +416,30 @@ export class WorkflowsManagementApi {
   ): void {
     this.smlClient = client;
     this.smlLogger = logger;
+    this.workflowsService.setPrivateVisibilityCleanup?.((id, spaceId, request) =>
+      this.syncWorkflowVisibility(id, spaceId, request, true)
+    );
+  }
+
+  private smlKey(spaceId: string, originId: string): string {
+    return JSON.stringify([spaceId, originId]);
+  }
+
+  private enqueueSmlOp<T>(spaceId: string, originId: string, op: () => Promise<T>): Promise<T> {
+    const key = this.smlKey(spaceId, originId);
+    const previous = this.pendingSmlOps.get(key);
+    const result = previous ? previous.then(op, op) : op();
+    const settled = result.then(
+      () => undefined,
+      () => undefined
+    );
+    const cleanup = settled.then(() => {
+      if (this.pendingSmlOps.get(key) === cleanup) {
+        this.pendingSmlOps.delete(key);
+      }
+    });
+    this.pendingSmlOps.set(key, cleanup);
+    return result;
   }
 
   private notifySml(
@@ -420,28 +448,24 @@ export class WorkflowsManagementApi {
     action: SmlIndexAction,
     request: KibanaRequest
   ): void {
-    if (!this.smlClient) {
+    const smlClient = this.smlClient;
+    if (!smlClient) {
       return;
     }
-    const key = JSON.stringify([spaceId, originId]);
-    const update = this.smlClient
-      .indexAttachment({
-        request,
-        originId,
-        attachmentType: WORKFLOW_KI_TYPE,
-        action,
-      })
-      .catch((error) => {
-        this.smlLogger?.warn(
-          `Failed to ${action} SML index for workflow '${originId}': ${(error as Error).message}`
-        );
-      });
-    const pending = Promise.all([this.pendingSmlUpdates.get(key), update]).then(() => {
-      if (this.pendingSmlUpdates.get(key) === pending) {
-        this.pendingSmlUpdates.delete(key);
-      }
-    });
-    this.pendingSmlUpdates.set(key, pending);
+    void this.enqueueSmlOp(spaceId, originId, () =>
+      smlClient
+        .indexAttachment({
+          request,
+          originId,
+          attachmentType: WORKFLOW_KI_TYPE,
+          action,
+        })
+        .catch((error) => {
+          this.smlLogger?.warn(
+            `Failed to ${action} SML index for workflow '${originId}': ${(error as Error).message}`
+          );
+        })
+    );
   }
 
   public async assertWorkflowAccess(
@@ -457,6 +481,10 @@ export class WorkflowsManagementApi {
     await access.assertAccess(workflow, operation, request, options);
   }
 
+  public async repairRunAs(id: string, spaceId: string, request: KibanaRequest): Promise<void> {
+    return this.workflowsService.repairRunAs(id, spaceId, request);
+  }
+
   public async updateAccessControl(
     id: string,
     spaceId: string,
@@ -467,20 +495,44 @@ export class WorkflowsManagementApi {
     if (!workflow) throw new WorkflowNotFoundError(id);
     const access = await this.workflowsService.getAccessControl();
     const result = await access.update(id, spaceId, input, request);
-    if (input.access_mode === 'private') {
-      // Finish earlier public writes before removing their search entries.
-      await this.pendingSmlUpdates.get(JSON.stringify([spaceId, id]));
-      await this.smlClient?.deleteAttachment({
-        request,
-        originId: id,
-        attachmentType: WORKFLOW_KI_TYPE,
-        ingestionMethod: 'all',
-        strict: true,
-      });
-    } else {
-      this.notifySml(id, spaceId, 'update', request);
-    }
+    await this.syncWorkflowVisibility(id, spaceId, request, input.access_mode === 'private');
     return result;
+  }
+
+  private async syncWorkflowVisibility(
+    id: string,
+    spaceId: string,
+    request: KibanaRequest,
+    isPrivate: boolean,
+    action: 'create' | 'update' = 'update',
+    options?: { bestEffort?: boolean }
+  ): Promise<void> {
+    if (isPrivate) {
+      const smlClient = this.smlClient;
+      if (!smlClient) return;
+      const cleanup = this.enqueueSmlOp(spaceId, id, () =>
+        smlClient.deleteAttachment({
+          request,
+          originId: id,
+          attachmentType: WORKFLOW_KI_TYPE,
+          ingestionMethod: 'all',
+          strict: true,
+        })
+      );
+      if (options?.bestEffort) {
+        await cleanup.catch((error) => {
+          this.smlLogger?.warn(
+            `Failed to delete SML index for private workflow '${id}': ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          );
+        });
+      } else {
+        await cleanup;
+      }
+    } else {
+      this.notifySml(id, spaceId, action, request);
+    }
   }
 
   public async getWorkflows(
@@ -500,7 +552,7 @@ export class WorkflowsManagementApi {
     return {
       ...workflows,
       results: await Promise.all(
-        workflows.results.map((workflow) => access.toDto(workflow, options?.request))
+        workflows.results.map((workflow) => access.toDto(workflow, options?.request, spaceId))
       ),
     };
   }
@@ -519,13 +571,16 @@ export class WorkflowsManagementApi {
   public async getWorkflow(
     id: string,
     spaceId: string,
-    request: KibanaRequest
+    request: KibanaRequest,
+    { includeRunAsStatus = false } = {}
   ): Promise<WorkflowDetailDto | null> {
-    const workflow = await this.workflowsService.getWorkflow(id, spaceId);
+    const workflow = includeRunAsStatus
+      ? await this.workflowsService.getWorkflow(id, spaceId, { runAsStatusFor: request })
+      : await this.workflowsService.getWorkflow(id, spaceId);
     if (!workflow) return null;
     const access = await this.workflowsService.getAccessControl();
     if (!(await access.checkAccess(workflow, 'read', request))) return null;
-    return access.toDto(workflow, request);
+    return access.toDto(workflow, request, spaceId);
   }
 
   public async getHistoryForWorkflow(
@@ -555,7 +610,9 @@ export class WorkflowsManagementApi {
   ): Promise<WorkflowDetailDto[]> {
     const workflows = await this.workflowsService.getWorkflowsByIds(ids, spaceId);
     const access = await this.workflowsService.getAccessControl();
-    const results = await Promise.all(workflows.map((workflow) => access.toDto(workflow, request)));
+    const results = await Promise.all(
+      workflows.map((workflow) => access.toDto(workflow, request, spaceId))
+    );
     return results.filter((workflow) => workflow.permissions.read);
   }
 
@@ -582,7 +639,7 @@ export class WorkflowsManagementApi {
         const results = await Promise.all(
           (documents ?? [])
             .filter(({ id }) => requestedIds.has(id))
-            .map((workflow) => access.toDto(workflow, request))
+            .map((workflow) => access.toDto(workflow, request, spaceId))
         );
         return results.filter((workflow) => workflow.permissions.read);
       })
@@ -614,7 +671,14 @@ export class WorkflowsManagementApi {
     options?: Pick<CreateWorkflowOptions, 'templateOrigin'>
   ): Promise<WorkflowDetailDto> {
     const result = await this.workflowsService.createWorkflow(workflow, spaceId, request, options);
-    this.notifySml(result.id, spaceId, 'create', request);
+    await this.syncWorkflowVisibility(
+      result.id,
+      spaceId,
+      request,
+      result.access_control?.access_mode === 'private',
+      'create',
+      { bestEffort: true }
+    );
     return result;
   }
 
@@ -644,13 +708,42 @@ export class WorkflowsManagementApi {
       request,
       options
     );
-    for (const created of result.created) {
-      this.notifySml(created.id, spaceId, 'create', request);
+    const visibilityFailures: Array<{ id: string; error: unknown }> = [];
+    const bestEffort = !options?.overwrite;
+    await pMap(
+      result.created,
+      async (created) => {
+        const isPrivate = created.access_control?.access_mode === 'private';
+        try {
+          await this.syncWorkflowVisibility(created.id, spaceId, request, isPrivate, 'create', {
+            bestEffort,
+          });
+        } catch (error) {
+          this.smlLogger?.warn(
+            `Failed to delete SML index for private workflow '${created.id}': ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          );
+          visibilityFailures.push({ id: created.id, error });
+        }
+      },
+      { concurrency: 10 }
+    );
+    if (visibilityFailures.length > 0) {
+      if (visibilityFailures.length === 1) throw visibilityFailures[0].error;
+      throw new AggregateError(
+        visibilityFailures.map(({ error }) => error),
+        `Failed to delete SML index for ${visibilityFailures.length} private workflows: ${visibilityFailures
+          .map(({ id }) => id)
+          .join(', ')}`
+      );
     }
     const access = await this.workflowsService.getAccessControl();
     return {
       ...result,
-      created: await Promise.all(result.created.map((workflow) => access.toDto(workflow, request))),
+      created: await Promise.all(
+        result.created.map((workflow) => access.toDto(workflow, request, spaceId))
+      ),
     };
   }
 
@@ -678,13 +771,20 @@ export class WorkflowsManagementApi {
       request,
       { nameFallback: cloneName }
     );
-    this.notifySml(result.id, spaceId, 'create', request);
+    await this.syncWorkflowVisibility(
+      result.id,
+      spaceId,
+      request,
+      result.access_control?.access_mode === 'private',
+      'create',
+      { bestEffort: true }
+    );
     return result;
   }
 
   public async updateWorkflow(
     id: string,
-    workflow: Partial<EsWorkflow>,
+    workflow: UpdateWorkflowCommand,
     spaceId: string,
     request: KibanaRequest,
     options?: { allowManagedWorkflowMutation?: boolean }
@@ -705,7 +805,14 @@ export class WorkflowsManagementApi {
     const result = await this.workflowsService.updateWorkflow(id, workflow, spaceId, request, {
       isManaged: originalWorkflow.managed === true,
     });
-    this.notifySml(id, spaceId, 'update', request);
+    if (!result.visibilitySynced) {
+      await this.syncWorkflowVisibility(id, spaceId, request, Boolean(result.isPrivate), 'update', {
+        bestEffort: Boolean(result.visibilityBestEffort),
+      });
+    }
+    delete result.isPrivate;
+    delete result.visibilitySynced;
+    delete result.visibilityBestEffort;
     return result;
   }
 
@@ -856,7 +963,14 @@ export class WorkflowsManagementApi {
       spaceId,
       request
     );
-    this.notifySml(id, spaceId, 'update', request);
+    if (!result.visibilitySynced) {
+      await this.syncWorkflowVisibility(id, spaceId, request, Boolean(result.isPrivate), 'update', {
+        bestEffort: Boolean(result.visibilityBestEffort),
+      });
+    }
+    delete result.isPrivate;
+    delete result.visibilitySynced;
+    delete result.visibilityBestEffort;
     return result;
   }
 
@@ -1097,7 +1211,7 @@ export class WorkflowsManagementApi {
   private async createEphemeralWorkflowExecutionModel(
     params: ExecuteInlineWorkflowParams
   ): Promise<WorkflowExecutionEngineModel> {
-    assertRunAsModeAvailable(params.yaml);
+    assertRunAsModeAvailable(params.yaml, this.workflowsService.runAsModesEnabled ? ['owner'] : []);
 
     const validation = await this.workflowsService.validateWorkflow(
       params.yaml,
@@ -1113,6 +1227,8 @@ export class WorkflowsManagementApi {
 
     const workflowJson = transformWorkflowYamlJsontoEsWorkflow(validation.parsedWorkflow);
 
+    if (params.isTestRun)
+      assertDraftRunAsUnchanged(null, workflowJson.definition?.settings?.run_as);
     return {
       id: params.workflowId ?? EPHEMERAL_WORKFLOW_ID,
       name: params.name ?? workflowJson.name,
@@ -1168,11 +1284,12 @@ export class WorkflowsManagementApi {
           includeOutput: true,
         });
 
-        const shouldReturn = waitForCompletion
-          ? execution && executeWorkflowFinalStatuses.includes(execution.status)
-          : execution;
-
-        if (shouldReturn && execution) {
+        if (
+          execution &&
+          (!waitForCompletion ||
+            isTerminalStatus(execution.status) ||
+            execution.status === ExecutionStatus.WAITING_FOR_INPUT)
+        ) {
           return { execution };
         }
       } catch (e) {
@@ -1266,6 +1383,20 @@ export class WorkflowsManagementApi {
     return results;
   }
 
+  private async resolveSavedRunAs(
+    existingWorkflow: WorkflowDetailDto | null,
+    spaceId: string
+  ): Promise<string | undefined> {
+    if (
+      existingWorkflow &&
+      !existingWorkflow.definition &&
+      this.workflowsService.getSavedWorkflowRunAs
+    ) {
+      return this.workflowsService.getSavedWorkflowRunAs(existingWorkflow.id, spaceId);
+    }
+    return getSavedRunAs(existingWorkflow);
+  }
+
   public async testWorkflow({
     workflowId,
     workflowYaml,
@@ -1307,7 +1438,10 @@ export class WorkflowsManagementApi {
       throw new Error('Either workflowId or workflowYaml must be provided');
     }
 
-    assertRunAsModeAvailable(resolvedYaml);
+    assertRunAsModeAvailable(
+      resolvedYaml,
+      this.workflowsService.runAsModesEnabled ? ['owner'] : []
+    );
 
     const validation = await this.workflowsService.validateWorkflow(
       resolvedYaml,
@@ -1324,7 +1458,22 @@ export class WorkflowsManagementApi {
     }
 
     const workflowJson = transformWorkflowYamlJsontoEsWorkflow(validation.parsedWorkflow);
-    if (isDebugRun && workflowJson.definition?.settings?.run_as) {
+    const savedRunAs = await this.resolveSavedRunAs(existingWorkflow, spaceId);
+    if (workflowYaml) {
+      assertDraftRunAsUnchanged(existingWorkflow, workflowJson.definition?.settings?.run_as, {
+        savedRunAs,
+      });
+    }
+    // The editor can submit the saved YAML verbatim. Run the stored definition in that case,
+    // not a client-supplied draft or a fresh parse with different defaults.
+    const savedOwner = savedRunAs === 'owner';
+    if (
+      savedOwner &&
+      (!existingWorkflow?.definition || resolvedYaml !== existingWorkflow.yaml || isDebugRun)
+    ) {
+      throw Boom.badRequest('Run as owner requires the latest saved workflow without debugging.');
+    }
+    if (isDebugRun && getRunAsServiceAccountId(workflowJson.definition?.settings)) {
       await this.assertBoundWorkflowDebugAuthorized(request);
     }
     // A saved workflow's test run belongs to that document, including a test of unsaved
@@ -1334,7 +1483,7 @@ export class WorkflowsManagementApi {
         id: resolvedWorkflowId,
         name: workflowJson.name,
         enabled: workflowJson.enabled,
-        definition: workflowJson.definition,
+        definition: savedOwner ? existingWorkflow?.definition : workflowJson.definition,
         yaml: resolvedYaml,
         version: existingWorkflow?.version,
         ...(existingWorkflow?.workflowUid ? { workflowUid: existingWorkflow.workflowUid } : {}),
@@ -1346,7 +1495,7 @@ export class WorkflowsManagementApi {
         templateVersion: existingWorkflow?.templateVersion,
         templateOrigin: existingWorkflow?.templateOrigin,
       },
-      { isTestRun: true, isEphemeral: Boolean(workflowYaml) }
+      { isTestRun: true, isEphemeral: Boolean(workflowYaml) && !savedOwner }
     );
     // A test run is still a top-level run: it holds the same concurrency slot and would
     // fail the same way on an inherited step. Unsaved drafts of delegated-identity-only
@@ -1380,15 +1529,19 @@ export class WorkflowsManagementApi {
   ): Promise<string> {
     let workflowUid: string | undefined;
     let isManaged = false;
+    let existingWorkflow: WorkflowDetailDto | null = null;
     if (workflowId) {
       await this.assertWorkflowAccess(workflowId, spaceId, 'edit', request, {
         allowAdminOverride: false,
       });
-      const existingWorkflow = await this.workflowsService.getWorkflow(workflowId, spaceId);
+      existingWorkflow = await this.workflowsService.getWorkflow(workflowId, spaceId);
       workflowUid = existingWorkflow?.workflowUid;
       isManaged = isStoredManagedYaml(existingWorkflow, workflowYaml);
     }
-    assertRunAsModeAvailable(workflowYaml);
+    assertRunAsModeAvailable(
+      workflowYaml,
+      this.workflowsService.runAsModesEnabled ? ['owner'] : []
+    );
     const validation = await this.workflowsService.validateWorkflow(
       workflowYaml,
       spaceId,
@@ -1404,6 +1557,15 @@ export class WorkflowsManagementApi {
     }
 
     const workflowToCreate = transformWorkflowYamlJsontoEsWorkflow(validation.parsedWorkflow);
+    const savedRunAs = await this.resolveSavedRunAs(existingWorkflow, spaceId);
+    assertDraftRunAsUnchanged(existingWorkflow, workflowToCreate.definition?.settings?.run_as, {
+      savedRunAs,
+    });
+    if (savedRunAs === 'owner') {
+      throw Boom.badRequest(
+        'Run as owner requires a full workflow test. Individual steps cannot run as the owner.'
+      );
+    }
     const workflowsExecutionEngine = await this.getWorkflowsExecutionEngine();
     const executeResponse = await workflowsExecutionEngine.executeWorkflowStep(
       {
@@ -1814,7 +1976,7 @@ export class WorkflowsManagementApi {
           const access = await this.workflowsService.getAccessControl();
           await access.assertAccess(workflow, 'edit', request);
         }
-        if (execution.workflowDefinition?.settings?.run_as) {
+        if (getRunAsServiceAccountId(execution.workflowDefinition?.settings)) {
           await this.assertBoundWorkflowDebugAuthorized(request);
         }
       }

@@ -24,6 +24,7 @@ import type { ESQLAstCommand, ESQLAstItem, ESQLAstQueryExpression } from '@elast
 import { buildEsQuery } from '@kbn/es-query';
 import type { Filter, Query } from '@kbn/es-query';
 import type { Feature } from '@kbn/significant-events-schema';
+import { SHAPING_COMMANDS } from '../../esql_command_semantics';
 import { getServiceName, isServiceFeature } from '../../service_features';
 
 export interface EsQueryRule {
@@ -266,16 +267,13 @@ const statsMayRestrictService = (command: ESQLAstCommand): boolean =>
     return !isServiceFreeEsql(arg);
   });
 
-/** Commands that only project or reorder rows, so they never rewrite a column. */
-const PROJECTION_COMMANDS: ReadonlySet<string> = new Set(['keep', 'drop', 'sort', 'limit']);
-
 /** Whether a command may filter on a service field or give it another meaning. */
 const commandMayAffectService = (command: ESQLAstCommand): boolean => {
   const name = command.name.toLowerCase();
   if (name === 'stats' || name === 'inline stats') return statsMayRestrictService(command);
   if (name === 'eval') return !isServiceFreeEsql(command);
   // Any other command (ENRICH, JOIN, MV_EXPAND, FORK, ...) stays unread, including new ones.
-  if (!PROJECTION_COMMANDS.has(name)) return true;
+  if (!SHAPING_COMMANDS.has(name)) return true;
   // A plain column here is an output reference, also a service field. A function over one is not.
   return (
     Walker.find(
@@ -312,14 +310,7 @@ const readEsql = (esql: unknown): QueryStatement => {
 };
 
 /** Commands that filter, group, sort or drop, and never give a column another meaning. */
-const KEEPS_COLUMN_MEANING: ReadonlySet<string> = new Set([
-  'where',
-  'stats',
-  'sort',
-  'limit',
-  'keep',
-  'drop',
-]);
+const KEEPS_COLUMN_MEANING: ReadonlySet<string> = new Set(['where', 'stats', ...SHAPING_COMMANDS]);
 
 /** `service.name = ...` anywhere, such as `STATS service.name = VALUES(host.name)`. */
 const isServiceAssignment = (node: unknown): boolean =>
@@ -525,7 +516,7 @@ const readRuleQuery = (params: Record<string, unknown>): QueryStatement => {
     const body = parseDslBody(params.esQuery);
     if (body === undefined) return 'unparsable';
     return mayRedefineFields(params) ? unread : readDsl(body.query);
-  } catch (error) {
+  } catch {
     // Malformed KQL or JSON.
     return 'unparsable';
   }
@@ -538,7 +529,7 @@ const keepsGroupField = (params: Record<string, unknown>): boolean => {
       return keepsEsqlServiceField(isRecord(params.esqlQuery) ? params.esqlQuery.esql : undefined);
     }
     return !mayRedefineFields(params);
-  } catch (error) {
+  } catch {
     return false;
   }
 };

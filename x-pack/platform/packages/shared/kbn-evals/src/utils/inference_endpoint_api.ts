@@ -6,7 +6,10 @@
  */
 
 import type { HttpHandler } from '@kbn/core/public';
-import { INFERENCE_ENDPOINT_INTERNAL_API_VERSION } from '@kbn/inference-common';
+import {
+  INFERENCE_ENDPOINT_INTERNAL_API_VERSION,
+  type InferenceConnector,
+} from '@kbn/inference-common';
 
 /**
  * Checks whether an ES inference endpoint exists via the `inference_endpoint` plugin's
@@ -26,4 +29,23 @@ export async function inferenceEndpointExists({
   })) as { isEndpointExists?: boolean } | undefined;
 
   return res?.isEndpointExists === true;
+}
+
+/**
+ * Fetches an inference endpoint as an inference connector, which carries the capabilities EIS
+ * advertises for it (e.g. the reasoning effort levels it supports).
+ */
+export async function fetchInferenceConnector({
+  fetch,
+  inferenceId,
+}: {
+  fetch: HttpHandler;
+  inferenceId: string;
+}): Promise<InferenceConnector | undefined> {
+  const res = (await fetch({
+    path: `/internal/inference/connectors/${encodeURIComponent(inferenceId)}`,
+    method: 'GET',
+  })) as { connector?: InferenceConnector } | undefined;
+
+  return res?.connector;
 }

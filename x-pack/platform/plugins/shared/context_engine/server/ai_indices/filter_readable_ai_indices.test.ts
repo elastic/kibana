@@ -9,10 +9,10 @@ import { errors } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
-import type { AiIndexHttpItem } from '../../common/http_api/ai_indices';
+import type { AiIndexItem } from '../../common/http_api/ai_indices';
 import { filterReadableAiIndices, probeAiIndices } from './filter_readable_ai_indices';
 
-const aiIndex = (id: string, target = `ai-index-idx-${id}`): AiIndexHttpItem => ({
+const aiIndex = (id: string, target = `ai-index-idx-${id}`): AiIndexItem => ({
   id,
   dest: { type: 'index', value: target },
   managed: false,
@@ -46,6 +46,17 @@ beforeEach(() => {
 });
 
 describe('probeAiIndices', () => {
+  it('probes projected search targets using the destination and logs failures by logical id', async () => {
+    const target = { id: 'logical', dest: aiIndex('stored').dest };
+    msearch.mockResolvedValue({ responses: [ok({ timed_out: true })] });
+
+    const result = await probeAiIndices({ ...params, aiIndices: [target] });
+
+    expect(msearch.mock.calls[0][0].searches[0].index).toBe(target.dest.value);
+    expect(result[0].aiIndex).toEqual(target);
+    expect(logger.debug).toHaveBeenCalledWith("AI index 'logical' is not readable: timed out");
+  });
+
   it('tells privilege refusals apart from unavailability', async () => {
     msearch.mockResolvedValue({
       responses: [
@@ -229,14 +240,21 @@ describe('filterReadableAiIndices', () => {
       ],
     });
 
-    const result = await filterReadableAiIndices({
+    const readable = aiIndex('readable');
+    const missing = { ...aiIndex('missing'), description: 'Registered before its first write' };
+    const result: AiIndexItem[] = await filterReadableAiIndices({
       ...params,
-      aiIndices: ['readable', 'missing', 'forbidden', 'closed', 'slow', 'degraded'].map((id) =>
-        aiIndex(id)
-      ),
+      aiIndices: [
+        readable,
+        missing,
+        aiIndex('forbidden'),
+        aiIndex('closed'),
+        aiIndex('slow'),
+        aiIndex('degraded'),
+      ],
     });
 
-    expect(result.map(({ id }) => id)).toEqual(['readable', 'missing']);
+    expect(result).toEqual([readable, missing]);
     expect(logger.debug.mock.calls.map(([message]) => message)).toEqual([
       "AI index 'forbidden' is not readable: unauthorized for user",
       "AI index 'closed' is not readable: index_closed_exception",

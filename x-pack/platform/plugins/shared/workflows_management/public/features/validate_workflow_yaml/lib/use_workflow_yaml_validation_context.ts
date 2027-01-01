@@ -19,6 +19,7 @@ import { useEditorSecrets } from '../../../entities/secrets';
 import { useServiceAccountDirectory } from '../../../entities/service_accounts';
 import {
   selectConnectorsLoadState,
+  selectSchema,
   selectWorkflow,
   selectWorkflows,
 } from '../../../entities/workflows/store/workflow_detail/selectors';
@@ -45,7 +46,9 @@ export function useWorkflowYamlValidationContext(): WorkflowYamlValidationContex
   const connectorsLoadState = useSelector(selectConnectorsLoadState);
   const workflows = useSelector(selectWorkflows);
   const isManaged = useSelector(selectWorkflow)?.managed === true;
-  const { application, http, data, licensing, workflowsExtensions } = useKibana().services;
+  const workflowZodSchema = useSelector(selectSchema);
+  const { application, http, data, licensing, workflowsExtensions, workflowsManagement } =
+    useKibana().services;
   const registry = useMemo(
     () =>
       createWorkflowContextRegistry(workflowsExtensions, (workflowId) =>
@@ -68,6 +71,7 @@ export function useWorkflowYamlValidationContext(): WorkflowYamlValidationContex
   return useMemo(
     () => ({
       registry,
+      workflowZodSchema,
       connectorTypes: getConnectorTypesValidationState(connectorsData, connectorsLoadState),
       connectorsManagementUrl: application.getUrlForApp('management', {
         deepLinkId: 'triggersActionsConnectors',
@@ -79,6 +83,7 @@ export function useWorkflowYamlValidationContext(): WorkflowYamlValidationContex
       }),
       workflows,
       isManaged,
+      runAsModesEnabled: workflowsManagement?.runAsModesEnabled,
       lookupServiceAccount: serviceAccountDirectory.lookup,
       secrets,
       getPropertyHandler,
@@ -92,7 +97,9 @@ export function useWorkflowYamlValidationContext(): WorkflowYamlValidationContex
       registry,
       secrets,
       serviceAccountDirectory,
+      workflowsManagement?.runAsModesEnabled,
       workflows,
+      workflowZodSchema,
       isManaged,
     ]
   );

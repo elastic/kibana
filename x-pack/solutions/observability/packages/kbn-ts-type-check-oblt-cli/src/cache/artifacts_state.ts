@@ -11,7 +11,16 @@ import { REPO_ROOT } from '@kbn/repo-info';
 import type { SomeDevLog } from '@kbn/some-dev-log';
 import execa from 'execa';
 import { asyncForEachWithLimit } from '@kbn/std';
-import { ARTIFACTS_STATE_FILE, CACHE_INVALIDATION_FILES } from './constants';
+import {
+  ARTIFACTS_STATE_FILE,
+  CACHE_INVALIDATION_FILES,
+  SCOPED_ARTIFACTS_STATE_FILE,
+} from './constants';
+
+interface ScopedArtifactsState {
+  sha: string;
+  projects: string[];
+}
 
 /**
  * Writes the given commit SHA to the per-clone state file, recording what
@@ -21,6 +30,63 @@ import { ARTIFACTS_STATE_FILE, CACHE_INVALIDATION_FILES } from './constants';
 export async function writeArtifactsState(sha: string): Promise<void> {
   await Fs.promises.mkdir(Path.dirname(ARTIFACTS_STATE_FILE), { recursive: true });
   await Fs.promises.writeFile(ARTIFACTS_STATE_FILE, sha, 'utf8');
+  await clearScopedArtifactsState();
+}
+
+/**
+ * Removes the scoped `--project` freshness file. Called whenever the repo-wide
+ * artifact baseline SHA changes or caches are cleaned.
+ */
+export async function clearScopedArtifactsState(): Promise<void> {
+  await Fs.promises.rm(SCOPED_ARTIFACTS_STATE_FILE, { force: true });
+}
+
+/**
+ * Returns the set of `typeCheckConfigPath`s already rebuilt at `headSha` by
+ * previous `--project` runs. Returns an empty set if `HEAD` has moved or the
+ * file is missing/malformed.
+ */
+export async function readFreshScopedProjects(headSha: string): Promise<Set<string>> {
+  if (!headSha) return new Set();
+  try {
+    const raw = await Fs.promises.readFile(SCOPED_ARTIFACTS_STATE_FILE, 'utf8');
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      !Array.isArray(parsed) &&
+      (parsed as ScopedArtifactsState).sha === headSha &&
+      Array.isArray((parsed as ScopedArtifactsState).projects)
+    ) {
+      return new Set(
+        (parsed as ScopedArtifactsState).projects.filter((p): p is string => typeof p === 'string')
+      );
+    }
+    return new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+/**
+ * Merges `projectPaths` into the scoped freshness state for `headSha` so repeat
+ * `--project` runs on the same commit do not re-invalidate freshly built `.tsbuildinfo` files.
+ */
+export async function recordFreshScopedProjects(
+  headSha: string,
+  projectPaths: ReadonlySet<string>
+): Promise<void> {
+  if (!headSha || projectPaths.size === 0) return;
+  const existing = await readFreshScopedProjects(headSha);
+  for (const p of projectPaths) {
+    existing.add(p);
+  }
+  await Fs.promises.mkdir(Path.dirname(SCOPED_ARTIFACTS_STATE_FILE), { recursive: true });
+  const payload: ScopedArtifactsState = {
+    sha: headSha,
+    projects: [...existing].sort(),
+  };
+  await Fs.promises.writeFile(SCOPED_ARTIFACTS_STATE_FILE, JSON.stringify(payload), 'utf8');
 }
 
 /**

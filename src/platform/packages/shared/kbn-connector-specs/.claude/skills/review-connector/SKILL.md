@@ -171,7 +171,7 @@ See "Vendor API artifacts" in the [`@kbn/connector-vendor-api-tooling` README](.
   vendor field with that constraint. Flag one copied onto a filter, a prefix or a cursor, which then
   rejects the wildcards or names its `.describe()` text gives as examples. Flag `.uuid()` for a
   vendor `format: uuid`, which rejects UUIDs outside versions 1 to 8; `.guid()` matches the format.
-  Each such input should have a row in `src/connector_spec_input_formats.test.ts` whose values come
+  Each such input should have a row in the connector's `src/specs/<connector>/input_formats.test.ts` whose values come
   from the vendor's docs or real responses.
 - **Snapshot and manifest diffs**: on a PR that changes the connector, operations added to or removed
   from `manifest.json` should match the handler changes, including the `test` handler's under `_test`. A snapshot diff means the vendor's spec changed
