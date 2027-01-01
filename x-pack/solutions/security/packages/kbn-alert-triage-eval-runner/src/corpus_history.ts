@@ -20,8 +20,8 @@ const ENTITY_FIELDS = [
   'kubernetes.audit.user.username',
   'host.name',
 ];
-const ADDRESS_FIELDS = ['source.ip', 'okta.client.ip', 'github.actor_ip'];
-const AGENT_FIELD = 'user_agent.original';
+const ADDRESS_FIELDS = ['source.ip', 'okta.client.ip', 'github.actor_ip', 'Esql.source_ip_values'];
+const AGENT_FIELDS = ['user_agent.original', 'Esql.user_agent_original_values'];
 
 const valueOf = (alert: CorpusRecord['alert'], fields: readonly string[]): string | undefined => {
   const found = fields.map((field) => alert[field]).find((value) => value !== undefined);
@@ -34,7 +34,7 @@ export const corpusHistoryLinesOf = (corpus: CorpusRecord[]): Map<string, Histor
   const keyed = corpus.map((record) => {
     const entity = valueOf(record.alert, ENTITY_FIELDS);
     const address = valueOf(record.alert, ADDRESS_FIELDS);
-    const agent = valueOf(record.alert, [AGENT_FIELD]);
+    const agent = valueOf(record.alert, AGENT_FIELDS);
     return {
       record,
       stamp: stampOf(record),

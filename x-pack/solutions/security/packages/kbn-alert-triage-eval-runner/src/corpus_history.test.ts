@@ -74,6 +74,22 @@ describe('corpusHistoryLinesOf', () => {
     expect(now['history.same_user_this_rule_30d']).toBe('1');
   });
 
+  it('reads the address and user agent of an aggregated alert from its aggregated fields', () => {
+    const aggregated = (id: string, daysBefore: number) =>
+      at(id, daysBefore, {
+        'source.ip': undefined,
+        'user_agent.original': undefined,
+        'Esql.source_ip_values': '192.0.2.246',
+        'Esql.user_agent_original_values': 'aws-cli/2',
+      });
+    const now = lineOf(
+      corpusHistoryLinesOf([aggregated('now', 0), aggregated('d2', 2), aggregated('d5', 5)]),
+      'now'
+    );
+    expect(now['history.same_source_ip_this_rule_30d']).toBe('2');
+    expect(now['history.same_user_agent_for_this_user_30d']).toBe('2');
+  });
+
   it('leaves out a line whose field the alert does not have', () => {
     const bare = at('bare', 0, { 'source.ip': undefined, 'user_agent.original': undefined });
     expect(Object.keys(lineOf(corpusHistoryLinesOf([bare, at('d1', 1)]), 'bare'))).toEqual([
