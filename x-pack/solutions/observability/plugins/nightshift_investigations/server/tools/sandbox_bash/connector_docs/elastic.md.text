@@ -30,7 +30,9 @@ what is available, as shown below, before querying.
   - Before your first query, list the cluster's remotes with `GET /_remote/info`, even when local
     indices look relevant: many deployments keep little locally and hold production telemetry on
     remote clusters named by cloud, region or team (for example `prod-aws-us-east-1`). Skip it
-    only when the space's custom context already names the remotes to use.
+    only when the space's custom context already names the remotes to use. If it is denied
+    (403), the key cannot list remotes: carry on with the indices `_resolve/index` shows, and say
+    so in your answer.
   - Never conclude that telemetry is unavailable from local indices alone. If the cluster has
     remotes, check the ones matching the incident's region, team or service (for example
     `GET /_resolve/index/<remote>:*<service>*`) and name the clusters you checked.
@@ -67,6 +69,19 @@ what is available, as shown below, before querying.
   maps `x`: pick another stream instead of retrying. Prefer `_count` or ES|QL `STATS` for
   totals and a small `LIMIT` for raw documents.
 
+## Signals
+
+- Spans (`traces-*`) carry each request's service, operation, outcome, duration and status
+  message, and often its attributes (versions, config or experiment keys it ran with). Logs
+  (`logs-*`) carry what a service wrote. Use both: error and latency step changes per service and
+  operation usually show first in spans.
+- Changes (deployments, config, feature flags, experiments) are usually structured fields, not
+  log text: a version attribute, a config or experiment key with its value, a deployment event.
+  Find them with `_field_caps` across `logs-*`, `traces-*` and `metrics-*`, then list each key's
+  values with first and last timestamps over the whole lookback, unfiltered by service, as in the
+  examples below. A text search for "changed" or "enabled" that returns nothing does not show that
+  nothing changed.
+
 ```bash
 # connector_id must be set on every one of these commands
 curl --fail-with-body -sS --max-time 120 -H "Authorization: $CONNECTOR_HEADER_AUTHORIZATION" \
@@ -76,6 +91,23 @@ curl --fail-with-body -sS --max-time 120 -H "Authorization: $CONNECTOR_HEADER_AU
   -H "Content-Type: application/json" \
   "$CONNECTOR_CONFIG_URL/_query?format=txt" \
   -d '{"query":"FROM logs-* | WHERE @timestamp >= \"2026-01-01T00:00:00Z\" AND @timestamp < \"2026-01-01T01:00:00Z\" | STATS count = COUNT(*) BY service.name | SORT count DESC | LIMIT 20"}'
+
+# Failed spans per service and operation in 10-minute buckets (add a duration percentile for
+# latency, after checking the duration field's name with _field_caps)
+jq -n --arg q 'FROM traces-* | WHERE @timestamp >= "2026-01-01T00:00:00Z" AND @timestamp < "2026-01-01T06:00:00Z" | STATS spans = COUNT(*), failed = COUNT(*) WHERE event.outcome == "failure" BY bucket = BUCKET(@timestamp, 10 minutes), service.name, span.name | WHERE failed > 0 | SORT bucket | LIMIT 500' '{query: $q}' \
+  | curl --fail-with-body -sS --max-time 120 -H "Authorization: $CONNECTOR_HEADER_AUTHORIZATION" \
+    -H "Content-Type: application/json" "$CONNECTOR_CONFIG_URL/_query?format=txt" -d @-
+
+# Which fields record changes (names only: the full response is large); a failed request prints
+# its error
+curl --fail-with-body -sS --max-time 120 -H "Authorization: $CONNECTOR_HEADER_AUTHORIZATION" \
+  "$CONNECTOR_CONFIG_URL/logs-*,traces-*,metrics-*/_field_caps?fields=*version*,*deploy*,*config*,*experiment*,*flag*" \
+  | jq -c 'if .error then . else (.fields | keys) end'
+
+# Change timeline: every value of a change field with its first and last time, over the lookback
+jq -n --arg q 'FROM traces-* | WHERE @timestamp >= "2025-12-31T18:00:00Z" AND <change field> IS NOT NULL | STATS n = COUNT(*), first_seen = MIN(@timestamp), last_seen = MAX(@timestamp) BY <change field>, <value field> | SORT first_seen | LIMIT 200' '{query: $q}' \
+  | curl --fail-with-body -sS --max-time 120 -H "Authorization: $CONNECTOR_HEADER_AUTHORIZATION" \
+    -H "Content-Type: application/json" "$CONNECTOR_CONFIG_URL/_query?format=txt" -d @-
 
 # Find the data streams that match a keyword on one remote
 curl --fail-with-body -sS --max-time 120 -H "Authorization: $CONNECTOR_HEADER_AUTHORIZATION" \
