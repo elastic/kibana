@@ -462,9 +462,7 @@ export const Dynatrace: ConnectorSpec = {
       input: DynatraceGetMetricDescriptorInputSchema,
       handler: async (ctx, input: DynatraceGetMetricDescriptorInput) => {
         try {
-          const response = await dtGet(ctx, `/metrics/${encodeURIComponent(input.metricId)}`, {
-            params: pickDefined({ fields: input.fields }),
-          });
+          const response = await dtGet(ctx, `/metrics/${encodeURIComponent(input.metricId)}`);
           return response.data;
         } catch (error) {
           throw formatDynatraceError('getMetricDescriptor', error);

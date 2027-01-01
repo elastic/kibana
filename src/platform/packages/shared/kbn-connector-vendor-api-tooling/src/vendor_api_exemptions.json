@@ -34,12 +34,6 @@
     "apiType": "database",
     "reason": "Talks to Azure SQL Database through the mssql driver's TDS protocol, not an HTTP API"
   },
-  ".dynatrace": {
-    "category": "temporary",
-    "blockedBy": 310909,
-    "apiType": "no_public_spec",
-    "reason": "Dynatrace publishes the Environment API v2 spec only per tenant, behind authentication (https://{env}.live.dynatrace.com/rest/v2/spec.json returns 401 without a token). There is no public copy on docs.dynatrace.com, in the Dynatrace GitHub org or on APIs.guru; the only downloadable files are community dumps of tenant specs, which are not vendor-published."
-  },
   ".f5_big_ip": {
     "category": "permanent",
     "apiType": "no_public_spec",

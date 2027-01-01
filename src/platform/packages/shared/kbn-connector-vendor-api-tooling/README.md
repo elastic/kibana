@@ -153,11 +153,11 @@ Connectors that can't have a vendor spec, such as ones that talk to a database d
   "apiType": "database",
   "reason": "Talks to MySQL through its driver's wire protocol, not an HTTP API"
 },
-".dynatrace": {
+".example": {
   "category": "temporary",
-  "blockedBy": 303330,
+  "blockedBy": 123,
   "apiType": "no_public_spec",
-  "reason": "Dynatrace publishes the Environment API v2 spec only per tenant, behind authentication …"
+  "reason": "The vendor publishes its spec only per tenant, behind authentication …"
 }
 ```
 

@@ -1,0 +1,7 @@
+{
+  "_test": {
+    "config": {
+      "environmentUrl": "https://abc12345.live.dynatrace.com"
+    }
+  }
+}
