@@ -39,11 +39,16 @@ describe('timeRangeToDisplayText', () => {
   const toDisplay = (text: string, options?: Parameters<typeof timeRangeToDisplayText>[1]) =>
     timeRangeToDisplayText(textToTimeRange(text), options);
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('handles relative to relative', () => {
     expect(toDisplay('-15m to -5m')).toBe('15 minutes ago → 5 minutes ago');
   });
 
   it('keeps chained date math as-is instead of resolving to absolute dates', () => {
+    jest.useFakeTimers().setSystemTime(new Date(2026, 5, 15));
     expect(toDisplay('now/y+3M')).toBe('now/y+3M → now');
     expect(toDisplay('now-3M/y+3M')).toBe('now-3M/y+3M → now');
     expect(toDisplay('-1y/y+3M to now/y+3M')).toBe('now-1y/y+3M → now/y+3M');
@@ -74,6 +79,7 @@ describe('timeRangeToDisplayText', () => {
   });
 
   it('handles now to absolute', () => {
+    jest.useFakeTimers().setSystemTime(new Date(2026, 5, 15));
     expect(toDisplay('now to Feb 3 2027')).toBe('now → Feb 3, 2027, 00:00:00');
   });
 

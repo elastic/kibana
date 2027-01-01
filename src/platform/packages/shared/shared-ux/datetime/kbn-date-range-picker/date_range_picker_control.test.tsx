@@ -42,6 +42,7 @@ describe('DateRangePickerControl', () => {
 
   afterEach(() => {
     moment.tz.setDefault('Browser');
+    jest.useRealTimers();
   });
 
   describe('editing mode', () => {
@@ -160,6 +161,7 @@ describe('DateRangePickerControl', () => {
     });
 
     it('derives readable input from bounds when selecting a preset with a display-only label', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-06-04T12:00:00.000Z'));
       const expectedInputText = 'May 1, 2026, 00:00:00.000 to May 2, 2026, 23:59:00.000';
 
       renderWithEuiTheme(
