@@ -2,7 +2,8 @@
   "type": "plugin",
   "id": "@kbn/kubernetes-security-plugin",
   "owner": [
-    "@elastic/contextual-security-apps"
+    "@elastic/contextual-security-apps",
+    "@elastic/security-defend-workflows"
   ],
   "group": "security",
   "visibility": "private",
