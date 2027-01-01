@@ -7,6 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { readFileSync } from 'fs';
+import path from 'path';
 import { loadVendorSpec } from './load_vendor_spec';
 
 const id = (name: string) => `example.items#${name}`;
@@ -125,6 +127,28 @@ describe('loadVendorSpec', () => {
     );
 
     expect(apiVersion).toBeUndefined();
+  });
+
+  it('reads a Check Point reference from apis.json and examples.json, with its API version', async () => {
+    const folder = 'https://sc1.checkpoint.com/documents/latest/APIs/data/v2.2.1/dynamic/';
+    const fetchText = jest.fn(async (url: string) =>
+      readFileSync(
+        path.join(__dirname, '../convert/checkpoint_docgen/__fixtures__', url.slice(folder.length)),
+        'utf8'
+      )
+    );
+
+    const { format, apiVersion, document } = await loadVendorSpec(`${folder}apis.json`, fetchText, {
+      format: 'checkpoint-docgen',
+    });
+
+    expect(fetchText.mock.calls.map(([url]) => url).sort()).toEqual([
+      `${folder}apis.json`,
+      `${folder}examples.json`,
+    ]);
+    expect(format).toBe('checkpoint-docgen');
+    expect(apiVersion).toBe('v2.2.1');
+    expect(Object.keys(document.paths ?? {})).toEqual(['/web_api/login', '/web_api/add-host']);
   });
 
   it('rejects an Aglio page with no operations, such as a vendor landing page', async () => {

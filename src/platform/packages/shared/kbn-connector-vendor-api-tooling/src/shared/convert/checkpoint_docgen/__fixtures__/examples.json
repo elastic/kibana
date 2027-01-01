@@ -1,0 +1,42 @@
+{
+  "version": "2.2.1",
+  "examples": {
+    "login/login with API key": {
+      "name": "login with API key",
+      "description": "Login with API key without user and password.",
+      "web": {
+        "request": {
+          "body": "{\r\n  \"api-key\" : \"FFl8+KF1AJ2Tisac6d0K+w==\"\r\n}",
+          "headers": "Content-Type: application/json\n",
+          "url": "POST {{server}}/login"
+        },
+        "response": {
+          "body": "{\r\n  \"uid\" : \"1c7d98ea-89f9-43fd-8cd1-db291c2200cd\",\r\n  \"sid\" : \"HzlgNlKqNOKT6UKuFCSo3xZnFTA44IYTFlEiE2PLtL4\",\r\n  \"url\" : \"https://172.23.78.79:443/web_api\",\r\n  \"session-timeout\" : 600,\r\n  \"api-server-version\" : \"1.5\"\r\n}"
+        }
+      }
+    },
+    "add-host/add-host": {
+      "name": "add-host",
+      "description": "Adds simple host",
+      "web": {
+        "request": {
+          "body": "{\r\n  \"name\" : \"New Host 1\",\r\n  \"ip-address\" : \"192.0.2.1\"\r\n}",
+          "headers": "Content-Type: application/json\nX-chkp-sid: {{session}}\n",
+          "url": "POST {{server}}/add-host"
+        },
+        "response": {
+          "body": "{\r\n  \"uid\" : \"9423d36f-2d66-4754-b9e2-e7f4493756d4\",\r\n  \"folder\" : {\r\n    \"uid\" : \"feb54da1-c5e2-4e83-a3ed-d0601ba5ccb9\",\r\n    \"name\" : \"/Global Objects\"\r\n  },\r\n  \"domain\" : {\r\n    \"domain-type\" : \"local domain\",\r\n    \"uid\" : \"41e821a0-3720-11e3-aa6e-0800200c9fde\",\r\n    \"name\" : \"SMC User\"\r\n  },\r\n  \"meta-info\" : {\r\n    \"lock\" : \"unlocked\",\r\n    \"validation-state\" : \"ok\",\r\n    \"read-only\" : false,\r\n    \"last-modify-time\" : {\r\n      \"posix\" : 1429440561055,\r\n      \"iso-8601\" : \"2015-04-19T13:49+0300\"\r\n    },\r\n    \"last-modifier\" : \"aa\",\r\n    \"creation-time\" : {\r\n      \"posix\" : 1429440561055,\r\n      \"iso-8601\" : \"2015-04-19T13:49+0300\"\r\n    },\r\n    \"creator\" : \"aa\"\r\n  },\r\n  \"tags\" : [ ],\r\n  \"name\" : \"New Host 4\",\r\n  \"comments\" : \"\",\r\n  \"color\" : \"black\",\r\n  \"icon\" : \"Objects/host\",\r\n  \"groups\" : [ ],\r\n  \"nat-settings\" : {\r\n    \"auto-rule\" : false\r\n  },\r\n  \"ipv4-address\" : \"192.0.2.1\",\r\n  \"ipv6-address\" : \"\"\r\n}"
+        }
+      }
+    },
+    "add-host/add-host with a typo": {
+      "name": "add-host with a typo",
+      "description": "Written by hand, and not JSON",
+      "web": {
+        "request": {
+          "body": "{ \"name\" : \"New Host 1\", }"
+        }
+      }
+    }
+  }
+}

@@ -98,7 +98,7 @@ node scripts/connector_vendor_api --connector datadog --check
 NODE_OPTIONS=--max-old-space-size=8192 node scripts/connector_vendor_api --connector microsoft-teams --refresh
 ```
 
-Fetched documents are kept by URL in `data/connector_vendor_api` (not committed), and the manifest's `fetchedAt` says when. A spec inspected before writing a connector is then the one it is recorded against, even when the vendor publishes it from a moving branch. `--refresh` fetches every source again.
+Fetched documents are read as UTF-8, or as Windows-1252 when they aren't valid UTF-8, as browsers read legacy documents (Check Point's `apis.json` is one). They are kept by URL in `data/connector_vendor_api` (not committed), and the manifest's `fetchedAt` says when. A spec inspected before writing a connector is then the one it is recorded against, even when the vendor publishes it from a moving branch. `--refresh` fetches every source again.
 
 `--inspect` needs no connector code, so it can run before any exists. It loads specs the way recording does (converted to OpenAPI 3, `$ref`s bundled, and with `--connector`, the connector's manifest sources and overlay). With `--connector`, `--source` specs the manifest doesn't have yet are added to it, so the source is declared once; a source it has can only be moved by recording with `--source`. A connector that isn't written yet keeps them in `specs/<id>/vendor_api`, with underscores for the id's hyphens, so write its spec in that folder. It then either lists operations (`METHOD path operationId summary`, up to 200 per source; narrow with `--grep`) or, for each `--operation` (`METHOD /path` or an `operationId`), prints as YAML what an action needs to call it: servers, security schemes and required scopes, every parameter with its location and effective `style`/`explode`, the request body and success response schemas with `$ref`s inlined `--depth` levels deep (default 4), and the `pagination` descriptor recording would propose. Examples and `x-` extensions are left out and descriptions shortened, so even a large spec gives a short answer.
 
@@ -127,6 +127,12 @@ Qualys publishes a page per operation (`qualys-reference-html`, see [Converting 
 
 ```sh
 node scripts/connector_vendor_api --connector qualys --source docs=https://docs.qualys.com/en/vm/qweb-all-api/mergedProjects/ --format docs=qualys-reference-html --pages docs=qapi-scan/vm_scans/list_vm_scans.htm --pages docs=qapi-rep/reports/list_reports.htm
+```
+
+Check Point publishes the reference of its Management API as the JSON its reference app reads (`checkpoint-docgen`, see [Converting vendor references](#converting-vendor-references)). The source's URL is the `apis.json` of an API version, and the `examples.json` next to it is fetched with it:
+
+```sh
+node scripts/connector_vendor_api --connector check_point_firewall --source web_api=https://sc1.checkpoint.com/documents/latest/APIs/data/v2.2.1/dynamic/apis.json --format web_api=checkpoint-docgen
 ```
 
 GraphQL APIs are recorded against their schema: `--format name=graphql` marks the source, whose URL is the schema as SDL or as the result of an introspection query, and `--endpoint name=url` names the URLs the API answers queries at, which the schema doesn't. Both are kept in `manifest.json`:
@@ -420,6 +426,17 @@ Qualys's VM and PA API reference ([docs.qualys.com/en/vm/qweb-all-api](https://d
 The `action` query parameter picks an operation among those of a path, so it is required with the operation's value, and the path is written with it in `x-ms-paths` (`/api/3.0/fo/scan/?action=list`) for the emulator to tell the operations apart, as AutoRest specs do. The source serves from the API server of any platform (`https://{host}`) with Basic auth, and every operation requires the `X-Requested-With` header.
 
 - `qualys-reference-html` ([docs.qualys.com/en/vm/qweb-all-api](https://docs.qualys.com/en/vm/qweb-all-api/)): the pages under `mergedProjects/`, such as `qapi-scan/vm_scans/list_vm_scans.htm`.
+
+Check Point's Management API reference ([sc1.checkpoint.com/documents/latest/APIs](https://sc1.checkpoint.com/documents/latest/APIs/)) is a JavaScript app that reads the JSON Check Point's documentation generator writes, a folder per API version (`data/v2.2.1/dynamic/`, with the versions listed in `js/versions.js`). `convertCheckPointDocgen({ apis, examples })` (`shared/convert/checkpoint_docgen`) converts its `apis.json` and `examples.json` to OpenAPI 3.1, and `loadCheckPointDocgen` fetches the `examples.json` in the folder of the source's `apis.json`. `apis.json` lists every command with its request object and its success and failure reply objects, and every object with its fields. An object becomes a component named by its Java class, with the `$` of a nested class replaced by `_`:
+
+- Each command is `POST /web_api/<command>`, with the request object as its JSON body, the success object at its status (200) and the failure object at each failure status (400, 401, 403, 404, 409, 429, 500 and 501). Every command but `login` takes the session id `login` returns in the `X-chkp-sid` header, as an API key.
+- Each field's `types` become its schema: `string` (with its `valid-values` as an enum), `integer`, `boolean`, `list` of its `element-type`, or a reference to the object it names (any object when `apis.json` doesn't describe it). A field of several types, such as a name or a list of names, is an `anyOf` of them. Its `default-value` is its default when it is one: `true` or `false`, a number, or one of the values a string takes; others are prose, such as "Depends on the policy package". `deprecated` and the description carry over, and an alias is a property of the same schema.
+- A field marked `required` is required, or where it has `field-alternatives` or aliases, any of its names is (`ip-address`, `ipv4-address` or `ipv6-address`). That is an `anyOf` rather than a `oneOf`, because some alternatives go together, such as `ipv4-address` with `ipv6-address`. Fields of request objects come with `field-in-request`, and the server refuses a request field an object doesn't list (`generic_err_invalid_parameter_name`), so request objects take no other properties. Reply objects say nothing of which fields they always have, so none is required.
+- The web examples of each command (`<command>/<title>` in `examples.json`) are the examples of its request and success reply, by their titles; examples that aren't JSON are left out.
+
+`info.version` is the reference's `version`, such as `v2.2.1`, which a source's `latest` can compare with the versions `js/versions.js` lists. The server is any management server (`https://{host}`).
+
+- `checkpoint-docgen` ([sc1.checkpoint.com/documents/latest/APIs](https://sc1.checkpoint.com/documents/latest/APIs/)): the `apis.json` of an API version, such as `https://sc1.checkpoint.com/documents/latest/APIs/data/v2.2.1/dynamic/apis.json`.
 
 AWS publishes its APIs as [Smithy](https://smithy.io) models ([`aws/api-models-aws`](https://github.com/aws/api-models-aws)), in the JSON AST that `isSmithyModel` recognizes. `convertSmithy(model)` (`shared/convert/smithy`) converts an `aws.protocols#restJson1` service (such as EKS, Lambda and X-Ray) to OpenAPI 3.0; models with several services take `{ service }`.
 

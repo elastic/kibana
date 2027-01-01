@@ -86,6 +86,11 @@ export const validateSourceFlags = (
         `${name} is a Tenable.sc or Qualys reference, read from a page per operation; --capture takes a single document`
       );
     }
+    if ((flags.formats[name] ?? known?.format) === 'checkpoint-docgen') {
+      throw new Error(
+        `${name} is a Check Point reference, read from apis.json and the examples.json next to it; --capture takes a single document`
+      );
+    }
     if (isJsonRpcReferenceFormat(flags.formats[name] ?? known?.format)) {
       throw new Error(
         `${name} is a JSON-RPC reference, read from a page per method; --capture takes a single document`

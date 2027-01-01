@@ -266,6 +266,7 @@ network:
     - release-assets.githubusercontent.com
     - rootly-heroku.s3.amazonaws.com
     - run.googleapis.com
+    - sc1.checkpoint.com
     - secretmanager.googleapis.com
     - solarwinds.github.io
     - storage.googleapis.com

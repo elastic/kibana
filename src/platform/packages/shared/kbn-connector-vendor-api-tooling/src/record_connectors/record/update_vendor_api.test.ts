@@ -726,6 +726,17 @@ actions:
       }
     );
 
+    it('does not capture a checkpoint-docgen reference, which is read from two files', async () => {
+      await expect(
+        update({
+          formats: { main: 'checkpoint-docgen' },
+          captures: { main: '{}' },
+          notes: { main: 'Captured.' },
+        })
+      ).rejects.toThrow('main is a Check Point reference');
+      expect(fetched).toEqual([]);
+    });
+
     it('only captures a source the manifest or --source names', async () => {
       await expect(
         update({ captures: { other: specYaml('2.0') }, notes: { other: 'Captured.' } })

@@ -1,0 +1,315 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "post",
+        "path": "/web_api/login",
+        "source": "web_api"
+      }
+    ],
+    "addAccessRule": [
+      {
+        "method": "post",
+        "path": "/web_api/add-access-rule",
+        "source": "web_api"
+      },
+      {
+        "method": "post",
+        "path": "/web_api/login",
+        "source": "web_api"
+      }
+    ],
+    "addNetwork": [
+      {
+        "method": "post",
+        "path": "/web_api/add-network",
+        "source": "web_api"
+      },
+      {
+        "method": "post",
+        "path": "/web_api/login",
+        "source": "web_api"
+      }
+    ],
+    "addThreatIndicator": [
+      {
+        "method": "post",
+        "path": "/web_api/add-threat-indicator",
+        "source": "web_api"
+      },
+      {
+        "method": "post",
+        "path": "/web_api/login",
+        "source": "web_api"
+      }
+    ],
+    "blockIp": [
+      {
+        "method": "post",
+        "path": "/web_api/add-host",
+        "source": "web_api"
+      },
+      {
+        "method": "post",
+        "path": "/web_api/login",
+        "source": "web_api"
+      }
+    ],
+    "deleteAccessRule": [
+      {
+        "method": "post",
+        "path": "/web_api/delete-access-rule",
+        "source": "web_api"
+      },
+      {
+        "method": "post",
+        "path": "/web_api/login",
+        "source": "web_api"
+      }
+    ],
+    "deleteHost": [
+      {
+        "method": "post",
+        "path": "/web_api/delete-host",
+        "source": "web_api"
+      },
+      {
+        "method": "post",
+        "path": "/web_api/login",
+        "source": "web_api"
+      }
+    ],
+    "deleteThreatIndicator": [
+      {
+        "method": "post",
+        "path": "/web_api/delete-threat-indicator",
+        "source": "web_api"
+      },
+      {
+        "method": "post",
+        "path": "/web_api/login",
+        "source": "web_api"
+      }
+    ],
+    "discardSession": [
+      {
+        "method": "post",
+        "path": "/web_api/discard",
+        "source": "web_api"
+      },
+      {
+        "method": "post",
+        "path": "/web_api/login",
+        "source": "web_api"
+      }
+    ],
+    "installPolicy": [
+      {
+        "method": "post",
+        "path": "/web_api/install-policy",
+        "source": "web_api"
+      },
+      {
+        "method": "post",
+        "path": "/web_api/login",
+        "source": "web_api"
+      }
+    ],
+    "listGateways": [
+      {
+        "method": "post",
+        "path": "/web_api/login",
+        "source": "web_api"
+      },
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 50,
+          "request": {
+            "in": "body",
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "objects",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/web_api/show-gateways-and-servers",
+        "source": "web_api"
+      }
+    ],
+    "listThreatIndicators": [
+      {
+        "method": "post",
+        "path": "/web_api/login",
+        "source": "web_api"
+      },
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 50,
+          "request": {
+            "in": "body",
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "indicators",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/web_api/show-threat-indicators",
+        "source": "web_api"
+      }
+    ],
+    "publishSession": [
+      {
+        "method": "post",
+        "path": "/web_api/login",
+        "source": "web_api"
+      },
+      {
+        "method": "post",
+        "path": "/web_api/publish",
+        "source": "web_api"
+      }
+    ],
+    "setAccessRule": [
+      {
+        "method": "post",
+        "path": "/web_api/login",
+        "source": "web_api"
+      },
+      {
+        "method": "post",
+        "path": "/web_api/set-access-rule",
+        "source": "web_api"
+      }
+    ],
+    "showAccessRulebase": [
+      {
+        "method": "post",
+        "path": "/web_api/login",
+        "source": "web_api"
+      },
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 50,
+          "request": {
+            "in": "body",
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "rulebase",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/web_api/show-access-rulebase",
+        "source": "web_api"
+      }
+    ],
+    "showGroup": [
+      {
+        "method": "post",
+        "path": "/web_api/login",
+        "source": "web_api"
+      },
+      {
+        "method": "post",
+        "path": "/web_api/show-group",
+        "source": "web_api"
+      }
+    ],
+    "showHost": [
+      {
+        "method": "post",
+        "path": "/web_api/login",
+        "source": "web_api"
+      },
+      {
+        "method": "post",
+        "path": "/web_api/show-host",
+        "source": "web_api"
+      }
+    ],
+    "showNetwork": [
+      {
+        "method": "post",
+        "path": "/web_api/login",
+        "source": "web_api"
+      },
+      {
+        "method": "post",
+        "path": "/web_api/show-network",
+        "source": "web_api"
+      }
+    ],
+    "showTask": [
+      {
+        "method": "post",
+        "path": "/web_api/login",
+        "source": "web_api"
+      },
+      {
+        "method": "post",
+        "path": "/web_api/show-task",
+        "source": "web_api"
+      }
+    ],
+    "unblockIp": [
+      {
+        "method": "post",
+        "path": "/web_api/login",
+        "source": "web_api"
+      },
+      {
+        "method": "post",
+        "path": "/web_api/set-group",
+        "source": "web_api"
+      }
+    ],
+    "updateGroupMembers": [
+      {
+        "method": "post",
+        "path": "/web_api/login",
+        "source": "web_api"
+      },
+      {
+        "method": "post",
+        "path": "/web_api/set-group",
+        "source": "web_api"
+      }
+    ],
+    "verifyPolicy": [
+      {
+        "method": "post",
+        "path": "/web_api/login",
+        "source": "web_api"
+      },
+      {
+        "method": "post",
+        "path": "/web_api/verify-policy",
+        "source": "web_api"
+      }
+    ]
+  },
+  "sources": {
+    "web_api": {
+      "apiVersion": "v2.2.1",
+      "fetchedAt": "2027-01-01T10:05:18.252Z",
+      "format": "checkpoint-docgen",
+      "latest": {
+        "pattern": "[\"/](v\\d+(?:\\.\\d+)*)[\"/]",
+        "url": "https://sc1.checkpoint.com/documents/latest/APIs/js/versions.js"
+      },
+      "note": "Check Point publishes no OpenAPI spec for the Management API. Its reference app reads this generated JSON, a folder per API version, and examples.json next to it; versions.js lists the versions. The connector calls /web_api/<command> without a version, which the server answers at its newest.",
+      "url": "https://sc1.checkpoint.com/documents/latest/APIs/data/v2.2.1/dynamic/apis.json"
+    }
+  }
+}
