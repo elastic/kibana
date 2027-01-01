@@ -37,6 +37,7 @@ const HANDWRITTEN_RISKS: ReadonlyMap<string, StepRisk> = new Map(
     'data.dedupe': SAFE,
     'data.aggregate': SAFE,
     'data.concat': SAFE,
+    'data.parseEml': SAFE,
     'data.parseJson': SAFE,
     'data.parseXml': SAFE,
     'data.parseYaml': SAFE,

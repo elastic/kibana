@@ -1662,6 +1662,7 @@
     "pg": "8.23.1",
     "piscina": "5.3.2",
     "polished": "4.3.1",
+    "postal-mime": "4.2.1",
     "pretty-ms": "6.0.0",
     "prop-types": "15.8.1",
     "proxy-from-env": "2.1.0",
