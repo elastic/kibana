@@ -353,6 +353,77 @@ The account's role must exist, and the engine never creates it:
   `@kbn/nightshift-shared` (tests, evals and local development do).
 - Serverless: the role `_nightshift_detection` is predefined.
 
+## Handing a space over from Discovery
+
+Temporary: this goes away with the legacy Significant Events cleanup.
+
+While `xpack.significantEvents.discovery.enabled` is `true`, the default, Discovery keeps running
+its scheduled detection and review workflows and backs knowledge indicator (KI) queries with its
+own rules, and the engine leaves it alone. To hand a space over to the engine:
+
+1. Set `xpack.significantEvents.discovery.enabled: false` on every Kibana node and restart them.
+   From then on a space's first source no longer turns scheduled discovery on, the scheduled
+   discovery settings refuse to turn it on (403), and a new KI query gets no rule.
+2. Set the space up for the engine, as in [Setting up a space](#setting-up-a-space): `_enable` with
+   the detection account.
+
+The rest needs no call:
+
+- `_enable` retires Discovery in the space right away: its scheduled workflows and scheduled
+  discovery setting go off, and every rule behind a KI query is disabled. It also starts a tick and
+  a reconciliation.
+- About 35 seconds later that reconciliation ends. If it completed with no failed operation, no
+  strategy error and no rule skipped for the space's budget, and the engine reports `healthy`, it
+  purges Discovery: the scheduled workflows are uninstalled and the disabled rules deleted.
+  Otherwise the space stays retired and each later clean reconciliation tries the purge again.
+
+A space set up before the key went to `false` is retired by its next clean reconciliation and
+purged by the one after.
+
+The handover is one-way. No API turns Discovery back on in a retired or purged space, and setting
+the key back to `true` doesn't either: it only stops the engine from handing over more spaces, and a
+retired space then stays retired without being purged. A purge deletes rules that can't be restored.
+
+### Checking a space afterwards
+
+Call these in the space (`/s/<space>/…` outside the default one):
+
+- Kibana logs, logger `plugins.significantEvents.discovery-handover`:
+  `Discovery handover in space "<space>": Discovery is retired; …`, then
+  `…: Discovery is purged; its workflows and rules are deleted`. A `warn` that lists failures means
+  a step left something behind: the next clean reconciliation retries it, and so does the next
+  managed workflow install for a retire.
+- `GET /api/workflows/workflow/system-significant-events-scheduled-detection-<space>`, and the same
+  for `…-scheduled-review-<space>`: 404 once purged, `enabled: false` while retired.
+- `GET /api/alerting/v2/rules`: no rule tagged `nightshift:source:<source id>` once purged, none
+  enabled while retired.
+- `GET /internal/nightshift/detection/health`: `status: healthy`.
+- `GET /internal/nightshift/detection/strategies`: Known failures lists the rules that now watch the
+  space's KI queries.
+
+The Scout suite in `test/scout_nightshift_detection_discovery_off` checks the first step on one
+node: with the key `false` and the engine set up, a new source and a new KI query turn on no
+Discovery workflow and no rule.
+
+### Manual check with a node that still runs Discovery
+
+A rolling config change leaves nodes with the key `true` and `false` side by side for a while, which
+the Scout suite can't reproduce. Run this once on a non-prod deployment with two Kibana nodes, A and
+B, on the same cluster:
+
+1. With the key `true` everywhere, create a source and a KI query in a test space, so the space has
+   Discovery's scheduled workflows on and a rule behind the query.
+2. Set the key `false` on node A only and restart it.
+3. Call `_enable` for the space through node A. Wait a minute and check the space as above: it
+   should read purged.
+4. Restart node B. Its startup reinstalls the managed workflows and then turns Discovery off again
+   in every retired or purged space.
+5. Through node B, check the two scheduled workflows again. Then delete the space's source and
+   create one again, so it is the space's first source, which is what turns scheduled discovery on
+   while Discovery runs. Add a KI query to it and check that neither turns a workflow or a rule on.
+6. Write down whether any Discovery workflow or KI rule came back on, with the node B log lines
+   around its startup.
+
 ## Watching ticks
 
 Each `_tick` answers with its `run_id`, a `status` (`completed`, `busy` when another tick holds the

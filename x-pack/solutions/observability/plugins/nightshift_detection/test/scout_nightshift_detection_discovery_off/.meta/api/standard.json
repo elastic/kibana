@@ -1,0 +1,40 @@
+{
+  "sha1": "b19b5e51c82c5cf091359a0ce15f37dd9aa8963e",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "84ca861fa5bfbb5-b9d6ef054f48e86",
+      "title": "Set the default space up with the detection service account while Discovery is off",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection_discovery_off/api/tests/global.setup.ts",
+        "line": 5,
+        "column": 1
+      }
+    },
+    {
+      "id": "993023c6bdec826-592108556bd23df",
+      "title": "Discovery off, detection engine set up a new source and a watched knowledge indicator query turn on no Discovery workflow and no rule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection_discovery_off/api/tests/discovery_off.spec.ts",
+        "line": 97,
+        "column": 17
+      }
+    }
+  ]
+}
