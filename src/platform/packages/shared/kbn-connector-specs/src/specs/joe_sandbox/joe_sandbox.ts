@@ -11,6 +11,7 @@ import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import {
+  DeleteAnalysisInputSchema,
   DownloadReportInputSchema,
   EmptyInputSchema,
   GetAnalysisInfoInputSchema,
@@ -20,6 +21,7 @@ import {
   SearchByUrlInputSchema,
   SubmitSampleInputSchema,
   SubmitUrlInputSchema,
+  type DeleteAnalysisInput,
   type DownloadReportInput,
   type GetAnalysisInfoInput,
   type GetSubmissionInfoInput,
@@ -156,6 +158,16 @@ export const JoeSandbox: ConnectorSpec = {
         'Get the status and verdict of one Joe Sandbox analysis by webid (from getSubmissionInfo, searchByHash, searchByUrl or listAnalyses; not the submission id). Returns status (finished when the report is ready), detection (for example clean, suspicious or malicious), score, file names, hashes and the analysis runs.',
       handler: async (ctx, { webid }: GetAnalysisInfoInput) =>
         (await postForm(ctx, 'getAnalysisInfo', 'analysis/info', { webid })).data,
+    },
+
+    deleteAnalysis: {
+      isTool: false,
+      scope: 'destroy',
+      input: DeleteAnalysisInputSchema,
+      description:
+        'Delete one Joe Sandbox analysis by webid, with its reports and the analysed file. It cannot be undone. Returns the Joe Sandbox answer. An unknown webid, or an analysis the account may not delete, fails with the Joe Sandbox error. Joe Sandbox Cloud Basic has no delete endpoint and answers error code 8.',
+      handler: async (ctx, { webid }: DeleteAnalysisInput) =>
+        (await postForm(ctx, 'deleteAnalysis', 'analysis/delete', { webid })).data ?? {},
     },
 
     downloadReport: {

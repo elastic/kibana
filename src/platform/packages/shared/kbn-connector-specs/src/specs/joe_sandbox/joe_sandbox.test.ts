@@ -39,6 +39,7 @@ describe('JoeSandbox', () => {
   it('exposes the designed actions, with the submit and download actions kept from agents', () => {
     const { actions } = JoeSandbox;
     expect(Object.keys(actions).sort()).toEqual([
+      'deleteAnalysis',
       'downloadReport',
       'getAccountQuota',
       'getAnalysisInfo',
@@ -55,11 +56,11 @@ describe('JoeSandbox', () => {
         .filter(([, action]) => !action.isTool)
         .map(([name]) => name)
         .sort()
-    ).toEqual(['downloadReport', 'submitSample', 'submitUrl']);
+    ).toEqual(['deleteAnalysis', 'downloadReport', 'submitSample', 'submitUrl']);
     expect(JoeSandbox.metadata.supportedFeatureIds).toEqual(['agentBuilder', 'workflows']);
   });
 
-  describe('read actions send one urlencoded POST with the API key in the body', () => {
+  describe('the actions without a file send one urlencoded POST with the API key in the body', () => {
     it.each([
       [
         'getSubmissionInfo',
@@ -68,6 +69,7 @@ describe('JoeSandbox', () => {
         'apikey=test-api-key&submission_id=2001',
       ],
       ['getAnalysisInfo', { webid: '1001' }, 'analysis/info', 'apikey=test-api-key&webid=1001'],
+      ['deleteAnalysis', { webid: '1001' }, 'analysis/delete', 'apikey=test-api-key&webid=1001'],
       [
         'searchByHash',
         { hash: 'd41d8cd98f00b204e9800998ecf8427e' },
@@ -107,6 +109,14 @@ describe('JoeSandbox', () => {
       detection: 'clean',
       score: 0,
     });
+  });
+
+  it('returns the Joe Sandbox answer of deleteAnalysis, or an empty object when it has no data', async () => {
+    post.mockResolvedValue({ data: { data: { deleted: true } } });
+    await expect(run('deleteAnalysis', { webid: '1001' })).resolves.toEqual({ deleted: true });
+    post.mockResolvedValue({ data: {} });
+    await expect(run('deleteAnalysis', { webid: '1001' })).resolves.toEqual({});
+    expect(JoeSandbox.actions.deleteAnalysis.scope).toBe('destroy');
   });
 
   it('wraps search, quota and online results', async () => {

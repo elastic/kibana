@@ -142,7 +142,9 @@ export const SubmitSampleInputSchema = lazySchema(() =>
         (value) => Buffer.from(value, 'base64').byteLength <= MAX_SAMPLE_BYTES,
         'file must not exceed 10 MiB (10,485,760 bytes) once decoded'
       )
-      .describe('File content, base64-encoded; at most 10 MiB (10,485,760 bytes) once decoded.'),
+      .describe(
+        'File content, base64-encoded; at most 10 MiB (10,485,760 bytes) once decoded. In a workflow, this input is stored with the workflow execution.'
+      ),
     filename: z
       .string()
       .trim()
@@ -198,6 +200,15 @@ export const GetAnalysisInfoInputSchema = lazySchema(() =>
   })
 );
 export type GetAnalysisInfoInput = z.infer<typeof GetAnalysisInfoInputSchema>;
+
+export const DeleteAnalysisInputSchema = lazySchema(() =>
+  z.strictObject({
+    webid: numericId(
+      'Analysis id (webid) to delete, for example 1001. Not the submission id: get it from getSubmissionInfo or a search.'
+    ),
+  })
+);
+export type DeleteAnalysisInput = z.infer<typeof DeleteAnalysisInputSchema>;
 
 export const DownloadReportInputSchema = lazySchema(() =>
   z.strictObject({

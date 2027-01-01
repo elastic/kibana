@@ -68,7 +68,9 @@ const send = async <T>(
   action: string,
   url: string,
   body: URLSearchParams | FormData,
-  options: { headers?: Record<string, string>; responseType?: 'arraybuffer' } | undefined,
+  options:
+    | { headers?: Record<string, string>; responseType?: 'arraybuffer'; maxContentLength?: number }
+    | undefined,
   redact: Array<string | undefined> = []
 ) => {
   try {
@@ -199,19 +201,21 @@ export const downloadReport = async (
   ctx: ActionContext,
   { webid, type, run }: DownloadReportInput
 ) => {
+  // The HTTP client stops reading at the cap and fails with its own "maxContentLength size of N
+  // exceeded" error. The cap never goes above Kibana's own response limit.
+  const kibanaLimit = ctx.client.defaults?.maxContentLength;
+  const maxContentLength =
+    typeof kibanaLimit === 'number' && kibanaLimit > 0
+      ? Math.min(kibanaLimit, MAX_REPORT_BYTES)
+      : MAX_REPORT_BYTES;
   const response = await send<ArrayBuffer>(
     ctx,
     'downloadReport',
     endpoint(ctx, 'analysis/download'),
     toForm(ctx, { webid, type, run: str(run) }),
-    { headers: FORM_HEADERS, responseType: 'arraybuffer' }
+    { headers: FORM_HEADERS, responseType: 'arraybuffer', maxContentLength }
   );
   const buffer = Buffer.from(response.data);
-  if (buffer.byteLength > MAX_REPORT_BYTES) {
-    throw new Error(
-      `Joe Sandbox downloadReport: the ${type} report is ${buffer.byteLength} bytes, over the limit of ${MAX_REPORT_BYTES} bytes`
-    );
-  }
   const contentType = String(response.headers['content-type'] ?? '')
     .split(';')[0]
     .trim()

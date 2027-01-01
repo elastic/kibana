@@ -278,6 +278,7 @@ describe('JoeSandbox downloadReport', () => {
     expect(options).toEqual({
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       responseType: 'arraybuffer',
+      maxContentLength: 5_000_000,
     });
   });
 
@@ -304,14 +305,30 @@ describe('JoeSandbox downloadReport', () => {
     }
   );
 
-  it('fails with the size when the report is over 5,000,000 bytes, and accepts exactly the limit', async () => {
-    answer(Buffer.alloc(5_000_000), { 'content-type': 'application/zip' });
-    await expect(run('downloadReport', { webid: '1', type: 'bins' })).resolves.toMatchObject({
-      sizeBytes: 5_000_000,
-    });
-    answer(Buffer.alloc(5_000_001), { 'content-type': 'application/zip' });
+  it('caps the response at 5,000,000 bytes and never above the Kibana response limit', async () => {
+    const limitOf = async (kibanaLimit: number | undefined) => {
+      post.mockClear();
+      answer('x', { 'content-type': 'text/plain' });
+      const client = { post, defaults: { maxContentLength: kibanaLimit } };
+      await JoeSandbox.actions.downloadReport.handler(
+        { ...ctx, client } as unknown as ActionContext,
+        {
+          webid: '1',
+          type: 'bins',
+        }
+      );
+      return post.mock.calls[0][2].maxContentLength;
+    };
+    expect(await limitOf(1_048_576)).toBe(1_048_576);
+    expect(await limitOf(10_000_000)).toBe(5_000_000);
+    expect(await limitOf(undefined)).toBe(5_000_000);
+    expect(await limitOf(-1)).toBe(5_000_000);
+  });
+
+  it('keeps the HTTP client error that names the limit when a report is too large', async () => {
+    post.mockRejectedValue(new Error('maxContentLength size of 5000000 exceeded'));
     await expect(run('downloadReport', { webid: '1', type: 'bins' })).rejects.toThrow(
-      'Joe Sandbox downloadReport: the bins report is 5000001 bytes, over the limit of 5000000 bytes'
+      'maxContentLength size of 5000000 exceeded'
     );
   });
 

@@ -16,7 +16,7 @@ This connector works with Joe Sandbox Cloud and with on-premises Joe Sandbox app
 You can use this connector in **Agent Builder** and **Workflows**.
 
 ::::{note}
-`submitSample`, `submitUrl`, and `downloadReport` aren't available to agents. This limit applies to agents only. Workflows can still run these actions, including a workflow that an agent starts, and you can run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API. Anyone with the **Actions and Connectors** `Read` privilege in {{kib}} can run them that way.
+`submitSample`, `submitUrl`, `downloadReport`, and `deleteAnalysis` aren't available to agents. This limit applies to agents only. Workflows can still run these actions, including a workflow that an agent starts, and you can run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API. Anyone with the **Actions and Connectors** `Read` privilege in {{kib}} can run them that way.
 ::::
 
 ## Prerequisites [joe-sandbox-prerequisites]
@@ -76,7 +76,7 @@ The Joe Sandbox connector exposes the following actions.
 `submitSample`
 :   Uploads a file for analysis and returns `submission_id`. Each call creates a new submission and uses analysis quota.
 
-    * `file`: The file content as base64, up to 10 MiB (10,485,760 bytes) once decoded.
+    * `file`: The file content as base64, up to 10 MiB (10,485,760 bytes) once decoded. In a workflow, this input is stored with the workflow execution, like every step input.
     * `filename`: The name shown in the analysis, `sample` by default.
     * `documentPassword` and `archivePassword`: The password of an encrypted document or archive.
     * `commandLineArgument`: The command line to start the file with, on Windows analysis systems.
@@ -99,7 +99,10 @@ The Joe Sandbox connector exposes the following actions.
 
     Returns `content`, `encoding`, `filename`, `contentType`, and `sizeBytes`. The encoding is `utf-8` for text, JSON, and XML types and `base64` for other types.
 
-    You can't download the analyzed file itself (type `sample`). A report over 5 MB (5,000,000 bytes) fails with an error that names the size. If you submitted the analysis with `encryptWithPassword`, its reports stay encrypted.
+    You can't download the analyzed file itself (type `sample`). A report over 5 MB (5,000,000 bytes) fails with the error `maxContentLength size of 5000000 exceeded`, and the download stops at that size. If you submitted the analysis with `encryptWithPassword`, its reports stay encrypted.
+
+`deleteAnalysis`
+:   Deletes one analysis by `webid`, with its reports and the analyzed file, and returns the Joe Sandbox answer. You can't undo it. An unknown `webid`, or an analysis that the account isn't allowed to delete, fails with the Joe Sandbox error. Joe Sandbox Cloud Basic doesn't support deleting analyses and returns error code 8 (`Api endpoint does not exist`). Agents can't use this action.
 
 `listAnalyses`
 :   Returns one page of the analyses that the account can see in `analyses`, each with only `webid` and `analysis_type`. On Joe Sandbox Cloud Basic, these are the public analyses. When there's another page, the result has `paginationNext`. Pass that value back as `paginationNext` to read the next page. Joe Sandbox sets the page size. On Joe Sandbox Cloud, a page holds 500 analyses.
@@ -124,9 +127,9 @@ The Joe Sandbox connector exposes the following actions.
 * **Sizes.** By default, {{kib}} limits are lower than the connector limits of 10 MiB for each file and 5 MB for each report, and they apply first:
 
   * A file that you send with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API counts toward the request body size limit (`server.maxPayload`, 1 MB by default). Base64 encoding makes the file a third larger.
-  * A report over the response size limit (`xpack.actions.maxResponseContentLength`, 1 MB by default) fails the request.
+  * A report over the response size limit (`xpack.actions.maxResponseContentLength`, 1 MB by default) fails the request. In a workflow, set `max-step-size` on the `downloadReport` step (for example `5mb`) to raise this limit for that step only.
 
-  On a self-managed deployment or {{ech}}, an administrator can raise these settings in `kibana.yml` to work with larger files and reports. You can't change them on {{serverless-full}}.
+  On a self-managed deployment or {{ech}}, an administrator can also raise these settings in `kibana.yml`. They apply to every connector. You can't change them on {{serverless-full}}.
 * **Archives.** Send an archive as it is, with `archivePassword` when it's protected. Joe Sandbox unpacks it.
 * **Search results.** The Joe Sandbox search also matches file names and comments. Check that each match is the file or URL that you searched for. A common value, such as the hash of an empty file, can match many analyses. Set `limit` to keep the result small enough for an agent.
 * **Errors.** When Joe Sandbox rejects a request, the action fails with the HTTP status code and the Joe Sandbox error code and message. For example, an API key that isn't valid returns HTTP 403 with code 4.
