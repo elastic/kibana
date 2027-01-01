@@ -190,6 +190,7 @@ export async function runInvalidate(opts: RunInvalidateOpts): Promise<RunInvalid
           apiKeySOsPendingInvalidation: { saved_objects: apiKeysToInvalidate },
           encryptedSavedObjectsClient,
           logger,
+          removalDelay,
           savedObjectsClient,
           savedObjectType,
           savedObjectTypesToQuery: opts.savedObjectTypesToQuery,
