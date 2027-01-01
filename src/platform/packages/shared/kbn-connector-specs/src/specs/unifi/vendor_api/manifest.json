@@ -344,7 +344,7 @@
   },
   "sources": {
     "network": {
-      "apiVersion": "11.1.61",
+      "apiVersion": "11.1.65",
       "fetchedAt": "2026-11-20T21:51:20.836Z",
       "format": "openapi",
       "latest": {
@@ -353,7 +353,7 @@
       },
       "note": "UniFi publishes a file per release and no URL for the latest. Refresh by moving the version.",
       "pinned": true,
-      "url": "https://developer.ui.com/network/v11.1.61/openapi.json"
+      "url": "https://developer.ui.com/network/v11.1.65/openapi.json"
     },
     "protect": {
       "apiVersion": "0.0.0",

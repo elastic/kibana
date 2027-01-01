@@ -4106,6 +4106,7 @@ enum EventFieldName {
   logged_in_user
   login_type
   machine_readable_posture
+  matched_certainties
   matched_count
   matched_counts
   matched_data_types
@@ -6495,6 +6496,11 @@ type PrivateAccessPolicyQueries {
       paging: { limit: 100, from: 0 }
     }
   ): PolicyRevisionsPayload
+}
+
+type PrivateAccessPolicyRef implements ObjectRef & PolicyRef {
+  id: ID!
+  name: String!
 }
 
 type PrivateAccessPolicySource {

@@ -868,20 +868,6 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "upload_protocol",
             "schema": {
               "type": "string"
@@ -889,7 +875,14 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -907,17 +900,45 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "prettyPrint",
+            "schema": {
+              "default": "true",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "prettyPrint",
+            "name": "uploadType",
             "schema": {
-              "default": "true",
-              "type": "boolean"
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -935,29 +956,29 @@
           },
           {
             "in": "query",
-            "name": "uploadType",
+            "name": "maxResults",
             "schema": {
-              "type": "string"
+              "default": "100",
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
             }
           },
           {
             "in": "query",
-            "name": "quotaUser",
+            "name": "orderBy",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "callback",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "pageToken",
-            "schema": {
+              "enum": [
+                "deviceId",
+                "email",
+                "lastSync",
+                "model",
+                "name",
+                "os",
+                "status",
+                "type"
+              ],
               "type": "string"
             }
           },
@@ -966,17 +987,6 @@
             "name": "query",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "maxResults",
-            "schema": {
-              "default": "100",
-              "format": "int32",
-              "maximum": 100,
-              "minimum": 1,
-              "type": "integer"
             }
           },
           {
@@ -1003,18 +1013,8 @@
           },
           {
             "in": "query",
-            "name": "orderBy",
+            "name": "pageToken",
             "schema": {
-              "enum": [
-                "deviceId",
-                "email",
-                "lastSync",
-                "model",
-                "name",
-                "os",
-                "status",
-                "type"
-              ],
               "type": "string"
             }
           }
@@ -1071,20 +1071,6 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "upload_protocol",
             "schema": {
               "type": "string"
@@ -1092,7 +1078,14 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -1110,13 +1103,6 @@
           },
           {
             "in": "query",
-            "name": "access_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "prettyPrint",
             "schema": {
               "default": "true",
@@ -1125,20 +1111,28 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "key",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
@@ -1152,8 +1146,14 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "alt",
             "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
               "type": "string"
             }
           }
@@ -1198,20 +1198,6 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "upload_protocol",
             "schema": {
               "type": "string"
@@ -1219,7 +1205,14 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -1237,17 +1230,45 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "prettyPrint",
+            "schema": {
+              "default": "true",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "prettyPrint",
+            "name": "uploadType",
             "schema": {
-              "default": "true",
-              "type": "boolean"
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -1265,35 +1286,24 @@
           },
           {
             "in": "query",
-            "name": "uploadType",
+            "name": "maxResults",
             "schema": {
-              "type": "string"
+              "format": "int32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
             }
           },
           {
             "in": "query",
-            "name": "quotaUser",
+            "name": "includeIndirectRoleAssignments",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "callback",
-            "schema": {
-              "type": "string"
+              "type": "boolean"
             }
           },
           {
             "in": "query",
             "name": "userKey",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "pageToken",
             "schema": {
               "type": "string"
             }
@@ -1307,19 +1317,9 @@
           },
           {
             "in": "query",
-            "name": "includeIndirectRoleAssignments",
+            "name": "pageToken",
             "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "maxResults",
-            "schema": {
-              "format": "int32",
-              "maximum": 200,
-              "minimum": 1,
-              "type": "integer"
+              "type": "string"
             }
           }
         ],
@@ -1362,20 +1362,6 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "upload_protocol",
             "schema": {
               "type": "string"
@@ -1383,7 +1369,14 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -1401,13 +1394,6 @@
           },
           {
             "in": "query",
-            "name": "access_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "prettyPrint",
             "schema": {
               "default": "true",
@@ -1416,20 +1402,28 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "key",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
@@ -1443,8 +1437,14 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "alt",
             "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
               "type": "string"
             }
           },
@@ -1497,20 +1497,6 @@
         "parameters": [
           {
             "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "upload_protocol",
             "schema": {
               "type": "string"
@@ -1518,7 +1504,14 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -1536,17 +1529,45 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "prettyPrint",
+            "schema": {
+              "default": "true",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "prettyPrint",
+            "name": "uploadType",
             "schema": {
-              "default": "true",
-              "type": "boolean"
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -1564,21 +1585,31 @@
           },
           {
             "in": "query",
-            "name": "uploadType",
+            "name": "customer",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "quotaUser",
+            "name": "query",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "maxResults",
+            "schema": {
+              "default": "200",
+              "format": "int32",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageToken",
             "schema": {
               "type": "string"
             }
@@ -1602,33 +1633,9 @@
           },
           {
             "in": "query",
-            "name": "query",
+            "name": "userKey",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "customer",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "pageToken",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "maxResults",
-            "schema": {
-              "default": "200",
-              "format": "int32",
-              "minimum": 1,
-              "type": "integer"
             }
           },
           {
@@ -1639,13 +1646,6 @@
                 "ASCENDING",
                 "DESCENDING"
               ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "userKey",
-            "schema": {
               "type": "string"
             }
           }
@@ -1689,20 +1689,6 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "upload_protocol",
             "schema": {
               "type": "string"
@@ -1710,7 +1696,14 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -1728,13 +1721,6 @@
           },
           {
             "in": "query",
-            "name": "access_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "prettyPrint",
             "schema": {
               "default": "true",
@@ -1743,20 +1729,28 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "key",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
@@ -1770,8 +1764,14 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "alt",
             "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
               "type": "string"
             }
           },
@@ -1791,19 +1791,19 @@
           },
           {
             "in": "query",
-            "name": "includeDerivedMembership",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
             "name": "maxResults",
             "schema": {
               "default": "200",
               "format": "int32",
               "minimum": 1,
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "includeDerivedMembership",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -1854,20 +1854,6 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "upload_protocol",
             "schema": {
               "type": "string"
@@ -1875,7 +1861,14 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -1893,13 +1886,6 @@
           },
           {
             "in": "query",
-            "name": "access_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "prettyPrint",
             "schema": {
               "default": "true",
@@ -1908,20 +1894,28 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "key",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
@@ -1935,8 +1929,14 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "alt",
             "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
               "type": "string"
             }
           }
@@ -1997,20 +1997,6 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "upload_protocol",
             "schema": {
               "type": "string"
@@ -2018,7 +2004,14 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -2036,13 +2029,6 @@
           },
           {
             "in": "query",
-            "name": "access_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "prettyPrint",
             "schema": {
               "default": "true",
@@ -2051,20 +2037,28 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "key",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
@@ -2078,8 +2072,14 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "alt",
             "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
               "type": "string"
             }
           }
@@ -2107,20 +2107,6 @@
         "parameters": [
           {
             "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "upload_protocol",
             "schema": {
               "type": "string"
@@ -2128,7 +2114,14 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -2146,17 +2139,45 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "prettyPrint",
+            "schema": {
+              "default": "true",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "prettyPrint",
+            "name": "uploadType",
             "schema": {
-              "default": "true",
-              "type": "boolean"
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -2174,28 +2195,14 @@
           },
           {
             "in": "query",
-            "name": "uploadType",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "quotaUser",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "callback",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "showDeleted",
             "schema": {
               "type": "string"
             }
@@ -2215,6 +2222,24 @@
           },
           {
             "in": "query",
+            "name": "customer",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sortOrder",
+            "schema": {
+              "enum": [
+                "ASCENDING",
+                "DESCENDING"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "customFieldMask",
             "schema": {
               "type": "string"
@@ -2222,8 +2247,36 @@
           },
           {
             "in": "query",
-            "name": "domain",
+            "name": "maxResults",
             "schema": {
+              "default": "100",
+              "format": "int32",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "orderBy",
+            "schema": {
+              "enum": [
+                "email",
+                "familyName",
+                "givenName"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "viewType",
+            "schema": {
+              "default": "admin_view",
+              "enum": [
+                "admin_view",
+                "domain_public"
+              ],
               "type": "string"
             }
           },
@@ -2243,17 +2296,6 @@
           },
           {
             "in": "query",
-            "name": "maxResults",
-            "schema": {
-              "default": "100",
-              "format": "int32",
-              "maximum": 500,
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
             "name": "pageToken",
             "schema": {
               "type": "string"
@@ -2261,50 +2303,8 @@
           },
           {
             "in": "query",
-            "name": "showDeleted",
+            "name": "domain",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "customer",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "viewType",
-            "schema": {
-              "default": "admin_view",
-              "enum": [
-                "admin_view",
-                "domain_public"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "sortOrder",
-            "schema": {
-              "enum": [
-                "ASCENDING",
-                "DESCENDING"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "orderBy",
-            "schema": {
-              "enum": [
-                "email",
-                "familyName",
-                "givenName"
-              ],
               "type": "string"
             }
           }
@@ -2353,20 +2353,6 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "upload_protocol",
             "schema": {
               "type": "string"
@@ -2374,7 +2360,14 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -2392,13 +2385,6 @@
           },
           {
             "in": "query",
-            "name": "access_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "prettyPrint",
             "schema": {
               "default": "true",
@@ -2407,20 +2393,28 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "key",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
@@ -2434,8 +2428,14 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "alt",
             "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
               "type": "string"
             }
           },
@@ -2509,20 +2509,6 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "upload_protocol",
             "schema": {
               "type": "string"
@@ -2530,7 +2516,14 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -2548,13 +2541,6 @@
           },
           {
             "in": "query",
-            "name": "access_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "prettyPrint",
             "schema": {
               "default": "true",
@@ -2563,20 +2549,28 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "key",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
@@ -2590,8 +2584,14 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "alt",
             "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
               "type": "string"
             }
           }
@@ -2639,20 +2639,6 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "upload_protocol",
             "schema": {
               "type": "string"
@@ -2660,7 +2646,14 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -2678,13 +2671,6 @@
           },
           {
             "in": "query",
-            "name": "access_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "prettyPrint",
             "schema": {
               "default": "true",
@@ -2693,20 +2679,28 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "key",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
@@ -2720,8 +2714,14 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "alt",
             "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
               "type": "string"
             }
           }
@@ -2769,20 +2769,6 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "upload_protocol",
             "schema": {
               "type": "string"
@@ -2790,7 +2776,14 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -2808,13 +2801,6 @@
           },
           {
             "in": "query",
-            "name": "access_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "prettyPrint",
             "schema": {
               "default": "true",
@@ -2823,20 +2809,28 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "key",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
@@ -2850,8 +2844,14 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "alt",
             "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
               "type": "string"
             }
           }
@@ -2882,20 +2882,6 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "upload_protocol",
             "schema": {
               "type": "string"
@@ -2903,7 +2889,14 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -2921,13 +2914,6 @@
           },
           {
             "in": "query",
-            "name": "access_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "prettyPrint",
             "schema": {
               "default": "true",
@@ -2936,20 +2922,28 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "key",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
@@ -2963,8 +2957,14 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "alt",
             "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
               "type": "string"
             }
           }
@@ -2995,20 +2995,6 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "upload_protocol",
             "schema": {
               "type": "string"
@@ -3016,7 +3002,14 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -3034,13 +3027,6 @@
           },
           {
             "in": "query",
-            "name": "access_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "prettyPrint",
             "schema": {
               "default": "true",
@@ -3049,20 +3035,28 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "key",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
@@ -3076,8 +3070,14 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "alt",
             "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
               "type": "string"
             }
           }
@@ -3124,20 +3124,6 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "upload_protocol",
             "schema": {
               "type": "string"
@@ -3145,7 +3131,14 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -3163,13 +3156,6 @@
           },
           {
             "in": "query",
-            "name": "access_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "prettyPrint",
             "schema": {
               "default": "true",
@@ -3178,20 +3164,28 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "key",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
@@ -3205,8 +3199,14 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "alt",
             "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
               "type": "string"
             }
           }
@@ -3237,20 +3237,6 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "upload_protocol",
             "schema": {
               "type": "string"
@@ -3258,7 +3244,14 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -3276,13 +3269,6 @@
           },
           {
             "in": "query",
-            "name": "access_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "prettyPrint",
             "schema": {
               "default": "true",
@@ -3291,20 +3277,28 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "key",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
@@ -3318,8 +3312,14 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "alt",
             "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
               "type": "string"
             }
           }
@@ -3358,20 +3358,6 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "upload_protocol",
             "schema": {
               "type": "string"
@@ -3379,7 +3365,14 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -3397,13 +3390,6 @@
           },
           {
             "in": "query",
-            "name": "access_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "prettyPrint",
             "schema": {
               "default": "true",
@@ -3412,20 +3398,28 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "key",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
@@ -3439,8 +3433,14 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "alt",
             "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
               "type": "string"
             }
           }

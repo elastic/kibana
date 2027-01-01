@@ -699,7 +699,21 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "upload_protocol",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
@@ -713,7 +727,40 @@
           },
           {
             "in": "query",
+            "name": "prettyPrint",
+            "schema": {
+              "default": "true",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "$.xgafv",
+            "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "callback",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
@@ -733,56 +780,25 @@
           },
           {
             "in": "query",
-            "name": "fields",
+            "name": "key",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "quotaUser",
+            "name": "orgUnitID",
             "schema": {
+              "default": "",
+              "pattern": "(id:[a-z0-9]+)",
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "upload_protocol",
+            "name": "deviceFilter",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "$.xgafv",
-            "schema": {
-              "enum": [
-                "1",
-                "2"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "access_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "oauth_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -790,6 +806,27 @@
             "name": "customerId",
             "schema": {
               "pattern": "C.+|my_customer",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "includeSensitiveData",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "networkInfoFilter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "statusFilter",
+            "schema": {
               "type": "string"
             }
           },
@@ -803,18 +840,29 @@
           },
           {
             "in": "query",
-            "name": "groupIdFilter",
+            "name": "actorIpAddress",
             "schema": {
-              "pattern": "(id:[a-z0-9]+(,id:[a-z0-9]+)*)",
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "orgUnitID",
+            "name": "resourceDetailsFilter",
             "schema": {
-              "default": "",
-              "pattern": "(id:[a-z0-9]+)",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "eventName",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "agentInfoFilter",
+            "schema": {
               "type": "string"
             }
           },
@@ -831,51 +879,9 @@
           },
           {
             "in": "query",
-            "name": "actorIpAddress",
+            "name": "groupIdFilter",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "eventName",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "includeSensitiveData",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "statusFilter",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "deviceFilter",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "resourceDetailsFilter",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "startTime",
-            "schema": {
-              "pattern": "(\\d\\d\\d\\d)-(\\d\\d)-(\\d\\d)T(\\d\\d):(\\d\\d):(\\d\\d)(?:\\.(\\d+))?(?:(Z)|([-+])(\\d\\d):(\\d\\d))",
+              "pattern": "(id:[a-z0-9]+(,id:[a-z0-9]+)*)",
               "type": "string"
             }
           },
@@ -889,6 +895,14 @@
           },
           {
             "in": "query",
+            "name": "startTime",
+            "schema": {
+              "pattern": "(\\d\\d\\d\\d)-(\\d\\d)-(\\d\\d)T(\\d\\d):(\\d\\d):(\\d\\d)(?:\\.(\\d+))?(?:(Z)|([-+])(\\d\\d):(\\d\\d))",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "pageToken",
             "schema": {
               "type": "string"
@@ -896,21 +910,7 @@
           },
           {
             "in": "query",
-            "name": "agentInfoFilter",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "applicationInfoFilter",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "networkInfoFilter",
             "schema": {
               "type": "string"
             }

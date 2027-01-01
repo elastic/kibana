@@ -18903,6 +18903,17 @@
       "PersonalAccessToken": {
         "scheme": "bearer",
         "type": "http"
+      },
+      "ServiceAccount": {
+        "flows": {
+          "clientCredentials": {
+            "scopes": {
+              "censys.api": "Access the Censys Platform API"
+            },
+            "tokenUrl": "https://oauth2.censys.io/oauth2/token"
+          }
+        },
+        "type": "oauth2"
       }
     }
   },
@@ -19014,6 +19025,11 @@
         "security": [
           {
             "PersonalAccessToken": []
+          },
+          {
+            "ServiceAccount": [
+              "censys.api"
+            ]
           }
         ]
       }
@@ -19146,6 +19162,11 @@
         "security": [
           {
             "PersonalAccessToken": []
+          },
+          {
+            "ServiceAccount": [
+              "censys.api"
+            ]
           }
         ]
       }
@@ -19335,6 +19356,11 @@
         "security": [
           {
             "PersonalAccessToken": []
+          },
+          {
+            "ServiceAccount": [
+              "censys.api"
+            ]
           }
         ]
       }
@@ -19477,6 +19503,11 @@
         "security": [
           {
             "PersonalAccessToken": []
+          },
+          {
+            "ServiceAccount": [
+              "censys.api"
+            ]
           }
         ]
       }
@@ -19602,6 +19633,11 @@
         "security": [
           {
             "PersonalAccessToken": []
+          },
+          {
+            "ServiceAccount": [
+              "censys.api"
+            ]
           }
         ]
       }
@@ -19743,6 +19779,11 @@
         "security": [
           {
             "PersonalAccessToken": []
+          },
+          {
+            "ServiceAccount": [
+              "censys.api"
+            ]
           }
         ]
       }
@@ -19860,6 +19901,11 @@
         "security": [
           {
             "PersonalAccessToken": []
+          },
+          {
+            "ServiceAccount": [
+              "censys.api"
+            ]
           }
         ]
       }
@@ -19967,6 +20013,11 @@
         "security": [
           {
             "PersonalAccessToken": []
+          },
+          {
+            "ServiceAccount": [
+              "censys.api"
+            ]
           }
         ]
       }
@@ -20075,6 +20126,11 @@
         "security": [
           {
             "PersonalAccessToken": []
+          },
+          {
+            "ServiceAccount": [
+              "censys.api"
+            ]
           }
         ]
       }
@@ -20182,6 +20238,11 @@
         "security": [
           {
             "PersonalAccessToken": []
+          },
+          {
+            "ServiceAccount": [
+              "censys.api"
+            ]
           }
         ]
       }
@@ -20309,11 +20370,26 @@
         "security": [
           {
             "PersonalAccessToken": []
+          },
+          {
+            "ServiceAccount": [
+              "censys.api"
+            ]
           }
         ]
       }
     }
   },
+  "security": [
+    {
+      "PersonalAccessToken": []
+    },
+    {
+      "ServiceAccount": [
+        "censys.api"
+      ]
+    }
+  ],
   "servers": [
     {
       "url": "https://api.platform.censys.io"

@@ -52,14 +52,14 @@
   },
   "sources": {
     "reader": {
-      "apiVersion": "0.5.0+be16d45",
-      "fetchedAt": "2026-12-21T11:20:20.362Z",
+      "apiVersion": "1.0.11",
+      "fetchedAt": "2026-12-28T11:29:28.281Z",
       "format": "openapi",
       "url": "https://r.jina.ai/openapi.json"
     },
     "search": {
-      "apiVersion": "0.5.0+be16d45",
-      "fetchedAt": "2026-12-21T11:20:20.578Z",
+      "apiVersion": "1.0.11",
+      "fetchedAt": "2026-12-28T11:29:28.721Z",
       "format": "openapi",
       "url": "https://s.jina.ai/openapi.json"
     }

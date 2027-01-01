@@ -194,7 +194,7 @@
     },
     "v2": {
       "apiVersion": "2.0.0",
-      "fetchedAt": "2026-12-07T11:16:08.223Z",
+      "fetchedAt": "2026-12-28T11:29:42.955Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/PagerDuty/api-schema/main/reference/REST/openapiv3.json"
     }

@@ -357,7 +357,7 @@
     },
     "platform": {
       "apiVersion": "Cortex XDR 6.0",
-      "fetchedAt": "2026-12-15T07:32:17.241Z",
+      "fetchedAt": "2026-12-28T11:30:37.067Z",
       "format": "openapi",
       "url": "https://openapi.gitbook.com/o/r4DIGbR5VLvkZy3gAYsu/spec/release-xdr-platform-cortex-platform-papi.json"
     }

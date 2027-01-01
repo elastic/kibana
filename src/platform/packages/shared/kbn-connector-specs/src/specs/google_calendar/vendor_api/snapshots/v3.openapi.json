@@ -909,32 +909,7 @@
           },
           {
             "in": "query",
-            "name": "alt",
-            "schema": {
-              "default": "json",
-              "enum": [
-                "json"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "quotaUser",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "userIp",
             "schema": {
               "type": "string"
             }
@@ -956,6 +931,17 @@
           },
           {
             "in": "query",
+            "name": "alt",
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "fields",
             "schema": {
               "type": "string"
@@ -963,8 +949,63 @@
           },
           {
             "in": "query",
-            "name": "pageToken",
+            "name": "userIp",
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "iCalUID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "alwaysIncludeEmail",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "timeZone",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "orderBy",
+            "schema": {
+              "enum": [
+                "startTime",
+                "updated"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "updatedMin",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "timeMax",
+            "schema": {
+              "format": "date-time",
               "type": "string"
             }
           },
@@ -974,6 +1015,56 @@
             "schema": {
               "format": "date-time",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sharedExtendedProperty",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "maxAttendees",
+            "schema": {
+              "format": "int32",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "syncToken",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "privateExtendedProperty",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "showHiddenInvitations",
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -996,27 +1087,6 @@
           },
           {
             "in": "query",
-            "name": "singleEvents",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "q",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "alwaysIncludeEmail",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
             "name": "maxResults",
             "schema": {
               "default": "250",
@@ -1027,57 +1097,14 @@
           },
           {
             "in": "query",
-            "name": "showHiddenInvitations",
+            "name": "singleEvents",
             "schema": {
               "type": "boolean"
             }
           },
           {
             "in": "query",
-            "name": "syncToken",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "sharedExtendedProperty",
-            "schema": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          },
-          {
-            "in": "query",
-            "name": "updatedMin",
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "timeMax",
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "privateExtendedProperty",
-            "schema": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          },
-          {
-            "in": "query",
-            "name": "iCalUID",
+            "name": "pageToken",
             "schema": {
               "type": "string"
             }
@@ -1087,33 +1114,6 @@
             "name": "showDeleted",
             "schema": {
               "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "maxAttendees",
-            "schema": {
-              "format": "int32",
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "orderBy",
-            "schema": {
-              "enum": [
-                "startTime",
-                "updated"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "timeZone",
-            "schema": {
-              "type": "string"
             }
           }
         ],
@@ -1199,32 +1199,7 @@
           },
           {
             "in": "query",
-            "name": "alt",
-            "schema": {
-              "default": "json",
-              "enum": [
-                "json"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "quotaUser",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "userIp",
             "schema": {
               "type": "string"
             }
@@ -1246,6 +1221,17 @@
           },
           {
             "in": "query",
+            "name": "alt",
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "fields",
             "schema": {
               "type": "string"
@@ -1253,11 +1239,16 @@
           },
           {
             "in": "query",
-            "name": "maxAttendees",
+            "name": "userIp",
             "schema": {
-              "format": "int32",
-              "minimum": 1,
-              "type": "integer"
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -1272,6 +1263,15 @@
             "name": "timeZone",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "maxAttendees",
+            "schema": {
+              "format": "int32",
+              "minimum": 1,
+              "type": "integer"
             }
           }
         ],
@@ -1341,32 +1341,7 @@
         "parameters": [
           {
             "in": "query",
-            "name": "alt",
-            "schema": {
-              "default": "json",
-              "enum": [
-                "json"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "quotaUser",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "userIp",
             "schema": {
               "type": "string"
             }
@@ -1388,7 +1363,32 @@
           },
           {
             "in": "query",
+            "name": "alt",
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "userIp",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
             "schema": {
               "type": "string"
             }
@@ -1444,32 +1444,7 @@
         "parameters": [
           {
             "in": "query",
-            "name": "alt",
-            "schema": {
-              "default": "json",
-              "enum": [
-                "json"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "quotaUser",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "userIp",
             "schema": {
               "type": "string"
             }
@@ -1491,6 +1466,17 @@
           },
           {
             "in": "query",
+            "name": "alt",
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "fields",
             "schema": {
               "type": "string"
@@ -1498,25 +1484,23 @@
           },
           {
             "in": "query",
-            "name": "maxResults",
-            "schema": {
-              "format": "int32",
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "showDeleted",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "syncToken",
+            "name": "userIp",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "showOwnOrganizationOnly",
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -1535,7 +1519,7 @@
           },
           {
             "in": "query",
-            "name": "showOwnOrganizationOnly",
+            "name": "showDeleted",
             "schema": {
               "type": "boolean"
             }
@@ -1549,7 +1533,23 @@
           },
           {
             "in": "query",
+            "name": "maxResults",
+            "schema": {
+              "format": "int32",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
             "name": "pageToken",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "syncToken",
             "schema": {
               "type": "string"
             }

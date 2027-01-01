@@ -996,7 +996,14 @@
         "parameters": [
           {
             "in": "query",
-            "name": "key",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
             "schema": {
               "type": "string"
             }
@@ -1010,28 +1017,6 @@
           },
           {
             "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "quotaUser",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "$.xgafv",
             "schema": {
               "enum": [
@@ -1039,6 +1024,14 @@
                 "2"
               ],
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "prettyPrint",
+            "schema": {
+              "default": "true",
+              "type": "boolean"
             }
           },
           {
@@ -1070,7 +1063,14 @@
           },
           {
             "in": "query",
-            "name": "fields",
+            "name": "upload_protocol",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
             "schema": {
               "type": "string"
             }
@@ -1139,7 +1139,14 @@
         "parameters": [
           {
             "in": "query",
-            "name": "key",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
             "schema": {
               "type": "string"
             }
@@ -1153,28 +1160,6 @@
           },
           {
             "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "quotaUser",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "$.xgafv",
             "schema": {
               "enum": [
@@ -1182,6 +1167,14 @@
                 "2"
               ],
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "prettyPrint",
+            "schema": {
+              "default": "true",
+              "type": "boolean"
             }
           },
           {
@@ -1213,7 +1206,14 @@
           },
           {
             "in": "query",
-            "name": "fields",
+            "name": "upload_protocol",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
             "schema": {
               "type": "string"
             }
@@ -1223,23 +1223,6 @@
             "name": "uploadType",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "deprecated": true,
-            "in": "query",
-            "name": "teamDriveId",
-            "schema": {
-              "deprecated": true,
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "includeItemsFromAllDrives",
-            "schema": {
-              "default": "false",
-              "type": "boolean"
             }
           },
           {
@@ -1255,58 +1238,6 @@
           {
             "in": "query",
             "name": "includeLabels",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "deprecated": true,
-            "in": "query",
-            "name": "includeTeamDriveItems",
-            "schema": {
-              "default": "false",
-              "deprecated": true,
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "includePermissionsForView",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "deprecated": true,
-            "in": "query",
-            "name": "corpus",
-            "schema": {
-              "deprecated": true,
-              "enum": [
-                "domain",
-                "user"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "supportsAllDrives",
-            "schema": {
-              "default": "false",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "orderBy",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "pageToken",
             "schema": {
               "type": "string"
             }
@@ -1331,13 +1262,6 @@
           },
           {
             "in": "query",
-            "name": "q",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "spaces",
             "schema": {
               "default": "drive",
@@ -1345,8 +1269,84 @@
             }
           },
           {
+            "deprecated": true,
+            "in": "query",
+            "name": "includeTeamDriveItems",
+            "schema": {
+              "default": "false",
+              "deprecated": true,
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supportsAllDrives",
+            "schema": {
+              "default": "false",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "includePermissionsForView",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "in": "query",
             "name": "driveId",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageToken",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "includeItemsFromAllDrives",
+            "schema": {
+              "default": "false",
+              "type": "boolean"
+            }
+          },
+          {
+            "deprecated": true,
+            "in": "query",
+            "name": "teamDriveId",
+            "schema": {
+              "deprecated": true,
+              "type": "string"
+            }
+          },
+          {
+            "deprecated": true,
+            "in": "query",
+            "name": "corpus",
+            "schema": {
+              "deprecated": true,
+              "enum": [
+                "domain",
+                "user"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "orderBy",
             "schema": {
               "type": "string"
             }
@@ -1421,7 +1421,14 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
             "schema": {
               "type": "string"
             }
@@ -1435,28 +1442,6 @@
           },
           {
             "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "quotaUser",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "$.xgafv",
             "schema": {
               "enum": [
@@ -1464,6 +1449,14 @@
                 "2"
               ],
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "prettyPrint",
+            "schema": {
+              "default": "true",
+              "type": "boolean"
             }
           },
           {
@@ -1495,7 +1488,14 @@
           },
           {
             "in": "query",
-            "name": "fields",
+            "name": "upload_protocol",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
             "schema": {
               "type": "string"
             }
@@ -1509,22 +1509,24 @@
           },
           {
             "in": "query",
-            "name": "acknowledgeAbuse",
-            "schema": {
-              "default": "false",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
             "name": "includePermissionsForView",
             "schema": {
               "type": "string"
             }
           },
           {
+            "deprecated": true,
             "in": "query",
-            "name": "supportsAllDrives",
+            "name": "supportsTeamDrives",
+            "schema": {
+              "default": "false",
+              "deprecated": true,
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "acknowledgeAbuse",
             "schema": {
               "default": "false",
               "type": "boolean"
@@ -1538,12 +1540,10 @@
             }
           },
           {
-            "deprecated": true,
             "in": "query",
-            "name": "supportsTeamDrives",
+            "name": "supportsAllDrives",
             "schema": {
               "default": "false",
-              "deprecated": true,
               "type": "boolean"
             }
           }
