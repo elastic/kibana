@@ -1,0 +1,111 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "startIndex",
+            "sizeParam": "resultsPerPage"
+          },
+          "response": {
+            "itemsPath": "vulnerabilities",
+            "totalPath": "totalResults"
+          },
+          "style": "offset"
+        },
+        "path": "/rest/json/cves/2.0",
+        "source": "cves"
+      }
+    ],
+    "getCve": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "startIndex",
+            "sizeParam": "resultsPerPage"
+          },
+          "response": {
+            "itemsPath": "vulnerabilities",
+            "totalPath": "totalResults"
+          },
+          "style": "offset"
+        },
+        "path": "/rest/json/cves/2.0",
+        "source": "cves"
+      }
+    ],
+    "getCveHistory": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "startIndex",
+            "sizeParam": "resultsPerPage"
+          },
+          "response": {
+            "itemsPath": "cveChanges",
+            "totalPath": "totalResults"
+          },
+          "style": "offset"
+        },
+        "path": "/rest/json/cvehistory/2.0",
+        "source": "cvehistory"
+      }
+    ],
+    "searchCves": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "startIndex",
+            "sizeParam": "resultsPerPage"
+          },
+          "response": {
+            "itemsPath": "vulnerabilities",
+            "totalPath": "totalResults"
+          },
+          "style": "offset"
+        },
+        "path": "/rest/json/cves/2.0",
+        "source": "cves"
+      }
+    ],
+    "searchProducts": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "startIndex",
+            "sizeParam": "resultsPerPage"
+          },
+          "response": {
+            "itemsPath": "products",
+            "totalPath": "totalResults"
+          },
+          "style": "offset"
+        },
+        "path": "/rest/json/cpes/2.0",
+        "source": "cpes"
+      }
+    ]
+  },
+  "sources": {
+    "cpes": {
+      "fetchedAt": "2026-12-10T10:18:16.328Z",
+      "format": "openapi",
+      "url": "https://csrc.nist.gov/schema/nvd/api/2.0/cpe_api_json_2.0.schema"
+    },
+    "cvehistory": {
+      "fetchedAt": "2026-12-10T10:18:16.557Z",
+      "format": "openapi",
+      "url": "https://csrc.nist.gov/schema/nvd/api/2.0/cve_history_api_json_2.0.schema"
+    },
+    "cves": {
+      "fetchedAt": "2026-12-10T10:18:16.787Z",
+      "format": "openapi",
+      "url": "https://csrc.nist.gov/schema/nvd/api/2.0/cve_api_json_2.0.schema"
+    }
+  }
+}

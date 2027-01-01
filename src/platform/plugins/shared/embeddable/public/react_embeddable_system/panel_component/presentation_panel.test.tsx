@@ -15,10 +15,11 @@ import type {
   PublishesViewMode,
   ViewMode,
 } from '@kbn/presentation-publishing';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, map } from 'rxjs';
+import type { FrequentCompatibilityChangeAction } from '@kbn/ui-actions-plugin/public';
 import { uiActions } from '../../kibana_services';
 import * as openCustomizePanel from '../../ui_actions/customize_panel_action/open_customize_panel';
 import type { DefaultPresentationPanelApi, PresentationPanelProps } from './types';
@@ -79,6 +80,7 @@ describe('Presentation panel', () => {
   describe('actions', () => {
     afterEach(() => {
       jest.clearAllMocks();
+      jest.mocked(uiActions.getFrequentlyChangingActionsForTrigger).mockResolvedValue([]);
     });
 
     const mockAction = (id: string) => ({
@@ -135,6 +137,54 @@ describe('Presentation panel', () => {
       });
       expect(screen.queryByTestId('embeddablePanelAction-actionB')).toBeInTheDocument();
       expect(screen.queryByTestId('embeddablePanelAction-actionA')).not.toBeInTheDocument();
+    });
+
+    it('keeps a quick action that becomes compatible while the compatible actions are loading', async () => {
+      const canOpenInDiscover$ = new BehaviorSubject<boolean>(false);
+      const discoverAction: FrequentCompatibilityChangeAction = {
+        id: 'ACTION_OPEN_IN_DISCOVER',
+        type: 'ACTION_OPEN_IN_DISCOVER',
+        getDisplayName: () => 'Explore in Discover',
+        getIconType: () => undefined,
+        execute: jest.fn(),
+        isCompatible: jest.fn(async () => canOpenInDiscover$.getValue()),
+        couldBecomeCompatible: () => true,
+        getCompatibilityChangesSubject: () => canOpenInDiscover$.pipe(map(() => undefined)),
+      };
+      jest
+        .mocked(uiActions.getFrequentlyChangingActionsForTrigger)
+        .mockResolvedValue([discoverAction]);
+
+      let resolveCompatibleActions: (
+        actions: Array<ReturnType<typeof mockAction>>
+      ) => void = () => {};
+      const compatibleActions = new Promise<Array<ReturnType<typeof mockAction>>>((resolve) => {
+        resolveCompatibleActions = resolve;
+      });
+      const getActions = jest.fn().mockReturnValue(compatibleActions);
+
+      const api: DefaultPresentationPanelApi & PublishesViewMode = {
+        uuid: 'test',
+        viewMode$: new BehaviorSubject<ViewMode>('edit'),
+      };
+      await renderPresentationPanel({ ...defaultProps, getActions, componentApi: api });
+      await waitFor(() => expect(discoverAction.isCompatible).toHaveBeenCalled());
+      expect(getActions).toHaveBeenCalled();
+
+      act(() => canOpenInDiscover$.next(true));
+      await screen.findByTestId('embeddablePanelAction-ACTION_OPEN_IN_DISCOVER');
+
+      // The snapshot was taken before the action became compatible, so it does not include it.
+      await act(async () => resolveCompatibleActions([mockAction('contextMenuAction')]));
+      await waitFor(() =>
+        expect(screen.getByTestId('hover-actions-test')).toHaveAttribute(
+          'data-actions-loading',
+          'false'
+        )
+      );
+      expect(
+        screen.getByTestId('embeddablePanelAction-ACTION_OPEN_IN_DISCOVER')
+      ).toBeInTheDocument();
     });
 
     it('shows badges', async () => {

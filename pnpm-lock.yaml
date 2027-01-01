@@ -296,28 +296,28 @@ overrides:
   react-focus-lock: 2.9.5
   react-focus-on: 3.9.1
   refractor>prismjs: 1.30.0
-  vega-crossfilter: 5.1.0
-  vega-dataflow: 6.1.0
-  vega-expression: 6.1.0
-  vega-force: 5.1.0
-  vega-format: 2.1.0
-  vega-functions: 6.2.2
-  vega-geo: 5.1.0
-  vega-hierarchy: 5.1.0
-  vega-label: 2.1.0
-  vega-loader: 5.1.0
-  vega-parser: 7.1.0
-  vega-projection: 2.1.0
-  vega-regression: 2.1.0
-  vega-runtime: 7.1.0
-  vega-scale: 8.1.0
-  vega-scenegraph: 5.1.0
-  vega-selections: 6.1.2
-  vega-time: 3.3.0
-  vega-view: 6.1.0
-  vega-voronoi: 5.1.0
-  vega-wordcloud: 5.1.0
-  vega-util: 2.1.0
+  vega-crossfilter: 5.1.8
+  vega-dataflow: 6.1.8
+  vega-expression: 6.2.6
+  vega-force: 5.1.7
+  vega-format: 2.1.7
+  vega-functions: 6.2.6
+  vega-geo: 5.1.7
+  vega-hierarchy: 5.1.7
+  vega-label: 2.1.8
+  vega-loader: 5.1.7
+  vega-parser: 7.1.7
+  vega-projection: 2.1.7
+  vega-regression: 2.1.8
+  vega-runtime: 7.1.7
+  vega-scale: 8.1.7
+  vega-scenegraph: 5.3.5
+  vega-selections: 6.1.9
+  vega-time: 3.3.5
+  vega-view: 6.2.5
+  vega-voronoi: 5.1.7
+  vega-wordcloud: 5.1.7
+  vega-util: 2.1.7
   vscode-languageserver-types: 3.17.5
 
 pnpmfileChecksum: sha256-JL9Z/8IecLxwanP1rhrhbsvFTvupuyak+iLixXT5Rmk=
@@ -1169,30 +1169,24 @@ importers:
       '@kbn/core-apps-server-internal':
         specifier: workspace:*
         version: link:src/core/packages/apps/server-internal
-      '@kbn/core-base-browser-internal':
+      '@kbn/core-base-browser':
         specifier: workspace:*
-        version: link:src/core/packages/base/browser-internal
+        version: link:src/core/packages/base/browser
       '@kbn/core-base-common':
         specifier: workspace:*
         version: link:src/core/packages/base/common
-      '@kbn/core-base-common-internal':
+      '@kbn/core-base-server':
         specifier: workspace:*
-        version: link:src/core/packages/base/common-internal
-      '@kbn/core-base-server-internal':
+        version: link:src/core/packages/base/server
+      '@kbn/core-capabilities-browser':
         specifier: workspace:*
-        version: link:src/core/packages/base/server-internal
-      '@kbn/core-capabilities-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/capabilities/browser-internal
+        version: link:src/core/packages/capabilities/browser
       '@kbn/core-capabilities-common':
         specifier: workspace:*
         version: link:src/core/packages/capabilities/common
       '@kbn/core-capabilities-server':
         specifier: workspace:*
         version: link:src/core/packages/capabilities/server
-      '@kbn/core-capabilities-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/capabilities/server-internal
       '@kbn/core-chrome-app-menu':
         specifier: workspace:*
         version: link:src/core/packages/chrome/app-menu/core-chrome-app-menu
@@ -1247,9 +1241,9 @@ importers:
       '@kbn/core-chrome-sidebar-mocks':
         specifier: workspace:*
         version: link:src/core/packages/chrome/sidebar/sidebar-mocks
-      '@kbn/core-config-server-internal':
+      '@kbn/core-config-server':
         specifier: workspace:*
-        version: link:src/core/packages/config/server-internal
+        version: link:src/core/packages/config/server
       '@kbn/core-custom-branding-browser':
         specifier: workspace:*
         version: link:src/core/packages/custom-branding/browser
@@ -1268,12 +1262,6 @@ importers:
       '@kbn/core-data-streams-server':
         specifier: workspace:*
         version: link:src/core/packages/data-streams/server
-      '@kbn/core-data-streams-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/data-streams/server-internal
-      '@kbn/core-data-streams-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/data-streams/server-mocks
       '@kbn/core-deprecations-browser':
         specifier: workspace:*
         version: link:src/core/packages/deprecations/browser
@@ -1310,15 +1298,9 @@ importers:
       '@kbn/core-doc-links-browser':
         specifier: workspace:*
         version: link:src/core/packages/doc-links/browser
-      '@kbn/core-doc-links-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/doc-links/browser-internal
       '@kbn/core-doc-links-server':
         specifier: workspace:*
         version: link:src/core/packages/doc-links/server
-      '@kbn/core-doc-links-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/doc-links/server-internal
       '@kbn/core-elasticsearch-client-server-internal':
         specifier: workspace:*
         version: link:src/core/packages/elasticsearch/client-server-internal
@@ -1331,9 +1313,9 @@ importers:
       '@kbn/core-elasticsearch-server-utils':
         specifier: workspace:*
         version: link:src/core/packages/elasticsearch/server-utils
-      '@kbn/core-environment-server-internal':
+      '@kbn/core-environment-server':
         specifier: workspace:*
-        version: link:src/core/packages/environment/server-internal
+        version: link:src/core/packages/environment/server
       '@kbn/core-execution-context-browser':
         specifier: workspace:*
         version: link:src/core/packages/execution-context/browser
@@ -1439,9 +1421,9 @@ importers:
       '@kbn/core-injected-metadata-common-internal':
         specifier: workspace:*
         version: link:src/core/packages/injected-metadata/common-internal
-      '@kbn/core-integrations-browser-internal':
+      '@kbn/core-integrations-browser':
         specifier: workspace:*
-        version: link:src/core/packages/integrations/browser-internal
+        version: link:src/core/packages/integrations/browser
       '@kbn/core-lifecycle-browser':
         specifier: workspace:*
         version: link:src/core/packages/lifecycle/browser
@@ -1478,15 +1460,9 @@ importers:
       '@kbn/core-mount-utils-browser':
         specifier: workspace:*
         version: link:src/core/packages/mount-utils/browser
-      '@kbn/core-mount-utils-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/mount-utils/browser-internal
       '@kbn/core-node-server':
         specifier: workspace:*
         version: link:src/core/packages/node/server
-      '@kbn/core-node-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/node/server-internal
       '@kbn/core-notifications-browser':
         specifier: workspace:*
         version: link:src/core/packages/notifications/browser
@@ -1559,24 +1535,15 @@ importers:
       '@kbn/core-preboot-server':
         specifier: workspace:*
         version: link:src/core/packages/preboot/server
-      '@kbn/core-preboot-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/preboot/server-internal
       '@kbn/core-pricing-browser':
         specifier: workspace:*
         version: link:src/core/packages/pricing/browser
-      '@kbn/core-pricing-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/pricing/browser-internal
       '@kbn/core-pricing-common':
         specifier: workspace:*
         version: link:src/core/packages/pricing/common
       '@kbn/core-pricing-server':
         specifier: workspace:*
         version: link:src/core/packages/pricing/server
-      '@kbn/core-pricing-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/pricing/server-internal
       '@kbn/core-provider-plugin':
         specifier: workspace:*
         version: link:src/platform/test_plugins/plugin_functional/core_provider_plugin
@@ -1679,12 +1646,6 @@ importers:
       '@kbn/core-theme-browser':
         specifier: workspace:*
         version: link:src/core/packages/theme/browser
-      '@kbn/core-theme-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/theme/browser-internal
-      '@kbn/core-theme-browser-internal-types':
-        specifier: workspace:*
-        version: link:src/core/packages/theme/browser-internal-types
       '@kbn/core-threads-server-internal':
         specifier: workspace:*
         version: link:src/core/packages/threads/server-internal
@@ -1715,9 +1676,6 @@ importers:
       '@kbn/core-user-activity-server':
         specifier: workspace:*
         version: link:src/core/packages/user-activity/server
-      '@kbn/core-user-activity-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/user-activity/server-internal
       '@kbn/core-user-profile-browser':
         specifier: workspace:*
         version: link:src/core/packages/user-profile/browser
@@ -4324,28 +4282,28 @@ importers:
         version: link:src/platform/packages/shared/kbn-zod-helpers
       '@langchain/aws':
         specifier: 1.5.2
-        version: 1.5.2(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))
+        version: 1.5.2(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))
       '@langchain/classic':
         specifier: 1.0.61
-        version: 1.0.61(@aws-sdk/credential-provider-node@3.972.97)(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@smithy/signature-v4@5.7.5)(cheerio@1.0.0-rc.12)(google-auth-library@11.3.4(supports-color@10.2.2))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(peggy@5.1.1)(undici@7.30.4)(ws@8.23.1)
+        version: 1.0.61(@aws-sdk/credential-provider-node@3.972.97)(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@smithy/signature-v4@5.7.5)(cheerio@1.0.0-rc.12)(google-auth-library@11.3.4(supports-color@10.2.2))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(peggy@5.1.1)(undici@7.30.4)(ws@8.23.4)
       '@langchain/core':
         specifier: 1.4.0
-        version: 1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1)
+        version: 1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4)
       '@langchain/google-common':
         specifier: 2.3.6
-        version: 2.3.6(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))
+        version: 2.3.6(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))
       '@langchain/google-vertexai':
         specifier: 2.3.6
-        version: 2.3.6(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(supports-color@10.2.2)
+        version: 2.3.6(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))(supports-color@10.2.2)
       '@langchain/langgraph':
         specifier: 1.7.4
-        version: 1.7.4(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(zod@4.6.7)
+        version: 1.7.4(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(zod@4.6.7)
       '@langchain/langgraph-checkpoint':
         specifier: 1.2.2
-        version: 1.2.2(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))
+        version: 1.2.2(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))
       '@langchain/openai':
         specifier: 1.8.4
-        version: 1.8.4(@aws-sdk/credential-provider-node@3.972.97)(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(@smithy/signature-v4@5.7.5)(google-auth-library@11.3.4(supports-color@10.2.2))(undici@7.30.4)(ws@8.23.1)
+        version: 1.8.4(@aws-sdk/credential-provider-node@3.972.97)(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))(@smithy/signature-v4@5.7.5)(google-auth-library@11.3.4(supports-color@10.2.2))(undici@7.30.4)(ws@8.23.4)
       '@launchdarkly/node-server-sdk':
         specifier: 9.17.2
         version: 9.17.2(supports-color@10.2.2)
@@ -4509,8 +4467,8 @@ importers:
         specifier: 4.5.2
         version: 4.5.2
       '@spotify-confidence/openfeature-server-provider-local':
-        specifier: 0.25.0
-        version: 0.25.0(@openfeature/core@1.12.0)(debug@4.4.3(supports-color@10.2.2))(react@18.2.0)
+        specifier: 0.25.1
+        version: 0.25.1(@openfeature/core@1.12.0)(debug@4.4.3(supports-color@10.2.2))(react@18.2.0)
       '@swc/helpers':
         specifier: 0.5.19
         version: 0.5.19
@@ -4818,14 +4776,14 @@ importers:
         specifier: 3.10.1
         version: 3.10.1
       just-bash:
-        specifier: 3.6.0
-        version: 3.6.0(supports-color@10.2.2)
+        specifier: 3.6.4
+        version: 3.6.4(supports-color@10.2.2)
       kea:
         specifier: 2.6.0
         version: 2.6.0(react-redux@9.2.0(@types/react@18.2.79)(react@18.2.0)(redux@5.0.1))(react@18.2.0)(redux@5.0.1)(reselect@5.1.0)
       langsmith:
         specifier: 0.11.1
-        version: 0.11.1(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1)
+        version: 0.11.1(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4)
       ldapts:
         specifier: 9.3.6
         version: 9.3.6
@@ -4905,11 +4863,11 @@ importers:
         specifier: 2.7.0
         version: 2.7.0
       node-forge:
-        specifier: 1.4.4
-        version: 1.4.4
+        specifier: 1.5.0
+        version: 1.5.0
       nodemailer:
-        specifier: 10.6.8
-        version: 10.6.8
+        specifier: 11.4.1
+        version: 11.4.1
       normalize-path:
         specifier: 3.0.0
         version: 3.0.0
@@ -4921,7 +4879,7 @@ importers:
         version: 4.3.4
       openai:
         specifier: 4.104.0
-        version: 4.104.0(ws@8.23.1)(zod@4.6.7)
+        version: 4.104.0(ws@8.23.4)(zod@4.6.7)
       openpgp:
         specifier: 6.3.2
         version: 6.3.2
@@ -4986,8 +4944,8 @@ importers:
         specifier: 18.2.0
         version: 18.2.0
       react-day-picker:
-        specifier: 10.0.2
-        version: 10.0.2(@types/react@18.2.79)(react@18.2.0)
+        specifier: 10.0.3
+        version: 10.0.3(@types/react@18.2.79)(react@18.2.0)
       react-diff-view:
         specifier: 3.3.3
         version: 3.3.3(react@18.2.0)
@@ -5145,8 +5103,8 @@ importers:
         specifier: 6.5.3
         version: 6.5.3
       tar:
-        specifier: 8.0.4
-        version: 8.0.4
+        specifier: 8.2.3
+        version: 8.2.3
       ts-easing:
         specifier: 0.2.0
         version: 0.2.0
@@ -5187,14 +5145,14 @@ importers:
         specifier: 14.0.3
         version: 14.0.3
       vega:
-        specifier: 6.2.0
-        version: 6.2.0
+        specifier: 6.4.6
+        version: 6.4.6
       vega-interpreter:
-        specifier: 2.2.1
-        version: 2.2.1
+        specifier: 2.3.6
+        version: 2.3.6
       vega-lite:
-        specifier: 6.4.1
-        version: 6.4.1(vega@6.2.0)
+        specifier: 6.5.0
+        version: 6.5.0(vega@6.4.6)
       vega-schema-url-parser:
         specifier: 3.0.2
         version: 3.0.2
@@ -5451,18 +5409,6 @@ importers:
       '@kbn/core-apps-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/apps/browser-mocks
-      '@kbn/core-base-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/base/browser-mocks
-      '@kbn/core-base-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/base/server-mocks
-      '@kbn/core-capabilities-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/capabilities/browser-mocks
-      '@kbn/core-capabilities-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/capabilities/server-mocks
       '@kbn/core-chrome-browser-context-mocks':
         specifier: workspace:*
         version: link:src/core/packages/chrome/browser-context-mocks
@@ -5484,21 +5430,12 @@ importers:
       '@kbn/core-di-mocks':
         specifier: workspace:*
         version: link:src/core/packages/di/mocks
-      '@kbn/core-doc-links-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/doc-links/browser-mocks
-      '@kbn/core-doc-links-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/doc-links/server-mocks
       '@kbn/core-elasticsearch-client-server-mocks':
         specifier: workspace:*
         version: link:src/core/packages/elasticsearch/client-server-mocks
       '@kbn/core-elasticsearch-server-mocks':
         specifier: workspace:*
         version: link:src/core/packages/elasticsearch/server-mocks
-      '@kbn/core-environment-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/environment/server-mocks
       '@kbn/core-execution-context-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/execution-context/browser-mocks
@@ -5532,9 +5469,6 @@ importers:
       '@kbn/core-injected-metadata-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/injected-metadata/browser-mocks
-      '@kbn/core-integrations-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/integrations/browser-mocks
       '@kbn/core-lifecycle-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/lifecycle/browser-mocks
@@ -5553,9 +5487,6 @@ importers:
       '@kbn/core-metrics-server-mocks':
         specifier: workspace:*
         version: link:src/core/packages/metrics/server-mocks
-      '@kbn/core-node-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/node/server-mocks
       '@kbn/core-notifications-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/notifications/browser-mocks
@@ -5568,15 +5499,6 @@ importers:
       '@kbn/core-plugins-server-mocks':
         specifier: workspace:*
         version: link:src/core/packages/plugins/server-mocks
-      '@kbn/core-preboot-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/preboot/server-mocks
-      '@kbn/core-pricing-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/pricing/browser-mocks
-      '@kbn/core-pricing-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/pricing/server-mocks
       '@kbn/core-rendering-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/rendering/browser-mocks
@@ -5610,9 +5532,6 @@ importers:
       '@kbn/core-test-helpers-model-versions':
         specifier: workspace:*
         version: link:src/core/test-helpers/model-versions
-      '@kbn/core-theme-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/theme/browser-mocks
       '@kbn/core-ui-settings-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/ui-settings/browser-mocks
@@ -5622,9 +5541,6 @@ importers:
       '@kbn/core-usage-data-server-mocks':
         specifier: workspace:*
         version: link:src/core/packages/usage-data/server-mocks
-      '@kbn/core-user-activity-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/user-activity/server-mocks
       '@kbn/core-user-storage-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/user-storage/browser-mocks
@@ -6278,7 +6194,7 @@ importers:
         version: link:packages/kbn-yarn-lock-validator
       '@msw/serve':
         specifier: 0.11.0
-        version: 0.11.0(express@5.2.1(supports-color@10.2.2))(hono@4.13.26)(msw@3.0.10(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3))
+        version: 0.11.0(express@5.2.1(supports-color@10.2.2))(hono@4.13.26)(msw@3.0.11(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3))
       '@octokit/rest':
         specifier: 22.0.1
         version: 22.0.1
@@ -6916,8 +6832,8 @@ importers:
         specifier: 5.5.0
         version: 5.5.0
       msw:
-        specifier: 3.0.10
-        version: 3.0.10(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3)
+        specifier: 3.0.11
+        version: 3.0.11(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3)
       nock:
         specifier: 14.0.17
         version: 14.0.17
@@ -7327,29 +7243,23 @@ importers:
 
   src/core/packages/apps/server-internal: {}
 
-  src/core/packages/base/browser-internal: {}
+  src/core/packages/base/browser: {}
 
-  src/core/packages/base/browser-mocks: {}
 
   src/core/packages/base/common: {}
 
-  src/core/packages/base/common-internal: {}
 
-  src/core/packages/base/server-internal: {}
+  src/core/packages/base/server: {}
 
-  src/core/packages/base/server-mocks: {}
 
-  src/core/packages/capabilities/browser-internal: {}
+  src/core/packages/capabilities/browser: {}
 
-  src/core/packages/capabilities/browser-mocks: {}
 
   src/core/packages/capabilities/common: {}
 
   src/core/packages/capabilities/server: {}
 
-  src/core/packages/capabilities/server-internal: {}
 
-  src/core/packages/capabilities/server-mocks: {}
 
   src/core/packages/chrome/app-header: {}
 
@@ -7395,7 +7305,7 @@ importers:
 
   src/core/packages/chrome/sidebar/sidebar-mocks: {}
 
-  src/core/packages/config/server-internal: {}
+  src/core/packages/config/server: {}
 
   src/core/packages/core: {}
 
@@ -7415,9 +7325,7 @@ importers:
 
   src/core/packages/data-streams/server: {}
 
-  src/core/packages/data-streams/server-internal: {}
 
-  src/core/packages/data-streams/server-mocks: {}
 
   src/core/packages/deprecations/browser: {}
 
@@ -7449,15 +7357,11 @@ importers:
 
   src/core/packages/doc-links/browser: {}
 
-  src/core/packages/doc-links/browser-internal: {}
 
-  src/core/packages/doc-links/browser-mocks: {}
 
   src/core/packages/doc-links/server: {}
 
-  src/core/packages/doc-links/server-internal: {}
 
-  src/core/packages/doc-links/server-mocks: {}
 
   src/core/packages/elasticsearch/client-server-internal: {}
 
@@ -7471,9 +7375,8 @@ importers:
 
   src/core/packages/elasticsearch/server-utils: {}
 
-  src/core/packages/environment/server-internal: {}
+  src/core/packages/environment/server: {}
 
-  src/core/packages/environment/server-mocks: {}
 
   src/core/packages/execution-context/browser: {}
 
@@ -7563,9 +7466,8 @@ importers:
 
   src/core/packages/injected-metadata/common-internal: {}
 
-  src/core/packages/integrations/browser-internal: {}
+  src/core/packages/integrations/browser: {}
 
-  src/core/packages/integrations/browser-mocks: {}
 
   src/core/packages/lifecycle/browser: {}
 
@@ -7603,13 +7505,10 @@ importers:
 
   src/core/packages/mount-utils/browser: {}
 
-  src/core/packages/mount-utils/browser-internal: {}
 
   src/core/packages/node/server: {}
 
-  src/core/packages/node/server-internal: {}
 
-  src/core/packages/node/server-mocks: {}
 
   src/core/packages/notifications/browser: {}
 
@@ -7643,23 +7542,17 @@ importers:
 
   src/core/packages/preboot/server: {}
 
-  src/core/packages/preboot/server-internal: {}
 
-  src/core/packages/preboot/server-mocks: {}
 
   src/core/packages/pricing/browser: {}
 
-  src/core/packages/pricing/browser-internal: {}
 
-  src/core/packages/pricing/browser-mocks: {}
 
   src/core/packages/pricing/common: {}
 
   src/core/packages/pricing/server: {}
 
-  src/core/packages/pricing/server-internal: {}
 
-  src/core/packages/pricing/server-mocks: {}
 
   src/core/packages/pubsub/server: {}
 
@@ -7743,11 +7636,6 @@ importers:
 
   src/core/packages/theme/browser: {}
 
-  src/core/packages/theme/browser-internal: {}
-
-  src/core/packages/theme/browser-internal-types: {}
-
-  src/core/packages/theme/browser-mocks: {}
 
   src/core/packages/threads/server-internal: {}
 
@@ -7775,9 +7663,7 @@ importers:
 
   src/core/packages/user-activity/server: {}
 
-  src/core/packages/user-activity/server-internal: {}
 
-  src/core/packages/user-activity/server-mocks: {}
 
   src/core/packages/user-profile/browser: {}
 
@@ -14512,8 +14398,8 @@ packages:
   '@socket.io/component-emitter@3.1.2':
     resolution: {integrity: sha512-9BCxFwvbGg/RsZK9tjXd8s4UcwR0MWeFQ1XEKIQVVvAGJyINdrqKMcTRyLoK8Rse1GjzLV9cwjWV1olXRWEXVA==}
 
-  '@spotify-confidence/openfeature-server-provider-local@0.25.0':
-    resolution: {integrity: sha512-RDi2/HiBx3Vgi7ZaXlGXauO+gl+bEmK8Kw2pfDBRLGIHdlm+V35DsZVvkFdjWYLFmTUZEHuCPDZHdP8AjFHQcg==}
+  '@spotify-confidence/openfeature-server-provider-local@0.25.1':
+    resolution: {integrity: sha512-kVu0U4U2sNbDjZl7YtAVhrvDfkt4/cgP+s4k+FMh8kq5pjzANJmtbv/hBfBsprA2Ff+eaH/UaLCfgYNaOgq49w==}
     peerDependencies:
       '@openfeature/core': ^1.0.0
       debug: ^4.4.3
@@ -16514,8 +16400,8 @@ packages:
     resolution: {integrity: sha512-NF+epuEdnUYVlGuhaxbbq+dvJttwLnGY+YixlXlME5KpQ5W3CnXA5cVTneY3SPbPDRkcjMbifrwmFYcClgOZeg==}
     engines: {node: '>= 0.8'}
 
-  basic-ftp@6.2.6:
-    resolution: {integrity: sha512-0EjZCaodOz6yiokv2JA1VyKGNdGxULZ+GGlPgG9tm4d+T/bHtX1hUch8CumDneBfpIbiSdn7TaCGwpM+gwsOlw==}
+  basic-ftp@6.2.8:
+    resolution: {integrity: sha512-LSrBgbjPkOP/C3UxYDFajpp9SI3A2TdXIl7LpUDDvHXwo6BCXLWBYQijkOKKLDdBFZxGSsxf+x+lD05/9MrL+w==}
     engines: {node: '>=10.0.0'}
 
   bcrypt-pbkdf@1.0.2:
@@ -19063,8 +18949,8 @@ packages:
     engines: {node: 18 || 20 || >=22}
     deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
-  glob@14.0.7:
-    resolution: {integrity: sha512-ob8P0VbyEjcLG2ycNYmzYhZj65kkcN5b7tt5moGhTq3rkXtuU8MB+i0GIzPtLnSHVF2DkK4M+nQRojDvsOGVJw==}
+  glob@14.0.9:
+    resolution: {integrity: sha512-b/6Wnp44YaDWEjgsUduPeOq2X/1/ZvhRpSOwKI5+QpCtLKGpCydMXuQDcmiqFOVosTOoI+g7vXwZrmpz9bU9Lw==}
     engines: {node: 18 || 20 || >=22}
 
   glob@7.2.3:
@@ -19147,8 +19033,8 @@ packages:
     resolution: {integrity: sha512-FRWbddMxfkjiB7z+aQDWIR+E34xo9I8c9mtK2RPv8PmMzKRvrdsreHL/Ui/TmwHJfhHChEtsFPyMHKI+xuarQQ==}
     engines: {node: ^22.0.0 || ^24.0.0 || ^25.0.0 || >=26.0.0}
 
-  guarded-fetch@0.1.3:
-    resolution: {integrity: sha512-PSaNyJk8VJlUVEhMHPXT/Z/WgNrLBh43WaYQJiu1qvyCuPQA+kgFMNmAOxI3GU3uXrCkO/xRW11XjcswrksYOA==}
+  guarded-fetch@0.2.0:
+    resolution: {integrity: sha512-5TEji0gMKD9colS4Gs3zCGtabdc2T23AvDgejBIyY53F/pOz64mKLGSTHqnXjJo3wqTiX3X0gxzh6KyqLZwg9A==}
     engines: {node: '>=20.19'}
 
   handlebars@4.7.10:
@@ -20362,8 +20248,8 @@ packages:
   jszip@3.10.2:
     resolution: {integrity: sha512-3l+rb15IOWtUhU0H5MFqES/T6Kh7abYwjosBey/vD6hDt8zoEffkSC5Ws5SGtgVw3gBx2NEbhTeSW1+kWkpyTQ==}
 
-  just-bash@3.6.0:
-    resolution: {integrity: sha512-2COjEgcHdqKXeQSiNfPAHmpwQx4S8wATaIwog83g2t645U5tom6FED4CBBdr3M+0ioX4xZ26eODw3/nD6RQ6xw==}
+  just-bash@3.6.4:
+    resolution: {integrity: sha512-tNow4cXa+Qi8CG4XgwRN2icCW6jt4cHE+GUGxIlS1+j82y7zZFSo6PA17JLCvhPIODadOOX4q/f/BNOKd5qpYw==}
     engines: {node: '>=20.19'}
     hasBin: true
 
@@ -20826,8 +20712,8 @@ packages:
   markdown-table@3.0.4:
     resolution: {integrity: sha512-wiYz4+JrLyb/DqW2hkFJxP7Vd7JuTDm77fvbM8VfEQdmSMqcImWeeRbHwZjBjIFki/VaMK2BhFi7oUUZeM5bqw==}
 
-  markdown-to-jsx@9.11.0:
-    resolution: {integrity: sha512-g9DFUSPOD0HkdY8F2d30w3XxL4OUhJXGO/MzqB8zPnh18AhANsDhr/da+R0idzIcBRpL7MZWi+aiD3x0sOb5LQ==}
+  markdown-to-jsx@9.12.1:
+    resolution: {integrity: sha512-2fF55Cu3xemr7AwBWl8Lk47nk44OMe+1ZOm2Jw2MBgQ+AnaKCgFJLedTAk5pU59pyDo5HY3AdFbm7cHWYEXatQ==}
     engines: {node: '>= 18'}
     peerDependencies:
       react: '>= 16.0.0'
@@ -21324,8 +21210,8 @@ packages:
     engines: {node: '>=18.19.0'}
     hasBin: true
 
-  msw@3.0.10:
-    resolution: {integrity: sha512-g9n4FWOLqISC49sEYkqbeTEB+q8DTk4f7FPTyxryuyIgKtR3vDz/ZyEidB+MD8915LTxgsnbbQAXIajkN2iB3A==}
+  msw@3.0.11:
+    resolution: {integrity: sha512-+GcjqNEEo8Z1v6xtGI1+4b8zMmqBjb8najJKKfqXSRHn08uuwVrSdls3R/K9at0JGASzkahJ08n6b3irThS+BA==}
     engines: {node: '>=22.12.0'}
     hasBin: true
     peerDependencies:
@@ -21455,8 +21341,8 @@ packages:
       encoding:
         optional: true
 
-  node-forge@1.4.4:
-    resolution: {integrity: sha512-T6VRRpF3+czIGcXW/LOeoD7Ej28d8CF1UMEAbJyJRUtYMvyXAgxUPW2kbUibumvV9LiUQAznJOFyeYclzSJMMg==}
+  node-forge@1.5.0:
+    resolution: {integrity: sha512-tgu4P1sZf7VLoFb6MYApMTG1R2wEItBN7GFtY180fgwO7ePGH7yIzRK97YsRiRJJZZTwEFOHnz+naCvz8DJgMQ==}
     engines: {node: '>= 6.13.0'}
 
   node-gyp-build@4.8.4:
@@ -21486,8 +21372,8 @@ packages:
     resolution: {integrity: sha512-X75ZN8DCLftGM5iKwoYLA3rjnrAEs97MkzvSd4q2746Tgpg8b8XWiBGiBG4ZpgcAqBgtgPHTiAc8ZMCvZuikDw==}
     engines: {node: '>=10'}
 
-  nodemailer@10.6.8:
-    resolution: {integrity: sha512-Z4WeCSM29G73P3h4ootS2M78AmFIqj5Th4mPT4oiJCZQr+UARQjS41qrqVGvdnt6roD341TXliqT0tuqD1Gg1A==}
+  nodemailer@11.4.1:
+    resolution: {integrity: sha512-Vfj6SpGMgdMBoWm9YD3Z90aNNc8Aln5fUYFeaBebKzcAsgTJ1oBqqW/QqtQOHVbBlyMkl+6W/1ms2B7tz7K+zg==}
     engines: {node: '>=20.0.0'}
 
   nopt@4.0.3:
@@ -22533,9 +22419,9 @@ packages:
     resolution: {integrity: sha512-y3bGgqKj3QBdxLbLkomlohkvsA8gdAiUQlSBJnBhfn+BPxg4bc62d8TcBW15wavDfgexCgccckhcZvywyQYPOw==}
     hasBin: true
 
-  re2js@1.4.0:
-    resolution: {integrity: sha512-KTOIcZTSOpOxbu3i0+T6mFQ6tkxXKlTxfcMFs1trQbsMnG84qNq+DjXr8Afu+FEFjvF1NNlldpC7roPyazFI8g==}
-    deprecated: Accidental publish of breaking changes. Please downgrade to 1.3.3 or upgrade to the latest version.
+  re2js@2.13.1:
+    resolution: {integrity: sha512-fNHfWn57KsnPeIoILk3krO9vp+ss+F4m75yrX6YjvnFfaDGFmwge3Sup78oFDNZxAL/w7BDdKuEQavwm/A3VwQ==}
+    engines: {node: '>=20.0.0'}
 
   re2js@2.9.1:
     resolution: {integrity: sha512-JIT3bEEUZTOR2YS1walNEIfH4cF/cQeZcBUFq7ldqO6lR6g0X5CBq/S8rsa9omzZcsNf8qc36jCkWpKKtncrZg==}
@@ -22546,8 +22432,8 @@ packages:
     peerDependencies:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0 || ^19.0.0-rc
 
-  react-day-picker@10.0.2:
-    resolution: {integrity: sha512-QetiKtZWE9Uaw/pM/SYNv6WPYOTRnSJ2puL0GgwkmUFMIwiY0dtjH1W4B7DOVXVNQM0ZOClGpH/heOfBSzWeiA==}
+  react-day-picker@10.0.3:
+    resolution: {integrity: sha512-FIKiz+fa1xZfxaPV16vTuVwFMjGh+XCNcRNVht7wIyXjHUc+9ITlWAB5AqfuTMbAo0RKsl/9Vp0coWPJjVxBAA==}
     engines: {node: '>=18'}
     peerDependencies:
       '@types/react': 18.2.79
@@ -24192,8 +24078,8 @@ packages:
   tar-stream@3.2.1:
     resolution: {integrity: sha512-nqsEO8zLZJvrOMdEwkA0QdCLFbetHMn95Zqu4fKwX+hkaTWJPZZOrxx/PwtxoK0MMGQmBQNRW3CPs8IFYQz4cQ==}
 
-  tar@8.0.4:
-    resolution: {integrity: sha512-efl2GHJOnqAV5jVrxbM8T3KrLyCAdcwtqF7tJOEJAe1S8rUJSkGrPu6nSZLJP6/KE7U2hDpMcktnKLx3iPwcZQ==}
+  tar@8.2.3:
+    resolution: {integrity: sha512-we+Kl9CewW7UKfWyucbG0RaTM19pAroyV7nb1+/nW39rv04rj3Re08IAdsSACxGDbQLWbwTDuToWT0nWVJHBeQ==}
     engines: {node: '>=22'}
 
   tarn@3.1.2:
@@ -24891,115 +24777,115 @@ packages:
     resolution: {integrity: sha512-BNGbWLfd0eUPabhkXUVm0j8uuvREyTh5ovRa/dyow/BqAbZJyC+5fU+IzQOzmAKzYqYRAISoRhdQr3eIZ/PXqg==}
     engines: {node: '>= 0.8'}
 
-  vega-canvas@2.0.0:
-    resolution: {integrity: sha512-9x+4TTw/USYST5nx4yN272sy9WcqSRjAR0tkQYZJ4cQIeon7uVsnohvoPQK1JZu7K1QXGUqzj08z0u/UegBVMA==}
+  vega-canvas@2.0.2:
+    resolution: {integrity: sha512-7P0P8DZ7jqk8SB4Y4YGr7G1RF0+k6EyOBJBHbZdOIaaXcPuCc1xEUJrui5JUGNQTiAW0aW8qwzU3ORELn1m+1Q==}
 
-  vega-crossfilter@5.1.0:
-    resolution: {integrity: sha512-EmVhfP3p6AM7o/lPan/QAoqjblI19BxWUlvl2TSs0xjQd8KbaYYbS4Ixt3cmEvl0QjRdBMF6CdJJ/cy9DTS4Fw==}
+  vega-crossfilter@5.1.8:
+    resolution: {integrity: sha512-6iRwoeUUzCMtOA+iPe0orOfQp8q8UxPlZwdGkRTeanyIAvOLRTtcuA9D+muGQmAyQv3J2/Prg8agzHWNcw9MvQ==}
 
-  vega-dataflow@6.1.0:
-    resolution: {integrity: sha512-JxumGlODtFbzoQ4c/jQK8Tb/68ih0lrexlCozcMfTAwQ12XhTqCvlafh7MAKKTMBizjOfaQTHm4Jkyb1H5CfyQ==}
+  vega-dataflow@6.1.8:
+    resolution: {integrity: sha512-Lku/nVfAblEseuPHp6fgH4OJ+VcP/k47py68alsB36Kiir9/nqKDwAAFyRoCs2UkDgXQP5N4LSxPL/yMpngJDA==}
 
-  vega-encode@5.1.0:
-    resolution: {integrity: sha512-q26oI7B+MBQYcTQcr5/c1AMsX3FvjZLQOBi7yI0vV+GEn93fElDgvhQiYrgeYSD4Exi/jBPeUXuN6p4bLz16kA==}
+  vega-encode@5.2.6:
+    resolution: {integrity: sha512-3Lv+V9dgJ/iiriatcgwVLrKk0wSPBFjNMwMDlE1z4RjYhbf+QNirCwfDZfpj25MkrFMYBZ5UypKDgirHhznduQ==}
 
   vega-event-selector@4.0.0:
     resolution: {integrity: sha512-CcWF4m4KL/al1Oa5qSzZ5R776q8lRxCj3IafCHs5xipoEHrkgu1BWa7F/IH5HrDNXeIDnqOpSV1pFsAWRak4gQ==}
 
-  vega-expression@6.1.0:
-    resolution: {integrity: sha512-hHgNx/fQ1Vn1u6vHSamH7lRMsOa/yQeHGGcWVmh8fZafLdwdhCM91kZD9p7+AleNpgwiwzfGogtpATFaMmDFYg==}
+  vega-expression@6.2.6:
+    resolution: {integrity: sha512-6dduCGAEZny8UUUkYgC/H7qQIVEIMTC4CQ6a20b8gnayVDQu6o0rMwbHIoXTz1na+AAutKn++tlq4wTvPJa5Gg==}
 
-  vega-force@5.1.0:
-    resolution: {integrity: sha512-wdnchOSeXpF9Xx8Yp0s6Do9F7YkFeOn/E/nENtsI7NOcyHpICJ5+UkgjUo9QaQ/Yu+dIDU+sP/4NXsUtq6SMaQ==}
+  vega-force@5.1.7:
+    resolution: {integrity: sha512-FFQmg4JuhwTlxsG/LvcASkbY48NjYMbpp2h01zPU43ErDnWPH2HcT6AQPYUnTRID3rM+UZMXt27W57S09IqbLg==}
 
-  vega-format@2.1.0:
-    resolution: {integrity: sha512-i9Ht33IgqG36+S1gFDpAiKvXCPz+q+1vDhDGKK8YsgMxGOG4PzinKakI66xd7SdV4q97FgpR7odAXqtDN2wKqw==}
+  vega-format@2.1.7:
+    resolution: {integrity: sha512-dSupFR5wie0dUAv3zWqT4aNoYNo4C9klCDFHSQkmBuR3uQfptzQCA6RJ9TSXwWe0zzPMfRJEu6bTNSlkEi2Sog==}
 
-  vega-functions@6.2.2:
-    resolution: {integrity: sha512-PaiDvSDhpGm3MkMFJC7dS6piepQsPM7L9PVCpv8tSrFjT/CyOb6IVVJ224jzKB7V+JTlcWVD73BMQ+WRWTFTPw==}
+  vega-functions@6.2.6:
+    resolution: {integrity: sha512-+67Bb4RDQn9K80Q0gC74tO9VGLAKAYpO/awXbA40/ZdM7LwqYICCqJg6aqQqrkQehfvnUavvY2nqorYPsipi8Q==}
 
-  vega-geo@5.1.0:
-    resolution: {integrity: sha512-H8aBBHfthc3rzDbz/Th18+Nvp00J73q3uXGAPDQqizioDm/CoXCK8cX4pMePydBY9S6ikBiGJrLKFDa80wI20g==}
+  vega-geo@5.1.7:
+    resolution: {integrity: sha512-56WBVuStoq3mG7/izHwqA7rLLAWSYv8T/eqtnF51WGAfGm2Z6wviBppSVZ1geeWiOCT5TxKmVzJoGfaYa1qnXA==}
 
-  vega-hierarchy@5.1.0:
-    resolution: {integrity: sha512-rZlU8QJNETlB6o73lGCPybZtw2fBBsRIRuFE77aCLFHdGsh6wIifhplVarqE9icBqjUHRRUOmcEYfzwVIPr65g==}
+  vega-hierarchy@5.1.7:
+    resolution: {integrity: sha512-kkPzWkIY8tszJ2vl26syOyncTN9bC11fc1iDcpOOSGyCPPDXfk9Zz5GlTkW8lyW8SRAVMOY80iTXLCWiOzFgBw==}
 
-  vega-interpreter@2.2.1:
-    resolution: {integrity: sha512-o+4ZEme2mdFLewlpF76dwPWW2VkZ3TAF3DMcq75/NzA5KPvnN4wnlCM8At2FVawbaHRyGdVkJSS5ROF5KwpHPQ==}
+  vega-interpreter@2.3.6:
+    resolution: {integrity: sha512-WKOeI5K39R800GaWBOHczkpapYqJK/JB5idV5NELGBNyzu3cY+zlhS0/+U/6ToZr4sQNRssDA/WjzDICmUsEVQ==}
 
-  vega-label@2.1.0:
-    resolution: {integrity: sha512-/hgf+zoA3FViDBehrQT42Lta3t8In6YwtMnwjYlh72zNn1p3c7E3YUBwqmAqTM1x+tudgzMRGLYig+bX1ewZxQ==}
+  vega-label@2.1.8:
+    resolution: {integrity: sha512-otDPUm5Ps+UB+B8sHY7CkYc3GB1WFbhIpGicLmCZ58cyuyTAzYuGU7kCTybXwtYf8FtTeFIjkbSVwiA7YVFDjw==}
 
-  vega-lite@6.4.1:
-    resolution: {integrity: sha512-KO3ybHNouRK4A0al/+2fN9UqgTEfxrd/ntGLY933Hg5UOYotDVQdshR3zn7OfXwQ7uj0W96Vfa5R+QxO8am3IQ==}
-    engines: {node: '>=18'}
+  vega-lite@6.5.0:
+    resolution: {integrity: sha512-fMXF6s0MrIg0UTWnLIfeFtgSLzVhyzSKobzGrh5rhS+mL6FOYFG3m7ouJ4U23gj65EK+gl9FIIT5w7wLNaAzkA==}
+    engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
-      vega: ^6.0.0
+      vega: ^6.4.0
 
-  vega-loader@5.1.0:
-    resolution: {integrity: sha512-GaY3BdSPbPNdtrBz8SYUBNmNd8mdPc3mtdZfdkFazQ0RD9m+Toz5oR8fKnTamNSk9fRTJX0Lp3uEqxrAlQVreg==}
+  vega-loader@5.1.7:
+    resolution: {integrity: sha512-LTzZt1bSd8JgrJStLJqZ7DR3ArkA2tMYs3INagT6TpLv5VLhkRM55dVY7cadgvz8EyL5IG2wx8jFEZSCFcLDyw==}
 
-  vega-parser@7.1.0:
-    resolution: {integrity: sha512-g0lrYxtmYVW8G6yXpIS4J3Uxt9OUSkc0bLu5afoYDo4rZmoOOdll3x3ebActp5LHPW+usZIE+p5nukRS2vEc7Q==}
+  vega-parser@7.1.7:
+    resolution: {integrity: sha512-G57KybPstaN0ObHcHmdiv3dIVj0+nwQu9bxEVoPhLp6NZDHOY9ukFZuePQFTpap/z8UySvVkEl881R1l+fmcFw==}
 
-  vega-projection@2.1.0:
-    resolution: {integrity: sha512-EjRjVSoMR5ibrU7q8LaOQKP327NcOAM1+eZ+NO4ANvvAutwmbNVTmfA1VpPH+AD0AlBYc39ND/wnRk7SieDiXA==}
+  vega-projection@2.1.7:
+    resolution: {integrity: sha512-HH7oo5n1lDbpaWECrGWnklS7O0nK/XkHg4wTf6uh1zlGD9wlB9HYHt3yOwhOMJWXPBiO4TSlutNvpxj5wE718A==}
 
-  vega-regression@2.1.0:
-    resolution: {integrity: sha512-HzC7MuoEwG1rIxRaNTqgcaYF03z/ZxYkQR2D5BN0N45kLnHY1HJXiEcZkcffTsqXdspLjn47yLi44UoCwF5fxQ==}
+  vega-regression@2.1.8:
+    resolution: {integrity: sha512-LpoOQ12K2gRXSmL3Zk7U29YPpk1hHV2uZpXIFyrrtR7IzAfySw43c6OXEtHiQOpOjmXHZQhUTPMOJD+Jo/Sm3Q==}
 
-  vega-runtime@7.1.0:
-    resolution: {integrity: sha512-mItI+WHimyEcZlZrQ/zYR3LwHVeyHCWwp7MKaBjkU8EwkSxEEGVceyGUY9X2YuJLiOgkLz/6juYDbMv60pfwYA==}
+  vega-runtime@7.1.7:
+    resolution: {integrity: sha512-DDt34sc3Kni3A9YpAn0z+jdo9oaww5FnqVvsgemRSZrUHKKEpqAn/ktH9IpaWjWy0WbYBkA/FoxJed8v65CYxA==}
 
-  vega-scale@8.1.0:
-    resolution: {integrity: sha512-VEgDuEcOec8+C8+FzLcnAmcXrv2gAJKqQifCdQhkgnsLa978vYUgVfCut/mBSMMHbH8wlUV1D0fKZTjRukA1+A==}
+  vega-scale@8.1.7:
+    resolution: {integrity: sha512-AwejnMiyVmI0eM8ePaJ1Ted3GjP3wFS4WkDevYospEDACJ0jZEkQ4evzLXssggFcge4VpVUWZAw6i4ayEHrmCQ==}
 
-  vega-scenegraph@5.1.0:
-    resolution: {integrity: sha512-4gA89CFIxkZX+4Nvl8SZF2MBOqnlj9J5zgdPh/HPx+JOwtzSlUqIhxFpFj7GWYfwzr/PyZnguBLPihPw1Og/cA==}
+  vega-scenegraph@5.3.5:
+    resolution: {integrity: sha512-a6oKc9BkyMWfNnfZZ+iCStW2qdLklorx3sbWB8FRCwC/OO0z5HzWnyQixMQ+PI5prSi2EidR9+JpcsupnLB4zQ==}
 
   vega-schema-url-parser@3.0.2:
     resolution: {integrity: sha512-xAnR7KAvNPYewI3O0l5QGdT8Tv0+GCZQjqfP39cW/hbe/b3aYMAQ39vm8O2wfXUHzm04xTe7nolcsx8WQNVLRQ==}
 
-  vega-selections@6.1.2:
-    resolution: {integrity: sha512-xJ+V4qdd46nk2RBdwIRrQm2iSTMHdlu/omhLz1pqRL3jZDrkqNBXimrisci2kIKpH2WBpA1YVagwuZEKBmF2Qw==}
+  vega-selections@6.1.9:
+    resolution: {integrity: sha512-80BNqAJELE4ZayqZ71dgnP2KT2NgEeHxHtrR7G9q6F2DhIqq7Ulc03vp/xwpoDf2o9ZWoUIMAMJL4LJBXPnsow==}
 
   vega-spec-injector@0.0.2:
     resolution: {integrity: sha512-wOMMqmpssn0/ZFPW7wl1v26vbseRX7zHPWzEyS9TwNXTRCu1TcjIBIR+X23lCWocxhoBqFxmqyn8UowMhlGtAg==}
     engines: {node: '>=4.0.0'}
 
-  vega-statistics@2.0.0:
-    resolution: {integrity: sha512-dGPfDXnBlgXbZF3oxtkb8JfeRXd5TYHx25Z/tIoaa9jWua4Vf/AoW2wwh8J1qmMy8J03/29aowkp1yk4DOPazQ==}
+  vega-statistics@2.0.2:
+    resolution: {integrity: sha512-V21bkPwY/UV8XbTPfGvsPe6zNe6rNu4LlB/YWs5LLNjcnt9TUFASjsLWN9Fbtriqa3B6Ip3Pg3Ht/D6puN86Uw==}
 
-  vega-time@3.3.0:
-    resolution: {integrity: sha512-bm9uMPrGIPQ52jD3Ltr6gUspogDtO0G8pEzLKvLySX84reeShHTH6jOd9YXwISNfuS4LT+cmPr9Ct6TMgvPMOA==}
+  vega-time@3.3.5:
+    resolution: {integrity: sha512-Xdc05wOKmoTeqosq6kwhkpZcT9hgjHrIQxj0hC2OG82HGwk6skFpH1e0tx3Us1LD1SYyUdYPALrIF8yc2spe/w==}
 
   vega-tooltip@1.1.0:
     resolution: {integrity: sha512-PP4CxC8gX//SBUtlcJkwffmvdZBvzAsqS0EANBKvImJ9PxV/KtJkcs7RCqp+A7nh2cjWdVzyOBWAvqKhXJStTQ==}
 
-  vega-transforms@5.1.0:
-    resolution: {integrity: sha512-mj/sO2tSuzzpiXX8JSl4DDlhEmVwM/46MTAzTNQUQzJPMI/n4ChCjr/SdEbfEyzlD4DPm1bjohZGjLc010yuMg==}
+  vega-transforms@5.2.7:
+    resolution: {integrity: sha512-ZKzhkgipLOtyc8TmmkbdbpIS/PJx4By0SM87ukz0ClIsGWhsGG1jUH2OtxuZFzZwKF8OYUW9805yiPFrRSlk8g==}
 
-  vega-typings@2.1.0:
-    resolution: {integrity: sha512-zdis4Fg4gv37yEvTTSZEVMNhp8hwyEl7GZ4X4HHddRVRKxWFsbyKvZx/YW5Z9Ox4sjxVA2qHzEbod4Fdx+SEJA==}
+  vega-typings@2.3.5:
+    resolution: {integrity: sha512-G95wd3MQWAwIiFQ235m0Pjz+HDU+s768KzBKIypuI8/8+iKWRDHWGA32X+vGUJnsnCCM2QqD02stOJ/NHr/MGA==}
 
-  vega-util@2.1.0:
-    resolution: {integrity: sha512-PGfp0m0QCufDmcxKJCWQy4Ov23FoF8DSXmoJwSezi3itQaa2hbxK0+xwsTMP2vy4PR16Pu25HMzgMwXVW1+33w==}
+  vega-util@2.1.7:
+    resolution: {integrity: sha512-bMs51mtCjUqj77oVON/tIX1N1/ukzvCMXfC+4Et7/l6s8rOaVG6GsCnXWOTwOaUOiR5ttsh6J2ec7vlY9tK0gg==}
 
-  vega-view-transforms@5.1.0:
-    resolution: {integrity: sha512-fpigh/xn/32t+An1ShoY3MLeGzNdlbAp2+HvFKzPpmpMTZqJEWkk/J/wHU7Swyc28Ta7W1z3fO+8dZkOYO5TWQ==}
+  vega-view-transforms@5.2.6:
+    resolution: {integrity: sha512-QJPsH/3aHCc8fwX8j6mXoTZQ/+ly/ujXPBXFyhi83DH9o2FGgZ2oZ22ADgfENq/gGkS+DaWbdYM7vCxuTwZgfA==}
 
-  vega-view@6.1.0:
-    resolution: {integrity: sha512-hmHDm/zC65lb23mb9Tr9Gx0wkxP0TMS31LpMPYxIZpvInxvUn7TYitkOtz1elr63k2YZrgmF7ztdGyQ4iCQ5fQ==}
+  vega-view@6.2.5:
+    resolution: {integrity: sha512-nus1HTVRowDMlwKxkT/0BROAIWRDBxlj9r90C9gW4A3iKSJb7ohUD0wt2eq+ajKaiUSd+2bwDXCo3lGh4YL22A==}
 
-  vega-voronoi@5.1.0:
-    resolution: {integrity: sha512-uKdsoR9x60mz7eYtVG+NhlkdQXeVdMr6jHNAHxs+W+i6kawkUp5S9jp1xf1FmW/uZvtO1eqinHQNwATcDRsiUg==}
+  vega-voronoi@5.1.7:
+    resolution: {integrity: sha512-6sb2zWy2NCkPFcjIub02wcE3xUCMqB6WdDwTonFBlUSnGev1Psx/m4a0hM4LRSQyRSItJOcKLe7XXZ1NxfZczQ==}
 
-  vega-wordcloud@5.1.0:
-    resolution: {integrity: sha512-sSdNmT8y2D7xXhM2h76dKyaYn3PA4eV49WUUkfYfqHz/vpcu10GSAoFxLhQQTkbZXR+q5ZB63tFUow9W2IFo6g==}
+  vega-wordcloud@5.1.7:
+    resolution: {integrity: sha512-ejcxssxFmSkib1w7VAUqClwVr3uxXoYweN6sMuCFxg3PL5XpfbEHeapdx2m/KI3vRjcwBag5MeCwK9cOyJUy8A==}
 
-  vega@6.2.0:
-    resolution: {integrity: sha512-BIwalIcEGysJdQDjeVUmMWB3e50jPDNAMfLJscjEvpunU9bSt7X1OYnQxkg3uBwuRRI4nWfFZO9uIW910nLeGw==}
+  vega@6.4.6:
+    resolution: {integrity: sha512-DVvDXA9yq6h4CNei3UoetJaDr8QBAp0/l/MKoFAie/boJipkpkWgFZi7KpxoQMJYqyOMfuUcgktiF08ata+Egw==}
 
   verror@1.10.0:
     resolution: {integrity: sha512-ZZKSmDAEFOijERBLkmYfJ+vmk3w+7hOLYDNkRCuRuMJGEmqYNCNLyBBFwWKVMhfwaEF3WOd0Zlw86U/WC/+nYw==}
@@ -25313,8 +25199,8 @@ packages:
     resolution: {integrity: sha512-dYwyZredl67GyLLIHJnRM3h2PcOmN5SkcgC7eM5DPDEOEl6dLFqVrMg3F1Ea32usj4VSVZtd2H4MtKTNOf6nPg==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
 
-  ws@7.5.14:
-    resolution: {integrity: sha512-u9Oi2nQ8SZnTUAf6spLLKF5TyqoG3Nbbrd4ai6Sjo4P24bycDewhQqtNMIg4bFpnpH/TD4qk4IuAVhT0HIIqug==}
+  ws@7.5.16:
+    resolution: {integrity: sha512-8CbXTtQSYrAg8TnuSFQ6ZDRN/hNd5hgzFIaB5M+qintUkMQdDJZ0tfKFUP7J4ZMpv4QKhSohzr+DJvxOJx75PQ==}
     engines: {node: '>=8.3.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -25325,8 +25211,8 @@ packages:
       utf-8-validate:
         optional: true
 
-  ws@8.23.1:
-    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -25460,10 +25346,6 @@ packages:
   yargs@17.7.3:
     resolution: {integrity: sha512-GZtjxm/J/4TSxuL3FNYjCmLktBTnIw/rVmKSIyKeYAZpmJB2ig9VauCC5xsa82GNKVKDAqpOn3KVzNt0zmrU0g==}
     engines: {node: '>=12'}
-
-  yargs@18.0.0:
-    resolution: {integrity: sha512-4UEqdc2RYGHZc7Doyqkrqiln3p9X2DZVxaGbwhn2pi7MrRagKaOcIKe8L3OxYcbhXLgLFUS3zAYuQjKBQgmuNg==}
-    engines: {node: ^20.19.0 || ^22.12.0 || >=23}
 
   yargs@18.2.0:
     resolution: {integrity: sha512-9OpKOLeaoNFecEp7P6iYbzze/5CqWoH7N3SMs/6y1XF4nMvFMspEGZzJ6uFi9MmQwXhyzqYoSEKO3tvA3Z/o2w==}
@@ -28594,19 +28476,19 @@ snapshots:
 
   '@kwsites/promise-deferred@1.1.1': {}
 
-  '@langchain/aws@1.5.2(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))':
+  '@langchain/aws@1.5.2(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))':
     dependencies:
       '@aws-sdk/client-bedrock-agent-runtime': 3.1168.0
       '@aws-sdk/client-bedrock-runtime': 3.1168.0
       '@aws-sdk/client-kendra': 3.1168.0
       '@aws-sdk/credential-provider-node': 3.972.97
-      '@langchain/core': 1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1)
+      '@langchain/core': 1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4)
 
-  '@langchain/classic@1.0.61(@aws-sdk/credential-provider-node@3.972.97)(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@smithy/signature-v4@5.7.5)(cheerio@1.0.0-rc.12)(google-auth-library@11.3.4(supports-color@10.2.2))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(peggy@5.1.1)(undici@7.30.4)(ws@8.23.1)':
+  '@langchain/classic@1.0.61(@aws-sdk/credential-provider-node@3.972.97)(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@smithy/signature-v4@5.7.5)(cheerio@1.0.0-rc.12)(google-auth-library@11.3.4(supports-color@10.2.2))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(peggy@5.1.1)(undici@7.30.4)(ws@8.23.4)':
     dependencies:
-      '@langchain/core': 1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1)
-      '@langchain/openai': 1.8.4(@aws-sdk/credential-provider-node@3.972.97)(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(@smithy/signature-v4@5.7.5)(google-auth-library@11.3.4(supports-color@10.2.2))(undici@7.30.4)(ws@8.23.1)
-      '@langchain/textsplitters': 1.0.2(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))
+      '@langchain/core': 1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4)
+      '@langchain/openai': 1.8.4(@aws-sdk/credential-provider-node@3.972.97)(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))(@smithy/signature-v4@5.7.5)(google-auth-library@11.3.4(supports-color@10.2.2))(undici@7.30.4)(ws@8.23.4)
+      '@langchain/textsplitters': 1.0.2(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))
       handlebars: 4.7.10
       js-yaml: 5.5.0
       jsonpointer: 5.0.1
@@ -28615,7 +28497,7 @@ snapshots:
       zod: 4.6.7
     optionalDependencies:
       cheerio: 1.0.0-rc.12
-      langsmith: 0.11.1(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1)
+      langsmith: 0.11.1(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4)
       peggy: 5.1.1
     transitivePeerDependencies:
       - '@aws-sdk/credential-provider-node'
@@ -28629,12 +28511,12 @@ snapshots:
       - undici
       - ws
 
-  '@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1)':
+  '@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4)':
     dependencies:
       '@cfworker/json-schema': 4.1.6
       '@standard-schema/spec': 1.1.0
       js-tiktoken: 1.0.21
-      langsmith: 0.11.1(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1)
+      langsmith: 0.11.1(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4)
       mustache: 4.2.0
       p-queue: 6.6.2
       zod: 4.6.7
@@ -28645,34 +28527,34 @@ snapshots:
       - openai
       - ws
 
-  '@langchain/google-common@2.3.6(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))':
+  '@langchain/google-common@2.3.6(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))':
     dependencies:
-      '@langchain/core': 1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1)
+      '@langchain/core': 1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4)
 
-  '@langchain/google-gauth@2.3.6(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(supports-color@10.2.2)':
+  '@langchain/google-gauth@2.3.6(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))(supports-color@10.2.2)':
     dependencies:
-      '@langchain/google-common': 2.3.6(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))
+      '@langchain/google-common': 2.3.6(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))
       google-auth-library: 11.3.4(supports-color@10.2.2)
     transitivePeerDependencies:
       - '@langchain/core'
       - encoding
       - supports-color
 
-  '@langchain/google-vertexai@2.3.6(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(supports-color@10.2.2)':
+  '@langchain/google-vertexai@2.3.6(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))(supports-color@10.2.2)':
     dependencies:
-      '@langchain/google-gauth': 2.3.6(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(supports-color@10.2.2)
+      '@langchain/google-gauth': 2.3.6(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))(supports-color@10.2.2)
     transitivePeerDependencies:
       - '@langchain/core'
       - encoding
       - supports-color
 
-  '@langchain/langgraph-checkpoint@1.2.2(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))':
+  '@langchain/langgraph-checkpoint@1.2.2(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))':
     dependencies:
-      '@langchain/core': 1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1)
+      '@langchain/core': 1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4)
 
-  '@langchain/langgraph-sdk@1.16.0(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)':
+  '@langchain/langgraph-sdk@1.16.0(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)':
     dependencies:
-      '@langchain/core': 1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1)
+      '@langchain/core': 1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4)
       '@langchain/protocol': 0.0.21
       '@types/json-schema': 7.0.15
       p-queue: 9.3.3
@@ -28681,11 +28563,11 @@ snapshots:
       react: 18.2.0
       react-dom: 18.2.0(react@18.2.0)
 
-  '@langchain/langgraph@1.7.4(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(zod@4.6.7)':
+  '@langchain/langgraph@1.7.4(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(zod@4.6.7)':
     dependencies:
-      '@langchain/core': 1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1)
-      '@langchain/langgraph-checkpoint': 1.2.2(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))
-      '@langchain/langgraph-sdk': 1.16.0(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
+      '@langchain/core': 1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4)
+      '@langchain/langgraph-checkpoint': 1.2.2(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))
+      '@langchain/langgraph-sdk': 1.16.0(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
       '@langchain/protocol': 0.0.21
       '@standard-schema/spec': 1.1.0
       zod: 4.6.7
@@ -28693,11 +28575,11 @@ snapshots:
       - react
       - react-dom
 
-  '@langchain/openai@1.8.4(@aws-sdk/credential-provider-node@3.972.97)(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(@smithy/signature-v4@5.7.5)(google-auth-library@11.3.4(supports-color@10.2.2))(undici@7.30.4)(ws@8.23.1)':
+  '@langchain/openai@1.8.4(@aws-sdk/credential-provider-node@3.972.97)(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))(@smithy/signature-v4@5.7.5)(google-auth-library@11.3.4(supports-color@10.2.2))(undici@7.30.4)(ws@8.23.4)':
     dependencies:
-      '@langchain/core': 1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1)
+      '@langchain/core': 1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4)
       js-tiktoken: 1.0.21
-      openai: 7.64.0(@aws-sdk/credential-provider-node@3.972.97)(@smithy/signature-v4@5.7.5)(google-auth-library@11.3.4(supports-color@10.2.2))(undici@7.30.4)(ws@8.23.1)(zod@4.6.7)
+      openai: 7.64.0(@aws-sdk/credential-provider-node@3.972.97)(@smithy/signature-v4@5.7.5)(google-auth-library@11.3.4(supports-color@10.2.2))(undici@7.30.4)(ws@8.23.4)(zod@4.6.7)
       zod: 4.6.7
     transitivePeerDependencies:
       - '@aws-sdk/credential-provider-node'
@@ -28709,9 +28591,9 @@ snapshots:
 
   '@langchain/protocol@0.0.21': {}
 
-  '@langchain/textsplitters@1.0.2(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))':
+  '@langchain/textsplitters@1.0.2(@langchain/core@1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4))':
     dependencies:
-      '@langchain/core': 1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1)
+      '@langchain/core': 1.4.0(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4)
       js-tiktoken: 1.0.21
 
   '@launchdarkly/eventsource@0.2.6': {}
@@ -28976,10 +28858,10 @@ snapshots:
   '@moonrepo/core-windows-x64-msvc@2.6.9':
     optional: true
 
-  '@msw/serve@0.11.0(express@5.2.1(supports-color@10.2.2))(hono@4.13.26)(msw@3.0.10(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3))':
+  '@msw/serve@0.11.0(express@5.2.1(supports-color@10.2.2))(hono@4.13.26)(msw@3.0.11(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3))':
     dependencies:
-      msw: 3.0.10(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3)
-      ws: 8.23.1
+      msw: 3.0.11(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3)
+      ws: 8.23.4
     optionalDependencies:
       express: 5.2.1(supports-color@10.2.2)
       hono: 4.13.26
@@ -30013,7 +29895,7 @@ snapshots:
   '@rjsf/core@6.11.1(@rjsf/utils@6.11.1(react@18.2.0))(react@18.2.0)':
     dependencies:
       '@rjsf/utils': 6.11.1(react@18.2.0)
-      markdown-to-jsx: 9.11.0(react@18.2.0)
+      markdown-to-jsx: 9.12.1(react@18.2.0)
       react: 18.2.0
     transitivePeerDependencies:
       - react-native
@@ -30284,7 +30166,7 @@ snapshots:
     dependencies:
       '@sentry/core': 11.16.0
       dotenv: 17.4.2
-      glob: 14.0.7
+      glob: 14.0.9
       magic-string: 0.30.21
       oxc-parser: 0.152.0
       sentry: 0.50.0
@@ -30445,7 +30327,7 @@ snapshots:
 
   '@socket.io/component-emitter@3.1.2': {}
 
-  '@spotify-confidence/openfeature-server-provider-local@0.25.0(@openfeature/core@1.12.0)(debug@4.4.3(supports-color@10.2.2))(react@18.2.0)':
+  '@spotify-confidence/openfeature-server-provider-local@0.25.1(@openfeature/core@1.12.0)(debug@4.4.3(supports-color@10.2.2))(react@18.2.0)':
     dependencies:
       '@bufbuild/protobuf': 2.5.2
     optionalDependencies:
@@ -30651,7 +30533,7 @@ snapshots:
       recast: 0.23.21
       semver: 7.8.6
       util: 0.12.5
-      ws: 8.23.1
+      ws: 8.23.4
     optionalDependencies:
       prettier: 2.8.8
     transitivePeerDependencies:
@@ -32703,7 +32585,7 @@ snapshots:
     dependencies:
       safe-buffer: 5.1.2
 
-  basic-ftp@6.2.6:
+  basic-ftp@6.2.8:
     optional: true
 
   bcrypt-pbkdf@1.0.2:
@@ -33162,7 +33044,7 @@ snapshots:
   chrome-remote-interface@0.33.3:
     dependencies:
       commander: 2.11.0
-      ws: 7.5.14
+      ws: 7.5.16
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -34528,7 +34410,7 @@ snapshots:
       cors: 2.8.6
       debug: 4.4.3(supports-color@10.2.2)
       engine.io-parser: 5.2.3
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -35674,7 +35556,7 @@ snapshots:
 
   get-uri@8.0.2(supports-color@10.2.2):
     dependencies:
-      basic-ftp: 6.2.6
+      basic-ftp: 6.2.8
       data-uri-to-buffer: 8.0.0
       debug: 4.4.3(supports-color@10.2.2)
     transitivePeerDependencies:
@@ -35746,7 +35628,7 @@ snapshots:
       minipass: 7.1.3
       path-scurry: 2.0.2
 
-  glob@14.0.7:
+  glob@14.0.9:
     dependencies:
       minimatch: 11.0.8
       minipass: 7.1.3
@@ -35843,7 +35725,7 @@ snapshots:
 
   graphql@17.0.2: {}
 
-  guarded-fetch@0.1.3:
+  guarded-fetch@0.2.0:
     dependencies:
       ipaddr.js: 2.2.0
       undici: 7.30.4
@@ -36381,7 +36263,7 @@ snapshots:
       type-fest: 4.41.0
       widest-line: 5.0.0
       wrap-ansi: 9.0.2
-      ws: 8.23.1
+      ws: 8.23.4
       yoga-layout: 3.2.1
     optionalDependencies:
       '@types/react': 18.2.79
@@ -37270,7 +37152,7 @@ snapshots:
       whatwg-encoding: 2.0.0
       whatwg-mimetype: 3.0.0
       whatwg-url: 11.0.0
-      ws: 8.23.1
+      ws: 8.23.4
       xml-name-validator: 4.0.0
     transitivePeerDependencies:
       - bufferutil
@@ -37389,16 +37271,16 @@ snapshots:
       readable-stream: 2.3.8
       setimmediate: 1.0.5
 
-  just-bash@3.6.0(supports-color@10.2.2):
+  just-bash@3.6.4(supports-color@10.2.2):
     dependencies:
       diff: 8.0.4
       fast-xml-parser: 5.12.1
       file-type: 21.3.4(supports-color@10.2.2)
-      guarded-fetch: 0.1.3
+      guarded-fetch: 0.2.0
       ini: 6.0.0
       modern-tar: 0.7.7
       papaparse: 5.7.1
-      re2js: 1.4.0
+      re2js: 2.13.1
       run: 2.1.3(typescript@6.0.3)
       seek-bzip: 2.0.0
       smol-toml: 1.9.1
@@ -37483,14 +37365,14 @@ snapshots:
 
   kuler@2.0.0: {}
 
-  langsmith@0.11.1(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.7))(ws@8.23.1):
+  langsmith@0.11.1(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.4)(zod@4.6.7))(ws@8.23.4):
     dependencies:
       p-queue: 6.6.2
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
       '@opentelemetry/exporter-trace-otlp-proto': 0.301.2(@opentelemetry/api@1.10.0)
-      openai: 4.104.0(ws@8.23.1)(zod@4.6.7)
-      ws: 8.23.1
+      openai: 4.104.0(ws@8.23.4)(zod@4.6.7)
+      ws: 8.23.4
 
   launch-editor@2.14.2:
     dependencies:
@@ -37886,7 +37768,7 @@ snapshots:
 
   markdown-table@3.0.4: {}
 
-  markdown-to-jsx@9.11.0(react@18.2.0):
+  markdown-to-jsx@9.12.1(react@18.2.0):
     optionalDependencies:
       react: 18.2.0
 
@@ -38612,7 +38494,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  msw@3.0.10(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3):
+  msw@3.0.11(@types/node@24.10.13)(graphql@17.0.2)(supports-color@10.2.2)(typescript@6.0.3):
     dependencies:
       '@inquirer/confirm': 6.4.1(@types/node@24.10.13)
       '@msw/url': 0.1.3
@@ -38739,7 +38621,7 @@ snapshots:
     dependencies:
       whatwg-url: 5.0.0
 
-  node-forge@1.4.4: {}
+  node-forge@1.5.0: {}
 
   node-gyp-build@4.8.4:
     optional: true
@@ -38753,7 +38635,7 @@ snapshots:
       es6-promise: 4.2.8
       lodash: 4.18.1
       long: 5.3.2
-      node-forge: 1.4.4
+      node-forge: 1.5.0
       pako: 2.2.0
       process: 0.11.10
       uuid: 11.1.1
@@ -38800,7 +38682,7 @@ snapshots:
       util: 0.12.5
       vm-browserify: 1.1.2
 
-  nodemailer@10.6.8: {}
+  nodemailer@11.4.1: {}
 
   nopt@4.0.3:
     dependencies:
@@ -38971,7 +38853,7 @@ snapshots:
       is-docker: 2.2.1
       is-wsl: 2.2.0
 
-  openai@4.104.0(ws@8.23.1)(zod@4.6.7):
+  openai@4.104.0(ws@8.23.4)(zod@4.6.7):
     dependencies:
       '@types/node': 24.10.13
       '@types/node-fetch': 2.6.4
@@ -38981,18 +38863,18 @@ snapshots:
       formdata-node: 4.4.1
       node-fetch: 2.7.0
     optionalDependencies:
-      ws: 8.23.1
+      ws: 8.23.4
       zod: 4.6.7
     transitivePeerDependencies:
       - encoding
 
-  openai@7.64.0(@aws-sdk/credential-provider-node@3.972.97)(@smithy/signature-v4@5.7.5)(google-auth-library@11.3.4(supports-color@10.2.2))(undici@7.30.4)(ws@8.23.1)(zod@4.6.7):
+  openai@7.64.0(@aws-sdk/credential-provider-node@3.972.97)(@smithy/signature-v4@5.7.5)(google-auth-library@11.3.4(supports-color@10.2.2))(undici@7.30.4)(ws@8.23.4)(zod@4.6.7):
     optionalDependencies:
       '@aws-sdk/credential-provider-node': 3.972.97
       '@smithy/signature-v4': 5.7.5
       google-auth-library: 11.3.4(supports-color@10.2.2)
       undici: 7.30.4
-      ws: 8.23.1
+      ws: 8.23.4
       zod: 4.6.7
 
   openapi-types@12.1.3: {}
@@ -39865,7 +39747,7 @@ snapshots:
       devtools-protocol: 0.0.1704951
       typed-query-selector: 2.12.3
       webdriver-bidi-protocol: 1.0.1
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - proxy-agent
@@ -39879,7 +39761,7 @@ snapshots:
       devtools-protocol: 0.0.1717327
       typed-query-selector: 2.12.3
       webdriver-bidi-protocol: 1.0.2
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - proxy-agent
@@ -40005,7 +39887,7 @@ snapshots:
       strip-json-comments: 2.0.1
     optional: true
 
-  re2js@1.4.0: {}
+  re2js@2.13.1: {}
 
   re2js@2.9.1: {}
 
@@ -40014,7 +39896,7 @@ snapshots:
       '@babel/runtime': 7.29.7
       react: 18.2.0
 
-  react-day-picker@10.0.2(@types/react@18.2.79)(react@18.2.0):
+  react-day-picker@10.0.3(@types/react@18.2.79)(react@18.2.0):
     dependencies:
       '@date-fns/tz': 1.5.0
       date-fns: 4.4.0
@@ -41143,7 +41025,7 @@ snapshots:
       '@bazel/runfiles': 6.5.0
       jszip: 3.10.2
       tmp: 0.2.7
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -41365,7 +41247,7 @@ snapshots:
   socket.io-adapter@2.5.9(supports-color@10.2.2):
     dependencies:
       debug: 4.4.3(supports-color@10.2.2)
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -41966,7 +41848,7 @@ snapshots:
       - bare-buffer
       - react-native-b4a
 
-  tar@8.0.4: {}
+  tar@8.2.3: {}
 
   tarn@3.1.2: {}
 
@@ -42663,254 +42545,256 @@ snapshots:
 
   vary@1.1.2: {}
 
-  vega-canvas@2.0.0: {}
+  vega-canvas@2.0.2:
+    dependencies:
+      vega-util: 2.1.7
 
-  vega-crossfilter@5.1.0:
+  vega-crossfilter@5.1.8:
     dependencies:
       d3-array: 3.2.4
-      vega-dataflow: 6.1.0
-      vega-util: 2.1.0
+      vega-dataflow: 6.1.8
+      vega-util: 2.1.7
 
-  vega-dataflow@6.1.0:
+  vega-dataflow@6.1.8:
     dependencies:
-      vega-format: 2.1.0
-      vega-loader: 5.1.0
-      vega-util: 2.1.0
+      vega-format: 2.1.7
+      vega-loader: 5.1.7
+      vega-util: 2.1.7
 
-  vega-encode@5.1.0:
+  vega-encode@5.2.6:
     dependencies:
       d3-array: 3.2.4
       d3-interpolate: 3.0.1
-      vega-dataflow: 6.1.0
-      vega-scale: 8.1.0
-      vega-util: 2.1.0
+      vega-dataflow: 6.1.8
+      vega-scale: 8.1.7
+      vega-util: 2.1.7
 
   vega-event-selector@4.0.0: {}
 
-  vega-expression@6.1.0:
+  vega-expression@6.2.6:
     dependencies:
       '@types/estree': 1.0.9
-      vega-util: 2.1.0
+      vega-util: 2.1.7
 
-  vega-force@5.1.0:
+  vega-force@5.1.7:
     dependencies:
       d3-force: 3.0.0
-      vega-dataflow: 6.1.0
-      vega-util: 2.1.0
+      vega-dataflow: 6.1.8
+      vega-util: 2.1.7
 
-  vega-format@2.1.0:
+  vega-format@2.1.7:
     dependencies:
       d3-array: 3.2.4
       d3-format: 3.1.0
       d3-time-format: 4.1.0
-      vega-time: 3.3.0
-      vega-util: 2.1.0
+      vega-time: 3.3.5
+      vega-util: 2.1.7
 
-  vega-functions@6.2.2:
+  vega-functions@6.2.6:
     dependencies:
       d3-array: 3.2.4
       d3-color: 3.1.0
       d3-ease: 3.0.1
       d3-geo: 3.1.1
-      vega-dataflow: 6.1.0
-      vega-expression: 6.1.0
-      vega-scale: 8.1.0
-      vega-scenegraph: 5.1.0
-      vega-selections: 6.1.2
-      vega-statistics: 2.0.0
-      vega-time: 3.3.0
-      vega-util: 2.1.0
+      vega-dataflow: 6.1.8
+      vega-expression: 6.2.6
+      vega-scale: 8.1.7
+      vega-scenegraph: 5.3.5
+      vega-selections: 6.1.9
+      vega-statistics: 2.0.2
+      vega-time: 3.3.5
+      vega-util: 2.1.7
 
-  vega-geo@5.1.0:
+  vega-geo@5.1.7:
     dependencies:
       d3-array: 3.2.4
       d3-color: 3.1.0
       d3-geo: 3.1.1
-      vega-canvas: 2.0.0
-      vega-dataflow: 6.1.0
-      vega-projection: 2.1.0
-      vega-statistics: 2.0.0
-      vega-util: 2.1.0
+      vega-canvas: 2.0.2
+      vega-dataflow: 6.1.8
+      vega-projection: 2.1.7
+      vega-statistics: 2.0.2
+      vega-util: 2.1.7
 
-  vega-hierarchy@5.1.0:
+  vega-hierarchy@5.1.7:
     dependencies:
       d3-hierarchy: 3.1.2
-      vega-dataflow: 6.1.0
-      vega-util: 2.1.0
+      vega-dataflow: 6.1.8
+      vega-util: 2.1.7
 
-  vega-interpreter@2.2.1:
+  vega-interpreter@2.3.6:
     dependencies:
-      vega-util: 2.1.0
+      vega-util: 2.1.7
 
-  vega-label@2.1.0:
+  vega-label@2.1.8:
     dependencies:
-      vega-canvas: 2.0.0
-      vega-dataflow: 6.1.0
-      vega-scenegraph: 5.1.0
-      vega-util: 2.1.0
+      vega-canvas: 2.0.2
+      vega-dataflow: 6.1.8
+      vega-scenegraph: 5.3.5
+      vega-util: 2.1.7
 
-  vega-lite@6.4.1(vega@6.2.0):
+  vega-lite@6.5.0(vega@6.4.6):
     dependencies:
       json-stringify-pretty-compact: 4.0.0
       tslib: 2.8.1
-      vega: 6.2.0
+      vega: 6.4.6
       vega-event-selector: 4.0.0
-      vega-expression: 6.1.0
-      vega-util: 2.1.0
-      yargs: 18.0.0
+      vega-expression: 6.2.6
+      vega-util: 2.1.7
+      yargs: 18.2.0
 
-  vega-loader@5.1.0:
+  vega-loader@5.1.7:
     dependencies:
       d3-dsv: 3.0.1
       topojson-client: 3.1.0
-      vega-format: 2.1.0
-      vega-util: 2.1.0
+      vega-format: 2.1.7
+      vega-util: 2.1.7
 
-  vega-parser@7.1.0:
+  vega-parser@7.1.7:
     dependencies:
-      vega-dataflow: 6.1.0
+      vega-dataflow: 6.1.8
       vega-event-selector: 4.0.0
-      vega-functions: 6.2.2
-      vega-scale: 8.1.0
-      vega-util: 2.1.0
+      vega-functions: 6.2.6
+      vega-scale: 8.1.7
+      vega-util: 2.1.7
 
-  vega-projection@2.1.0:
+  vega-projection@2.1.7:
     dependencies:
       d3-geo: 3.1.1
       d3-geo-projection: 4.0.0
-      vega-scale: 8.1.0
+      vega-scale: 8.1.7
 
-  vega-regression@2.1.0:
+  vega-regression@2.1.8:
     dependencies:
       d3-array: 3.2.4
-      vega-dataflow: 6.1.0
-      vega-statistics: 2.0.0
-      vega-util: 2.1.0
+      vega-dataflow: 6.1.8
+      vega-statistics: 2.0.2
+      vega-util: 2.1.7
 
-  vega-runtime@7.1.0:
+  vega-runtime@7.1.7:
     dependencies:
-      vega-dataflow: 6.1.0
-      vega-util: 2.1.0
+      vega-dataflow: 6.1.8
+      vega-util: 2.1.7
 
-  vega-scale@8.1.0:
+  vega-scale@8.1.7:
     dependencies:
       d3-array: 3.2.4
       d3-interpolate: 3.0.1
       d3-scale: 4.0.2
       d3-scale-chromatic: 3.1.0
-      vega-time: 3.3.0
-      vega-util: 2.1.0
+      vega-time: 3.3.5
+      vega-util: 2.1.7
 
-  vega-scenegraph@5.1.0:
+  vega-scenegraph@5.3.5:
     dependencies:
       d3-path: 3.1.0
       d3-shape: 3.2.0
-      vega-canvas: 2.0.0
-      vega-loader: 5.1.0
-      vega-scale: 8.1.0
-      vega-util: 2.1.0
+      vega-canvas: 2.0.2
+      vega-loader: 5.1.7
+      vega-scale: 8.1.7
+      vega-util: 2.1.7
 
   vega-schema-url-parser@3.0.2: {}
 
-  vega-selections@6.1.2:
+  vega-selections@6.1.9:
     dependencies:
       d3-array: 3.2.4
-      vega-expression: 6.1.0
-      vega-util: 2.1.0
+      vega-expression: 6.2.6
+      vega-util: 2.1.7
 
   vega-spec-injector@0.0.2: {}
 
-  vega-statistics@2.0.0:
+  vega-statistics@2.0.2:
     dependencies:
       d3-array: 3.2.4
 
-  vega-time@3.3.0:
+  vega-time@3.3.5:
     dependencies:
       d3-array: 3.2.4
       d3-time: 3.1.0
-      vega-util: 2.1.0
+      vega-util: 2.1.7
 
   vega-tooltip@1.1.0:
     dependencies:
-      vega-util: 2.1.0
+      vega-util: 2.1.7
 
-  vega-transforms@5.1.0:
+  vega-transforms@5.2.7:
     dependencies:
       d3-array: 3.2.4
-      vega-dataflow: 6.1.0
-      vega-statistics: 2.0.0
-      vega-time: 3.3.0
-      vega-util: 2.1.0
+      vega-dataflow: 6.1.8
+      vega-statistics: 2.0.2
+      vega-time: 3.3.5
+      vega-util: 2.1.7
 
-  vega-typings@2.1.0:
+  vega-typings@2.3.5:
     dependencies:
       '@types/geojson': 7946.0.16
       vega-event-selector: 4.0.0
-      vega-expression: 6.1.0
-      vega-util: 2.1.0
+      vega-expression: 6.2.6
+      vega-util: 2.1.7
 
-  vega-util@2.1.0: {}
+  vega-util@2.1.7: {}
 
-  vega-view-transforms@5.1.0:
+  vega-view-transforms@5.2.6:
     dependencies:
-      vega-dataflow: 6.1.0
-      vega-scenegraph: 5.1.0
-      vega-util: 2.1.0
+      vega-dataflow: 6.1.8
+      vega-scenegraph: 5.3.5
+      vega-util: 2.1.7
 
-  vega-view@6.1.0:
+  vega-view@6.2.5:
     dependencies:
       d3-array: 3.2.4
       d3-timer: 3.0.1
-      vega-dataflow: 6.1.0
-      vega-format: 2.1.0
-      vega-functions: 6.2.2
-      vega-runtime: 7.1.0
-      vega-scenegraph: 5.1.0
-      vega-util: 2.1.0
+      vega-dataflow: 6.1.8
+      vega-format: 2.1.7
+      vega-functions: 6.2.6
+      vega-runtime: 7.1.7
+      vega-scenegraph: 5.3.5
+      vega-util: 2.1.7
 
-  vega-voronoi@5.1.0:
+  vega-voronoi@5.1.7:
     dependencies:
       d3-delaunay: 6.0.4
-      vega-dataflow: 6.1.0
-      vega-util: 2.1.0
+      vega-dataflow: 6.1.8
+      vega-util: 2.1.7
 
-  vega-wordcloud@5.1.0:
+  vega-wordcloud@5.1.7:
     dependencies:
-      vega-canvas: 2.0.0
-      vega-dataflow: 6.1.0
-      vega-scale: 8.1.0
-      vega-statistics: 2.0.0
-      vega-util: 2.1.0
+      vega-canvas: 2.0.2
+      vega-dataflow: 6.1.8
+      vega-scale: 8.1.7
+      vega-statistics: 2.0.2
+      vega-util: 2.1.7
 
-  vega@6.2.0:
+  vega@6.4.6:
     dependencies:
-      vega-crossfilter: 5.1.0
-      vega-dataflow: 6.1.0
-      vega-encode: 5.1.0
+      vega-crossfilter: 5.1.8
+      vega-dataflow: 6.1.8
+      vega-encode: 5.2.6
       vega-event-selector: 4.0.0
-      vega-expression: 6.1.0
-      vega-force: 5.1.0
-      vega-format: 2.1.0
-      vega-functions: 6.2.2
-      vega-geo: 5.1.0
-      vega-hierarchy: 5.1.0
-      vega-label: 2.1.0
-      vega-loader: 5.1.0
-      vega-parser: 7.1.0
-      vega-projection: 2.1.0
-      vega-regression: 2.1.0
-      vega-runtime: 7.1.0
-      vega-scale: 8.1.0
-      vega-scenegraph: 5.1.0
-      vega-statistics: 2.0.0
-      vega-time: 3.3.0
-      vega-transforms: 5.1.0
-      vega-typings: 2.1.0
-      vega-util: 2.1.0
-      vega-view: 6.1.0
-      vega-view-transforms: 5.1.0
-      vega-voronoi: 5.1.0
-      vega-wordcloud: 5.1.0
+      vega-expression: 6.2.6
+      vega-force: 5.1.7
+      vega-format: 2.1.7
+      vega-functions: 6.2.6
+      vega-geo: 5.1.7
+      vega-hierarchy: 5.1.7
+      vega-label: 2.1.8
+      vega-loader: 5.1.7
+      vega-parser: 7.1.7
+      vega-projection: 2.1.7
+      vega-regression: 2.1.8
+      vega-runtime: 7.1.7
+      vega-scale: 8.1.7
+      vega-scenegraph: 5.3.5
+      vega-statistics: 2.0.2
+      vega-time: 3.3.5
+      vega-transforms: 5.2.7
+      vega-typings: 2.3.5
+      vega-util: 2.1.7
+      vega-view: 6.2.5
+      vega-view-transforms: 5.2.6
+      vega-voronoi: 5.1.7
+      vega-wordcloud: 5.1.7
 
   verror@1.10.0:
     dependencies:
@@ -43311,9 +43195,9 @@ snapshots:
     dependencies:
       signal-exit: 4.1.0
 
-  ws@7.5.14: {}
+  ws@7.5.16: {}
 
-  ws@8.23.1: {}
+  ws@8.23.4: {}
 
   wsl-utils@0.3.1:
     dependencies:
@@ -43435,15 +43319,6 @@ snapshots:
       string-width: 4.2.3
       y18n: 5.0.8
       yargs-parser: 21.1.1
-
-  yargs@18.0.0:
-    dependencies:
-      cliui: 9.0.1
-      escalade: 3.2.0
-      get-caller-file: 2.0.5
-      string-width: 7.2.0
-      y18n: 5.0.8
-      yargs-parser: 22.0.0
 
   yargs@18.2.0:
     dependencies:

@@ -599,7 +599,7 @@ describe('getAxiosInstance', () => {
 
     await result.request({ url: 'https://example.com/api' });
 
-    expect(configurationUtilities.ensureUriAllowed).toHaveBeenCalledWith('https://example.com/api');
+    expect(configurationUtilities.ensureUriAllowed).toHaveBeenCalledWith('https://example.com');
   });
 
   test('allowlist interceptor blocks denied URLs before adapter dispatch', async () => {
@@ -638,6 +638,29 @@ describe('getAxiosInstance', () => {
     expect(adapterCalled).toBe(false);
   });
 
+  test('allowlist interceptor leaves secrets in the URL out of the error', async () => {
+    configurationUtilities.ensureUriAllowed.mockImplementationOnce((uri: string) => {
+      throw new Error(`target url "${uri}" is not added`);
+    });
+
+    const getAxios = getAxiosInstanceWithAuth({
+      authTypeRegistry,
+      configurationUtilities,
+      logger,
+    });
+    const result = await getAxios({
+      connectorId: '1',
+      secrets: { authType: 'basic', username: 'u', password: 'p' },
+    });
+
+    await expect(
+      result.request({
+        method: 'post',
+        url: 'https://user:pass@hooks.example.com/T0/secret?token=1',
+      })
+    ).rejects.toThrow('target url "https://hooks.example.com" is not added');
+  });
+
   test("allowlist interceptor lets through POSTs to the auth type's declared token URLs only", async () => {
     const getAxios = getAxiosInstanceWithAuth({
       authTypeRegistry,
@@ -662,12 +685,13 @@ describe('getAxiosInstance', () => {
 
     await result.request({ url: 'https://login.example.com/my-tenant/token' });
     expect(configurationUtilities.ensureUriAllowed).toHaveBeenLastCalledWith(
-      'https://login.example.com/my-tenant/token'
+      'https://login.example.com'
     );
 
     await result.request({ method: 'post', url: 'https://login.example.com/my-tenant/userinfo' });
+    expect(configurationUtilities.ensureUriAllowed).toHaveBeenCalledTimes(2);
     expect(configurationUtilities.ensureUriAllowed).toHaveBeenLastCalledWith(
-      'https://login.example.com/my-tenant/userinfo'
+      'https://login.example.com'
     );
   });
 
@@ -693,7 +717,7 @@ describe('getAxiosInstance', () => {
     await result.request({ url: '/api/resource' });
 
     expect(configurationUtilities.ensureUriAllowed).toHaveBeenCalledWith(
-      'https://myhost.example.com/api/resource'
+      'https://myhost.example.com'
     );
   });
 
@@ -723,7 +747,7 @@ describe('getAxiosInstance', () => {
     await result.request({ url: 'https://pfx-target.example.com/api' });
 
     expect(configurationUtilities.ensureUriAllowed).toHaveBeenCalledWith(
-      'https://pfx-target.example.com/api'
+      'https://pfx-target.example.com'
     );
   });
 

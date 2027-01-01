@@ -7,15 +7,24 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { lazyObject } from '@kbn/lazy-object';
+import type { ExecutionCredentialClientContract } from './execution_credentials';
 import type { TaskManagerSetupContract, TaskManagerStartContract } from './plugin';
 import type { ConcreteTaskInstance, RunContext } from './task';
 import { TaskStatus } from './task';
+
+const createCredentialClientMock = (): jest.Mocked<ExecutionCredentialClientContract> => ({
+  create: jest.fn().mockResolvedValue(undefined),
+  replace: jest.fn().mockResolvedValue(undefined),
+  removeIfExists: jest.fn().mockResolvedValue(undefined),
+  withRequest: jest.fn(),
+});
 
 const createSetupMock = () => {
   const mock: jest.Mocked<TaskManagerSetupContract> = lazyObject({
     index: '.kibana_task_manager',
     addMiddleware: jest.fn(),
     registerTaskDefinitions: jest.fn(),
+    registerCredentialOwner: jest.fn((_ownerType: string) => createCredentialClientMock()),
     registerCanEncryptedSavedObjects: jest.fn(),
     registerTaskEventLogger: jest.fn(),
   });
@@ -88,6 +97,7 @@ const createRunContextMock = (overrides: Partial<RunContext> = {}): RunContext =
 export const taskManagerMock = {
   createSetup: createSetupMock,
   createStart: createStartMock,
+  createCredentialClient: createCredentialClientMock,
   createTask: createTaskMock,
   createRunContext: createRunContextMock,
 };

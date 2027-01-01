@@ -14,11 +14,11 @@ import { render } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-browser-mocks';
-import { themeServiceMock } from '@kbn/core-theme-browser-mocks';
+import { themeServiceMock } from '@kbn/core-theme-browser/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
 import { ModalService } from './modal_service';
 import type { OverlayModalStart } from '@kbn/core-overlays-browser';
-import { mountReactNode } from '@kbn/core-mount-utils-browser-internal';
+import { mountReactNode } from '@kbn/core-mount-utils-browser/internal';
 import type { OverlayRef } from '@kbn/core-mount-utils-browser';
 
 const analyticsMock = analyticsServiceMock.createAnalyticsServiceStart();

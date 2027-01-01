@@ -126,6 +126,17 @@ export interface OAuthPasswordGetTokenOpts {
   sslOverrides?: SSLSettings;
 }
 
+export interface OAuthJwtBearerGetTokenOpts {
+  authType: 'oauth_jwt_bearer';
+  tokenUrl: string;
+  clientId: string;
+  clientSecret: string;
+  keyId: string;
+  subject: string;
+  privateKey: string;
+  passphrase?: string;
+}
+
 export interface EarsGetTokenOpts {
   authType: 'ears';
   provider: string;
@@ -136,6 +147,7 @@ export type GetTokenOpts =
   | OAuthGetTokenOpts
   | OAuthPasswordGetTokenOpts
   | OAuthClientCredsPrivateKeyJWTGetTokenOpts
+  | OAuthJwtBearerGetTokenOpts
   | EarsGetTokenOpts;
 
 export interface AuthContext {

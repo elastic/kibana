@@ -8,7 +8,7 @@
  */
 
 import { Client } from '@elastic/elasticsearch';
-import { mockCoreContext } from '@kbn/core-base-server-mocks';
+import { mockCoreContext } from '@kbn/core-base-server/mocks';
 import { defineTopic } from '@kbn/core-pubsub-server';
 import type { Topic } from '@kbn/core-pubsub-server';
 import {

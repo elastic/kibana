@@ -45,6 +45,7 @@ import type {
 import type { MonitoringCollectionSetup } from '@kbn/monitoring-collection-plugin/server';
 
 import type { ServerlessPluginSetup, ServerlessPluginStart } from '@kbn/serverless/server';
+import type { PackageRegistryPluginStart } from '@kbn/package-registry-plugin/server';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { AxiosInstance } from 'axios';
 import type { UsageApiSetup } from '@kbn/usage-api-plugin/server';
@@ -144,11 +145,17 @@ import { getAxiosInstanceWithAuth, getCredentialWithAuth } from './lib/get_axios
 import { RelayClient, type RelayClientContract } from './lib/relay';
 import {
   buildTypeFromStoredSpec,
+  CATALOG_MAX_MANIFEST_ENTRIES,
   CATALOG_REQUEST_WAIT_MS,
+  createCatalogIconStore,
   createConnectorCatalogStorage,
+  createContentHashVerifier,
   startConnectorCatalog,
+  syncConnectorCatalog,
+  type CatalogIconStore,
   type ConnectorCatalogHandle,
 } from './lib/connector_catalog';
+import { checkEprManifestUpdate, createEprCatalogSource } from './lib/connector_catalog/epr';
 
 export interface PluginSetupContract {
   registerType<
@@ -305,6 +312,7 @@ export interface ActionsPluginsStart {
   spaces?: SpacesPluginStart;
   security?: SecurityPluginStart;
   serverless?: ServerlessPluginStart;
+  packageRegistry?: PackageRegistryPluginStart;
 }
 
 const includedHiddenTypes = [
@@ -354,6 +362,7 @@ export class ActionsPlugin implements Plugin<
   private isCatalogFeatureFlagEnabled = false;
   private connectorCatalogFeatureFlagSubscription?: Subscription;
   private connectorCatalog?: ConnectorCatalogHandle;
+  private readonly catalogIconStore: CatalogIconStore = createCatalogIconStore();
   private catalogReady: Promise<void> = Promise.resolve();
   // Request paths wait on this instead of catalogReady. It resolves at ready or after CATALOG_REQUEST_WAIT_MS.
   private catalogRequestWait: Promise<void> = Promise.resolve();
@@ -678,7 +687,7 @@ export class ActionsPlugin implements Plugin<
       );
     }
 
-    const connectorCatalog = this.startConnectorCatalog(core);
+    const connectorCatalog = this.startConnectorCatalog(core, plugins.packageRegistry);
     this.connectorCatalogFeatureFlagSubscription = core.featureFlags
       .getBooleanValue$(ACTIONS_CONNECTOR_CATALOG_ENABLED_FLAG, false)
       .subscribe((isCatalogEnabled: boolean) => {
@@ -735,6 +744,7 @@ export class ActionsPlugin implements Plugin<
         logger,
         unsecuredSavedObjectsClient,
         actionTypeRegistry: actionTypeRegistry!,
+        catalogIconStore: this.catalogIconStore,
         authTypeRegistry: this.authTypeRegistry!,
         kibanaIndices: core.savedObjects.getAllIndices(),
         scopedClusterClient: core.elasticsearch.client.asScoped(request),
@@ -1148,6 +1158,7 @@ export class ActionsPlugin implements Plugin<
       spaces,
       connectorLifecycleListeners,
       actionsConfig,
+      catalogIconStore,
     } = this;
     const getSkippedPreconfiguredIds = () => this.skippedPreconfiguredConnectorIds;
     const isCatalogFeatureFlagEnabled = () => this.isCatalogFeatureFlagEnabled;
@@ -1187,6 +1198,7 @@ export class ActionsPlugin implements Plugin<
             logger,
             unsecuredSavedObjectsClient,
             actionTypeRegistry: actionTypeRegistry!,
+            catalogIconStore,
             authTypeRegistry: authTypeRegistry!,
             kibanaIndices: savedObjects.getAllIndices(),
             scopedClusterClient: coreContext.elasticsearch.client,
@@ -1233,16 +1245,66 @@ export class ActionsPlugin implements Plugin<
     };
   };
 
-  private startConnectorCatalog(core: CoreStart): ConnectorCatalogHandle {
+  private startConnectorCatalog(
+    core: CoreStart,
+    packageRegistry: PackageRegistryPluginStart | undefined
+  ): ConnectorCatalogHandle {
     const { setupContract, actionTypeRegistry, logger } = this;
-    const isEnabled = this.actionsConfig.catalog.enabled;
+    const { enabled: isEnabled, epr } = this.actionsConfig.catalog;
+    // The source vouches for the manifest; every definition and icon is checked against its hash.
+    const verifier = createContentHashVerifier();
+    const storage = createConnectorCatalogStorage({
+      esClient: core.elasticsearch.client.asInternalUser,
+      logger,
+    });
     const handle = startConnectorCatalog({
       isEnabled,
-      storage: createConnectorCatalogStorage({
-        esClient: core.elasticsearch.client.asInternalUser,
-        logger,
-      }),
+      storage,
+      sync:
+        isEnabled && packageRegistry
+          ? async (signal) => {
+              // A stored manifest is the last known working state: start sends no request, and
+              // later updates come from the refresh task.
+              const stored = await storage.getManifest({ signal });
+              if (stored?.raw !== undefined) {
+                logger.debug(
+                  'A connector catalog manifest is stored. Skipping the catalog sync at start.'
+                );
+                return;
+              }
+              const name = `package ${epr.packageName} from ${packageRegistry.location}`;
+              const source = createEprCatalogSource({
+                // The registry is read with the package registry plugin's own settings.
+                client: packageRegistry.createClient(),
+                packageName: epr.packageName,
+                includePrerelease: epr.includePrerelease,
+                maxUnpackedBytes: epr.maxPackageSize.getValueInBytes(),
+                logger,
+              });
+              const { definitionsCreated, assetsCreated, manifestReplaced, manifestUpdateSkipped } =
+                await syncConnectorCatalog({
+                  source,
+                  storage,
+                  verifier,
+                  checkManifestUpdate: checkEprManifestUpdate,
+                  maxManifestEntries: CATALOG_MAX_MANIFEST_ENTRIES,
+                  logger,
+                  signal,
+                });
+              if (signal.aborted || manifestUpdateSkipped) {
+                return;
+              }
+              if (manifestReplaced || definitionsCreated > 0 || assetsCreated > 0) {
+                logger.info(
+                  `Synced the connector catalog from ${name}: created ${definitionsCreated} definition(s) and ${assetsCreated} asset(s).`
+                );
+              } else {
+                logger.debug(`The connector catalog from ${name} is up to date.`);
+              }
+            }
+          : undefined,
       actionTypeRegistry: actionTypeRegistry!,
+      iconStore: this.catalogIconStore,
       buildType: (definition) => {
         if (!setupContract) {
           throw new Error('The actions plugin setup contract is not available.');

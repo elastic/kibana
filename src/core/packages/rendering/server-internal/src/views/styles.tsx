@@ -42,7 +42,7 @@ const getThemeStyles = (theme: ThemeName): { light: SplashColors; dark: SplashCo
   if (theme === 'borealis') {
     return {
       light: {
-        // keep in sync with updateRootBackground in src/core/packages/theme/browser-internal/src/theme_service.ts
+        // keep in sync with updateRootBackground in src/core/packages/theme/browser/src/theme_service.ts
         pageBackground: '#ECF1F9', // colors.body
         welcomeText: '#516381', // colors.subduedText
         progress: '#E3E8F2', // shade20, a step darker than the page so the track stays visible
@@ -51,7 +51,7 @@ const getThemeStyles = (theme: ThemeName): { light: SplashColors; dark: SplashCo
         errorButtonText: '#FFFFFF', // colors.textInverse
       },
       dark: {
-        // keep in sync with updateRootBackground in src/core/packages/theme/browser-internal/src/theme_service.ts
+        // keep in sync with updateRootBackground in src/core/packages/theme/browser/src/theme_service.ts
         pageBackground: '#07101F', // colors.body
         welcomeText: '#98A8C3',
         progress: '#172336', // colors.lightestShade

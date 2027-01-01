@@ -1,0 +1,153 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/currentUser",
+        "source": "docs"
+      }
+    ],
+    "acceptRisk": [
+      {
+        "method": "post",
+        "path": "/acceptRiskRule",
+        "source": "docs"
+      }
+    ],
+    "applyAcceptRiskRules": [
+      {
+        "method": "post",
+        "path": "/acceptRiskRule/apply",
+        "source": "docs"
+      }
+    ],
+    "deleteAcceptRiskRule": [
+      {
+        "method": "delete",
+        "path": "/acceptRiskRule/{id}",
+        "source": "docs"
+      }
+    ],
+    "getPlugin": [
+      {
+        "method": "get",
+        "path": "/plugin/{id}",
+        "source": "docs"
+      }
+    ],
+    "getScanResult": [
+      {
+        "method": "get",
+        "path": "/scanResult/{id}",
+        "source": "docs"
+      }
+    ],
+    "launchScan": [
+      {
+        "method": "post",
+        "path": "/scan/{id}/launch",
+        "source": "docs"
+      }
+    ],
+    "listAcceptRiskRules": [
+      {
+        "method": "get",
+        "path": "/acceptRiskRule",
+        "source": "docs"
+      }
+    ],
+    "listAssetLists": [
+      {
+        "method": "get",
+        "path": "/asset",
+        "source": "docs"
+      }
+    ],
+    "listRepositories": [
+      {
+        "method": "get",
+        "path": "/repository",
+        "source": "docs"
+      }
+    ],
+    "listScanResults": [
+      {
+        "method": "get",
+        "path": "/scanResult",
+        "source": "docs"
+      }
+    ],
+    "listScanZones": [
+      {
+        "method": "get",
+        "path": "/zone",
+        "source": "docs"
+      }
+    ],
+    "listScanners": [
+      {
+        "method": "get",
+        "path": "/scanner",
+        "source": "docs"
+      }
+    ],
+    "listScans": [
+      {
+        "method": "get",
+        "path": "/scan",
+        "source": "docs"
+      }
+    ],
+    "searchAssets": [
+      {
+        "method": "post",
+        "path": "/analysis",
+        "source": "docs"
+      },
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 20,
+          "request": {
+            "offsetParam": "startOffset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "response.results",
+            "totalPath": "response.totalRecords"
+          },
+          "style": "offset"
+        },
+        "path": "/hosts/search",
+        "source": "docs"
+      }
+    ],
+    "searchVulnerabilities": [
+      {
+        "method": "post",
+        "path": "/analysis",
+        "source": "docs"
+      }
+    ]
+  },
+  "sources": {
+    "docs": {
+      "fetchedAt": "2026-12-29T11:06:15.214Z",
+      "format": "tenable-sc-html",
+      "pages": [
+        "Scan.htm",
+        "Scan-Result.htm",
+        "Scanner.htm",
+        "Scan-Zone.htm",
+        "Analysis.htm",
+        "Hosts.htm",
+        "Plugin.htm",
+        "Repository.htm",
+        "Asset.htm",
+        "Accept-Risk-Rule.htm",
+        "Current-User.htm"
+      ],
+      "url": "https://docs.tenable.com/security-center/api/"
+    }
+  }
+}

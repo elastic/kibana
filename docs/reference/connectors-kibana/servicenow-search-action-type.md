@@ -26,7 +26,7 @@ For the ServiceNow ITSM, SecOps, and ITOM connectors used with alerting and case
 
 In {{sn}}, you need:
 
-- The `admin` role, to register an OAuth application in the Application Registry.
+- For OAuth authentication, the `admin` role, to register an OAuth application in the Application Registry.
 - A {{sn}} user with the roles for the actions you plan to use. With OAuth Client Credentials, this is the user associated with the OAuth client. With OAuth 2.0 Authorization Code, this is the account that signs in to authorize the connector.
   - **Read operations** (Search, Get record, List records): `itil` for incidents, `knowledge` for knowledge articles.
   - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` **Write operations** (Create/Update/Close incident, Add comment, Add work note): `itil` with write permissions.
@@ -40,11 +40,11 @@ In {{kib}}, you need:
 
 ## Create connectors in {{kib}} [define-servicenow-search-ui]
 
-To use the connector, set up OAuth in {{sn}}, create the connector in {{kib}}, and test it.
+To use the connector, create it in {{kib}} and test it. If you use OAuth, [register an OAuth application in {{sn}}](#servicenow-search-api-credentials) first.
 
 ### Set up OAuth in {{sn}} [servicenow-search-api-credentials]
 
-{{sn}} connectors authenticate with OAuth 2.0. Register an OAuth application in {{sn}} for the method you plan to use, then copy its client ID and client secret.
+To authenticate with OAuth 2.0, register an OAuth application in {{sn}} for the method you plan to use, then copy its client ID and client secret.
 
 #### OAuth Client Credentials
 
@@ -80,11 +80,27 @@ Use this method to let individual users sign in to {{sn}} through {{kib}}. {{kib
 The connector automatically configures the correct {{sn}} OAuth endpoints for your instance. You do not need to enter the authorization or token URLs manually.
 ::::
 
+#### OAuth JWT Bearer [servicenow-search-oauth-jwt-bearer]
+
+```{applies_to}
+serverless: preview
+stack: preview 9.7+
+```
+
+Use this method to connect as one {{sn}} user without a sign-in step. {{kib}} signs a JSON Web Token (JWT) with your private key and sends it to {{sn}}, with the client ID and client secret, to get an access token.
+
+1. [Create an RSA key pair and add its certificate to {{sn}}](/reference/connectors-kibana/servicenow-action-type.md#servicenow-itsm-connector-prerequisites-rsa-key).
+2. [Create an OAuth JWT API endpoint with a JWT Verifiers Map](/reference/connectors-kibana/servicenow-action-type.md#servicenow-itsm-connector-prerequisites-endpoint).
+3. Copy the **Client ID** and **Client Secret** of the endpoint, and the **Kid** value of the JWT Verifiers Map.
+4. Verify that the {{sn}} user you plan to connect as has the roles listed in [Prerequisites](#servicenow-search-prerequisites).
+
 ### Connector configuration [servicenow-search-connector-configuration]
 
 You can create connectors in **{{stack-manage-app}} → {{connectors-ui}}**.
 
 Select an authentication type when you create the connector: **OAuth Client Credentials** or **OAuth 2.0 Authorization Code**.
+
+{applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` You can also select **OAuth JWT Bearer** or **Basic authentication**.
 
 {applies_to}`serverless: preview` {applies_to}`stack: preview 9.5+` **OAuth 2.0 Authorization Code** is recommended.
 
@@ -113,6 +129,49 @@ Client secret
 After you enter these values, authorize with your {{sn}} account.
 
 The connector automatically uses the correct {{sn}} OAuth endpoints for your instance (`https://<your-instance>.service-now.com/oauth_auth.do` for authorization and `https://<your-instance>.service-now.com/oauth_token.do` for token exchange). The connector handles scopes automatically.
+
+#### OAuth JWT Bearer
+```{applies_to}
+serverless: preview
+stack: preview 9.7+
+```
+
+Token URL
+:   The OAuth 2.0 token endpoint URL for your {{sn}} instance (for example, `https://your-instance.service-now.com/oauth_token.do`).
+
+Client ID
+:   The client ID of the OAuth JWT endpoint. Refer to [OAuth JWT Bearer setup](#servicenow-search-oauth-jwt-bearer).
+
+Client secret
+:   The client secret of the OAuth JWT endpoint.
+
+JWT verifier key ID
+:   The **Kid** value of the JWT Verifiers Map.
+
+User identifier
+:   The {{sn}} user that the connector acts as. Enter the value of the user field that you selected for the endpoint. For example, if you selected **Email**, enter that user's email address.
+
+Private key (PEM)
+:   The RSA private key that matches the certificate in {{sn}}. Upload it as a `.pem` or `.key` file.
+
+Private key passphrase
+:   (Optional) The passphrase of the private key. Enter it if the key is encrypted.
+
+#### Basic authentication
+```{applies_to}
+serverless: preview
+stack: preview 9.7+
+```
+
+With basic authentication, you can skip the OAuth setup in {{sn}}. Enter the username and password of a {{sn}} user that has the roles listed in [Prerequisites](#servicenow-search-prerequisites). {{kib}} sends these credentials with each request to your instance.
+
+If your instance [restricts basic authentication](https://www.servicenow.com/docs/r/platform-security/authentication/basic-auth-restriction.html), the user also needs **Web service access only** selected or the `snc_basic_auth_api_access` role.
+
+Username
+:   The username of the {{sn}} user.
+
+Password
+:   The password of the {{sn}} user.
 
 ### Connector networking configuration [servicenow-search-connector-networking-configuration]
 
