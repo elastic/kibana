@@ -13,7 +13,7 @@
     "@kbn/config-schema",
     "@kbn/core-chrome-browser-internal-types",
     "@kbn/core-feature-flags-browser",
-    "@kbn/core-theme-browser-internal-types",
+    "@kbn/core-theme-browser",
     "@kbn/design-tools",
     "@kbn/i18n"
   ]

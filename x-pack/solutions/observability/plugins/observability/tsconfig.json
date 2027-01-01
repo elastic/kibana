@@ -132,7 +132,7 @@
     "@kbn/core-analytics-browser",
     "@kbn/core-pricing-common",
     "@kbn/logs-data-access-plugin",
-    "@kbn/core-pricing-browser-mocks",
+    "@kbn/core-pricing-browser",
     "@kbn/esql",
     "@kbn/synthtrace-client",
     "@kbn/scout-oblt",

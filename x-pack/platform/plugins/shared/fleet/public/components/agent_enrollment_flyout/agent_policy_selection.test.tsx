@@ -26,6 +26,8 @@ jest.mock('../agent_policy_package_badges', () => ({
   AgentPolicyPackageBadges: () => null,
 }));
 
+jest.setTimeout(30_000);
+
 // FLAKY: https://github.com/elastic/kibana/issues/200777
 describe.skip('step select agent policy', () => {
   let testRenderer: TestRenderer;

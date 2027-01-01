@@ -101,6 +101,7 @@ import type { GetAxiosInstanceWithAuthFnOpts } from '../lib/get_axios_instance';
 import { invalidateInboundConnectorEventIdentity } from '../inbound/event_identity';
 import { deleteIngressCredentialForConnector } from '../inbound/ingress_credential';
 import { deleteConnectorSigningKey } from '../lib/connector_signing_keys';
+import type { CatalogIconStore } from '../lib/connector_catalog/catalog_icon_store';
 
 export interface ConstructorOptions {
   logger: Logger;
@@ -134,6 +135,7 @@ export interface ConstructorOptions {
   getCurrentUserProfileId?: (request: KibanaRequest) => Promise<string | undefined>;
   evictClientPool?: (connectorId: string) => Promise<void>;
   securityService?: SecurityServiceStart;
+  catalogIconStore?: Pick<CatalogIconStore, 'get'>;
 }
 
 export interface ActionsClientContext {
@@ -171,6 +173,7 @@ const noop = async (_request: KibanaRequest): Promise<string | undefined> => und
 
 export class ActionsClient {
   private readonly context: ActionsClientContext;
+  private readonly catalogIconStore?: Pick<CatalogIconStore, 'get'>;
 
   constructor({
     logger,
@@ -199,7 +202,9 @@ export class ActionsClient {
     getCurrentUserProfileId,
     evictClientPool,
     securityService,
+    catalogIconStore,
   }: ConstructorOptions) {
+    this.catalogIconStore = catalogIconStore;
     this.context = {
       logger,
       actionTypeRegistry,
@@ -312,6 +317,12 @@ export class ActionsClient {
       specVersion,
       configurationUtilities,
     });
+  }
+
+  /** Returns the SVG bytes for a catalog connector type, if available. */
+  public getConnectorIcon(connectorTypeId: string): Buffer | undefined {
+    const icon = this.catalogIconStore?.get(connectorTypeId);
+    return icon && Buffer.from(icon);
   }
 
   /**

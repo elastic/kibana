@@ -13,6 +13,7 @@ import {
   getDeprecatedStepMessage,
   getStepDeprecationInfo,
   isDeprecatedStepType,
+  isLegacyConnectorType,
 } from './deprecated_step_metadata';
 
 describe('deprecated_step_metadata', () => {
@@ -58,7 +59,32 @@ describe('deprecated_step_metadata', () => {
       expect(getStepDeprecationInfo('http')).toBeUndefined();
       expect(getStepDeprecationInfo('ai.prompt')).toBeUndefined();
       expect(getStepDeprecationInfo('elasticsearch.search')).toBeUndefined();
+      expect(getStepDeprecationInfo('microsoft-teams.sendWebhookMessage')).toBeUndefined();
+      expect(getStepDeprecationInfo('pagerduty_mcp.sendEvent')).toBeUndefined();
+      expect(getStepDeprecationInfo('servicenow_search.createIncident')).toBeUndefined();
     });
+  });
+
+  describe('isLegacyConnectorType', () => {
+    it.each([
+      ['.teams', 'teams'],
+      ['.pagerduty', 'pagerduty'],
+      ['.servicenow', 'servicenow'],
+      ['.servicenow-sir', 'servicenow-sir.pushToService'],
+      ['.servicenow-itom', 'servicenow-itom.addEvent'],
+      ['.slack', 'slack'],
+      ['.slack_api', 'slack_api.postMessage'],
+    ])('returns true for %s, and its steps are deprecated', (actionTypeId, stepType) => {
+      expect(isLegacyConnectorType(actionTypeId)).toBe(true);
+      expect(isDeprecatedStepType(stepType)).toBe(true);
+    });
+
+    it.each(['.microsoft-teams', '.pagerduty_mcp', '.servicenow_search', '.slack2', '.inference'])(
+      'returns false for %s',
+      (actionTypeId) => {
+        expect(isLegacyConnectorType(actionTypeId)).toBe(false);
+      }
+    );
   });
 
   describe('isDeprecatedStepType', () => {
@@ -109,9 +135,10 @@ describe('deprecated_step_metadata', () => {
       expect(prefixes).toContain('gemini.');
     });
 
-    it('all prefix entries suggest ai.prompt as replacement', () => {
-      for (const entry of DEPRECATED_STEP_PREFIX_METADATA) {
-        expect(entry.deprecation.replacementStepType).toBe('ai.prompt');
+    it('AI connector prefixes suggest ai.prompt as replacement', () => {
+      for (const prefix of ['inference.', 'bedrock.', 'gen-ai.', 'gemini.']) {
+        const entry = DEPRECATED_STEP_PREFIX_METADATA.find((item) => item.prefix === prefix);
+        expect(entry?.deprecation.replacementStepType).toBe('ai.prompt');
       }
     });
   });

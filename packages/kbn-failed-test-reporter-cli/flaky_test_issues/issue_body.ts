@@ -39,6 +39,7 @@ import {
   FRAMEWORK_LABELS,
   inlineCode,
   isFlakyBranch,
+  isFlakyOnRecentBuildsOnly,
   isPullRequestRef,
   isServerless,
   issueList,
@@ -807,8 +808,8 @@ const pipelinesBehind = (
 
 /**
  * `` 🔴 **49** of 509 (10%) · `kibana-on-merge` ``: the builds a test failed on a branch, marked
- * when they make the suite high impact, and the pipelines behind them. The branch is named when
- * the header of the column doesn't.
+ * when they make the suite high impact, and the pipelines behind them. `**3** of the last 15` for
+ * a test flaky on its newest builds only. The branch is named when the header of the column doesn't.
  */
 const failedBuildsCell = (
   test: FlakyTestEntry,
@@ -817,10 +818,13 @@ const failedBuildsCell = (
   nameBranch: boolean
 ): string => {
   const pipelines = pipelinesBehind(test, stats, report).map(inlineCode).join(', ');
+  const failed = isFlakyOnRecentBuildsOnly(stats, report.thresholds)
+    ? `**${stats.recentFailedBuilds}** of the last ${stats.recentBuilds}`
+    : `**${formatCount(stats.failedBuilds)}** of ${formatCount(stats.builds)} ` +
+      `(${formatPercent(stats.buildFailRate)})`;
   return [
     `${isHighImpactBranch(stats) ? `${HIGH_IMPACT_MARK} ` : ''}` +
-      `**${formatCount(stats.failedBuilds)}** of ${formatCount(stats.builds)} ` +
-      `(${formatPercent(stats.buildFailRate)})${nameBranch ? ` on ${formatScope(stats)}` : ''}`,
+      `${failed}${nameBranch ? ` on ${formatScope(stats)}` : ''}`,
     ...(pipelines ? [pipelines] : []),
   ].join(' · ');
 };
@@ -1318,9 +1322,11 @@ const flakyState = (reopened: boolean, first: boolean): string => {
   return reopened ? 'flaky again after this issue was closed' : 'still flaky';
 };
 
-/** `10% of builds (49 / 509)` */
-const buildNumbers = ({ buildFailRate, failedBuilds, builds }: BuildCounts): string =>
-  `${formatPercent(buildFailRate)} of builds (${failedBuilds} / ${builds})`;
+/** `10% of builds (49 / 509)`, or `3 of the last 15 builds` for a test flaky on those only. */
+const buildNumbers = (stats: FlakyTestBranchStats, thresholds: BranchThresholds): string =>
+  isFlakyOnRecentBuildsOnly(stats, thresholds)
+    ? `${stats.recentFailedBuilds} of the last ${stats.recentBuilds} builds`
+    : `${formatPercent(stats.buildFailRate)} of builds (${stats.failedBuilds} / ${stats.builds})`;
 
 const withLastFailed = (numbers: string, latest: BuildCounts | undefined): string => {
   const lastFailed = latest ? lastFailedLink(latest) : undefined;
@@ -1352,13 +1358,16 @@ const flakyOn = (
 const testLine = (
   test: FlakySuiteTest,
   flakyStats: ReturnType<typeof flakyOn>,
+  thresholds: BranchThresholds,
   nameBranches: boolean,
   newlyFlaky: boolean
 ): string => {
   const name = `${inlineCode(test.title)}${newlyFlaky ? ' (newly flaky)' : ''}`;
   const numbers = nameBranches
-    ? flakyStats.map((stats) => `${buildNumbers(stats)} on ${formatScope(stats)}`).join(', ')
-    : buildNumbers(flakyStats[0]);
+    ? flakyStats
+        .map((stats) => `${buildNumbers(stats, thresholds)} on ${formatScope(stats)}`)
+        .join(', ')
+    : buildNumbers(flakyStats[0], thresholds);
   const latest = flakyStats.reduce<BuildCounts | undefined>(
     (newest, stats) =>
       stats.lastFailedAt && (!newest?.lastFailedAt || stats.lastFailedAt > newest.lastFailedAt)
@@ -1429,7 +1438,13 @@ export const renderFlakySuiteIssueComment = (
     ...listed
       .slice(0, MAX_TEST_ROWS)
       .map(({ test, stats }) =>
-        testLine(test, stats, branches.length > 1, !first && newlyFlaky.has(test.testId))
+        testLine(
+          test,
+          stats,
+          report.thresholds,
+          branches.length > 1,
+          !first && newlyFlaky.has(test.testId)
+        )
       ),
     ...(rest > 0 ? ['', `and ${plural(rest, 'more test')}.`] : []),
   ].join('\n');

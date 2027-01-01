@@ -62,6 +62,9 @@ export interface IRulesManagementClient {
   /** Non-breaking patch: implementations should handle 404 by creating instead. */
   updateRule(id: string, definition: SignificantEventsRuleDefinition): Promise<void>;
 
+  /** Patches a rule only if it exists: a missing rule (404) resolves `false` and creates nothing. */
+  updateExistingRule(id: string, definition: SignificantEventsRuleDefinition): Promise<boolean>;
+
   /** Best-effort bulk delete: missing rules (404) are ignored; other failures are reported. */
   bulkDeleteRules(ids: string[]): Promise<void>;
 

@@ -62,10 +62,12 @@ const map = ({
   detections = [detection()],
   knowledgeIndicators = [knowledgeIndicator()],
   features = [CHECKOUT_SERVICE],
+  asOf = BUCKET_START + 5 * MINUTE,
 }: {
   detections?: CaseDetection[];
   knowledgeIndicators?: QueryLink[];
   features?: Feature[];
+  asOf?: number;
 } = {}) =>
   detectionsToSignals({
     detections,
@@ -73,13 +75,15 @@ const map = ({
     features,
     spaceId: 'default',
     cpsEnabled: false,
+    asOf,
   });
 
 describe('detectionsToSignals', () => {
   it('maps a detection to a breached signal on its rule, service and change-point bucket', () => {
-    const { signals, unmapped } = map();
+    const { signals, unmapped, seriesOmitted } = map();
 
     expect(unmapped).toEqual([]);
+    expect(seriesOmitted).toEqual([]);
     expect(signals).toHaveLength(1);
     const [{ status, space_id: spaceId, data }] = signals;
     expect(status).toBe('breached');
@@ -104,6 +108,47 @@ describe('detectionsToSignals', () => {
     // The evidence reads the query's own lines, bounded to the bucket.
     expect(data.evidence_esql).toContain('service.name == "checkout"');
     expect(data.evidence_esql).toContain(new Date(BUCKET_START).toISOString());
+    // The series counts the same query per minute from the hour before the change point through
+    // the bucket, so the judge reads the level before the change.
+    expect(data.evidence_series_esql).toContain('service.name == "checkout"');
+    expect(data.evidence_series_esql).toContain(
+      `BUCKET(@timestamp, 1 minutes, "${new Date(BUCKET_START - 60 * MINUTE).toISOString()}", "${new Date(
+        data.bucket_end
+      ).toISOString()}"`
+    );
+  });
+
+  it.each([
+    ['before the window ends', BUCKET_START - 30 * MINUTE, 5],
+    ['inside the hour after the window', BUCKET_START + 25 * MINUTE, 25],
+    ['in the middle of a minute, leaving the open minute out', BUCKET_START + 25.5 * MINUTE, 25],
+    ['a day after the window, as a replay', BUCKET_START + 24 * 60 * MINUTE, 65],
+  ])('ends the series at asOf, within the window and an hour past it: %s', (_, asOf, minutes) => {
+    const {
+      signals: [{ data }],
+    } = map({ asOf });
+
+    expect(data.evidence_series_esql).toContain(
+      `"${new Date(BUCKET_START + minutes * MINUTE).toISOString()}"`
+    );
+  });
+
+  it('plans the history over whole hours, up to 7 days, ending where the change hour starts', () => {
+    const {
+      signals: [{ data }],
+    } = map({ detections: [detection({ change_point_at: '2026-11-13T10:37:00.000Z' })] });
+
+    const changeHour = Date.parse('2026-11-13T10:00:00.000Z');
+    expect(data.evidence_history_esql).toContain('service.name == "checkout"');
+    expect(data.evidence_history_esql).toContain(
+      `BUCKET(@timestamp, 60 minutes, "${new Date(changeHour - 7 * 24 * 60 * MINUTE).toISOString()}", "${new Date(changeHour).toISOString()}"`
+    );
+    // The data start is read from an hour earlier, whatever the indicator matches, so a source that
+    // was already running keeps the first hour.
+    expect(data.evidence_history_start_esql).toContain(
+      `WHERE @timestamp >= "${new Date(changeHour - (7 * 24 + 1) * 60 * MINUTE).toISOString()}" AND @timestamp < "${new Date(changeHour).toISOString()}"`
+    );
+    expect(data.evidence_history_start_esql).not.toContain('service.name');
   });
 
   it.each([
@@ -188,6 +233,25 @@ describe('detectionsToSignals', () => {
         note: expect.stringContaining('Known failures cannot count this knowledge indicator'),
       }),
     ]);
+  });
+
+  it('maps a signal without a series, and reports it, when the count query outgrows a signal', () => {
+    // The evidence fits a signal; the count query, which adds its buckets, does not.
+    const filler = 'x'.repeat(9_800);
+    const { signals, seriesOmitted } = map({
+      knowledgeIndicators: [
+        knowledgeIndicator({
+          esql: `FROM $.nightshift.sources.default.shop | WHERE service.name == "${filler}"`,
+        }),
+      ],
+    });
+
+    expect(signals).toHaveLength(1);
+    expect(signals[0].data.evidence_esql).toContain(filler);
+    expect(signals[0].data).not.toHaveProperty('evidence_series_esql');
+    expect(signals[0].data).not.toHaveProperty('evidence_history_esql');
+    expect(signals[0].data).not.toHaveProperty('evidence_history_start_esql');
+    expect(seriesOmitted).toEqual(['detection-1']);
   });
 
   it('keeps one series per query, whichever detection of it arrives', () => {

@@ -6,7 +6,11 @@
  */
 
 import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
-import { findingMatchStatus, isUnlinkedExecution } from '@kbn/alertzero-common';
+import {
+  findingMatchStatus,
+  isUnconfirmedStatus,
+  isUnlinkedExecution,
+} from '@kbn/alertzero-common';
 import { ALERTZERO_ATTACHMENT_TYPES } from '../../../common/constants';
 import {
   significantSecurityEventAttachmentDataSchema,
@@ -68,7 +72,7 @@ type HuntBehavior = NonNullable<HuntResult['tier2']>['behaviors'][number];
 
 const isMatchRow = ({ execution }: HuntBehavior): boolean => isUnlinkedExecution(execution);
 
-const formatBehaviorExecution = (execution: HuntBehavior['execution']): string => {
+const formatBehaviorExecution = ({ execution, unlinked_match: match }: HuntBehavior): string => {
   // Absence is not a verdict: the producer reported no result for this behavior, which must
   // not read as "did not run".
   if (!execution) {
@@ -83,9 +87,13 @@ const formatBehaviorExecution = (execution: HuntBehavior['execution']): string =
     } row(s) in required indices)`;
   }
   if (isUnlinkedExecution(execution)) {
-    return `, needs review: executed and matched ${execution.row_limit_reached ? 'at least ' : ''}${
+    const matched = `executed and matched ${execution.row_limit_reached ? 'at least ' : ''}${
       execution.row_count
-    } row(s) in required indices, none tied to this report (unlinked_to_report). This is not evidence the environment is clean.`;
+    } row(s) in required indices, none tied to this report (unlinked_to_report).`;
+    // The model's severity and outcome only. Its reason stays on the card.
+    return match?.validation?.outcome === 'suspected'
+      ? `, suspected hit at ${match.validation.severity} severity: ${matched} A model read at least one row as attack activity. This is not confirmed.`
+      : `, needs review: ${matched} This is not evidence the environment is clean.`;
   }
   // `hit: false` with a reason means nothing was learned, not that nothing is there. Said
   // plainly, because only the reasonless case is evidence of a clean environment.
@@ -102,9 +110,7 @@ const formatBehavior = (behavior: HuntBehavior): string => {
       ? ` (${tactics})`
       : ''
     : ` (${tactics}, confidence ${behavior.confidence})`;
-  return `  ${behavior.technique_id}${meta}: ${behavior.title}${formatBehaviorExecution(
-    behavior.execution
-  )}`;
+  return `  ${behavior.technique_id}${meta}: ${behavior.title}${formatBehaviorExecution(behavior)}`;
 };
 
 const formatIocHuntLine = (tier1: HuntResult['tier1'], needsReview: boolean): string => {
@@ -123,8 +129,9 @@ const formatIocHuntLine = (tier1: HuntResult['tier1'], needsReview: boolean): st
 const formatSignificantSecurityEventForAgent = (
   data: SignificantSecurityEventAttachmentData
 ): string => {
-  const needsReview =
-    data.hunt_result !== undefined && findingMatchStatus(data.hunt_result) === 'needs_review';
+  const matchStatus = data.hunt_result ? findingMatchStatus(data.hunt_result) : undefined;
+  const needsReview = isUnconfirmedStatus(matchStatus);
+  const suspected = matchStatus === 'suspected';
   const matchTechniques = new Set(
     (data.hunt_result?.tier2?.behaviors ?? [])
       .filter(isMatchRow)
@@ -132,11 +139,15 @@ const formatSignificantSecurityEventForAgent = (
   );
   const lines: string[] = [
     `Significant security event: ${data.title}`,
-    ...(needsReview
+    ...(suspected
       ? [
-          'Finding: needs review. A Behavior Hunt query matched rows that nothing ties to this report, so nothing here is confirmed yet.',
+          `Finding: suspected hit, ${data.severity} severity. A model read at least one row a Behavior Hunt query matched as attack activity, but nothing ties the rows to this report, so nothing here is confirmed yet.`,
         ]
-      : []),
+      : needsReview
+        ? [
+            'Finding: needs review. A Behavior Hunt query matched rows that nothing ties to this report, so nothing here is confirmed yet.',
+          ]
+        : []),
     // A review finding's confidence is a placeholder.
     needsReview
       ? `Severity: ${data.severity}`
@@ -186,9 +197,11 @@ const formatSignificantSecurityEventForAgent = (
     const { tier1, tier2, hit_sources: hitSources } = data.hunt_result;
     const outcome = data.hunt_result.has_confirmed_hit
       ? 'confirmed hit'
-      : needsReview
-        ? 'needs review'
-        : 'no confirmed hit';
+      : suspected
+        ? 'suspected hit, not confirmed'
+        : needsReview
+          ? 'needs review'
+          : 'no confirmed hit';
     lines.push(
       '',
       `Hunt result: ${outcome} (${data.hunt_result.time_range.from} to ${data.hunt_result.time_range.to})`,
@@ -199,7 +212,7 @@ const formatSignificantSecurityEventForAgent = (
         hitSources.length > 0
           ? hitSources.map((source) => HIT_SOURCE_LABELS[source]).join(', ')
           : needsReview
-            ? 'nothing yet (needs review)'
+            ? `nothing yet (${suspected ? 'suspected hit' : 'needs review'})`
             : 'nothing (no confirmed hit)'
       }`,
       formatIocHuntLine(tier1, needsReview)
@@ -311,7 +324,7 @@ const describePayload = `This attachment carries a Hunt-owned Significant Securi
 The payload contains:
 - title, severity, confidence, status: the headline classification of the event
 - source_watch, capability, run_id, report_id: provenance of the hunt run that produced this event; report_id names the triggering threat report
-- unconfirmed_technique_id: set only on a "Needs review" finding, whose technique's query matched rows that nothing ties to the report. Nothing on it is confirmed, and its rows still need review
+- unconfirmed_technique_id: set only on an unconfirmed finding, whose technique's query matched rows that nothing ties to the report. It is a "Suspected hit" when a model read at least one row as attack activity, at the model's severity, and "Needs review" otherwise. Nothing on it is confirmed, and its rows still need a person to review them
 - security_knowledge_indicators: typed taxonomy labels (technology/threat/risk/technique/ioc); technique entries carry technique_id, ioc entries carry a typed ioc value.
   These are NOT Discover IOCs by default (technology/threat/risk labels). Do not invent logs-* field mappings from \`type\`.
 - entities: ECS \`{ field, value }\` refs (allowlisted entity fields only)

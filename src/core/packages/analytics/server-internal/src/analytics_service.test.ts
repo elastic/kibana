@@ -9,7 +9,7 @@
 
 import { firstValueFrom, Observable } from 'rxjs';
 import { createTestEnv, createTestPackageInfo } from '@kbn/config-mocks';
-import { mockCoreContext } from '@kbn/core-base-server-mocks';
+import { mockCoreContext } from '@kbn/core-base-server/mocks';
 import { analyticsClientMock } from './analytics_service.test.mocks';
 import { AnalyticsService } from './analytics_service';
 

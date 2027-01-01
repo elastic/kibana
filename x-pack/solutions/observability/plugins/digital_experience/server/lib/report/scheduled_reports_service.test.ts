@@ -314,6 +314,33 @@ describe('scheduled_reports_service', () => {
       );
     });
 
+    it('leaves out Slack (v2) incoming webhooks, which cannot upload the PDF', async () => {
+      const { services, actionsClient } = makeServices();
+      const { getAll } = actionsClient;
+      const connectors = await getAll();
+      getAll.mockResolvedValue([
+        ...connectors,
+        {
+          id: 'slack2-webhook',
+          name: 'Slack webhook',
+          actionTypeId: '.slack2',
+          isPreconfigured: false,
+          config: { authType: 'webhook' },
+        },
+        {
+          id: 'preconfigured-slack2-webhook',
+          name: 'Preconfigured Slack webhook',
+          actionTypeId: '.slack2',
+          isPreconfigured: true,
+          authType: 'webhook',
+        },
+      ]);
+
+      const { slack } = await listDeliveryConnectors({ services, request: makeRequest() });
+
+      expect(slack.connectors.find(({ id }) => id.includes('webhook'))).toBeUndefined();
+    });
+
     it('marks a Slack (v2) connector of the Elastic Slack app as unable to attach files', async () => {
       const { services, actionsClient } = makeServices();
       const { getAll } = actionsClient;

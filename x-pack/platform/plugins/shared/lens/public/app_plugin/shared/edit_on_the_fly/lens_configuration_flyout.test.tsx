@@ -24,7 +24,7 @@ import type { EditConfigPanelProps } from './types';
 import type { TypedLensSerializedState } from '@kbn/lens-common';
 import { LENS_LAYER_TYPES } from '@kbn/lens-common';
 import * as getApplicationUserMessagesModule from '../../get_application_user_messages';
-import { coreContextMock } from '@kbn/core-base-browser-mocks';
+import { coreContextMock } from '@kbn/core-base-browser/mocks';
 import { CoreEnvContextProvider } from '@kbn/react-kibana-context-env';
 import { trackCreateUiCounterEvents } from '../../../lens_ui_telemetry';
 

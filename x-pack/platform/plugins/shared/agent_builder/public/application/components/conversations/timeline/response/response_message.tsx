@@ -90,6 +90,7 @@ export const ResponseMessage: React.FC<ResponseMessageProps> = ({
               conversationAttachments={conversationAttachments}
               attachmentRefs={attachmentRefs}
               conversationId={conversationId}
+              codeBlockBackground="plain"
             />
           )
         ) : null}

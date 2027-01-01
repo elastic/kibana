@@ -11,7 +11,7 @@
     "**/*.ts"
   ],
   "kbn_references": [
-    "@kbn/core-base-server-internal",
+    "@kbn/core-base-server",
     "@kbn/config-schema",
     "@kbn/logging",
     "@kbn/zod",

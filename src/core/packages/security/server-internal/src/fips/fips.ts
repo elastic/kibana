@@ -9,7 +9,7 @@
 
 import type { Logger } from '@kbn/logging';
 import { getFips } from 'crypto';
-import { CriticalError } from '@kbn/core-base-server-internal';
+import { CriticalError } from '@kbn/core-base-server/internal';
 import type { PKCS12ConfigType, SecurityServiceConfigType } from '../utils';
 export function isFipsEnabled(config: SecurityServiceConfigType | undefined) {
   return config?.fipsMode?.enabled ?? false;

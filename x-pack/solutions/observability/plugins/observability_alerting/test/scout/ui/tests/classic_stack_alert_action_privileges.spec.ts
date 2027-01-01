@@ -12,7 +12,7 @@ import {
   unsetAlertingV2EnabledSetting,
 } from '../fixtures/alerting_v2_setting';
 import {
-  expectEpisodeWriteActions,
+  expectAlertWriteActions,
   gotoSeededClassicAlert,
   OBSERVABILITY_READ_STACK_WRITE_ROLE,
   STACK_ALERTS_ALL_ROLE,
@@ -63,7 +63,7 @@ test.describe(
     }) => {
       await browserAuth.loginWithCustomRole(STACK_ALERTS_ALL_ROLE);
       await gotoSeededClassicAlert(pageObjects.observabilityAlerting, stackRuleId, STACK_RULE_NAME);
-      await expectEpisodeWriteActions(pageObjects.observabilityAlerting, STACK_RULE_NAME);
+      await expectAlertWriteActions(pageObjects.observabilityAlerting, STACK_RULE_NAME);
     });
 
     test('write capability on any classic alerts feature applies to every classic alert', async ({
@@ -72,7 +72,7 @@ test.describe(
     }) => {
       await browserAuth.loginWithCustomRole(OBSERVABILITY_READ_STACK_WRITE_ROLE);
       await gotoSeededClassicAlert(pageObjects.observabilityAlerting, v1RuleId, V1_RULE_NAME);
-      await expectEpisodeWriteActions(pageObjects.observabilityAlerting, V1_RULE_NAME);
+      await expectAlertWriteActions(pageObjects.observabilityAlerting, V1_RULE_NAME);
     });
   }
 );
