@@ -22,10 +22,14 @@ import { createAppContextStartContractMock } from '../../../../../mocks';
 import { installIndexTemplatesAndPipelines } from '../../install_index_template_pipeline';
 import { optimisticallyAddEsAssetReferences } from '../../es_assets_reference';
 import { deletePrerequisiteAssets, cleanupComponentTemplate } from '../../remove';
+import { filterEsAssetsOwnedByOtherPackages } from '../../es_assets_ownership';
 import { generateESIndexPatterns } from '../../../elasticsearch/template/template';
 
 jest.mock('../../install_index_template_pipeline');
 jest.mock('../../es_assets_reference');
+jest.mock('../../es_assets_ownership', () => ({
+  filterEsAssetsOwnedByOtherPackages: jest.fn(async ({ assets }) => assets),
+}));
 jest.mock('../../remove', () => {
   return {
     ...jest.requireActual('../../remove'),
@@ -1137,6 +1141,57 @@ describe('cleanupIndexTemplatePipelinesStep', () => {
       esClient
     );
     expect(mockCleanupComponentTemplate).toHaveBeenCalledWith(installedEs, esClient);
+  });
+
+  it('does not clean up the assets another package uses', async () => {
+    const sharedTemplate = {
+      id: 'logs-endpoint.metadata_current-template',
+      type: ElasticsearchAssetType.indexTemplate,
+    };
+    const sharedComponentTemplate = {
+      id: 'logs-endpoint.metadata_current-template@package',
+      type: ElasticsearchAssetType.componentTemplate,
+    };
+    jest
+      .mocked(filterEsAssetsOwnedByOtherPackages)
+      .mockImplementationOnce(async ({ assets }) =>
+        assets.filter(({ id }) => !id.startsWith('logs-endpoint.metadata_current-template'))
+      );
+
+    await cleanupIndexTemplatePipelinesStep({
+      savedObjectsClient: soClient,
+      // @ts-ignore
+      savedObjectsImporter: jest.fn(),
+      esClient,
+      logger: loggerMock.create(),
+      packageInstallContext,
+      installedPkg: {
+        ...mockInstalledPackageSo,
+        attributes: {
+          ...mockInstalledPackageSo.attributes,
+          installed_es: [sharedTemplate, sharedComponentTemplate],
+          install_started_at: new Date(Date.now() - 1000).toISOString(),
+        },
+      },
+      installType: 'install',
+      installSource: 'registry',
+      spaceId: DEFAULT_SPACE_ID,
+      retryFromLastState: true,
+      initialState: 'install_index_template_pipelines' as any,
+    });
+
+    expect(filterEsAssetsOwnedByOtherPackages).toHaveBeenCalledWith(
+      expect.objectContaining({
+        assets: [sharedTemplate, sharedComponentTemplate],
+        pkgName: mockInstalledPackageSo.attributes.name,
+        savedObjectsClient: soClient,
+      })
+    );
+    expect(mockDeletePrerequisiteAssets).toHaveBeenCalledWith(
+      expect.objectContaining({ indexTemplatesAndPipelines: [] }),
+      esClient
+    );
+    expect(mockCleanupComponentTemplate).toHaveBeenCalledWith([], esClient);
   });
 
   it('should not clean up assets if force is passed', async () => {

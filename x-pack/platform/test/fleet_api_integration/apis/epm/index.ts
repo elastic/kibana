@@ -29,6 +29,7 @@ export default function ({ loadTestFile, getService }: FtrProviderContext) {
     loadTestFile(require.resolve('./install_remove_assets'));
     loadTestFile(require.resolve('./install_remove_kbn_assets_in_space'));
     loadTestFile(require.resolve('./install_remove_multiple'));
+    loadTestFile(require.resolve('./uninstall_shared_assets'));
     loadTestFile(require.resolve('./install_update'));
     loadTestFile(require.resolve('./install_breaking_changes'));
     loadTestFile(require.resolve('./install_tsds_disable'));

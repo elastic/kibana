@@ -8,6 +8,7 @@
 import { INSTALL_STATES } from '../../../../../../common/types';
 import { installMlModel } from '../../../elasticsearch/ml_model';
 import { deletePrerequisiteAssets, splitESAssets, deleteMLModels } from '../../remove';
+import { filterEsAssetsOwnedByOtherPackages } from '../../es_assets_ownership';
 import { withPackageSpan } from '../../utils';
 
 import type { InstallContext } from '../_state_machine_package_install';
@@ -34,7 +35,14 @@ export async function cleanUpMlModelStep(context: InstallContext) {
     installedPkg?.attributes?.installed_es &&
     installedPkg.attributes.installed_es.length > 0
   ) {
-    const { installed_es: installedEs } = installedPkg.attributes;
+    // keep the index templates, component templates and pipelines another package uses
+    const installedEs = await filterEsAssetsOwnedByOtherPackages({
+      assets: installedPkg.attributes.installed_es,
+      pkgName: installedPkg.attributes.name,
+      savedObjectsClient: context.savedObjectsClient,
+      esClient,
+      logger,
+    });
     const { indexTemplatesAndPipelines, indexAssets, transformAssets } = splitESAssets(installedEs);
 
     logger.debug('Retry transition - clean up prerequisite ES assets first');

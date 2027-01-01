@@ -1,0 +1,2 @@
+- name: shared_dataset_b.message
+  type: keyword

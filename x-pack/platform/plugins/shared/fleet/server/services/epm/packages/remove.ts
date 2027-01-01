@@ -67,6 +67,7 @@ import { assertUninstallAuthorizedForAffectedSpaces } from './uninstall_authz';
 import { getInstallation, getPackageInfo, kibanaSavedObjectTypes } from '.';
 import { updateUninstallFailedAttempts } from './uninstall_errors_helpers';
 import { deletePackageKnowledgeBase } from './knowledge_base_index';
+import { filterEsAssetsOwnedByOtherPackages } from './es_assets_ownership';
 
 const MAX_ASSETS_TO_DELETE = 1000;
 
@@ -342,8 +343,8 @@ async function bulkDeleteSavedObjects(
   }
 }
 
-// Only the ILM policies are checked against the package that deletes them, so the other asset
-// types do not need the name.
+// The ILM policies are checked against the package that deletes them. Callers filter the index
+// templates, component templates and pipelines with filterEsAssetsOwnedByOtherPackages first.
 const requirePackageName = (pkgName: string | undefined, installedObject: EsAssetReference) => {
   if (!pkgName) {
     throw new FleetError(
@@ -504,8 +505,16 @@ async function deleteAssets(
   esClient: ElasticsearchClient
 ) {
   const logger = appContextService.getLogger();
+  // keep the index templates, component templates and pipelines another package uses
+  const esAssetsToDelete = await filterEsAssetsOwnedByOtherPackages({
+    assets: installedEs,
+    pkgName: name,
+    savedObjectsClient,
+    esClient,
+    logger,
+  });
   const { indexTemplatesAndPipelines, indexAssets, transformAssets, otherAssets } =
-    splitESAssets(installedEs);
+    splitESAssets(esAssetsToDelete);
 
   // delete assets that need to be deleted first
   await deletePrerequisiteAssets(

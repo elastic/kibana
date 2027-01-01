@@ -16,6 +16,7 @@ import type { InstallablePackage, RegistryDataStream } from '../../../../../../c
 import type { EsAssetReference, Installation } from '../../../../../types';
 import { withPackageSpan } from '../../utils';
 import { deletePrerequisiteAssets, splitESAssets, cleanupComponentTemplate } from '../../remove';
+import { filterEsAssetsOwnedByOtherPackages } from '../../es_assets_ownership';
 import { INSTALL_STATES } from '../../../../../../common/types';
 
 export async function stepInstallIndexTemplatePipelines(context: InstallContext) {
@@ -191,7 +192,14 @@ export async function cleanupIndexTemplatePipelinesStep(context: InstallContext)
     installedPkg?.attributes?.installed_es &&
     installedPkg.attributes.installed_es.length > 0
   ) {
-    const { installed_es: installedEs } = installedPkg.attributes;
+    // keep the index templates, component templates and pipelines another package uses
+    const installedEs = await filterEsAssetsOwnedByOtherPackages({
+      assets: installedPkg.attributes.installed_es,
+      pkgName: installedPkg.attributes.name,
+      savedObjectsClient: context.savedObjectsClient,
+      esClient,
+      logger,
+    });
     const { indexTemplatesAndPipelines, indexAssets, transformAssets } = splitESAssets(installedEs);
 
     logger.debug('Retry transition - clean up prerequisite ES assets first');

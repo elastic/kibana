@@ -32,6 +32,9 @@ jest.mock('../../../archive/storage');
 jest.mock('../../../elasticsearch/ilm/install');
 jest.mock('../../../elasticsearch/datastream_ilm/install');
 jest.mock('../../../elasticsearch/index/update_settings');
+jest.mock('../../es_assets_ownership', () => ({
+  filterEsAssetsOwnedByOtherPackages: jest.fn(async ({ assets }) => assets),
+}));
 jest.mock('../../remove', () => {
   return {
     ...jest.requireActual('../../remove'),

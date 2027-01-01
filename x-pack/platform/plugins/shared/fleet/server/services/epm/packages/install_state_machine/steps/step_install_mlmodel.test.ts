@@ -27,6 +27,9 @@ import { createArchiveIteratorFromMap } from '../../../archive/archive_iterator'
 import { stepInstallMlModel, cleanUpMlModelStep } from './step_install_mlmodel';
 
 jest.mock('../../../elasticsearch/ml_model');
+jest.mock('../../es_assets_ownership', () => ({
+  filterEsAssetsOwnedByOtherPackages: jest.fn(async ({ assets }) => assets),
+}));
 jest.mock('../../remove', () => {
   return {
     ...jest.requireActual('../../remove'),

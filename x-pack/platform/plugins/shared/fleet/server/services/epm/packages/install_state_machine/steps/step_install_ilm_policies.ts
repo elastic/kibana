@@ -14,6 +14,7 @@ import { withPackageSpan } from '../../utils';
 
 import type { InstallContext } from '../_state_machine_package_install';
 import { deletePrerequisiteAssets, splitESAssets, deleteILMPolicies } from '../../remove';
+import { filterEsAssetsOwnedByOtherPackages } from '../../es_assets_ownership';
 import { INSTALL_STATES } from '../../../../../../common/types';
 
 export async function stepInstallILMPolicies(context: InstallContext) {
@@ -58,7 +59,14 @@ export async function cleanupILMPoliciesStep(context: InstallContext) {
     installedPkg?.attributes?.installed_es &&
     installedPkg.attributes.installed_es.length > 0
   ) {
-    const { installed_es: installedEs } = installedPkg.attributes;
+    // keep the index templates, component templates and pipelines another package uses
+    const installedEs = await filterEsAssetsOwnedByOtherPackages({
+      assets: installedPkg.attributes.installed_es,
+      pkgName: installedPkg.attributes.name,
+      savedObjectsClient: context.savedObjectsClient,
+      esClient,
+      logger,
+    });
     const { indexTemplatesAndPipelines, indexAssets, transformAssets } = splitESAssets(installedEs);
 
     logger.debug('Retry transition - clean up prerequisite ES assets first');
