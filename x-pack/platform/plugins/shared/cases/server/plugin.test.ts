@@ -60,6 +60,7 @@ function getConfig(overrides: Partial<ConfigType> = {}): ConfigType {
     templates: { enabled: true },
     runWorkflows: { enabled: true },
     attachments: { enabled: true },
+    observablesTypeWrites: { enabled: false },
     chat: { enabled: true },
     ...overrides,
   };
@@ -349,6 +350,9 @@ describe('Cases Plugin', () => {
             },
             "markdownPlugins": Object {
               "lens": true,
+            },
+            "observablesTypeWrites": Object {
+              "enabled": false,
             },
             "runWorkflows": Object {
               "enabled": true,

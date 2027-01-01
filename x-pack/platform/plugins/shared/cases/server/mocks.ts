@@ -821,6 +821,7 @@ export const mockCasesContract = (): CasesServerStart => ({
     attachments: {
       enabled: true,
     },
+    observablesTypeWrites: { enabled: false },
   },
 });
 
