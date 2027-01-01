@@ -41,17 +41,17 @@ interface WorkflowAccessOptions {
   id: string;
   spaceId: string;
   operation?: 'execute' | 'edit';
-  ownerRun?: boolean;
+  userMode?: boolean;
 }
 
 export interface WorkflowAccessResult {
   allowed: boolean;
-  /** The profile used for private workflows and retained for delegated Owner starts. */
+  /** The profile used for private workflows and retained for explicit user modes. */
   profileId?: string;
 }
 
-/** An Owner child is started by the parent's credential, never its original caller. */
-export const getOwnerStarterProfileId = async (
+/** A user-mode child is started by the parent's credential, never its original caller. */
+export const getUserModeStarterProfileId = async (
   request: KibanaRequest,
   core: Pick<CoreStart, 'userProfile' | 'security'>
 ): Promise<string | undefined> => {
@@ -75,11 +75,11 @@ export const resolveWorkflowAccess = async (
   workflow: WorkflowAccessSubject,
   request: KibanaRequest,
   core: Pick<CoreStart, 'userProfile' | 'security'>,
-  { id, spaceId, operation = 'execute', ownerRun }: WorkflowAccessOptions
+  { id, spaceId, operation = 'execute', userMode }: WorkflowAccessOptions
 ): Promise<WorkflowAccessResult> => {
-  const originalRequest = ownerRun ? request : getWorkflowOriginalRequest(request);
-  const profileId = ownerRun
-    ? await getOwnerStarterProfileId(request, core)
+  const originalRequest = userMode ? request : getWorkflowOriginalRequest(request);
+  const profileId = userMode
+    ? await getUserModeStarterProfileId(request, core)
     : workflow.access_control?.access_mode === 'private'
       ? ((await core.userProfile.getCurrentProfileId({
           request: originalRequest,

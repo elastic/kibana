@@ -31,12 +31,9 @@ import { setupDependencies } from './setup_dependencies';
 import { isWorkflowGraphSetupError } from './workflow_graph_setup_error';
 import { defaultWorkflowSettings } from '../default_workflow_settings';
 import { emitWorkflowExecutionFailedEventIfFailed } from '../lib/emit_workflow_execution_failed_event';
+import { assertInitiatorRequest, isInitiatorRun } from '../lib/resolve_initiator_request';
 import { isOwnerRun } from '../lib/resolve_owner_request';
-import {
-  assertInitiatorRequest,
-  isInitiatorRun,
-  withOwnerResumeRequest,
-} from '../lib/resolve_resume_request';
+import { withOwnerResumeRequest } from '../lib/resolve_resume_request';
 import { discardedResumeInput, hasStaleResumeInput } from '../repositories/resume_context_revert';
 import { withWorkflowExecutionIdentity } from '../service_account_execution';
 import {

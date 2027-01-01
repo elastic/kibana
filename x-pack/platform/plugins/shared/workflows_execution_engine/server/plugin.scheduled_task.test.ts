@@ -483,11 +483,11 @@ describe('workflow:scheduled task runner', () => {
   });
 
   it.each([
-    { mode: 'initiator', keyed: true },
-    { mode: 'initiator', keyed: false },
+    { mode: 'initiator', keyed: true, stale: false },
+    { mode: 'initiator', keyed: false, stale: true },
   ])(
-    'refuses a stored $mode schedule (keyed: $keyed) before deduplication',
-    async ({ mode, keyed }) => {
+    'records failure for an invalid $mode schedule (keyed: $keyed, stale: $stale)',
+    async ({ mode, keyed, stale }) => {
       setupPlugin();
       mockGetWorkflow.mockResolvedValue({
         id: workflowId,
@@ -498,21 +498,32 @@ describe('workflow:scheduled task runner', () => {
       const setCustomTaskRunEventFields = jest.fn();
       const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE].createTaskRunner(
         taskManagerMock.createRunContext({
-          taskInstance: createTaskInstance(),
+          taskInstance: createTaskInstance(stale ? { definitionHash: 'old' } : undefined),
           fakeRequest: keyed ? ({} as KibanaRequest) : undefined,
           setCustomTaskRunEventFields,
         })
       );
 
-      await expect(runner.run()).rejects.toThrow(
-        `Run as ${mode} isn't supported on this path yet.`
-      );
+      await runner.run();
       expect(setCustomTaskRunEventFields).toHaveBeenCalledWith(
         expect.objectContaining({ workflow_id: workflowId, outcome: 'failed' })
       );
-      expect(mockCheckAndSkipIfExistingScheduledExecution).not.toHaveBeenCalled();
+      expect(mockCheckAndSkipIfExistingScheduledExecution.mock.calls[0][6]).toMatchObject({
+        createSkippedForInFlightDuplicates: false,
+      });
       expect(getAuthenticatedUser).not.toHaveBeenCalled();
-      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+      const [[execution]] = mockCreateWorkflowExecution.mock.calls;
+      expect(execution).toMatchObject({
+        status: ExecutionStatus.FAILED,
+        finishedAt: expect.any(String),
+        triggeredBy: 'scheduled',
+        error: {
+          type: 'InitiatorExecutionError',
+          message: expect.stringContaining('Choose Owner or a service account'),
+        },
+      });
+      expect(execution).not.toHaveProperty('executedBy');
+      expect(execution).not.toHaveProperty('effectiveIdentity');
       expect(mockRunWorkflow).not.toHaveBeenCalled();
     }
   );

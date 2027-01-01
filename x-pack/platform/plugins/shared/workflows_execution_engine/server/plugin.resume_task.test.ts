@@ -1343,7 +1343,10 @@ describe('workflow:resume task runner event fields', () => {
           spaceId: 'default',
           error: {
             type: 'UnsupportedRunAsModeError',
-            message: `Run as ${mode} isn't supported on this path yet.`,
+            message:
+              mode === 'initiator'
+                ? 'Run as initiator requires an authenticated user running a manual workflow or test. Choose Owner or a service account for background runs.'
+                : `Run as ${mode} isn't supported on this path yet.`,
           },
         })
       );

@@ -11,8 +11,8 @@ import { completeStartFailureCleanup } from './complete_start_failure_cleanup';
 import { finalizeWorkflowStartFailure } from './finalize_workflow_start_failure';
 import type { WorkflowsExecutionEngineConfig } from '../config';
 import { emitWorkflowStartFailureEvent } from '../lib/emit_workflow_start_failure_event';
+import { getInitiatorExecutionError } from '../lib/resolve_initiator_request';
 import { getOwnerExecutionError } from '../lib/resolve_owner_request';
-import { INITIATOR_CREDENTIAL_ERROR } from '../lib/resolve_resume_request';
 import {
   getWorkflowIdentityFailure,
   toWorkflowIdentityTaskError,
@@ -89,12 +89,7 @@ export const handleWorkflowIdentityFailure = async ({
   const executionError = ownerRun
     ? getOwnerExecutionError(error)
     : initiatorRun
-      ? transientIdentityFailure
-        ? {
-            ...INITIATOR_CREDENTIAL_ERROR,
-            message: 'Could not verify the workflow initiator credential.',
-          }
-        : INITIATOR_CREDENTIAL_ERROR
+      ? getInitiatorExecutionError(error)
       : getWorkflowIdentityFailure(execution, error);
 
   if (!executionError) {

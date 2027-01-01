@@ -1211,7 +1211,10 @@ export class WorkflowsManagementApi {
   private async createEphemeralWorkflowExecutionModel(
     params: ExecuteInlineWorkflowParams
   ): Promise<WorkflowExecutionEngineModel> {
-    assertRunAsModeAvailable(params.yaml, this.workflowsService.runAsModesEnabled ? ['owner'] : []);
+    assertRunAsModeAvailable(
+      params.yaml,
+      this.workflowsService.runAsModesEnabled ? ['owner', 'initiator'] : []
+    );
 
     const validation = await this.workflowsService.validateWorkflow(
       params.yaml,
@@ -1440,7 +1443,7 @@ export class WorkflowsManagementApi {
 
     assertRunAsModeAvailable(
       resolvedYaml,
-      this.workflowsService.runAsModesEnabled ? ['owner'] : []
+      this.workflowsService.runAsModesEnabled ? ['owner', 'initiator'] : []
     );
 
     const validation = await this.workflowsService.validateWorkflow(
@@ -1467,6 +1470,10 @@ export class WorkflowsManagementApi {
     // The editor can submit the saved YAML verbatim. Run the stored definition in that case,
     // not a client-supplied draft or a fresh parse with different defaults.
     const savedOwner = savedRunAs === 'owner';
+    const useStoredDefinition = savedOwner || (savedRunAs === 'initiator' && !workflowYaml);
+    if (savedRunAs === 'initiator' && !existingWorkflow?.definition) {
+      throw Boom.badRequest('Save a valid Initiator workflow before testing it.');
+    }
     if (
       savedOwner &&
       (!existingWorkflow?.definition || resolvedYaml !== existingWorkflow.yaml || isDebugRun)
@@ -1483,7 +1490,7 @@ export class WorkflowsManagementApi {
         id: resolvedWorkflowId,
         name: workflowJson.name,
         enabled: workflowJson.enabled,
-        definition: savedOwner ? existingWorkflow?.definition : workflowJson.definition,
+        definition: useStoredDefinition ? existingWorkflow?.definition : workflowJson.definition,
         yaml: resolvedYaml,
         version: existingWorkflow?.version,
         ...(existingWorkflow?.workflowUid ? { workflowUid: existingWorkflow.workflowUid } : {}),
@@ -1540,7 +1547,7 @@ export class WorkflowsManagementApi {
     }
     assertRunAsModeAvailable(
       workflowYaml,
-      this.workflowsService.runAsModesEnabled ? ['owner'] : []
+      this.workflowsService.runAsModesEnabled ? ['owner', 'initiator'] : []
     );
     const validation = await this.workflowsService.validateWorkflow(
       workflowYaml,

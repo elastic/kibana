@@ -103,6 +103,19 @@ describe('WorkflowTaskScheduler', () => {
   });
 
   describe('scheduleWorkflowTasks', () => {
+    it('never installs a directly stored Initiator schedule with the editor credential', async () => {
+      const mockTm = makeMockTaskManager();
+      const scheduler = makeScheduler(mockTm);
+      const workflow = makeWorkflow();
+      if (!workflow.definition) throw new Error('Missing definition');
+      workflow.definition.settings = { run_as: ' INITIATOR ' };
+      await expect(
+        scheduler.scheduleWorkflowTasks(workflow, 'default', mockRequest)
+      ).rejects.toThrow('Choose Owner or a service account');
+      expect(mockTm.schedule).not.toHaveBeenCalled();
+      expect(mockTm.removeIfExists).not.toHaveBeenCalled();
+    });
+
     it('schedules a task for each scheduled trigger and returns task IDs', async () => {
       const mockTm = makeMockTaskManager();
       const scheduler = makeScheduler(mockTm);

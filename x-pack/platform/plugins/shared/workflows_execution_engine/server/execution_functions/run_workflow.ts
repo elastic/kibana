@@ -25,6 +25,7 @@ import { isWorkflowGraphSetupError } from './workflow_graph_setup_error';
 import { handleQueuedWorkflowRunAtTaskStart } from '../concurrency/handle_queued_workflow_run_at_task_start';
 import { emitWorkflowExecutionFailedEventIfFailed } from '../lib/emit_workflow_execution_failed_event';
 import { hasExecutionAccess } from '../lib/has_workflow_access';
+import { assertInitiatorRequest, isInitiatorRun } from '../lib/resolve_initiator_request';
 import {
   assertOwnerRunCurrent,
   isOwnerRun,
@@ -338,7 +339,19 @@ export const runWorkflow = async (
   }
   let enteredExecution = false;
   const ownerRun = isOwnerRun(execution);
+  const initiatorRun = isInitiatorRun(execution);
   try {
+    if (initiatorRun) {
+      await assertInitiatorRequest(
+        execution,
+        params.fakeRequest,
+        params.dependencies,
+        params.signal
+      );
+      throwIfWorkflowTaskAborted(params.signal);
+      enteredExecution = true;
+      return await runWorkflowWithRequest(params);
+    }
     if (ownerRun) {
       const { dependencies, logger, spaceId, fakeRequest } = params;
       throwIfWorkflowTaskAborted(params.signal);
@@ -375,6 +388,6 @@ export const runWorkflow = async (
     );
   } catch (error) {
     if (enteredExecution) throw error;
-    return handleWorkflowIdentityFailure({ error, execution, ownerRun, params });
+    return handleWorkflowIdentityFailure({ error, execution, ownerRun, initiatorRun, params });
   }
 };

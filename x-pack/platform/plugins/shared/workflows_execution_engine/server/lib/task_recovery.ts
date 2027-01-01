@@ -13,8 +13,8 @@ import {
   MISSING_EXECUTION_IDENTITY_ERROR_TYPE,
   MISSING_EXECUTION_IDENTITY_MESSAGE,
 } from './execution_identity';
+import { INITIATOR_CREDENTIAL_ERROR, isInitiatorRun } from './resolve_initiator_request';
 import { isOwnerRun } from './resolve_owner_request';
-import { INITIATOR_CREDENTIAL_ERROR, isInitiatorRun } from './resolve_resume_request';
 import { getUnsupportedRunAsError } from './unsupported_run_as_mode';
 import {
   finalizeOrphanedCancellation,

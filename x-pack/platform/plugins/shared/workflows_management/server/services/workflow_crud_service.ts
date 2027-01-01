@@ -71,7 +71,12 @@ import type {
   WorkflowDocumentGetOptions,
   WriteWorkflowDocumentWithOccParams,
 } from './workflow_occ_types';
-import { getSavedRunAs, prepareRunAsSave } from './workflow_run_as';
+import {
+  getSavedRunAs,
+  hasIncompatibleInitiatorTriggers,
+  INITIATOR_TRIGGER_ERROR,
+  prepareRunAsSave,
+} from './workflow_run_as';
 import {
   ensureManagedOrphanDisablePreservesBinding,
   ensureManagedOrphanUnchanged,
@@ -479,6 +484,7 @@ export class WorkflowCrudService {
     const operationWriteIndexes: number[] = [];
 
     for (const [writeIndex, { id, document, previous }] of writes.entries()) {
+      const next = getSavedRunAs(document);
       // Backstop for any caller. ManagedWorkflowsService is the main guard: it refuses bound
       // workflows before writing.
       if (
@@ -491,10 +497,15 @@ export class WorkflowCrudService {
             `Workflow ${id} is bound to a service account and cannot be written in bulk.`
           ),
         };
-      } else if (getSavedRunAs(document) !== getSavedRunAs(previous?.source)) {
+      } else if (next !== getSavedRunAs(previous?.source)) {
         results[writeIndex] = {
           status: 'failed',
           error: new Error('Changing Run as requires a user request.'),
+        };
+      } else if (hasIncompatibleInitiatorTriggers(document, next)) {
+        results[writeIndex] = {
+          status: 'failed',
+          error: new Error(INITIATOR_TRIGGER_ERROR),
         };
       } else {
         operationWriteIndexes.push(writeIndex);

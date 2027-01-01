@@ -21,10 +21,12 @@ describe('Run as draft', () => {
   );
 
   it('reports disabled accounts even when the user also lacks bind permission', () => {
-    expect(getPickerPermissions(undefined, false, false, true)?.service_account).toEqual({
-      allowed: false,
-    });
-    expect(getPickerPermissions(undefined, true, false, true)?.service_account).toEqual({
+    expect(getPickerPermissions(undefined, undefined, false, false, true)?.service_account).toEqual(
+      {
+        allowed: false,
+      }
+    );
+    expect(getPickerPermissions(undefined, undefined, true, false, true)?.service_account).toEqual({
       allowed: false,
       reason: 'needs_bind_permission',
     });

@@ -232,8 +232,9 @@ describe('WorkflowCrudService', () => {
       return { core, deps, request, client, service: new WorkflowCrudService(deps) };
     };
 
-    describe('Owner saves', () => {
+    describe('user-mode saves', () => {
       const yaml = `${lightweightWorkflowYaml}\nsettings:\n  run_as: owner`;
+      const initiatorYaml = yaml.replace('owner', 'initiator');
       const existing = {
         run_as_owner: owner,
         owner_id: owner.profile_uid,
@@ -487,6 +488,75 @@ describe('WorkflowCrudService', () => {
         }
       );
 
+      it('lets the creator select Initiator without activating a credential or changing access', async () => {
+        const { client, request, service } = setup();
+        await service.createWorkflow({ yaml: initiatorYaml }, 'default', request);
+        const { document } = client.index.mock.calls[0][0];
+        expect(document).toMatchObject({
+          run_as_owner: owner,
+          definition: { settings: { run_as: 'initiator' } },
+          access_control: { access_mode: 'public' },
+        });
+        expect(document).not.toHaveProperty('run_as_activation_id');
+        expect(OwnerCredentialProvider.prototype.afterWrite).not.toHaveBeenCalled();
+        const change = update(makeSource(active));
+        await change.save({ yaml: initiatorYaml });
+        expect(change.client.index.mock.calls[0][0].document).not.toHaveProperty(
+          'run_as_activation_id'
+        );
+      });
+
+      it.each([true, false])('lets an editor keep Initiator with flag=%s', async (enabled) => {
+        const { client, save } = update(
+          makeSource({
+            ...existing,
+            run_as_owner: stored.run_as_owner,
+            yaml: initiatorYaml,
+          }),
+          enabled
+        );
+        await save({ yaml: `${initiatorYaml}\n# edit` });
+        expect(client.index.mock.calls[0][0].document.definition.settings.run_as).toBe('initiator');
+      });
+
+      it.each(['scheduled\n    with:\n      every: 5m', 'alert', 'cases.created'])(
+        'refuses %s when selecting Initiator and when editing an existing Initiator',
+        async (trigger) => {
+          const incompatible = initiatorYaml.replace('type: manual', `type: ${trigger}`);
+          const { service, request, client } = setup();
+          await expect(
+            service.createWorkflow({ yaml: incompatible }, 'default', request)
+          ).rejects.toThrow('choose Owner or a service account');
+          expect(client.index).not.toHaveBeenCalled();
+          const edit = update(makeSource({ ...existing, yaml: initiatorYaml }), false);
+          await expect(edit.save({ yaml: incompatible })).rejects.toThrow(
+            'choose Owner or a service account'
+          );
+          expect(edit.client.index).not.toHaveBeenCalled();
+        }
+      );
+
+      it('refuses enabling a stored incompatible Initiator with the flag off', async () => {
+        const { client, save } = update(
+          makeSource({
+            ...existing,
+            enabled: false,
+            yaml: initiatorYaml.replace('type: manual', 'type: alert'),
+            definition: {
+              name: 'Workflow',
+              version: '1',
+              enabled: false,
+              settings: { run_as: 'initiator' },
+              triggers: [{ type: 'alert' }],
+              steps: [],
+            },
+          }),
+          false
+        );
+        await expect(save({ enabled: true })).rejects.toThrow('choose Owner or a service account');
+        expect(client.index).not.toHaveBeenCalled();
+      });
+
       it.each([
         [
           'unterminated earlier string',
@@ -565,7 +635,10 @@ describe('WorkflowCrudService', () => {
       );
 
       it.each([
-        [existing, yaml.replace('owner', 'initiator')],
+        [{ ...existing, run_as_owner: undefined, owner_id: undefined }, initiatorYaml],
+        [{ ...existing, run_as_owner: undefined, owner_id: 'bob-profile' }, initiatorYaml],
+        [{ ...existing, ...stored }, initiatorYaml],
+        [{ ...existing, ...stored, yaml: initiatorYaml }, lightweightWorkflowYaml],
         [{ ...existing, run_as_owner: undefined, owner_id: undefined }, yaml],
         [{ ...existing, run_as_owner: undefined, owner_id: 'bob-profile' }, yaml],
         [{ ...active, run_as_owner: undefined }, lightweightWorkflowYaml],
@@ -576,14 +649,14 @@ describe('WorkflowCrudService', () => {
         async (source, next) => {
           const { client, save } = update(makeSource(source));
           await expect(save({ yaml: next })).rejects.toThrow(
-            /initiator|owner_has_no_profile|Only bob|Only the workflow owner/
+            /owner_has_no_profile|Only bob|Only the workflow owner/
           );
           expect(client.index).not.toHaveBeenCalled();
           expect(OwnerCredentialProvider.prototype.afterWrite).not.toHaveBeenCalled();
         }
       );
 
-      it('lets the legacy ACL owner_id opt a pre-Run-as workflow into Owner and stamps run_as_owner', async () => {
+      it('lets the legacy ACL owner_id opt a pre-Run-as workflow into Owner or Initiator and stamps run_as_owner', async () => {
         const legacy = { ...existing, run_as_owner: undefined };
         const ownerUpdate = update(makeSource(legacy));
         await ownerUpdate.save({ yaml });
@@ -595,6 +668,15 @@ describe('WorkflowCrudService', () => {
         });
         expect(ownerDoc.run_as_activation_id).toEqual(expect.any(String));
         expect(OwnerCredentialProvider.prototype.afterWrite).toHaveBeenCalledTimes(1);
+
+        const initiatorUpdate = update(makeSource(legacy));
+        await initiatorUpdate.save({ yaml: initiatorYaml });
+        const initiatorDoc = initiatorUpdate.client.index.mock.calls[0][0].document;
+        expect(initiatorDoc).toMatchObject({
+          owner_id: owner.profile_uid,
+          run_as_owner: owner,
+        });
+        expect(initiatorDoc.run_as_activation_id).toBeUndefined();
       });
 
       it('checks overwrite against the stored creator, never the importer', async () => {
@@ -1536,6 +1618,23 @@ describe('WorkflowCrudService', () => {
   });
 
   describe('bulkWriteWorkflowDocuments', () => {
+    it('refuses an incompatible trigger in edited YAML even when the definition is invalid', async () => {
+      const { deps, client } = makeDeps();
+      const yaml = `${lightweightWorkflowYaml}\nsettings:\n  run_as: " INITIATOR "`;
+      const source = makeSource({ yaml, enabled: false, valid: false });
+      const [result] = await new WorkflowCrudService(deps).bulkWriteWorkflowDocuments([
+        {
+          id: 'wf-existing',
+          previous: { source, seqNo: 1, primaryTerm: 1 },
+          document: { ...source, yaml: yaml.replace('type: manual', 'type: cases.created') },
+        },
+      ]);
+      expect(result.status === 'failed' && result.error.message).toContain(
+        'choose Owner or a service account'
+      );
+      expect(client.bulk).not.toHaveBeenCalled();
+    });
+
     it('creates new documents and updates existing ones against their seq_no in one refreshed request', async () => {
       const { deps, client } = makeDeps();
       client.bulk.mockResolvedValue({

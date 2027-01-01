@@ -38,6 +38,10 @@ describe('resolveResumeRequest', () => {
         },
         approverRequest
       )
-    ).toThrow(`Run as ${mode} isn't supported on this path yet.`);
+    ).toThrow(
+      mode === 'initiator'
+        ? 'Choose Owner or a service account'
+        : `Run as ${mode} isn't supported on this path yet.`
+    );
   });
 });

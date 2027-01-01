@@ -13,6 +13,7 @@ import {
   type OwnerCredentialParams,
 } from '@kbn/workflows/server';
 import { resolveWorkflowAccess } from './has_workflow_access';
+import { isInitiatorWorkflow } from './resolve_initiator_request';
 import {
   getOwnerEffectiveIdentity,
   getOwnerExecutionError,
@@ -20,7 +21,7 @@ import {
   withOwnerRequest,
 } from './resolve_owner_request';
 import { withRunRequest } from './resolve_run_request';
-import { assertRunAsSupported } from './unsupported_run_as_mode';
+import { UNSUPPORTED_INITIATOR } from './unsupported_run_as_mode';
 import type { ContextDependencies } from '../workflow_context_manager/types';
 import { throwIfWorkflowTaskAborted } from '../workflow_task_shutdown';
 
@@ -57,7 +58,7 @@ export type ScheduledRun =
       starterRequest?: KibanaRequest;
     } & (
       | { runRequest: KibanaRequest; identityError?: never }
-      | { runRequest?: never; identityError: ReturnType<typeof getOwnerExecutionError> }
+      | { runRequest?: never; identityError: { type: string; message: string } }
     ));
 
 /** An Owner tick has no starter request and records a failed execution if the owner cannot run. */
@@ -69,6 +70,15 @@ export const withScheduledRun = async <T>(
   verification: { signal: AbortSignal; onError: (error: Error) => void },
   callback: (admission: ScheduledRun) => Promise<T>
 ): Promise<T> => {
+  if (isInitiatorWorkflow(workflow)) {
+    return callback({
+      action: 'record',
+      identityError: {
+        type: 'InitiatorExecutionError',
+        message: UNSUPPORTED_INITIATOR,
+      },
+    });
+  }
   if (isOwnerWorkflow(workflow)) {
     let entered = false;
     try {
@@ -100,7 +110,6 @@ export const withScheduledRun = async <T>(
   }
 
   if (!fakeRequest) {
-    assertRunAsSupported(workflow.definition?.settings);
     return callback({ action: 'missing_request' });
   }
   return withRunRequest(
