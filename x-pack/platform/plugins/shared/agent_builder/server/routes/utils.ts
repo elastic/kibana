@@ -6,6 +6,7 @@
  */
 
 import type { Connector } from '@kbn/actions-plugin/server';
+import { CONNECTOR_ID as MCP_CONNECTOR_ID } from '@kbn/connector-schemas/mcp/constants';
 import { getConnectorSpec, isToolAction } from '@kbn/connector-specs';
 import type { ConnectorItem, ConnectorSubAction, OAuthStatus } from '../../common/http_api/tools';
 
@@ -58,5 +59,7 @@ export const toConnectorItem = (
     authMode: connector.authMode,
     oauthStatus: options?.oauthStatus,
     subActions: getConnectorSubActions(connector.actionTypeId),
+    chatCallable:
+      connector.actionTypeId === MCP_CONNECTOR_ID || !!getConnectorSpec(connector.actionTypeId),
   };
 };
