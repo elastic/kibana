@@ -91,3 +91,9 @@ steps:
     with:
       window: 30
       size: 100
+  - name: enrich_indicator
+    type: recorded_future.enrichIndicator
+    connector-id: __RECORDED_FUTURE_CONNECTOR_ID__
+    with:
+      type: ip
+      id: 8.8.8.8

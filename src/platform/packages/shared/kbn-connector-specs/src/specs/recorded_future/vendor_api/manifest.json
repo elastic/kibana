@@ -1,0 +1,392 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "post",
+        "pagination": "none",
+        "path": "/list/search",
+        "source": "list"
+      }
+    ],
+    "addEntityToList": [
+      {
+        "method": "post",
+        "path": "/list/{listId}/entity/add",
+        "source": "list"
+      }
+    ],
+    "enrichIndicator": [
+      {
+        "method": "get",
+        "path": "/domain/{id}",
+        "source": "connect"
+      },
+      {
+        "method": "get",
+        "path": "/hash/{id}",
+        "source": "connect"
+      },
+      {
+        "method": "get",
+        "path": "/ip/{id}",
+        "source": "connect"
+      },
+      {
+        "method": "get",
+        "path": "/url/{id}",
+        "source": "connect"
+      },
+      {
+        "method": "get",
+        "path": "/vulnerability/{id}",
+        "source": "connect"
+      }
+    ],
+    "fetchAnalystNotes": [
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 10,
+          "end": "missing",
+          "request": {
+            "cursorParam": "from",
+            "in": "body",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "nextPath": "next_offset"
+          },
+          "style": "cursor"
+        },
+        "path": "/search",
+        "source": "note"
+      }
+    ],
+    "getAlert": [
+      {
+        "method": "get",
+        "path": "/v3/{alert_id}",
+        "source": "alert"
+      }
+    ],
+    "getListEntities": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/list/{listId}/entities",
+        "source": "list"
+      }
+    ],
+    "getPlaybookAlert": [
+      {
+        "method": "post",
+        "path": "/code_repo_leakage/{playbook_alert_id}",
+        "source": "playbook"
+      },
+      {
+        "method": "get",
+        "path": "/common/{playbook_alert_id}",
+        "source": "playbook"
+      },
+      {
+        "method": "post",
+        "path": "/dark_web_brand/{playbook_alert_id}",
+        "source": "playbook"
+      },
+      {
+        "method": "post",
+        "path": "/domain_abuse/{playbook_alert_id}",
+        "source": "playbook"
+      },
+      {
+        "method": "post",
+        "path": "/geopolitics_facility/{playbook_alert_id}",
+        "source": "playbook"
+      },
+      {
+        "method": "post",
+        "path": "/identity_novel_exposures/{playbook_alert_id}",
+        "source": "playbook"
+      },
+      {
+        "method": "post",
+        "path": "/malicious_sites/{playbook_alert_id}",
+        "source": "playbook"
+      },
+      {
+        "method": "post",
+        "path": "/malware_report/{playbook_alert_id}",
+        "source": "playbook"
+      },
+      {
+        "method": "post",
+        "path": "/social_media_impersonation/{playbook_alert_id}",
+        "source": "playbook"
+      },
+      {
+        "method": "post",
+        "path": "/third_party_risk/{playbook_alert_id}",
+        "source": "playbook"
+      },
+      {
+        "method": "post",
+        "path": "/vulnerability/{playbook_alert_id}",
+        "source": "playbook"
+      }
+    ],
+    "removeEntityFromList": [
+      {
+        "method": "post",
+        "path": "/list/{listId}/entity/remove",
+        "source": "list"
+      }
+    ],
+    "sandboxGetDynamicReport": [],
+    "sandboxGetOverviewReport": [],
+    "sandboxGetSample": [],
+    "sandboxGetStaticReport": [],
+    "sandboxListSamples": [],
+    "sandboxSearchSamples": [],
+    "sandboxSubmitFile": [],
+    "sandboxSubmitUrl": [],
+    "searchAlertRules": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/rule",
+        "source": "alert"
+      }
+    ],
+    "searchAlerts": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 10,
+          "request": {
+            "offsetParam": "from",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "counts.total"
+          },
+          "style": "offset"
+        },
+        "path": "/v3",
+        "source": "alert"
+      }
+    ],
+    "searchDetectionRules": [
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 10,
+          "end": "missing",
+          "request": {
+            "cursorParam": "offset",
+            "in": "body",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "result",
+            "nextPath": "next_offset"
+          },
+          "style": "cursor"
+        },
+        "path": "/search",
+        "source": "rule"
+      }
+    ],
+    "searchIdentityCredentials": [
+      {
+        "method": "post",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "offset",
+            "in": "body",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "identities",
+            "nextPath": "next_offset"
+          },
+          "style": "cursor"
+        },
+        "path": "/identity/credentials/lookup",
+        "source": "identity"
+      },
+      {
+        "method": "post",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "offset",
+            "in": "body",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "identities",
+            "nextPath": "next_offset"
+          },
+          "style": "cursor"
+        },
+        "path": "/identity/credentials/search",
+        "source": "identity"
+      }
+    ],
+    "searchLists": [
+      {
+        "method": "post",
+        "pagination": "none",
+        "path": "/list/search",
+        "source": "list"
+      }
+    ],
+    "searchPlaybookAlerts": [
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 100,
+          "end": "missing",
+          "request": {
+            "cursorParam": "offset",
+            "in": "body",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "nextPath": "next_offset"
+          },
+          "style": "cursor"
+        },
+        "path": "/search",
+        "source": "playbook"
+      }
+    ],
+    "updateAlertStatus": [
+      {
+        "method": "post",
+        "path": "/update",
+        "source": "alert"
+      }
+    ],
+    "updatePlaybookAlert": [
+      {
+        "method": "put",
+        "path": "/common/{playbook_alert_id}",
+        "source": "playbook"
+      }
+    ]
+  },
+  "sources": {
+    "alert": {
+      "apiVersion": "3.0.0",
+      "fetchedAt": "2026-12-29T17:16:58.348Z",
+      "format": "openapi",
+      "url": "https://api.recordedfuture.com/alert/openapi"
+    },
+    "connect": {
+      "apiVersion": "2.0.0",
+      "fetchedAt": "2026-12-29T17:16:57.677Z",
+      "format": "openapi",
+      "url": "https://api.recordedfuture.com/v2/openapi"
+    },
+    "identity": {
+      "apiVersion": "1.0.0",
+      "fetchedAt": "2026-12-29T17:23:01.522Z",
+      "format": "openapi",
+      "url": "https://api.recordedfuture.com/identity/openapi"
+    },
+    "list": {
+      "apiVersion": "1.0.1",
+      "fetchedAt": "2026-12-29T17:23:01.769Z",
+      "format": "openapi",
+      "url": "https://api.recordedfuture.com/list/openapi"
+    },
+    "note": {
+      "apiVersion": "1.0.1",
+      "fetchedAt": "2026-12-29T17:16:59.400Z",
+      "format": "openapi",
+      "url": "https://api.recordedfuture.com/analyst-note/openapi"
+    },
+    "playbook": {
+      "apiVersion": "1.4.0",
+      "fetchedAt": "2026-12-29T17:23:02.264Z",
+      "format": "openapi",
+      "url": "https://api.recordedfuture.com/playbook-alert/openapi"
+    },
+    "rule": {
+      "apiVersion": "0.0.9",
+      "fetchedAt": "2026-12-29T17:16:59.647Z",
+      "format": "openapi",
+      "url": "https://api.recordedfuture.com/detection-rule/openapi"
+    }
+  },
+  "unmatched": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/api/v0/samples",
+        "reason": "Recorded Future Sandbox API (/api/v0 on sandbox, us-sandbox and apj-sandbox.recordedfuture.com, Bearer Sandbox API key): its full OpenAPI document is only served with a Sandbox API key, so there is no public spec to record this request against."
+      }
+    ],
+    "sandboxGetDynamicReport": [
+      {
+        "method": "get",
+        "path": "/api/v0/samples/{sampleId}/{taskId}/report_triage.json",
+        "reason": "Recorded Future Sandbox API (/api/v0 on sandbox, us-sandbox and apj-sandbox.recordedfuture.com, Bearer Sandbox API key): its full OpenAPI document is only served with a Sandbox API key, so there is no public spec to record this request against."
+      }
+    ],
+    "sandboxGetOverviewReport": [
+      {
+        "method": "get",
+        "path": "/api/v0/samples/{sampleId}/overview.json",
+        "reason": "Recorded Future Sandbox API (/api/v0 on sandbox, us-sandbox and apj-sandbox.recordedfuture.com, Bearer Sandbox API key): its full OpenAPI document is only served with a Sandbox API key, so there is no public spec to record this request against."
+      }
+    ],
+    "sandboxGetSample": [
+      {
+        "method": "get",
+        "path": "/api/v0/samples/{sampleId}",
+        "reason": "Recorded Future Sandbox API (/api/v0 on sandbox, us-sandbox and apj-sandbox.recordedfuture.com, Bearer Sandbox API key): its full OpenAPI document is only served with a Sandbox API key, so there is no public spec to record this request against."
+      }
+    ],
+    "sandboxGetStaticReport": [
+      {
+        "method": "get",
+        "path": "/api/v0/samples/{sampleId}/reports/static",
+        "reason": "Recorded Future Sandbox API (/api/v0 on sandbox, us-sandbox and apj-sandbox.recordedfuture.com, Bearer Sandbox API key): its full OpenAPI document is only served with a Sandbox API key, so there is no public spec to record this request against."
+      }
+    ],
+    "sandboxListSamples": [
+      {
+        "method": "get",
+        "path": "/api/v0/samples",
+        "reason": "Recorded Future Sandbox API (/api/v0 on sandbox, us-sandbox and apj-sandbox.recordedfuture.com, Bearer Sandbox API key): its full OpenAPI document is only served with a Sandbox API key, so there is no public spec to record this request against."
+      }
+    ],
+    "sandboxSearchSamples": [
+      {
+        "method": "get",
+        "path": "/api/v0/search",
+        "reason": "Recorded Future Sandbox API (/api/v0 on sandbox, us-sandbox and apj-sandbox.recordedfuture.com, Bearer Sandbox API key): its full OpenAPI document is only served with a Sandbox API key, so there is no public spec to record this request against."
+      }
+    ],
+    "sandboxSubmitFile": [
+      {
+        "method": "post",
+        "path": "/api/v0/samples",
+        "reason": "Recorded Future Sandbox API (/api/v0 on sandbox, us-sandbox and apj-sandbox.recordedfuture.com, Bearer Sandbox API key): its full OpenAPI document is only served with a Sandbox API key, so there is no public spec to record this request against."
+      }
+    ],
+    "sandboxSubmitUrl": [
+      {
+        "method": "post",
+        "path": "/api/v0/samples",
+        "reason": "Recorded Future Sandbox API (/api/v0 on sandbox, us-sandbox and apj-sandbox.recordedfuture.com, Bearer Sandbox API key): its full OpenAPI document is only served with a Sandbox API key, so there is no public spec to record this request against."
+      }
+    ]
+  }
+}

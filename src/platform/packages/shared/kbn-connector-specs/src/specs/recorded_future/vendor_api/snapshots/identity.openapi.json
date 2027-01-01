@@ -1,0 +1,1269 @@
+{
+  "components": {
+    "responses": {
+      "DefaultResponse": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          },
+          "text/plain": {
+            "schema": {
+              "maxLength": 200,
+              "pattern": ".+",
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "ApiError": {
+        "properties": {
+          "message": {
+            "maxLength": 200,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "status_code": {
+            "format": "int32",
+            "maximum": 599,
+            "minimum": 100,
+            "type": "integer"
+          },
+          "trace_id": {
+            "format": "uuid",
+            "maxLength": 36,
+            "minLength": 36,
+            "type": "string"
+          }
+        },
+        "required": [
+          "status_code",
+          "message",
+          "trace_id"
+        ],
+        "type": "object"
+      },
+      "AuthorizationService": {
+        "properties": {
+          "domain": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "fqdn": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "protocols": {
+            "items": {
+              "maxLength": 100,
+              "pattern": ".+",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "technology": {
+            "items": {
+              "$ref": "#/components/schemas/Technology"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "url": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "domain",
+          "fqdn",
+          "protocols",
+          "technology"
+        ],
+        "type": "object"
+      },
+      "BadRequestResponse": {
+        "properties": {
+          "message": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "status_code": {
+            "const": 400,
+            "format": "int32",
+            "maximum": 599,
+            "minimum": 100,
+            "type": "integer"
+          },
+          "trace_id": {
+            "format": "uuid",
+            "maxLength": 36,
+            "minLength": 36,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "BreachMetadata": {
+        "properties": {
+          "breached": {
+            "format": "date-time",
+            "maxLength": 29,
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "domain": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "precision": {
+            "$ref": "#/components/schemas/DateTimePrecision"
+          },
+          "site_description": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "start": {
+            "format": "date-time",
+            "maxLength": 29,
+            "type": "string"
+          },
+          "stop": {
+            "format": "date-time",
+            "maxLength": 29,
+            "type": "string"
+          },
+          "type": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "domain",
+          "type",
+          "description"
+        ],
+        "type": "object"
+      },
+      "BreachProperties": {
+        "properties": {
+          "date": {
+            "format": "date-time",
+            "maxLength": 29,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CleartextPasswordDetails": {
+        "properties": {
+          "clear_text_hint": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "clear_text_value": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "properties": {
+            "items": {
+              "$ref": "#/components/schemas/PasswordProperty"
+            },
+            "maxItems": 100,
+            "type": "array"
+          }
+        },
+        "required": [
+          "properties"
+        ],
+        "type": "object"
+      },
+      "Compromise": {
+        "properties": {
+          "antivirus": {
+            "items": {
+              "maxLength": 100,
+              "pattern": ".+",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "computer_name": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "exfiltration_date": {
+            "format": "date-time",
+            "maxLength": 29,
+            "type": "string"
+          },
+          "malware_file": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "os": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "os_username": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "timezone": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "uac": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          }
+        },
+        "required": [
+          "exfiltration_date"
+        ],
+        "type": "object"
+      },
+      "Cookie": {
+        "properties": {
+          "dns": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "expiration": {
+            "format": "date-time",
+            "maxLength": 29,
+            "type": "string"
+          },
+          "http": {
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "secure": {
+            "type": "boolean"
+          },
+          "value": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dns",
+          "name",
+          "http",
+          "expiration",
+          "secure"
+        ],
+        "type": "object"
+      },
+      "CountryCode": {
+        "properties": {
+          "alpha2Code": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "alpha3Code": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "countryCode": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "displayName": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "displayName",
+          "countryCode",
+          "alpha2Code",
+          "alpha3Code"
+        ],
+        "type": "object"
+      },
+      "Credentials": {
+        "properties": {
+          "authorization_service": {
+            "$ref": "#/components/schemas/AuthorizationService"
+          },
+          "authorization_services": {
+            "items": {
+              "$ref": "#/components/schemas/AuthorizationService"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "compromise": {
+            "$ref": "#/components/schemas/DeprecatedCompromise"
+          },
+          "cookies": {
+            "items": {
+              "$ref": "#/components/schemas/Cookie"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "dumps": {
+            "items": {
+              "$ref": "#/components/schemas/DumpMetadata"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "exposed_secret": {
+            "$ref": "#/components/schemas/SecretDetails"
+          },
+          "first_downloaded": {
+            "format": "date-time",
+            "maxLength": 29,
+            "type": "string"
+          },
+          "latest_downloaded": {
+            "format": "date-time",
+            "maxLength": 29,
+            "type": "string"
+          },
+          "malware_family": {
+            "$ref": "#/components/schemas/MalwareFamily"
+          },
+          "source_type": {
+            "$ref": "#/components/schemas/SourceType"
+          },
+          "subject": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "exposed_secret",
+          "dumps",
+          "first_downloaded",
+          "latest_downloaded",
+          "authorization_services",
+          "cookies"
+        ],
+        "type": "object"
+      },
+      "CredentialsLookupRequest": {
+        "properties": {
+          "filter": {
+            "$ref": "#/components/schemas/IdentityRequestFilter"
+          },
+          "limit": {
+            "format": "int32",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "offset": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "organization_id": {
+            "$ref": "#/components/schemas/UhashId"
+          },
+          "subjects": {
+            "items": {
+              "maxLength": 100,
+              "pattern": ".+",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "subjects_login": {
+            "items": {
+              "$ref": "#/components/schemas/DomainLogin"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "subjects_sha1": {
+            "items": {
+              "maxLength": 100,
+              "pattern": ".+",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "CredentialsSearchRequest": {
+        "properties": {
+          "domain_types": {
+            "items": {
+              "$ref": "#/components/schemas/DomainType"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "domains": {
+            "items": {
+              "maxLength": 100,
+              "pattern": ".+",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "filter": {
+            "$ref": "#/components/schemas/IdentityRequestFilter"
+          },
+          "limit": {
+            "format": "int32",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "offset": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "organization_id": {
+            "$ref": "#/components/schemas/UhashId"
+          }
+        },
+        "type": "object"
+      },
+      "DateTimePrecision": {
+        "enum": [
+          "YEAR",
+          "MONTH",
+          "DAY"
+        ],
+        "type": "string"
+      },
+      "DeprecatedCompromise": {
+        "properties": {
+          "exfiltration_date": {
+            "format": "date-time",
+            "maxLength": 29,
+            "type": "string"
+          }
+        },
+        "required": [
+          "exfiltration_date"
+        ],
+        "type": "object"
+      },
+      "DomainLogin": {
+        "properties": {
+          "domain": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "login": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "login_sha1": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain"
+        ],
+        "type": "object"
+      },
+      "DomainLoginResponseIdentity": {
+        "properties": {
+          "domain": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "login": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          }
+        },
+        "required": [
+          "login",
+          "domain"
+        ],
+        "type": "object"
+      },
+      "DomainType": {
+        "enum": [
+          "Email",
+          "Authorization"
+        ],
+        "type": "string"
+      },
+      "DumpMetadata": {
+        "properties": {
+          "breaches": {
+            "items": {
+              "$ref": "#/components/schemas/BreachMetadata"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "compromise": {
+            "$ref": "#/components/schemas/Compromise"
+          },
+          "description": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "downloaded": {
+            "format": "date-time",
+            "maxLength": 29,
+            "type": "string"
+          },
+          "infrastructure": {
+            "$ref": "#/components/schemas/Infrastructure"
+          },
+          "location": {
+            "$ref": "#/components/schemas/Location"
+          },
+          "name": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 200,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "type": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "source",
+          "downloaded",
+          "breaches"
+        ],
+        "type": "object"
+      },
+      "DumpProperties": {
+        "properties": {
+          "date": {
+            "format": "date-time",
+            "maxLength": 29,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "EmailSubjectResponseIdentity": {
+        "maxLength": 100,
+        "pattern": ".+",
+        "type": "string"
+      },
+      "ForbiddenResponse": {
+        "properties": {
+          "message": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "status_code": {
+            "const": 403,
+            "format": "int32",
+            "maximum": 599,
+            "minimum": 100,
+            "type": "integer"
+          },
+          "trace_id": {
+            "format": "uuid",
+            "maxLength": 36,
+            "minLength": 36,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "FullPasswordHash": {
+        "properties": {
+          "algorithm": {
+            "$ref": "#/components/schemas/HashAlgorithm"
+          },
+          "hash": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          }
+        },
+        "required": [
+          "algorithm",
+          "hash"
+        ],
+        "type": "object"
+      },
+      "HashAlgorithm": {
+        "enum": [
+          "SHA1",
+          "SHA256",
+          "HASH32",
+          "HASH40",
+          "HASH64",
+          "HASH96",
+          "HASH128",
+          "BCRYPT",
+          "PHPASS",
+          "HASHCAT_HEX",
+          "BASE64",
+          "SSHA",
+          "PBKDF2_SHA256",
+          "BASE64_HASH32",
+          "BASE64_HASH40",
+          "BASE64_HASH128",
+          "BASE64_INTEGER_HASH32",
+          "BASE64_INTEGER_HASH40",
+          "BASE64_INTEGER_HASH64",
+          "BASE64_INTEGER_HASH96",
+          "BASE64_INTEGER_HASH128",
+          "MYSQL_SHA_V41PLUS",
+          "NTLM",
+          "MD5"
+        ],
+        "type": "string"
+      },
+      "IdentityDetails": {
+        "properties": {
+          "subjects": {
+            "items": {
+              "maxLength": 100,
+              "pattern": ".+",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          }
+        },
+        "required": [
+          "subjects"
+        ],
+        "type": "object"
+      },
+      "IdentityRequestFilter": {
+        "properties": {
+          "authorization_protocols": {
+            "items": {
+              "maxLength": 100,
+              "pattern": ".+",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "authorization_technologies": {
+            "items": {
+              "maxLength": 100,
+              "pattern": ".+",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "breach_properties": {
+            "$ref": "#/components/schemas/BreachProperties"
+          },
+          "dump_properties": {
+            "$ref": "#/components/schemas/DumpProperties"
+          },
+          "exfiltration_date_gte": {
+            "format": "date-time",
+            "maxLength": 29,
+            "type": "string"
+          },
+          "first_downloaded_gte": {
+            "format": "date-time",
+            "maxLength": 29,
+            "type": "string"
+          },
+          "latest_downloaded_gte": {
+            "format": "date-time",
+            "maxLength": 29,
+            "type": "string"
+          },
+          "malware_families": {
+            "items": {
+              "maxLength": 100,
+              "pattern": ".+",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "properties": {
+            "items": {
+              "$ref": "#/components/schemas/PasswordProperty"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "username_properties": {
+            "items": {
+              "$ref": "#/components/schemas/UsernameProperty"
+            },
+            "maxItems": 100,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "Infrastructure": {
+        "properties": {
+          "ip": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ip"
+        ],
+        "type": "object"
+      },
+      "InternalServerErrorResponse": {
+        "properties": {
+          "message": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "status_code": {
+            "const": 500,
+            "format": "int32",
+            "maximum": 599,
+            "minimum": 100,
+            "type": "integer"
+          },
+          "trace_id": {
+            "format": "uuid",
+            "maxLength": 36,
+            "minLength": 36,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "LeakedIdentity": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "credentials": {
+            "items": {
+              "$ref": "#/components/schemas/Credentials"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "identity": {
+            "$ref": "#/components/schemas/IdentityDetails"
+          }
+        },
+        "required": [
+          "identity",
+          "count",
+          "credentials"
+        ],
+        "type": "object"
+      },
+      "Location": {
+        "properties": {
+          "address": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "address1": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "address2": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "city": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "country": {
+            "$ref": "#/components/schemas/CountryCode"
+          },
+          "postal_code": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "state": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "zip": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "LookupResponse": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "identities": {
+            "items": {
+              "$ref": "#/components/schemas/LeakedIdentity"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "next_offset": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          }
+        },
+        "required": [
+          "identities",
+          "count"
+        ],
+        "type": "object"
+      },
+      "MalwareFamily": {
+        "properties": {
+          "id": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "PasswordHash": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/FullPasswordHash"
+          },
+          {
+            "$ref": "#/components/schemas/PrefixPasswordHash"
+          }
+        ]
+      },
+      "PasswordProperty": {
+        "enum": [
+          "Letter",
+          "Number",
+          "Symbol",
+          "UpperCase",
+          "LowerCase",
+          "MixedCase",
+          "AtLeast8Characters",
+          "AtLeast10Characters",
+          "AtLeast12Characters",
+          "AtLeast16Characters",
+          "AtLeast24Characters",
+          "Cookies",
+          "UnexpiredCookies",
+          "AuthorizationTechnology",
+          "MalwareOnly"
+        ],
+        "type": "string"
+      },
+      "PrefixPasswordHash": {
+        "properties": {
+          "algorithm": {
+            "$ref": "#/components/schemas/HashAlgorithm"
+          },
+          "hash_prefix": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          }
+        },
+        "required": [
+          "algorithm",
+          "hash_prefix"
+        ],
+        "type": "object"
+      },
+      "SearchResponse": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "count_relation": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "identities": {
+            "items": {
+              "$ref": "#/components/schemas/SearchResponseIdentity"
+            },
+            "maxItems": 1000,
+            "type": "array"
+          },
+          "next_offset": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SearchResponseIdentity": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/EmailSubjectResponseIdentity"
+          },
+          {
+            "$ref": "#/components/schemas/DomainLoginResponseIdentity"
+          }
+        ]
+      },
+      "SecretDetails": {
+        "properties": {
+          "details": {
+            "$ref": "#/components/schemas/CleartextPasswordDetails"
+          },
+          "effectively_clear": {
+            "type": "boolean"
+          },
+          "hashes": {
+            "items": {
+              "$ref": "#/components/schemas/PasswordHash"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "type": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "effectively_clear",
+          "hashes"
+        ],
+        "type": "object"
+      },
+      "SourceType": {
+        "enum": [
+          "MalwareLogs",
+          "DatabaseDumps",
+          "MalwareCombolists",
+          "DatabaseCombolists"
+        ],
+        "type": "string"
+      },
+      "Technology": {
+        "properties": {
+          "category": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "pattern": ".+",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "UhashId": {
+        "maxLength": 20,
+        "pattern": "^uhash:[a-zA-Z0-9]+$",
+        "type": "string"
+      },
+      "UnauthorizedResponse": {
+        "const": "The supplied authentication is invalid",
+        "type": "string"
+      },
+      "UsernameProperty": {
+        "enum": [
+          "Email"
+        ],
+        "type": "string"
+      }
+    },
+    "securitySchemes": {
+      "RecordedFutureApiKey": {
+        "in": "header",
+        "name": "X-RFToken",
+        "type": "apiKey"
+      },
+      "RecordedFutureOAuth2": {
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "https://id.recordedfuture.com/authorize",
+            "refreshUrl": "https://id.recordedfuture.com/token",
+            "scopes": {},
+            "tokenUrl": "https://id.recordedfuture.com/token"
+          }
+        },
+        "type": "oauth2"
+      }
+    }
+  },
+  "info": {
+    "title": "Recorded Future Identity API"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/identity/credentials/lookup": {
+      "post": {
+        "operationId": "lookupCredentials",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredentialsLookupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LookupResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultResponse"
+          }
+        },
+        "security": [
+          {
+            "RecordedFutureOAuth2": []
+          },
+          {
+            "RecordedFutureApiKey": []
+          }
+        ]
+      }
+    },
+    "/identity/credentials/search": {
+      "post": {
+        "operationId": "searchCredentials",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredentialsSearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DefaultResponse"
+          }
+        },
+        "security": [
+          {
+            "RecordedFutureOAuth2": []
+          },
+          {
+            "RecordedFutureApiKey": []
+          }
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.recordedfuture.com"
+    }
+  ]
+}

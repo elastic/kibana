@@ -223,6 +223,7 @@ network:
     - api.greynoise.io
     - api.monday.com
     - api.platform.censys.io
+    - api.recordedfuture.com
     - api.swaggerhub.com
     - automation.trendmicro.com
     - bigquery.googleapis.com

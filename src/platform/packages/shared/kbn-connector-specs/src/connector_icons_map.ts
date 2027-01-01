@@ -551,6 +551,13 @@ export const ConnectorIconsMap: Map<
   ],
 
   ['.redis', lazy(() => import(/* webpackChunkName: "connectorIconredis" */ './specs/redis/icon'))],
+  [
+    '.recorded_future',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconRecordedFuture" */ './specs/recorded_future/icon')
+    ),
+  ],
 
   [
     '.postgresql',

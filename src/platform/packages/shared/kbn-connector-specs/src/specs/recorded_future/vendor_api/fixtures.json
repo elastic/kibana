@@ -1,0 +1,196 @@
+{
+  "_test": {
+    "queries": [
+      {
+        "source": "list",
+        "method": "POST",
+        "path": "/list/search"
+      }
+    ]
+  },
+  "addEntityToList": {
+    "input": [
+      {
+        "entityId": "ip:192.0.2.10"
+      },
+      {
+        "entityType": "IpAddress",
+        "entityName": "192.0.2.10"
+      }
+    ]
+  },
+  "fetchAnalystNotes": {
+    "queries": [
+      {
+        "source": "note",
+        "method": "POST",
+        "path": "/search"
+      }
+    ]
+  },
+  "getPlaybookAlert": {
+    "queries": [
+      {
+        "source": "playbook",
+        "method": "POST",
+        "path": "/code_repo_leakage/{playbook_alert_id}"
+      },
+      {
+        "source": "playbook",
+        "method": "POST",
+        "path": "/dark_web_brand/{playbook_alert_id}"
+      },
+      {
+        "source": "playbook",
+        "method": "POST",
+        "path": "/domain_abuse/{playbook_alert_id}"
+      },
+      {
+        "source": "playbook",
+        "method": "POST",
+        "path": "/geopolitics_facility/{playbook_alert_id}"
+      },
+      {
+        "source": "playbook",
+        "method": "POST",
+        "path": "/identity_novel_exposures/{playbook_alert_id}"
+      },
+      {
+        "source": "playbook",
+        "method": "POST",
+        "path": "/malicious_sites/{playbook_alert_id}"
+      },
+      {
+        "source": "playbook",
+        "method": "POST",
+        "path": "/malware_report/{playbook_alert_id}"
+      },
+      {
+        "source": "playbook",
+        "method": "POST",
+        "path": "/social_media_impersonation/{playbook_alert_id}"
+      },
+      {
+        "source": "playbook",
+        "method": "POST",
+        "path": "/third_party_risk/{playbook_alert_id}"
+      },
+      {
+        "source": "playbook",
+        "method": "POST",
+        "path": "/vulnerability/{playbook_alert_id}"
+      }
+    ],
+    "input": [
+      {},
+      {
+        "category": "domain_abuse"
+      },
+      {
+        "category": "malicious_sites"
+      },
+      {
+        "category": "cyber_vulnerability"
+      },
+      {
+        "category": "code_repo_leakage"
+      },
+      {
+        "category": "third_party_risk"
+      },
+      {
+        "category": "identity_novel_exposures"
+      },
+      {
+        "category": "geopolitics_facility"
+      },
+      {
+        "category": "dark_web"
+      },
+      {
+        "category": "socmed_impersonation"
+      },
+      {
+        "category": "malware_report"
+      }
+    ],
+    "responseChecks": {
+      "boundary": "The boundary sample answers status.status_code with the enum's last value, Error. The Playbook Alert API reports a failure as status_code Error inside a 200 body (PlaybookAlertStatusResponse, enum Ok or Error), so the action throws with the vendor's status_message on purpose rather than returning the failure as a result."
+    }
+  },
+  "removeEntityFromList": {
+    "input": [
+      {
+        "entityId": "ip:192.0.2.10"
+      },
+      {
+        "entityType": "IpAddress",
+        "entityName": "192.0.2.10"
+      }
+    ]
+  },
+  "sandboxSubmitFile": {
+    "input": {
+      "file": "SGVsbG8gd29ybGQ="
+    }
+  },
+  "searchDetectionRules": {
+    "queries": [
+      {
+        "source": "rule",
+        "method": "POST",
+        "path": "/search"
+      }
+    ]
+  },
+  "searchIdentityCredentials": {
+    "input": [
+      {
+        "domains": [
+          "example.com"
+        ]
+      },
+      {
+        "identity": "jane@example.com"
+      }
+    ],
+    "queries": [
+      {
+        "source": "identity",
+        "method": "POST",
+        "path": "/identity/credentials/lookup"
+      },
+      {
+        "source": "identity",
+        "method": "POST",
+        "path": "/identity/credentials/search"
+      }
+    ]
+  },
+  "searchLists": {
+    "queries": [
+      {
+        "source": "list",
+        "method": "POST",
+        "path": "/list/search"
+      }
+    ]
+  },
+  "searchPlaybookAlerts": {
+    "queries": [
+      {
+        "source": "playbook",
+        "method": "POST",
+        "path": "/search"
+      }
+    ],
+    "responseChecks": {
+      "boundary": "The boundary sample answers status.status_code with the enum's last value, Error. The Playbook Alert API reports a failure as status_code Error inside a 200 body (PlaybookAlertStatusResponse, enum Ok or Error), so the action throws with the vendor's status_message on purpose rather than returning the failure as a result."
+    }
+  },
+  "updatePlaybookAlert": {
+    "responseChecks": {
+      "boundary": "The boundary sample answers status.status_code with the enum's last value, Error. The Playbook Alert API reports a failure as status_code Error inside a 200 body (PlaybookAlertStatusResponse, enum Ok or Error), so the action throws with the vendor's status_message on purpose rather than returning the failure as a result."
+    }
+  }
+}

@@ -1,0 +1,102 @@
+overlay: 1.0.0
+info:
+  title: Recorded Future API corrections
+  version: 1.0.0
+actions:
+  - target: $.servers[?(@.url == '/v2')]
+    description: >-
+      The Connect API document's server is relative to where it is published,
+      https://api.recordedfuture.com/v2/openapi, so it is https://api.recordedfuture.com/v2, the
+      base URL docs.recordedfuture.com gives for the Connect API. A relative server would match a
+      request to any host.
+    update:
+      url: https://api.recordedfuture.com/v2
+  - target: $.servers[?(@.url == '/rfq/v2')]
+    description: >-
+      The document's second, internal server, made absolute on the same host as the first.
+    update:
+      url: https://api.recordedfuture.com/rfq/v2
+  - target: $.components.parameters.MetadataParameter.schema.enum
+    description: >-
+      The Connect API document gives the metadata query parameter the schema enum [true, false]
+      without a type, so the query string value "true" or "false" the API takes never matches it.
+      Its sibling taggedText is declared as type boolean, and the Connect API docs describe metadata
+      as a boolean flag; the connector sends metadata=true or metadata=false.
+    remove: true
+  - target: $.components.parameters.MetadataParameter.schema
+    description: >-
+      See the action above: metadata is a boolean query parameter.
+    update:
+      type: boolean
+
+  - target: $.servers[?(@.url == '/alert')]
+    description: >-
+      The Alert API document's server is relative to where it is published,
+      https://api.recordedfuture.com/alert/openapi, so it is https://api.recordedfuture.com/alert,
+      the host the connector calls. A relative server would match a request to any host.
+    update:
+      url: https://api.recordedfuture.com/alert
+  - target: $.paths['/rule'].servers[?(@.url == '/alert/v2')]
+    description: >-
+      The Alert API document serves the /rule path at its own server /alert/v2, so the route is
+      /alert/v2/rule rather than /alert/rule; made absolute on the API host like the document's
+      server.
+    update:
+      url: https://api.recordedfuture.com/alert/v2
+  - target: $.paths['/rule'].servers[?(@.url == '/v2/alert')]
+    description: >-
+      The legacy /v2/alert route of GET /rule, made absolute on the API host.
+    update:
+      url: https://api.recordedfuture.com/v2/alert
+  - target: $.paths['/update'].servers[?(@.url == '/alert/v2')]
+    description: >-
+      The Alert API document serves the /update path at its own server /alert/v2, so the route is
+      /alert/v2/update rather than /alert/update; made absolute on the API host like the
+      document's server.
+    update:
+      url: https://api.recordedfuture.com/alert/v2
+  - target: $.paths['/update'].servers[?(@.url == '/v2/alert')]
+    description: >-
+      The legacy /v2/alert route of POST /update, made absolute on the API host.
+    update:
+      url: https://api.recordedfuture.com/v2/alert
+
+  - target: $.servers[?(@.url == '/playbook-alert')]
+    description: >-
+      The Playbook Alert API document's server is relative to where it is published,
+      https://api.recordedfuture.com/playbook-alert/openapi, so it is
+      https://api.recordedfuture.com/playbook-alert. A relative server would match a request to any
+      host.
+    update:
+      url: https://api.recordedfuture.com/playbook-alert
+  - target: $.components.schemas.PlaybookAlertCategory.enum
+    description: >-
+      The category enum leaves out malware_report, though the same document serves Malware Report
+      Playbook Alerts (POST /malware_report and /malware_report/{playbook_alert_id}, tag Malware
+      Intelligence) and says of the search's category filter that valid categories are listed by
+      /metadata/common, so the enum isn't the full list.
+    update:
+      - malware_report
+
+  - target: $.servers[?(@.url == '/analyst-note')]
+    description: >-
+      The Analyst Note API document's server is relative to where it is published,
+      https://api.recordedfuture.com/analyst-note/openapi, so it is
+      https://api.recordedfuture.com/analyst-note. A relative server would match a request to any
+      host.
+    update:
+      url: https://api.recordedfuture.com/analyst-note
+  - target: $.servers[?(@.url == '/v2/analystnote')]
+    description: >-
+      The document's legacy proxy server, made absolute on the same host as the first.
+    update:
+      url: https://api.recordedfuture.com/v2/analystnote
+
+  - target: $.servers[?(@.url == '/detection-rule')]
+    description: >-
+      The Detection Rule API document's server is relative to where it is published,
+      https://api.recordedfuture.com/detection-rule/openapi, so it is
+      https://api.recordedfuture.com/detection-rule. A relative server would match a request to any
+      host.
+    update:
+      url: https://api.recordedfuture.com/detection-rule

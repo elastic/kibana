@@ -1,0 +1,1283 @@
+{
+  "components": {
+    "parameters": {
+      "AlertIdQueryParameter": {
+        "in": "path",
+        "name": "alert_id",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "AlertRuleQueryParameter": {
+        "in": "query",
+        "name": "alertRule",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "AssigneeQueryParameter": {
+        "in": "query",
+        "name": "assignee",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "DirectionQueryParameter": {
+        "in": "query",
+        "name": "direction",
+        "required": false,
+        "schema": {
+          "default": "desc",
+          "enum": [
+            "asc",
+            "desc"
+          ],
+          "type": "string"
+        }
+      },
+      "FieldsQueryParameter": {
+        "in": "query",
+        "name": "fields",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "FreetextQueryParameter": {
+        "in": "query",
+        "name": "freetext",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "LimitQueryParameter": {
+        "in": "query",
+        "name": "limit",
+        "required": false,
+        "schema": {
+          "default": 10,
+          "format": "int32",
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "OffsetQueryParameter": {
+        "in": "query",
+        "name": "from",
+        "required": false,
+        "schema": {
+          "format": "int32",
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "OrderByQueryParameter": {
+        "in": "query",
+        "name": "orderby",
+        "required": false,
+        "schema": {
+          "enum": [
+            "triggered"
+          ],
+          "type": "string"
+        }
+      },
+      "StatusInPortalQueryParameter": {
+        "in": "query",
+        "name": "statusInPortal",
+        "required": false,
+        "schema": {
+          "enum": [
+            "New",
+            "Resolved",
+            "Pending",
+            "Dismissed",
+            "Flag for Tuning"
+          ],
+          "type": "string"
+        }
+      },
+      "TaggedTextQueryParameter": {
+        "in": "query",
+        "name": "taggedText",
+        "required": false,
+        "schema": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "TriggeredQueryParameter": {
+        "in": "query",
+        "name": "triggered",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "AiInsights": {
+        "properties": {
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "text",
+          "comment"
+        ],
+        "type": "object"
+      },
+      "AlertLookupResponseV3": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AlertV3"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "AlertPriority": {
+        "enum": [
+          "high",
+          "moderate",
+          "informational"
+        ],
+        "type": "string"
+      },
+      "AlertRule": {
+        "properties": {
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "intelligence_goals": {
+            "items": {
+              "$ref": "#/components/schemas/IdName"
+            },
+            "type": "array"
+          },
+          "notification_settings": {
+            "properties": {
+              "email_subscribers": {
+                "items": {
+                  "$ref": "#/components/schemas/IdName"
+                },
+                "type": "array"
+              },
+              "mobile_subscribers": {
+                "items": {
+                  "$ref": "#/components/schemas/IdName"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "email_subscribers",
+              "mobile_subscribers"
+            ],
+            "type": "object"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/IdName"
+          },
+          "priority": {
+            "type": "boolean"
+          },
+          "tags": {
+            "deprecated": true,
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "use_case_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "created",
+          "enabled",
+          "priority",
+          "tags",
+          "use_case_id",
+          "intelligence_goals",
+          "notification_settings"
+        ],
+        "type": "object"
+      },
+      "AlertRuleSearchResponseV2": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/Counts"
+          },
+          "data": {
+            "properties": {
+              "results": {
+                "items": {
+                  "$ref": "#/components/schemas/AlertRule"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "results"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "AlertSearchResponseV3": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/Counts"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AlertV3"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "data",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "AlertUpdateData": {
+        "items": {
+          "properties": {
+            "assignee": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            },
+            "status": {
+              "deprecated": true,
+              "enum": [
+                "unassigned",
+                "assigned",
+                "pending",
+                "dismiss",
+                "no-action",
+                "actionable",
+                "tuning"
+              ],
+              "type": "string"
+            },
+            "statusInPortal": {
+              "enum": [
+                "New",
+                "Resolved",
+                "Pending",
+                "Dismissed",
+                "Flag for Tuning"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "AlertUpdateResponse": {
+        "properties": {
+          "error": {
+            "items": {
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "statusCode": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "reason",
+                "statusCode"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "success": {
+            "items": {
+              "properties": {
+                "assignee": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "note": {
+                  "properties": {
+                    "author": {
+                      "type": "string"
+                    },
+                    "date": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text",
+                    "author",
+                    "date"
+                  ],
+                  "type": "object"
+                },
+                "reviewDate": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "status": {
+                  "deprecated": true,
+                  "enum": [
+                    "unassigned",
+                    "assigned",
+                    "pending",
+                    "dismiss",
+                    "no-action",
+                    "actionable",
+                    "tuning"
+                  ],
+                  "type": "string"
+                },
+                "statusChangeBy": {
+                  "type": "string"
+                },
+                "statusDate": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "statusInPortal": {
+                  "enum": [
+                    "New",
+                    "Resolved",
+                    "Pending",
+                    "Dismissed",
+                    "Flag for Tuning"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "status",
+                "statusInPortal"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "AlertV3": {
+        "properties": {
+          "ai_insights": {
+            "$ref": "#/components/schemas/AiInsights"
+          },
+          "enriched_entities": {
+            "items": {
+              "$ref": "#/components/schemas/EnrichedEntityV3"
+            },
+            "minItems": 0,
+            "type": "array"
+          },
+          "hits": {
+            "items": {
+              "$ref": "#/components/schemas/HitV3"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "log": {
+            "$ref": "#/components/schemas/LogV3"
+          },
+          "owner_organisation_details": {
+            "$ref": "#/components/schemas/OwnerOrganisationDetails"
+          },
+          "review": {
+            "$ref": "#/components/schemas/ReviewV3"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/RuleV3"
+          },
+          "title": {
+            "type": "string"
+          },
+          "triggered_by": {
+            "items": {
+              "$ref": "#/components/schemas/TriggeredBy"
+            },
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "ENTITY",
+              "EVENT",
+              "REFERENCE",
+              "OTHER"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "$ref": "#/components/schemas/UrlV3"
+          }
+        },
+        "type": "object"
+      },
+      "AnalystNote": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "properties": {
+              "api": {
+                "type": "string"
+              },
+              "portal": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "Counts": {
+        "properties": {
+          "returned": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "returned",
+          "total"
+        ],
+        "type": "object"
+      },
+      "CriticalityV3": {
+        "properties": {
+          "last_triggered": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "level": {
+            "maximum": 5,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "score": {
+            "maximum": 99,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "triggered": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "level",
+          "score",
+          "triggered",
+          "last_triggered"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "DocumentV3": {
+        "properties": {
+          "authors": {
+            "items": {
+              "$ref": "#/components/schemas/Entity"
+            },
+            "type": "array"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Entity"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "title",
+          "url",
+          "source",
+          "authors"
+        ],
+        "type": "object"
+      },
+      "EnrichedEntityV3": {
+        "oneOf": [
+          {
+            "maxProperties": 0,
+            "type": "object"
+          },
+          {
+            "properties": {
+              "criticality": {
+                "$ref": "#/components/schemas/CriticalityV3"
+              },
+              "entity": {
+                "$ref": "#/components/schemas/Entity"
+              },
+              "evidence": {
+                "items": {
+                  "$ref": "#/components/schemas/EvidenceV3"
+                },
+                "type": "array"
+              },
+              "references": {
+                "items": {
+                  "$ref": "#/components/schemas/ReferenceV3"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "entity",
+              "criticality",
+              "evidence",
+              "references"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Entity": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "EntityPathNode": {
+        "properties": {
+          "attribute": {
+            "properties": {
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          "composite_path": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "entity": {
+            "$ref": "#/components/schemas/Entity"
+          }
+        },
+        "required": [
+          "entity",
+          "attribute"
+        ],
+        "type": "object"
+      },
+      "EvidenceV3": {
+        "properties": {
+          "criticality": {
+            "format": "int32",
+            "maximum": 5,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "criticality_label": {
+            "type": "string"
+          },
+          "evidence_string": {
+            "type": "string"
+          },
+          "mitigation_string": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule",
+          "criticality",
+          "criticality_label",
+          "evidence_string",
+          "mitigation_string",
+          "timestamp"
+        ],
+        "type": "object"
+      },
+      "HitV3": {
+        "properties": {
+          "analyst_note": {
+            "$ref": "#/components/schemas/AnalystNote"
+          },
+          "document": {
+            "$ref": "#/components/schemas/DocumentV3"
+          },
+          "entities": {
+            "items": {
+              "$ref": "#/components/schemas/Entity"
+            },
+            "type": "array"
+          },
+          "fragment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "primary_entity": {
+            "$ref": "#/components/schemas/Entity"
+          }
+        },
+        "required": [
+          "id",
+          "fragment",
+          "language",
+          "document",
+          "entities",
+          "primary_entity",
+          "analyst_note"
+        ],
+        "type": "object"
+      },
+      "IdName": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "LogV3": {
+        "properties": {
+          "note_author": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note_date": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priority_change_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priority_date": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status_change_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status_date": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "triggered": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "triggered",
+          "status_date",
+          "status_change_by",
+          "priority_date",
+          "priority_change_by",
+          "note_author",
+          "note_date"
+        ],
+        "type": "object"
+      },
+      "OwnerOrganisationDetails": {
+        "properties": {
+          "enterprise_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enterprise_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "organisations": {
+            "items": {
+              "properties": {
+                "organisation_id": {
+                  "type": "string"
+                },
+                "organisation_name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "organisation_id",
+                "organisation_name"
+              ],
+              "type": "object"
+            },
+            "minItems": 0,
+            "type": "array"
+          },
+          "owner_id": {
+            "type": "string"
+          },
+          "owner_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "organisations",
+          "enterprise_id",
+          "enterprise_name"
+        ],
+        "type": "object"
+      },
+      "ReferenceV3": {
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/DocumentV3"
+          },
+          "entities": {
+            "items": {
+              "$ref": "#/components/schemas/Entity"
+            },
+            "type": "array"
+          },
+          "fragment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "primary_entity": {
+            "$ref": "#/components/schemas/Entity"
+          }
+        },
+        "required": [
+          "id",
+          "fragment",
+          "language",
+          "primary_entity",
+          "entities",
+          "document"
+        ],
+        "type": "object"
+      },
+      "ReviewV3": {
+        "properties": {
+          "assignee": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priority": {
+            "$ref": "#/components/schemas/AlertPriority"
+          },
+          "status": {
+            "deprecated": true,
+            "enum": [
+              "unassigned",
+              "assigned",
+              "pending",
+              "dismiss",
+              "no-action",
+              "actionable",
+              "tuning",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status_in_portal": {
+            "enum": [
+              "New",
+              "Resolved",
+              "Pending",
+              "Dismissed",
+              "Flag for Tuning",
+              "Unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "status_in_portal",
+          "priority",
+          "assignee",
+          "note"
+        ],
+        "type": "object"
+      },
+      "RuleV3": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "properties": {
+              "portal": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "portal"
+            ],
+            "type": "object"
+          },
+          "use_case_deprecation": {
+            "$ref": "#/components/schemas/UseCaseDeprecation"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url",
+          "use_case_deprecation"
+        ],
+        "type": "object"
+      },
+      "TriggeredBy": {
+        "properties": {
+          "entity_path": {
+            "deprecated": true,
+            "items": {
+              "$ref": "#/components/schemas/EntityPathNode"
+            },
+            "type": "array"
+          },
+          "entity_paths": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/EntityPathNode"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "reference_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference_id",
+          "entity_path",
+          "entity_paths"
+        ],
+        "type": "object"
+      },
+      "UrlV3": {
+        "properties": {
+          "api": {
+            "type": "string"
+          },
+          "portal": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "portal",
+          "api"
+        ],
+        "type": "object"
+      },
+      "UseCaseDeprecation": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "from": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "links": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "type": [
+          "object",
+          "null"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "in": "header",
+        "name": "X-RFToken",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "Alert API"
+  },
+  "openapi": "3.1.1",
+  "paths": {
+    "/rule": {
+      "get": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FreetextQueryParameter"
+          },
+          {
+            "$ref": "#/components/parameters/LimitQueryParameter"
+          },
+          {
+            "$ref": "#/components/parameters/TaggedTextQueryParameter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRuleSearchResponseV2"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      },
+      "servers": [
+        {
+          "url": "/alert/v2"
+        },
+        {
+          "url": "/v2/alert"
+        }
+      ]
+    },
+    "/update": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertUpdateData"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertUpdateResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      },
+      "servers": [
+        {
+          "url": "/alert/v2"
+        },
+        {
+          "url": "/v2/alert"
+        }
+      ]
+    },
+    "/v3": {
+      "get": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TriggeredQueryParameter"
+          },
+          {
+            "$ref": "#/components/parameters/AssigneeQueryParameter"
+          },
+          {
+            "$ref": "#/components/parameters/StatusInPortalQueryParameter"
+          },
+          {
+            "$ref": "#/components/parameters/AlertRuleQueryParameter"
+          },
+          {
+            "$ref": "#/components/parameters/FreetextQueryParameter"
+          },
+          {
+            "$ref": "#/components/parameters/LimitQueryParameter"
+          },
+          {
+            "$ref": "#/components/parameters/OffsetQueryParameter"
+          },
+          {
+            "$ref": "#/components/parameters/TaggedTextQueryParameter"
+          },
+          {
+            "$ref": "#/components/parameters/OrderByQueryParameter"
+          },
+          {
+            "$ref": "#/components/parameters/DirectionQueryParameter"
+          },
+          {
+            "$ref": "#/components/parameters/FieldsQueryParameter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertSearchResponseV3"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      },
+      "servers": [
+        {
+          "url": "/alert"
+        },
+        {
+          "url": "/v3/alerts"
+        }
+      ]
+    },
+    "/v3/{alert_id}": {
+      "get": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AlertIdQueryParameter"
+          },
+          {
+            "$ref": "#/components/parameters/FieldsQueryParameter"
+          },
+          {
+            "$ref": "#/components/parameters/TaggedTextQueryParameter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertLookupResponseV3"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      },
+      "servers": [
+        {
+          "url": "/alert"
+        },
+        {
+          "url": "/v3/alerts"
+        }
+      ]
+    }
+  },
+  "servers": [
+    {
+      "url": "/alert"
+    }
+  ]
+}
