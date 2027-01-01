@@ -45,6 +45,7 @@ import {
 } from '../../../lib/capabilities';
 import { getRulesBreadcrumbWithHref } from '../../../lib/breadcrumb';
 import { getCurrentDocTitle } from '../../../lib/doc_title';
+import { getRuleRrule } from '../../../lib/get_rule_rrule';
 import type {
   Rule,
   RuleType,
@@ -218,7 +219,9 @@ export const RuleDetails: React.FunctionComponent<RuleDetailsProps> = ({
     (ruleTypeRegistry.has(rule.ruleTypeId)
       ? !ruleTypeRegistry.get(rule.ruleTypeId).requiresAppContext
       : false) &&
-    !ruleType.isInternallyManaged;
+    !ruleType.isInternallyManaged &&
+    // rules scheduled by rrule can't be edited in the UI
+    getRuleRrule(rule.schedule) === undefined;
 
   const onRunRule = async (id: string) => {
     await runRule(http, toasts, id);

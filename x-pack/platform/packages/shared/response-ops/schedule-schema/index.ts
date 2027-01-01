@@ -38,3 +38,13 @@ export {
   getRRuleResponseSchemaV1,
 } from './r_rule';
 export type { RRule, RRuleRequest, RRuleResponse, RRuleRequestV1, RRuleResponseV1 } from './r_rule';
+
+export {
+  transformRruleToRruleExpression,
+  transformRruleToRruleExpressionV1,
+  RRULE_EXPRESSION_DESCRIPTION,
+  RRULE_START_DESCRIPTION,
+  RRULE_TIMEZONE_DESCRIPTION,
+  RRULE_START_FORMAT,
+} from './rrule_expression';
+export type { RruleExpression } from './rrule_expression';

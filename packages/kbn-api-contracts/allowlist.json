@@ -1372,6 +1372,86 @@
       "approvedBy": "@elastic/workflows-eng",
       "oasdiffId": "response-success-status-removed",
       "prUrl": "https://github.com/elastic/kibana/pull/311874"
+    },
+    {
+      "path": "/api/alerting/rule/{id}",
+      "method": "get",
+      "reason": "Not breaking (confirmed by Kibana Core): the rule `schedule` in the response widens from `{ interval }` to either `{ interval }` or `{ rrule }`. Rules with an interval schedule return the same shape as before.",
+      "approvedBy": "@elastic/kibana-core",
+      "oasdiffId": "response-property-type-changed",
+      "prUrl": "https://github.com/elastic/kibana/pull/306416"
+    },
+    {
+      "path": "/api/alerting/rule/{id}",
+      "method": "get",
+      "reason": "Not breaking (confirmed by Kibana Core): the rule `schedule` in the response widens from `{ interval }` to either `{ interval }` or `{ rrule }`. Rules with an interval schedule return the same shape as before.",
+      "approvedBy": "@elastic/kibana-core",
+      "oasdiffId": "response-required-property-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/306416"
+    },
+    {
+      "path": "/api/alerting/rules/_find",
+      "method": "get",
+      "reason": "Not breaking (confirmed by Kibana Core): the rule `schedule` in the response widens from `{ interval }` to either `{ interval }` or `{ rrule }`. Rules with an interval schedule return the same shape as before.",
+      "approvedBy": "@elastic/kibana-core",
+      "oasdiffId": "response-property-type-changed",
+      "prUrl": "https://github.com/elastic/kibana/pull/306416"
+    },
+    {
+      "path": "/api/alerting/rules/_find",
+      "method": "get",
+      "reason": "Not breaking (confirmed by Kibana Core): the rule `schedule` in the response widens from `{ interval }` to either `{ interval }` or `{ rrule }`. Rules with an interval schedule return the same shape as before.",
+      "approvedBy": "@elastic/kibana-core",
+      "oasdiffId": "response-required-property-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/306416"
+    },
+    {
+      "path": "/api/alerting/rules/backfill/_find",
+      "method": "post",
+      "reason": "Not breaking (confirmed by Kibana Core): the rule `schedule` in the response widens from `{ interval }` to either `{ interval }` or `{ rrule }`. Rules with an interval schedule return the same shape as before.",
+      "approvedBy": "@elastic/kibana-core",
+      "oasdiffId": "response-property-type-changed",
+      "prUrl": "https://github.com/elastic/kibana/pull/306416"
+    },
+    {
+      "path": "/api/alerting/rules/backfill/_find",
+      "method": "post",
+      "reason": "Not breaking (confirmed by Kibana Core): the rule `schedule` in the response widens from `{ interval }` to either `{ interval }` or `{ rrule }`. Rules with an interval schedule return the same shape as before.",
+      "approvedBy": "@elastic/kibana-core",
+      "oasdiffId": "response-required-property-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/306416"
+    },
+    {
+      "path": "/api/alerting/rules/backfill/_schedule",
+      "method": "post",
+      "reason": "Not breaking (confirmed by Kibana Core): the rule `schedule` in the response widens from `{ interval }` to either `{ interval }` or `{ rrule }`. Rules with an interval schedule return the same shape as before.",
+      "approvedBy": "@elastic/kibana-core",
+      "oasdiffId": "response-property-type-changed",
+      "prUrl": "https://github.com/elastic/kibana/pull/306416"
+    },
+    {
+      "path": "/api/alerting/rules/backfill/_schedule",
+      "method": "post",
+      "reason": "Not breaking (confirmed by Kibana Core): the rule `schedule` in the response widens from `{ interval }` to either `{ interval }` or `{ rrule }`. Rules with an interval schedule return the same shape as before.",
+      "approvedBy": "@elastic/kibana-core",
+      "oasdiffId": "response-required-property-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/306416"
+    },
+    {
+      "path": "/api/alerting/rules/backfill/{id}",
+      "method": "get",
+      "reason": "Not breaking (confirmed by Kibana Core): the rule `schedule` in the response widens from `{ interval }` to either `{ interval }` or `{ rrule }`. Rules with an interval schedule return the same shape as before.",
+      "approvedBy": "@elastic/kibana-core",
+      "oasdiffId": "response-property-type-changed",
+      "prUrl": "https://github.com/elastic/kibana/pull/306416"
+    },
+    {
+      "path": "/api/alerting/rules/backfill/{id}",
+      "method": "get",
+      "reason": "Not breaking (confirmed by Kibana Core): the rule `schedule` in the response widens from `{ interval }` to either `{ interval }` or `{ rrule }`. Rules with an interval schedule return the same shape as before.",
+      "approvedBy": "@elastic/kibana-core",
+      "oasdiffId": "response-required-property-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/306416"
     }
   ]
 }

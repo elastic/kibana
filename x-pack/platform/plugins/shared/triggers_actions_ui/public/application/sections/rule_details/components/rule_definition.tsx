@@ -29,6 +29,7 @@ import { useGetRuleTypesPermissions } from '@kbn/alerts-ui-shared/src/common/hoo
 import type { RuleDefinitionProps } from '../../../../types';
 import type { RuleType } from '../../../..';
 import { useKibana } from '../../../../common/lib/kibana';
+import { formatRuleRrule, getRuleRrule } from '../../../lib/get_rule_rrule';
 import {
   hasAllPrivilege,
   hasExecuteActionsCapability,
@@ -92,8 +93,10 @@ export const RuleDefinition: React.FunctionComponent<RuleDefinitionProps> = memo
       hasAllPrivilege(rule.consumer, ruleType) &&
       // if the rule has actions, can the user save the rule's action params
       (canExecuteActions || (!canExecuteActions && rule.actions.length === 0));
+    const rrule = getRuleRrule(rule.schedule);
     const hasEditButton = useMemo(() => {
-      if (hideEditButton) {
+      // Rules scheduled by rrule can't be edited in the UI
+      if (hideEditButton || getRuleRrule(rule.schedule)) {
         return false;
       }
       // can the user save the rule
@@ -172,13 +175,17 @@ export const RuleDefinition: React.FunctionComponent<RuleDefinitionProps> = memo
         ),
       },
       {
-        title: i18n.translate('xpack.triggersActionsUI.ruleDetails.runsEvery', {
-          defaultMessage: 'Runs every',
-        }),
+        title: rrule
+          ? i18n.translate('xpack.triggersActionsUI.ruleDetails.rruleSchedule', {
+              defaultMessage: 'Schedule',
+            })
+          : i18n.translate('xpack.triggersActionsUI.ruleDetails.runsEvery', {
+              defaultMessage: 'Runs every',
+            }),
         description: (
           <ItemValueRuleSummary
             data-test-subj="ruleSummaryRuleInterval"
-            itemValue={formatDuration(rule.schedule.interval)}
+            itemValue={rrule ? formatRuleRrule(rrule) : formatDuration(rule.schedule.interval)}
           />
         ),
       },

@@ -518,13 +518,11 @@ describe('bulkUpdateRules', () => {
       expect(bulkMigrateLegacyActions).toHaveBeenCalledTimes(1);
     });
 
-    test('counts the new interval of an enabled rule that moves from rrule to interval', async () => {
-      mockPit([
-        so('id-1', {
-          enabled: true,
-          schedule: { rrule: { freq: Frequency.DAILY, interval: 1, tzid: 'UTC', byhour: [9] } },
-        }),
-      ]);
+    test('replaces the rrule of an enabled rule that moves from rrule to interval', async () => {
+      const rruleSchedule = {
+        rrule: { freq: Frequency.DAILY, interval: 1, tzid: 'UTC', byhour: [9] },
+      };
+      mockPit([so('id-1', { enabled: true, schedule: rruleSchedule })]);
       (validateScheduleLimit as jest.Mock).mockResolvedValueOnce(null);
 
       await rulesClient.bulkUpdateRules({
@@ -532,8 +530,21 @@ describe('bulkUpdateRules', () => {
       });
 
       expect(validateScheduleLimit).toHaveBeenCalledWith(
-        expect.objectContaining({ prevInterval: [], updatedInterval: ['5m'] })
+        expect.objectContaining({
+          prevSchedule: [rruleSchedule],
+          updatedSchedule: [{ interval: '5m' }],
+        })
       );
+    });
+
+    test('skips the schedule limit check when the schedule does not change', async () => {
+      mockPit([so('id-1', { enabled: true, schedule: { interval: '5m' } })]);
+
+      await rulesClient.bulkUpdateRules({
+        rules: [item('id-1', { schedule: { interval: '5m' } })],
+      });
+
+      expect(validateScheduleLimit).not.toHaveBeenCalled();
     });
   });
 

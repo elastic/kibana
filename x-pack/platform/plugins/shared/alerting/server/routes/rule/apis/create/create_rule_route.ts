@@ -18,7 +18,7 @@ import {
   createRuleParamsExamplesV1,
 } from '../../../../../common/routes/rule/apis/create';
 import type { RuleParamsV1 } from '../../../../../common/routes/rule/response';
-import { ruleResponseSchemaV1 } from '../../../../../common/routes/rule/response';
+import { ruleResponseWithIntervalScheduleSchemaV1 } from '../../../../../common/routes/rule/response';
 import type { Rule } from '../../../../application/rule/types';
 import { RuleTypeDisabledError } from '../../../../lib';
 import { BASE_ALERTING_API_PATH } from '../../../../types';
@@ -51,7 +51,7 @@ export const createRuleRoute = ({ router, licenseState, usageCounter }: RouteOpt
         },
         response: {
           200: {
-            body: () => ruleResponseSchemaV1,
+            body: () => ruleResponseWithIntervalScheduleSchemaV1,
             description: 'Indicates a successful call.',
           },
           400: {

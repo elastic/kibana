@@ -7269,7 +7269,7 @@ paths:
                     updated_at: '2024-02-15T03:24:32.574Z'
                     updated_by: elastic
               schema:
-                $ref: '#/components/schemas/Kibana_HTTP_APIs_rule_response'
+                $ref: '#/components/schemas/Kibana_HTTP_APIs_rule_response_with_interval_schedule'
           description: Indicates a successful call.
         '400':
           description: Indicates an invalid schema or parameters.
@@ -7419,7 +7419,7 @@ paths:
                     updated_at: '2024-03-26T23:22:59.949Z'
                     updated_by: elastic
               schema:
-                $ref: '#/components/schemas/Kibana_HTTP_APIs_rule_response'
+                $ref: '#/components/schemas/Kibana_HTTP_APIs_rule_response_with_interval_schedule'
           description: Indicates a successful call.
         '400':
           description: Indicates an invalid schema or parameters.
@@ -162531,13 +162531,37 @@ components:
             rule_type_id:
               type: string
             schedule:
-              additionalProperties: false
-              type: object
-              properties:
-                interval:
-                  type: string
-              required:
-                - interval
+              anyOf:
+                - additionalProperties: false
+                  type: object
+                  properties:
+                    interval:
+                      description: The interval is specified in seconds, minutes, hours, or days.
+                      type: string
+                  required:
+                    - interval
+                - additionalProperties: false
+                  type: object
+                  properties:
+                    rrule:
+                      additionalProperties: false
+                      type: object
+                      properties:
+                        expression:
+                          description: The recurrence rule, as an RFC 5545 `RRULE` value without the `RRULE:` prefix. For example `FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=0`.
+                          type: string
+                        start:
+                          description: The date and time of the first run, in the `timezone` and in the `YYYY-MM-DDTHH:mm:ss` format. For example `2026-01-05T09:00:00`.
+                          type: string
+                        timezone:
+                          description: The IANA timezone the rule runs in. For example `Europe/Rome` or `UTC`.
+                          type: string
+                      required:
+                        - expression
+                        - timezone
+                  required:
+                    - rrule
+              description: The schedule, which specifies how frequently the rule conditions are checked. It has either an `interval` or an `rrule`.
             tags:
               items:
                 type: string
@@ -186069,6 +186093,409 @@ components:
           nullable: true
           type: boolean
         schedule:
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  additionalProperties: false
+                  type: object
+                  properties:
+                    expression:
+                      description: The recurrence rule, as an RFC 5545 `RRULE` value without the `RRULE:` prefix. For example `FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=0`.
+                      type: string
+                    start:
+                      description: The date and time of the first run, in the `timezone` and in the `YYYY-MM-DDTHH:mm:ss` format. For example `2026-01-05T09:00:00`.
+                      type: string
+                    timezone:
+                      description: The IANA timezone the rule runs in. For example `Europe/Rome` or `UTC`.
+                      type: string
+                  required:
+                    - expression
+                    - timezone
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. It has either an `interval` or an `rrule`.
+        scheduled_task_id:
+          description: Identifier of the scheduled task.
+          type: string
+        tags:
+          items:
+            description: The tags for the rule.
+            type: string
+          type: array
+        throttle:
+          deprecated: true
+          description: Deprecated in 8.13.0. Use the `throttle` property in the action `frequency` object instead. The throttle interval, which defines how frequently rule actions are triggered. You cannot specify the throttle interval at both the rule and action level. If you set the throttle interval at the rule level and then edit the rule, it will automatically be converted to action-specific values.
+          nullable: true
+          type: string
+        updated_at:
+          description: The date and time of the latest updates to the rule.
+          type: string
+        updated_by:
+          default: null
+          description: The identifier for the user who was the last to update the rule.
+          nullable: true
+          type: string
+      required:
+        - id
+        - enabled
+        - name
+        - tags
+        - rule_type_id
+        - consumer
+        - schedule
+        - actions
+        - params
+        - created_at
+        - updated_at
+        - mute_all
+        - muted_alert_ids
+        - execution_status
+        - revision
+      title: rule_response
+      type: object
+    Kibana_HTTP_APIs_rule_response_with_interval_schedule:
+      additionalProperties: false
+      properties:
+        actions:
+          items:
+            additionalProperties: false
+            type: object
+            properties:
+              alerts_filter:
+                additionalProperties: false
+                description: Defines a period that limits whether the action runs.
+                type: object
+                properties:
+                  query:
+                    $ref: '#/components/schemas/Kibana_HTTP_APIs_alerts_filter_query'
+                  timeframe:
+                    additionalProperties: false
+                    type: object
+                    properties:
+                      days:
+                        description: Defines the days of the week that the action can run, represented as an array of numbers. For example, `1` represents Monday. An empty array is equivalent to specifying all the days of the week.
+                        items:
+                          enum:
+                            - 1
+                            - 2
+                            - 3
+                            - 4
+                            - 5
+                            - 6
+                            - 7
+                          type: integer
+                        type: array
+                      hours:
+                        additionalProperties: false
+                        type: object
+                        properties:
+                          end:
+                            description: The end of the time frame, in 24-hour notation (`hh:mm`).
+                            type: string
+                          start:
+                            description: The start of the time frame, in 24-hour notation (`hh:mm`).
+                            type: string
+                        required:
+                          - start
+                          - end
+                      timezone:
+                        description: The ISO time zone for the `hours` values. Values such as `UTC` and `UTC+1` also work but lack built-in support for daylight savings time and are not recommended.
+                        type: string
+                    required:
+                      - days
+                      - hours
+                      - timezone
+              connector_type_id:
+                description: The type of connector. This property appears in responses but cannot be set in requests.
+                type: string
+              frequency:
+                additionalProperties: false
+                type: object
+                properties:
+                  notify_when:
+                    description: 'Indicates how frequently rule actions are triggered. Valid values include: `onActionGroupChange`: Actions run when the alert status changes; `onActiveAlert`: Actions run when the alert becomes active and at each check interval while the rule conditions are met; `onThrottleInterval`: Actions run when the alert becomes active and at the interval specified in the throttle property while the rule conditions are met. You cannot specify `notify_when` at both the rule and action level. The recommended approach is to set it for each action individually. If you set `notify_when` at the rule level and then edit the rule, it will automatically be converted to action-specific values.'
+                    enum:
+                      - onActionGroupChange
+                      - onActiveAlert
+                      - onThrottleInterval
+                    type: string
+                  summary:
+                    description: Indicates whether the action is a summary.
+                    type: boolean
+                  throttle:
+                    default: null
+                    description: The throttle interval defines how frequently rule actions are triggered. It is specified in seconds, minutes, hours, or days and only applies when 'notify_when' is set to 'onThrottleInterval'. You cannot set the throttle interval at both the rule and action level. The recommended approach is to set it for each action individually. If you set the throttle interval at the rule level and then edit the rule, it will automatically be converted to action-specific values.
+                    nullable: true
+                    type: string
+                required:
+                  - summary
+                  - notify_when
+              group:
+                description: The group name, which affects when the action runs (for example, when the threshold is met or when the alert is recovered). Each rule type has a list of valid action group names. If you don't need to group actions, set to `default`.
+                type: string
+              id:
+                description: The identifier for the connector saved object.
+                type: string
+              params:
+                additionalProperties:
+                  nullable: true
+                description: The parameters for the action, which are sent to the connector. The `params` are handled as Mustache templates and passed a default set of context.
+                type: object
+              use_alert_data_for_template:
+                description: Indicates whether to use alert data as a template.
+                type: boolean
+              uuid:
+                description: A universally unique identifier (UUID) for the action.
+                type: string
+            required:
+              - id
+              - connector_type_id
+              - params
+          type: array
+        alert_delay:
+          additionalProperties: false
+          description: Indicates that an alert occurs only when the specified number of consecutive runs met the rule conditions.
+          type: object
+          properties:
+            active:
+              description: The number of consecutive runs that must meet the rule conditions.
+              type: number
+          required:
+            - active
+        api_key_created_by_user:
+          description: Indicates whether the API key that is associated with the rule was created by the user.
+          nullable: true
+          type: boolean
+        api_key_owner:
+          default: null
+          description: The owner of the API key that is associated with the rule and used to run background tasks.
+          nullable: true
+          type: string
+        artifacts:
+          additionalProperties: false
+          type: object
+          properties:
+            dashboards:
+              items:
+                additionalProperties: false
+                type: object
+                properties:
+                  id:
+                    type: string
+                required:
+                  - id
+              type: array
+            investigation_guide:
+              additionalProperties: false
+              type: object
+              properties:
+                blob:
+                  description: User-created content that describes alert causes and remediation.
+                  type: string
+              required:
+                - blob
+        consumer:
+          description: 'The name of the application or feature that owns the rule. For example: `alerts`, `apm`, `discover`, `infrastructure`, `logs`, `metrics`, `ml`, `monitoring`, `securitySolution`, `siem`, `stackAlerts`, or `uptime`.'
+          type: string
+        created_at:
+          description: The date and time that the rule was created.
+          type: string
+        created_by:
+          default: null
+          description: The identifier for the user that created the rule.
+          nullable: true
+          type: string
+        enabled:
+          description: Indicates whether you want the rule to run on an interval basis after it is created.
+          type: boolean
+        execution_status:
+          additionalProperties: false
+          type: object
+          properties:
+            error:
+              additionalProperties: false
+              type: object
+              properties:
+                message:
+                  description: Error message.
+                  type: string
+                reason:
+                  description: Reason for error.
+                  enum:
+                    - read
+                    - decrypt
+                    - execute
+                    - configuration
+                    - unknown
+                    - license
+                    - timeout
+                    - disabled
+                    - validate
+                  type: string
+              required:
+                - reason
+                - message
+            last_duration:
+              description: Duration of last rule execution.
+              type: number
+            last_execution_date:
+              description: The date and time of the last rule execution.
+              type: string
+            status:
+              description: Status of rule execution.
+              enum:
+                - ok
+                - active
+                - error
+                - warning
+                - pending
+                - unknown
+              type: string
+            warning:
+              additionalProperties: false
+              type: object
+              properties:
+                message:
+                  description: Warning message.
+                  type: string
+                reason:
+                  description: Reason for warning.
+                  enum:
+                    - maxExecutableActions
+                    - maxAlerts
+                    - maxQueuedActions
+                    - ruleExecution
+                  type: string
+              required:
+                - reason
+                - message
+          required:
+            - status
+            - last_execution_date
+        flapping:
+          allOf:
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_rule_flapping'
+          nullable: true
+        id:
+          description: The identifier for the rule.
+          type: string
+        last_run:
+          additionalProperties: false
+          nullable: true
+          type: object
+          properties:
+            alerts_count:
+              additionalProperties: false
+              type: object
+              properties:
+                active:
+                  description: Number of active alerts during last run.
+                  nullable: true
+                  type: number
+                ignored:
+                  description: Number of ignored alerts during last run.
+                  nullable: true
+                  type: number
+                new:
+                  description: Number of new alerts during last run.
+                  nullable: true
+                  type: number
+                recovered:
+                  description: Number of recovered alerts during last run.
+                  nullable: true
+                  type: number
+            outcome:
+              description: Outcome of the last rule run. Value can be succeeded, warning, or failed.
+              enum:
+                - succeeded
+                - warning
+                - failed
+              type: string
+            outcome_msg:
+              items:
+                description: Outcome message generated during last rule run.
+                type: string
+              nullable: true
+              type: array
+            outcome_order:
+              description: Order of the outcome.
+              type: number
+            warning:
+              description: Warning of last rule execution.
+              enum:
+                - read
+                - decrypt
+                - execute
+                - configuration
+                - unknown
+                - license
+                - timeout
+                - disabled
+                - validate
+                - maxExecutableActions
+                - maxAlerts
+                - maxQueuedActions
+                - ruleExecution
+                - null
+              nullable: true
+              type: string
+          required:
+            - outcome
+            - alerts_count
+        mapped_params:
+          additionalProperties:
+            nullable: true
+          type: object
+        mute_all:
+          description: Indicates whether all alerts are muted.
+          type: boolean
+        muted_alert_ids:
+          items:
+            description: 'List of identifiers of muted alerts. '
+            type: string
+          type: array
+        name:
+          description: ' The name of the rule.'
+          type: string
+        next_run:
+          description: Date and time of the next rule run.
+          nullable: true
+          type: string
+        notify_when:
+          description: 'Indicates how frequently rule actions are triggered. Valid values include: `onActionGroupChange`: Actions run when the alert status changes; `onActiveAlert`: Actions run when the alert becomes active and at each check interval while the rule conditions are met; `onThrottleInterval`: Actions run when the alert becomes active and at the interval specified in the throttle property while the rule conditions are met. You cannot specify `notify_when` at both the rule and action level. The recommended approach is to set it for each action individually. If you set `notify_when` at the rule level and then edit the rule, it will automatically be converted to action-specific values.'
+          enum:
+            - onActionGroupChange
+            - onActiveAlert
+            - onThrottleInterval
+            - null
+          nullable: true
+          type: string
+        params:
+          additionalProperties:
+            nullable: true
+          description: The parameters for the rule.
+          type: object
+        revision:
+          description: The rule revision number.
+          type: number
+        rule_type_id:
+          description: The rule type identifier.
+          type: string
+        running:
+          description: Indicates whether the rule is running.
+          nullable: true
+          type: boolean
+        schedule:
           additionalProperties: false
           type: object
           properties:
@@ -186114,7 +186541,7 @@ components:
         - muted_alert_ids
         - execution_status
         - revision
-      title: rule_response
+      title: rule_response_with_interval_schedule
       type: object
     Kibana_HTTP_APIs_schedule_request:
       additionalProperties: false

@@ -62,6 +62,7 @@ import { RuleDurationFormat } from './rule_duration_format';
 import { checkRuleTypeEnabled } from '../../../lib/check_rule_type_enabled';
 import { getFormattedSuccessRatio } from '../../../lib/monitoring_utils';
 import { hasAllPrivilege } from '../../../lib/capabilities';
+import { formatRuleRrule, getRuleRrule } from '../../../lib/get_rule_rrule';
 import { RuleTagBadge } from './rule_tag_badge';
 import { RuleStatusDropdown } from './rule_status_dropdown';
 import { RulesListNotifyBadge } from './notify_badge';
@@ -163,6 +164,7 @@ export function convertRulesToTableItems(opts: ConvertRulesToTableItemsOpts): Ru
     ? parseDuration(config.minimumScheduleInterval.value)
     : 0;
   return rules.map((rule, index: number) => {
+    const hasRruleSchedule = getRuleRrule(rule.schedule) !== undefined;
     return {
       ...rule,
       index,
@@ -173,7 +175,9 @@ export function convertRulesToTableItems(opts: ConvertRulesToTableItemsOpts): Ru
         hasAllPrivilege(rule.consumer, ruleTypeIndex.get(rule.ruleTypeId)) &&
         (canExecuteActions || (!canExecuteActions && !rule.actions.length)),
       enabledInLicense: !!ruleTypeIndex.get(rule.ruleTypeId)?.enabledInLicense,
-      showIntervalWarning: parseDuration(rule.schedule.interval) < minimumDuration,
+      showIntervalWarning:
+        !hasRruleSchedule && parseDuration(rule.schedule.interval) < minimumDuration,
+      hasRruleSchedule,
       isInternallyManaged: ruleTypeIndex.get(rule.ruleTypeId)!.isInternallyManaged,
     };
   });
@@ -607,6 +611,19 @@ export const RulesListTable = (props: RulesListTableProps) => {
         truncateText: false,
         'data-test-subj': 'rulesTableCell-interval',
         render: (interval: string, rule: RuleTableItem) => {
+          const rrule = getRuleRrule(rule.schedule);
+          if (rrule) {
+            return (
+              <EuiToolTip content={formatRuleRrule(rrule)}>
+                <span tabIndex={0} data-test-subj={`ruleInterval-rrule-${rule.index}`}>
+                  {i18n.translate(
+                    'xpack.triggersActionsUI.sections.rulesList.rulesListTable.columns.rruleScheduleText',
+                    { defaultMessage: 'Custom' }
+                  )}
+                </span>
+              </EuiToolTip>
+            );
+          }
           const durationString = formatDuration(interval);
           return (
             <>
@@ -825,7 +842,8 @@ export const RulesListTable = (props: RulesListTableProps) => {
                 <EuiFlexGroup justifyContent="flexEnd" gutterSize="xs">
                   {rule.isEditable &&
                   isRuleTypeEditableInContext(rule.ruleTypeId) &&
-                  !rule.isInternallyManaged ? (
+                  !rule.isInternallyManaged &&
+                  !rule.hasRruleSchedule ? (
                     <EuiFlexItem grow={false} data-test-subj="ruleSidebarEditAction">
                       <EuiToolTip
                         content={i18n.translate(

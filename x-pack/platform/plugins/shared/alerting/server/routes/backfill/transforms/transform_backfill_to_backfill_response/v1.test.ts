@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { Frequency } from '@kbn/rrule';
 import type { Backfill } from '../../../../application/backfill/result/types';
 import { transformBackfillToBackfillResponse } from './v1';
 import { backfillInitiator } from '../../../../../common/constants';
@@ -72,6 +73,21 @@ describe('transformBackfillToBackfillResponse', () => {
         start: '2023-11-16T08:00:00.000Z',
         status: 'pending',
         schedule: [{ run_at: '2023-11-16T20:00:00.000Z', interval: '12h', status: 'pending' }],
+      });
+    });
+
+    it('transforms rrule rule schedules into expressions', () => {
+      const result = transformBackfillToBackfillResponse({
+        ...mockBackfillResult,
+        rule: {
+          ...mockBackfillResult.rule,
+          schedule: {
+            rrule: { freq: Frequency.WEEKLY, interval: 1, tzid: 'UTC', byweekday: ['FR'] },
+          },
+        },
+      });
+      expect(result.rule.schedule).toEqual({
+        rrule: { expression: 'FREQ=WEEKLY;BYDAY=FR', timezone: 'UTC' },
       });
     });
   });

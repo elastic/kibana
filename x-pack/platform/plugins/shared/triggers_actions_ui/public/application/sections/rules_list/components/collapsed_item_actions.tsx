@@ -276,7 +276,15 @@ export const CollapsedItemActions: React.FunctionComponent<ComponentOpts> = ({
               ),
             },
             {
-              disabled: !item.isEditable || !isRuleTypeEditableInContext,
+              disabled: !item.isEditable || !isRuleTypeEditableInContext || item.hasRruleSchedule,
+              ...(item.hasRruleSchedule
+                ? {
+                    toolTipContent: i18n.translate(
+                      'xpack.triggersActionsUI.sections.rulesList.collapsedItemActons.editRruleDisabledTooltip',
+                      { defaultMessage: "This rule's schedule can't be edited in the UI" }
+                    ),
+                  }
+                : {}),
               'data-test-subj': 'editRule',
               onClick: () => {
                 setIsPopoverOpen(!isPopoverOpen);

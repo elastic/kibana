@@ -137,17 +137,14 @@ async function updateWithOCC<Params extends RuleParams = never>(
     apiKeyCreatedByUser,
   } = originalRuleSavedObject.attributes;
 
-  const prevInterval = isIntervalSchedule(schedule) ? schedule.interval : undefined;
   const updatedInterval = isIntervalSchedule(data.schedule) ? data.schedule.interval : undefined;
 
   let validationPayload: ValidateScheduleLimitResult = null;
-  // TODO: rrule schedules are not counted towards the schedule limit yet, see
-  // https://github.com/elastic/kibana-team/issues/2683
-  if (enabled && updatedInterval != null && prevInterval !== updatedInterval) {
+  if (enabled && !isEqual(schedule, data.schedule)) {
     validationPayload = await validateScheduleLimit({
       context,
-      ...(prevInterval != null ? { prevInterval } : {}),
-      updatedInterval,
+      ...(schedule != null ? { prevSchedule: schedule } : {}),
+      updatedSchedule: data.schedule,
     });
   }
 

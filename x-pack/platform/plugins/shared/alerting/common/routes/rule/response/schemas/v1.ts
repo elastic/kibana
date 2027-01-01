@@ -27,7 +27,7 @@ import {
   ruleLastRunOutcomeValues as ruleLastRunOutcomeValuesV1,
 } from '../../common/constants/v1';
 import { validateNotifyWhenV1 } from '../../validation';
-import { flappingSchemaV2 } from '../../common';
+import { flappingSchemaV2, ruleScheduleResponseSchemaV1 } from '../../common';
 
 export const actionParamsSchema = schema.recordOf(schema.string(), schema.maybe(schema.any()), {
   meta: {
@@ -585,7 +585,7 @@ export const ruleResponseSchema = schema.object(
           'The name of the application or feature that owns the rule. For example: `alerts`, `apm`, `discover`, `infrastructure`, `logs`, `metrics`, `ml`, `monitoring`, `securitySolution`, `siem`, `stackAlerts`, or `uptime`.',
       },
     }),
-    schedule: intervalScheduleSchema,
+    schedule: ruleScheduleResponseSchemaV1,
     actions: schema.arrayOf(actionSchema),
     params: ruleParamsSchemaV1,
     mapped_params: schema.maybe(mappedParamsSchema),
@@ -695,6 +695,14 @@ export const ruleResponseSchema = schema.object(
 );
 
 /**
+ * Rule response for the create and update APIs, which only accept (and so only return) interval schedules.
+ */
+export const ruleResponseWithIntervalScheduleSchema = ruleResponseSchema.extends(
+  { schedule: intervalScheduleSchema },
+  { meta: { id: 'rule_response_with_interval_schedule' } }
+);
+
+/**
  * This is an internal schema that is used for all of our internal APIs that return a rule response.
  */
 export const ruleResponseInternalSchema = schema.object(
@@ -729,7 +737,7 @@ export const ruleResponseInternalSchema = schema.object(
           'The name of the application or feature that owns the rule. For example: `alerts`, `apm`, `discover`, `infrastructure`, `logs`, `metrics`, `ml`, `monitoring`, `securitySolution`, `siem`, `stackAlerts`, or `uptime`.',
       },
     }),
-    schedule: intervalScheduleSchema,
+    schedule: ruleScheduleResponseSchemaV1,
     actions: schema.arrayOf(actionSchema),
     params: ruleParamsSchemaV1,
     mapped_params: schema.maybe(mappedParamsSchema),

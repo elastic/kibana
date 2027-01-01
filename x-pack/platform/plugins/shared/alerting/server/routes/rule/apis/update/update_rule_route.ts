@@ -17,7 +17,7 @@ import {
   updateRuleParamsExamplesV1,
 } from '../../../../../common/routes/rule/apis/update';
 import type { RuleParamsV1 } from '../../../../../common/routes/rule/response';
-import { ruleResponseSchemaV1 } from '../../../../../common/routes/rule/response';
+import { ruleResponseWithIntervalScheduleSchemaV1 } from '../../../../../common/routes/rule/response';
 import type { Rule } from '../../../../application/rule/types';
 import type { ILicenseState } from '../../../../lib';
 import { RuleTypeDisabledError } from '../../../../lib';
@@ -51,7 +51,7 @@ export const updateRuleRoute = (
         },
         response: {
           200: {
-            body: () => ruleResponseSchemaV1,
+            body: () => ruleResponseWithIntervalScheduleSchemaV1,
             description: 'Indicates a successful call.',
           },
           400: {
