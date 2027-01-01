@@ -55,6 +55,7 @@ import { inferenceMock } from '@kbn/inference-plugin/server/mocks';
 import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import { UserAttributes } from '@kbn/inference-tracing';
+import { CANCELLATION_DEADLINE_MS } from './constants';
 import { collectAndWriteEvents, handleAgentExecution, setUserAttributes } from './execution_runner';
 import {
   EVENT_BATCH_MAX_EVENTS,
@@ -145,6 +146,7 @@ const createTelemetryMocks = () => ({
     reportRoundComplete: jest.fn(),
     reportExecutionComplete: jest.fn(),
     reportRoundError: jest.fn(),
+    reportConversationSnapshot: jest.fn(),
   },
 });
 type TelemetryMocks = ReturnType<typeof createTelemetryMocks>;
@@ -2305,6 +2307,109 @@ describe('handleAgentExecution — interrupted executions', () => {
     expect(reportRoundError).toHaveBeenCalledWith(
       expect.objectContaining({ roundOrigin: undefined })
     );
+  });
+
+  it.each([
+    {
+      ending: 'completes',
+      events: [makeRoundStartedEvent(), makeRoundCompleteEvent()],
+      outcome: 'responded',
+    },
+    {
+      ending: 'fails',
+      events: [makeRoundStartedEvent(), makeRoundInterruptedEvent()],
+      error: new Error('llm exploded'),
+      outcome: 'failed',
+    },
+  ])(
+    'reports a snapshot of the stored conversation once when the run $ending',
+    async ({ events, error, outcome }) => {
+      const conversationClient = echoingClient();
+      stubResolveServices(conversationClient);
+      mockAgentStream(events, 'asyncShared', error);
+      const telemetry = createTelemetryMocks();
+
+      const events$ = await handleAgentExecution({
+        execution: {
+          executionId: 'execution-1',
+          executionMode: AgentExecutionMode.conversation,
+          owner: { id: 'owner-1', username: 'owner' },
+          agentParams: {
+            agentId: 'test-agent',
+            conversationId: 'conversation-1',
+            roundId: 'round-1',
+            conversationOperation: 'UPDATE',
+            receivedAt: '2024-01-01T00:00:00.000Z',
+            nextInput: { message: 'Hello' },
+          },
+        } as never,
+        deps: createDeps({ conversationClient, telemetry }),
+        request: { headers: {} } as never,
+        abortSignal: new AbortController().signal,
+      });
+      await collect(events$);
+
+      const { reportConversationSnapshot } = telemetry.analyticsService;
+      expect(reportConversationSnapshot).toHaveBeenCalledTimes(1);
+      expect(reportConversationSnapshot).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agentId: 'test-agent',
+          conversationId: 'conversation-1',
+          executionId: 'execution-1',
+          outcome,
+        })
+      );
+    }
+  );
+
+  it('reports one snapshot when a cancelled run still has a save in progress', async () => {
+    const conversationClient = echoingClient();
+    const save = conversationClient.replaceRoundEvents.getMockImplementation()!;
+    let finishFirstSave = () => {};
+    conversationClient.replaceRoundEvents.mockImplementationOnce(
+      (...args) =>
+        new Promise((resolve) => {
+          finishFirstSave = () => resolve(save(...args));
+        })
+    );
+    stubResolveServices(conversationClient);
+    mockAgentStream([makeRoundStartedEvent(), makeRoundCompleteEvent()], 'asyncShared');
+    const telemetry = createTelemetryMocks();
+    const abortController = new AbortController();
+
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask'] });
+    try {
+      const events$ = await handleAgentExecution({
+        execution: {
+          executionId: 'execution-1',
+          executionMode: AgentExecutionMode.conversation,
+          owner: { id: 'owner-1', username: 'owner' },
+          agentParams: {
+            agentId: 'test-agent',
+            conversationId: 'conversation-1',
+            roundId: 'round-1',
+            conversationOperation: 'UPDATE',
+            receivedAt: '2024-01-01T00:00:00.000Z',
+            nextInput: { message: 'Hello' },
+          },
+        } as never,
+        deps: createDeps({ conversationClient, telemetry }),
+        request: { headers: {} } as never,
+        abortSignal: abortController.signal,
+      });
+      const collected = collect(events$);
+      await jest.advanceTimersByTimeAsync(10);
+      abortController.abort();
+      await jest.advanceTimersByTimeAsync(CANCELLATION_DEADLINE_MS);
+      await collected;
+      finishFirstSave();
+      await flushMicrotasks();
+    } finally {
+      jest.useRealTimers();
+    }
+
+    expect(conversationClient.replaceRoundEvents).toHaveBeenCalledTimes(2);
+    expect(telemetry.analyticsService.reportConversationSnapshot).toHaveBeenCalledTimes(1);
   });
 
   it('storeConversation=false: nothing is written and the error surfaces unchanged in kind', async () => {

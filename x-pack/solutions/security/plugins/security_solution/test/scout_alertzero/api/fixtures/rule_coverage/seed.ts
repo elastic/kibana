@@ -5,17 +5,21 @@
  * 2.0.
  */
 
+import { SYSTEM_INDICES_SUPERUSER, SYSTEM_INDICES_SUPERUSER_PASSWORD } from '@kbn/es';
+import { SECURITY_SOLUTION_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
 import { CONTEXT_ENGINE_ENABLED_SETTING_ID } from '@kbn/management-settings-ids';
 import type { EsClient } from '@kbn/scout-security';
 import { createDetectionsApi } from '@kbn/security-solution-test-api-clients/scout';
 import { pollFor, spaceUrl } from '../helpers';
-import { expectStatus, type SpaceArgs } from '../review_harness';
+import { expectStatus, INTERNAL_V1_HEADERS, type SpaceArgs } from '../review_harness';
 import { GAP_INDICATOR_INDEX } from './common';
 
 export const GAP_PROCESS_NAME = 'ncat';
 const GAP_EVENT_COUNT = 2;
-/** Errors ELSER returns until it can embed: while it downloads, then while its deployment starts. */
+/** Errors ELSER returns until it can embed: before and while it downloads, then while its deployment starts. */
 const ELSER_NOT_READY = [
+  // On a fresh install, until the first request starts the download.
+  'model cannot be found',
   'Model download task is currently running',
   'not allocated to any nodes',
   'timed out',
@@ -106,6 +110,88 @@ export const deleteCoveringRule = async (
     { headers, kibanaSpace: spaceId }
   );
   expectStatus(`Delete rule ${ruleId}`, deleted);
+};
+
+/** The version of the prebuilt rule asset seeded for a test. */
+export const PREBUILT_RULE_VERSION = 1;
+
+/** Request options for the rule asset index, which only this test user may write to. */
+export const SYSTEM_INDEX_WRITE = {
+  headers: {
+    authorization: `Basic ${Buffer.from(
+      `${SYSTEM_INDICES_SUPERUSER}:${SYSTEM_INDICES_SUPERUSER_PASSWORD}`
+    ).toString('base64')}`,
+  },
+};
+
+export const ruleAssetId = (ruleId: string, version: number): string =>
+  `security-rule:${ruleId}_${version}`;
+
+/**
+ * Writes a prebuilt rule asset for the covering rule, as the prebuilt rules package does. While
+ * any asset exists, installing a prebuilt rule does not fetch the package.
+ */
+export const seedPrebuiltRuleAsset = async (
+  esClient: EsClient,
+  { ruleId, ruleName }: CoveringRule,
+  version = PREBUILT_RULE_VERSION
+): Promise<void> => {
+  const now = new Date().toISOString();
+  await esClient.index(
+    {
+      index: SECURITY_SOLUTION_SAVED_OBJECT_INDEX,
+      id: ruleAssetId(ruleId, version),
+      refresh: 'wait_for',
+      document: {
+        type: 'security-rule',
+        references: [],
+        created_at: now,
+        updated_at: now,
+        'security-rule': {
+          rule_id: ruleId,
+          version,
+          name: ruleName,
+          description: `Detects ${GAP_PROCESS_NAME} processes.`,
+          type: 'query',
+          language: 'kuery',
+          query: `process.name: "${GAP_PROCESS_NAME}"`,
+          index: ['logs-*'],
+          severity: 'medium',
+          risk_score: 47,
+          author: [],
+          license: 'Elastic License v2',
+        },
+      },
+    },
+    SYSTEM_INDEX_WRITE
+  );
+};
+
+/** Installs the prebuilt covering rule outside the review, as an analyst can while the proposal waits. */
+export const installPrebuiltRule = async (
+  { apiClient, headers, spaceId }: SpaceArgs,
+  { ruleId }: CoveringRule,
+  { enabled }: { enabled: boolean }
+): Promise<void> => {
+  const installed = await apiClient.post(
+    spaceUrl('internal/detection_engine/prebuilt_rules/installation/_perform', spaceId),
+    {
+      headers: { ...headers, ...INTERNAL_V1_HEADERS },
+      responseType: 'json',
+      body: {
+        mode: 'SPECIFIC_RULES',
+        rules: [{ rule_id: ruleId, version: PREBUILT_RULE_VERSION }],
+      },
+    }
+  );
+  expectStatus(`Install prebuilt rule ${ruleId}`, installed);
+  if (enabled) {
+    const patched = await createDetectionsApi(apiClient).patchRule(
+      { body: { rule_id: ruleId, enabled: true } },
+      { headers, kibanaSpace: spaceId }
+    );
+    expectStatus(`Enable rule ${ruleId}`, patched);
+  }
 };
 
 /** Writes a pending coverage gap for the space, as Hunt Watch does, and the events behind it. */

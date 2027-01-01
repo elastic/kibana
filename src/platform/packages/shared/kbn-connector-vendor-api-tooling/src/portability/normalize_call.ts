@@ -21,6 +21,15 @@ export interface NormalizedCall {
   readonly bodyType: 'form' | 'text' | undefined;
 }
 
+/** Search parameters as an object, with the values of a repeated one as an array. */
+const fromSearchParams = (params: URLSearchParams): Record<string, unknown> =>
+  Object.fromEntries(
+    [...new Set(params.keys())].map((name) => {
+      const values = params.getAll(name);
+      return [name, values.length > 1 ? values : values[0]];
+    })
+  );
+
 const parseBody = (
   call: RecordedCall
 ): { body: unknown; bodyType: 'form' | 'text' | undefined } => {
@@ -59,8 +68,8 @@ export const normalizeCall = (call: RecordedCall): NormalizedCall => {
   const body = parsed.body === null ? undefined : parsed.body;
   const url = new URL(call.url);
   const query: Record<string, unknown> = {
-    ...Object.fromEntries(url.searchParams),
-    ...(call.params ?? {}),
+    ...fromSearchParams(url.searchParams),
+    ...(call.params instanceof URLSearchParams ? fromSearchParams(call.params) : call.params),
   };
   for (const [key, value] of Object.entries(query)) {
     if (value === undefined) {
