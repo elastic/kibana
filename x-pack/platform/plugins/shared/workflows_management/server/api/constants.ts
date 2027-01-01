@@ -8,3 +8,6 @@
 import type { LicenseType } from '@kbn/licensing-types';
 
 export const REQUIRED_LICENSE_TYPE: LicenseType = 'enterprise';
+
+/** Elasticsearch cluster privilege a user needs to bind, modify or publish a service-account workflow. */
+export const SERVICE_ACCOUNT_WORKFLOW_CLUSTER_PRIVILEGE = 'manage_security';

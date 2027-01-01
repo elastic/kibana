@@ -119,6 +119,16 @@ describe('getWorkflowFormStatus', () => {
     await expect(status(setup(options))).resolves.toEqual({ online: false, reasons: [reason] });
   });
 
+  it('reports service accounts off, not a missing run_as, when both apply', async () => {
+    const deps = setup({ bindingsEnabled: false });
+
+    await expect(status(deps, {}, { definition: undefined })).resolves.toEqual({
+      online: false,
+      reasons: ['service_accounts_disabled'],
+    });
+    expect(deps.serviceAccountBindings.getWorkloadBinding).not.toHaveBeenCalled();
+  });
+
   it('reports a private workflow', async () => {
     await expect(
       status(setup(), {}, { access_control: { access_mode: 'private', entries: [] } })

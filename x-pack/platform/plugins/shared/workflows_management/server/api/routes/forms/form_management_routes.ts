@@ -66,16 +66,20 @@ export function registerFormManagementRoutes({ router, workflowsService }: Route
           const { id: workflowId, formId } = request.params;
           const client = await workflowsService.getFormsClient(request);
           const form = await client.get({ workflowId, formId });
-          const [secret, status] = await Promise.all([
+          const [secret, status, publishCheck] = await Promise.all([
             // Without an encryption key there is no secret. The status names that blocker.
             client.getSecret({ workflowId, formId }).catch((error) => {
               if (error instanceof WorkflowFormsUnavailableError) return null;
               throw error;
             }),
             workflowsService.getWorkflowFormStatus(form, request.spaceId),
+            client.canPublish(),
           ]);
           const url = secret && buildFormUrl(request.basePath, workflowId, formId, secret);
-          return response.ok({ body: { ...form, url, status }, headers: NO_STORE });
+          return response.ok({
+            body: { ...form, url, status, ...publishCheck },
+            headers: NO_STORE,
+          });
         } catch (error) {
           return handleFormError(response, error);
         }

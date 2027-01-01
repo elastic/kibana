@@ -17,6 +17,7 @@ import { nextWorkflowUpdatedAt } from '../../lib/workflow_version';
 import type { WorkflowProperties, WorkflowStorage } from '../../storage/workflow_storage';
 import { unscheduleWorkflowTasks } from '../../task_defs/unschedule_workflow_tasks';
 import type { WorkflowTaskScheduler } from '../../tasks/workflow_task_scheduler';
+import { SERVICE_ACCOUNT_WORKFLOW_CLUSTER_PRIVILEGE } from '../constants';
 
 export const mutateWorkflowToDisabled = (
   source: WorkflowProperties,
@@ -113,7 +114,7 @@ export const disableAllWorkflows = async (params: {
               !canModifyBoundWorkflows
             ) {
               throw Boom.forbidden(
-                'Modifying a service-account workflow requires manage_security.'
+                `Modifying a service-account workflow requires ${SERVICE_ACCOUNT_WORKFLOW_CLUSTER_PRIVILEGE}.`
               );
             }
             return mutateWorkflowToDisabled(hit._source);

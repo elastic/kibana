@@ -41,6 +41,7 @@ import { WorkflowAccessDeniedError } from './workflow_access_denied_error';
 import type { WorkflowCrudService } from './workflow_crud_service';
 import { WorkflowIdentities } from './workflow_identities';
 import { getSavedRunAs } from './workflow_run_as';
+import { SERVICE_ACCOUNT_WORKFLOW_CLUSTER_PRIVILEGE } from '../api/constants';
 import { isIndexNotFoundError } from '../api/lib/es_error_helpers';
 import { getStoredSpaceId } from '../api/lib/workflow_dto_transform';
 import { applyWorkflowVersion, nextWorkflowUpdatedAt } from '../lib/workflow_version';
@@ -156,14 +157,15 @@ export class WorkflowAccessControlService {
       .checkPrivilegesWithRequest(request)
       .atSpace(request.spaceId, {
         kibana: [update],
-        elasticsearch: { cluster: ['manage_security'], index: {} },
+        elasticsearch: { cluster: [SERVICE_ACCOUNT_WORKFLOW_CLUSTER_PRIVILEGE], index: {} },
       });
     return {
       canUpdate: privileges.kibana.some(
         ({ privilege, authorized }) => privilege === update && authorized
       ),
       canBind: privileges.elasticsearch.cluster.some(
-        ({ privilege, authorized }) => privilege === 'manage_security' && authorized
+        ({ privilege, authorized }) =>
+          privilege === SERVICE_ACCOUNT_WORKFLOW_CLUSTER_PRIVILEGE && authorized
       ),
     };
   }

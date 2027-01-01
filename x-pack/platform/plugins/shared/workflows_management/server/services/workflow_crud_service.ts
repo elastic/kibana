@@ -90,6 +90,7 @@ import type {
 } from '../../common/lib/workflow_change_history/types';
 import { getCalledWorkflowIds } from '../../common/lib/workflow_dependents/find_call_sites';
 import { getWorkflowZodSchema } from '../../common/schema';
+import { SERVICE_ACCOUNT_WORKFLOW_CLUSTER_PRIVILEGE } from '../api/constants';
 import {
   fetchOccHitsByIds,
   type OccWorkflowHit,
@@ -2190,7 +2191,9 @@ export class WorkflowCrudService {
       const privileges = await this.deps
         .getCoreStart()
         .elasticsearch.client.asScoped(request)
-        .asCurrentUser.security.hasPrivileges({ cluster: ['manage_security'] });
+        .asCurrentUser.security.hasPrivileges({
+          cluster: [SERVICE_ACCOUNT_WORKFLOW_CLUSTER_PRIVILEGE],
+        });
       canModifyBoundWorkflows = privileges.has_all_requested;
     }
     const result = await disableAllWorkflows({

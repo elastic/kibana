@@ -134,6 +134,7 @@ apiTest.describe(
       });
       expect(form).toHaveStatusCode(200);
       expect(form.body.status).toStrictEqual({ online: true, reasons: [] });
+      expect(form.body.canPublish).toBe(true);
       return { id, path: (form.body.url as string).replace(/^\//, '') };
     };
 

@@ -13,6 +13,7 @@ import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
 import type { WorkflowsExecutionEnginePluginStart } from '@kbn/workflows-execution-engine/server';
 
 import type { IndexWorkflowDocumentOptions, ManagedWorkflowOrphan } from './workflow_occ_types';
+import { SERVICE_ACCOUNT_WORKFLOW_CLUSTER_PRIVILEGE } from '../api/constants';
 import { mutateWorkflowToDisabled } from '../api/lib/workflow_disable_all';
 import { applyWorkflowVersion } from '../lib/workflow_version';
 import type { WorkflowProperties } from '../storage/workflow_storage';
@@ -28,10 +29,12 @@ export const ensureWorkflowServiceAccountMutationAuthorized = async (
   const privileges = await core.elasticsearch.client
     .asScoped(request)
     .asCurrentUser.security.hasPrivileges({
-      cluster: ['manage_security'],
+      cluster: [SERVICE_ACCOUNT_WORKFLOW_CLUSTER_PRIVILEGE],
     });
   if (!privileges.has_all_requested) {
-    throw Boom.forbidden('Modifying a service-account workflow requires manage_security.');
+    throw Boom.forbidden(
+      `Modifying a service-account workflow requires ${SERVICE_ACCOUNT_WORKFLOW_CLUSTER_PRIVILEGE}.`
+    );
   }
   return request;
 };

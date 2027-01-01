@@ -7,7 +7,11 @@
 
 import { buildPath } from '@kbn/core-http-browser';
 import { i18n } from '@kbn/i18n';
-import type { WorkflowFormOfflineReason, WorkflowFormResponse } from '../../../../common/forms';
+import type {
+  WorkflowFormOfflineReason,
+  WorkflowFormPublishCheck,
+  WorkflowFormResponse,
+} from '../../../../common/forms';
 
 export const WORKFLOW_FORM_API_VERSION = { version: '1' } as const;
 
@@ -79,6 +83,70 @@ export const FORM_OFFLINE_REASON_TEXT: Record<WorkflowFormOfflineReason, string>
     defaultMessage: 'The form is not published, so there is no link yet.',
   }),
 };
+
+/**
+ * Shown in place of a publish or unpublish control that the user may not use. Publishing decides
+ * who can run the workflow, so it needs the rights to bind a service account.
+ */
+export const FORM_PUBLISH_PRIVILEGE_TEXT = {
+  publish: i18n.translate('workflows.formShare.publishPrivilege.publish', {
+    defaultMessage: 'Publishing needs a security administrator. Ask one to publish this form.',
+  }),
+  unpublish: i18n.translate('workflows.formShare.publishPrivilege.unpublish', {
+    defaultMessage:
+      'Unpublishing needs a security administrator. Ask one to unpublish this form, or turn off submissions.',
+  }),
+} as const;
+
+/** The same, for a deployment without security. There, no administrator can publish. */
+export const FORM_PUBLISH_SECURITY_OFF_TEXT = {
+  publish: i18n.translate('workflows.formShare.publishSecurityOff.publish', {
+    defaultMessage: 'Publishing needs Elasticsearch security.',
+  }),
+  unpublish: i18n.translate('workflows.formShare.publishSecurityOff.unpublish', {
+    defaultMessage: 'Unpublishing needs Elasticsearch security.',
+  }),
+} as const;
+
+/** Added to a hint that asks for a workflow save, for a user whose save the server refuses. */
+export const FORM_FIX_PRIVILEGE_TEXT = i18n.translate('workflows.formShare.fixPrivilege', {
+  defaultMessage: 'These changes need a security administrator.',
+});
+
+/** Reasons the author fixes with a workflow save. */
+const SAVE_REASONS = new Set<WorkflowFormOfflineReason>([
+  'no_service_account',
+  'not_bound',
+  'service_account_missing',
+  'workflow_invalid',
+  'workflow_private',
+  'workflow_disabled',
+]);
+
+/** Why the user may not publish or unpublish, or undefined when they may. */
+export const getFormPublishBlockText = ({
+  canPublish,
+  cannotPublishReason,
+}: WorkflowFormPublishCheck): typeof FORM_PUBLISH_PRIVILEGE_TEXT | undefined => {
+  if (canPublish) return undefined;
+  return cannotPublishReason === 'security_disabled'
+    ? FORM_PUBLISH_SECURITY_OFF_TEXT
+    : FORM_PUBLISH_PRIVILEGE_TEXT;
+};
+
+/**
+ * The sentence to show with the hints for `reasons`, or undefined when the user can follow them.
+ * Saving a workflow that runs as a service account needs the same rights as publishing.
+ */
+export const getFormFixPrivilegeText = (
+  { canPublish, cannotPublishReason }: WorkflowFormPublishCheck,
+  reasons: readonly WorkflowFormOfflineReason[]
+): string | undefined =>
+  !canPublish &&
+  cannotPublishReason !== 'security_disabled' &&
+  reasons.some((reason) => SAVE_REASONS.has(reason))
+    ? FORM_FIX_PRIVILEGE_TEXT
+    : undefined;
 
 export interface FormShareStatusView {
   label: string;
