@@ -69,6 +69,14 @@ steps:
     connector-id: __MICROSOFT_EXCHANGE_ONLINE_CONNECTOR_ID__
     with:
       mailbox: scout@example.com
+  - name: search_intelligence
+    type: anomali_threatstream.searchIntelligence
+    connector-id: __ANOMALI_THREATSTREAM_CONNECTOR_ID__
+    with:
+      value: evil.example.com
+      valueMatch: contains
+      minConfidence: 80
+      limit: 25
   - name: list_asset_groups
     type: qualys.listAssetGroups
     connector-id: __QUALYS_CONNECTOR_ID__

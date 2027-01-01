@@ -134,5 +134,10 @@
     "category": "permanent",
     "apiType": "no_public_spec",
     "reason": "Netskope publishes its REST API v2 OpenAPI only as a Swagger UI inside each customer tenant (https://yourtenant.goskope.com/apidocs, behind the tenant login); no public spec file exists and the licence of the tenant-served file is unknown, so it is not redistributed."
+  },
+  ".anomali_threatstream": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "Anomali publishes the ThreatStream REST API only as HTML pages on docs.anomali.com (no OpenAPI, Swagger or other machine-readable file, public or in the tenant) and states no licence for them, so there is no spec to record or redistribute."
   }
 }
