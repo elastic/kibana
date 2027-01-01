@@ -8,7 +8,7 @@
 import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { docLinksServiceMock } from '@kbn/core-doc-links-browser-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';
 
 import '../../__jest__/setup_environment';
 import type { RuntimeField } from '../../types';

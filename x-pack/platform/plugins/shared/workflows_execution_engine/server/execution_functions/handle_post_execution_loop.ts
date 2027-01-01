@@ -7,7 +7,7 @@
 
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { Logger } from '@kbn/core/server';
-import { isTerminalStatus } from '@kbn/workflows';
+import { type EsWorkflowExecution, ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import { resumeSyncParentIfNeeded } from './resume_sync_parent_if_needed';
 import {
   drainConcurrencyQueueSlots,
@@ -21,6 +21,7 @@ import {
   getWorkflowWakeTaskId,
   type WorkflowTaskManager,
 } from '../workflow_task_manager/workflow_task_manager';
+import { throwIfWorkflowTaskAborted } from '../workflow_task_shutdown';
 
 export async function handlePostExecutionLoop({
   workflowRunId,
@@ -32,6 +33,8 @@ export async function handlePostExecutionLoop({
   workflowTaskManager,
   meteringService,
   cloudSetup,
+  finalExecution: providedFinalExecution,
+  signal,
 }: {
   workflowRunId: string;
   spaceId: string;
@@ -42,17 +45,22 @@ export async function handlePostExecutionLoop({
   workflowTaskManager?: WorkflowTaskManager;
   meteringService?: WorkflowsMeteringService;
   cloudSetup?: CloudSetup;
+  finalExecution?: EsWorkflowExecution;
+  signal?: AbortSignal;
 }): Promise<void> {
-  const finalExecution = await workflowExecutionRepository
-    .getWorkflowExecutionById(workflowRunId, spaceId)
-    .catch((err) => {
-      logger.warn(
-        `Failed to fetch execution after loop (execution=${workflowRunId}): ${
-          err instanceof Error ? err.message : String(err)
-        }`
-      );
-      return null;
-    });
+  throwIfWorkflowTaskAborted(signal);
+  const finalExecution =
+    providedFinalExecution ??
+    (await workflowExecutionRepository
+      .getWorkflowExecutionById(workflowRunId, spaceId)
+      .catch((err) => {
+        logger.warn(
+          `Failed to fetch execution after loop (execution=${workflowRunId}): ${
+            err instanceof Error ? err.message : String(err)
+          }`
+        );
+        return null;
+      }));
 
   if (!finalExecution) return;
 
@@ -72,9 +80,11 @@ export async function handlePostExecutionLoop({
       // Waiting for the group lock holds this run's Task Manager slot, so only identity-failure
       // cleanup, which must know whether the drain failed, waits for it.
       if (finalExecution.context?.serviceAccountFailureCleanupPending) {
+        throwIfWorkflowTaskAborted(signal);
         try {
-          await drainConcurrencyQueueSlots(drainParams);
+          await drainConcurrencyQueueSlots({ ...drainParams, signal });
         } catch (drainErr) {
+          throwIfWorkflowTaskAborted(signal);
           queueCleanupFailed = true;
           logger.debug(
             `Concurrency queue drain after terminal failed for execution ${workflowRunId}: ${
@@ -89,6 +99,7 @@ export async function handlePostExecutionLoop({
   }
 
   if (finalExecution) {
+    throwIfWorkflowTaskAborted(signal);
     await resumeSyncParentIfNeeded({
       childExecution: finalExecution,
       throwOnFailure: finalExecution.context?.serviceAccountFailureCleanupPending === true,
@@ -98,10 +109,12 @@ export async function handlePostExecutionLoop({
       stepExecutionRepository,
       workflowTaskManager,
       logger,
+      signal,
     });
   }
 
   if (meteringService && finalExecution) {
+    throwIfWorkflowTaskAborted(signal);
     void meteringService.reportWorkflowExecution(finalExecution, cloudSetup).catch((err) => {
       logger.warn(
         `Failed to report metering (execution=${workflowRunId}): ${
@@ -116,13 +129,30 @@ export async function handlePostExecutionLoop({
         `Concurrency queue cleanup is still pending for workflow execution ${workflowRunId}.`
       );
     }
+    throwIfWorkflowTaskAborted(signal);
     await workflowExecutionRepository.updateWorkflowExecution({
       id: finalExecution.id,
       context: { ...finalExecution.context, serviceAccountFailureCleanupPending: false },
     });
   }
 
+  // Cancellation can arrive before the step schedules its wake task.
+  if (
+    finalExecution.cancelRequested &&
+    (finalExecution.status === ExecutionStatus.WAITING_FOR_INPUT ||
+      finalExecution.status === ExecutionStatus.WAITING_FOR_CHILD)
+  ) {
+    await workflowTaskManager?.runExistingResumeTask(workflowRunId).catch((err) => {
+      logger.warn(
+        `Failed to wake workflow ${workflowRunId} for cancellation: ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
+    });
+  }
+
   if (isTerminalStatus(finalExecution.status) && workflowTaskManager) {
+    throwIfWorkflowTaskAborted(signal);
     // Best-effort: the retained wake task removes anything left behind once the execution is terminal.
     // It is left for its own run to delete, since removing it here races its Task Manager claim.
     await workflowTaskManager

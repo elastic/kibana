@@ -13,10 +13,9 @@
   "kbn_references": [
     "@kbn/config-schema",
     "@kbn/logging",
-    "@kbn/core-base-server-internal",
+    "@kbn/core-base-server",
     "@kbn/core-execution-context-common",
     "@kbn/core-execution-context-server",
-    "@kbn/core-base-server-mocks",
     "@kbn/core-logging-server-mocks",
   ],
   "exclude": [

@@ -114,6 +114,27 @@ describe('recordActions', () => {
     });
   });
 
+  it('counts the operations of one run, not those of alternative runs', async () => {
+    const { operations, operationsPerRun } = await recordActions({
+      connector: {
+        ...connector,
+        actions: {
+          listOrGet: action(z.object({ id: z.string().optional() }), async ({ client }, { id }) => {
+            await client.get(id === undefined ? `${V1}/items` : `${V1}/items/${id}`);
+          }),
+          listThenGet: action(z.object({}), async ({ client }) => {
+            await client.get(`${V1}/items`);
+            await client.get(`${V1}/items/1`);
+          }),
+        },
+      },
+      specs,
+    });
+
+    expect(operations.listOrGet).toHaveLength(2);
+    expect(operationsPerRun).toEqual({ listOrGet: 1, listThenGet: 2 });
+  });
+
   it('records the properties requests expand, by source', async () => {
     const { expanded } = await recordActions({
       connector: {
@@ -444,6 +465,25 @@ describe('recordActions', () => {
 
       expect(operations.basicOnly).toEqual([{ source: 'v1', method: 'get', path: '/items' }]);
       expect(findings).not.toContainEqual(expect.objectContaining({ action: 'basicOnly' }));
+    });
+
+    it('skips the auth types an action does not support', async () => {
+      const { operations } = await recordActions({
+        connector: {
+          ...multiAuth,
+          actions: {
+            basicOnly: {
+              ...action(z.object({}), async ({ client, secrets }) => {
+                await client.get(`${V1}/${secrets?.authType === 'basic' ? 'items' : 'unknown'}`);
+              }),
+              supportedAuthTypes: ['basic'],
+            },
+          },
+        },
+        specs: multiAuthSpecs,
+      });
+
+      expect(operations.basicOnly).toEqual([{ source: 'v1', method: 'get', path: '/items' }]);
     });
 
     it('reports an action that sends no request under any auth type', async () => {

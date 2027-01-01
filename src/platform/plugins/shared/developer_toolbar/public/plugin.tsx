@@ -12,7 +12,7 @@ import React, { Suspense, lazy } from 'react';
 import type { CoreSetup, CoreStart, Plugin, PluginInitializerContext } from '@kbn/core/public';
 import type { InternalChromeStart } from '@kbn/core-chrome-browser-internal-types';
 import type { InternalFeatureFlagsStart } from '@kbn/core-feature-flags-browser';
-import type { InternalThemeServiceStart } from '@kbn/core-theme-browser-internal-types';
+import type { InternalThemeServiceStart } from '@kbn/core-theme-browser/internal';
 
 import { BehaviorSubject } from 'rxjs';
 import { type DeveloperToolbarItemProps } from '@kbn/developer-toolbar';

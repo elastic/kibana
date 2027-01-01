@@ -142,6 +142,12 @@ const putScheduledDiscoverySettingsRoute = createServerRoute({
       );
     }
 
+    if (nextEnabled && (await maintenanceService?.isDiscoveryRetired({ request }))) {
+      throw new FeatureNotEnabledError(
+        'Scheduled discovery is off in this space: the detection engine watches it now'
+      );
+    }
+
     // Feature toggles are owned by Pause/Resume while paused — no edits allowed
     // (enable, disable, or config-only updates).
     if (scheduledDiscovery.enabled !== undefined || spaceKeys.length > 0) {

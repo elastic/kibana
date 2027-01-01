@@ -5,18 +5,22 @@
  * 2.0.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   EuiButton,
   EuiButtonEmpty,
+  EuiContextMenuItem,
+  EuiContextMenuPanel,
   EuiFlexGroup,
   EuiFlexItem,
   EuiPageTemplate,
+  EuiPopover,
   EuiSpacer,
   EuiText,
 } from '@elastic/eui';
 import type { HttpStart } from '@kbn/core/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
+import { i18n } from '@kbn/i18n';
 import { KbnInfoCallout } from '@kbn/ui-callout';
 import {
   createHttpServiceAccountsApi,
@@ -24,6 +28,11 @@ import {
 } from '@kbn/nightshift-shared';
 import { DETECTION_ENGINE_API_PATH } from '../../common/constants';
 import { JUDGE_CASE_REPLAY_PATH } from '../../common/judge_case_replay';
+import type {
+  SequentialTriageReplayResponse,
+  TriagerReplayResponse,
+} from '../../common/triager_replay';
+import { TRIAGER_REPLAY_PATH } from '../../common/triager_replay';
 import type { JudgeCaseReplayResponse } from '../../common/judge_case_replay';
 import type { ReconcileRulesResponse } from '../../common/reconcile';
 import type { DetectionEngineEnableBody } from '../../common/service_account';
@@ -41,14 +50,16 @@ import { useLiveSignals } from './signals/use_live_signals';
 interface EngineAction {
   id: string;
   label: string;
-  run: (http: HttpStart) => Promise<ActionOutcome>;
+  run: (http: HttpStart, signal?: AbortSignal) => Promise<ActionOutcome>;
 }
 
 function getEngineActions({ isServerless }: { isServerless: boolean }): EngineAction[] {
   return [
     {
       id: 'service_account_status',
-      label: 'Service account status',
+      label: i18n.translate('xpack.nightshiftDetection.inspector.serviceAccountStatusButtonLabel', {
+        defaultMessage: 'Service account status',
+      }),
       run: async (http) => ({
         view: 'raw',
         response: await http.get(`${DETECTION_ENGINE_API_PATH}/service_account`),
@@ -56,22 +67,30 @@ function getEngineActions({ isServerless }: { isServerless: boolean }): EngineAc
     },
     {
       id: 'set_up_space',
-      label: 'Set up this space',
+      label: i18n.translate('xpack.nightshiftDetection.inspector.setUpSpaceButtonLabel', {
+        defaultMessage: 'Set up this space',
+      }),
       run: async (http) => ({ view: 'raw', response: await setUpSpace({ http, isServerless }) }),
     },
     {
       id: 'tick',
-      label: 'Tick',
+      label: i18n.translate('xpack.nightshiftDetection.inspector.tickButtonLabel', {
+        defaultMessage: 'Tick',
+      }),
       run: (http) => tick({ http, skipBacklog: false }),
     },
     {
       id: 'tick_skip_backlog',
-      label: 'Tick, skip backlog',
+      label: i18n.translate('xpack.nightshiftDetection.inspector.skipBacklogButtonLabel', {
+        defaultMessage: 'Tick, skip backlog',
+      }),
       run: (http) => tick({ http, skipBacklog: true }),
     },
     {
       id: 'reconcile',
-      label: 'Reconcile rules',
+      label: i18n.translate('xpack.nightshiftDetection.inspector.reconcileRulesButtonLabel', {
+        defaultMessage: 'Reconcile rules',
+      }),
       run: async (http) => ({
         view: 'reconcile',
         response: await http.post<ReconcileRulesResponse>(
@@ -79,12 +98,45 @@ function getEngineActions({ isServerless }: { isServerless: boolean }): EngineAc
         ),
       }),
     },
+  ];
+}
+
+function getTriageActions(): EngineAction[] {
+  return [
     {
       id: 'cases',
-      label: 'Cases',
+      label: i18n.translate('xpack.nightshiftDetection.inspector.casesButtonLabel', {
+        defaultMessage: 'Inspect detection cases',
+      }),
       run: async (http) => ({
         view: 'cases',
         response: await http.post<JudgeCaseReplayResponse>(JUDGE_CASE_REPLAY_PATH),
+      }),
+    },
+    {
+      // This action can call the judge.
+      id: 'triager',
+      label: i18n.translate('xpack.nightshiftDetection.inspector.triageNewestSignalsButtonLabel', {
+        defaultMessage: 'Run batch triage',
+      }),
+      run: async (http) => ({
+        view: 'raw',
+        response: await http.post<TriagerReplayResponse>(TRIAGER_REPLAY_PATH, {
+          body: JSON.stringify({ sequential: false }),
+        }),
+      }),
+    },
+    {
+      id: 'sequentialTriage',
+      label: i18n.translate('xpack.nightshiftDetection.inspector.sequentialTriageButtonLabel', {
+        defaultMessage: 'Run sequential triage (dry run)',
+      }),
+      run: async (http, signal) => ({
+        view: 'sequentialTriage',
+        response: await http.post<SequentialTriageReplayResponse>(TRIAGER_REPLAY_PATH, {
+          body: JSON.stringify({ sequential: true }),
+          signal,
+        }),
       }),
     },
   ];
@@ -161,14 +213,24 @@ export function InspectorPage({
   discoverLinks,
 }: InspectorPageProps) {
   const engineActions = getEngineActions({ isServerless });
+  const triageActions = getTriageActions();
+  const triageMenuLabel = i18n.translate('xpack.nightshiftDetection.inspector.triageMenuLabel', {
+    defaultMessage: 'Triage',
+  });
+  const [isTriageOpen, setTriageOpen] = useState(false);
   const [runningActionId, setRunningActionId] = useState<string | null>(null);
+  const [dryRunController, setDryRunController] = useState<AbortController>();
   const [results, setResults] = useState<ActionResult[]>([]);
   const [isLive, setIsLive] = useState(true);
   const liveSignals = useLiveSignals({ data, spaceId, isLive });
   const engineRuns = useEngineRuns({ http, isLive });
 
+  useEffect(() => () => dryRunController?.abort(), [dryRunController]);
+
   const handleRunAction = async (action: EngineAction) => {
     setRunningActionId(action.id);
+    const controller = action.id === 'sequentialTriage' ? new AbortController() : undefined;
+    if (controller) setDryRunController(controller);
     const startedAt = new Date();
     const record = (ok: boolean, outcome: ActionOutcome) =>
       setResults((previous) => [
@@ -184,14 +246,17 @@ export function InspectorPage({
       ]);
 
     try {
-      record(true, await action.run(http));
+      record(true, await action.run(http, controller?.signal));
       // A tick may have written signals; show them without waiting for the next read.
       liveSignals.refresh();
     } catch (error) {
-      record(false, { view: 'raw', response: toErrorResponse(error) });
+      if (!controller?.signal.aborted) {
+        record(false, { view: 'raw', response: toErrorResponse(error) });
+      }
     } finally {
       // A tick that fails still writes a failed run, the one most worth reading.
       engineRuns.refresh();
+      setDryRunController(undefined);
       setRunningActionId(null);
     }
   };
@@ -199,7 +264,9 @@ export function InspectorPage({
   return (
     <EuiPageTemplate data-test-subj="nightshiftDetectionInspector" restrictWidth={false}>
       <EuiPageTemplate.Header
-        pageTitle="Detection engine inspector"
+        pageTitle={i18n.translate('xpack.nightshiftDetection.inspector.pageTitle', {
+          defaultMessage: 'Detection engine inspector',
+        })}
         rightSideItems={[
           <HealthBadge key="health" health={engineRuns.health} error={engineRuns.healthError} />,
           ...(discoverLinks
@@ -210,7 +277,9 @@ export function InspectorPage({
                   href={discoverLinks.getSignalsHref({ from: 'now-24h', to: 'now' })}
                   data-test-subj="nightshiftDetectionInspectorSignalsLink"
                 >
-                  Signals of the last 24 hours in Discover
+                  {i18n.translate('xpack.nightshiftDetection.inspector.openSignalsLinkText', {
+                    defaultMessage: 'Signals of the last 24 hours in Discover',
+                  })}
                 </EuiButtonEmpty>,
               ]
             : []),
@@ -219,7 +288,10 @@ export function InspectorPage({
       <EuiPageTemplate.Section>
         <KbnInfoCallout
           size="s"
-          title="Temporary page for the engine's developers. Ticks and reconciles run as this space's detection service account; the page is deleted before the engine ships on."
+          title={i18n.translate('xpack.nightshiftDetection.inspector.developerCalloutTitle', {
+            defaultMessage:
+              'Ticks and reconciliations run as the detection service account for this space.',
+          })}
         />
         <EuiSpacer />
         <EuiFlexGroup gutterSize="s" wrap responsive={false}>
@@ -235,6 +307,53 @@ export function InspectorPage({
               </EuiButton>
             </EuiFlexItem>
           ))}
+          <EuiFlexItem grow={false}>
+            <EuiPopover
+              aria-label={triageMenuLabel}
+              isOpen={isTriageOpen}
+              closePopover={() => setTriageOpen(false)}
+              panelPaddingSize="none"
+              button={
+                <EuiButton
+                  data-test-subj="nightshiftDetectionInspectorTriageMenu"
+                  iconType="chevronSingleDown"
+                  iconSide="right"
+                  isLoading={triageActions.some(({ id }) => id === runningActionId)}
+                  isDisabled={runningActionId !== null}
+                  onClick={() => setTriageOpen((open) => !open)}
+                >
+                  {triageMenuLabel}
+                </EuiButton>
+              }
+            >
+              <EuiContextMenuPanel
+                items={triageActions.map((action) => (
+                  <EuiContextMenuItem
+                    key={action.id}
+                    data-test-subj={`nightshiftDetectionInspectorAction-${action.id}`}
+                    onClick={() => {
+                      setTriageOpen(false);
+                      void handleRunAction(action);
+                    }}
+                  >
+                    {action.label}
+                  </EuiContextMenuItem>
+                ))}
+              />
+            </EuiPopover>
+          </EuiFlexItem>
+          {dryRunController && (
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                data-test-subj="nightshiftDetectionInspectorCancelDryRun"
+                onClick={() => dryRunController.abort()}
+              >
+                {i18n.translate('xpack.nightshiftDetection.inspector.cancelSequentialDryRun', {
+                  defaultMessage: 'Cancel dry run',
+                })}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+          )}
         </EuiFlexGroup>
         <EuiSpacer />
         <RunsPanel engineRuns={engineRuns} />
@@ -248,7 +367,11 @@ export function InspectorPage({
         <EuiSpacer />
         {results.length === 0 ? (
           <EuiText color="subdued" size="s">
-            <p>Nothing run yet in this session.</p>
+            <p>
+              {i18n.translate('xpack.nightshiftDetection.inspector.noResultsDescription', {
+                defaultMessage: 'Nothing run yet in this session.',
+              })}
+            </p>
           </EuiText>
         ) : (
           results.map((result) => (

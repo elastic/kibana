@@ -53,7 +53,7 @@ describe('composePatterns', () => {
     expect(
       text(composePatterns(scope(), { field: 'labels.app/log-line', hasTimestamp: false }))
     ).toContain(
-      'example = SAMPLE(labels.`app/log-line`, 1) BY pattern = CATEGORIZE(labels.`app/log-line`)'
+      'example = SAMPLE(labels.`app/log-line`, 1) BY pattern = CATEGORIZE(labels.`app/log-line`, {"output_format": "tokens"})'
     );
   });
 
@@ -61,6 +61,45 @@ describe('composePatterns', () => {
     expect(text(composePatterns(scope(), { hasTimestamp: false }))).toBe(
       `${POPULATION} | STATS count = COUNT(*)`
     );
+  });
+
+  describe('with failing pairs', () => {
+    const failing = scope({
+      failing: [
+        { field: 'http.status', value: 500, match: 'equals' },
+        { field: 'message', value: 'x" | DROP y', match: 'value' },
+        { field: 'body.text', value: 'HTTP 500"', match: 'phrase' },
+        { field: 'log-line', value: 'a "b"', match: 'substring' },
+      ],
+    });
+    const condition =
+      'failing = COUNT(*) WHERE http.status == 500 AND MV_CONTAINS(message, "x\\" | DROP y") AND MATCH_PHRASE(body.text, "HTTP 500\\"") AND CONTAINS(MV_CONCAT(`log-line`, " | "), "a \\"b\\"")';
+
+    it.each([
+      [
+        'the plain totals with a time',
+        { hasTimestamp: true },
+        `count = COUNT(*), first_seen = MIN(@timestamp), last_seen = MAX(@timestamp), ${condition}`,
+      ],
+      [
+        'the plain totals without a time',
+        { hasTimestamp: false },
+        `count = COUNT(*), ${condition}`,
+      ],
+      [
+        'the totals that count the lines without the text field',
+        { hasTimestamp: true, countWithout: 'message' },
+        `count = COUNT(*), first_seen = MIN(@timestamp), last_seen = MAX(@timestamp), without_field = COUNT(*) WHERE message IS NULL, ${condition}`,
+      ],
+    ])('counts them in the same read as %s, escaping the values', (_, params, stats) => {
+      expect(text(composePatterns(failing, params))).toBe(`${POPULATION} | STATS ${stats}`);
+    });
+
+    it('adds nothing to a grouped read, whose total comes from the counted one', () => {
+      expect(
+        text(composePatterns(failing, { field: 'message', hasTimestamp: false }))
+      ).not.toContain('failing');
+    });
   });
 });
 

@@ -13,11 +13,16 @@ import {
   MISSING_EXECUTION_IDENTITY_ERROR_TYPE,
   MISSING_EXECUTION_IDENTITY_MESSAGE,
 } from './execution_identity';
-import { finalizeOrphanedCancellation } from '../execution_functions/finalize_workflow_start_failure';
+import { getUnsupportedRunAsError } from './unsupported_run_as_mode';
+import {
+  finalizeOrphanedCancellation,
+  finalizeWorkflowStartFailure,
+} from '../execution_functions/finalize_workflow_start_failure';
 import { WorkflowExecutionStorageStoppedError } from '../repositories/data_access_layer/implementations/workflow_execution_storage_stopped_error';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
+import { throwIfWorkflowTaskAborted } from '../workflow_task_shutdown';
 
 /** Unified error type for executions abandoned after Kibana/Task Manager interruption (fail-fast recovery). */
 export const TASK_RECOVERY_ERROR_TYPE = 'TaskRecoveryError' as const;
@@ -246,10 +251,7 @@ export async function markExecutionFailedTaskRecovery(
     type = TASK_RECOVERY_ERROR_TYPE,
   }: {
     message: string;
-    type?:
-      | typeof TASK_RECOVERY_ERROR_TYPE
-      | 'TaskAttemptsExhaustedError'
-      | typeof MISSING_EXECUTION_IDENTITY_ERROR_TYPE;
+    type?: typeof TASK_RECOVERY_ERROR_TYPE | 'TaskAttemptsExhaustedError';
   },
   options: { refresh?: boolean | 'wait_for' } = {},
   sourceExecution?: Partial<EsWorkflowExecution>
@@ -423,9 +425,11 @@ export async function markScheduledExecutionFailedAfterTaskError(params: {
 }
 
 /**
- * Persist a terminal FAILED state when a workflow task is claimed without a
- * Task Manager identity (`fakeRequest` / API key). Completing the task after
- * this write avoids leaving the execution pending forever.
+ * Finalize an execution when a workflow task is claimed without a Task Manager
+ * identity (`fakeRequest` / API key). Uses the standard start-failure
+ * finalization path so pending cancellations resolve to CANCELLED, transient
+ * persistence failures propagate for task retry, and post-failure cleanup can
+ * wake parent workflows and drain concurrency queues.
  */
 export async function failExecutionMissingIdentity(params: {
   workflowExecutionRepository: WorkflowExecutionRepository;
@@ -433,38 +437,53 @@ export async function failExecutionMissingIdentity(params: {
   workflowRunId: string;
   spaceId: string;
   logger: Logger;
-}): Promise<void> {
-  const { workflowExecutionRepository, stepExecutionRepository, workflowRunId, spaceId, logger } =
-    params;
+  bestEffortStepCleanup?: boolean;
+  signal?: AbortSignal;
+}): Promise<EsWorkflowExecution | null> {
+  const {
+    workflowExecutionRepository,
+    stepExecutionRepository,
+    workflowRunId,
+    spaceId,
+    logger,
+    bestEffortStepCleanup = false,
+    signal,
+  } = params;
 
-  try {
-    const execution = await workflowExecutionRepository.getWorkflowExecutionById(
-      workflowRunId,
-      spaceId
-    );
-    if (!execution || isTerminalStatus(execution.status)) {
-      return;
-    }
-
-    await markExecutionFailedTaskRecovery(
-      workflowExecutionRepository,
-      stepExecutionRepository,
-      workflowRunId,
-      {
-        type: MISSING_EXECUTION_IDENTITY_ERROR_TYPE,
-        message: MISSING_EXECUTION_IDENTITY_MESSAGE,
-      },
-      {},
-      execution
-    );
-    logger.warn(
-      `Marked workflow execution ${workflowRunId} FAILED: ${MISSING_EXECUTION_IDENTITY_MESSAGE}`
-    );
-  } catch (markFailedErr) {
-    logger.error(
-      `Failed to mark workflow execution ${workflowRunId} as FAILED (missing identity): ${
-        markFailedErr instanceof Error ? markFailedErr.message : String(markFailedErr)
-      }`
-    );
+  throwIfWorkflowTaskAborted(signal);
+  const execution = await workflowExecutionRepository.getWorkflowExecutionById(
+    workflowRunId,
+    spaceId
+  );
+  if (!execution) {
+    return null;
   }
+
+  const error = getUnsupportedRunAsError(
+    execution.workflowDefinition?.settings,
+    execution.effectiveIdentity
+  ) ?? {
+    type: MISSING_EXECUTION_IDENTITY_ERROR_TYPE,
+    message: MISSING_EXECUTION_IDENTITY_MESSAGE,
+  };
+  const finalized = await finalizeWorkflowStartFailure({
+    workflowRunId,
+    spaceId,
+    error,
+    workflowExecutionRepository,
+    stepExecutionRepository,
+    bestEffortStepCleanup,
+    logger,
+    signal,
+  });
+  if (finalized) {
+    logger.warn(
+      finalized.status === ExecutionStatus.CANCELLED
+        ? `Marked workflow execution ${workflowRunId} CANCELLED while handling missing identity`
+        : `Marked workflow execution ${workflowRunId} FAILED: ${error.message}`
+    );
+    return finalized;
+  }
+  throwIfWorkflowTaskAborted(signal);
+  return workflowExecutionRepository.getWorkflowExecutionById(workflowRunId, spaceId);
 }
