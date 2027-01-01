@@ -184,6 +184,23 @@ describe('Task Manager execution credentials (integration)', () => {
     expect((rawSo.attributes.secrets as string).length).toBeGreaterThan(20);
     expect(rawSo.attributes.secrets).not.toContain(firstKeyId);
 
+    const scan = async (client: ExecutionCredentialClientContract) => {
+      const items = [];
+      for await (const page of client.scanMetadata({ pageSize: 1, maxPages: 1 })) {
+        items.push(...page);
+      }
+      return items;
+    };
+    expect(await scan(credentials)).toStrictEqual([
+      {
+        id: credentialId,
+        spaceId: 'default',
+        params: binding.params,
+        updatedAt: expect.any(String),
+      },
+    ]);
+    expect(await scan(otherOwnerCredentials)).toEqual([]);
+
     // 2. withRequest authenticates against real Elasticsearch and resolves via real getCurrentUser
     const authUsername = await credentials.withRequest(
       credentialId,

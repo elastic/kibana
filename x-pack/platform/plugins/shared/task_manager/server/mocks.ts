@@ -16,6 +16,9 @@ const createCredentialClientMock = (): jest.Mocked<ExecutionCredentialClientCont
   create: jest.fn().mockResolvedValue(undefined),
   replace: jest.fn().mockResolvedValue(undefined),
   removeIfExists: jest.fn().mockResolvedValue(undefined),
+  scanMetadata: jest.fn().mockImplementation(async function* () {
+    yield* [];
+  }),
   withRequest: jest.fn(),
 });
 

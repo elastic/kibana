@@ -140,6 +140,125 @@ describe('ExecutionCredentialStore', () => {
     });
   });
 
+  describe('scanMetadata', () => {
+    const options = { pageSize: 1, maxPages: 2 };
+    const setupScan = (id = STORED_ID, ownerType = OWNER_TYPE) => {
+      const context = setupStore({ registerEsoClient: false });
+      const close = jest.fn().mockResolvedValue(undefined);
+      const read = jest.fn();
+      context.credentialSoClient.createPointInTimeFinder.mockReturnValue({
+        close,
+        async *find() {
+          for (const currentId of [id, STORED_ID + ':2', STORED_ID + ':3']) {
+            read();
+            yield {
+              page: 1,
+              per_page: 1,
+              total: 3,
+              saved_objects: [
+                {
+                  id: currentId,
+                  type: EXECUTION_CREDENTIAL_SO_NAME,
+                  references: [],
+                  score: 0,
+                  attributes: {
+                    ownerType,
+                    spaceId: 'team-a',
+                    params: BASE_PARAMS,
+                    secrets: 'excluded',
+                    apiKeys: { esKeyId: 'excluded' },
+                  },
+                  updated_at: '2026-01-01T00:00:00.000Z',
+                },
+              ],
+            };
+          }
+        },
+      });
+      return { ...context, read, close };
+    };
+
+    it('projects only binding metadata, preserves colons in IDs and stops before an extra read', async () => {
+      const { client, credentialSoClient, read, close } = setupScan();
+      const pages = [];
+      for await (const page of client.scanMetadata(options)) pages.push(page);
+      const metadata = {
+        spaceId: 'team-a',
+        params: BASE_PARAMS,
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      };
+      expect(pages).toStrictEqual([
+        [{ ...metadata, id: CREDENTIAL_ID }],
+        [{ ...metadata, id: CREDENTIAL_ID + ':2' }],
+      ]);
+      expect(credentialSoClient.createPointInTimeFinder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: EXECUTION_CREDENTIAL_SO_NAME,
+          fields: ['ownerType', 'spaceId', 'params'],
+          perPage: 1,
+        })
+      );
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it('propagates a failed page read and closes the snapshot', async () => {
+      const { client, read, close } = setupScan();
+      const failure = new Error('search failed');
+      read.mockImplementationOnce(() => {
+        throw failure;
+      });
+      await expect(client.scanMetadata(options)[Symbol.asyncIterator]().next()).rejects.toBe(
+        failure
+      );
+      expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it('closes the snapshot when a caller stops early', async () => {
+      const { client, read, close } = setupScan();
+      for await (const page of client.scanMetadata(options)) {
+        expect(page).toHaveLength(1);
+        break;
+      }
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      [STORED_ID, 'other'],
+      [toExecutionCredentialStoredId('other', CREDENTIAL_ID), OWNER_TYPE],
+    ])('refuses inconsistent owner metadata for %s and %s', async (id, ownerType) => {
+      const { client, close } = setupScan(id, ownerType);
+      await expect(client.scanMetadata(options)[Symbol.asyncIterator]().next()).rejects.toThrow(
+        ExecutionCredentialError
+      );
+      expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      [0, 1],
+      [1, 0],
+      [101, 1],
+      [1, 101],
+      [1.5, 1],
+      [1, NaN],
+    ])('rejects invalid limits %s and %s before querying', async (pageSize, maxPages) => {
+      const { client, credentialSoClient } = setupStore();
+      await expect(
+        client.scanMetadata({ pageSize, maxPages })[Symbol.asyncIterator]().next()
+      ).rejects.toThrow(RangeError);
+      expect(credentialSoClient.createPointInTimeFinder).not.toHaveBeenCalled();
+    });
+
+    it('rejects unregistered owners before querying', async () => {
+      const { client, credentialSoClient } = setupStore({ registeredOwners: new Set() });
+      await expect(client.scanMetadata(options)[Symbol.asyncIterator]().next()).rejects.toThrow(
+        'not registered'
+      );
+      expect(credentialSoClient.createPointInTimeFinder).not.toHaveBeenCalled();
+    });
+  });
+
   describe('create', () => {
     it('grants ES and UIAM keys and stores an owner-prefixed ExecutionCredential saved object', async () => {
       const { client, coreStart, credentialSoClient, apiKeyStrategy } = setupStore();

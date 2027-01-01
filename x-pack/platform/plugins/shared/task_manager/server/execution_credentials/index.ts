@@ -15,5 +15,7 @@ export {
 export type {
   ExecutionCredentialClientContract,
   ExecutionCredentialExpectation,
+  ExecutionCredentialMetadata,
+  ExecutionCredentialScanOptions,
   ExecutionCredentialWriteOpts,
 } from './types';

@@ -77,6 +77,8 @@ export {
 export type {
   ExecutionCredentialClientContract,
   ExecutionCredentialExpectation,
+  ExecutionCredentialMetadata,
+  ExecutionCredentialScanOptions,
   ExecutionCredentialWriteOpts,
 } from './execution_credentials';
 
