@@ -137,20 +137,25 @@ describe('getOptionDisplayLabel', () => {
   it('regenerates a display-form label from bounds, honouring timePrecision', () => {
     const start = '2026-05-25T00:00:00.000Z';
     const end = '2026-05-27T23:59:59.999Z';
+    jest.useFakeTimers().setSystemTime(new Date(2026, 4, 26, 12));
 
-    // A frozen, full-precision display label is ignored in favour of the bounds,
-    // so the list uses the → delimiter and respects the current timePrecision.
-    expect(
-      getOptionDisplayLabel(
-        { start, end, label: 'May 25, 00:00:00.000 → May 27, 23:59:59.999' },
-        { timePrecision: 'm' }
-      )
-    ).toBe(
-      `${moment.utc(start).local().format('MMM D, HH:mm')} → ${moment
-        .utc(end)
-        .local()
-        .format('MMM D, HH:mm')}`
-    );
+    try {
+      // A frozen, full-precision display label is ignored in favour of the bounds,
+      // so the list uses the → delimiter and respects the current timePrecision.
+      expect(
+        getOptionDisplayLabel(
+          { start, end, label: 'May 25, 00:00:00.000 → May 27, 23:59:59.999' },
+          { timePrecision: 'm' }
+        )
+      ).toBe(
+        `${moment.utc(start).local().format('MMM D, HH:mm')} → ${moment
+          .utc(end)
+          .local()
+          .format('MMM D, HH:mm')}`
+      );
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('regenerates an input-form label into display form (→ delimiter)', () => {
