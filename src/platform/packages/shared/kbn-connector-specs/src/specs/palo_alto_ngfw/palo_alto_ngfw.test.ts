@@ -233,21 +233,14 @@ describe('list actions return one window of the list', () => {
   );
 
   it.each(cases)(
-    '%s returns limit entries from offset with total and truncated',
+    '%s returns at most limit entries and tells whether more follow',
     async (name, input, inner, all) => {
-      const ctx = mockCtx([three(inner), three(inner), three(inner)], FIREWALL_CONFIG);
+      const ctx = mockCtx([three(inner), three(inner)], FIREWALL_CONFIG);
       await expect(runAction(name, ctx, { ...input, limit: 2 })).resolves.toMatchObject({
-        total: 3,
         truncated: true,
         entry: all.slice(0, 2),
       });
-      await expect(runAction(name, ctx, { ...input, limit: 2, offset: 2 })).resolves.toMatchObject({
-        total: 3,
-        truncated: false,
-        entry: all.slice(2),
-      });
       await expect(runAction(name, ctx, { ...input, limit: 3 })).resolves.toMatchObject({
-        total: 3,
         truncated: false,
         entry: all,
       });
@@ -258,10 +251,11 @@ describe('list actions return one window of the list', () => {
     ...configLists.map(([name]) => [name, {}] as const),
     ...cases.map(([name, input]) => [name, input] as const),
   ])('%s bounds limit and offset', (name, input) => {
+    const maxLimit = name.startsWith('listRegistered') ? 499 : 1000;
     expectInputs(name, [
       [{ ...input, limit: 1, offset: 0 }, true],
-      [{ ...input, limit: 1000 }, true],
-      [{ ...input, limit: 1001 }, false],
+      [{ ...input, limit: maxLimit }, true],
+      [{ ...input, limit: maxLimit + 1 }, false],
       [{ ...input, limit: 0 }, false],
       [{ ...input, offset: -1 }, false],
     ]);
@@ -291,7 +285,6 @@ describe('list actions return one window of the list', () => {
     ).resolves.toEqual({
       name: 'feed',
       'total-valid': '0',
-      total: 0,
       truncated: false,
       entry: [],
     });

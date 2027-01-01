@@ -68,6 +68,14 @@ describe('ApiKeyHeaderWithTlsAuth', () => {
     }
   });
 
+  it('keeps the spec defaults of the TLS fields', () => {
+    const defaults = { caCert: 'spec-ca', verificationMode: 'certificate' };
+    const { schema } = getSchemaForAuthType({ type: 'api_key_header_with_tls', defaults });
+    const secrets = { authType: 'api_key_header_with_tls', apiKey: 'k' };
+    expect(schema.parse(secrets)).toEqual({ ...secrets, ...defaults });
+    expect(schema.parse({ ...secrets, verificationMode: 'full' }).verificationMode).toBe('full');
+  });
+
   it('has no header field when the spec sets none, so the key goes in Authorization', () => {
     const { schema } = getSchemaForAuthType('api_key_header_with_tls');
     const parsed = schema.parse({

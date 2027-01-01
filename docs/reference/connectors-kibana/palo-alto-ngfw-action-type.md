@@ -84,7 +84,7 @@ Verification mode
 
 ### Test connectors [palo-alto-ngfw-connector-test]
 
-You can test connectors when you create or edit the connector in {{kib}}. The test reads the device group (Panorama) or the virtual system (firewall) of the connection, which checks the URL, the API key, and the settings.
+You can test connectors when you create or edit the connector in {{kib}}. The test looks up the device group (Panorama) or the virtual system (firewall) of the connection by name, which checks the URL, the API key, and the settings.
 
 ## Connector actions [palo-alto-ngfw-connector-actions]
 
@@ -101,22 +101,26 @@ The address, address group, URL category, and external dynamic list actions use 
 ### Tags
 
 `registerIpTag`
-:   Register one IP address to one or more tags, with an optional timeout in seconds, 0 to 2592000. A timeout of 0 or no timeout means that the registration never expires. Registering a tag the address already has is accepted when the existing or the new registration has a timeout. When neither expires, the device refuses it with the message `already exists, ignore` and the existing registration stays as it is.
+:   Register one IP address to one or more tags, with an optional timeout in seconds, 0 to 2592000. A timeout of 0 or no timeout means that the registration never expires.
+
+    Returns `outcome` `registered`, or `alreadyRegistered` when the address already has every tag and neither the existing nor the new registration expires. Tags the address already has don't stop the other tags of the call from being registered.
+
+    When a tag already exists and neither registration expires, `status` is `error` and `message` names the tag. Check `outcome` instead of `status`.
 
 `unregisterIpTag`
 :   Unregister one IP address from one or more tags. Returns `outcome` `unregistered`. The device also answers success for a tag the address does not have, so `unregistered` does not prove that the tag was registered.
 
 `registerUserTag`
-:   Register a user to one or more tags, with an optional timeout. The user needs an existing User-ID mapping. Without one, the action fails with the device message, which names the user.
+:   Register a user to one or more tags, with an optional timeout. The user needs an existing User-ID mapping. Without one, the action fails with the device message, which names the user. Returns `outcome` `registered` or `alreadyRegistered`. As for `registerIpTag`, check `outcome` instead of `status`.
 
 `unregisterUserTag`
 :   Unregister a user from one or more tags. Returns `outcome` `unregistered`, or `notFound` when the device reports the registration missing. A user without a User-ID mapping fails with the device message.
 
 `listRegisteredIps`
-:   List IP-to-tag registrations, optionally only one tag (filtered on the device) or one IP address (filtered by the connector). An IPv6 address matches however it is written: the device lists it expanded, for example `2001:db8:0:0:0:0:0:101`, and `2001:db8::101` finds it.
+:   List IP-to-tag registrations, optionally only one tag, one IP address, or both. An IPv6 address matches however it is written.
 
 `listRegisteredUsers`
-:   List user-to-tag registrations, optionally only one user.
+:   List user-to-tag registrations, optionally only one user. PAN-OS returns only about the first 500 registered users. To check a user beyond them, set `user`.
 
 ### Addresses and address groups
 
@@ -147,7 +151,7 @@ The address, address group, URL category, and external dynamic list actions use 
 `blockIp`
 :   Create an `ip-netmask` address object for an IP address or CIDR and add it to a static block group, in one request. Both changes are made together or not at all. A group that does not exist is created as a static group with this member. A dynamic group with that name becomes a static group with this member and loses its filter.
 
-    Unless you give `objectName`, the object is named `blk-` followed by the address, with `/` replaced by `-` and `:` by `_`, for example `blk-192.0.2.0-24`. An existing address object with that name gets the new `ip-netmask` value; its description and tags stay.
+    Unless you give `objectName`, the object is named `blk-` followed by the address, with `/` replaced by `-` and `:` by `_`, for example `blk-192.0.2.0-24`. An IPv6 address is first written in its short, lowercase form. For example, `2001:DB8:0:0:0:0:0:1` and `2001:db8::1` both give `blk-2001_db8__1`. An existing address object with that name gets the new `ip-netmask` value. Its description and tags stay.
 
 `unblockIp`
 :   Remove the address object from the block group. Returns `outcome` `removed` or `notFound`. The address object stays: delete it with `deleteAddress`.
@@ -187,7 +191,7 @@ The address, address group, URL category, and external dynamic list actions use 
 :   Delete an external dynamic list. Returns `outcome` `deleted` or `notFound`.
 
 `getEdlEntries`
-:   Show the entries the firewall last downloaded for an external dynamic list. Returns the list `name`, the device counts `total-valid`, `total-ignored`, and `total-invalid`, and the valid entries in `entry`.
+:   Show the entries the firewall last downloaded for an external dynamic list. Returns the list `name`, the device counts `total-valid`, `total-ignored`, and `total-invalid`, and the valid entries in `entry`. The device can add rejected lines of the list in `invalid-members`.
 
 ### Security rules
 
@@ -245,10 +249,10 @@ On Panorama, the rule actions take `rulebase`: `pre` (the default) or `post` rul
 
 ## Usage notes [palo-alto-ngfw-usage-notes]
 
-* **Long lists.** `listRules`, `listAddressGroups`, `listEdls`, `getEdlEntries`, `listRegisteredIps`, and `listRegisteredUsers` return at most `limit` entries (1 to 1000, default 25) starting at `offset`, with `truncated` when more follow. `listRules`, `listAddressGroups`, and `listEdls` read only that part of the list from the device. The other three read the whole list and also return `total`. To read the next entries, send `offset` plus `limit` as the new `offset`.
+* **Long lists.** `listRules`, `listAddressGroups`, `listEdls`, `getEdlEntries`, `listRegisteredIps`, and `listRegisteredUsers` return at most `limit` entries (default 25) starting at `offset`, with `truncated` when more follow. The highest `limit` is 1000, or 499 for `listRegisteredIps` and `listRegisteredUsers`. To read the next entries, send `offset` plus `limit` as the new `offset`. For `listRegisteredUsers`, `truncated` counts only the users that PAN-OS returns. It can be `false` while more users are registered.
 * **Asynchronous jobs.** `commit`, `pushToDeviceGroup`, and `queryTrafficLogs` return a job ID at once. Read `commitStatus`, `pushStatus`, or `queryTrafficLogs` with the `jobId` until the job is `FIN`. Commits wait in a queue on the device, so a commit can stay `PEND` for minutes.
 * **Errors.** When PAN-OS refuses a request, the action fails with the action name, the PAN-OS error code when there is one, and the device message, for example `createAddress failed: PAN-OS code 12: ...`. When the device answers with an HTTP error, the message also has the HTTP status, for example `403` and `Invalid Credential` for a wrong API key. A successful HTTP answer that does not come from the PAN-OS XML API, such as a portal or proxy page, fails with a message that says so. The connector doesn't retry a failed request.
 * **Repeating a change.** Some actions change nothing when you repeat them, and others replace what is there:
   * Blocking an address or URL that is already blocked changes nothing and returns the device status. Deleting or removing something that is not there changes nothing and returns `outcome` `notFound`. Unregistering a tag that is not registered also changes nothing, and `unregisterIpTag` still returns `unregistered`, because the device does not report it.
-  * Registering an IP address tag again fails with the device message and changes nothing when neither the existing nor the new registration expires. With a timeout on either one, the device accepts it.
+  * Registering a tag again changes nothing and returns `outcome` `alreadyRegistered` when neither the existing nor the new registration expires. With a timeout on either one, the device accepts it as a new registration.
   * `createRule` and `blockApplication` with an existing rule name replace that rule.

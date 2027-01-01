@@ -33,12 +33,20 @@ import type {
   UnblockIpInput,
 } from './address_types';
 
+/** One spelling per IPv6 address: 2001:DB8:0:0:0:0:0:1 -> 2001:db8::1. IPv4 stays as it is. */
+const canonicalIp = (ip: string): string =>
+  ip.includes(':') ? new URL(`http://[${ip}]`).hostname.slice(1, -1) : ip;
+
 /**
  * blockIp's default object name: 192.0.2.0/24 -> blk-192.0.2.0-24, 2001:db8::/64 -> blk-2001_db8__-64.
  * `/` and `:` map to different characters, so 2001:db8::1/128 and 2001:db8::1:128 get different names.
+ * An IPv6 address gets the same name however it is written, so unblockIp finds what blockIp added.
  */
-export const blockObjectName = (ip: string): string =>
-  `${BLOCK_OBJECT_PREFIX}${ip.replace(/\//g, '-').replace(/:/g, '_')}`;
+export const blockObjectName = (ip: string): string => {
+  const [address, prefixLength] = ip.split('/');
+  const name = [canonicalIp(address), prefixLength].filter(Boolean).join('-');
+  return `${BLOCK_OBJECT_PREFIX}${name.replace(/:/g, '_')}`;
+};
 
 export const addressActions: ConnectorSpec['actions'] = {
   createAddress: {

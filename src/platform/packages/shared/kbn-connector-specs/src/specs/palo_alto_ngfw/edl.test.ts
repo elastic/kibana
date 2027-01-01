@@ -151,7 +151,6 @@ describe('refreshEdl and getEdlEntries', () => {
       'total-valid': '2',
       'total-ignored': '0',
       'total-invalid': '0',
-      total: 2,
       truncated: true,
       entry: ['192.0.2.10'],
     });
@@ -161,7 +160,7 @@ describe('refreshEdl and getEdlEntries', () => {
         target: '0079',
       },
       {
-        cmd: '<request><system><external-list><show><type><ip><name>feed</name></ip></type></show></external-list></system></request>',
+        cmd: '<request><system><external-list><show><type><ip><name>feed</name><num-records>2</num-records><anchor>1</anchor></ip></type></show></external-list></system></request>',
         target: '0079',
       },
     ]);

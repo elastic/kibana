@@ -95,7 +95,7 @@ describe('a virtual system the connector form saved empty', () => {
     expect(address.xpath).toContain("/vsys/entry[@name='vsys1']/address/entry[@name='a']");
     expect(registered.vsys).toBe('vsys1');
     expect(logs.query).toBe('(vsys eq vsys1)');
-    expect(test.xpath).toMatch(/vsys\/entry\[@name='vsys1'\]$/);
+    expect(test.xpath).toMatch(/vsys\/entry\[@name='vsys1'\]/);
   });
 });
 

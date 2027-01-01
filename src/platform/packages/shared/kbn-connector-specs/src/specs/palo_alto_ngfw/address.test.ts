@@ -184,6 +184,13 @@ describe('blockIp', () => {
     ]);
   });
 
+  it('gives an IPv6 address one default object name however it is written', () => {
+    for (const ip of ['2001:db8::1', '2001:DB8::1', '2001:db8:0:0:0:0:0:1']) {
+      expect(blockObjectName(ip)).toBe('blk-2001_db8__1');
+      expect(blockObjectName(`${ip}/128`)).toBe('blk-2001_db8__1-128');
+    }
+  });
+
   it('gives different addresses different default object names', () => {
     expect(blockObjectName('2001:db8::1/128')).toBe('blk-2001_db8__1-128');
     expect(blockObjectName('2001:db8::1:128')).toBe('blk-2001_db8__1_128');
