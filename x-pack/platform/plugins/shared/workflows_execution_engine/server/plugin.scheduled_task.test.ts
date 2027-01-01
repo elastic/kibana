@@ -583,11 +583,13 @@ describe('workflow:scheduled task runner', () => {
       return runner.run();
     };
 
-    it('admits the run without persisting admittedProfileUid before the reader strip rolls out', async () => {
+    it('admits the run and persists admittedProfileUid for a private scheduled workflow', async () => {
       await runPrivate('u_alice');
 
       expect(mockCreateWorkflowExecution).toHaveBeenCalledTimes(1);
-      expect(mockCreateWorkflowExecution.mock.calls[0][0]).not.toHaveProperty('admittedProfileUid');
+      expect(mockCreateWorkflowExecution.mock.calls[0][0]).toMatchObject({
+        admittedProfileUid: 'u_alice',
+      });
     });
 
     it('skips the run when the saved key resolves no profile with access', async () => {

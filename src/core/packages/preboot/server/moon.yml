@@ -18,7 +18,7 @@ project:
   sourceRoot: src/core/packages/preboot/server
 dependsOn:
   - '@kbn/logging'
-  - '@kbn/core-base-server-internal'
+  - '@kbn/core-base-server'
   - '@kbn/core-base-common'
   - '@kbn/config'
   - '@kbn/config-mocks'

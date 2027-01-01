@@ -6,7 +6,7 @@
  */
 
 import { renderHook } from '@testing-library/react';
-import { pricingServiceMock } from '@kbn/core-pricing-browser-mocks';
+import { pricingServiceMock } from '@kbn/core-pricing-browser/mocks';
 import { noop } from 'lodash';
 import type { ReactNode } from 'react';
 import React from 'react';

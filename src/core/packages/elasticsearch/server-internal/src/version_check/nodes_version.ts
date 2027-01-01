@@ -24,7 +24,7 @@ import {
   type AugmentedState,
   type Clock,
   type StateActionMachine,
-} from '@kbn/core-base-server-internal';
+} from '@kbn/core-base-server/internal';
 import { HEALTH_CHECK_REQUEST_TIMEOUT } from './constants';
 import {
   compatibilityFromNodesInfo,
