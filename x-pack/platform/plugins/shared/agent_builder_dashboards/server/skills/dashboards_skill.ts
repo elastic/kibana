@@ -5,8 +5,13 @@
  * 2.0.
  */
 
+import { platformCoreTools } from '@kbn/agent-builder-common';
 import type { SkillDefinition } from '@kbn/agent-builder-server/skills';
 import { defineSkillType } from '@kbn/agent-builder-server/skills/type_definition';
+import {
+  fdsInlineDetection,
+  fdsDashboardReferencedContent,
+} from '@kbn/agent-builder-visualizations-server';
 import { DASHBOARDS_SKILL_ID } from '../../common';
 import { generateDashboardTool, type GenerateDashboardToolDeps } from '../tools';
 import { dashboardGeneration } from './generation_guidance';
@@ -34,10 +39,14 @@ Do **not** use this skill when:
 ${dashboardGeneration.guidance}
 
 ${kibanaRendering.guidance}
+
+${fdsInlineDetection}
 `,
     referencedContent: [
       ...(dashboardGeneration.referencedContent ?? []),
       ...(kibanaRendering.referencedContent ?? []),
+      ...fdsDashboardReferencedContent,
     ],
+    getRegistryTools: () => [platformCoreTools.executeEsql],
     getInlineTools: () => [generateDashboardTool(deps)],
   });

@@ -14,6 +14,7 @@ export const vegaEsqlAdditionalInstructions = `
 ## Time field for Vega
 
 This query feeds a Vega chart. Its ES|QL data source applies the time picker like Lens does, so follow the time guidance above: no time filter on \`@timestamp\` or on top of a time bucket, but keep the \`WHERE\` it requires on any other date field. Kibana applies the time range to the source time field the query filters or buckets on, so never filter or bucket on a field produced by \`RENAME\` or \`EVAL\`.
+Exception: when the target is an external dataset (\`type="dataset"\`) whose resource block lists a date field, always include a \`WHERE\` range on that date field even when bucketing — the engine needs it to prune files. When the resource block shows no date field, omit the time filter.
 
 ## Field names for Vega
 

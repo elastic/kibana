@@ -290,7 +290,45 @@ describe('resolveResource', () => {
           { path: 'department', type: 'keyword', meta: {} },
         ],
         isTsdb: false,
+        datasetResource: 's3://my-bucket/*.csv',
       });
+    });
+
+    it('returns dataset settings when the API provides them', async () => {
+      esClient.indices.resolveIndex.mockRejectedValue(
+        new esErrors.ResponseError({ statusCode: 404 } as any)
+      );
+      esClient.transport.request.mockResolvedValue({
+        datasets: [
+          {
+            name: 'vpc_flow',
+            data_source: 'vpc_s3',
+            resource: 's3://bucket/*.parquet',
+            settings: {
+              partition_spec: 'hour(@timestamp)',
+              format: 'parquet',
+              partition_path: '{year}/{month}/{day}/{hour}',
+            },
+          },
+        ],
+      });
+      esClient.esql.query.mockResolvedValue({
+        columns: [{ name: '@timestamp', type: 'date' }],
+        values: [],
+      });
+
+      const result = await resolveResourceForEsql({
+        resourceName: 'vpc_flow',
+        esClient,
+        includeDatasets: true,
+      });
+
+      expect(result.datasetSettings).toEqual({
+        partition_spec: 'hour(@timestamp)',
+        format: 'parquet',
+        partition_path: '{year}/{month}/{day}/{hour}',
+      });
+      expect(result.datasetResource).toBe('s3://bucket/*.parquet');
     });
 
     it('falls back to an ES|QL view when resolveIndex throws not_found', async () => {

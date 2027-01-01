@@ -25,4 +25,13 @@ describe('loadDocumentation', () => {
     expect(promqlDoc).not.toContain('<!--');
     expect(promqlDoc).not.toContain('-->');
   });
+
+  it('loads dataset query documentation and strips HTML comments', async () => {
+    const datasetDoc = (await _loadDocumentation()).getDocContent(EsqlDocEntry.datasetQueries);
+
+    expect(datasetDoc).toContain('External Dataset Query Rules');
+    expect(datasetDoc).toContain('Time filtering');
+    expect(datasetDoc).not.toContain('<!--');
+    expect(datasetDoc).not.toContain('-->');
+  });
 });

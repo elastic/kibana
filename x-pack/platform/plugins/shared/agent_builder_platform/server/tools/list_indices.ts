@@ -75,6 +75,8 @@ valid ES|QL source — check the views list before reporting that a name was not
                 name: dataset.name,
                 data_source: dataset.data_source,
                 resource: dataset.resource,
+                ...(dataset.settings ? { settings: dataset.settings } : {}),
+                ...(dataset.mappings ? { mappings: dataset.mappings } : {}),
               })),
               views: views.map((view) => ({
                 name: view.name,

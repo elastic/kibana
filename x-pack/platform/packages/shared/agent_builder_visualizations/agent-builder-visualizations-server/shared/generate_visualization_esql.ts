@@ -138,6 +138,7 @@ export const generateVisualizationEsql = async ({
       ? `${instructions}\n${extraInstructions}`
       : instructions,
     execute: 'schema' as const,
+    includeDatasets: true,
     ...(timeRange ? { timeRange } : {}),
     ...(esqlVariables?.length ? { esqlVariables } : {}),
   };

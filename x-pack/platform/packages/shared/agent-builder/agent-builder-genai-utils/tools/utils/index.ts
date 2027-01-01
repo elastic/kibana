@@ -13,7 +13,13 @@ export {
   interpolateEsqlQuery,
   validateEsqlQuery,
 } from './esql';
-export { listDatasets, getDatasetFields, type DatasetInfo } from './datasets';
+export {
+  listDatasets,
+  getDatasetFields,
+  type DatasetInfo,
+  type DatasetSettings,
+  type DatasetMappings,
+} from './datasets';
 export { listViews, getViewFields, type ViewInfo } from './views';
 export { FROZEN_TIER, excludeFrozenTierQuery, applyFrozenTierExclusion } from './data_tiers';
 export {

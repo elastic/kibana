@@ -7,6 +7,7 @@
 
 import { take } from 'lodash';
 import { escapeEsqlColumnName } from '@kbn/esql-utils';
+import { EsResourceType } from '@kbn/agent-builder-common';
 import type { ResolvedResourceWithSampling } from './resolve_resource_for_esql_with_sampling_stats';
 import type { MappingFieldWithStats } from '../sampling';
 
@@ -41,9 +42,12 @@ export const formatResourceWithSampledValues = ({
   const lines = resource.fields.map((field) => renderFieldLine(field, samplingCount));
   const tsdbAttr = resource.isTsdb ? ` is-tsds="true"` : '';
   const definition = resource.query ? `definition: ${summarizeQuery(resource.query)}` : undefined;
+  const datasetMeta =
+    resource.type === EsResourceType.dataset ? renderDatasetMeta(resource) : undefined;
   return [
     `<target_resource name="${resource.name}" type="${resource.type}"${tsdbAttr}>`,
     ...(definition ? [definition] : []),
+    ...(datasetMeta ? [datasetMeta] : []),
     ...lines,
     `</target_resource>`,
   ].join('\n');
@@ -93,4 +97,24 @@ const truncate = (text: unknown, maxLength: number): string => {
 
 const normalizeSpaces = (input: string): string => {
   return input.trim().replace(/\s+/g, ' ');
+};
+
+const renderDatasetMeta = (resource: ResolvedResourceWithSampling): string | undefined => {
+  const parts: string[] = [];
+  if (resource.datasetResource) {
+    parts.push(`resource: ${resource.datasetResource}`);
+  }
+  const settings = resource.datasetSettings;
+  if (settings) {
+    if (settings.format) {
+      parts.push(`format: ${settings.format}`);
+    }
+    if (settings.partition_spec) {
+      parts.push(`partition_spec: ${settings.partition_spec}`);
+    }
+    if (settings.partition_path) {
+      parts.push(`partition_path: ${settings.partition_path}`);
+    }
+  }
+  return parts.length > 0 ? parts.join('\n') : undefined;
 };

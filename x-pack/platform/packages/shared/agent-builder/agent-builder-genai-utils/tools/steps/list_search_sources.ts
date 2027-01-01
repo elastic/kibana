@@ -9,7 +9,7 @@ import { take } from 'lodash';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { EsResourceType, isVisibleSearchSource } from '@kbn/agent-builder-common';
 import { isNotFoundError } from '@kbn/es-errors';
-import { listDatasets } from '../utils/datasets';
+import { listDatasets, type DatasetSettings, type DatasetMappings } from '../utils/datasets';
 import { listViews } from '../utils/views';
 
 export interface DataStreamSearchSource {
@@ -35,6 +35,8 @@ export interface DatasetSearchSource {
   name: string;
   data_source: string;
   resource: string;
+  settings?: DatasetSettings;
+  mappings?: DatasetMappings;
 }
 
 export interface ViewSearchSource {
@@ -125,6 +127,8 @@ export const listSearchSources = async ({
             name: dataset.name,
             data_source: dataset.data_source,
             resource: dataset.resource,
+            ...(dataset.settings ? { settings: dataset.settings } : {}),
+            ...(dataset.mappings ? { mappings: dataset.mappings } : {}),
           };
         })
     : [];
