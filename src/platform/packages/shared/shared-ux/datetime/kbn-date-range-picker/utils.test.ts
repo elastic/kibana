@@ -135,6 +135,7 @@ describe('getOptionDisplayLabel', () => {
   });
 
   it('regenerates a display-form label from bounds, honouring timePrecision', () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-06-04T12:00:00.000Z'));
     const start = '2026-05-25T00:00:00.000Z';
     const end = '2026-05-27T23:59:59.999Z';
 
@@ -151,6 +152,7 @@ describe('getOptionDisplayLabel', () => {
         .local()
         .format('MMM D, HH:mm')}`
     );
+    jest.useRealTimers();
   });
 
   it('regenerates an input-form label into display form (→ delimiter)', () => {
