@@ -41,6 +41,7 @@ export const IndexPatternField = ({
   const field = (
     <EuiFormControlLayout
       fullWidth
+      compressed
       isInvalid={isInvalid}
       isDisabled={isDisabled}
       clear={
@@ -58,6 +59,7 @@ export const IndexPatternField = ({
       <EuiFieldText
         controlOnly
         fullWidth
+        compressed
         id={id}
         aria-describedby={ariaDescribedBy}
         value={value}

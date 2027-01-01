@@ -247,6 +247,19 @@ test.describe('Search boost create and edit', { tag: ['@local-serverless-vectord
       await expect(ruleFlyout.getByTestId('searchBoostProfileFlyoutName')).toBeVisible();
     });
 
+    await test.step('goes back to the rule form from the flyout menu, keeping what was entered', async () => {
+      await ruleFlyout.getByTestId('searchBoostProfileFlyoutBack').click();
+
+      await expect(ruleFlyout.getByTestId('searchBoostProfileFlyoutName')).toBeHidden();
+      await expect(ruleFlyout.getByTestId('searchBoostRuleFlyoutName')).toHaveValue(
+        names.ruleWithNewProfile
+      );
+      await expect(ruleFlyout.getByTestId('searchBoostRuleFlyoutCreateProfile')).toBeFocused();
+
+      await ruleFlyout.getByTestId('searchBoostRuleFlyoutCreateProfile').click();
+      await expect(ruleFlyout.getByTestId('searchBoostProfileFlyoutName')).toBeVisible();
+    });
+
     await test.step('saves the profile and returns to the rule with it chosen', async () => {
       await searchBoost.fillIndicesProfile(getIndicesProfileForm(names.profileForRule));
       await page.getByTestId('searchBoostProfileFlyoutSave-saveAndUse').click();

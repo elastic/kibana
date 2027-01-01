@@ -102,7 +102,7 @@ const InRuleFlyout = (args: ProfileFlyoutProps) => {
       aria-labelledby={titleId}
       onClose={onClose}
     >
-      <ProfileFlyoutContent {...args} titleId={titleId} onBack={action('onBack')} />
+      <ProfileFlyoutContent {...args} titleId={titleId} />
     </EuiFlyout>
   );
 };

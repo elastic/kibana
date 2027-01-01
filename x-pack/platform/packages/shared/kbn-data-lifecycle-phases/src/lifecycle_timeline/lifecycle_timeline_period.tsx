@@ -21,16 +21,18 @@ import {
 } from '@elastic/eui';
 import { getAgeRangeLabel } from './strings';
 import { getPeriodBarStyles } from './styles';
-import type { LifecycleTimelineTrackItem } from './types';
+import type { LifecycleTimelineTrackItem, LifecycleTimelineTrackVariant } from './types';
 
 interface LifecycleTimelinePeriodProps {
   item: LifecycleTimelineTrackItem;
   testSubjPrefix: string;
+  variant: LifecycleTimelineTrackVariant;
 }
 
 export const LifecycleTimelinePeriodBar = ({
   item,
   testSubjPrefix,
+  variant,
 }: LifecycleTimelinePeriodProps) => {
   const { euiTheme } = useEuiTheme();
   const isDarkMode = useIsDarkMode();
@@ -73,6 +75,7 @@ export const LifecycleTimelinePeriodBar = ({
     isHighlighted: Boolean(isHighlighted) || isPopoverOpen,
     isClickable,
     isEndMarker,
+    variant,
   });
 
   const ageRange = (

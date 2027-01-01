@@ -25,5 +25,7 @@ export type {
   LifecycleTimelineGrid,
   LifecycleTimelinePeriod,
   LifecycleTimelineTick,
+  LifecycleTimelineTickLineHeight,
+  LifecycleTimelineTrackVariant,
   LifecycleTimelineTrackItem,
 } from './types';

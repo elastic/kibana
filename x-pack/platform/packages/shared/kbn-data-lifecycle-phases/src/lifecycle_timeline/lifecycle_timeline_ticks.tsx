@@ -13,6 +13,7 @@ import type {
   LifecycleTimelineEndLabel,
   LifecycleTimelineGrid,
   LifecycleTimelineTick,
+  LifecycleTimelineTickLineHeight,
 } from './types';
 
 export interface LifecycleTimelineTicksProps {
@@ -23,6 +24,8 @@ export interface LifecycleTimelineTicksProps {
   testSubjPrefix?: string;
   /** Set it to false for changes that should snap instead of animating the widths. */
   animateGridChanges?: boolean;
+  /** Height of the tick lines: `normal` is 13px, `small` is 8px. */
+  tickLineHeight?: LifecycleTimelineTickLineHeight;
 }
 
 /** Boundary labels under the track. Hidden from screen readers: the bars carry their age range. */
@@ -32,9 +35,10 @@ export const LifecycleTimelineTicks = ({
   endLabel,
   testSubjPrefix = 'lifecycleTimeline',
   animateGridChanges = true,
+  tickLineHeight = 'normal',
 }: LifecycleTimelineTicksProps) => {
   const { euiTheme } = useEuiTheme();
-  const styles = getTicksStyles(euiTheme, grid);
+  const styles = getTicksStyles(euiTheme, grid, tickLineHeight);
   const gridTransitionCss = useGridColumnsTransitionCss(
     euiTheme,
     grid.gridTemplateColumns,

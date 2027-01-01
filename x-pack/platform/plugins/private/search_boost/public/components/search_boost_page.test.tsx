@@ -10,6 +10,7 @@ import React from 'react';
 import { createMemoryHistory } from 'history';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { EuiFlyoutProps } from '@elastic/eui';
 import { APP_HEADER_TEST_SUBJECTS, APP_MENU_TEST_SUBJECTS } from '@kbn/app-header';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import { contentListQueryClient } from '@kbn/content-list-provider';
@@ -49,6 +50,20 @@ import { mockProfiles, mockRules } from './test_utils/mock_boost_data';
 import { SearchBoostPage } from './search_boost_page';
 
 jest.mock('./error_details/show_error_toast', () => ({ showErrorToast: jest.fn() }));
+
+// EUI's test build of `EuiFlyout` leaves out the flyout menu, so it's rendered here.
+jest.mock('@elastic/eui', () => {
+  const actual = jest.requireActual<typeof import('@elastic/eui')>('@elastic/eui');
+  return {
+    ...actual,
+    EuiFlyout: ({ flyoutMenuProps, children, ...props }: EuiFlyoutProps) => (
+      <actual.EuiFlyout {...props}>
+        {flyoutMenuProps ? <actual.EuiFlyoutMenu {...flyoutMenuProps} hideCloseButton /> : null}
+        {children}
+      </actual.EuiFlyout>
+    ),
+  };
+});
 
 jest.mock('../../common/profile_fields', () => ({
   ...jest.requireActual('../../common/profile_fields'),
@@ -321,7 +336,7 @@ describe('SearchBoostPage', () => {
 
     const section = await screen.findByTestId('searchBoostProjectDefaults');
     expect(within(section).getByTestId('searchBoostProjectDefaultValue-indices')).toHaveTextContent(
-      'Default'
+      'Performant'
     );
     expect(within(section).getByTestId('searchBoostProjectDefaultCount-indices')).toHaveTextContent(
       '4 indices'
@@ -1100,7 +1115,7 @@ describe('SearchBoostPage', () => {
         await screen.findByText('A boost profile with this name already exists.')
       ).toBeInTheDocument();
 
-      await userEvent.click(screen.getByTestId('searchBoostProfileFlyoutBack'));
+      await userEvent.click(await screen.findByTestId('searchBoostProfileFlyoutBack'));
       await userEvent.click(ruleForm.getByTestId('searchBoostRuleFlyoutCreateProfile'));
 
       expect(screen.getByTestId('searchBoostProfileFlyoutName')).toHaveValue('');
@@ -1432,7 +1447,7 @@ describe('SearchBoostPage', () => {
       ).toBeInTheDocument();
       expect(screen.getByTestId('searchBoostRuleFlyoutForm')).not.toBeVisible();
 
-      await userEvent.click(screen.getByTestId('searchBoostProfileFlyoutBack'));
+      await userEvent.click(await screen.findByTestId('searchBoostProfileFlyoutBack'));
 
       expect(screen.getByTestId('searchBoostRuleFlyoutForm')).toBeVisible();
       expect(ruleForm.getByTestId('searchBoostRuleFlyoutName')).toHaveValue('catalog-archive');
@@ -1460,7 +1475,7 @@ describe('SearchBoostPage', () => {
       const { http, services } = renderPage({ canEdit: true });
 
       const flyout = await openProjectDefault('indices');
-      await userEvent.click(flyout.getByRole('radio', { name: 'Custom boost profile' }));
+      await userEvent.click(flyout.getByRole('radio', { name: /^Custom boost profile/ }));
       await userEvent.click(flyout.getByTestId('searchBoostProjectDefaultCustomSelect'));
       await userEvent.click(screen.getByRole('option', { name: 'archive-cheap' }));
       await userEvent.click(flyout.getByTestId('searchBoostProjectDefaultSave'));
@@ -1503,7 +1518,7 @@ describe('SearchBoostPage', () => {
       await waitFor(() =>
         expect(screen.getByTestId('searchBoostProjectDefaultForm')).toBeVisible()
       );
-      expect(flyout.getByRole('radio', { name: 'Custom boost profile' })).toBeChecked();
+      expect(flyout.getByRole('radio', { name: /^Custom boost profile/ })).toBeChecked();
       expect(flyout.getByTestId('searchBoostProjectDefaultCustomSelect')).toHaveTextContent(
         'catalog-slow'
       );
@@ -1514,15 +1529,36 @@ describe('SearchBoostPage', () => {
       expect(http.put).not.toHaveBeenCalled();
     });
 
+    it('stays on the profile form when going back while the profile saves', async () => {
+      const http = createHttp();
+      const post = http.post.getMockImplementation();
+      http.post.mockImplementation(async (...args) => {
+        const [path]: unknown[] = args;
+        return path === PROFILES_API_PATH ? new Promise(() => {}) : post?.(...args);
+      });
+      renderPage({ http, canEdit: true });
+
+      const flyout = await openProjectDefault('indices');
+      await userEvent.click(flyout.getByTestId('searchBoostProjectDefaultCreateProfile'));
+      await userEvent.type(screen.getByTestId('searchBoostProfileFlyoutName'), 'catalog-slow');
+      await userEvent.click(screen.getByTestId('searchBoostProfileFlyoutSave-saveAndUseAsDefault'));
+      await userEvent.click(await screen.findByTestId('searchBoostProfileFlyoutBack'));
+
+      expect(
+        screen.getByRole('heading', { name: 'Create boost profile for the indices default' })
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('searchBoostProjectDefaultForm')).not.toBeVisible();
+    });
+
     it('goes back to the project default form with the selection kept', async () => {
       renderPage({ canEdit: true });
 
       const flyout = await openProjectDefault('indices');
-      await userEvent.click(flyout.getByRole('radio', { name: 'Custom boost profile' }));
+      await userEvent.click(flyout.getByRole('radio', { name: /^Custom boost profile/ }));
       await userEvent.click(flyout.getByTestId('searchBoostProjectDefaultCustomSelect'));
       await userEvent.click(screen.getByRole('option', { name: 'catalog-fast' }));
       await userEvent.click(flyout.getByTestId('searchBoostProjectDefaultCreateProfile'));
-      await userEvent.click(screen.getByTestId('searchBoostProfileFlyoutBack'));
+      await userEvent.click(await screen.findByTestId('searchBoostProfileFlyoutBack'));
 
       expect(screen.getByTestId('searchBoostProjectDefaultForm')).toBeVisible();
       expect(flyout.getByTestId('searchBoostProjectDefaultCustomSelect')).toHaveTextContent(
@@ -1559,7 +1595,7 @@ describe('SearchBoostPage', () => {
       );
       expect(getSimulatedProfiles()).toEqual([LABELED_PROFILE_NAME.defaultDataStreams7d]);
 
-      await userEvent.click(flyout.getByRole('radio', { name: 'Custom boost profile' }));
+      await userEvent.click(flyout.getByRole('radio', { name: /^Custom boost profile/ }));
       await userEvent.click(flyout.getByTestId('searchBoostProjectDefaultCustomSelect'));
       await userEvent.click(screen.getByRole('option', { name: 'logs-recent-week' }));
 
@@ -1596,7 +1632,7 @@ describe('SearchBoostPage', () => {
       const footer = within(await flyout.findByTestId('searchBoostAppliesToFooter'));
       expect(await footer.findByTestId('searchBoostAppliesToSize')).toHaveTextContent('4 GB');
 
-      await userEvent.click(flyout.getByRole('radio', { name: 'Custom boost profile' }));
+      await userEvent.click(flyout.getByRole('radio', { name: /^Custom boost profile/ }));
       await userEvent.click(flyout.getByTestId('searchBoostProjectDefaultCustomSelect'));
       await userEvent.click(screen.getByRole('option', { name: 'logs-recent-week' }));
 
@@ -1637,7 +1673,7 @@ describe('SearchBoostPage', () => {
         await screen.findByText('A boost profile with this name already exists.')
       ).toBeInTheDocument();
 
-      await userEvent.click(screen.getByTestId('searchBoostProfileFlyoutBack'));
+      await userEvent.click(await screen.findByTestId('searchBoostProfileFlyoutBack'));
       await userEvent.click(flyout.getByTestId('searchBoostProjectDefaultCreateProfile'));
 
       expect(screen.getByTestId('searchBoostProfileFlyoutName')).toHaveValue('');

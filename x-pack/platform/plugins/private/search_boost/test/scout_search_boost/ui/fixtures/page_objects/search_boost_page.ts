@@ -130,7 +130,7 @@ export class SearchBoostPage {
   /** Chooses a custom profile in the open project default flyout. */
   async selectProjectDefaultCustomProfile(type: BoostProfileType, profileName: string) {
     const flyout = this.projectDefaultFlyout(type);
-    await flyout.getByRole('radio', { name: 'Custom boost profile' }).check();
+    await flyout.getByRole('radio', { name: /^Custom boost profile/ }).check();
     await flyout.getByTestId('searchBoostProjectDefaultCustomSelect').click();
     await this.page.getByRole('option', { name: profileName, exact: true }).click();
   }

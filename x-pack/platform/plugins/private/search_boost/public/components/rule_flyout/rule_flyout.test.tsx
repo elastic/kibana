@@ -410,6 +410,33 @@ describe('RuleFlyout', () => {
 
       expect(screen.getByTestId('searchBoostRuleFlyoutIndexPattern')).toHaveValue('');
       expect(screen.getByTestId('searchBoostRuleFlyoutIndexPattern')).toHaveFocus();
+      expect(screen.queryByText('Enter a pattern or name.')).not.toBeInTheDocument();
+    });
+
+    it('waits for a save attempt to ask for a pattern the user left empty', async () => {
+      renderFlyout();
+
+      await selectProfile('storefront-search');
+      await typePattern('archive-*');
+      await userEvent.click(screen.getByTestId('searchBoostRuleFlyoutIndexPatternClear'));
+      await userEvent.tab();
+
+      expect(screen.queryByText('Enter a pattern or name.')).not.toBeInTheDocument();
+      expect(screen.getByTestId('searchBoostRuleFlyoutIndexPattern')).not.toBeInvalid();
+    });
+
+    it('asks for a pattern when the field is cleared after a save attempt', async () => {
+      renderFlyout();
+
+      await selectProfile('storefront-search');
+      await save();
+      await typePattern('archive-*');
+      await waitFor(() =>
+        expect(screen.queryByText('Enter a pattern or name.')).not.toBeInTheDocument()
+      );
+      await userEvent.click(screen.getByTestId('searchBoostRuleFlyoutIndexPatternClear'));
+
+      expect(await screen.findByText('Enter a pattern or name.')).toBeInTheDocument();
     });
 
     it('shows unmatched targets from the list options', async () => {

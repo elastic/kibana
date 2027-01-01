@@ -6,6 +6,7 @@
  */
 
 import { useState } from 'react';
+import type { EuiFlyoutMenuProps } from '@elastic/eui';
 import { css } from '@emotion/react';
 import type { BoostProfileInput } from '../../../common/types';
 import { useProfileSave } from './use_save';
@@ -47,5 +48,25 @@ export const useProfileForm = <Context = undefined>() => {
     }
   };
 
-  return { profileForm, openProfileForm, closeProfileForm, saveProfile, isSaving, isNameTaken };
+  // The flyout menu shows the back button while the profile form is open.
+  const flyoutMenuProps: EuiFlyoutMenuProps | undefined = profileForm && {
+    showBackButton: true,
+    backButtonProps: {
+      onClick: () => {
+        if (!isSaving) {
+          closeProfileForm();
+        }
+      },
+      'data-test-subj': 'searchBoostProfileFlyoutBack',
+    },
+  };
+
+  return {
+    profileForm,
+    openProfileForm,
+    saveProfile,
+    isSaving,
+    isNameTaken,
+    flyoutMenuProps,
+  };
 };

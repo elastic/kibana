@@ -70,7 +70,7 @@ export const SaveRuleFlyout = ({
   const targetsQuery = useBoostTargets(http);
   const limitsQuery = useBoostLimits(http);
   const ruleSave = useRuleSave();
-  const { profileForm, openProfileForm, closeProfileForm, saveProfile, ...profileSave } =
+  const { profileForm, openProfileForm, saveProfile, flyoutMenuProps, ...profileSave } =
     useProfileForm<CreateProfileForRuleContext>();
   const [newRuleSimulationName] = useState(getNewRuleSimulationName);
   const [draft, setDraft] = useState<RuleDraft>();
@@ -128,6 +128,7 @@ export const SaveRuleFlyout = ({
       size="m"
       paddingSize={FLYOUT_PADDING_SIZE}
       aria-labelledby={profileForm ? profileTitleId : ruleTitleId}
+      flyoutMenuProps={flyoutMenuProps}
       onClose={onClose}
       data-test-subj="searchBoostRuleFlyout"
     >
@@ -171,7 +172,6 @@ export const SaveRuleFlyout = ({
               ]}
               isSaving={profileSave.isSaving}
               isNameTaken={profileSave.isNameTaken}
-              onBack={() => closeProfileForm()}
               onClose={onClose}
             />
           ) : null}

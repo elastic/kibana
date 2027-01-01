@@ -8,7 +8,11 @@
 import { css } from '@emotion/react';
 import { darken, type EuiThemeComputed } from '@elastic/eui';
 import chroma from 'chroma-js';
-import type { LifecycleTimelineGrid } from './types';
+import type {
+  LifecycleTimelineGrid,
+  LifecycleTimelineTickLineHeight,
+  LifecycleTimelineTrackVariant,
+} from './types';
 
 export const getContainerStyles = (euiTheme: EuiThemeComputed) =>
   css({
@@ -35,15 +39,22 @@ const getGridStyles = (
     }),
   });
 
-export const getTrackStyles = (euiTheme: EuiThemeComputed, grid: LifecycleTimelineGrid) => ({
+export const getTrackStyles = (
+  euiTheme: EuiThemeComputed,
+  grid: LifecycleTimelineGrid,
+  variant: LifecycleTimelineTrackVariant
+) => ({
   track: [
     getGridStyles(euiTheme, grid),
     css({
       listStyle: 'none',
       margin: 0,
       paddingBlock: euiTheme.size.xs,
-      backgroundColor: euiTheme.colors.backgroundBaseSubdued,
-      borderRadius: '8px',
+      backgroundColor:
+        variant === 'contrast'
+          ? euiTheme.colors.borderBaseSubdued
+          : euiTheme.colors.backgroundBaseSubdued,
+      borderRadius: variant === 'contrast' ? euiTheme.size.m : euiTheme.size.s,
     }),
   ],
   periodCell: css({
@@ -53,10 +64,14 @@ export const getTrackStyles = (euiTheme: EuiThemeComputed, grid: LifecycleTimeli
   endMarkerCell: css({ paddingInline: 0 }),
 });
 
-export const getTicksStyles = (euiTheme: EuiThemeComputed, grid: LifecycleTimelineGrid) => ({
+export const getTicksStyles = (
+  euiTheme: EuiThemeComputed,
+  grid: LifecycleTimelineGrid,
+  tickLineHeight: LifecycleTimelineTickLineHeight
+) => ({
   ticks: getGridStyles(euiTheme, grid),
   tickLine: css({
-    height: '13px',
+    height: tickLineHeight === 'small' ? euiTheme.size.s : '13px',
     borderRight: `1px solid ${euiTheme.colors.borderBaseSubdued}`,
   }),
   firstTickLine: css({
@@ -92,6 +107,7 @@ export const getPeriodBarStyles = ({
   isHighlighted,
   isClickable,
   isEndMarker,
+  variant,
 }: {
   euiTheme: EuiThemeComputed;
   isDarkMode: boolean;
@@ -99,6 +115,7 @@ export const getPeriodBarStyles = ({
   isHighlighted: boolean;
   isClickable: boolean;
   isEndMarker: boolean;
+  variant: LifecycleTimelineTrackVariant;
 }) => {
   const highlightColor = isDarkMode ? euiTheme.colors.plainLight : euiTheme.colors.plainDark;
   const ellipsis = {
@@ -123,7 +140,7 @@ export const getPeriodBarStyles = ({
       textAlign: 'left',
       color: getTextColor(euiTheme, backgroundColor),
       backgroundColor,
-      borderRadius: euiTheme.border.radius.small,
+      borderRadius: variant === 'contrast' ? euiTheme.size.s : euiTheme.border.radius.small,
       boxShadow: isHighlighted ? `inset 0 0 0 2px ${highlightColor}` : 'none',
       transition: 'background-color 150ms ease-in-out',
       ...(isClickable && {

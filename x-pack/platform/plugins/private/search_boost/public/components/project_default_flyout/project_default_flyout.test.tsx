@@ -123,11 +123,14 @@ describe('ProjectDefaultFlyout', () => {
     expect(screen.getByRole('radio', { name: /Last 1 day/ })).toBeChecked();
   });
 
-  it('shows no default badge for indices, whose profile is already labeled default', () => {
+  it('marks the performant profile as the default for indices', () => {
     renderFlyout();
 
-    expect(screen.getByRole('radio', { name: /^Default/ })).toBeChecked();
-    expect(screen.queryByTestId('searchBoostProjectDefaultBadge')).not.toBeInTheDocument();
+    const performant = screen.getByRole<HTMLInputElement>('radio', { name: /^Performant/ });
+    expect(performant).toBeChecked();
+    expect(performant.labels?.[0]).toContainElement(
+      screen.getByTestId('searchBoostProjectDefaultBadge')
+    );
   });
 
   it('hides a built-in profile that has no title and description', () => {
@@ -158,7 +161,7 @@ describe('ProjectDefaultFlyout', () => {
     });
 
     expect(screen.queryByRole('radio', { name: '_converted_indices' })).not.toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Custom boost profile' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /^Custom boost profile/ })).toBeChecked();
     expect(screen.getByTestId('searchBoostProjectDefaultCustomSelect')).toHaveTextContent(
       '_converted_indices'
     );
@@ -193,7 +196,7 @@ describe('ProjectDefaultFlyout', () => {
   it('checks the custom option with the current custom profile selected', () => {
     renderFlyout({ selectedProfileName: 'catalog-fast' });
 
-    expect(screen.getByRole('radio', { name: 'Custom boost profile' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /^Custom boost profile/ })).toBeChecked();
     expect(screen.getByTestId('searchBoostProjectDefaultCustomSelect')).toHaveTextContent(
       'catalog-fast'
     );
@@ -205,7 +208,7 @@ describe('ProjectDefaultFlyout', () => {
 
     expect(select).toBeDisabled();
 
-    await userEvent.click(screen.getByRole('radio', { name: 'Custom boost profile' }));
+    await userEvent.click(screen.getByRole('radio', { name: /^Custom boost profile/ }));
 
     expect(select).toBeEnabled();
     expect(select).toHaveTextContent('Select a profile');
@@ -230,7 +233,7 @@ describe('ProjectDefaultFlyout', () => {
     expect(select).toBeDisabled();
     expect(select).toHaveTextContent('logs-recent-week');
 
-    await userEvent.click(screen.getByRole('radio', { name: 'Custom boost profile' }));
+    await userEvent.click(screen.getByRole('radio', { name: /^Custom boost profile/ }));
 
     expect(select).toBeEnabled();
     expect(select).toHaveTextContent('logs-recent-week');
@@ -245,7 +248,7 @@ describe('ProjectDefaultFlyout', () => {
       profiles: profiles.filter(({ is_builtin: isBuiltin }) => isBuiltin),
     });
 
-    await userEvent.click(screen.getByRole('radio', { name: 'Custom boost profile' }));
+    await userEvent.click(screen.getByRole('radio', { name: /^Custom boost profile/ }));
 
     const select = screen.getByTestId('searchBoostProjectDefaultCustomSelect');
     expect(select).toBeDisabled();
@@ -318,7 +321,7 @@ describe('ProjectDefaultFlyout', () => {
     );
     await act(async () => resolveCreation('catalog-slow'));
 
-    expect(screen.getByRole('radio', { name: 'Custom boost profile' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /^Custom boost profile/ })).toBeChecked();
     expect(screen.getByTestId('searchBoostProjectDefaultCustomSelect')).toHaveTextContent(
       'catalog-slow'
     );
@@ -371,7 +374,7 @@ describe('ProjectDefaultFlyout', () => {
       storageSizeInBytes: GIB,
     });
 
-    await userEvent.click(screen.getByRole('radio', { name: 'Custom boost profile' }));
+    await userEvent.click(screen.getByRole('radio', { name: /^Custom boost profile/ }));
 
     expect(screen.getByTestId('searchBoostProjectDefaultSave')).toBeDisabled();
     expect(screen.getByTestId('searchBoostTimeline-period-standard')).toBeInTheDocument();

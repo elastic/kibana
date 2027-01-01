@@ -92,6 +92,7 @@ export const ProfilePicker = ({
       aria-label={PROFILE_LABEL}
       aria-describedby={ariaDescribedBy}
       fullWidth
+      compressed
       singleSelection={{ asPlainText: true }}
       isClearable={false}
       options={options}

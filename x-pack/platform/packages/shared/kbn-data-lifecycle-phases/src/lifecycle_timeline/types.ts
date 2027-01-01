@@ -95,3 +95,7 @@ export interface LifecycleTimelineTick {
   /** CSS `grid-column` of the tick, for grids with more columns than ticks. */
   gridColumn?: string;
 }
+
+export type LifecycleTimelineTickLineHeight = 'small' | 'normal';
+
+export type LifecycleTimelineTrackVariant = 'subdued' | 'contrast';
