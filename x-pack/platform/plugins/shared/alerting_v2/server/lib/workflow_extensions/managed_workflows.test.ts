@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import { DATADOG_ALERT_TRANSLATION_WORKFLOW_ID } from '@kbn/workflows/managed';
+import {
+  DATADOG_ALERT_TRANSLATION_WORKFLOW_ID,
+  GRAFANA_ALERT_TRANSLATION_WORKFLOW_ID,
+} from '@kbn/workflows/managed';
 import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
 import type {
   WorkflowsExtensionsServerPluginSetup,
@@ -30,37 +33,73 @@ describe('alerting v2 managed workflows', () => {
     );
   });
 
-  it('installs the Datadog workflow globally when datadog.alert is registered', async () => {
+  const createWorkflowsExtensions = (registeredTriggerIds: string[]) => {
     const managedWorkflowsClient = {
       install: jest.fn().mockResolvedValue(undefined),
       ready: jest.fn().mockResolvedValue(undefined),
     };
     const workflowsExtensions = {
-      getTriggerDefinition: jest.fn().mockReturnValue({ id: 'datadog.alert' }),
+      getTriggerDefinition: jest.fn((triggerId: string) =>
+        registeredTriggerIds.includes(triggerId) ? { id: triggerId } : undefined
+      ),
       initManagedWorkflowsClient: jest.fn().mockResolvedValue(managedWorkflowsClient),
     } as unknown as WorkflowsExtensionsServerPluginStart;
+    return { managedWorkflowsClient, workflowsExtensions };
+  };
+
+  it.each([
+    {
+      name: 'Datadog',
+      triggerId: 'datadog.alert',
+      workflowId: DATADOG_ALERT_TRANSLATION_WORKFLOW_ID,
+    },
+    {
+      name: 'Grafana',
+      triggerId: 'grafana.alert',
+      workflowId: GRAFANA_ALERT_TRANSLATION_WORKFLOW_ID,
+    },
+  ])(
+    'installs only the $name workflow globally when only $triggerId is registered',
+    async ({ triggerId, workflowId }) => {
+      const { managedWorkflowsClient, workflowsExtensions } = createWorkflowsExtensions([
+        triggerId,
+      ]);
+
+      await installAlertingV2ManagedWorkflows(workflowsExtensions);
+
+      expect(workflowsExtensions.initManagedWorkflowsClient).toHaveBeenCalledWith(
+        ALERTING_V2_MANAGED_WORKFLOW_OWNER
+      );
+      expect(managedWorkflowsClient.install).toHaveBeenCalledTimes(1);
+      expect(managedWorkflowsClient.install).toHaveBeenCalledWith(workflowId, {
+        spaceId: GLOBAL_WORKFLOW_SPACE_ID,
+      });
+      expect(managedWorkflowsClient.ready).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('installs every workflow whose trigger is registered', async () => {
+    const { managedWorkflowsClient, workflowsExtensions } = createWorkflowsExtensions([
+      'datadog.alert',
+      'grafana.alert',
+    ]);
 
     await installAlertingV2ManagedWorkflows(workflowsExtensions);
 
-    expect(workflowsExtensions.initManagedWorkflowsClient).toHaveBeenCalledWith(
-      ALERTING_V2_MANAGED_WORKFLOW_OWNER
-    );
+    expect(managedWorkflowsClient.install).toHaveBeenCalledTimes(2);
     expect(managedWorkflowsClient.install).toHaveBeenCalledWith(
       DATADOG_ALERT_TRANSLATION_WORKFLOW_ID,
+      { spaceId: GLOBAL_WORKFLOW_SPACE_ID }
+    );
+    expect(managedWorkflowsClient.install).toHaveBeenCalledWith(
+      GRAFANA_ALERT_TRANSLATION_WORKFLOW_ID,
       { spaceId: GLOBAL_WORKFLOW_SPACE_ID }
     );
     expect(managedWorkflowsClient.ready).toHaveBeenCalledTimes(1);
   });
 
-  it('marks the owner ready without installing when datadog.alert is not registered', async () => {
-    const managedWorkflowsClient = {
-      install: jest.fn(),
-      ready: jest.fn().mockResolvedValue(undefined),
-    };
-    const workflowsExtensions = {
-      getTriggerDefinition: jest.fn().mockReturnValue(undefined),
-      initManagedWorkflowsClient: jest.fn().mockResolvedValue(managedWorkflowsClient),
-    } as unknown as WorkflowsExtensionsServerPluginStart;
+  it('marks the owner ready without installing when no trigger is registered', async () => {
+    const { managedWorkflowsClient, workflowsExtensions } = createWorkflowsExtensions([]);
 
     await installAlertingV2ManagedWorkflows(workflowsExtensions);
 

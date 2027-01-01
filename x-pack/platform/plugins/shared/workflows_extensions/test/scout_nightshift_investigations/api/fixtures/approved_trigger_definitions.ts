@@ -205,6 +205,10 @@ export const APPROVED_TRIGGER_DEFINITIONS: Array<{ id: string; schemaHash: strin
     schemaHash: '736a857d680d2a1e2556c3bd804f7bb8d91640fc2a70cfb7d5caf52cfbee9e39',
   },
   {
+    id: 'grafana.alert',
+    schemaHash: '9952657fcf40f5e41649ef634324a808db00d27051d4b0d27e57434594517518',
+  },
+  {
     id: 'inboundWebhook.received',
     schemaHash: '836b11abd1b232d2b66d895cb6ea2e9874879393897bda6a349ebcfe9c1019bb',
   },

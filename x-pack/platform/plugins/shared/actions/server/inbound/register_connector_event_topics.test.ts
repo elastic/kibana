@@ -20,6 +20,7 @@ const CONNECTOR_EVENT_IDS = [
   'github.pull_request_review',
   'github.push',
   'github.release',
+  'grafana.alert',
   'inboundWebhook.received',
   'microsoft-teams.channel_created',
   'microsoft-teams.channel_message',
