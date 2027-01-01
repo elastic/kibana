@@ -11,12 +11,14 @@ import React from 'react';
 import {
   AI_INDEX_ID,
   makeGroupNode,
+  makeKiNode,
   makeTypeNode,
   renderWithProviders,
 } from '../graph/canvas/hover_card/test_utils';
 import { toLayout } from '../graph/layout/pack_layout';
 import { DiscoveryDetailsPanel } from './discovery_details_panel';
 import type { GroupView } from './views/group_view';
+import type { KiView } from './views/ki_view';
 import type { RootView } from './views/root_view';
 import type { TypeView } from './views/type_view';
 
@@ -29,6 +31,9 @@ const mockGroupView = jest.fn<React.ReactElement, [React.ComponentProps<typeof G
 const mockTypeView = jest.fn<React.ReactElement, [React.ComponentProps<typeof TypeView>]>(
   ({ node }) => <div data-test-subj="mockTypeDetails">{node.id}</div>
 );
+const mockKiView = jest.fn<React.ReactElement, [React.ComponentProps<typeof KiView>]>(() => (
+  <div data-test-subj="mockKiDetails" />
+));
 
 jest.mock('./views/root_view', () => ({
   RootView: (props: React.ComponentProps<typeof RootView>) => mockRootView(props),
@@ -39,28 +44,38 @@ jest.mock('./views/group_view', () => ({
 jest.mock('./views/type_view', () => ({
   TypeView: (props: React.ComponentProps<typeof TypeView>) => mockTypeView(props),
 }));
+jest.mock('./views/ki_view', () => ({
+  KiView: (props: React.ComponentProps<typeof KiView>) => mockKiView(props),
+}));
 
 const groupNode = makeGroupNode();
+const selectedKi = makeKiNode({ id: 'ki:selected' });
 const typeNode = makeTypeNode();
 const otherTypeNode = makeTypeNode({ id: 'type:policy', key: 'policy' });
 const layout = toLayout([groupNode, typeNode, otherTypeNode]);
 
 const onFocusChange = jest.fn();
 const onKiSelect = jest.fn();
+const onKiDeselect = jest.fn();
 
 const buildPanel = ({
   focus,
   isLoading = false,
+  ki,
 }: {
   focus?: string;
   isLoading?: boolean;
+  ki?: typeof selectedKi;
 }): React.ReactElement => (
   <DiscoveryDetailsPanel
     aiIndexId={AI_INDEX_ID}
     layout={layout}
     focus={focus}
+    selectedKi={ki}
     onFocusChange={onFocusChange}
     onKiSelect={onKiSelect}
+    onKiDeselect={onKiDeselect}
+    onNavigate={jest.fn()}
     isLoading={isLoading}
   />
 );
@@ -95,6 +110,24 @@ describe('DiscoveryDetailsPanel', () => {
     renderPanel({ focus: typeNode.id });
 
     expect(screen.getByTestId('mockTypeDetails')).toHaveTextContent(typeNode.id);
+  });
+
+  it('shows the KI view when a KI is selected and wires close to onKiDeselect', () => {
+    renderPanel({ focus: typeNode.id, ki: selectedKi });
+
+    expect(screen.getByTestId('mockKiDetails')).toBeInTheDocument();
+    expect(screen.queryByTestId('mockTypeDetails')).not.toBeInTheDocument();
+    mockKiView.mock.calls[0][0].onClose();
+    expect(onKiDeselect).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the KI view while the graph is loading', () => {
+    renderPanel({ focus: typeNode.id, ki: selectedKi, isLoading: true });
+
+    expect(screen.getByTestId('mockKiDetails')).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('contextDiscoveryGraphDetailsPanelSkeleton')
+    ).not.toBeInTheDocument();
   });
 
   it('mounts a new scroll container when the focused node changes, so it starts at the top', () => {

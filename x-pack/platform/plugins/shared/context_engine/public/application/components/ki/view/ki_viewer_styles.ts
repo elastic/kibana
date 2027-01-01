@@ -46,6 +46,10 @@ export const useKiViewerStyles = () => {
       detailsTitle: css({
         fontWeight: euiTheme.font.weight.bold,
       }),
+      // A multi-line button link has its baseline on the last line, which pushes the title down.
+      connectionsList: css({
+        alignItems: 'start',
+      }),
       actions: css({
         marginTop: euiTheme.size.l,
       }),

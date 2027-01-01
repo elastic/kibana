@@ -20,9 +20,12 @@ import {
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState, type MouseEventHandler } from 'react';
 import { MAX_KI_CONNECTIONS } from '../../../../../../common/constants';
-import type { KiConnection } from '../../../../../../common/http_api/knowledge_indicators';
+import type {
+  KiConnection,
+  KiConnectionEnd,
+} from '../../../../../../common/http_api/knowledge_indicators';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../../../common/telemetry';
 import { useKiConnections } from '../../../../hooks/use_ki_connections';
 import { useSelectedKi } from '../../../../hooks/use_selected_ki';
@@ -30,23 +33,33 @@ import { KiStatusBadge } from '../../shared/ki_status_badge';
 import { useKiViewerStyles } from '../ki_viewer_styles';
 import { splitKiConnections, type KiConnectionGroup } from './ki_connections_helpers';
 
+export interface KiConnectionLinkProps {
+  href?: string;
+  onClick?: MouseEventHandler<HTMLElement>;
+}
+
+export type GetKiConnectionLinkProps = (ki: KiConnectionEnd) => KiConnectionLinkProps | undefined;
+
 interface KiConnectionsSectionProps {
   aiIndexId: string;
   kiId: string;
+  getConnectionLinkProps?: GetKiConnectionLinkProps;
 }
 
 const EMPTY_CONNECTIONS: KiConnection[] = [];
 const COLLAPSED_ITEMS_COUNT = 3;
 
-type KiLinkPropsGetter = ReturnType<typeof useSelectedKi>['getKiLinkProps'];
-
 interface KiConnectionItemProps {
   connection: KiConnection;
-  getKiLinkProps: KiLinkPropsGetter;
+  getConnectionLinkProps: GetKiConnectionLinkProps;
   linkTestSubj: string;
 }
 
-const KiConnectionItem = ({ connection, getKiLinkProps, linkTestSubj }: KiConnectionItemProps) => {
+const KiConnectionItem = ({
+  connection,
+  getConnectionLinkProps,
+  linkTestSubj,
+}: KiConnectionItemProps) => {
   const { relationship, ki } = connection;
   const text = ki.title || ki.id;
   const badge =
@@ -57,7 +70,8 @@ const KiConnectionItem = ({ connection, getKiLinkProps, linkTestSubj }: KiConnec
       </>
     ) : null;
 
-  if (ki.index === undefined) {
+  const linkProps = getConnectionLinkProps(ki);
+  if (linkProps === undefined) {
     return (
       <span className="eui-textBreakWord" title={relationship.title}>
         {text}
@@ -69,7 +83,7 @@ const KiConnectionItem = ({ connection, getKiLinkProps, linkTestSubj }: KiConnec
   return (
     <span className="eui-textBreakWord">
       <EuiLink
-        {...getKiLinkProps({ id: ki.id })}
+        {...linkProps}
         title={relationship.title}
         data-test-subj={linkTestSubj}
         {...getEbtProps({
@@ -86,13 +100,13 @@ const KiConnectionItem = ({ connection, getKiLinkProps, linkTestSubj }: KiConnec
 
 interface KiConnectionGroupItemsProps {
   connections: KiConnection[];
-  getKiLinkProps: KiLinkPropsGetter;
+  getConnectionLinkProps: GetKiConnectionLinkProps;
   linkTestSubj: string;
 }
 
 const KiConnectionGroupItems = ({
   connections,
-  getKiLinkProps,
+  getConnectionLinkProps,
   linkTestSubj,
 }: KiConnectionGroupItemsProps) => {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -107,7 +121,7 @@ const KiConnectionGroupItems = ({
           <EuiFlexItem key={connection.relationship.id} grow={false}>
             <KiConnectionItem
               connection={connection}
-              getKiLinkProps={getKiLinkProps}
+              getConnectionLinkProps={getConnectionLinkProps}
               linkTestSubj={linkTestSubj}
             />
           </EuiFlexItem>
@@ -156,11 +170,27 @@ const KiConnectionGroupTitle = ({ group }: { group: KiConnectionGroup }) => {
 const COLUMN_WIDTHS: [number, number] = [1, 3];
 
 /** The relationships that link the open fact or entity, as links to the documents at the other end. */
-export const KiConnectionsSection = ({ aiIndexId, kiId }: KiConnectionsSectionProps) => {
+export const KiConnectionsSection = ({
+  aiIndexId,
+  kiId,
+  getConnectionLinkProps: getConnectionLinkPropsProp,
+}: KiConnectionsSectionProps) => {
   const styles = useKiViewerStyles();
   const connectionsId = useGeneratedHtmlId({ prefix: 'contextKiConnections' });
   const mentionsId = useGeneratedHtmlId({ prefix: 'contextKiMentions' });
   const { getKiLinkProps } = useSelectedKi();
+  const getConnectionLinkProps = useCallback<GetKiConnectionLinkProps>(
+    (ki) => {
+      if (getConnectionLinkPropsProp !== undefined) {
+        return getConnectionLinkPropsProp(ki);
+      }
+      if (ki.index === undefined) {
+        return undefined;
+      }
+      return getKiLinkProps({ id: ki.id });
+    },
+    [getConnectionLinkPropsProp, getKiLinkProps]
+  );
   const {
     connections = EMPTY_CONNECTIONS,
     truncated,
@@ -176,12 +206,12 @@ export const KiConnectionsSection = ({ aiIndexId, kiId }: KiConnectionsSectionPr
         description: (
           <KiConnectionGroupItems
             connections={group.connections}
-            getKiLinkProps={getKiLinkProps}
+            getConnectionLinkProps={getConnectionLinkProps}
             linkTestSubj="contextKiConnectionsLink"
           />
         ),
       })),
-    [connected, getKiLinkProps]
+    [connected, getConnectionLinkProps]
   );
 
   const mentionItems = useMemo(
@@ -191,12 +221,12 @@ export const KiConnectionsSection = ({ aiIndexId, kiId }: KiConnectionsSectionPr
         description: (
           <KiConnectionGroupItems
             connections={group.connections}
-            getKiLinkProps={getKiLinkProps}
+            getConnectionLinkProps={getConnectionLinkProps}
             linkTestSubj="contextKiMentionsLink"
           />
         ),
       })),
-    [mentions, getKiLinkProps]
+    [mentions, getConnectionLinkProps]
   );
   const mentionCount = mentions.reduce((count, group) => count + group.connections.length, 0);
 
@@ -230,6 +260,7 @@ export const KiConnectionsSection = ({ aiIndexId, kiId }: KiConnectionsSectionPr
           type="column"
           compressed
           columnWidths={COLUMN_WIDTHS}
+          css={styles.connectionsList}
           listItems={connectedItems}
           data-test-subj="contextKiConnectionsList"
         />
@@ -290,6 +321,7 @@ export const KiConnectionsSection = ({ aiIndexId, kiId }: KiConnectionsSectionPr
             type="column"
             compressed
             columnWidths={COLUMN_WIDTHS}
+            css={styles.connectionsList}
             listItems={mentionItems}
           />
         </EuiAccordion>
