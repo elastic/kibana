@@ -83,6 +83,7 @@ export interface InstallContext extends StateContext<StateNames> {
   installSource: InstallSource;
   spaceId: string;
   force?: boolean;
+  expectedInstallationVersion?: string;
   verificationResult?: PackageVerificationResult;
   request?: KibanaRequest;
   ignoreMappingUpdateErrors?: boolean;
@@ -332,7 +333,15 @@ async function getPreInstallMissingEsRefs(
   context: InstallContext,
   initialState: INSTALL_STATES
 ): Promise<Set<string> | undefined> {
-  const { installedPkg, esClient, logger, installType, skipAssetVerification, force } = context;
+  const {
+    installedPkg,
+    esClient,
+    logger,
+    installType,
+    skipAssetVerification,
+    force,
+    expectedInstallationVersion,
+  } = context;
 
   // Resuming at verify_assets reinstalls nothing, so there is no baseline to compare against.
   if (initialState === INSTALL_STATES.VERIFY_ASSETS) {
@@ -341,7 +350,7 @@ async function getPreInstallMissingEsRefs(
   // stepCreateRestartInstallation will reject this install as concurrent, don't check the assets.
   if (
     initialState === INSTALL_STATES.CREATE_RESTART_INSTALLATION &&
-    !force &&
+    (!force || expectedInstallationVersion !== undefined) &&
     installedPkg &&
     isInstallationInProgress(installedPkg)
   ) {

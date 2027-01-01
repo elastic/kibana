@@ -6,6 +6,7 @@
  */
 
 import fs from 'fs/promises';
+
 import { elasticsearchServiceMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { ElasticsearchClient, SavedObject, SavedObjectsFindResponse } from '@kbn/core/server';
@@ -577,7 +578,7 @@ describe('install', () => {
       expect(assertBreakingChangesAcknowledged).not.toHaveBeenCalled();
     });
 
-    it('should install from bundled package if one exists', async () => {
+    it('should install from bundled package and preserve the expected installation version', async () => {
       (installStateMachine._stateMachineInstallPackage as jest.Mock).mockResolvedValue({});
       jest.spyOn(licenseService, 'hasAtLeast').mockReturnValue(true);
       mockGetBundledPackageByPkgKey.mockResolvedValue({
@@ -590,6 +591,7 @@ describe('install', () => {
         spaceId: DEFAULT_SPACE_ID,
         installSource: 'registry',
         pkgkey: 'test_package-1.0.0',
+        expectedInstallationVersion: 'saved-object-version',
         savedObjectsClient: savedObjectsClientMock.create(),
         esClient: {} as ElasticsearchClient,
       });
@@ -597,7 +599,11 @@ describe('install', () => {
       expect(response.error).toBeUndefined();
 
       expect(installStateMachine._stateMachineInstallPackage).toHaveBeenCalledWith(
-        expect.objectContaining({ installSource: 'bundled' })
+        expect.objectContaining({
+          installSource: 'bundled',
+          force: true,
+          expectedInstallationVersion: 'saved-object-version',
+        })
       );
     });
 
