@@ -26,6 +26,7 @@ export const App = ({ history }: { history: ScopedHistory }) => {
         <Redirect exact from="/" to={ROUTES.list} />
         <Route exact path={ROUTES.list} component={PolicyList} />
         <Route path={ROUTES.edit} component={EditPolicy} />
+        <Redirect to={ROUTES.list} />
       </Routes>
     </Router>
   );
