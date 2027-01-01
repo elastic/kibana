@@ -26,7 +26,10 @@ import type { TaskManagerConfig } from '../config';
 import { logHealthMetrics } from '../lib/log_health_metrics';
 import { calculateHealthStatus } from '../lib/calculate_health_status';
 import { createHealthStatusLogger } from '../lib/health_status_logger';
-import { checkMonitoringPrivileges } from '../lib/check_monitoring_privileges';
+import {
+  checkMonitoringPrivileges,
+  getMonitoringRouteDeprecation,
+} from '../lib/check_monitoring_privileges';
 import { redactHealth } from '../lib/redact_monitoring_stats';
 
 export type MonitoredHealth = RawMonitoringStats & {
@@ -176,6 +179,7 @@ export function healthRoute(params: HealthRouteParams): {
         spaceIsolated: false,
         access: 'public',
         summary: `Get task manager health`,
+        deprecated: getMonitoringRouteDeprecation(docLinks),
       },
     },
     async function (

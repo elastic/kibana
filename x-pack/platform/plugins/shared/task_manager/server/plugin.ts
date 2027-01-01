@@ -297,6 +297,7 @@ export class TaskManagerPlugin implements Plugin<
       usageCounter: this.usageCounter!,
       kibanaIndexName: core.savedObjects.getDefaultIndex(),
       getClusterClient: () => clusterClientPromise,
+      docLinks: core.docLinks,
     });
     metricsRoute({
       router,
@@ -307,6 +308,7 @@ export class TaskManagerPlugin implements Plugin<
       kibanaIndexName: core.savedObjects.getDefaultIndex(),
       getClusterClient: () => clusterClientPromise,
       getIsSecurityDisabled,
+      docLinks: core.docLinks,
     });
     executionControlRoutes({
       router,

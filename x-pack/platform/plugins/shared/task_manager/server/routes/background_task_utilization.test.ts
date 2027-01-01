@@ -10,7 +10,11 @@ import { v4 as uuidv4 } from 'uuid';
 import { httpServiceMock } from '@kbn/core/server/mocks';
 import { mockHandlerArguments } from './_mock_handler_arguments';
 import { sleep } from '../test_utils';
-import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import {
+  docLinksServiceMock,
+  elasticsearchServiceMock,
+  loggingSystemMock,
+} from '@kbn/core/server/mocks';
 import { usageCountersServiceMock } from '@kbn/usage-collection-plugin/server/usage_counters/usage_counters_service.mock';
 import type { MonitoringStats } from '../monitoring';
 import type { TaskManagerConfig } from '../config';
@@ -33,6 +37,7 @@ const createMockClusterClient = (response: SecurityHasPrivilegesResponse) => {
 
 describe('backgroundTaskUtilizationRoute', () => {
   const logger = loggingSystemMock.create().get();
+  const docLinks = docLinksServiceMock.create().setup();
 
   beforeEach(() => {
     jest.resetAllMocks();
@@ -49,6 +54,7 @@ describe('backgroundTaskUtilizationRoute', () => {
       kibanaIndexName: '.kibana',
       getClusterClient: () => Promise.resolve(elasticsearchServiceMock.createClusterClient()),
       usageCounter: mockUsageCounter,
+      docLinks,
     });
 
     const [config1] = router.get.mock.calls[0];
@@ -58,12 +64,20 @@ describe('backgroundTaskUtilizationRoute', () => {
     );
     expect(config1.security?.authc?.enabled).not.toBe(false);
     expect(config1.options?.tags).toEqual(['security:acceptJWT']);
+    expect(config1.options?.deprecated).toBeUndefined();
 
     const [config2] = router.get.mock.calls[1];
 
     expect(config2.path).toMatchInlineSnapshot(`"/api/task_manager/_background_task_utilization"`);
     expect(config2.security?.authc?.enabled).not.toBe(false);
     expect(config2.options?.tags).toEqual(['security:acceptJWT']);
+    expect(config2.options?.deprecated).toEqual({
+      documentationUrl: docLinks.links.taskManager.healthMonitoring,
+      severity: 'warning',
+      message:
+        'Starting in 10.0, this API will return 403 to callers without the manage_taskManager Kibana privilege or the monitor cluster privilege. Callers with either privilege are not affected.',
+      reason: { type: 'deprecate' },
+    });
   });
 
   it(`sets security.authc.enabled to false on the public route when config.unsafe.authenticate_background_task_utilization is set to false`, async () => {
@@ -80,6 +94,7 @@ describe('backgroundTaskUtilizationRoute', () => {
       kibanaIndexName: '.kibana',
       getClusterClient: () => Promise.resolve(elasticsearchServiceMock.createClusterClient()),
       usageCounter: mockUsageCounter,
+      docLinks,
     });
 
     const [config1] = router.get.mock.calls[0];
@@ -109,6 +124,7 @@ describe('backgroundTaskUtilizationRoute', () => {
       kibanaIndexName: 'foo',
       getClusterClient: () => Promise.resolve(mockClusterClient),
       usageCounter: mockUsageCounter,
+      docLinks,
     });
 
     const [, handler] = router.get.mock.calls[0];
@@ -146,6 +162,7 @@ describe('backgroundTaskUtilizationRoute', () => {
       kibanaIndexName: 'foo',
       getClusterClient: () => Promise.resolve(mockClusterClient),
       usageCounter: mockUsageCounter,
+      docLinks,
     });
 
     const [, handler] = router.get.mock.calls[0];
@@ -188,6 +205,7 @@ describe('backgroundTaskUtilizationRoute', () => {
       config: getTaskManagerConfig(),
       kibanaIndexName: 'foo',
       getClusterClient: () => Promise.resolve(mockClusterClient),
+      docLinks,
     });
 
     const [, handler] = router.get.mock.calls[0];
@@ -214,6 +232,7 @@ describe('backgroundTaskUtilizationRoute', () => {
       kibanaIndexName: 'foo',
       getClusterClient: () => Promise.resolve(mockClusterClient),
       usageCounter: mockUsageCounter,
+      docLinks,
     });
 
     const [, handler] = router.get.mock.calls[1];
@@ -237,6 +256,7 @@ describe('backgroundTaskUtilizationRoute', () => {
       kibanaIndexName: '.kibana',
       getClusterClient: () => Promise.resolve(elasticsearchServiceMock.createClusterClient()),
       usageCounter: mockUsageCounter,
+      docLinks,
     });
 
     stats$.next({ stats: {} } as MonitoringStats);

@@ -9,6 +9,7 @@ import type { Logger } from '@kbn/core/server';
 import { of, Subject } from 'rxjs';
 import { v4 as uuidv4 } from 'uuid';
 import {
+  docLinksServiceMock,
   elasticsearchServiceMock,
   httpServiceMock,
   loggingSystemMock,
@@ -55,6 +56,7 @@ const getUnprivilegedClusterClient = () =>
 
 describe('metricsRoute', () => {
   let logger: Logger;
+  const docLinks = docLinksServiceMock.create().setup();
   beforeEach(() => {
     jest.resetAllMocks();
     logger = loggingSystemMock.createLogger();
@@ -71,12 +73,20 @@ describe('metricsRoute', () => {
       kibanaIndexName: '.kibana',
       getClusterClient: getPrivilegedClusterClient,
       getIsSecurityDisabled: () => false,
+      docLinks,
     });
 
     const [config] = router.get.mock.calls[0];
 
     expect(config.path).toMatchInlineSnapshot(`"/api/task_manager/metrics"`);
     expect(config.options?.tags).toEqual(['security:acceptJWT']);
+    expect(config.options?.deprecated).toEqual({
+      documentationUrl: docLinks.links.taskManager.healthMonitoring,
+      severity: 'warning',
+      message:
+        'Starting in 10.0, this API will return 403 to callers without the manage_taskManager Kibana privilege or the monitor cluster privilege. Callers with either privilege are not affected.',
+      reason: { type: 'deprecate' },
+    });
   });
 
   it('emits resetMetric$ event when route is accessed and reset query param is true', async () => {
@@ -96,6 +106,7 @@ describe('metricsRoute', () => {
       kibanaIndexName: '.kibana',
       getClusterClient: getPrivilegedClusterClient,
       getIsSecurityDisabled: () => false,
+      docLinks,
     });
 
     const [config, handler] = router.get.mock.calls[0];
@@ -125,6 +136,7 @@ describe('metricsRoute', () => {
       kibanaIndexName: '.kibana',
       getClusterClient: getPrivilegedClusterClient,
       getIsSecurityDisabled: () => false,
+      docLinks,
     });
 
     const [config, handler] = router.get.mock.calls[0];
@@ -153,6 +165,7 @@ describe('metricsRoute', () => {
         resetMetrics$,
         taskManagerId: uuidv4(),
         kibanaIndexName: '.kibana',
+        docLinks,
         ...params,
       });
 

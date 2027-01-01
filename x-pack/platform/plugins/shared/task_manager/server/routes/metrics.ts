@@ -13,12 +13,16 @@ import type {
   IKibanaResponse,
   KibanaResponseFactory,
   IClusterClient,
+  DocLinksServiceSetup,
 } from '@kbn/core/server';
 import type { TypeOf } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
 import type { Observable, Subject } from 'rxjs';
 import type { Metrics } from '../metrics';
-import { checkMonitoringPrivileges } from '../lib/check_monitoring_privileges';
+import {
+  checkMonitoringPrivileges,
+  getMonitoringRouteDeprecation,
+} from '../lib/check_monitoring_privileges';
 import { redactMetrics } from '../lib/redact_monitoring_stats';
 
 export interface NodeMetrics {
@@ -37,6 +41,7 @@ export interface MetricsRouteParams {
   kibanaIndexName: string;
   getClusterClient: () => Promise<IClusterClient>;
   getIsSecurityDisabled: () => boolean;
+  docLinks: DocLinksServiceSetup;
 }
 
 const QuerySchema = schema.object({
@@ -53,6 +58,7 @@ export function metricsRoute(params: MetricsRouteParams) {
     kibanaIndexName,
     getClusterClient,
     getIsSecurityDisabled,
+    docLinks,
   } = params;
 
   let lastMetrics: NodeMetrics | null = null;
@@ -76,6 +82,7 @@ export function metricsRoute(params: MetricsRouteParams) {
         // The `security:acceptJWT` tag allows route to be accessed with JWT credentials. It points to
         // ROUTE_TAG_ACCEPT_JWT from '@kbn/security-plugin/server' that cannot be imported here directly.
         tags: ['security:acceptJWT'],
+        deprecated: getMonitoringRouteDeprecation(docLinks),
       },
       // Uncomment when we determine that we can restrict API usage to Global admins based on telemetry
       // security: {
