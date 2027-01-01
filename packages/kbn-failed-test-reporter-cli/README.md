@@ -103,6 +103,11 @@ the window. Thresholds are checked per branch, so a clean branch cannot hide a f
 branch a test qualified on is recorded as `flakiestBranch`. Tests that never passed in the window
 are consistently failing, not flaky, and are not reported.
 
+A test is also flaky on a branch when it failed in at least `minRecentFailedBuilds` (default 3) of
+its newest `recentBuilds` builds there (default 15), whatever its rate over the window: a test that
+just started failing often is reported before its failures add up to `minFailRate`. The branch
+still needs `minBuilds` builds, and the issue shows "**3** of the last 15" for such a test.
+
 With `--judgedTogether` (`FLAKY_TESTS_JUDGED_TOGETHER` in the pipeline: `kibana-on-merge`,
 `kibana-security-solution-on-merge` and `kibana-batch-testing`, which run the same tests in the
 same local environment), only those pipelines' builds are counted together, those the report

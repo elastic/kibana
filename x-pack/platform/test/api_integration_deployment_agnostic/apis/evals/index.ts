@@ -10,6 +10,7 @@ import type { DeploymentAgnosticFtrProviderContext } from '../../ftr_provider_co
 export default function ({ loadTestFile }: DeploymentAgnosticFtrProviderContext) {
   describe('Evals Endpoints', () => {
     loadTestFile(require.resolve('./scores'));
+    loadTestFile(require.resolve('./transcripts'));
     loadTestFile(require.resolve('./experiments'));
     loadTestFile(require.resolve('./datasets'));
     loadTestFile(require.resolve('./traces'));

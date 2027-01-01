@@ -255,6 +255,7 @@ describe('ServiceMapGraph service groups', () => {
       isService: false,
       isServiceGroup: true,
       groupKind: 'attribute',
+      groupingSource: 'service.namespace',
       memberServiceIds: ['frontend', 'cart'],
       memberCount: 2,
     },
@@ -270,6 +271,7 @@ describe('ServiceMapGraph service groups', () => {
       isService: false,
       isServiceGroupBox: true,
       groupKind: 'attribute',
+      groupingSource: 'service.namespace',
       memberServiceIds: ['frontend', 'cart'],
       memberCount: 2,
     },
@@ -291,6 +293,28 @@ describe('ServiceMapGraph service groups', () => {
     data: { ...serviceNode.data, id: 'cart', label: 'cart' },
   } as ServiceMapNode;
   const openGroupNodes = [box, memberA, memberB];
+
+  // Group by changes from name prefix to namespace: both have a `noValue` catch-all, open by name
+  // prefix and closed by namespace. It is another group, not the same one closing.
+  const noValueOpenByNamePrefix: ServiceMapNode[] = [
+    {
+      ...box,
+      id: 'noValue',
+      data: { ...box.data, id: 'noValue', groupKind: 'noValue', groupingSource: 'namePrefix' },
+    } as ServiceMapNode,
+    { ...memberA, parentId: 'noValue' },
+    { ...memberB, parentId: 'noValue' },
+  ];
+  const noValueClosedByNamespace = {
+    ...closedGroup,
+    id: 'noValue',
+    data: {
+      ...closedGroup.data,
+      id: 'noValue',
+      groupKind: 'noValue',
+      groupingSource: 'service.namespace',
+    },
+  } as ServiceMapNode;
 
   beforeEach(() => {
     mockUseKeyboardNavigation.mockClear();
@@ -408,6 +432,17 @@ describe('ServiceMapGraph service groups', () => {
       rerender(<ServiceMapGraph {...groupProps} nodes={[closedGroup, serviceNode]} />);
 
       expect(mockAnnounce).not.toHaveBeenCalled();
+    });
+
+    it('does not announce or move the focus when a group of another strategy has the same id', () => {
+      const { rerender } = render(
+        <ServiceMapGraph {...groupProps} nodes={noValueOpenByNamePrefix} />
+      );
+
+      rerender(<ServiceMapGraph {...groupProps} nodes={[noValueClosedByNamespace]} />);
+
+      expect(mockAnnounce).not.toHaveBeenCalled();
+      expect(screen.getByTestId('serviceMapNode-noValue')).not.toHaveFocus();
     });
 
     it('opens a group with a quote in its id without failing', () => {
@@ -556,6 +591,22 @@ describe('ServiceMapGraph service groups', () => {
           }}
         />
       );
+      settle();
+
+      expect(mockFitView).toHaveBeenCalledTimes(1);
+      expect(mockFitView).not.toHaveBeenCalledWith(
+        expect.objectContaining({ nodes: expect.anything() })
+      );
+    });
+
+    it('fits the whole map when a group of another strategy has the same id', () => {
+      const { rerender } = render(
+        <ServiceMapGraph {...groupProps} nodes={noValueOpenByNamePrefix} />
+      );
+      settle();
+      mockFitView.mockClear();
+
+      rerender(<ServiceMapGraph {...groupProps} nodes={[noValueClosedByNamespace]} />);
       settle();
 
       expect(mockFitView).toHaveBeenCalledTimes(1);

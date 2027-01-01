@@ -22,7 +22,7 @@ export function ApmAppMenuProvider({
 
 /**
  * Global APM app menu from {@link ApmAppMenu}.
- * Inline AppHeader pages pass this as `header.menu`; legacy template routes register it via chrome.
+ * Pages with an inline AppHeader pass this as its `menu`.
  */
 export function useApmAppMenuConfig(): AppMenuConfig | undefined {
   return useContext(ApmAppMenuContext);

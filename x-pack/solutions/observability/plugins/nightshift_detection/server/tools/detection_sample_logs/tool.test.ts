@@ -99,6 +99,31 @@ describe('detection_sample_logs', () => {
     expect(sampleLogsMock).not.toHaveBeenCalled();
   });
 
+  it('directs misplaced evidence filters to a bounded source scope', () => {
+    const evidence = { type: 'evidence', evidence_id: 'E1' };
+    const where = [{ field: 'service.name', value: 'checkout' }];
+    for (const input of [{ scope: evidence, where }, { scope: { ...evidence, where } }]) {
+      expect(sampleLogsInputSchema.safeParse(input).error?.issues).toContainEqual(
+        expect.objectContaining({ message: expect.stringContaining('scope.type="source"') })
+      );
+    }
+
+    const source = {
+      type: 'source',
+      source_id: 'source-1',
+      from: '2026-12-01T10:00:00Z',
+      to: '2026-12-01T10:01:00Z',
+    };
+    expect(sampleLogsInputSchema.safeParse({ scope: source }).success).toBe(false);
+    expect(sampleLogsInputSchema.safeParse({ scope: { ...source, where: [] } }).success).toBe(
+      false
+    );
+    expect(sampleLogsInputSchema.parse({ scope: { ...source, where } }).scope).toEqual({
+      ...source,
+      where,
+    });
+  });
+
   it.each([
     ['no column', []],
     ['more than ten columns', Array.from({ length: 11 }, (_, index) => `field_${index}`)],

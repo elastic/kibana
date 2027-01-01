@@ -4,7 +4,8 @@
     "outDir": "target/types",
     "types": [
       "jest",
-      "node"
+      "node",
+      "react"
     ]
   },
   "include": [
@@ -14,6 +15,6 @@
     "@kbn/config"
   ],
   "exclude": [
-    "target/**/*",
+    "target/**/*"
   ]
 }

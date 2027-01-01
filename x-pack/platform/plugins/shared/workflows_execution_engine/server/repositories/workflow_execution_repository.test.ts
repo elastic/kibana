@@ -1116,6 +1116,20 @@ describe('WorkflowExecutionRepository', () => {
   });
 
   describe('bulkUpdateWorkflowExecutions', () => {
+    it('skips the refresh when the caller does not need one', async () => {
+      workflowExecutionsDataClient.bulk.mockResolvedValue(
+        asBulkResponse({ errors: false, items: [{ id: 'exec-1' }] })
+      );
+
+      await repository.bulkUpdateWorkflowExecutions([{ id: 'exec-1', cancelRequested: true }], {
+        refresh: false,
+      });
+
+      expect(workflowExecutionsDataClient.bulk).toHaveBeenCalledWith(
+        expect.objectContaining({ refresh: false })
+      );
+    });
+
     it('should successfully bulk update multiple workflow executions', async () => {
       workflowExecutionsDataClient.bulk.mockResolvedValue(
         asBulkResponse({
@@ -1544,6 +1558,44 @@ describe('WorkflowExecutionRepository', () => {
     });
   });
 
+  describe('getQueuedConcurrencyGroups', () => {
+    it('returns each queued group with the settings of its oldest queued execution', async () => {
+      const concurrency = { key: 'group-a', strategy: 'queue', max: 2 };
+      const oldestHit = (source: Record<string, unknown>) => ({
+        oldest: { hits: { hits: [{ _id: 'exec', _source: source }] } },
+      });
+      workflowExecutionsDataClient.search.mockResolvedValue(
+        asSearchResponse({
+          hits: { hits: [] },
+          aggregations: {
+            groups: {
+              buckets: [
+                oldestHit({
+                  spaceId: 'default',
+                  concurrencyGroupKey: 'group-a',
+                  workflowDefinition: { settings: { concurrency } },
+                }),
+                oldestHit({ spaceId: 'default', concurrencyGroupKey: 'group-b' }),
+              ],
+            },
+          },
+        })
+      );
+
+      const result = await repository.getQueuedConcurrencyGroups();
+
+      expect(workflowExecutionsDataClient.search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          size: 0,
+          query: { bool: { filter: [{ term: { status: ExecutionStatus.QUEUED } }] } },
+        })
+      );
+      expect(result).toEqual([
+        { spaceId: 'default', concurrencyGroupKey: 'group-a', concurrencySettings: concurrency },
+      ]);
+    });
+  });
+
   describe('tryCasPromoteQueuedWorkflowExecutionToPending', () => {
     it('returns true when the bulk updater flips queued → pending', async () => {
       workflowExecutionsDataClient.bulk.mockResolvedValue(
@@ -1585,6 +1637,25 @@ describe('WorkflowExecutionRepository', () => {
       expect(
         bulkItem.updater({ status: ExecutionStatus.RUNNING, spaceId: 'default' } as never)
       ).toBe('noop');
+    });
+
+    it('uses the refresh the caller asks for', async () => {
+      workflowExecutionsDataClient.bulk.mockResolvedValue(
+        asBulkResponse({
+          errors: false,
+          items: [{ id: 'exec-1', index: '.workflows-executions', result: 'updated' }],
+        })
+      );
+
+      await repository.tryCasPromoteQueuedWorkflowExecutionToPending({
+        workflowExecutionId: 'exec-1',
+        spaceId: 'default',
+        refresh: true,
+      });
+
+      expect(workflowExecutionsDataClient.bulk).toHaveBeenCalledWith(
+        expect.objectContaining({ refresh: true })
+      );
     });
 
     it('returns false when the execution is no longer queued (noop)', async () => {

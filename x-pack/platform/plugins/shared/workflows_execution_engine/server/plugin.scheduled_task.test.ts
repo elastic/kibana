@@ -70,17 +70,18 @@ jest.mock('./concurrency/maybe_schedule_dormant_queued_run', () => ({
 }));
 
 jest.mock('./concurrency/concurrency_queue_drainer', () => ({
+  drainQueuedConcurrencyGroups: jest.fn().mockResolvedValue(undefined),
   maybeDrainConcurrencyQueueBeforeEnqueue: jest.fn().mockResolvedValue(undefined),
 }));
 
 const mockCheckConcurrency = jest.fn().mockResolvedValue(true);
 const mockEvaluateConcurrencyKey = jest.fn().mockReturnValue('group-1');
-const mockGetOverflowSkip = jest.fn().mockResolvedValue(undefined);
+const mockGetAdmissionOverflow = jest.fn().mockResolvedValue(undefined);
 jest.mock('./concurrency/concurrency_manager', () => ({
   ConcurrencyManager: jest.fn().mockImplementation(() => ({
     checkConcurrency: (...args: unknown[]) => mockCheckConcurrency(...args),
     evaluateConcurrencyKey: (...args: unknown[]) => mockEvaluateConcurrencyKey(...args),
-    getOverflowSkip: (...args: unknown[]) => mockGetOverflowSkip(...args),
+    getAdmissionOverflow: (...args: unknown[]) => mockGetAdmissionOverflow(...args),
   })),
 }));
 jest.mock('./concurrency/concurrency_group_lock', () => ({
@@ -92,6 +93,7 @@ jest.mock('./concurrency/concurrency_group_lock', () => ({
     _key: string | null | undefined,
     fn: () => Promise<unknown>
   ) => fn(),
+  getConcurrencyGroupWriteRefresh: () => 'wait_for',
 }));
 
 const mockDiscardUnstartedExecution = jest.fn().mockResolvedValue(undefined);
@@ -107,6 +109,7 @@ jest.mock('./repositories/workflow_execution_repository', () => ({
   })),
 }));
 
+import { handleConcurrencyBlockedExecution } from './concurrency/maybe_schedule_dormant_queued_run';
 import { UNKNOWN_EXECUTION_IDENTITY } from './lib/execution_identity';
 import { getAuthenticatedUser } from './lib/get_user';
 import { WorkflowsExecutionEnginePlugin } from './plugin';
@@ -195,7 +198,7 @@ describe('workflow:scheduled task runner', () => {
     mockCheckAndSkipIfExistingScheduledExecution.mockResolvedValue({ skipped: false });
     mockCheckConcurrency.mockResolvedValue(true);
     mockEvaluateConcurrencyKey.mockReturnValue('group-1');
-    mockGetOverflowSkip.mockResolvedValue(undefined);
+    mockGetAdmissionOverflow.mockResolvedValue(undefined);
     mockCreateWorkflowExecution.mockResolvedValue(undefined);
     mockGetWorkflowExecutionById.mockResolvedValue(null);
     mockRunWorkflow.mockResolvedValue(undefined);
@@ -277,6 +280,43 @@ describe('workflow:scheduled task runner', () => {
       outcome: 'skipped',
     });
   });
+
+  it.each([
+    { mode: 'owner', keyed: true },
+    { mode: 'initiator', keyed: true },
+    { mode: 'owner', keyed: false },
+    { mode: 'initiator', keyed: false },
+  ])(
+    'refuses a stored $mode schedule (keyed: $keyed) before deduplication',
+    async ({ mode, keyed }) => {
+      setupPlugin();
+      mockGetWorkflow.mockResolvedValue({
+        id: workflowId,
+        enabled: true,
+        yaml: boundYaml,
+        definition: { triggers: [{ type: 'scheduled' }], settings: { run_as: mode } },
+      });
+      const setCustomTaskRunEventFields = jest.fn();
+      const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE].createTaskRunner(
+        taskManagerMock.createRunContext({
+          taskInstance: createTaskInstance(),
+          fakeRequest: keyed ? ({} as KibanaRequest) : undefined,
+          setCustomTaskRunEventFields,
+        })
+      );
+
+      await expect(runner.run()).rejects.toThrow(
+        `Run as ${mode} isn't supported on this path yet.`
+      );
+      expect(setCustomTaskRunEventFields).toHaveBeenCalledWith(
+        expect.objectContaining({ workflow_id: workflowId, outcome: 'failed' })
+      );
+      expect(mockCheckAndSkipIfExistingScheduledExecution).not.toHaveBeenCalled();
+      expect(getAuthenticatedUser).not.toHaveBeenCalled();
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+      expect(mockRunWorkflow).not.toHaveBeenCalled();
+    }
+  );
 
   it('rejects a scheduled bound execution if deletion wins during its write', async () => {
     setupPlugin();
@@ -400,7 +440,7 @@ describe('workflow:scheduled task runner', () => {
         settings: { concurrency: { key: 'g1', strategy: 'drop', max: 1 } },
       },
     });
-    mockGetOverflowSkip.mockResolvedValue({
+    mockGetAdmissionOverflow.mockResolvedValue({
       status: ExecutionStatus.SKIPPED,
       cancelRequested: true,
       cancellationReason: 'Dropped due to concurrency limit (max: 1)',
@@ -442,6 +482,42 @@ describe('workflow:scheduled task runner', () => {
       space_id: spaceId,
       outcome: 'skipped',
     });
+  });
+
+  it('writes a run that has to wait once, as queued, and hands it over for promotion', async () => {
+    setupPlugin();
+    mockGetWorkflow.mockResolvedValue({
+      id: workflowId,
+      enabled: true,
+      yaml: 'name: test',
+      definition: {
+        name: 'test',
+        enabled: true,
+        triggers: [{ type: 'scheduled' }],
+        steps: [],
+        settings: { concurrency: { key: 'g1', strategy: 'queue', max: 1 } },
+      },
+    });
+    mockGetAdmissionOverflow.mockResolvedValue({ status: ExecutionStatus.QUEUED });
+
+    const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: createTaskInstance(),
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+
+    await runner.run();
+
+    expect(mockCreateWorkflowExecution).toHaveBeenCalledTimes(1);
+    const [execution, options] = mockCreateWorkflowExecution.mock.calls[0];
+    expect(execution.status).toBe(ExecutionStatus.QUEUED);
+    expect(options).toEqual({ refresh: 'wait_for' });
+    expect(mockCheckConcurrency).not.toHaveBeenCalled();
+    expect(mockRunWorkflow).not.toHaveBeenCalled();
+    expect(handleConcurrencyBlockedExecution).toHaveBeenCalledWith(
+      expect.objectContaining({ workflowExecutionId: execution.id, spaceId })
+    );
   });
 
   it('stamps completed on happy-path scheduled run', async () => {
@@ -507,11 +583,13 @@ describe('workflow:scheduled task runner', () => {
       return runner.run();
     };
 
-    it('admits the run without persisting admittedProfileUid before the reader strip rolls out', async () => {
+    it('admits the run and persists admittedProfileUid for a private scheduled workflow', async () => {
       await runPrivate('u_alice');
 
       expect(mockCreateWorkflowExecution).toHaveBeenCalledTimes(1);
-      expect(mockCreateWorkflowExecution.mock.calls[0][0]).not.toHaveProperty('admittedProfileUid');
+      expect(mockCreateWorkflowExecution.mock.calls[0][0]).toMatchObject({
+        admittedProfileUid: 'u_alice',
+      });
     });
 
     it('skips the run when the saved key resolves no profile with access', async () => {
@@ -906,6 +984,17 @@ describe('workflow:scheduled task runner', () => {
 
   it('completes without creating an execution when claimed without a Task Manager identity', async () => {
     setupPlugin();
+    mockGetWorkflow.mockResolvedValueOnce({
+      id: workflowId,
+      enabled: true,
+      yaml: 'name: test',
+      definition: {
+        name: 'test',
+        enabled: true,
+        triggers: [{ type: 'scheduled' }],
+        steps: [],
+      },
+    });
 
     const setCustomTaskRunEventFields = jest.fn();
     const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
@@ -924,6 +1013,66 @@ describe('workflow:scheduled task runner', () => {
       workflow_id: workflowId,
       space_id: spaceId,
       outcome: 'failed',
+    });
+  });
+
+  it('skips a keyless scheduled tick when the workflow is disabled even if its run_as mode is unsupported', async () => {
+    setupPlugin();
+    mockGetWorkflow.mockResolvedValueOnce({
+      id: workflowId,
+      enabled: false,
+      yaml: 'name: test',
+      definition: {
+        name: 'test',
+        enabled: false,
+        settings: { run_as: 'owner' },
+        triggers: [{ type: 'scheduled' }],
+        steps: [],
+      },
+    });
+
+    const taskInstance = createTaskInstance();
+    const setCustomTaskRunEventFields = jest.fn();
+    const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance,
+        fakeRequest: undefined,
+        setCustomTaskRunEventFields,
+      })
+    );
+
+    const result = await runner.run();
+
+    expect(result).toEqual({ state: taskInstance.state });
+    expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+    expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+      workflow_id: workflowId,
+      space_id: spaceId,
+      outcome: 'skipped',
+    });
+  });
+
+  it('deletes an orphaned keyless scheduled task when the workflow is missing', async () => {
+    setupPlugin();
+    mockGetWorkflow.mockResolvedValueOnce(null);
+
+    const taskInstance = createTaskInstance();
+    const setCustomTaskRunEventFields = jest.fn();
+    const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance,
+        fakeRequest: undefined,
+        setCustomTaskRunEventFields,
+      })
+    );
+
+    const result = await runner.run();
+
+    expect(result).toEqual({ state: taskInstance.state, shouldDeleteTask: true });
+    expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+      workflow_id: workflowId,
+      space_id: spaceId,
+      outcome: 'queued_deleted',
     });
   });
 

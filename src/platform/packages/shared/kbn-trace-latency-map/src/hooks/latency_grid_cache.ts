@@ -84,6 +84,19 @@ export const gridCache = createBoundedCache<CachedGrid>(
   LATENCY_GRID_CACHE_MAX_AGE_MS
 );
 
+/**
+ * What names a source in the caches: its content, as the map's own queries read it. Data a
+ * host loaded itself, or binned to its own resolution in time, is not that of a query over
+ * the same source, and is kept apart from it.
+ */
+export const getSourceCacheKey = (
+  sourceContent: string,
+  { hostLoaded, timeResolutionMs }: { hostLoaded: boolean; timeResolutionMs: number }
+) =>
+  hostLoaded || timeResolutionMs > 1
+    ? `${hostLoaded ? 'host' : 'esql'}:${timeResolutionMs}:${sourceContent}`
+    : sourceContent;
+
 export const getGridCacheKey = (sourceKey: string, targetBins: number) =>
   `${sourceKey}|${targetBins}`;
 

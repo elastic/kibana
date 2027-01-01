@@ -24,6 +24,7 @@ jest.mock('./cache/restore_ts_build_artifacts', () => ({
 }));
 jest.mock('./cache/artifacts_state', () => ({
   writeArtifactsState: jest.fn().mockResolvedValue(undefined),
+  recordFreshScopedProjects: jest.fn().mockResolvedValue(undefined),
 }));
 jest.mock('./cache/utils', () => ({
   isCiEnvironment: jest.fn().mockReturnValue(false),
@@ -113,8 +114,13 @@ const { restoreTSBuildArtifacts, resolveRestoreStrategy } = jest.requireMock(
     >
   >;
 };
-const { writeArtifactsState } = jest.requireMock('./cache/artifacts_state') as {
+const { writeArtifactsState, recordFreshScopedProjects } = jest.requireMock(
+  './cache/artifacts_state'
+) as {
   writeArtifactsState: jest.MockedFunction<(sha: string) => Promise<void>>;
+  recordFreshScopedProjects: jest.MockedFunction<
+    (sha: string, projects: ReadonlySet<string>) => Promise<void>
+  >;
 };
 const { runTsc, runTscFastPass } = jest.requireMock('./tsc/run_tsc') as {
   runTsc: jest.MockedFunction<(opts: Record<string, unknown>) => Promise<boolean>>;
@@ -161,6 +167,7 @@ describe('type_check orchestration', () => {
     restoreTSBuildArtifacts.mockResolvedValue(undefined);
     resolveRestoreStrategy.mockResolvedValue({ shouldRestore: false, bestSha: undefined });
     writeArtifactsState.mockResolvedValue(undefined);
+    recordFreshScopedProjects.mockResolvedValue(undefined);
     runTsc.mockResolvedValue(true);
     runTscFastPass.mockResolvedValue(true);
     cleanCache.mockResolvedValue(undefined);
@@ -265,10 +272,7 @@ describe('type_check orchestration', () => {
       );
     });
 
-    it('still resolves the restore strategy and restores when a --project filter is set', async () => {
-      // A scoped run can face a cold cache too (e.g. a fresh worktree). The
-      // restore decision is repo-wide and project-agnostic, so it must run
-      // regardless of --project; otherwise a heavy closure rebuilds from scratch.
+    it('resolves the restore strategy scoped to the project closure when --project is set', async () => {
       resolveRestoreStrategy.mockResolvedValueOnce({
         shouldRestore: true,
         bestSha: 'abc123def456',
@@ -284,7 +288,9 @@ describe('type_check orchestration', () => {
 
       await runCallback({ log, flagsReader, procRunner });
 
-      expect(resolveRestoreStrategy).toHaveBeenCalledWith(log, expect.any(Array));
+      expect(resolveRestoreStrategy).toHaveBeenCalledWith(log, expect.any(Array), {
+        projectScope: new Set(['/repo/x-pack/plugins/streams_app/tsconfig.type_check.json']),
+      });
       expect(restoreTSBuildArtifacts).toHaveBeenCalledWith(log, 'abc123def456', {
         staleProjects: [],
         prNumber: undefined,
@@ -444,7 +450,9 @@ describe('type_check orchestration', () => {
       expect(writeArtifactsState).toHaveBeenCalledWith('abc123def456');
     });
 
-    it('does not write state file when --project filter is used', async () => {
+    it('records scoped freshness instead of repo-wide state when --project filter is used', async () => {
+      resolveCurrentCommitSha.mockResolvedValueOnce('abc123def456');
+
       const log = createLog();
       const procRunner = createProcRunner();
       const flagsReader = makeFlagsReader({
@@ -454,6 +462,29 @@ describe('type_check orchestration', () => {
       await runCallback({ log, flagsReader, procRunner });
 
       expect(writeArtifactsState).not.toHaveBeenCalled();
+      expect(recordFreshScopedProjects).toHaveBeenCalledWith(
+        'abc123def456',
+        new Set(['/repo/x-pack/plugins/streams_app/tsconfig.type_check.json'])
+      );
+    });
+
+    it('records scoped freshness even when a --project run fails', async () => {
+      resolveCurrentCommitSha.mockResolvedValueOnce('abc123def456');
+      runTsc.mockResolvedValueOnce(false);
+
+      const log = createLog();
+      const procRunner = createProcRunner();
+      const flagsReader = makeFlagsReader({
+        project: 'x-pack/plugins/streams_app/tsconfig.json',
+      });
+
+      await expect(runCallback({ log, flagsReader, procRunner })).rejects.toThrow();
+
+      expect(writeArtifactsState).not.toHaveBeenCalled();
+      expect(recordFreshScopedProjects).toHaveBeenCalledWith(
+        'abc123def456',
+        new Set(['/repo/x-pack/plugins/streams_app/tsconfig.type_check.json'])
+      );
     });
   });
 });

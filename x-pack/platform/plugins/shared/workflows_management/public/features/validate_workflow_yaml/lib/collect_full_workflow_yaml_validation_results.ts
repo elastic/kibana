@@ -21,6 +21,7 @@ import { validateSchemaRefinements } from './validate_schema_refinements';
 import { validateSecrets } from './validate_secrets';
 import { validateStepExposure } from './validate_step_exposure';
 import { validateStepProperties } from './validate_step_properties';
+import { validateUnavailableConnectorActions } from './validate_unavailable_connector_actions';
 import { validateWorkflowExecutionIdentity } from './validate_workflow_execution_identity';
 import { validateWorkflowInputs } from './validate_workflow_inputs';
 import type { ServiceAccountLookup } from '../../../../common/lib/validate_service_account_reference';
@@ -48,6 +49,7 @@ export interface WorkflowYamlValidationContext {
   esqlCallbacks: ESQLCallbacks;
   signal?: AbortSignal;
   isManaged: boolean;
+  runAsModesEnabled?: boolean;
   /** Omitted where no service account directory is available; the `run_as` check then skips. */
   lookupServiceAccount?: ServiceAccountLookup;
   /** Omitted while secrets are disabled: secrets are then not checked, like any unknown variable. */
@@ -132,17 +134,25 @@ export async function collectFullWorkflowYamlValidationResults({
     ...validateSchemaRefinements(yamlString, lineCounter, context.workflowZodSchema)
   );
 
-  if (context.lookupServiceAccount) {
-    asyncValidations.push(
-      validateServiceAccountReference(yamlDocument, lineCounter, context.lookupServiceAccount)
-    );
-  }
+  asyncValidations.push(
+    validateServiceAccountReference(
+      yamlDocument,
+      lineCounter,
+      context.lookupServiceAccount,
+      context.runAsModesEnabled ? ['owner'] : []
+    )
+  );
 
   if (stepPropertyItems.length > 0) {
     asyncValidations.push(validateStepProperties(stepPropertyItems));
   }
 
   if (workflowLookup && lineCounter) {
+    if (connectorTypes.status === 'ready') {
+      results.push(
+        ...validateUnavailableConnectorActions(workflowLookup, connectorTypes.value, lineCounter)
+      );
+    }
     results.push(
       ...validateWorkflowExecutionIdentity(workflowLookup, lineCounter, context.isManaged),
       ...validateStepExposure(workflowLookup, lineCounter, context.isManaged)

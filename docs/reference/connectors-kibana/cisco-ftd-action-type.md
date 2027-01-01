@@ -19,7 +19,8 @@ Every change the connector makes is staged in the device's pending configuration
 
 Before you create a Cisco FTD connector:
 
-- You need an Elastic Enterprise subscription (or an Elastic serverless project).
+- On {{serverless-full}}, you need a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder and Workflows. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
+- On {{stack}} deployments or clusters, you need an [Enterprise subscription](https://www.elastic.co/subscriptions).
 - The device must be managed locally by Firewall Device Manager.
 - {{kib}} must reach the device management interface over HTTPS.
 - You need a Device Manager account with API access. Cisco documents the `admin` user account for the REST API.

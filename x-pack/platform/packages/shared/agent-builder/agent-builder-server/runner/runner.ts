@@ -165,6 +165,11 @@ export interface ToolInvocationParams<TParams = Record<string, unknown>> {
    */
   source?: ToolCallSource;
   /**
+   * Set to false when only the caller uses the results: they are not added to the result store,
+   * and the storage limit does not apply to them.
+   */
+  storeResults?: boolean;
+  /**
    * Optional event handler.
    */
   onEvent?: ToolEventHandlerFn;
@@ -188,7 +193,7 @@ export interface ToolInvocationParams<TParams = Record<string, unknown>> {
  */
 export interface RunApprovals {
   /**
-   * Destructive APIs the run may call without a user confirmation.
+   * Write APIs the run may call without a user confirmation.
    */
   autoApprovedApis?: AutoApprovedApi[];
 }

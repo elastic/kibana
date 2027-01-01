@@ -61,49 +61,160 @@ describe('WorkflowAccessControlModal', () => {
     expect(screen.queryByText(claimNotice)).not.toBeInTheDocument();
   });
 
-  it('shows the admin notice and updates execution permission after a self-grant', async () => {
-    mockUserProfile.getCurrent.mockResolvedValue({ uid: 'admin', user: { username: 'admin' } });
-    const selfGrant = {
-      access_mode: 'private' as const,
-      entries: [
-        {
-          type: 'user' as const,
-          id: 'admin',
-          role: 'executor' as const,
-          added_at: '2026-10-05T00:00:00.000Z',
-        },
-      ],
-    };
+  it('shows the Owner delegation warning when widening access on an Owner workflow', async () => {
     const workflow = createMockWorkflowDetailDto({
+      yaml: 'name: Owner workflow\nsettings:\n  run_as: owner\n',
       owner_id: 'owner',
-      access_control: selfGrant,
+      run_as_owner: { username: 'alice', realm: 'native', profile_uid: 'owner' },
+      access_control: { access_mode: 'private', entries: [] },
       permissions: { read: true, edit: false, execute: false, manage: true },
     });
-    const savedAccess = {
-      owner_id: 'owner',
-      access_control: selfGrant,
-      permissions: { read: true, edit: false, execute: true, manage: true },
-    };
-    mockHttp.put.mockResolvedValue(savedAccess);
-    const store = createMockStore();
-    store.dispatch(setWorkflow(workflow));
     render(
-      <TestWrapper store={store}>
+      <TestWrapper>
         <EuiProvider>
           <WorkflowAccessControlModal workflow={workflow} onClose={jest.fn()} />
         </EuiProvider>
       </TestWrapper>
     );
+
     expect(
-      await screen.findByText("You are editing another user's access settings")
+      screen.getByText(
+        'Owner mode uses the permissions of the owner (alice). By default, only people you add can also edit or run this workflow.'
+      )
     ).toBeInTheDocument();
-    await userEvent.click(screen.getByTestId('workflowAccessSave'));
-    await waitFor(() => expect(store.getState().detail.workflow?.permissions?.execute).toBe(true));
-    expect(mockHttp.put).toHaveBeenCalledWith(`/internal/workflows/${workflow.id}/access_control`, {
-      body: JSON.stringify(savedAccess.access_control),
-    });
-    expect(store.getState().detail.workflow?.owner_id).toBe('owner');
+
+    await userEvent.click(screen.getByTestId('entityAccessControlMode'));
+    await userEvent.click(screen.getByRole('option', { name: /Public/i }));
+
+    expect(
+      screen.getAllByText(
+        'Everyone with permission to run this workflow can run it as alice. Editors can change the steps that run as alice, including connectors.'
+      ).length
+    ).toBeGreaterThan(0);
   });
+
+  it.each([true, false])(
+    'shows the Owner delegation warning when run_as uses a YAML alias (hasDefinition=%s)',
+    (hasDefinition) => {
+      const aliasedYaml = [
+        'name: Owner workflow',
+        'x-mode: &owner_mode owner',
+        'settings:',
+        '  run_as: *owner_mode',
+      ].join('\n');
+      const workflow = createMockWorkflowDetailDto({
+        yaml: aliasedYaml,
+        definition: hasDefinition
+          ? {
+              name: 'Owner workflow',
+              enabled: true,
+              version: '1',
+              triggers: [{ type: 'manual' }],
+              steps: [],
+              settings: { run_as: 'owner' },
+            }
+          : null,
+        owner_id: 'owner',
+        run_as_owner: { username: 'alice', realm: 'native', profile_uid: 'owner' },
+        access_control: { access_mode: 'public', entries: [] },
+        permissions: { read: true, edit: false, execute: false, manage: true },
+      });
+      render(
+        <TestWrapper>
+          <EuiProvider>
+            <WorkflowAccessControlModal workflow={workflow} onClose={jest.fn()} />
+          </EuiProvider>
+        </TestWrapper>
+      );
+
+      expect(
+        screen.getAllByText(
+          'Everyone with permission to run this workflow can run it as alice. Editors can change the steps that run as alice, including connectors.'
+        ).length
+      ).toBeGreaterThan(0);
+    }
+  );
+
+  it('does not show the Owner delegation warning for non-Owner workflows', () => {
+    const workflow = createMockWorkflowDetailDto({
+      yaml: 'name: Legacy workflow\n',
+      owner_id: 'owner',
+      access_control: { access_mode: 'public', entries: [] },
+      permissions: { read: true, edit: false, execute: false, manage: true },
+    });
+    render(
+      <TestWrapper>
+        <EuiProvider>
+          <WorkflowAccessControlModal workflow={workflow} onClose={jest.fn()} />
+        </EuiProvider>
+      </TestWrapper>
+    );
+
+    expect(
+      screen.queryByText(/Everyone with permission to run this workflow can run it as/i)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Owner mode uses the permissions of the owner/i)
+    ).not.toBeInTheDocument();
+  });
+
+  it.each(['executor', 'editor'] as const)(
+    'updates permissions after an admin grants themselves %s',
+    async (role) => {
+      const onEditGranted = jest.fn();
+      mockUserProfile.getCurrent.mockResolvedValue({ uid: 'admin', user: { username: 'admin' } });
+      const selfGrant = {
+        access_mode: 'private' as const,
+        entries: [
+          {
+            type: 'user' as const,
+            id: 'admin',
+            role,
+            added_at: '2026-10-05T00:00:00.000Z',
+          },
+        ],
+      };
+      const workflow = createMockWorkflowDetailDto({
+        owner_id: 'owner',
+        access_control: selfGrant,
+        permissions: { read: true, edit: false, execute: false, manage: true },
+      });
+      const savedAccess = {
+        owner_id: 'owner',
+        access_control: selfGrant,
+        permissions: { read: true, edit: role === 'editor', execute: true, manage: true },
+      };
+      mockHttp.put.mockResolvedValue(savedAccess);
+      const store = createMockStore();
+      store.dispatch(setWorkflow(workflow));
+      render(
+        <TestWrapper store={store}>
+          <EuiProvider>
+            <WorkflowAccessControlModal
+              workflow={workflow}
+              onClose={jest.fn()}
+              onEditGranted={onEditGranted}
+            />
+          </EuiProvider>
+        </TestWrapper>
+      );
+      expect(
+        await screen.findByText("You are editing another user's access settings")
+      ).toBeInTheDocument();
+      await userEvent.click(screen.getByTestId('workflowAccessSave'));
+      await waitFor(() =>
+        expect(store.getState().detail.workflow?.permissions?.execute).toBe(true)
+      );
+      expect(mockHttp.put).toHaveBeenCalledWith(
+        `/internal/workflows/${workflow.id}/access_control`,
+        {
+          body: JSON.stringify(savedAccess.access_control),
+        }
+      );
+      expect(store.getState().detail.workflow?.owner_id).toBe('owner');
+      expect(onEditGranted).toHaveBeenCalledTimes(role === 'editor' ? 1 : 0);
+    }
+  );
 
   it('resolves the owner name through the workflow route, not the gated bulk profile API', async () => {
     mockUserProfile.getCurrent.mockResolvedValue({ uid: 'admin', user: { username: 'admin' } });
