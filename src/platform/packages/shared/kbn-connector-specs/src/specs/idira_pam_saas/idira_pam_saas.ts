@@ -51,8 +51,6 @@ export const IdiraPamSaas: ConnectorSpec = {
       defaultMessage:
         'Find privileged accounts and rotate, reconcile, or verify their credentials in Idira PAM SaaS',
     }),
-    // New third party connectors default to an enterprise license by policy. The floor
-    // the actions plugin enforces is gold; raise this only, never lower it below gold.
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
     // Agent Builder and Workflows. No events: Privilege Cloud does not push to this connector.
