@@ -54,7 +54,7 @@ import {
 } from '@kbn/core-security-server';
 import { createCoreUiamService } from '@kbn/core-security-server-internal';
 import type { InternalNodeServicePreboot } from '@kbn/core-node-server/internal';
-import { CriticalError } from '@kbn/core-base-server-internal';
+import { CriticalError } from '@kbn/core-base-server/internal';
 
 const env = Env.createDefault(REPO_ROOT, getEnvOptions());
 const logger = loggingSystemMock.create();

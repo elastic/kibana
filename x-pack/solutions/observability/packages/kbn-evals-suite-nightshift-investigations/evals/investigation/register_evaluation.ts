@@ -156,10 +156,7 @@ export const registerInvestigationEvaluation = ({
         };
         // ORCA's agent writes its own report.md, so the model under test writes ours from the
         // finished investigation.
-        const reportDeps = {
-          inferenceClient: inferenceClient.bindTo({ connectorId: connector.id }),
-          log,
-        };
+        const reportDeps = { inferenceClient, log };
         // Every task's events must have a rubric, or the task would silently go unscored.
         const orcaRubrics = orca ? await loadOrcaRubrics() : undefined;
         if (orcaRubrics) assertOrcaRubricsCover(selectedExamples, orcaRubrics);

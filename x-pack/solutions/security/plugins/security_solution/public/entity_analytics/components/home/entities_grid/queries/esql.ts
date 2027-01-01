@@ -25,7 +25,7 @@ import type { QueryArgs, Row, SortDir, SortValue } from '../common';
 import { runEsqlQuery } from '../../queries/run_esql_query';
 import type { EsqlContext } from '../../queries/run_esql_query';
 import type { EsqlRunner } from './types';
-import { buildLookupJoinClause, toList } from './esql_fragments';
+import { ESQL_MAX_RESULT_ROWS, buildLookupJoinClause, toList } from './esql_fragments';
 
 export const getAlertsIndex = (namespace: string) => `${DEFAULT_ALERTS_INDEX}-${namespace}`;
 export const getRiskScoreIndex = (namespace: string) => getRiskScoreTimeSeriesIndex(namespace);
@@ -41,9 +41,6 @@ export const ANOMALY_RECORD_FILTER =
 /** Records of the installed security jobs; matches nothing when there are none. */
 export const buildAnomalyJobFilter = (jobIds: readonly string[]): string =>
   jobIds.length ? `job_id IN (${toList(jobIds)})` : 'false';
-
-/** ES|QL returns at most this many rows whatever the LIMIT (`esql.query.result_truncation_max_size`). */
-export const ESQL_MAX_RESULT_ROWS = 10_000;
 
 /** Longest ES|QL query Elasticsearch parses, in characters (`EsqlParser.MAX_LENGTH`). */
 export const ESQL_MAX_QUERY_LENGTH = 1_000_000;

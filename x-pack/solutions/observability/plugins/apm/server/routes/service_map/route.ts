@@ -242,7 +242,7 @@ const serviceMapConnectionTransactionsRoute = createApmServerRoute({
     const apmEventClient = await getApmEventClient(resources);
 
     const {
-      query: { sourceServiceName, targetServiceName, dependencies, environment, start, end },
+      query: { sourceServiceName, targetServiceName, dependencies, environment, kuery, start, end },
     } = params;
 
     return getConnectionTransactions({
@@ -251,6 +251,7 @@ const serviceMapConnectionTransactionsRoute = createApmServerRoute({
       targetServiceName,
       dependencies,
       environment,
+      kuery,
       start,
       end,
     });
@@ -268,7 +269,7 @@ const serviceMapConnectionFailedCallsRoute = createApmServerRoute({
     const apmEventClient = await getApmEventClient(resources);
 
     const {
-      query: { sourceServiceName, targetServiceName, dependencies, environment, start, end },
+      query: { sourceServiceName, targetServiceName, dependencies, environment, kuery, start, end },
     } = params;
 
     return getConnectionFailedCalls({
@@ -277,6 +278,7 @@ const serviceMapConnectionFailedCallsRoute = createApmServerRoute({
       targetServiceName,
       dependencies,
       environment,
+      kuery,
       start,
       end,
     });

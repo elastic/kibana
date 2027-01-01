@@ -1,5 +1,3 @@
 # @kbn/core-doc-links-server
 
-This package contains the public types for Core's server-side docLinks service.
-
-The server-side doc links service is accessible from `coreStart`.
+Use `coreSetup.docLinks` or `coreStart.docLinks` instead of hardcoding documentation URLs. To [add a link](/src/platform/packages/shared/kbn-doc-links/README.md#how-to-add-new-links), edit `@kbn/doc-links`, not this service.

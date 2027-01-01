@@ -188,9 +188,8 @@ export const TRIAGER_BATCH_MAX = 10 as const;
 
 /**
  * What the triager answers for one case of a batch: the single-case answer, keyed by the case it
- * answers. Its `join_event_id` names an earlier case of the batch by its `detection_id`: one of the
- * case's candidates, which are the earlier cases it was scored against, or any other earlier case
- * whose rows the triager read as connected.
+ * answers. A `join_event_id` can name a listed candidate event, an earlier case by its
+ * `detection_id`, or the closed event offered in a new-episode case.
  */
 export const triagerBatchAnswerSchema = lazySchema(() =>
   triagerAnswerSchema.extend({

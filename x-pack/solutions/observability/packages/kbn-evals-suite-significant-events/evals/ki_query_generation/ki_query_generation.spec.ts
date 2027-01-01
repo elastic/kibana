@@ -259,6 +259,7 @@ evaluate.describe('KI query generation', { tag: tags.serverless.observability.co
             log,
             fetch,
             connector,
+            agentBuilderClient,
             repetitions,
           }) => {
             let lastReplayedSnapshot: string | undefined;
@@ -384,11 +385,9 @@ evaluate.describe('KI query generation', { tag: tags.serverless.observability.co
                 tokensUsed,
                 toolUsage,
               } = await runKIQueryGenerationAgent({
-                fetch,
-                log,
+                agentBuilderClient,
                 target,
                 sourceSlug: sourceForEvaluation.slug,
-                connectorId: connector.id,
                 existingQueries: input.existing_queries,
               });
 
@@ -483,7 +482,7 @@ evaluate.describe('KI query generation', { tag: tags.serverless.observability.co
 
     evaluate(
       'KI query generation',
-      async ({ executorClient, logger, connector, repetitions, fetch, log }) => {
+      async ({ executorClient, logger, connector, agentBuilderClient, repetitions }) => {
         if (!emptySource) {
           throw new Error('Missing temporary test index for empty datastream evaluation');
         }
@@ -533,11 +532,9 @@ evaluate.describe('KI query generation', { tag: tags.serverless.observability.co
                 tokensUsed,
                 toolUsage,
               } = await runKIQueryGenerationAgent({
-                fetch,
-                log,
+                agentBuilderClient,
                 target,
                 sourceSlug: sourceForEvaluation.slug,
-                connectorId: connector.id,
               });
 
               const queries: Query[] = rawQueries.map((q) => ({

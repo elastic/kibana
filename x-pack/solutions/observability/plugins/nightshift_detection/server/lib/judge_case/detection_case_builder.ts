@@ -17,6 +17,7 @@ import type { CaseDetection } from '../../../common/detection_case';
 import type { DetectionSignal } from '../../../common/detection_signal';
 import type { JoinCandidate, JoinEvent } from '../../../common/join_candidates';
 import { MINUTE_MS } from '../../../common/time';
+import type { ActivityLog } from '../activity/activity_log';
 import { DependencyMap } from '../dependency_map/tokens';
 import { memoizeDependencyMap } from '../dependency_map/memoize_dependency_map';
 import { AccountScope } from '../engine/account_scope';
@@ -83,7 +84,9 @@ export interface SignalEvidenceRef {
 export interface DetectionBatchData {
   cases: DetectionCaseData[];
   /** Inputs for rechecking plans against the current space on attachment read. */
-  plan?: { detections: CaseDetection[]; asOf: number } | { signals: SignalEvidenceRef[] };
+  plan?:
+    | { detections: CaseDetection[]; asOf: number }
+    | { signals: SignalEvidenceRef[]; memberSignals?: SignalEvidenceRef[] };
   /** The detections that map to no signal, so have no case, with why. Absent when all mapped. */
   unmapped?: UnmappedCase[];
 }
@@ -102,6 +105,8 @@ const LINKING_RELATIONS: ReadonlySet<JoinCandidate['relation']> = new Set([
   'same_entity',
   'ki_edge',
 ]);
+
+const DISCARD_ACTIVITY: ActivityLog = { record: () => {}, flush: async () => {} };
 
 type Neighborhood = Awaited<ReturnType<IDependencyMap['neighborhoodOf']>>;
 
@@ -323,50 +328,58 @@ export class DetectionCaseBuilder {
     cases: GroundingCase[];
     plan: NonNullable<DetectionBatchData['plan']>;
   }): Promise<void> {
-    const expected = await this.asAccount({
+    const { expected, memberQueries } = await this.asAccount({
       request,
       spaceId,
       fn: async (scope) => {
         if ('signals' in plan) {
           const store = scope.get(DetectionSignalStore);
-          const inputs = await Promise.all(
-            plan.signals.map(async (ref) => {
-              const { caseId, strategy, strategyVersion, bucketStart } = ref;
-              const readings = await store.readHistory({
-                spaceId,
-                strategy,
-                strategyVersion,
-                series: [ref],
-                from: bucketStart,
-                to: bucketStart + 1,
-              });
-              const reading = readings.get(getSeriesKey(ref))?.[0];
-              if (!reading) throw new EvidencePlanMismatchError();
-              const wrapped = wrapReading({
-                reading,
-                spaceId,
-                strategyId: strategy,
-                strategyVersion,
-                scheduledMinute: reading.bucket_end,
-              });
-              if (wrapped.dropped || wrapped.signal.group_hash !== caseId)
-                throw new EvidencePlanMismatchError();
-              return [
-                caseId,
-                buildCase({ kind: 'new_event', signal: wrapped.signal }).case.evidence[0],
-              ] as const;
-            })
-          );
-          return new Map(inputs);
+          const readEvidence = async (ref: SignalEvidenceRef) => {
+            const { caseId, strategy, strategyVersion, bucketStart } = ref;
+            const readings = await store.readHistory({
+              spaceId,
+              strategy,
+              strategyVersion,
+              series: [ref],
+              from: bucketStart,
+              to: bucketStart + 1,
+            });
+            const reading = readings.get(getSeriesKey(ref))?.[0];
+            if (!reading) throw new EvidencePlanMismatchError();
+            const wrapped = wrapReading({
+              reading,
+              spaceId,
+              strategyId: strategy,
+              strategyVersion,
+              scheduledMinute: reading.bucket_end,
+            });
+            if (wrapped.dropped || wrapped.signal.group_hash !== caseId)
+              throw new EvidencePlanMismatchError();
+            return [
+              caseId,
+              buildCase({ kind: 'new_event', signal: wrapped.signal }).case.evidence[0],
+            ] as const;
+          };
+          const [inputs, members] = await Promise.all([
+            Promise.all(plan.signals.map(readEvidence)),
+            Promise.all((plan.memberSignals ?? []).map(readEvidence)),
+          ]);
+          return {
+            expected: new Map(inputs),
+            memberQueries: new Set(members.map(([, evidence]) => evidence.query)),
+          };
         }
         // Recompile from the current rules and the original clock, without topology lookups.
         const { mapped } = await this.mapDetections({ scope, spaceId, ...plan });
-        return new Map(
-          mapped.map(({ detection, signal }) => [
-            detection.detection_id,
-            buildCase({ kind: 'new_event', signal }).case.evidence[0],
-          ])
-        );
+        return {
+          expected: new Map(
+            mapped.map(({ detection, signal }) => [
+              detection.detection_id,
+              buildCase({ kind: 'new_event', signal }).case.evidence[0],
+            ])
+          ),
+          memberQueries: new Set<string>(),
+        };
       },
     });
     const earlier = new Map<string, CaseEvidence>();
@@ -392,7 +405,14 @@ export class DetectionCaseBuilder {
       if (
         !matchesTrustedEvidence(own, trusted) ||
         (own.same_as && !matchesOriginal(own)) ||
-        members.some((item) => item.series || item.history || !matchesOriginal(item))
+        members.some(
+          (item) =>
+            item.series ||
+            item.history ||
+            (item.same_as
+              ? !matchesOriginal(item)
+              : item.query === undefined || !memberQueries.has(item.query))
+        )
       ) {
         throw new EvidencePlanMismatchError();
       }
@@ -471,6 +491,7 @@ export class DetectionCaseBuilder {
     return this.asAccount({
       request,
       spaceId,
+      activityLog: DISCARD_ACTIVITY,
       fn: (scope) =>
         memoizeDependencyMap(scope.get(DependencyMap)).neighborhoodOf({
           service,
@@ -681,17 +702,19 @@ export class DetectionCaseBuilder {
     request,
     spaceId,
     fn,
+    activityLog,
   }: {
     request: KibanaRequest;
     spaceId: string;
     fn: (scope: AccountScopeContainer) => Promise<T>;
+    activityLog?: ActivityLog;
   }): Promise<T> {
     await this.assertAccess(request, spaceId);
     return this.account.asDetectionEngineAccount({
       request,
       spaceId,
       fn: (accountRequest) =>
-        this.accountScope.run({ accountRequest, spaceId, runId: uuidv4(), fn }),
+        this.accountScope.run({ accountRequest, spaceId, runId: uuidv4(), activityLog, fn }),
     });
   }
 }

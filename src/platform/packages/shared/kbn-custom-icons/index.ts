@@ -20,5 +20,6 @@ export type { CloudProviderIconProps } from './src/components/cloud_provider_ico
 export {
   anthropicIcon,
   cursorIcon,
+  openaiIcon,
   visualStudioCodeIcon,
 } from './src/components/brand_icon/brand_icons';

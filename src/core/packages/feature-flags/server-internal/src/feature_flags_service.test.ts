@@ -24,7 +24,7 @@ import {
   ServerProviderEvents,
   StandardResolutionReasons,
 } from '@openfeature/server-sdk';
-import { mockCoreContext } from '@kbn/core-base-server-mocks';
+import { mockCoreContext } from '@kbn/core-base-server/mocks';
 import { configServiceMock } from '@kbn/config-mocks';
 import { loggerMock, type MockedLogger } from '@kbn/logging-mocks';
 import {
