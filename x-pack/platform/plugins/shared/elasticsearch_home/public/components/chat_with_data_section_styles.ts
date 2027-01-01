@@ -9,16 +9,16 @@ import { css } from '@emotion/react';
 import type { UseEuiTheme } from '@elastic/eui';
 
 // The AI tool logos are bundled as SVG URLs, so `EuiIcon` renders them as `<img>` and its
-// `color` prop is ignored. Must mask the SVG and color it with `textParagraph`, which is aware of
-// color mode.
+// `color` prop is ignored. Mask the SVG and paint it with a theme color so it follows color mode.
+// Defaults to `textParagraph`.
 export const brandIcon =
-  (icon: string) =>
+  (icon: string, color: 'textParagraph' | 'textSubdued' = 'textParagraph') =>
   ({ euiTheme }: UseEuiTheme) =>
     css`
       display: inline-block;
       inline-size: ${euiTheme.size.base};
       block-size: ${euiTheme.size.base};
-      background-color: ${euiTheme.colors.textParagraph};
+      background-color: ${euiTheme.colors[color]};
       mask-image: url(${icon});
       mask-size: contain;
       mask-repeat: no-repeat;

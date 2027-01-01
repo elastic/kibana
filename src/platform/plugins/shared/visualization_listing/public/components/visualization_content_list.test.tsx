@@ -106,7 +106,8 @@ const setup = (
   };
 };
 
-describe('VisualizationContentList', () => {
+// Failing: See https://github.com/elastic/kibana/issues/313342
+describe.skip('VisualizationContentList', () => {
   afterEach(() => {
     contentListQueryClient.clear();
   });

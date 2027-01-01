@@ -20,6 +20,13 @@ dependsOn:
   - '@kbn/core-http-server'
   - '@kbn/core-capabilities-common'
   - '@kbn/utility-types'
+  - '@kbn/apm-utils'
+  - '@kbn/config-schema'
+  - '@kbn/logging'
+  - '@kbn/core-base-server'
+  - '@kbn/core-http-server-internal'
+  - '@kbn/core-http-router-server-mocks'
+  - '@kbn/core-http-server-mocks'
 tags:
   - shared-server
   - package
