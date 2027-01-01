@@ -7,6 +7,6 @@
 
 export type * from './types';
 
-export { DEFAULT_MAP_STATE, map } from './map';
+export { DEFAULT_MAP_REDUCER_STATE, map } from './map';
 
 export { getDefaultMapSettings } from './default_map_settings';

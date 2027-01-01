@@ -60,13 +60,13 @@ import {
   updateLayerSourceDescriptorProp,
 } from './layer_utils';
 import { startDataRequest, stopDataRequest, updateSourceDataRequest } from './data_request_utils';
-import type { MapState } from './types';
+import type { MapReducerState } from './types';
 
-export const DEFAULT_MAP_STATE: MapState = {
+export const DEFAULT_MAP_REDUCER_STATE: MapReducerState = {
   executionContext: { name: APP_ID },
   mapInitError: null,
   openTooltips: [],
-  mapState: {
+  mapContext: {
     zoom: undefined, // setting this value does not adjust map zoom, read only value used to store current map zoom for persisting between sessions
     center: undefined, // setting this value does not adjust map view, read only value used to store current map center for persisting between sessions
     extent: undefined,
@@ -86,21 +86,24 @@ export const DEFAULT_MAP_STATE: MapState = {
   __pauseSyncData: false,
 };
 
-export function map(state: MapState = DEFAULT_MAP_STATE, action: Record<string, any>) {
+export function map(
+  state: MapReducerState = DEFAULT_MAP_REDUCER_STATE,
+  action: Record<string, any>
+) {
   switch (action.type) {
     case UPDATE_DRAW_STATE:
       return {
         ...state,
-        mapState: {
-          ...state.mapState,
+        mapContext: {
+          ...state.mapContext,
           drawState: action.drawState,
         },
       };
     case UPDATE_EDIT_STATE:
       return {
         ...state,
-        mapState: {
-          ...state.mapState,
+        mapContext: {
+          ...state.mapContext,
           editState: action.editState,
         },
       };
@@ -118,8 +121,8 @@ export function map(state: MapState = DEFAULT_MAP_STATE, action: Record<string, 
     case SET_MOUSE_COORDINATES:
       return {
         ...state,
-        mapState: {
-          ...state.mapState,
+        mapContext: {
+          ...state.mapContext,
           mouseCoordinates: {
             lat: action.lat,
             lon: action.lon,
@@ -129,8 +132,8 @@ export function map(state: MapState = DEFAULT_MAP_STATE, action: Record<string, 
     case CLEAR_MOUSE_COORDINATES:
       return {
         ...state,
-        mapState: {
-          ...state.mapState,
+        mapContext: {
+          ...state.mapContext,
           mouseCoordinates: undefined,
         },
       };
@@ -194,7 +197,7 @@ export function map(state: MapState = DEFAULT_MAP_STATE, action: Record<string, 
     case MAP_DESTROYED:
       return { ...state, ready: false };
     case MAP_EXTENT_CHANGED:
-      return { ...state, mapState: { ...state.mapState, ...action.mapViewContext } };
+      return { ...state, mapContext: { ...state.mapContext, ...action.mapViewContext } };
     case SET_QUERY:
       const {
         query,
@@ -207,8 +210,8 @@ export function map(state: MapState = DEFAULT_MAP_STATE, action: Record<string, 
       } = action;
       return {
         ...state,
-        mapState: {
-          ...state.mapState,
+        mapContext: {
+          ...state.mapContext,
           query,
           timeFilters,
           timeslice,
@@ -306,8 +309,8 @@ export function map(state: MapState = DEFAULT_MAP_STATE, action: Record<string, 
     case SET_EMBEDDABLE_SEARCH_CONTEXT:
       return {
         ...state,
-        mapState: {
-          ...state.mapState,
+        mapContext: {
+          ...state.mapContext,
           embeddableSearchContext: action.embeddableSearchContext,
         },
       };

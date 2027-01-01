@@ -8,12 +8,12 @@
 import { combineReducers, applyMiddleware, createStore, compose } from 'redux-v4';
 import thunk from 'redux-thunk-v2';
 import { ui, DEFAULT_MAP_UI_STATE } from './ui';
-import { map, DEFAULT_MAP_STATE } from './map'; // eslint-disable-line import/named
+import { map, DEFAULT_MAP_REDUCER_STATE } from './map'; // eslint-disable-line import/named
 import { nonSerializableInstancesReducers } from './non_serializable_instances';
 
 export const DEFAULT_MAP_STORE_STATE = {
   ui: { ...DEFAULT_MAP_UI_STATE },
-  map: { ...DEFAULT_MAP_STATE },
+  map: { ...DEFAULT_MAP_REDUCER_STATE },
   nonSerializableInstances: {},
 };
 

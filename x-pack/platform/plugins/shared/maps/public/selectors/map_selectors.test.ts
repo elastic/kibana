@@ -164,8 +164,8 @@ describe('getTimeFilters', () => {
       ...DEFAULT_MAP_STORE_STATE,
       map: {
         ...DEFAULT_MAP_STORE_STATE.map,
-        mapState: {
-          ...DEFAULT_MAP_STORE_STATE.map.mapState,
+        mapContext: {
+          ...DEFAULT_MAP_STORE_STATE.map.mapContext,
           timeFilters: {
             to: '2001-01-01',
             from: '2001-12-31',
@@ -181,8 +181,8 @@ describe('getTimeFilters', () => {
       ...DEFAULT_MAP_STORE_STATE,
       map: {
         ...DEFAULT_MAP_STORE_STATE.map,
-        mapState: {
-          ...DEFAULT_MAP_STORE_STATE.map.mapState,
+        mapContext: {
+          ...DEFAULT_MAP_STORE_STATE.map.mapContext,
           timeFilters: undefined,
         },
       },
