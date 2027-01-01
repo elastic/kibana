@@ -22,7 +22,7 @@ Use the `tags` helper (see the full list below) to declare where your tests shou
 
 ```ts
 test.describe(
-  'My suite',
+  "My suite",
   { tag: [...tags.stateful.classic, ...tags.serverless.security.complete] },
   () => {
     // ...
@@ -41,8 +41,8 @@ To restrict a test to **local environments** only, write the tag strings explici
 
 ```ts
 test.describe(
-  'My suite',
-  { tag: ['@local-stateful-classic', '@local-serverless-security_complete'] },
+  "My suite",
+  { tag: ["@local-stateful-classic", "@local-serverless-security_complete"] },
   () => {
     // ...
   }
@@ -137,6 +137,90 @@ The target solution view indicates the **solution view** the test is intended fo
 Use `tags.performance` for performance tests. It assigns the `@perf` tag.
 
 For the authoritative list (and the exact tag strings), see `src/platform/packages/shared/kbn-scout/src/playwright/tags.ts` or just rely on editor autocomplete.
+
+## Subset tags [scout-deployment-tags-subset]
+
+Subset tags mark a suite as part of a **named slice** of the test suite that only some pipelines run, so those pipelines can ask for just that slice. Tags follow this shape:
+
+```
+@subset/<name>
+```
+
+| Subset        | Description                                                      |
+| ------------- | ---------------------------------------------------------------- |
+| `stagingGate` | Runs against a build candidate on Staging, before it is promoted |
+
+A subset tag is **additive**: it only matters to a run that asks for the subset by name. Adding one never takes the suite out of the pull request and on-merge runs it already takes part in.
+
+Add the subset tag next to the deployment tags:
+
+```ts
+test.describe(
+  "Build candidate smoke test",
+  { tag: [...tags.deploymentAgnostic, tags.subset.stagingGate] },
+  () => {
+    // ...
+  }
+);
+```
+
+A subset narrows a deployment selection rather than being one, so Scout rejects a suite that has only subset tags.
+
+### How subsets are applied [scout-deployment-tags-subset-runs]
+
+A run asks for a subset with `--subset <name>`, which Scout composes with the deployment tag into the single pattern Playwright filters on, so a suite needs **both** tags to run. Omitting the flag changes nothing, which is why pipelines that don't ask for a subset are unaffected. See [Run tests](./run-scout-tests.md#scout-run-tests-subset).
+
+Adding a new subset means adding its name to `SCOUT_TEST_SUBSET_VALUES` in `@kbn/scout-info` and its tag to `tags.subset`. Tagging suites for a subset that already exists touches only the test files.
+
+## Limit tags [scout-deployment-tags-limit]
+
+Limit tags filter tests by **target attributes**: properties of the environment a run executes in that the deployment target doesn't capture, such as Kibana running in FIPS mode. They are a separate concept from deployment tags and complement them rather than replace them: a suite still needs at least one deployment tag to be discovered at all. Unlike a [subset tag](#scout-deployment-tags-subset), a limit tag is **exclusive**: it applies to every run, and takes the suite out of the ones whose attributes it does not match.
+
+Tags follow this shape:
+
+- `@limit/<only|except>-<attribute>`
+
+These are the available tags:
+
+| Helper                               | Use when the test…                                                                                                  |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `tags.limit.only.fips`               | is designed for [FIPS mode](../contributing/ci-and-build/debugging-fips-test-failures.md) (skipped everywhere else) |
+| `tags.limit.except.fips`             | is relevant everywhere except in FIPS mode (skipped there)                                                          |
+| `tags.limit.only.upgradeAssistant`   | needs a stack upgrade environment for Upgrade Assistant (skipped everywhere else)                                   |
+| `tags.limit.except.upgradeAssistant` | is relevant everywhere except in that upgrade environment (skipped there)                                           |
+
+::::::{note}
+No CI pipeline declares `upgradeAssistant` yet, so `tags.limit.only.upgradeAssistant` suites don't run on CI. Use it instead of `.skip` for Upgrade Assistant suites that wait on that environment.
+::::::
+
+If a test would need more `except` tags than there are environments it actually applies to, it's an `only` test.
+
+::::::{warning}
+Use limit tags sparingly, and never to skip a deployment target (cloud, serverless, a project type): that's what [deployment tags](#scout-deployment-tags-pick) are for.
+::::::
+
+Add the limit tag next to the deployment tags:
+
+```ts
+test.describe(
+  "FIPS-specific behavior",
+  { tag: [...tags.deploymentAgnostic, tags.limit.only.fips] },
+  () => {
+    // ...
+  }
+);
+```
+
+A single test can carry a limit tag too, as long as the enclosing `describe` provides the deployment tags: `test('...', { tag: [tags.limit.except.fips] }, async () => { ... })`. Suites without a limit tag run regardless of attributes.
+
+Scout rejects a suite that has only limit tags, or that combines `only` and `except` for the same attribute (it could never run). A limit and a subset combine with an "and": a run asking for `stagingGate` against a non-FIPS target skips a suite tagged `@subset/stagingGate` **and** `tags.limit.only.fips`.
+
+### How limits are applied [scout-deployment-tags-limit-attributes]
+
+1. Tag the suite with a limit tag.
+2. Make sure the run declares its target attributes, so Scout can skip the suites whose limit tags don't apply. Scout never detects attributes on its own; with none declared, suites with a `limit.only` tag are skipped and suites with a `limit.except` tag run.
+
+On CI, attributes are declared automatically from the build. Locally, pass them to `scout run-tests` with `--targetAttribute` (see [Run tests](./run-scout-tests.md#scout-run-tests-target-attributes)).
 
 ::::::{note}
 Use tags to **include** suites where they make sense, instead of skipping suites after the fact.
