@@ -57,7 +57,6 @@ export const SSF: ConnectorSpec = {
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
     supportedFeatureIds: ['workflows'],
-    icon: 'key',
   },
   auth: { types: ['none'] },
   signingKey: { jwtType: 'secevent+jwt' },

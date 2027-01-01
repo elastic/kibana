@@ -9,13 +9,13 @@
 
 import { BehaviorSubject } from 'rxjs';
 
-import type { CoreContext } from '@kbn/core-base-server-internal';
+import type { CoreContext } from '@kbn/core-base-server/internal';
 
 import { NodeService } from './node_service';
 import type { NodeRolesConfig } from './node_config';
 
 import { configServiceMock } from '@kbn/config-mocks';
-import { mockCoreContext } from '@kbn/core-base-server-mocks';
+import { mockCoreContext } from '@kbn/core-base-server/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 
 const getMockedConfigService = (nodeConfig: { roles: NodeRolesConfig }) => {

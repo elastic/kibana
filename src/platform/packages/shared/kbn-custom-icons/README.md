@@ -30,8 +30,8 @@ This component renders an icon associated with the specified Cloud Provider (`cl
 
 ### Brand icons
 
-SVG URLs for third-party brand logos (Anthropic, Cursor, Visual Studio Code). These use `currentColor` so they can be themed via CSS masks.
+SVG URLs for third-party brand logos (Anthropic, Cursor, OpenAI, Visual Studio Code). These use `currentColor` so they can be themed via CSS masks.
 
 ```js
-import { anthropicIcon, cursorIcon, visualStudioCodeIcon } from '@kbn/custom-icons';
+import { anthropicIcon, cursorIcon, openaiIcon, visualStudioCodeIcon } from '@kbn/custom-icons';
 ```

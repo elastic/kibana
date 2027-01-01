@@ -11,6 +11,7 @@ import { createMockWorkflowApi } from '@kbn/workflows-ui/mocks';
 import { loadWorkflowThunk } from './load_workflow_thunk';
 import { createMockStore, getMockServices } from '../../__mocks__/store.mock';
 import type { MockServices, MockStore } from '../../__mocks__/store.mock';
+import { setPendingAccess, setWorkflow, setYamlString } from '../slice';
 
 const mockWorkflowApi = createMockWorkflowApi();
 jest.mock('@kbn/workflows-ui', () => ({
@@ -48,6 +49,19 @@ describe('loadWorkflowThunk', () => {
 
     expect(result.type).toBe('detail/loadWorkflowThunk/fulfilled');
     expect(result.payload).toEqual(mockWorkflow);
+  });
+
+  it('discards staged sharing when reloading the same workflow without changing its mode', async () => {
+    store.dispatch(setWorkflow(mockWorkflow));
+    store.dispatch(setYamlString(mockWorkflow.yaml));
+    store.dispatch(
+      setPendingAccess({ ownerMode: false, value: { access_mode: 'private', entries: [] } })
+    );
+    expect(store.getState().detail.pendingAccess).toBeDefined();
+    mockWorkflowApi.getWorkflow.mockResolvedValue({ ...mockWorkflow, yaml: 'name: Restored' });
+    await store.dispatch(loadWorkflowThunk({ id: mockWorkflow.id }));
+    expect(store.getState().detail.pendingAccess).toBeUndefined();
+    expect(store.getState().detail.yamlString).toBe('name: Restored');
   });
 
   it('should handle HTTP error without body message', async () => {

@@ -9,11 +9,10 @@
 
 import type { DeclarativeSchema, SampleHint } from './schema_to_declarative';
 
-/** A whole sampled value (an array, a free-form object or an enum value) and the input it came from. */
+/** A whole sampled value (an array or a free-form object) and the input it came from. */
 export interface SampledObject {
   readonly value: unknown;
   readonly templatePath: string;
-  readonly isEnum?: boolean;
 }
 
 export interface SampleMode {
@@ -21,6 +20,10 @@ export interface SampleMode {
   readonly requiredOnly: boolean;
   /** The one boolean that is false; every other boolean is true. */
   readonly falseAt?: string;
+  /** The one enum with another value than its first. */
+  readonly enumAt?: { readonly templatePath: string; readonly value: unknown };
+  /** The one input with other placeholders, and other enum values, than the other runs give it. */
+  readonly changedAt?: string;
 }
 
 /** Unique placeholder values for the inputs and config of a run, and the template each stands for. */
@@ -98,6 +101,25 @@ export class Placeholders {
   }
 }
 
+// Keeps the placeholders of a changed input apart from those of the run it is in.
+const CHANGED_OFFSET = 5000;
+
+/** The value of an enum every run gives, except the ones that try its other values. */
+export const enumSampleOf = (values: readonly unknown[]): unknown =>
+  values.find((candidate) => typeof candidate === 'string') ?? values[0];
+
+/** The schema with each enum reversed, so a sample of it takes another value. */
+const lastEnumsFirst = (schema: DeclarativeSchema): DeclarativeSchema => ({
+  ...schema,
+  ...(schema.enum && { enum: [...schema.enum].reverse() }),
+  ...(schema.items && { items: lastEnumsFirst(schema.items) }),
+  ...(schema.properties && {
+    properties: Object.fromEntries(
+      Object.entries(schema.properties).map(([name, property]) => [name, lastEnumsFirst(property)])
+    ),
+  }),
+});
+
 /**
  * A value for a declarative schema, made of placeholders: booleans are true, except the one at
  * `mode.falseAt`, and optional fields are left out when `mode.requiredOnly`. The whole values it
@@ -110,13 +132,21 @@ export const sample = (
   mode: SampleMode,
   objects: SampledObject[]
 ): unknown => {
+  if (mode.changedAt === templatePath) {
+    // Made as always first, so the other inputs get the placeholders they have in every run.
+    sample(schema, templatePath, placeholders, { ...mode, changedAt: undefined }, objects);
+    const others = new Placeholders();
+    others.counter = placeholders.counter + CHANGED_OFFSET;
+    others.digits = placeholders.digits;
+    // A number within bounds then takes another value than any so far.
+    placeholders.byToken.forEach((path, token) => others.byToken.set(token, path));
+    return sample(lastEnumsFirst(schema), templatePath, others, { requiredOnly: false }, []);
+  }
   if (Array.isArray(schema.enum)) {
-    // A handler may branch on an enum, so it gets one of its values, matched by value below.
-    const value = schema.enum.find((candidate) => typeof candidate === 'string') ?? schema.enum[0];
-    if (typeof value === 'string') {
-      objects.push({ value, templatePath, isEnum: true });
-    }
-    return value;
+    // A handler may branch on an enum, so it gets one of its values. Further runs give it the others.
+    return mode.enumAt?.templatePath === templatePath
+      ? mode.enumAt.value
+      : enumSampleOf(schema.enum);
   }
   switch (schema.type) {
     case 'string':

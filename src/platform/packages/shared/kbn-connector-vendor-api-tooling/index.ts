@@ -125,7 +125,11 @@ export type { InvalidSchemaFailure } from './src/emulator/protocols/openapi/asse
 export { checkDeclarativeSpec } from './src/portability/check_declarative_spec';
 export type { DeclarativeSpecCheck } from './src/portability/check_declarative_spec';
 export { classifyReason } from './src/portability/classify_reason';
-export { FORMAT_ISSUES, PORTABILITY_CODES } from './src/portability/portability_codes';
+export {
+  FORMAT_ISSUES,
+  FRAMEWORK_ISSUES,
+  PORTABILITY_CODES,
+} from './src/portability/portability_codes';
 export type {
   PortabilityBlocker,
   PortabilityCode,

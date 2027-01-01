@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EuiPanel } from '@elastic/eui';
+import { EuiOutsideClickDetector, EuiPanel } from '@elastic/eui';
 import { css } from '@emotion/react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -13,6 +13,8 @@ import { monaco } from '@kbn/code-editor';
 import { i18n } from '@kbn/i18n';
 import { useQueryClient } from '@kbn/react-query';
 import type { ServiceAccountPickerStatus } from '@kbn/security-plugin/public';
+import { findRunAsMode } from '@kbn/workflows';
+import { RunAsPanel } from './run_as_panel';
 import { ServiceAccountDetails } from './service_account_details';
 import type { WorkflowServiceAccount } from '../../../../entities/service_accounts';
 import { useKibana } from '../../../../hooks/use_kibana';
@@ -24,6 +26,7 @@ import type { ServiceAccountSuggestion } from '../../lib/service_accounts/servic
 import { useServiceAccountEditor } from '../hooks/use_service_account_editor';
 
 type Popup =
+  | { kind: 'runAs'; position: monaco.IPosition; yaml: string; version: number }
   | {
       kind: 'suggestions';
       position: monaco.IPosition;
@@ -41,7 +44,9 @@ export const ServiceAccountEditorWidgets = ({
   editor: monaco.editor.IStandaloneCodeEditor | null;
 }) => {
   const accounts = useServiceAccountEditor();
-  const { cloud, notifications, serverless, security, securityUi } = useKibana().services;
+  const { cloud, notifications, serverless, security, securityUi, workflowsManagement } =
+    useKibana().services;
+  const modesEnabled = workflowsManagement?.runAsModesEnabled;
   const queryClient = useQueryClient();
   const [creation, setCreation] = useState<{
     model: monaco.editor.ITextModel;
@@ -56,6 +61,7 @@ export const ServiceAccountEditorWidgets = ({
   const closeTimer = useRef<ReturnType<typeof setTimeout>>();
   const closeRef = useRef<() => void>(() => {});
   const retryRef = useRef<() => void>(() => {});
+  const appliedYaml = useRef<string>();
   const dismissRef = useRef<() => void>(() => {});
   const widget = useMemo<monaco.editor.IContentWidget | null>(
     () =>
@@ -81,14 +87,14 @@ export const ServiceAccountEditorWidgets = ({
   );
 
   useEffect(() => {
-    if (!editor?.getModel() || !accounts.isEnabled()) return;
+    if (!editor?.getModel() || (!modesEnabled && !accounts.isEnabled())) return;
     const element = document.createElement('div');
     setNode(element);
     return () => {
       clearTimeout(closeTimer.current);
       setNode(null);
     };
-  }, [editor, accounts]);
+  }, [editor, accounts, modesEnabled]);
 
   useEffect(() => {
     if (!editor || !widget) return;
@@ -196,6 +202,18 @@ export const ServiceAccountEditorWidgets = ({
       restoreHover();
       const version = model.getVersionId();
       const current = ++completionGeneration;
+      if (modesEnabled) {
+        hoverGeneration++;
+        clearTimeout(hoverTimer);
+        popupVisible.set(true);
+        setPopup({
+          kind: 'runAs',
+          position: { lineNumber: value.range.startLineNumber, column: value.range.startColumn },
+          yaml: model.getValue(),
+          version,
+        });
+        return;
+      }
       const query = filterByTypedValue ? value.id.toLocaleLowerCase() : '';
       if (keptSelection === undefined) {
         pickerVisible.set(false);
@@ -340,8 +358,12 @@ export const ServiceAccountEditorWidgets = ({
         queueCompletion();
       }),
       editor.onDidChangeModelContent(({ isFlush, isUndoing, isRedoing }) => {
-        dismissed = false;
-        filterByTypedValue = !isFlush && !isUndoing && !isRedoing;
+        // Redux applies the panel edit to Monaco after the popup has closed.
+        dismissed =
+          appliedYaml.current !== undefined &&
+          editor.getModel()?.getValue() === appliedYaml.current;
+        appliedYaml.current = undefined;
+        filterByTypedValue = !dismissed && !isFlush && !isUndoing && !isRedoing;
         queueCompletion();
       }),
       editor.onDidFocusEditorText(() => {
@@ -350,11 +372,15 @@ export const ServiceAccountEditorWidgets = ({
         queueCompletion();
       }),
       editor.onDidBlurEditorText(() => {
+        // Access controls and the service account flyout render in portals. The Run as
+        // panel uses outside-click detection instead of relying on DOM focus containment.
+        if (modesEnabled) return;
         closeTimer.current = setTimeout(() => {
           if (!node.contains(document.activeElement)) close();
         }, 150);
       }),
       editor.onDidChangeModel(() => {
+        appliedYaml.current = undefined;
         dismissed = false;
         filterByTypedValue = false;
         close();
@@ -366,7 +392,7 @@ export const ServiceAccountEditorWidgets = ({
       action(
         'focusControls',
         [monaco.KeyMod.Shift + monaco.KeyCode.Tab],
-        () => node.querySelector<HTMLElement>('a[href], button')?.focus(),
+        () => node.querySelector<HTMLElement>('a[href], button:not(:disabled)')?.focus(),
         'workflowServiceAccountPopupVisible'
       ),
       action('next', [monaco.KeyCode.DownArrow], () => move(1)),
@@ -407,6 +433,7 @@ export const ServiceAccountEditorWidgets = ({
           const model = editor.getModel();
           const position = editor.getPosition();
           if (!model || !position) return;
+          if (modesEnabled && findRunAsMode(getRunAsValue(model, position)?.id ?? '')) return;
           close();
           const current = hoverGeneration;
           void accounts.getAccountAtPosition(model, position).then((details) => {
@@ -421,11 +448,16 @@ export const ServiceAccountEditorWidgets = ({
       editor.onMouseMove((event) => {
         clearTimeout(hoverTimer);
         clearTimeout(closeTimer.current);
-        if (popupRef.current?.kind === 'suggestions' || node.contains(event.target.element)) return;
+        if (
+          popupRef.current?.kind === 'suggestions' ||
+          popupRef.current?.kind === 'runAs' ||
+          node.contains(event.target.element)
+        )
+          return;
         const model = editor.getModel();
         const position = event.target.position;
         const value = model && position && getRunAsValue(model, position);
-        if (!value?.id || !model || !position) {
+        if (!value?.id || !model || !position || (modesEnabled && findRunAsMode(value.id))) {
           hoverGeneration++;
           if (popupRef.current?.kind === 'details')
             closeTimer.current = setTimeout(closeDetails, 200);
@@ -474,7 +506,7 @@ export const ServiceAccountEditorWidgets = ({
       restoreHover();
       setPopup(null);
     };
-  }, [editor, node, accounts, notifications]);
+  }, [editor, node, accounts, notifications, modesEnabled]);
 
   useEffect(() => {
     node?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
@@ -511,6 +543,41 @@ export const ServiceAccountEditorWidgets = ({
       },
     });
   if (!node || !popup) return flyout;
+  if (popup.kind === 'runAs') {
+    return createPortal(
+      <EuiOutsideClickDetector onOutsideClick={() => closeRef.current()}>
+        <EuiPanel
+          paddingSize="m"
+          hasShadow
+          data-test-subj="serviceAccountEditorPopup"
+          css={css({
+            width: 460,
+            maxWidth: 'calc(100vw - 32px)',
+            // Monaco anchors the picker above or below a line, including at mid-viewport.
+            maxHeight: 'min(640px, calc(50vh - 32px))',
+            overflowY: 'auto',
+          })}
+          onKeyDown={(event: React.KeyboardEvent<HTMLDivElement>) => {
+            if (event.key === 'Escape' && !event.defaultPrevented) {
+              event.preventDefault();
+              event.stopPropagation();
+              dismissRef.current();
+            }
+          }}
+        >
+          <RunAsPanel
+            key={popup.version}
+            editorYaml={popup.yaml}
+            onApplyYaml={(yaml) => {
+              appliedYaml.current = yaml;
+            }}
+            onClose={() => dismissRef.current()}
+          />
+        </EuiPanel>
+      </EuiOutsideClickDetector>,
+      node
+    );
+  }
   return (
     <>
       {flyout}

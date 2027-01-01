@@ -11,7 +11,7 @@ import { valid } from 'semver';
 import type { ConfigDeprecationProvider } from '@kbn/config';
 import type { TypeOf } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
-import type { ServiceConfigDescriptor } from '@kbn/core-base-server-internal';
+import type { ServiceConfigDescriptor } from '@kbn/core-base-server/internal';
 import buffer from 'buffer';
 
 const migrationSchema = schema.object({

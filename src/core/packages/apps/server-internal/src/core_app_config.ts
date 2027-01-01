@@ -9,7 +9,7 @@
 
 import { schema, type TypeOf } from '@kbn/config-schema';
 import type { ConfigDeprecationProvider } from '@kbn/config';
-import type { ServiceConfigDescriptor } from '@kbn/core-base-server-internal';
+import type { ServiceConfigDescriptor } from '@kbn/core-base-server/internal';
 
 /**
  * Validation schema for Core App config.

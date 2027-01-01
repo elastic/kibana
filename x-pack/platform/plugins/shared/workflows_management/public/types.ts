@@ -99,6 +99,7 @@ export interface WorkflowsPublicPluginStartAdditionalServices {
     agentBuilder?: AgentBuilderPluginStart;
     availability: AvailabilityService;
     recentlyViewed: RecentlyAccessed;
+    runAsModesEnabled?: boolean;
     /** `workflowsManagement.import.maxPayloadBytes`; unset when the server default applies. */
     importMaxPayloadBytes?: number;
     /** The kibana.yml settings are not editable on serverless. */

@@ -21,7 +21,7 @@ import { loggingServiceMock } from '@kbn/core-logging-server-mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-server-mocks';
 import { prebootServiceMock } from '@kbn/core-preboot-server/mocks';
 import { deprecationsServiceMock } from '@kbn/core-deprecations-server-mocks';
-import { docLinksServiceMock } from '@kbn/core-doc-links-server-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import { userSettingsServiceMock } from '@kbn/core-user-settings-server-mocks';
 import { securityServiceMock } from '@kbn/core-security-server-mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-server-mocks';
@@ -143,7 +143,7 @@ jest.doMock('@kbn/core-deprecations-server-internal', () => ({
 }));
 
 export const mockDocLinksService = docLinksServiceMock.create();
-jest.doMock('@kbn/core-doc-links-server-internal', () => ({
+jest.doMock('@kbn/core-doc-links-server/internal', () => ({
   DocLinksService: jest.fn(() => mockDocLinksService),
 }));
 
