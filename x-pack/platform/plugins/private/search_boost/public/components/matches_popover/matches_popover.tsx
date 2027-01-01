@@ -69,7 +69,13 @@ const MatchesPopoverContent = ({ type, matches, titleId }: MatchesPopoverContent
             : getMatchesCount(matches.length)}
         </EuiText>
       </EuiPopoverTitle>
-      <div css={getListStyles(euiTheme)} data-test-subj="searchBoostMatchesPopoverList">
+      <EuiFlexGroup
+        direction="column"
+        gutterSize="xs"
+        responsive={false}
+        css={getListStyles(euiTheme)}
+        data-test-subj="searchBoostMatchesPopoverList"
+      >
         {matches.map(({ name, outrankedByRuleName }) => (
           <EuiFlexGroup
             key={name}
@@ -100,7 +106,7 @@ const MatchesPopoverContent = ({ type, matches, titleId }: MatchesPopoverContent
             ) : null}
           </EuiFlexGroup>
         ))}
-      </div>
+      </EuiFlexGroup>
     </>
   );
 };

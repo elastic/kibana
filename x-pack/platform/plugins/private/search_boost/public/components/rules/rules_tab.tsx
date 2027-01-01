@@ -26,11 +26,16 @@ import {
 const QUERY_KEY_SCOPE = 'search-boost-rules';
 
 export type RulesTabProps = Omit<RulesListProviderProps, 'queryKeyScope' | 'children'> &
-  Pick<RulesTableProps, 'getRuleLinkProps'> & {
+  Pick<RulesTableProps, 'getRuleLinkProps' | 'getProfileLinkProps'> & {
     onCreate?: () => void;
   };
 
-export const RulesTab = ({ getRuleLinkProps, onCreate, ...listProps }: RulesTabProps) => (
+export const RulesTab = ({
+  getRuleLinkProps,
+  getProfileLinkProps,
+  onCreate,
+  ...listProps
+}: RulesTabProps) => (
   <RulesListProvider
     // Content List reads the initial search once, so a new profile starts the list again.
     key={listProps.initialProfileName}
@@ -61,6 +66,7 @@ export const RulesTab = ({ getRuleLinkProps, onCreate, ...listProps }: RulesTabP
       <RulesTable
         title={RULES_TABLE_CAPTION}
         getRuleLinkProps={getRuleLinkProps}
+        getProfileLinkProps={getProfileLinkProps}
         data-test-subj="searchBoostRulesTable"
       />
       <ContentListFooter />

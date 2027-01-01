@@ -7,7 +7,7 @@
 
 import React from 'react';
 import useLatest from 'react-use/lib/useLatest';
-import { EuiCode } from '@elastic/eui';
+import { EuiCode, EuiLink } from '@elastic/eui';
 import type { ContentListItem } from '@kbn/content-list-provider';
 import { ContentListTable } from '@kbn/content-list';
 import { NameCell } from '../name_cell';
@@ -35,6 +35,7 @@ export interface RulesTableProps {
   showsProfile?: boolean;
   showsStorageSize?: boolean;
   getRuleLinkProps: (ruleName: string) => LinkProps;
+  getProfileLinkProps?: (profileName: string) => LinkProps;
   'data-test-subj'?: string;
 }
 
@@ -43,10 +44,11 @@ export const RulesTable = ({
   showsProfile = true,
   showsStorageSize = false,
   getRuleLinkProps,
+  getProfileLinkProps,
   'data-test-subj': dataTestSubj,
 }: RulesTableProps) => {
   // Content List keeps the first render's cell renderers, so they read the latest getters.
-  const latest = useLatest({ getRuleLinkProps });
+  const latest = useLatest({ getRuleLinkProps, getProfileLinkProps });
   const getRule = useRuleItem();
   const isCustomRule = (item: ContentListItem) => getRule(item)?.isDefault === false;
 
@@ -70,14 +72,29 @@ export const RulesTable = ({
           name={PROFILE_NAME_LABEL}
           width="18em"
           minWidth="12em"
-          render={(item) => getRule(item)?.boost_profile}
+          render={(item) => {
+            const profileName = getRule(item)?.boost_profile;
+            const { getProfileLinkProps: getLinkProps } = latest.current;
+            return profileName && getLinkProps ? (
+              <EuiLink {...getLinkProps(profileName)} data-test-subj="searchBoostRuleProfileLink">
+                {profileName}
+              </EuiLink>
+            ) : (
+              profileName
+            );
+          }}
         />
       )}
       <Column
         id="index_pattern"
         name={RULE_COLUMNS.targets}
         width="14em"
-        render={(item) => <EuiCode>{getRule(item)?.index_pattern}</EuiCode>}
+        render={(item) => (
+          // Keeps EuiCode inline: as a direct flex item of the table cell it renders too large.
+          <span>
+            <EuiCode>{getRule(item)?.index_pattern}</EuiCode>
+          </span>
+        )}
       />
       <Column
         id="priority"
@@ -109,8 +126,7 @@ export const RulesTable = ({
           }}
         />
       )}
-      {/* Content List caps the column at its icons' width, which cuts the header above one icon. */}
-      <Column.Actions maxWidth={undefined}>
+      <Column.Actions columnTitle="">
         <Action {...EDIT_ACTION_PROPS} data-test-subj="searchBoostEditRule" />
         <Action
           {...DUPLICATE_ACTION_PROPS}

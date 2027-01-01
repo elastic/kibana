@@ -76,6 +76,8 @@ test.describe('Search boost duplicate', { tag: ['@local-serverless-vectordb'] },
       await profileFlyout.getByTestId('searchBoostProfileFlyoutSave-save').click();
 
       await toasts.waitForToastWithText(`Saved boost profile "${profileCopy}"`);
+
+      await searchBoost.dismissToasts();
       await expect(profileFlyout).toBeHidden();
       await expect(searchBoost.row(profilesTable, profileCopy)).toBeVisible();
     });
@@ -110,6 +112,8 @@ test.describe('Search boost duplicate', { tag: ['@local-serverless-vectordb'] },
       await profileFlyout.getByTestId('searchBoostProfileFlyoutSave-save').click();
 
       await toasts.waitForToastWithText(`Saved boost profile "${dataStreamsProfileCopy}"`);
+
+      await searchBoost.dismissToasts();
       await expect(profileFlyout).toBeHidden();
       await expect(searchBoost.row(profilesTable, dataStreamsProfileCopy)).toBeVisible();
     });
@@ -128,6 +132,8 @@ test.describe('Search boost duplicate', { tag: ['@local-serverless-vectordb'] },
       await profileFlyout.getByTestId('searchBoostProfileFlyoutSave-save').click();
 
       await toasts.waitForToastWithText(`Saved boost profile "${managedProfileCopy}"`);
+
+      await searchBoost.dismissToasts();
       await searchBoost.gotoTab('profiles');
       await searchBoost.search(managedProfileCopy);
       await expect(searchBoost.row(profilesTable, managedProfileCopy)).toBeVisible();

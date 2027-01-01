@@ -68,6 +68,30 @@ describe('RulesTable', () => {
     expect(getColumnNames()).not.toContain('Storage size');
   });
 
+  it('links each profile name to its details page', async () => {
+    renderRulesTable({
+      getProfileLinkProps: (profileName) => ({
+        href: `#/profiles/${profileName}`,
+        onClick: jest.fn(),
+      }),
+    });
+
+    const links = await screen.findAllByTestId('searchBoostRuleProfileLink');
+    expect(links).toHaveLength(2);
+    links.forEach((link) => {
+      expect(link).toHaveTextContent('logs-recent-week');
+      expect(link).toHaveAttribute('href', '#/profiles/logs-recent-week');
+    });
+  });
+
+  it('shows each profile name as plain text without a profile link getter', async () => {
+    renderRulesTable();
+
+    await waitFor(() => expect(getRows()).toHaveLength(2));
+    expect(screen.queryByTestId('searchBoostRuleProfileLink')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'logs-recent-week' })).not.toBeInTheDocument();
+  });
+
   it('can show storage size instead of the profile, as on a profile page', async () => {
     renderRulesTable({ showsProfile: false, showsStorageSize: true });
 

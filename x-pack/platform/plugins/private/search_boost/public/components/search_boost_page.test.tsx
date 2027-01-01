@@ -389,6 +389,15 @@ describe('SearchBoostPage', () => {
     expect(await screen.findByTestId('searchBoostRuleSettings')).toBeInTheDocument();
   });
 
+  it('opens the details page of a profile from the rules table', async () => {
+    const { history } = renderPage({ initialPath: '/rules' });
+
+    const row = await getRow('catalog');
+    await userEvent.click(row.getByTestId('searchBoostRuleProfileLink'));
+    expect(history.location.pathname).toBe('/profiles/catalog-fast');
+    expect(await screen.findByTestId('searchBoostProfileSettings')).toBeInTheDocument();
+  });
+
   it('shows the rule name, badges and back link on a rule details page', async () => {
     renderPage({ initialPath: '/rules/default_indices' });
 

@@ -61,6 +61,7 @@ export const ProfilesTable = ({
         id="typeLabel"
         name={PROFILE_COLUMNS.type}
         width="9em"
+        minWidth="9em"
         render={(item) => getProfile(item)?.typeLabel}
       />
       <Column
@@ -104,8 +105,7 @@ export const ProfilesTable = ({
           );
         }}
       />
-      {/* Content List caps the column at its icons' width, which cuts the header above one icon. */}
-      <Column.Actions maxWidth={undefined}>
+      <Column.Actions columnTitle="">
         <Action
           {...EDIT_ACTION_PROPS}
           available={isCustomProfile}
