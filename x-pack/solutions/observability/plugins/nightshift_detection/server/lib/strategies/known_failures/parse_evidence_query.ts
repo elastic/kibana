@@ -61,8 +61,11 @@ const findTextFilterField = (filters: ESQLCommand[]): string | undefined => {
   return undefined;
 };
 
-/** Recover the population and field restrictions of a compiled evidence query for subsequent reads. */
-export const parseEvidenceQuery = (query: string): EvidenceLines | { reason: string } => {
+/** Recover the population and field restrictions of a compiled evidence query. */
+export const parseEvidenceQuery = (
+  query: string,
+  { includeTimeRange = true }: { includeTimeRange?: boolean } = {}
+): EvidenceLines | { reason: string } => {
   let lines: ComposerQuery;
   try {
     lines = composeEsql(query);
@@ -114,7 +117,7 @@ export const parseEvidenceQuery = (query: string): EvidenceLines | { reason: str
   // Only the parser's nodes carry positions; the composer's do not.
   const codePoints = Array.from(query);
   const population = Parser.parse(query)
-    .root.commands.slice(0, timeRangeIndex + 1)
+    .root.commands.slice(0, includeTimeRange ? timeRangeIndex + 1 : timeRangeIndex)
     .map(({ location }) => codePoints.slice(location.min, location.max + 1).join(''))
     .join(' | ');
   return {

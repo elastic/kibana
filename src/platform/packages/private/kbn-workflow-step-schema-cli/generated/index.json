@@ -114,6 +114,7 @@
     ".postgresql",
     ".posthog",
     ".prometheus",
+    ".proofpoint_tap",
     ".qualys",
     ".redis",
     ".resilient",
@@ -1285,6 +1286,7 @@
     "microsoft-teams.searchMessages",
     "microsoft-teams.sendChannelMessage",
     "microsoft-teams.sendChatMessage",
+    "microsoft-teams.sendWebhookMessage",
     "microsoft-teams.updateMessage",
     "microsoft_defender_endpoint2.batchDeleteIndicators",
     "microsoft_defender_endpoint2.batchSubmitIndicators",
@@ -1587,6 +1589,7 @@
     "pagerduty_mcp.manageStatusPages",
     "pagerduty_mcp.manageTeams",
     "pagerduty_mcp.resolveIncident",
+    "pagerduty_mcp.sendEvent",
     "pagerduty_mcp.triggerIncident",
     "pagerduty_mcp.updateIncident",
     "palo_alto_ngfw.blockApplication",
@@ -1710,6 +1713,19 @@
     "prometheus.listSilences",
     "prometheus.queryPrometheus",
     "prometheus.queryRangePrometheus",
+    "proofpoint_tap.decodeUrl",
+    "proofpoint_tap.fetchAllEvents",
+    "proofpoint_tap.fetchBlockedClickEvents",
+    "proofpoint_tap.fetchBlockedMessageEvents",
+    "proofpoint_tap.fetchDeliveredMessageEvents",
+    "proofpoint_tap.fetchIssues",
+    "proofpoint_tap.fetchPermittedClickEvents",
+    "proofpoint_tap.getCampaign",
+    "proofpoint_tap.getForensics",
+    "proofpoint_tap.getThreatSummary",
+    "proofpoint_tap.listCampaignIds",
+    "proofpoint_tap.listTopClickers",
+    "proofpoint_tap.listVeryAttackedPeople",
     "proposals.abortProposal",
     "proposals.checkDecidePrivileges",
     "proposals.cloneProposal",
@@ -2323,11 +2339,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "5c6f3d1b7652c7a5c87b3d7d6910007195688522a69099e10df86f68341231c1"
+      "sha256": "a6513bb7ebb8e70d1ce147fbd44f368bdee51fb5c7d36a4ea5d54b89b0ae10e5"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "c4bfb8c62dbedecf0bc5758eb34131b47d9912a63c32a751880b81c40da040d4"
+      "sha256": "bfb288f366cb1412eb3f3eca8492ec50cf67ee3adbc6b7b1a3dd16a65f0e1d0d"
     }
   }
 }
