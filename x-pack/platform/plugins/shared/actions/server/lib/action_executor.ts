@@ -31,15 +31,21 @@ import {
   isConnectorOutboundActionsEnabled,
 } from '@kbn/connector-specs';
 import { IN_MEMORY_CONNECTOR_REVISION } from './single_file_connectors/build_client_lease_key';
+import {
+  classifyConnectorFailure,
+  getVendorStatus,
+} from './single_file_connectors/classify_connector_failure';
 import { GEN_AI_TOKEN_COUNT_EVENT } from './event_based_telemetry';
 import { logEarsEvent } from './ears/log_ears_event';
 import { ConnectorUsageCollector } from '../usage/connector_usage_collector';
 import type { ConnectorExecuteErrorType } from './connector_metrics';
 import {
   DEFAULT_SUB_ACTION,
+  UNKNOWN_SUB_ACTION,
   getConnectorAuthType,
   getConnectorExecuteOrigin,
   recordConnectorAuth,
+  getBoundedConnectorFailure,
   recordConnectorExecute,
 } from './connector_metrics';
 import {
@@ -69,6 +75,7 @@ import type {
   ValidatorServices,
 } from '../types';
 import { UNALLOWED_FOR_UNSECURE_EXECUTION_CONNECTOR_TYPE_IDS } from '../types';
+import type { ConnectorExecuteFailureClass } from '../../common';
 import { EVENT_LOG_ACTIONS } from '../constants/event_log';
 import type { ActionExecutionSource, ActionExecutionSourceType } from './action_execution_source';
 import type { RelatedSavedObjects } from './related_saved_objects';
@@ -634,6 +641,15 @@ export class ActionExecutor {
           event.event!.outcome = 'failure';
           event.message = `action execution failure: ${actionLabel}`;
           event.error = { message: err.message };
+          // Rejected before the connector ran, so only the user-facing cases have a class to report.
+          const validationErrorSource =
+            err.result?.errorSource === TaskErrorSource.USER ? 'user' : 'framework';
+          const validationFailureClass: ConnectorExecuteFailureClass | undefined =
+            validationErrorSource === 'user' ? 'user' : undefined;
+          if (validationFailureClass) {
+            set(event, 'kibana.action.execution.failure.class', validationFailureClass);
+          }
+          set(event, 'kibana.action.execution.failure.source', validationErrorSource);
           logger.warn(`action execution failure: ${actionLabel}: ${err.message}`, {
             labels: {
               actionTypeId,
@@ -649,7 +665,8 @@ export class ActionExecutor {
             specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
             origin: getConnectorExecuteOrigin(source?.type),
             errorType: err.reason === ActionExecutionErrorReason.SpecVersion ? 'other' : 'invalid',
-            errorSource: err.result?.errorSource === TaskErrorSource.USER ? 'user' : 'framework',
+            failureClass: validationFailureClass,
+            errorSource: validationErrorSource,
           });
           return err.result;
         }
@@ -662,12 +679,14 @@ export class ActionExecutor {
 
         let rawResult: ActionTypeExecutorRawResult<unknown>;
         let errorType: ConnectorExecuteErrorType = 'other';
+        let executorReached = false;
         const executionStartedAt = Date.now();
         try {
           if (checkCanExecuteFn) {
             await checkCanExecuteFn(actionTypeId);
           }
 
+          executorReached = true;
           rawResult = await executor({
             actionId,
             services,
@@ -710,6 +729,7 @@ export class ActionExecutor {
               message: 'an error occurred while running the action',
               serviceMessage: err.message,
               errorName: 'ConnectorAuthorizationError',
+              failure: { class: 'user' },
               errorMeta: {
                 connectorName: name,
                 authMethod: err.authMethod,
@@ -728,6 +748,12 @@ export class ActionExecutor {
               error: err,
               retry: isRetryableError(err) ?? true,
               errorSource,
+              // Connectors that throw instead of returning an error still say why they failed.
+              failure: {
+                class: classifyConnectorFailure(err),
+                statusCode: getVendorStatus(err),
+                errorName: err instanceof Error ? err.name : undefined,
+              },
             };
           }
         }
@@ -741,13 +767,33 @@ export class ActionExecutor {
         };
 
         const { subAction } = validatedParams;
+        // The sub-action framework reports the registered name it resolved, as its params schema
+        // accepts any string. Other connectors validate `subAction` against their own params schema,
+        // and those without sub-actions have a single operation, reported as "default". When the
+        // executor was never reached (a failed privilege check, say) nothing has checked the name,
+        // so it is not reported.
+        const getRequestedSubActionLabel = (): string => {
+          if (typeof subAction !== 'string') return DEFAULT_SUB_ACTION;
+          return executorReached ? subAction : UNKNOWN_SUB_ACTION;
+        };
+        const subActionLabel =
+          connectorUsageCollector.getSubAction() ?? getRequestedSubActionLabel();
+        // The public `errorName` for failures the framework names itself, else the
+        // name the handler threw.
+        const failureErrorName = result.failure?.errorName ?? result.errorName;
+        const boundedFailure =
+          result.status === 'ok'
+            ? {}
+            : getBoundedConnectorFailure({
+                failureClass: result.failure?.class,
+                statusCode: result.failure?.statusCode,
+                errorName: failureErrorName,
+              });
         recordConnectorExecute({
           connectorType: actionTypeId,
           specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
           origin: getConnectorExecuteOrigin(source?.type),
-          // Validated against the connector's params schema, so the value is bounded.
-          // Connectors without sub-actions have a single operation, reported as "default".
-          subAction: typeof subAction === 'string' ? subAction : DEFAULT_SUB_ACTION,
+          subAction: subActionLabel,
           ...(result.status === 'ok'
             ? {}
             : {
@@ -755,9 +801,7 @@ export class ActionExecutor {
                 errorSource: result.errorSource === TaskErrorSource.USER ? 'user' : 'framework',
                 failureClass: result.failure?.class,
                 statusCode: result.failure?.statusCode,
-                // The public `errorName` for failures the framework names itself, else the
-                // name the handler threw.
-                errorName: result.failure?.errorName ?? result.errorName,
+                errorName: failureErrorName,
               }),
           durationMs: Date.now() - executionStartedAt,
         });
@@ -785,6 +829,24 @@ export class ActionExecutor {
             'kibana.action.execution.usage.request_body_bytes',
             connectorUsageCollector.getRequestBodyByte()
           );
+          set(event, 'kibana.action.execution.sub_action', subActionLabel);
+          if (boundedFailure.failureClass) {
+            set(event, 'kibana.action.execution.failure.class', boundedFailure.failureClass);
+          }
+          if (boundedFailure.statusCode) {
+            set(event, 'kibana.action.execution.failure.status_code', boundedFailure.statusCode);
+          }
+          if (boundedFailure.errorName) {
+            set(event, 'kibana.action.execution.failure.name', boundedFailure.errorName);
+          }
+          if (result.status !== 'ok') {
+            // Same split as the OTel counter's `error.source`, so both report the same user/framework numbers.
+            set(
+              event,
+              'kibana.action.execution.failure.source',
+              result.errorSource === TaskErrorSource.USER ? 'user' : 'framework'
+            );
+          }
 
           if (result.status === 'ok') {
             span?.setOutcome('success');

@@ -20,6 +20,7 @@ export class ConnectorUsageCollector {
     requestBodyBytes: 0,
   };
 
+  private subAction?: string;
   private logger: Logger;
 
   constructor({
@@ -38,6 +39,15 @@ export class ConnectorUsageCollector {
 
   public getConnectorTypeId(): string | undefined {
     return this.connectorTypeId;
+  }
+
+  /** Records the sub-action the executor resolved, so only server-known names are reported. */
+  public setSubAction(subAction: string) {
+    this.subAction = subAction;
+  }
+
+  public getSubAction(): string | undefined {
+    return this.subAction;
   }
 
   public addRequestBodyBytes(result?: AxiosError | AxiosResponse, body: string | object = '') {
