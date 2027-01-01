@@ -15,6 +15,7 @@ import type {
   ProjectHandler,
 } from '@kbn/security-solution-plugin/scripts/run_cypress/project_handler/project_handler';
 import { CloudHandler } from '@kbn/security-solution-plugin/scripts/run_cypress/project_handler/cloud_project_handler';
+import { logElasticsearchBuildForOverride } from '@kbn/security-solution-plugin/scripts/run_cypress/project_handler/log_elasticsearch_build';
 import {
   PROJECT_INIT_TIMEOUT_EXIT_CODE,
   isProjectInitTimeoutError,
@@ -172,6 +173,7 @@ export const cli = () => {
 
         // Wait for Elasticsearch to be accessible
         await waitForEsAccess(project.es_url, auth, project.id);
+        await logElasticsearchBuildForOverride(project.es_url, auth, project.id, log);
 
         const FORMATTED_ES_URL = project.es_url.replace('https://', '');
         const FORMATTED_KB_URL = project.kb_url.replace('https://', '');
