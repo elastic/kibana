@@ -14,7 +14,7 @@ import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import { openAppMenuOverflow } from '@kbn/app-header/test_helpers';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
-import { docLinksServiceMock } from '@kbn/core-doc-links-browser-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';
 
 import type { ApiService } from '../../lib/api';
 import type { CloudStackVersionState } from './use_cloud_stack_version_info';

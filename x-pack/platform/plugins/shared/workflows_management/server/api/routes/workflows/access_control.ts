@@ -5,22 +5,30 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { schema, type TypeOf } from '@kbn/config-schema';
 import { workflowAccessControlSchema, WorkflowsManagementApiActions } from '@kbn/workflows';
 import type { RouteDependencies } from '../types';
 import { handleRouteError } from '../utils/route_error_handlers';
 import {
   assertCanReadManagedWorkflow,
   hasWorkflowReadPrivilege,
+  WORKFLOW_CREATE_SECURITY,
   WORKFLOW_READ_WITH_MANAGED_SECURITY,
   WORKFLOW_UPDATE_SECURITY,
 } from '../utils/route_security';
 import { idParamSchema } from '../utils/schemas';
 import { withAvailabilityCheck } from '../utils/with_availability_check';
 
+const suggestionBody = schema.object({
+  name: schema.string({ maxLength: 1024 }),
+  size: schema.number({ min: 1, max: 100, defaultValue: 20 }),
+  dataPath: schema.maybe(schema.string({ maxLength: 1024 })),
+});
+
 export const registerWorkflowAccessControlRoutes = ({
   router,
   api,
+  config,
   workflowsService,
   audit,
 }: RouteDependencies): void => {
@@ -83,37 +91,50 @@ export const registerWorkflowAccessControlRoutes = ({
     })
   );
 
+  const suggestProfiles = async (spaceId: string, body: TypeOf<typeof suggestionBody>) => {
+    const { security } = await workflowsService.getPluginsStart();
+    if (!security) return [];
+    const { userProfile } = await workflowsService.getCoreStart();
+    return userProfile.suggest({
+      ...body,
+      requiredPrivileges: {
+        spaceId,
+        privileges: {
+          kibana: [security.authz.actions.api.get(WorkflowsManagementApiActions.read)],
+        },
+      },
+    });
+  };
+
+  if (config.runAsModes.enabled) {
+    router.post(
+      {
+        path: '/internal/workflows/_suggest_user_profiles',
+        security: WORKFLOW_CREATE_SECURITY,
+        validate: { body: suggestionBody },
+      },
+      withAvailabilityCheck(async (context, request, response) => {
+        try {
+          return response.ok({ body: await suggestProfiles(request.spaceId, request.body) });
+        } catch (error) {
+          return handleRouteError(response, error);
+        }
+      })
+    );
+  }
+
   router.post(
     {
       path: '/internal/workflows/{id}/_suggest_user_profiles',
       security: WORKFLOW_UPDATE_SECURITY,
-      validate: {
-        params: idParamSchema,
-        body: schema.object({
-          name: schema.string({ maxLength: 1024 }),
-          size: schema.number({ min: 1, max: 100, defaultValue: 20 }),
-          dataPath: schema.maybe(schema.string({ maxLength: 1024 })),
-        }),
-      },
+      validate: { params: idParamSchema, body: suggestionBody },
     },
     withAvailabilityCheck(async (context, request, response) => {
       try {
         await api.assertWorkflowAccess(request.params.id, request.spaceId, 'manage', request, {
           auditOverride: false,
         });
-        const { userProfile } = await workflowsService.getCoreStart();
-        const { security } = await workflowsService.getPluginsStart();
-        if (!security) return response.ok({ body: [] });
-        const profiles = await userProfile.suggest({
-          ...request.body,
-          requiredPrivileges: {
-            spaceId: request.spaceId,
-            privileges: {
-              kibana: [security.authz.actions.api.get(WorkflowsManagementApiActions.read)],
-            },
-          },
-        });
-        return response.ok({ body: profiles });
+        return response.ok({ body: await suggestProfiles(request.spaceId, request.body) });
       } catch (error) {
         return handleRouteError(response, error);
       }

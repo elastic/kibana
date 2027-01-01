@@ -7,7 +7,7 @@
 
 import { RESOLUTION_RISK_LEVEL_FIELD, RISK_LEVEL_FIELD, getNumber } from '../common';
 import type { QueryArgs } from '../common';
-import { ESQL_MAX_RESULT_ROWS } from './esql';
+import { ESQL_MAX_RESULT_ROWS } from './esql_fragments';
 import { buildEntitiesInViewSteps } from './entities_in_view';
 import { buildResolvedValueBuckets, fetchResolvedEntityValueChanges } from './resolved_entities';
 import type { ResolvedValueBucket } from './resolved_entities';

@@ -29,8 +29,10 @@ import {
 } from './connectors/workflows';
 import { ExecutionDataViewsBootstrap } from './execution_data_views_bootstrap';
 import { getWorkflowsManagementFeatureConfig } from './features';
+import { registerFormEventTypes } from './forms/form_events';
 import { WorkflowFormsService } from './forms/workflow_forms_service';
 import { registerLibraryEventTypes, registerLibraryUsageCollector } from './library';
+import { registerOwnerCredentialOwner } from './services/owner_credential_provider';
 import { registerConnectorEventTriggers } from './triggers/register_connector_event_triggers';
 import type {
   WorkflowsRequestHandlerContext,
@@ -73,7 +75,14 @@ export class WorkflowsPlugin implements Plugin<
     this.logger.debug('Workflows Management: Setup');
 
     registerUISettings(core, plugins, { formsEnabled: this.config.forms.enabled });
+    const ownerCredentials = plugins.taskManager
+      ? registerOwnerCredentialOwner(plugins.taskManager)
+      : undefined;
+    if (ownerCredentials) {
+      plugins.workflowsExecutionEngine?.registerOwnerCredentialClient(ownerCredentials);
+    }
     registerLibraryEventTypes(core.analytics);
+    const usageCounter = plugins.usageCollection?.createUsageCounter('workflowsManagement');
     if (plugins.usageCollection) {
       registerLibraryUsageCollector({
         usageCollection: plugins.usageCollection,
@@ -102,7 +111,9 @@ export class WorkflowsPlugin implements Plugin<
       this.formsService.setup({
         savedObjects: core.savedObjects,
         encryptedSavedObjects: plugins.encryptedSavedObjects,
+        usageCounter,
       });
+      registerFormEventTypes(core.analytics);
     }
 
     this.logger.debug('Workflows Management: Creating workflows service');
@@ -113,7 +124,8 @@ export class WorkflowsPlugin implements Plugin<
       this.logger,
       this.kibanaVersion,
       this.formsService,
-      this.config.runAsModes.enabled
+      this.config.runAsModes.enabled,
+      ownerCredentials
     );
     this.workflowsService = workflowsService;
 
@@ -157,6 +169,7 @@ export class WorkflowsPlugin implements Plugin<
       workflowsService,
       audit,
       analytics: core.analytics,
+      usageCounter,
       getSecretsClient: plugins.secrets
         ? async (request) => {
             const [, { secrets, spaces: spacesStart }] = await core.getStartServices();

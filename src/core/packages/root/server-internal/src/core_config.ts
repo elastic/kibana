@@ -8,7 +8,7 @@
  */
 
 import { schema, type TypeOf } from '@kbn/config-schema';
-import type { ServiceConfigDescriptor } from '@kbn/core-base-server-internal';
+import type { ServiceConfigDescriptor } from '@kbn/core-base-server/internal';
 
 const coreConfigSchema = schema.object({
   lifecycle: schema.object({

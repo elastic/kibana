@@ -81,7 +81,10 @@ export interface SLOGlobalSettingsRepository {
   getWithInternal(): Promise<SLOGlobalSettingsWithInternal>;
   getRoundingState(): Promise<RoundingState>;
   save(update: SLOGlobalSettingsUpdate): Promise<SLOGlobalSettings>;
-  saveInternal(internal: InternalRoundingState, version: string | undefined): Promise<void>;
+  saveInternal(
+    internal: InternalRoundingState,
+    version: string | undefined
+  ): Promise<string | undefined>;
 }
 
 export class DefaultSLOGlobalSettingsRepository implements SLOGlobalSettingsRepository {
@@ -139,22 +142,29 @@ export class DefaultSLOGlobalSettingsRepository implements SLOGlobalSettingsRepo
     return settings;
   }
 
-  /** Writes the installer state, failing with a conflict when the saved object changed since `version` was read. */
-  async saveInternal(internal: InternalRoundingState, version: string | undefined): Promise<void> {
+  /**
+   * Writes the installer state, failing with a conflict when the saved object changed since `version` was
+   * read, and returns the new saved object version.
+   */
+  async saveInternal(
+    internal: InternalRoundingState,
+    version: string | undefined
+  ): Promise<string | undefined> {
     if (version === undefined) {
-      await this.soClient.create<StoredAttributes>(
+      const created = await this.soClient.create<StoredAttributes>(
         SO_SLO_GLOBAL_SETTINGS_TYPE,
         { internal },
         { id: SLO_GLOBAL_SETTINGS_ID, overwrite: false }
       );
-      return;
+      return created.version;
     }
-    await this.soClient.update<StoredAttributes>(
+    const updated = await this.soClient.update<StoredAttributes>(
       SO_SLO_GLOBAL_SETTINGS_TYPE,
       SLO_GLOBAL_SETTINGS_ID,
       { internal },
       { version }
     );
+    return updated.version;
   }
 
   private parseSettings(stored: StoredSavedObject | undefined): SLOGlobalSettings {

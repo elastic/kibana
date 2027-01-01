@@ -707,6 +707,17 @@ describe('RulesAdapterV2', () => {
     });
   });
 
+  describe('updateExistingRule', () => {
+    it('creates nothing and resolves false when the rule is gone', async () => {
+      const mock = makeRulesClientMock();
+      mock.updateRule.mockRejectedValueOnce(Boom.notFound('missing'));
+      const adapter = makeAdapter(mock);
+
+      await expect(adapter.updateExistingRule('rule-1', updateDefinition)).resolves.toBe(false);
+      expect(mock.createRule).not.toHaveBeenCalled();
+    });
+  });
+
   describe('findOwnedRuleIds', () => {
     it('looks up both the source tag and the legacy stream tag for the source', async () => {
       const mock = makeRulesClientMock();

@@ -141,7 +141,7 @@ describe('useWorkflowUrlState', () => {
   it('parses execution list filters and the last viewed row from the URL', () => {
     const { result } = renderHook(() => useWorkflowUrlState(), {
       wrapper: createWrapper([
-        '/?executionStatuses=completed&executionStatuses=not-a-status&executionTypes=production&executedBy=user-1&lastViewedExecutionId=exec-1',
+        '/?executionStatuses=completed&executionStatuses=not-a-status&executionTypes=production&executedBy=user-1&ranAsProfileUid=u_alice&runAsMode=owner&lastViewedExecutionId=exec-1',
       ]),
     });
 
@@ -149,8 +149,18 @@ describe('useWorkflowUrlState', () => {
       statuses: [ExecutionStatus.COMPLETED],
       executionTypes: [ExecutionType.PRODUCTION],
       executedBy: ['user-1'],
+      ranAsProfileUid: 'u_alice',
+      runAsMode: 'owner',
     });
     expect(result.current.lastViewedExecutionId).toBe('exec-1');
+  });
+
+  it('ignores invalid run modes and unbounded identity filters', () => {
+    const { result } = renderHook(() => useWorkflowUrlState(), {
+      wrapper: createWrapper([`/?runAsMode=invalid&ranAsServiceAccountId=${'x'.repeat(1025)}`]),
+    });
+    expect(result.current.executionListFilters.runAsMode).toBeUndefined();
+    expect(result.current.executionListFilters.ranAsServiceAccountId).toBeUndefined();
   });
 
   it('omits empty execution list filters from the URL', () => {

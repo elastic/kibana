@@ -8,7 +8,7 @@
  */
 
 import type { Logger } from '@kbn/logging';
-import type { CoreContext, CoreService } from '@kbn/core-base-browser-internal';
+import type { CoreContext, CoreService } from '@kbn/core-base-browser/internal';
 import type { CoreUserProfileDelegateContract } from '@kbn/core-user-profile-browser';
 import type {
   InternalUserProfileServiceSetup,
