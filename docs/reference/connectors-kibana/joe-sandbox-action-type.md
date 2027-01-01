@@ -99,7 +99,7 @@ The Joe Sandbox connector exposes the following actions.
 
     Returns `content`, `encoding`, `filename`, `contentType`, and `sizeBytes`. The encoding is `utf-8` for text, JSON, and XML types and `base64` for other types.
 
-    You can't download the analyzed file itself (type `sample`). A report over 5 MB (5,000,000 bytes) fails with the error `maxContentLength size of 5000000 exceeded`, and the download stops at that size. If you submitted the analysis with `encryptWithPassword`, its reports stay encrypted.
+    You can't download the analyzed file itself (type `sample`). The download stops at 5 MB (5,000,000 bytes), or at the {{kib}} response limit when that's lower (1 MB by default, refer to **Sizes** in the usage notes), and fails with the error `maxContentLength size of <limit> exceeded`. If you submitted the analysis with `encryptWithPassword`, its reports stay encrypted.
 
 `deleteAnalysis`
 :   Deletes one analysis by `webid`, with its reports and the analyzed file, and returns the Joe Sandbox answer. You can't undo it. An unknown `webid`, or an analysis that the account isn't allowed to delete, fails with the Joe Sandbox error. Joe Sandbox Cloud Basic doesn't support deleting analyses and returns error code 8 (`Api endpoint does not exist`). Agents can't use this action.
