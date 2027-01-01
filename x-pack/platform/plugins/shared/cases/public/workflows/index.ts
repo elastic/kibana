@@ -144,6 +144,10 @@ export function registerCasesSteps(
   );
 
   workflowsExtensions.registerStepDefinition(() =>
+    import('./simple_steps').then((m) => m.getAllObservablesStepDefinition)
+  );
+
+  workflowsExtensions.registerStepDefinition(() =>
     import('./simple_steps').then((m) => m.getCasesStepDefinition)
   );
 

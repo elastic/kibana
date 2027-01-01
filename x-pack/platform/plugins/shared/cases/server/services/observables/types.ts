@@ -79,6 +79,8 @@ export interface FindObservablesPageArgs {
   typeKeys?: string[];
   /** Matches values that contain it, ignoring case. */
   search?: string;
+  /** Only the observables holding one of these type keys and values exactly, so none when empty. */
+  keys?: ObservableKey[];
 }
 
 export interface FindCasesByKeysArgs {

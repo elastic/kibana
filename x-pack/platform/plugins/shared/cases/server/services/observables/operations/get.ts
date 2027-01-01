@@ -225,8 +225,13 @@ export class ObservableGetter {
     sortOrder,
     typeKeys,
     search,
+    keys,
   }: FindObservablesPageArgs): Promise<{ items: ObservablesPageItem[]; total: number }> {
     assertSizeInRange('perPage', perPage, { min: 1, max: MAX_DOCS_PER_PAGE });
+
+    if (keys?.length === 0) {
+      return { items: [], total: 0 };
+    }
 
     return logged(
       this.context.log,
@@ -240,6 +245,12 @@ export class ObservableGetter {
 
         if (search != null && search.length > 0) {
           filters.push(valueContainsQuery(OBSERVABLE_VALUE_SUBSTRING_FIELD, search));
+        }
+
+        if (keys != null) {
+          // One clause per type key holding its values as a set: 10,000 keys stay far under
+          // Elasticsearch's clause and terms limits while the number of observable types is capped.
+          filters.push(keysQuery(keys));
         }
 
         const query = caseObservablesQuery([caseId], filters);

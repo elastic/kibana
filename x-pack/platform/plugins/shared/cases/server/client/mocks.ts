@@ -113,6 +113,7 @@ const createCasesSubClientMock = (): CasesSubClientMock => {
     bulkDeleteObservables: jest.fn(),
     bulkGetObservables: jest.fn().mockResolvedValue([]),
     findObservables: jest.fn().mockResolvedValue({ observables: [], total: 0, cursor: null }),
+    getAllObservables: jest.fn().mockResolvedValue([]),
     getApplicableFields: jest.fn(),
   });
 };

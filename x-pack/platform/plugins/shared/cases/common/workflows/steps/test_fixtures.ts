@@ -372,6 +372,13 @@ export const getObservablesOutputFixture = {
   ],
 };
 
+export const getAllObservablesInputFixture = {
+  case_id: caseIdFixture,
+  type_keys: [OBSERVABLE_TYPE_IPV4.key],
+};
+
+export const getAllObservablesOutputFixture = getObservablesOutputFixture;
+
 export const getCasesInputFixture = {
   case_ids: [caseIdFixture, 'case-2'],
 };

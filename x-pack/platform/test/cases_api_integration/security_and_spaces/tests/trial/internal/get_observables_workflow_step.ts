@@ -18,7 +18,7 @@ import {
   deleteSpaces,
   deleteUsersAndRoles,
 } from '../../../../common/lib/authentication';
-import type { Role, User } from '../../../../common/lib/authentication/types';
+import type { User } from '../../../../common/lib/authentication/types';
 import { superUser } from '../../../../common/lib/authentication/users';
 import { getPostCaseRequest } from '../../../../common/lib/mock';
 import {
@@ -32,6 +32,7 @@ import {
   runWorkflow,
 } from '../../../../common/lib/api';
 import { ipPost } from './observable_write_fixtures';
+import { toUser, workflowsAllRole } from './workflow_step_users';
 
 const STEP_ID = 'get_observables';
 // One bulk create request can add this many, and one event carries them all.
@@ -40,25 +41,7 @@ const ADDED_COUNT = MAX_OBSERVABLES_PER_EVENT;
 const getObservablesOutput = (output?: Record<string, unknown>): Observable[] =>
   (output?.observables as Observable[] | undefined) ?? [];
 
-// Each user creates and runs its own workflow, so the step reads the case as that user. The
-// shared workflow roles can run workflows but not create them, so these roles have all of Workflows.
-const workflowsAllRole = (
-  name: string,
-  casesFeature: string,
-  casesPrivilege: 'all' | 'read' = 'all'
-): Role => ({
-  name,
-  privileges: {
-    elasticsearch: { indices: [{ names: ['*'], privileges: ['all'] }] },
-    kibana: [
-      {
-        feature: { [casesFeature]: [casesPrivilege], workflowsManagement: ['all'] },
-        spaces: ['space1'],
-      },
-    ],
-  },
-});
-const toUser = ({ name }: Role): User => ({ username: name, password: name, roles: [name] });
+// Each user creates and runs its own workflow, so the step reads the case as that user.
 const secWorkflowsRole = workflowsAllRole('sec_all_workflows_all_ftr', 'securitySolutionFixture');
 const secReadWorkflowsRole = workflowsAllRole(
   'sec_read_workflows_all_ftr',
