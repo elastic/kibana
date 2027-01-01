@@ -7,6 +7,7 @@
 
 import { coreMock } from '@kbn/core/public/mocks';
 import { STREAMS_DEFAULT_UNIT_ID } from '@kbn/streams-plugin/common';
+import { DISCARD_DESTINATION_ID, withDiscardDestination } from '@kbn/streams-schema';
 import type { TimeState } from '@kbn/es-query';
 import { Subject, type ObservedValueOf } from 'rxjs';
 import { createActor, waitFor, type Actor, type AnyActorRef } from 'xstate';
@@ -504,6 +505,35 @@ describe('destinationsStateMachine', () => {
     expect(deleted.unitDefinition.unit.destinations).toEqual([]);
   });
 
+  it('never deletes the built-in Discard destination, alone or among others', async () => {
+    await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
+    const withDiscard = {
+      ...unitDefinition,
+      unit: withDiscardDestination({
+        ...unitDefinition.unit,
+        destinations: [
+          { id: 'es-1', type: 'elasticsearch', supported_telemetry: ['logs' as const] },
+        ],
+      }),
+    };
+    actor.send({ type: 'unit.loaded', unitDefinition: withDiscard });
+
+    actor.send({ type: 'destination.delete', destinationId: DISCARD_DESTINATION_ID });
+    actor.send({ type: 'destination.deleteMany', destinationIds: [DISCARD_DESTINATION_ID] });
+    expect(parentSend).not.toHaveBeenCalled();
+    expect(actor.getSnapshot().context.unitDefinition).toBe(withDiscard);
+
+    actor.send({
+      type: 'destination.deleteMany',
+      destinationIds: [DISCARD_DESTINATION_ID, 'es-1'],
+    });
+    const [[deleted]] = parentSend.mock.calls;
+    expect(deleted.destinationIds).toEqual(['es-1']);
+    expect(deleted.unitDefinition.unit.destinations.map(({ id }: UnitDestination) => id)).toEqual([
+      DISCARD_DESTINATION_ID,
+    ]);
+  });
+
   it('syncs the unit and notifies once when a delete is persisted', async () => {
     const toasts = coreMock.createStart().notifications.toasts;
     const deleteActor = createActor(
@@ -904,6 +934,7 @@ describe('destinationsStateMachine', () => {
       expect(params.path).toEqual({ id: STREAMS_DEFAULT_UNIT_ID });
       expect(params.body.unit.destinations.map(({ id }: UnitDestination) => id)).toEqual([
         'debug-out',
+        'streams--discard',
         'archive',
         'central',
       ]);
@@ -938,7 +969,7 @@ describe('destinationsStateMachine', () => {
             severity: 'error',
             code: 'E1',
             message: 'endpoint is invalid',
-            path: '/destinations/2',
+            path: '/destinations/3',
           },
         ],
       });
@@ -953,8 +984,8 @@ describe('destinationsStateMachine', () => {
       validate = verdict({
         valid: false,
         diagnostics: [
-          { severity: 'error', code: 'E1', message: 'broken', path: '/destinations/1' },
-          { severity: 'warning', code: 'W1', message: 'unused', path: '/destinations/2' },
+          { severity: 'error', code: 'E1', message: 'broken', path: '/destinations/2' },
+          { severity: 'warning', code: 'W1', message: 'unused', path: '/destinations/3' },
         ],
         remote_destinations_unverified: [
           { destination_id: 'archive', host: 'other.example.com', reason: 'timeout' },

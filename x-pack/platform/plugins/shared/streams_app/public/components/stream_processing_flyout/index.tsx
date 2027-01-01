@@ -226,7 +226,9 @@ function ProcessingFlyoutContent({
   const componentRefs = useMemo<ComponentReferenceOption[]>(
     () => [
       ...(unit.unit.processors ?? []).map(({ id }) => ({ id, kind: 'processor' as const })),
-      ...unit.unit.destinations.map(({ id }) => ({ id, kind: 'destination' as const })),
+      ...unit.unit.destinations
+        .filter(({ type }) => type !== 'nop')
+        .map(({ id }) => ({ id, kind: 'destination' as const })),
     ],
     [unit]
   );

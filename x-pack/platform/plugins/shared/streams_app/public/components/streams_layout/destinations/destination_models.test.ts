@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import { getSignalTargetsWritePatterns, type StreamsUnit } from '@kbn/streams-schema';
+import {
+  getDiscardState,
+  getSignalTargetsWritePatterns,
+  type StreamsUnit,
+} from '@kbn/streams-schema';
+import { toUnitForSave } from '../../../services/unit_connections';
 import { getDestinationNameValidationError } from './destination_helpers';
 import { EMPTY_ELASTICSEARCH_DESTINATION_FORM } from './types';
 import {
@@ -20,6 +25,7 @@ import {
   validateFreeFormIndexName,
   validateOtelName,
   withUnitDestinations,
+  withoutDestinations,
 } from './destination_models';
 import { createS3UnitDestination } from './s3_destination_models';
 
@@ -42,6 +48,22 @@ const storedUnit: StreamsUnit.GetResponse = {
 };
 
 describe('destination models', () => {
+  it('makes room for Discard when a destination is deleted from a full unit', () => {
+    const full = withUnitDestinations(
+      storedUnit,
+      Array.from({ length: 2000 }, (_, index) => ({
+        id: `d-${index}`,
+        type: 'debug',
+        supported_telemetry: ['logs' as const],
+      }))
+    );
+    expect(getDiscardState(toUnitForSave(full).unit)).toBe('full');
+
+    const { unit } = toUnitForSave(withoutDestinations(full, ['d-0']));
+    expect(getDiscardState(unit)).toBe('present');
+    expect(unit.destinations).toHaveLength(2000);
+  });
+
   it('maps local Elasticsearch destinations and ignores other destination types', () => {
     expect(getConfiguredDestinations(storedUnit)).toEqual([
       {

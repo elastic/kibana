@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { css } from '@emotion/react';
 import {
   EuiButton,
@@ -46,6 +46,8 @@ import {
   type UnitGraph,
 } from '../../../../services/unit_graph';
 import type { UnitProblem } from '../../../../services/unit_problems';
+import { getDestinationNames, getDiscardImpact } from '../../../../services/unit_discard';
+import { DiscardDestinationWarning } from '../../../streams_layout/discard_destination_warning';
 import type { UnitReviewCheck } from './use_unit_review_check';
 
 export interface UnitReviewModalProps {
@@ -96,8 +98,11 @@ type ConnectionChange = Extract<UnitChange, { kind: 'connection' }>;
 const createEndpointNamer = (units: readonly Unit[], graphs: ReviewGraphs) => {
   const names = new Map<string, string>();
   for (const { unit } of units) {
-    for (const { id, name } of [...(unit.sources ?? []), ...(unit.destinations ?? [])]) {
+    for (const { id, name } of unit.sources ?? []) {
       names.set(id, name?.trim() || id);
+    }
+    for (const [id, name] of getDestinationNames(unit)) {
+      names.set(id, name);
     }
     for (const { id, name } of unit.pipelines) {
       const trimmed = name?.trim();
@@ -461,6 +466,27 @@ const getCheckCallouts = (
   }
 };
 
+/** The tick belongs to one draft and baseline: any change clears it during render. */
+const useAcknowledgement = ({
+  savedUnit,
+  unsavedUnit,
+  isRequired,
+}: {
+  savedUnit: Unit;
+  unsavedUnit: Unit;
+  isRequired: boolean;
+}): [boolean, (isAcknowledged: boolean) => void] => {
+  const [state, setState] = useState({ savedUnit, unsavedUnit, isAcknowledged: false });
+  const isCurrent = state.savedUnit === savedUnit && state.unsavedUnit === unsavedUnit;
+  if (!isCurrent) {
+    setState({ savedUnit, unsavedUnit, isAcknowledged: false });
+  }
+  return [
+    isRequired && isCurrent && state.isAcknowledged,
+    (isAcknowledged) => setState({ savedUnit, unsavedUnit, isAcknowledged }),
+  ];
+};
+
 export function UnitReviewModal({
   changes,
   savedUnit,
@@ -485,6 +511,21 @@ export function UnitReviewModal({
   // A rejected Save's message already joins its diagnostics with "; ".
   const errorMessages = error?.message.split('; ') ?? [];
   const unlistedDiagnostics = diagnostics.filter((message) => !errorMessages.includes(message));
+  const discardSourceIds = useMemo(
+    () => getDiscardImpact(savedUnit, unsavedUnit),
+    [savedUnit, unsavedUnit]
+  );
+  const discardSources = useMemo(() => {
+    const names = new Map(
+      (unsavedUnit.unit.sources ?? []).map(({ id, name }) => [id, name?.trim()])
+    );
+    return discardSourceIds.map((id) => ({ id, name: names.get(id) || id }));
+  }, [discardSourceIds, unsavedUnit]);
+  const [isDiscardAcknowledged, setIsDiscardAcknowledged] = useAcknowledgement({
+    savedUnit,
+    unsavedUnit,
+    isRequired: discardSourceIds.length > 0,
+  });
 
   return (
     <EuiModal
@@ -528,6 +569,18 @@ export function UnitReviewModal({
             <EuiSpacer size="m" />
           </>
         ) : null}
+        {discardSourceIds.length > 0 ? (
+          <>
+            <DiscardDestinationWarning
+              sources={discardSources}
+              isAcknowledged={isDiscardAcknowledged}
+              onAcknowledgedChange={setIsDiscardAcknowledged}
+              calloutTestSubj="streamsCanvasReviewDiscard"
+              checkboxTestSubj="streamsCanvasReviewDiscardAcknowledge"
+            />
+            <EuiSpacer size="m" />
+          </>
+        ) : null}
         <ChangeList
           title={i18n.translate('xpack.streams.canvas.reviewModal.addedOrEdited', {
             defaultMessage: 'Added or edited',
@@ -559,11 +612,17 @@ export function UnitReviewModal({
         </EuiButtonEmpty>
         <EuiButton
           fill
-          onClick={onSave}
+          onClick={() => {
+            if (discardSourceIds.length > 0 && !isDiscardAcknowledged) {
+              return;
+            }
+            onSave();
+          }}
           isLoading={isSaving || check.status === 'running'}
           isDisabled={
             problems.length > 0 ||
             changes.length === 0 ||
+            (discardSourceIds.length > 0 && !isDiscardAcknowledged) ||
             check.status === 'running' ||
             check.status === 'invalid'
           }

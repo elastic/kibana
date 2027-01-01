@@ -16,6 +16,8 @@ import {
 } from '@elastic/eui';
 import type { IconType } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { DISCARD_DESTINATION_ID, referencesDiscard } from '@kbn/streams-schema';
+import { KbnDangerCallout } from '@kbn/ui-callout';
 import { useSelector } from '@xstate/react';
 import {
   useEdgesState,
@@ -58,7 +60,9 @@ import { UnitReviewModal } from './unit_review_modal';
 import { useUnitReviewCheck } from './use_unit_review_check';
 import { UnitDiscardModal } from './unit_discard_modal';
 import { CanvasSaveArea } from './canvas_save_area';
-import { getUnitProblems } from '../../../../services/unit_problems';
+import { getDiscardProblem, getUnitProblems } from '../../../../services/unit_problems';
+import { DISCARD_LABEL, hasDiscardDestination } from '../../../../services/unit_discard';
+import { getDeletableDestinationIds } from '../../../streams_layout/destinations/destination_models';
 import { applyCanvasSearch, resolveCanvasSearch } from './canvas_search';
 import { CanvasSearchBar } from './canvas_search_bar';
 import { CanvasSearchOverlay } from './canvas_search_overlay';
@@ -285,6 +289,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     () => (isReviewOpen ? getUnitProblems(unitDefinition) : []),
     [isReviewOpen, unitDefinition]
   );
+  const discardProblem = useMemo(() => getDiscardProblem(unitDefinition), [unitDefinition]);
   const isDiscarding = useCanvasIsDiscarding();
   const discardError = useCanvasDiscardError();
   const unitSaveRequest = useCanvasUnitSaveRequest();
@@ -386,10 +391,14 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
   const stagedSourceConnectedDestinationIds = useStagedSourceConnectedDestinationIds();
 
   const graph = useMemo<ClassicCanvasGraph>(() => {
+    const hasDiscard = hasDiscardDestination(unitDefinition.unit);
     const { processingNodes, routingNodes, edges } = buildUnitCanvasGraph(
       unitDefinition,
       sources.map((source) => source.id),
-      destinations.map((destination) => destination.id)
+      [
+        ...destinations.map((destination) => destination.id),
+        ...(hasDiscard ? [DISCARD_DESTINATION_ID] : []),
+      ]
     );
     const connectedDestinationIds = new Set(
       edges.flatMap((edge) => {
@@ -406,12 +415,16 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
         savedConnectedDestinationIds.has(destination.id)
       )
     );
-    const graphNodes = [
+    const graphNodes: ClassicCanvasNode[] = [
       ...configuredSourceNodes,
       ...processingNodes,
       ...withRoutingDiagnostics(routingNodes, routingDiagnostics),
       ...configuredDestinationNodes,
     ];
+    // The built-in is shown once something else is, so a new Map still starts with Add source.
+    if (hasDiscard && (graphNodes.length > 0 || referencesDiscard(unitDefinition.unit))) {
+      graphNodes.push(buildDiscardNode());
+    }
     return {
       nodes: applyLayout(graphNodes, edges),
       edges,
@@ -703,7 +716,8 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
   );
 
   const stageComponentDeletes = useCallback(
-    (sourceIds: readonly string[], destinationIds: readonly string[]): void => {
+    (sourceIds: readonly string[], requestedDestinationIds: readonly string[]): void => {
+      const destinationIds = getDeletableDestinationIds(unitDefinition, requestedDestinationIds);
       if (isSaving || (sourceIds.length === 0 && destinationIds.length === 0)) {
         return;
       }
@@ -750,7 +764,12 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
         openSourceFlyout(node.data.sourceId);
         return;
       }
-      if (node.type === DESTINATION_NODE_TYPE && node.data.destinationId && !event.shiftKey) {
+      if (
+        node.type === DESTINATION_NODE_TYPE &&
+        node.data.destinationId &&
+        !node.data.isDiscard &&
+        !event.shiftKey
+      ) {
         event.preventDefault();
         openDestinationFlyout(node.data.destinationId);
       }
@@ -828,7 +847,11 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
       if (selectedNode.type === SOURCE_NODE_TYPE && selectedNode.data.sourceId) {
         openSourceFlyout(selectedNode.data.sourceId);
       }
-      if (selectedNode.type === DESTINATION_NODE_TYPE && selectedNode.data.destinationId) {
+      if (
+        selectedNode.type === DESTINATION_NODE_TYPE &&
+        selectedNode.data.destinationId &&
+        !selectedNode.data.isDiscard
+      ) {
         openDestinationFlyout(selectedNode.data.destinationId);
       }
     }
@@ -916,6 +939,24 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
           `}
         >
           <UnitReadOnlyCallout />
+        </div>
+      )}
+      {discardProblem !== undefined && !isReviewOpen && (
+        <div
+          css={css`
+            flex: 0 0 auto;
+            padding: 0 ${euiTheme.size.base} ${euiTheme.size.base};
+          `}
+        >
+          <KbnDangerCallout
+            announceOnMount
+            size="s"
+            title={i18n.translate('xpack.streams.canvas.discardProblemCallout.title', {
+              defaultMessage: 'The Discard destination is not available',
+            })}
+            text={discardProblem.message}
+            data-test-subj="streamsCanvasDiscardProblem"
+          />
         </div>
       )}
       {isReviewOpen && (
@@ -1160,6 +1201,27 @@ const getEndpointHost = (endpoint: string): string => {
     return endpoint;
   }
 };
+
+export const buildDiscardNode = (): DestinationNode => ({
+  id: configuredDestinationNodeId(DISCARD_DESTINATION_ID),
+  type: DESTINATION_NODE_TYPE,
+  position: { x: 0, y: 0 },
+  deletable: false,
+  ariaLabel: i18n.translate('xpack.streams.canvas.discardNode.ariaLabel', {
+    defaultMessage: 'Destination: {name}, all signals, permanently drops records sent here',
+    values: { name: DISCARD_LABEL },
+  }),
+  data: {
+    destinationId: DISCARD_DESTINATION_ID,
+    isDiscard: true,
+    hasSavedSource: false,
+    iconType: 'trash',
+    title: DISCARD_LABEL,
+    subtitle: i18n.translate('xpack.streams.canvas.discardNode.subtitle', {
+      defaultMessage: 'All signals. Permanently drops records sent here.',
+    }),
+  },
+});
 
 export const buildConfiguredDestinationNode = (
   destination: DestinationViewModel,

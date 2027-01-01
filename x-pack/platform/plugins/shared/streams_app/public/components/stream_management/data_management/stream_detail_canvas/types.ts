@@ -47,6 +47,7 @@ export interface DestinationNodeData extends Record<string, unknown> {
   bucket?: string;
   endpoint?: string;
   destinationId?: string;
+  isDiscard?: true;
   /** Decides whether the node shows stats. A node without it shows none. */
   destinationType?: DestinationViewModel['type'];
   /**

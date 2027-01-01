@@ -6,6 +6,7 @@
  */
 
 import { tags, type ScoutPage } from '@kbn/scout';
+import { withDiscardDestination } from '@kbn/streams-schema';
 import { OBSERVABILITY_STREAMS_ENABLE_CANVAS } from '@kbn/management-settings-ids';
 import { expect } from '@kbn/scout/ui';
 import { test } from '../fixtures';
@@ -16,14 +17,14 @@ const INGESTION_RATE = 10;
 const CLASSIC_STREAM = 'logs-canvas-search-classic';
 const DESTINATION_ID = 'canvas-search-destination';
 const DESTINATION_NAME = 'Canvas search destination';
-const SUPPORTED_TELEMETRY = ['logs', 'metrics', 'traces'];
+const SUPPORTED_TELEMETRY: Array<'logs' | 'metrics' | 'traces'> = ['logs', 'metrics', 'traces'];
 
 /**
  * Unit writes go through the config distributor, which the test stack does not
  * run, so the configured destination is served from a mocked unit instead.
  */
 const MOCK_UNIT = {
-  unit: {
+  unit: withDiscardDestination({
     sources: [
       { id: 'otlp-input', name: 'OTLP', type: 'otlp', supported_telemetry: SUPPORTED_TELEMETRY },
     ],
@@ -50,7 +51,7 @@ const MOCK_UNIT = {
         ],
       },
     ],
-  },
+  }),
   ui_metadata: {},
 };
 

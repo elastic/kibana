@@ -8,7 +8,7 @@
 import { tags, type ScoutPage } from '@kbn/scout';
 import { OBSERVABILITY_STREAMS_ENABLE_CANVAS } from '@kbn/management-settings-ids';
 import { expect } from '@kbn/scout/ui';
-import type { StreamsUnit } from '@kbn/streams-schema';
+import { withDiscardDestination, type StreamsUnit } from '@kbn/streams-schema';
 import { test } from '../fixtures';
 import {
   CATALOGUE_SNAPSHOT,
@@ -36,7 +36,7 @@ const elasticsearchDestination = (
  * run, so the unit is served from a mock and saves are captured instead.
  */
 const MOCK_UNIT: StreamsUnit.GetResponse = {
-  unit: {
+  unit: withDiscardDestination({
     sources: [
       { id: SOURCE_ID, name: SOURCE_ID, type: 'otlp', supported_telemetry: ['logs'] },
       { id: FANOUT_SOURCE_ID, name: FANOUT_SOURCE_ID, type: 'otlp', supported_telemetry: ['logs'] },
@@ -60,7 +60,7 @@ const MOCK_UNIT: StreamsUnit.GetResponse = {
         ],
       },
     ],
-  },
+  }),
   ui_metadata: {},
 };
 

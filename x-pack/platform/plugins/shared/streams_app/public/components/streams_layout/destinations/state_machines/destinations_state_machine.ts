@@ -47,6 +47,8 @@ import {
   toRemoteElasticsearchDestinationViewModel,
   toS3DestinationViewModel,
   withUnitDestinations,
+  getDeletableDestinationIds,
+  withoutDestinations,
 } from '../destination_models';
 import {
   createRemoteElasticsearchUnitDestination,
@@ -69,7 +71,6 @@ import {
   destinationDetailStateMachine,
   type DestinationDetailActorRef,
 } from './destination_detail_state_machine';
-import { removeComponentFromPipelines } from '../../../../services/unit_connections';
 import { pointsAtDestination } from '../../../../services/unit_diagnostics';
 import { withReservedComponents } from '../../../../services/unit_pipeline';
 import {
@@ -284,15 +285,8 @@ const removeDestinationsFromContext = (
   destinationIds: readonly string[]
 ) => {
   const removed = new Set(destinationIds);
-  const unitDefinition = [...removed].reduce(
-    (unit, destinationId) => removeComponentFromPipelines(unit, destinationId),
-    withUnitDestinations(
-      context.unitDefinition,
-      getUnitDestinations(context.unitDefinition).filter(({ id }) => !removed.has(id))
-    )
-  );
   return {
-    unitDefinition,
+    unitDefinition: withoutDestinations(context.unitDefinition, destinationIds),
     selectedDestinationId:
       context.selectedDestinationId && removed.has(context.selectedDestinationId)
         ? undefined
@@ -646,13 +640,19 @@ export const destinationsStateMachine = setup({
       if (event.type !== 'destination.delete') {
         return {};
       }
-      return removeDestinationsFromContext(context, [event.destinationId]);
+      return removeDestinationsFromContext(
+        context,
+        getDeletableDestinationIds(context.unitDefinition, [event.destinationId])
+      );
     }),
     deleteDestinations: assign(({ context, event }) => {
       if (event.type !== 'destination.deleteMany') {
         return {};
       }
-      return removeDestinationsFromContext(context, event.destinationIds);
+      return removeDestinationsFromContext(
+        context,
+        getDeletableDestinationIds(context.unitDefinition, event.destinationIds)
+      );
     }),
     notifyParentDelete: sendTo(
       ({ context }) => context.parentRef,
@@ -663,7 +663,7 @@ export const destinationsStateMachine = setup({
         return {
           type: 'unit.changed',
           unitDefinition: context.unitDefinition,
-          destinationIds: [event.destinationId],
+          destinationIds: getDeletableDestinationIds(context.unitDefinition, [event.destinationId]),
           intent: 'delete',
         };
       }
@@ -677,7 +677,7 @@ export const destinationsStateMachine = setup({
         return {
           type: 'unit.changed',
           unitDefinition: context.unitDefinition,
-          destinationIds: event.destinationIds,
+          destinationIds: getDeletableDestinationIds(context.unitDefinition, event.destinationIds),
           intent: 'delete',
         };
       }
@@ -748,8 +748,12 @@ export const destinationsStateMachine = setup({
         event.destinationIds.includes(createdDestinationId)
       );
     },
-    hasDestinationsToDelete: ({ event }) =>
-      event.type === 'destination.deleteMany' && event.destinationIds.length > 0,
+    hasDestinationsToDelete: ({ context, event }) =>
+      event.type === 'destination.deleteMany' &&
+      getDeletableDestinationIds(context.unitDefinition, event.destinationIds).length > 0,
+    canDeleteDestination: ({ context, event }) =>
+      event.type === 'destination.delete' &&
+      getDeletableDestinationIds(context.unitDefinition, [event.destinationId]).length > 0,
     loadedUnitRemovedViewedDestination: ({ context, event }) =>
       (event.type === 'unit.loaded' || event.type === 'unit.persisted') &&
       Boolean(
@@ -801,7 +805,7 @@ export const destinationsStateMachine = setup({
       actions: 'restoreUnitAfterPersistenceFailure',
     },
     'destination.delete': {
-      guard: 'unitSaveIsIdle',
+      guard: and(['unitSaveIsIdle', 'canDeleteDestination']),
       actions: ['deleteDestination', 'notifyParentDelete', 'closeFlyout'],
     },
     'destination.deleteMany': {

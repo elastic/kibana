@@ -43,7 +43,9 @@ export function DestinationNode({ id, data, selected, dragging }: NodeProps<Dest
         hasShadow={false}
         hasBorder={!unsaved}
         paddingSize="m"
-        data-test-subj="streamsCanvasDestinationNode"
+        data-test-subj={
+          data.isDiscard ? 'streamsCanvasDiscardNode' : 'streamsCanvasDestinationNode'
+        }
         data-unsaved={unsaved || undefined}
         css={[
           getNodeCardStyles(euiTheme, {

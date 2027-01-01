@@ -16,7 +16,13 @@ import {
   readUnitDestinationSignals,
   validateOtelDataStreamName,
 } from '@kbn/streams-schema';
-import type { OtelDataStreamName, UnitDestination } from '@kbn/streams-schema';
+import {
+  DISCARD_DESTINATION_ID,
+  type OtelDataStreamName,
+  type UnitDestination,
+} from '@kbn/streams-schema';
+import { removeComponentFromPipelines } from '../../../services/unit_connections';
+import { hasDiscardDestination } from '../../../services/unit_discard';
 import type { Unit } from '../../../services/unit_repository';
 import {
   REMOTE_ELASTICSEARCH_TYPE,
@@ -90,6 +96,9 @@ export const validateOtelName = ({
 
 export const getUnitDestinations = (unit: Unit): UnitDestination[] => unit.unit.destinations ?? [];
 
+export const getDeletableDestinationIds = (unit: Unit, ids: readonly string[]): string[] =>
+  hasDiscardDestination(unit.unit) ? ids.filter((id) => id !== DISCARD_DESTINATION_ID) : [...ids];
+
 export const withUnitDestinations = (unit: Unit, destinations: UnitDestination[]): Unit => ({
   ...unit,
   unit: {
@@ -97,6 +106,17 @@ export const withUnitDestinations = (unit: Unit, destinations: UnitDestination[]
     destinations,
   },
 });
+
+export const withoutDestinations = (unit: Unit, ids: readonly string[]): Unit => {
+  const removed = new Set(ids);
+  return [...removed].reduce(
+    (nextUnit, destinationId) => removeComponentFromPipelines(nextUnit, destinationId),
+    withUnitDestinations(
+      unit,
+      getUnitDestinations(unit).filter(({ id }) => !removed.has(id))
+    )
+  );
+};
 
 const readConfigString = (destination: UnitDestination, name: string): string | undefined => {
   const value = readUnitDestinationConfigValue(destination, name);

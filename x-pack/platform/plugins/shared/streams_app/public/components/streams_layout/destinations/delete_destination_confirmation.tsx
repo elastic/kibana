@@ -5,13 +5,16 @@
  * 2.0.
  */
 
-import React from 'react';
-import { EuiConfirmModal, useGeneratedHtmlId } from '@elastic/eui';
+import React, { useState } from 'react';
+import { EuiConfirmModal, EuiSpacer, useGeneratedHtmlId } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { DiscardDestinationWarning } from '../discard_destination_warning';
 
 interface DeleteDestinationConfirmationProps {
   destinationName: string;
   mapRemovalName?: string;
+  /** Sources that would send records to Discard once the destination is gone. */
+  discardSources?: ReadonlyArray<{ id: string; name: string }>;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -19,10 +22,13 @@ interface DeleteDestinationConfirmationProps {
 export const DeleteDestinationConfirmation = ({
   destinationName,
   mapRemovalName,
+  discardSources = [],
   onCancel,
   onConfirm,
 }: DeleteDestinationConfirmationProps) => {
   const titleId = useGeneratedHtmlId({ prefix: 'streamsDeleteDestinationTitle' });
+  const [isDiscardAcknowledged, setIsDiscardAcknowledged] = useState(false);
+  const needsAcknowledgement = discardSources.length > 0 && !isDiscardAcknowledged;
 
   return (
     <EuiConfirmModal
@@ -33,7 +39,12 @@ export const DeleteDestinationConfirmation = ({
       })}
       titleProps={{ id: titleId }}
       onCancel={onCancel}
-      onConfirm={onConfirm}
+      onConfirm={() => {
+        if (!needsAcknowledgement) {
+          onConfirm();
+        }
+      }}
+      confirmButtonDisabled={needsAcknowledgement}
       cancelButtonText={i18n.translate('xpack.streams.destinations.deleteCancelButtonLabel', {
         defaultMessage: 'Cancel',
       })}
@@ -52,6 +63,18 @@ export const DeleteDestinationConfirmation = ({
         : i18n.translate('xpack.streams.destinations.deleteDestinationConfirmDescription', {
             defaultMessage: 'This permanently removes the destination from the streams unit.',
           })}
+      {discardSources.length > 0 && (
+        <>
+          <EuiSpacer size="m" />
+          <DiscardDestinationWarning
+            sources={discardSources}
+            isAcknowledged={isDiscardAcknowledged}
+            onAcknowledgedChange={setIsDiscardAcknowledged}
+            calloutTestSubj="streamsDeleteDestinationDiscard"
+            checkboxTestSubj="streamsDeleteDestinationDiscardAcknowledge"
+          />
+        </>
+      )}
     </EuiConfirmModal>
   );
 };

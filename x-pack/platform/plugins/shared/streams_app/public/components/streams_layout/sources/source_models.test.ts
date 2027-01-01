@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import type { StreamsUnit } from '@kbn/streams-schema';
+import {
+  DISCARD_DESTINATION_ID,
+  withDiscardDestination,
+  type StreamsUnit,
+} from '@kbn/streams-schema';
 import {
   connectedDestinationLabels,
   connectedDestinations,
@@ -151,6 +155,31 @@ describe('source models', () => {
       ]);
 
       expect(idsOf(unit)).toEqual([]);
+    });
+
+    it('shows the built-in Discard destination and hides other nop destinations', () => {
+      const { destinations } = withDiscardDestination({
+        ...storedUnit.unit,
+        destinations: [{ id: 'user-nop', type: 'nop', supported_telemetry: ['logs'] }],
+      });
+      const unit: StreamsUnit.Configuration = {
+        ...storedUnit.unit,
+        destinations,
+        pipelines: [
+          {
+            id: 'main',
+            supported_telemetry: ['logs'],
+            config: [
+              { name: 'sources', value: ['otlp-input'] },
+              { name: 'destinations', value: ['user-nop', DISCARD_DESTINATION_ID] },
+            ],
+          },
+        ],
+      };
+
+      expect(connectedDestinations({ unit, ui_metadata: {} })).toEqual({
+        'otlp-input': [{ id: DISCARD_DESTINATION_ID, label: 'Discard' }],
+      });
     });
 
     it('keeps the result per unit object and builds it again for a changed unit', () => {

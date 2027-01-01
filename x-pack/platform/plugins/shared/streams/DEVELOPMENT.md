@@ -402,6 +402,10 @@ When the remote answers with 3xx, 5xx, 408 or 429, times out or can't be reached
 
 `POST /internal/streams/unit/{id}/_validate` takes the `PUT` body and runs the same checks and distributor validation. It never writes, publishes or mints. When the save would mint a destination key, it checks the user's privileges with `_has_privileges` as the user and answers 403 like the `PUT` without them. It answers `{ valid, diagnostics, remote_destinations_unverified? }`, or the error the `PUT` would answer. It passes the request's abort signal to the remote check, so a closed request stops it. The `PUT` check runs without it.
 
+**Discard destination**
+
+Every unit has one built-in destination that drops the records it receives: `id: streams--discard`, `type: nop`, no `config`, and the signals `logs`, `metrics`, `traces`, `docs` and `profiles`. `GET` adds it to the response without storing anything. `PUT` and `_validate` add it before validation, except when a pipeline already outputs to an undeclared `streams--discard`. They answer 400 when the ID is used in any other way, or when the unit has 2,000 destinations and none of them is Discard.
+
 ### JSON envelope (Map)
 
 ```

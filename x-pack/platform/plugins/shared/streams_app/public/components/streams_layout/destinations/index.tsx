@@ -14,7 +14,8 @@ import { DeleteDestinationConfirmation } from './delete_destination_confirmation
 import { getDestinationSortableValue, DestinationsGrid } from './destinations_grid';
 import { DestinationsToolbar } from './destinations_toolbar';
 import { useDestinationsTable } from './destinations_context';
-import { getDestinationIndices } from './destination_models';
+import { getDestinationIndices, withoutDestinations } from './destination_models';
+import { getDiscardImpact } from '../../../services/unit_discard';
 import { getDestinationTypeLabel } from './destination_type_config';
 import type { DestinationViewModel } from './types';
 import { sourceConnectedDestinationIds } from '../sources/source_models';
@@ -64,6 +65,22 @@ export const DestinationsTab = () => {
     DestinationViewModel | undefined
   >();
   const cancelDeletion = useCallback(() => setDestinationPendingDeletion(undefined), []);
+  const discardSourceIds = useMemo(
+    () =>
+      destinationPendingDeletion
+        ? getDiscardImpact(
+            unitDefinition,
+            withoutDestinations(unitDefinition, [destinationPendingDeletion.id])
+          )
+        : [],
+    [destinationPendingDeletion, unitDefinition]
+  );
+  const discardSources = useMemo(() => {
+    const names = new Map(
+      (unitDefinition.unit.sources ?? []).map(({ id, name }) => [id, name?.trim()])
+    );
+    return discardSourceIds.map((id) => ({ id, name: names.get(id) || id }));
+  }, [discardSourceIds, unitDefinition]);
   const confirmDeletion = useCallback(() => {
     if (destinationPendingDeletion) {
       deleteDestination(destinationPendingDeletion.id);
@@ -184,7 +201,9 @@ export const DestinationsTab = () => {
       )}
       {destinationPendingDeletion && (
         <DeleteDestinationConfirmation
+          key={`${destinationPendingDeletion.id}:${discardSourceIds.join(',')}`}
           destinationName={destinationPendingDeletion.name}
+          discardSources={discardSources}
           onCancel={cancelDeletion}
           onConfirm={confirmDeletion}
         />

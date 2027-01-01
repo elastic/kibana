@@ -22,8 +22,12 @@ import {
   disconnectLine,
 } from '../../../../../services/unit_connections';
 import type { ProcessingNodeRef } from '../../../../../services/unit_graph';
-import { createDefaultUnit, type Unit } from '../../../../../services/unit_repository';
-import type { UnitDestination } from '@kbn/streams-schema';
+import {
+  createDefaultUnit,
+  createUnitRepository,
+  type Unit,
+} from '../../../../../services/unit_repository';
+import { withDiscardDestination, type UnitDestination } from '@kbn/streams-schema';
 import { diffUnits } from '../../../../../services/unit_changes';
 import {
   getUnitDestinations,
@@ -1356,6 +1360,65 @@ describe('canvasStateMachine', () => {
     expect(actor.getSnapshot().context.draftDestinations).toEqual({});
     expect(actor.getSnapshot().context.nextUnit).toBe(unit);
     expect(persist).not.toHaveBeenCalled();
+  });
+});
+
+describe('a unit saved before the Discard destination existed', () => {
+  /** The GET and PUT of the unit routes, on a stored unit without the Discard destination. */
+  const startStoredCanvas = async () => {
+    let stored = loadedUnit().unit;
+    const sentUnits: Unit['unit'][] = [];
+    const fetch = jest.fn(async (endpoint: string, { params }: { params: { body: Unit } }) => {
+      if (endpoint.startsWith('GET')) {
+        return { unit: withDiscardDestination(stored), ui_metadata: {} };
+      }
+      sentUnits.push(params.body.unit);
+      stored = params.body.unit;
+      return { acknowledged: true };
+    });
+    const repository = createUnitRepository({
+      streamsRepositoryClient: { fetch } as never,
+      unitId: STREAMS_DEFAULT_UNIT_ID,
+    });
+    const { canvas, load } = startCanvas(repository.persist);
+    await waitForUnitReady(canvas);
+    load.mockImplementation(repository.load);
+    canvas.send({ type: 'unit.reload' });
+    await waitForUnitReady(canvas);
+    return {
+      canvas,
+      sentUnits,
+      getStored: () => stored,
+      hasChanges: () => hasUnitChanges(canvas.getSnapshot().context),
+    };
+  };
+
+  const addSource = (unit: Unit): Unit =>
+    withUnitSources(unit, [
+      ...getUnitSources(unit),
+      { id: 'web', type: 'otlp', supported_telemetry: ['logs'] },
+    ]);
+
+  it('loads with no changes, then saves an edit with the Discard destination once', async () => {
+    const { canvas, sentUnits, getStored, hasChanges } = await startStoredCanvas();
+    const loaded = canvas.getSnapshot().context.unit;
+    expect(loaded.unit).toEqual(withDiscardDestination(loadedUnit().unit));
+    expect(hasChanges()).toBe(false);
+
+    canvas.send({ type: 'unit.stage', unitDefinition: addSource(loaded) });
+    expect(hasChanges()).toBe(true);
+    canvas.send({ type: 'unit.save' });
+    await waitFor(canvas, () => sentUnits.length === 1);
+    await waitForUnitReady(canvas);
+
+    expect(sentUnits[0].destinations.filter(({ id }) => id === 'streams--discard')).toHaveLength(1);
+    expect(canvas.getSnapshot().context.unit.unit).toEqual(getStored());
+    expect(hasChanges()).toBe(false);
+    canvas.send({ type: 'unit.reload' });
+    await waitForUnitReady(canvas);
+    expect(canvas.getSnapshot().context.unit.unit).toEqual(getStored());
+    expect(hasChanges()).toBe(false);
+    canvas.stop();
   });
 });
 

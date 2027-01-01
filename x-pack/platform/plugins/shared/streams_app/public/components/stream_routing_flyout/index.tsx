@@ -28,8 +28,10 @@ import { useSelector } from '@xstate/react';
 import { useDiscardConfirm } from '../../hooks/use_discard_confirm';
 import {
   useCanvasEvents,
+  useCanvasUnitDefinition,
   type CanvasRoutingFlyout,
 } from '../stream_management/data_management/stream_detail_canvas/state_management';
+import { getDestinationNames } from '../../services/unit_discard';
 import { RoutingErrorPrompt } from './error_prompt';
 import { RoutingRuleList } from './rule_list';
 import { discardRoutingChangesPromptOptions } from './prompt_options';
@@ -48,7 +50,10 @@ interface RoutingFlyoutProps {
 }
 
 /** Names the line or routing node in the prompt shown when it cannot be configured. */
-const getRoutingTargetName = (target: RoutingFlyoutTarget): string => {
+const getRoutingTargetName = (
+  target: RoutingFlyoutTarget,
+  destinationNames: ReadonlyMap<string, string>
+): string => {
   if (target.kind === 'pipeline') {
     return target.pipelineId;
   }
@@ -59,13 +64,14 @@ const getRoutingTargetName = (target: RoutingFlyoutTarget): string => {
       : origin.kind === 'source'
         ? origin.id
         : origin.ref.pipelineId;
-  return `${from} → ${destinationId}`;
+  return `${from} → ${destinationNames.get(destinationId) ?? destinationId}`;
 };
 
 export function RoutingFlyout({ flyout, onBeforeSave, readOnly = false }: RoutingFlyoutProps) {
   const { closeRoutingFlyout } = useCanvasEvents();
   const headerId = useGeneratedHtmlId();
   const { ref, target } = flyout;
+  const unit = useCanvasUnitDefinition();
 
   if (ref) {
     return (
@@ -88,7 +94,10 @@ export function RoutingFlyout({ flyout, onBeforeSave, readOnly = false }: Routin
     >
       <RoutingFlyoutHeader headerId={headerId} isNew={target.kind === 'line'} />
       <EuiFlyoutBody>
-        <RoutingErrorPrompt edge={getRoutingTargetName(target)} onClose={closeRoutingFlyout} />
+        <RoutingErrorPrompt
+          edge={getRoutingTargetName(target, getDestinationNames(unit.unit))}
+          onClose={closeRoutingFlyout}
+        />
       </EuiFlyoutBody>
     </EuiFlyout>
   );

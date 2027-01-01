@@ -7,10 +7,17 @@
 
 import type { RouteConfigOptionsBody } from '@kbn/core-http-server';
 import type { StreamsUnit } from '@kbn/streams-schema';
-import { streamsUnitIdentifierSchema } from '@kbn/streams-schema';
+import {
+  DISCARD_DESTINATION_ID,
+  MAX_STREAMS_UNIT_DESTINATIONS,
+  getDiscardState,
+  streamsUnitIdentifierSchema,
+  withDiscardDestination,
+} from '@kbn/streams-schema';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { STREAMS_V2_API_PRIVILEGES } from '../../../../common/constants';
 import { StreamsUnitService } from '../../../lib/saved_objects/streams_unit_service';
+import { StatusError } from '../../../lib/streams/errors/status_error';
 import type { RemoteDestinationUnverified } from '../../../lib/unit_config/types';
 import { createServerRoute } from '../../create_server_route';
 import {
@@ -65,6 +72,27 @@ const unitPathSchema = lazySchema(() =>
   })
 );
 
+/**
+ * A unit that sends records to Discard without declaring it is left for the distributor to refuse:
+ * declaring it here would drop those records.
+ */
+const toUnitWithDiscard = (unit: StreamsUnit.Configuration): StreamsUnit.Configuration => {
+  const state = getDiscardState(unit);
+  if (state === 'conflict') {
+    throw new StatusError(
+      `Invalid Streams unit: the ID [${DISCARD_DESTINATION_ID}] is reserved for the built-in Discard destination. Use another ID for your component. To declare the built-in destination, add it once to destinations with type nop, no config and supported_telemetry [logs, metrics, traces, docs, profiles].`,
+      400
+    );
+  }
+  if (state === 'full') {
+    throw new StatusError(
+      `Invalid Streams unit: a unit can have at most ${MAX_STREAMS_UNIT_DESTINATIONS} destinations, including the built-in Discard destination [${DISCARD_DESTINATION_ID}]. Remove a destination to make room for it.`,
+      400
+    );
+  }
+  return withDiscardDestination(unit);
+};
+
 export const getStreamsUnitRoute = createServerRoute({
   endpoint: 'GET /internal/streams/unit/{id}',
   options: {
@@ -95,7 +123,7 @@ export const getStreamsUnitRoute = createServerRoute({
 
     const { unit, ui_metadata: uiMetadata } = await streamsUnitService.getUnit(params.path.id);
 
-    return { unit, ui_metadata: uiMetadata };
+    return { unit: withDiscardDestination(unit), ui_metadata: uiMetadata };
   },
 });
 
@@ -141,6 +169,7 @@ export const putStreamsUnitRoute = createServerRoute({
     });
 
     const { ui_metadata: uiMetadata, secrets } = assertUnitPutEnvelope(parsed);
+    const unit = toUnitWithDiscard(parsed.unit);
 
     const streamsUnitService = new StreamsUnitService({
       soClient: unitSoClient,
@@ -163,7 +192,7 @@ export const putStreamsUnitRoute = createServerRoute({
       remote_destinations_unverified: remoteDestinationsUnverified,
     } = await streamsUnitService.upsertUnit({
       unitId: params.path.id,
-      unit: parsed.unit,
+      unit,
       ui_metadata: uiMetadata,
       secrets,
     });
@@ -220,6 +249,7 @@ export const validateStreamsUnitRoute = createServerRoute({
 
     // ui_metadata is checked as in the PUT, then ignored.
     const { secrets } = assertUnitPutEnvelope(parsed);
+    const unit = toUnitWithDiscard(parsed.unit);
 
     // No publish, revoke or mint hooks: the dry run must not reach them. It only checks that the
     // user may create the destination keys the save would mint.
@@ -244,7 +274,7 @@ export const validateStreamsUnitRoute = createServerRoute({
 
     return await streamsUnitService.validateUpsert({
       unitId: params.path.id,
-      unit: parsed.unit,
+      unit,
       secrets,
       signal: getRequestAbortSignal(request),
     });

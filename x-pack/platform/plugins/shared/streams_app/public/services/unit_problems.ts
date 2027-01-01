@@ -6,6 +6,11 @@
  */
 
 import { i18n } from '@kbn/i18n';
+import {
+  DISCARD_DESTINATION_ID,
+  MAX_STREAMS_UNIT_DESTINATIONS,
+  getDiscardState,
+} from '@kbn/streams-schema';
 import type { Unit } from './unit_repository';
 import {
   UNCONNECTED_PIPELINE_REASON,
@@ -19,6 +24,40 @@ export interface UnitProblem {
 }
 
 const hasDuplicates = (ids: readonly string[]): boolean => new Set(ids).size !== ids.length;
+
+/** Why the unit has no usable Discard destination. The server refuses to save such a unit. */
+export const getDiscardProblem = ({ unit }: Unit): UnitProblem | undefined => {
+  switch (getDiscardState(unit)) {
+    case 'conflict':
+      return {
+        message: i18n.translate('xpack.streams.streamDetailCanvas.discardIdConflictErrorMessage', {
+          defaultMessage:
+            'The ID {id} is reserved for the built-in Discard destination. In the YAML configuration, give the component that uses it another ID.',
+          values: { id: DISCARD_DESTINATION_ID },
+        }),
+      };
+    case 'dangling':
+      return {
+        message: i18n.translate('xpack.streams.streamDetailCanvas.discardUndeclaredErrorMessage', {
+          defaultMessage:
+            'A pipeline sends records to {id}, but the built-in Discard destination is not declared. In the YAML configuration, declare it in destinations or remove the reference.',
+          values: { id: DISCARD_DESTINATION_ID },
+        }),
+      };
+    case 'full':
+      return {
+        message: i18n.translate('xpack.streams.streamDetailCanvas.discardNoRoomErrorMessage', {
+          defaultMessage:
+            'The Map can have up to {max, number} destinations, including the built-in Discard destination. Delete a destination to make room for it.',
+          values: { max: MAX_STREAMS_UNIT_DESTINATIONS },
+        }),
+      };
+    case 'missing':
+    case 'present':
+    case 'malformed':
+      return undefined;
+  }
+};
 
 /** What the client can tell is wrong with a unit before it is saved, in the order Save reports it. */
 export const getUnitProblems = (unit: Unit): UnitProblem[] => {
@@ -37,6 +76,10 @@ export const getUnitProblems = (unit: Unit): UnitProblem[] => {
         { defaultMessage: 'Destination IDs must be unique.' }
       ),
     });
+  }
+  const discardProblem = getDiscardProblem(unit);
+  if (discardProblem) {
+    problems.push(discardProblem);
   }
   const unconnected = getUnconnectedPipelines(unit);
   if (unconnected.some(({ reason }) => reason === UNCONNECTED_PIPELINE_REASON.noDestination)) {

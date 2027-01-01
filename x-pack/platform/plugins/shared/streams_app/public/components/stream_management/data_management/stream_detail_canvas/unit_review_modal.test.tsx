@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { Unit } from '../../../../services/unit_repository';
 import { diffUnits, type UnitChange, type UnitChangeOp } from '../../../../services/unit_changes';
@@ -40,7 +40,7 @@ const changes: UnitChange[] = [
 const renderModal = (props: Partial<UnitReviewModalProps> = {}) => {
   const onSave = jest.fn();
   const onCancel = jest.fn();
-  render(
+  const modal = (overrides: Partial<UnitReviewModalProps>) => (
     <I18nProvider>
       <UnitReviewModal
         changes={changes}
@@ -52,11 +52,16 @@ const renderModal = (props: Partial<UnitReviewModalProps> = {}) => {
         check={{ status: 'idle' }}
         onCancel={onCancel}
         onSave={onSave}
-        {...props}
+        {...overrides}
       />
     </I18nProvider>
   );
-  return { onSave, onCancel };
+  const { rerender } = render(modal(props));
+  return {
+    onSave,
+    onCancel,
+    rerender: (next: Partial<UnitReviewModalProps>) => rerender(modal({ ...props, ...next })),
+  };
 };
 
 const rowsOf = (testSubj: string) =>
@@ -339,6 +344,64 @@ describe('UnitReviewModal', () => {
         'streamsCanvasReviewCheckWarnings',
         'streamsCanvasReviewAdded',
       ]);
+      expect(saveButton()).toBeDisabled();
+    });
+  });
+
+  describe('Discard confirmation', () => {
+    const discardUnit = (reaches: boolean): Unit => ({
+      unit: {
+        sources: [{ id: 'src', name: 'US Store', type: 'otlp', supported_telemetry: ['logs'] }],
+        destinations: [
+          { id: 'es', type: 'elasticsearch', supported_telemetry: ['logs'] },
+          {
+            id: 'streams--discard',
+            type: 'nop',
+            supported_telemetry: ['logs', 'metrics', 'traces', 'docs', 'profiles'],
+          },
+        ],
+        pipelines: [
+          {
+            id: 'main',
+            supported_telemetry: ['logs'],
+            config: [
+              { name: 'sources', value: ['src'] },
+              { name: 'destinations', value: reaches ? ['es', 'streams--discard'] : ['es'] },
+            ],
+          },
+        ],
+      },
+      ui_metadata: {},
+    });
+    const saved = discardUnit(false);
+    const draft = discardUnit(true);
+    const saveButton = () => screen.getByTestId('streamsCanvasReviewSave');
+    const tick = () => fireEvent.click(screen.getByTestId('streamsCanvasReviewDiscardAcknowledge'));
+
+    it('asks nothing when no source gains a path to Discard', () => {
+      renderModal({ savedUnit: saved, unsavedUnit: saved });
+      expect(screen.queryByTestId('streamsCanvasReviewDiscard')).not.toBeInTheDocument();
+      expect(saveButton()).toBeEnabled();
+    });
+
+    it('holds Save until the user ticks, naming the affected source', () => {
+      const { onSave } = renderModal({ savedUnit: saved, unsavedUnit: draft });
+      expect(
+        within(screen.getByTestId('streamsCanvasReviewDiscard')).getByText('US Store')
+      ).toBeInTheDocument();
+      expect(saveButton()).toBeDisabled();
+      fireEvent.click(saveButton());
+      expect(onSave).not.toHaveBeenCalled();
+
+      tick();
+      fireEvent.click(saveButton());
+      expect(onSave).toHaveBeenCalledTimes(1);
+    });
+
+    it('clears the tick when the draft changes in the same dialog', () => {
+      const { rerender } = renderModal({ savedUnit: saved, unsavedUnit: draft });
+      tick();
+      rerender({ unsavedUnit: { ...draft } });
       expect(saveButton()).toBeDisabled();
     });
   });

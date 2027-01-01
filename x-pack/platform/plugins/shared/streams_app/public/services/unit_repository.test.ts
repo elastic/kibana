@@ -28,6 +28,12 @@ const createRepository = (
     ...overrides,
   });
 
+const discard = {
+  id: 'streams--discard',
+  type: 'nop',
+  supported_telemetry: ['logs', 'metrics', 'traces', 'docs', 'profiles'],
+} satisfies StreamsUnit.Configuration['destinations'][number];
+
 const storedUnit: StreamsUnit.GetResponse = {
   unit: {
     sources: [
@@ -44,7 +50,7 @@ const storedUnit: StreamsUnit.GetResponse = {
       },
     ],
     processors: [{ id: 'add-env', type: 'add_fields', supported_telemetry: ['logs'] }],
-    destinations: [{ id: 'es-prod', type: 'debug', supported_telemetry: ['logs'] }],
+    destinations: [{ id: 'es-prod', type: 'debug', supported_telemetry: ['logs'] }, discard],
     pipelines: [
       {
         id: 'main',
@@ -279,6 +285,23 @@ describe('unit repository', () => {
     });
   });
 
+  it('checks, saves and returns the Discard destination once an edit frees its ID', async () => {
+    const fetch = jest.fn().mockResolvedValue({ acknowledged: true, valid: true, diagnostics: [] });
+    const repository = createRepository(fetch);
+    const [esProd] = storedUnit.unit.destinations;
+    const edited: StreamsUnit.GetResponse = {
+      ...storedUnit,
+      unit: { ...storedUnit.unit, destinations: [esProd] },
+    };
+
+    await repository.validate(edited, {}, new AbortController().signal);
+    const saved = await repository.persist(edited);
+
+    const sentUnits = fetch.mock.calls.map(([, { params }]) => params.body.unit);
+    expect(sentUnits).toEqual([storedUnit.unit, storedUnit.unit]);
+    expect(saved).toEqual(storedUnit);
+  });
+
   it('wires a source, destination, and pipeline in the temporary default unit', () => {
     expect(createDefaultUnit()).toEqual({
       unit: {
@@ -297,6 +320,7 @@ describe('unit repository', () => {
             type: 'debug',
             supported_telemetry: ['logs', 'metrics', 'traces'],
           },
+          discard,
         ],
         pipelines: [
           {

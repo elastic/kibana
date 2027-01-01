@@ -8,13 +8,13 @@
 import { tags, type ScoutPage } from '@kbn/scout';
 import { OBSERVABILITY_STREAMS_ENABLE_CANVAS } from '@kbn/management-settings-ids';
 import { expect } from '@kbn/scout/ui';
-import type { StreamsUnit } from '@kbn/streams-schema';
+import { withDiscardDestination, type StreamsUnit } from '@kbn/streams-schema';
 import { mockUnitValidate } from '../../../scout/common/ui/fixtures/unit_validate_mocks';
 import { test } from '../fixtures';
 
 const SOURCE_NAME = 'OTLP';
 const DESTINATION_NAME = 'Elasticsearch';
-const SUPPORTED_TELEMETRY = ['logs', 'metrics', 'traces'];
+const SUPPORTED_TELEMETRY: Array<'logs' | 'metrics' | 'traces'> = ['logs', 'metrics', 'traces'];
 
 /**
  * Unit writes go through the config distributor, which the test stack does not
@@ -23,7 +23,7 @@ const SUPPORTED_TELEMETRY = ['logs', 'metrics', 'traces'];
  * Elasticsearch rather than the temporary nop/debug defaults.
  */
 const MOCK_UNIT = {
-  unit: {
+  unit: withDiscardDestination({
     sources: [
       {
         id: 'otlp-input',
@@ -50,7 +50,7 @@ const MOCK_UNIT = {
         ],
       },
     ],
-  },
+  }),
   ui_metadata: {},
 };
 
@@ -114,6 +114,23 @@ test.describe('Stream map', { tag: tags.serverless.observability.complete }, () 
     await expect(streams.getCanvasSourceNode(SOURCE_NAME)).toBeVisible();
     await expect(streams.getCanvasDestinationNode(DESTINATION_NAME)).toBeVisible();
     await expect(streams.canvasEmptyState).toHaveCount(0);
+  });
+
+  test('shows the built-in Discard node and keeps it from opening or deleting', async ({
+    page,
+    pageObjects: { streams },
+  }) => {
+    const discard = page.testSubj.locator('streamsCanvasDiscardNode');
+    await expect(discard).toBeVisible();
+    await expect(discard).toContainText('Permanently drops records sent here');
+
+    await discard.click();
+    await discard.press('Enter');
+    await discard.press('Delete');
+    await expect(page).toHaveURL(/\/v2\/unit\/default\/map(\?|$)/);
+    expect(new URL(page.url()).search).toBe('');
+    await expect(discard).toBeVisible();
+    await expect(streams.canvasSaveChanges).toBeDisabled();
   });
 
   test('renders a minimap that collapses and reopens', async ({ pageObjects: { streams } }) => {
@@ -190,7 +207,9 @@ test.describe('Stream map', { tag: tags.serverless.observability.complete }, () 
     pageObjects: { streams },
   }) => {
     // Nodes carry a screen-reader label so Tab-focusing announces what they are.
-    await expect(page.locator('.react-flow__node[aria-label*="Destination:"]')).toBeVisible();
+    await expect(
+      page.locator(`.react-flow__node[aria-label^="Destination: ${DESTINATION_NAME}"]`)
+    ).toBeVisible();
 
     // Escape closes an open context menu.
     await streams.openCanvasPaneContextMenu();
