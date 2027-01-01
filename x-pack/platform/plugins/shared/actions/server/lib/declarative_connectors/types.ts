@@ -31,6 +31,11 @@ export const declarativeFieldMetaSchema = lazySchema(() =>
 
 export type DeclarativeFieldMeta = z.infer<typeof declarativeFieldMetaSchema>;
 
+/** Properties that count as given only when all of them are set. */
+export interface DeclarativeRequiredGroup {
+  required: string[];
+}
+
 export interface DeclarativeJsonSchema {
   type: 'object' | 'string' | 'number' | 'integer' | 'boolean' | 'array';
   properties?: Record<string, DeclarativeJsonSchema>;
@@ -43,6 +48,14 @@ export interface DeclarativeJsonSchema {
   maximum?: number;
   minLength?: number;
   maxLength?: number;
+  /** An RE2 pattern, so without lookaround or backreferences. */
+  pattern?: string;
+  minItems?: number;
+  maxItems?: number;
+  /** Limited to which properties of an object must be given: exactly one group. */
+  oneOf?: DeclarativeRequiredGroup[];
+  /** Like `oneOf`, but at least one group. */
+  anyOf?: DeclarativeRequiredGroup[];
   enum?: Array<string | number | boolean>;
   additionalProperties?: boolean;
   meta?: DeclarativeFieldMeta;
@@ -52,10 +65,37 @@ export type DeclarativeTemplateRoot = 'input' | 'config';
 
 export type DeclarativeHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
+/**
+ * When a JSON response with a success status reports a failure. Without `equals` or `notEquals`, a
+ * value at `path` other than null is a failure.
+ */
+export interface DeclarativeErrorWhen {
+  path: string;
+  equals?: string | number | boolean;
+  notEquals?: string | number | boolean;
+  /** Where the vendor's message is. */
+  messagePath?: string;
+}
+
+/**
+ * Follows the vendor's next link and joins the pages. The link is read from the response body
+ * (`nextLink`, a path) or from a header (`linkHeader`, its name), and must keep the origin of the
+ * first request.
+ */
+export interface DeclarativePaginate {
+  nextLink?: string;
+  linkHeader?: string;
+  maxPages: number;
+}
+
 export interface DeclarativeResponseMapping {
+  /** How the body is read: `json` when left out. `binary` returns it as base64. */
+  type?: 'json' | 'text' | 'binary';
   dataPath?: string;
   outputKey?: string;
   linkHeader?: { header?: string; outputKey: string };
+  errorWhen?: DeclarativeErrorWhen;
+  paginate?: DeclarativePaginate;
 }
 
 export interface DeclarativeRequest {
@@ -70,16 +110,28 @@ export interface DeclarativeRequest {
   response?: DeclarativeResponseMapping;
 }
 
+/**
+ * Chooses a request variant from the inputs and config. Every listed path must be set (`set`) or
+ * unset (`unset`); a path is set unless its value is undefined, so null counts as set.
+ */
+export interface DeclarativeRequestWhen {
+  set?: string[];
+  unset?: string[];
+}
+
+export type DeclarativeRequestVariant = DeclarativeRequest & { when?: DeclarativeRequestWhen };
+
 export interface DeclarativeAction {
   description?: string;
   isTool?: boolean;
   scope?: ActionScope;
   input: DeclarativeJsonSchema;
-  request: DeclarativeRequest;
+  /** One request, or request variants of which the first whose `when` matches is sent. */
+  request: DeclarativeRequest | DeclarativeRequestVariant[];
 }
 
 export interface DeclarativeConnectorSpec {
-  schemaVersion: 1;
+  schemaVersion: number;
   id: string;
   version: string;
   metadata: DeclarativeConnectorMetadata;

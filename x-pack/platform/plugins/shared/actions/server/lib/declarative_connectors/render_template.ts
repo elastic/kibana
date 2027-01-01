@@ -5,6 +5,15 @@
  * 2.0.
  */
 
+import { isConditionalNode, selectConditionalBranch } from './conditional_values';
+import {
+  applyTemplateFilters,
+  tokenizeTemplate,
+  TemplateFilterError,
+  type ParsedTemplateFilter,
+  type TemplateToken,
+} from './template_filters';
+
 export interface TemplateContext {
   input: Record<string, unknown>;
   config: Record<string, unknown>;
@@ -24,8 +33,28 @@ export class TemplateRenderError extends Error {
   }
 }
 
-const EXACT_TEMPLATE = /^\{\{\s*([a-zA-Z0-9_.]+)(\?)?\s*\}\}$/;
-const EMBEDDED_TEMPLATE = /\{\{\s*([a-zA-Z0-9_.]+)(\?)?\s*\}\}/g;
+const tokenize = (value: string): TemplateToken[] => {
+  try {
+    return tokenizeTemplate(value);
+  } catch (error) {
+    throw new TemplateRenderError(error instanceof Error ? error.message : String(error));
+  }
+};
+
+const filterValue = (
+  value: unknown,
+  path: string,
+  filters: readonly ParsedTemplateFilter[]
+): unknown => {
+  try {
+    return applyTemplateFilters(value, filters);
+  } catch (error) {
+    if (error instanceof TemplateFilterError) {
+      throw new TemplateRenderError(`Declarative template "${path}": ${error.message}`);
+    }
+    throw error;
+  }
+};
 
 const resolveTemplatePath = (path: string, context: TemplateContext): unknown => {
   const [root, ...segments] = path.split('.');
@@ -47,61 +76,86 @@ const resolveTemplatePath = (path: string, context: TemplateContext): unknown =>
   return current;
 };
 
+/**
+ * A template that is the whole string keeps the native type of its value, so `epochSeconds`
+ * yields a number. In a larger string every value, filtered or not, is converted with String().
+ */
 const renderString = (
   value: string,
   context: TemplateContext,
   allowOptionalObjectValue: boolean
 ): unknown => {
-  const exactMatch = value.match(EXACT_TEMPLATE);
-  if (exactMatch) {
-    const resolved = resolveTemplatePath(exactMatch[1], context);
-    if (resolved === undefined && (exactMatch[2] !== '?' || !allowOptionalObjectValue)) {
-      if (exactMatch[2] === '?') {
+  const tokens = tokenize(value);
+  const [first] = tokens;
+  if (tokens.length === 1 && first.kind === 'ref') {
+    const { path, optional, filters } = first;
+    const resolved = resolveTemplatePath(path, context);
+    if (resolved === undefined && (!optional || !allowOptionalObjectValue)) {
+      if (optional) {
         throw new TemplateRenderError(
           'Optional templates are only supported as exact object values.'
         );
       }
-      throw new TemplateRenderError(
-        `Declarative template "${exactMatch[1]}" did not resolve to a value.`
-      );
+      throw new TemplateRenderError(`Declarative template "${path}" did not resolve to a value.`);
     }
-    return resolved;
+    // An unset optional input skips its filters so the key is dropped.
+    return resolved === undefined ? undefined : filterValue(resolved, path, filters);
   }
-  if ([...value.matchAll(EMBEDDED_TEMPLATE)].some((match) => match[2] === '?')) {
+  if (tokens.some((token) => token.kind === 'ref' && token.optional)) {
     throw new TemplateRenderError('Optional templates are only supported as exact object values.');
   }
-  return value.replace(EMBEDDED_TEMPLATE, (_match, path: string) => {
-    const resolved = resolveTemplatePath(path, context);
-    if (resolved === undefined) {
-      throw new TemplateRenderError(`Declarative template "${path}" did not resolve to a value.`);
-    }
-    return String(resolved);
-  });
+  return tokens
+    .map((token) => {
+      if (token.kind === 'text') {
+        return token.text;
+      }
+      const resolved = resolveTemplatePath(token.path, context);
+      if (resolved === undefined) {
+        throw new TemplateRenderError(
+          `Declarative template "${token.path}" did not resolve to a value.`
+        );
+      }
+      return String(filterValue(resolved, token.path, token.filters));
+    })
+    .join('');
 };
 
-/** Encodes interpolated URL values so they cannot change path or query structure. */
+/**
+ * Encodes interpolated URL values so they cannot change path or query structure. Filters run
+ * first and the final string is always percent-encoded, so a filter cannot add `/`, `?`, `#`,
+ * `@` or `:` to the URL. `urlencode` is therefore redundant here and would double-encode.
+ */
 export const renderUrlTemplate = (value: string, context: TemplateContext): string =>
-  value.replace(EMBEDDED_TEMPLATE, (_match, path: string, optional: string, offset: number) => {
-    if (optional === '?') {
-      throw new TemplateRenderError('Optional templates are not supported in URLs.');
-    }
-    const resolved = resolveTemplatePath(path, context);
-    if (resolved === undefined || resolved === null) {
-      throw new TemplateRenderError(`Declarative template "${path}" did not resolve to a value.`);
-    }
-    if (
-      typeof resolved !== 'string' &&
-      typeof resolved !== 'number' &&
-      typeof resolved !== 'boolean'
-    ) {
-      throw new TemplateRenderError(`Declarative URL template "${path}" must resolve to a scalar.`);
-    }
-    const rendered = String(resolved);
-    if (rendered === '.' || rendered === '..') {
-      throw new TemplateRenderError(`Declarative URL template "${path}" is a dot path segment.`);
-    }
-    return encodeURIComponent(rendered);
-  });
+  tokenize(value)
+    .map((token) => {
+      if (token.kind === 'text') {
+        return token.text;
+      }
+      const { path, optional, filters } = token;
+      if (optional) {
+        throw new TemplateRenderError('Optional templates are not supported in URLs.');
+      }
+      const resolved = resolveTemplatePath(path, context);
+      if (resolved === undefined || resolved === null) {
+        throw new TemplateRenderError(`Declarative template "${path}" did not resolve to a value.`);
+      }
+      const filtered = filterValue(resolved, path, filters);
+      if (
+        typeof filtered !== 'string' &&
+        typeof filtered !== 'number' &&
+        typeof filtered !== 'boolean'
+      ) {
+        throw new TemplateRenderError(
+          `Declarative URL template "${path}" must resolve to a scalar.`
+        );
+      }
+      const rendered = String(filtered);
+      if (rendered === '.' || rendered === '..') {
+        throw new TemplateRenderError(`Declarative URL template "${path}" is a dot path segment.`);
+      }
+      return encodeURIComponent(rendered);
+    })
+    .join('');
 
 /** Renders `{{ input.x }}` and `{{ config.x }}` templates. Exact templates keep the raw value. */
 export const renderTemplateValue = (
@@ -112,8 +166,23 @@ export const renderTemplateValue = (
   if (typeof value === 'string') {
     return renderString(value, context, allowOptionalObjectValue);
   }
+  if (isConditionalNode(value)) {
+    const selection = selectConditionalBranch(
+      value,
+      (path) => resolveTemplatePath(path, context),
+      (message) => {
+        throw new TemplateRenderError(message);
+      }
+    );
+    return selection.selected
+      ? renderTemplateValue(selection.value, context, allowOptionalObjectValue)
+      : undefined;
+  }
   if (Array.isArray(value)) {
-    return value.map((item) => renderTemplateValue(item, context));
+    return value.flatMap((item) => {
+      const rendered = renderTemplateValue(item, context);
+      return rendered === undefined ? [] : [rendered];
+    });
   }
   if (value !== null && typeof value === 'object') {
     return Object.fromEntries(

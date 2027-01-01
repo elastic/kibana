@@ -13,22 +13,19 @@ import type {
 import type { z } from '@kbn/zod/v4';
 import { declarativeJsonSchemaToZod } from './json_schema_to_zod';
 import { executeDeclarativeRequest } from './execute_declarative_request';
+import { getOriginConfig } from './request_origin';
+import { defaultScopeForRequests, getActionRequests } from './request_variants';
 import type { DeclarativeConnectorSpec } from './types';
 import { DeclarativeConnectorSpecError } from './types';
 
 const isZodObject = (schema: z.ZodType): schema is z.ZodObject =>
   'shape' in schema && typeof (schema as z.ZodObject).extend === 'function';
 
-const defaultScopeForMethod = (method: string): 'read' | 'write' | 'destroy' => {
-  if (method === 'GET') return 'read';
-  if (method === 'DELETE') return 'destroy';
-  return 'write';
-};
-
 /** Turns a parsed catalog contract into a ConnectorSpec with executable handlers. */
 export const materializeDeclarativeConnectorSpec = (
   connector: DeclarativeConnectorSpec
 ): ConnectorSpec => {
+  const originConfig = getOriginConfig(connector.config);
   const configSchema = declarativeJsonSchemaToZod(connector.config);
   if (!isZodObject(configSchema)) {
     throw new DeclarativeConnectorSpecError(
@@ -42,7 +39,7 @@ export const materializeDeclarativeConnectorSpec = (
       {
         description: action.description,
         isTool: action.isTool,
-        scope: action.scope ?? defaultScopeForMethod(action.request.method),
+        scope: action.scope ?? defaultScopeForRequests(getActionRequests(action)),
         input: declarativeJsonSchemaToZod(action.input),
         handler: async (ctx: ActionContext, input: unknown) =>
           executeDeclarativeRequest({
@@ -50,6 +47,7 @@ export const materializeDeclarativeConnectorSpec = (
             request: action.request,
             input: (input ?? {}) as Record<string, unknown>,
             config: ctx.config,
+            originConfig,
           }),
       },
     ])
@@ -82,6 +80,7 @@ export const materializeDeclarativeConnectorSpec = (
           request: connector.test.request,
           input: {},
           config: ctx.config,
+          originConfig,
         })) as ConnectorTestHandlerResult,
     },
   };

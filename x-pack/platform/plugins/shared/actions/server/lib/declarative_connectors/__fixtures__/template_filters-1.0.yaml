@@ -1,0 +1,87 @@
+# Uses template filters (Datadog tags, Bitbucket uuid, CloudWatch epoch seconds) and the
+# literal-brace escape (Slack-style JSON text).
+schemaVersion: 1
+id: .template_filters_fixture
+version: 1.0
+metadata:
+  displayName: Template filters fixture
+  description: Exercises the declarative template filters
+  minimumLicense: basic
+  supportedFeatureIds:
+    - workflows
+config:
+  type: object
+  additionalProperties: false
+  required:
+    - baseUrl
+  properties:
+    baseUrl:
+      type: string
+      format: uri
+      meta:
+        validate:
+          allowedHosts: true
+auth:
+  types:
+    - none
+actions:
+  submitMetric:
+    description: Datadog style tags joined into one comma separated string.
+    input:
+      type: object
+      additionalProperties: false
+      required:
+        - tags
+      properties:
+        tags:
+          type: array
+          items:
+            type: string
+    request:
+      method: POST
+      baseUrl: "{{ config.baseUrl }}"
+      path: /api/v1/series
+      query:
+        tags: "{{ input.tags | join(',') }}"
+  getPipeline:
+    description: Bitbucket style uuid wrapped in braces.
+    input:
+      type: object
+      additionalProperties: false
+      required:
+        - pipelineUuid
+      properties:
+        pipelineUuid:
+          type: string
+    request:
+      method: GET
+      baseUrl: "{{ config.baseUrl }}"
+      path: /pipelines/{{ input.pipelineUuid | wrap('{', '}') }}
+  getLogs:
+    description: CloudWatch style epoch seconds.
+    input:
+      type: object
+      additionalProperties: false
+      required:
+        - startTime
+      properties:
+        startTime:
+          type: string
+          format: date-time
+        endTime:
+          type: string
+          format: date-time
+    request:
+      method: POST
+      baseUrl: "{{ config.baseUrl }}"
+      path: /logs
+      body:
+        startTime: "{{ input.startTime | epochSeconds }}"
+        endTime: "{{ input.endTime? | epochSeconds }}"
+        label: "window {{ input.startTime | epochMillis }}"
+        note: "{{ '{{' }}not a template{{ '}}' }}"
+test:
+  request:
+    method: GET
+    baseUrl: "{{ config.baseUrl }}"
+    path: /health

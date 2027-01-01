@@ -6,14 +6,39 @@
  */
 
 import type { ActionContext } from '@kbn/connector-specs';
-import type { DeclarativeRequest, DeclarativeResponseMapping } from './types';
+import type {
+  DeclarativePaginate,
+  DeclarativeRequest,
+  DeclarativeRequestVariant,
+  DeclarativeResponseMapping,
+} from './types';
+import {
+  DEFAULT_ORIGIN_CONFIG,
+  fillHostValues,
+  splitUrlField,
+  type OriginConfig,
+} from './request_origin';
+import { selectRequestVariant } from './request_variants';
+import { tokenizeTemplate } from './template_filters';
+import {
+  assertNoReportedError,
+  decodeErrorBody,
+  HAS_MORE_KEY,
+  parseNextLinkHeader,
+  getResponsePath,
+  selectResponseData,
+  toBinaryOutput,
+} from './response_mapping';
 import { renderTemplateValue, renderUrlTemplate, type TemplateContext } from './render_template';
 
 export interface ExecuteDeclarativeRequestOptions {
   client: ActionContext['client'];
-  request: DeclarativeRequest;
+  /** One request, or variants of which the first whose `when` matches is sent. */
+  request: DeclarativeRequest | DeclarativeRequestVariant[];
   input: Record<string, unknown>;
   config?: Record<string, unknown>;
+  /** The config that may decide where requests go: only `config.baseUrl` when left out. */
+  originConfig?: OriginConfig;
 }
 
 interface ClientResponse {
@@ -28,6 +53,7 @@ interface RequestConfig {
   params?: unknown;
   headers?: Record<string, string>;
   data?: unknown;
+  responseType?: 'text' | 'arraybuffer';
 }
 
 interface HttpError extends Error {
@@ -87,10 +113,12 @@ const getUrlOrigin = (value: string): string => {
 
 const assertTemplateDoesNotControlOrigin = (value: string): string => {
   const marker = 'declarative-template-marker';
-  const templatePattern = /\{\{\s*[^{}]+\s*\}\}/g;
-  const urlWithMarkers = value.replace(templatePattern, marker);
-  if (urlWithMarkers === value) {
-    return getUrlOrigin(value);
+  const tokens = tokenizeTemplate(value);
+  const urlWithMarkers = tokens
+    .map((token) => (token.kind === 'ref' ? marker : token.text))
+    .join('');
+  if (!tokens.some((token) => token.kind === 'ref')) {
+    return getUrlOrigin(urlWithMarkers);
   }
 
   let url: URL;
@@ -119,23 +147,27 @@ const assertUrlOrigin = (value: string, expectedOrigin: string): string => {
   return assertHttpUrl(value);
 };
 
-const buildUrl = (request: DeclarativeRequest, context: TemplateContext): string => {
+const getConfigUrl = (field: string, context: TemplateContext): string => {
+  const value = context.config[field];
+  if (typeof value !== 'string') {
+    throw new Error(`Declarative request config.${field} must resolve to a string.`);
+  }
+  return value;
+};
+
+const buildUrl = (
+  request: DeclarativeRequest,
+  context: TemplateContext,
+  originConfig: OriginConfig
+): string => {
   if (request.url !== undefined) {
-    const configPrefix = request.url.match(/^\{\{\s*config\.baseUrl\s*\}\}(.*)$/);
-    if (configPrefix) {
-      const baseUrl = context.config.baseUrl;
-      if (typeof baseUrl !== 'string') {
-        throw new Error('Declarative request config.baseUrl must resolve to a string.');
-      }
-      const suffix = configPrefix[1];
-      if (
-        suffix !== '' &&
-        !suffix.startsWith('/') &&
-        !suffix.startsWith('?') &&
-        !suffix.startsWith('#')
-      ) {
+    const urlField = splitUrlField(request.url, originConfig);
+    if (urlField) {
+      const { field, suffix } = urlField;
+      const baseUrl = getConfigUrl(field, context);
+      if (suffix !== '' && !/^[/?#]/.test(suffix)) {
         throw new Error(
-          'Declarative request config.baseUrl must be followed by a URL path separator.'
+          `Declarative request config.${field} must be followed by a URL path separator.`
         );
       }
       const baseOrigin = getUrlOrigin(baseUrl);
@@ -144,28 +176,32 @@ const buildUrl = (request: DeclarativeRequest, context: TemplateContext): string
         baseOrigin
       );
     }
-    const expectedOrigin = assertTemplateDoesNotControlOrigin(request.url);
-    const renderedUrl = renderUrlTemplate(request.url, context);
-    if (typeof renderedUrl !== 'string' || renderedUrl.length === 0) {
+    const url = fillHostValues(request.url, originConfig, context.config);
+    const expectedOrigin = assertTemplateDoesNotControlOrigin(url);
+    const renderedUrl = renderUrlTemplate(url, context);
+    if (renderedUrl.length === 0) {
       throw new Error('Declarative request url must render to a string.');
     }
     return assertUrlOrigin(renderedUrl, expectedOrigin);
   }
 
-  if (request.baseUrl?.includes('{{') && request.baseUrl.trim() !== '{{ config.baseUrl }}') {
-    throw new Error(
-      'Declarative request baseUrl templates must use the exact config.baseUrl value.'
-    );
-  }
-  const renderedBaseUrl = renderTemplateValue(request.baseUrl, context);
-  const renderedPath =
-    request.path === undefined ? undefined : renderUrlTemplate(request.path, context);
-  if (typeof renderedBaseUrl !== 'string' || typeof renderedPath !== 'string') {
+  if (request.baseUrl === undefined || request.path === undefined) {
     throw new Error('Declarative requests require a rendered URL or base URL and path.');
   }
+  const urlField = splitUrlField(request.baseUrl.trim(), originConfig);
+  const baseUrl =
+    urlField?.suffix === ''
+      ? getConfigUrl(urlField.field, context)
+      : fillHostValues(request.baseUrl, originConfig, context.config);
+  if (urlField?.suffix !== '' && baseUrl.includes('{{')) {
+    throw new Error(
+      'Declarative request baseUrl templates must be the exact config.baseUrl or another config URL, or use config enums in the hostname.'
+    );
+  }
+  const path = renderUrlTemplate(request.path, context);
   return assertUrlOrigin(
-    `${renderedBaseUrl.replace(/\/+$/, '')}/${renderedPath.replace(/^\/+/, '')}`,
-    getUrlOrigin(renderedBaseUrl)
+    `${baseUrl.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`,
+    getUrlOrigin(baseUrl)
   );
 };
 
@@ -214,35 +250,6 @@ const toHttpError = (response: ClientResponse): HttpError => {
     data: response.data,
   };
   return error;
-};
-
-const getPath = (value: unknown, path: string): { found: boolean; value: unknown } => {
-  let current = value;
-  for (const segment of path.split('.')) {
-    if (
-      current === null ||
-      typeof current !== 'object' ||
-      !Object.prototype.hasOwnProperty.call(current, segment)
-    ) {
-      return { found: false, value: undefined };
-    }
-    current = (current as Record<string, unknown>)[segment];
-  }
-  return { found: true, value: current };
-};
-
-const applyResponseMapping = (
-  data: unknown,
-  mapping: DeclarativeResponseMapping | undefined
-): unknown => {
-  if (!mapping?.dataPath) {
-    return mapping?.outputKey ? { [mapping.outputKey]: data } : data;
-  }
-  const selected = getPath(data, mapping.dataPath);
-  if (!selected.found) {
-    throw new Error(`Response path "${mapping.dataPath}" not found`);
-  }
-  return mapping.outputKey ? { [mapping.outputKey]: selected.value } : selected.value;
 };
 
 const toFormBody = (value: unknown): URLSearchParams => {
@@ -305,38 +312,146 @@ const withLinkHeader = (
   return { ...result, [mapping.outputKey]: header || undefined };
 };
 
-/** Runs one declarative HTTP request and applies its response mappings. */
+/** Sends one request. A failed text or binary request gets a readable body for its error. */
+const sendRequest = async (
+  client: ActionContext['client'],
+  requestConfig: RequestConfig
+): Promise<ClientResponse> => {
+  try {
+    const response = (await client.request(requestConfig)) as ClientResponse;
+    if (response.status >= 400) {
+      throw toHttpError(response);
+    }
+    return response;
+  } catch (error) {
+    const failed = (error as HttpError | undefined)?.response;
+    if (requestConfig.responseType !== undefined && failed) {
+      failed.data = decodeErrorBody(failed.data);
+    }
+    throw error;
+  }
+};
+
+const readNextLink = (
+  response: ClientResponse,
+  paginate: DeclarativePaginate
+): string | undefined => {
+  if (paginate.linkHeader !== undefined) {
+    return parseNextLinkHeader(getHeader(response.headers, paginate.linkHeader));
+  }
+  const { value } = getResponsePath(response.data, paginate.nextLink ?? '');
+  if (value === undefined || value === null || value === '') {
+    return undefined;
+  }
+  if (typeof value !== 'string') {
+    throw new Error(`Response path "${paginate.nextLink}" is not a link to the next page.`);
+  }
+  return value;
+};
+
+/** A vendor response must not send the credentials of the connector to another origin. */
+const resolveNextUrl = (link: string, currentUrl: string): string => {
+  let next: URL;
+  try {
+    next = new URL(link, currentUrl);
+  } catch {
+    throw new Error('The link to the next page is not a valid URL.');
+  }
+  if (next.origin !== getUrlOrigin(currentUrl) || next.username !== '' || next.password !== '') {
+    throw new Error('The link to the next page leaves the origin of the request.');
+  }
+  return next.toString();
+};
+
+/** Joins the items of the pages, up to `maxPages`. The next link carries the query itself. */
+const readPages = async ({
+  first,
+  url,
+  mapping,
+  paginate,
+  send,
+}: {
+  first: ClientResponse;
+  url: string;
+  mapping: DeclarativeResponseMapping;
+  paginate: DeclarativePaginate;
+  send: (url: string) => Promise<ClientResponse>;
+}): Promise<Record<string, unknown>> => {
+  const items: unknown[] = [];
+  const seen = new Set<string>();
+  let currentUrl = url;
+  let page = first;
+  for (let count = 1; ; count++) {
+    const pageItems = selectResponseData(page.data, mapping);
+    if (!Array.isArray(pageItems)) {
+      throw new Error('A paged response must be a list, or have one at "dataPath".');
+    }
+    for (const item of pageItems) {
+      items.push(item);
+    }
+    const link = readNextLink(page, paginate);
+    if (link === undefined || count >= paginate.maxPages) {
+      return { [mapping.outputKey ?? 'data']: items, [HAS_MORE_KEY]: link !== undefined };
+    }
+    currentUrl = resolveNextUrl(link, currentUrl);
+    if (seen.has(currentUrl)) {
+      throw new Error('The link to the next page repeats an earlier page.');
+    }
+    seen.add(currentUrl);
+    page = await send(currentUrl);
+  }
+};
+
+/**
+ * Runs one declarative HTTP request and applies its response mappings. With `paginate` the same
+ * request is repeated for the next pages.
+ */
 export const executeDeclarativeRequest = async ({
   client,
-  request,
+  request: requestOrVariants,
   input,
   config,
+  originConfig = DEFAULT_ORIGIN_CONFIG,
 }: ExecuteDeclarativeRequestOptions): Promise<Record<string, unknown>> => {
+  const request = selectRequestVariant(requestOrVariants, { input, config });
   const context: TemplateContext = { input, config: config ?? {} };
-  const url = buildUrl(request, context);
-  const renderedHeaders = toHeaderRecord(renderTemplateValue(request.headers ?? {}, context));
+  const url = buildUrl(request, context, originConfig);
+  // A conditional value can drop the headers as a whole.
+  const renderedHeaders = toHeaderRecord(renderTemplateValue(request.headers, context) ?? {});
   const renderedQuery = renderTemplateValue(request.query ?? {}, context);
   const renderedBody =
     request.body === undefined ? undefined : renderTemplateValue(request.body, context);
   const data =
     renderedBody === undefined ? undefined : toRequestBody(renderedBody, request.bodyType);
   const headers = withContentType(renderedHeaders, request.bodyType, data !== undefined);
-  const requestConfig: RequestConfig = {
-    method: request.method,
-    url,
-    params: renderedQuery,
-    headers,
-    ...(data !== undefined ? { data } : {}),
+  const mapping = request.response;
+
+  const send = async (requestUrl: string, params?: unknown): Promise<ClientResponse> => {
+    const requestConfig: RequestConfig = {
+      method: request.method,
+      url: requestUrl,
+      ...(params !== undefined ? { params } : {}),
+      headers,
+      ...(data !== undefined ? { data } : {}),
+      ...(mapping?.type === 'text' ? { responseType: 'text' } : {}),
+      ...(mapping?.type === 'binary' ? { responseType: 'arraybuffer' } : {}),
+    };
+    const response = await sendRequest(client, requestConfig);
+    assertNoReportedError(response.data, mapping?.errorWhen);
+    return response;
   };
 
-  const response = (await client.request(requestConfig)) as ClientResponse;
-  if (response.status >= 400) {
-    throw toHttpError(response);
+  const response = await send(url, renderedQuery);
+  if (mapping?.paginate) {
+    return readPages({ first: response, url, mapping, paginate: mapping.paginate, send });
   }
-  const mapped = withLinkHeader(
-    toResult(applyResponseMapping(response.data, request.response)),
+  const output =
+    mapping?.type === 'binary'
+      ? toBinaryOutput(response.data, getHeader(response.headers, 'content-type'))
+      : selectResponseData(response.data, mapping);
+  return withLinkHeader(
+    toResult(mapping?.outputKey ? { [mapping.outputKey]: output } : output),
     response,
-    request.response?.linkHeader
+    mapping?.linkHeader
   );
-  return mapped;
 };

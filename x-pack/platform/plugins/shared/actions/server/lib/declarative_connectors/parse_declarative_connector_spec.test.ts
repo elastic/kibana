@@ -7,6 +7,8 @@
 
 import { loadFixture } from './__fixtures__/load_fixture';
 import { parseDeclarativeConnectorSpec } from './parse_declarative_connector_spec';
+import { SUPPORTED_SCHEMA_VERSION } from './schema_version';
+import type { DeclarativeRequest } from './types';
 import { DeclarativeConnectorSpecError } from './types';
 
 const minimalSpec = (requestYaml: string): string => `schemaVersion: 1
@@ -70,10 +72,30 @@ describe('parseDeclarativeConnectorSpec', () => {
     expect(() => parseDeclarativeConnectorSpec('[')).toThrow(DeclarativeConnectorSpecError);
   });
 
-  it('throws DeclarativeConnectorSpecError for the wrong schemaVersion', () => {
-    const raw = loadFixture('abuseipdb-1.1.yaml').replace('schemaVersion: 1', 'schemaVersion: 2');
+  describe('schemaVersion', () => {
+    const withSchemaVersion = (value: string): string =>
+      loadFixture('abuseipdb-1.1.yaml').replace('schemaVersion: 1', `schemaVersion: ${value}`);
 
-    expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(DeclarativeConnectorSpecError);
+    it('parses the supported maximum', () => {
+      expect(
+        parseDeclarativeConnectorSpec(withSchemaVersion(String(SUPPORTED_SCHEMA_VERSION)))
+          .schemaVersion
+      ).toBe(SUPPORTED_SCHEMA_VERSION);
+    });
+
+    it('refuses a newer version, naming it and the supported maximum', () => {
+      const future = SUPPORTED_SCHEMA_VERSION + 1;
+
+      expect(() => parseDeclarativeConnectorSpec(withSchemaVersion(String(future)))).toThrow(
+        `uses schemaVersion ${future}, but this Kibana supports up to schemaVersion ${SUPPORTED_SCHEMA_VERSION}`
+      );
+    });
+
+    it.each(['0', '1.5', '"1"', 'null'])('rejects schemaVersion %s as invalid', (value) => {
+      expect(() => parseDeclarativeConnectorSpec(withSchemaVersion(value))).toThrow(
+        DeclarativeConnectorSpecError
+      );
+    });
   });
 
   describe('version', () => {
@@ -163,7 +185,9 @@ describe('parseDeclarativeConnectorSpec', () => {
         linkHeader:
           outputKey: link`);
 
-    expect(parseDeclarativeConnectorSpec(raw).actions.ping.request.response).toEqual({
+    expect(
+      (parseDeclarativeConnectorSpec(raw).actions.ping.request as DeclarativeRequest).response
+    ).toEqual({
       outputKey: 'users',
       linkHeader: { outputKey: 'link' },
     });
@@ -465,5 +489,181 @@ describe('parseDeclarativeConnectorSpec', () => {
     expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(
       /request keys cannot contain template markers/
     );
+  });
+
+  describe('conditional values', () => {
+    const bodySpec = (bodyYaml: string) =>
+      minimalSpec(`      method: POST
+      url: https://example.com
+      body:
+${bodyYaml}`);
+
+    it('parses the Jira, Kubernetes and Sentry conditional examples', () => {
+      const parsed = parseDeclarativeConnectorSpec(loadFixture('conditional-values-1.0.yaml'));
+
+      expect((parsed.actions.createPod.request as DeclarativeRequest).query).toEqual({
+        dryRun: { $when: 'input.dryRun', value: 'All' },
+      });
+      expect((parsed.actions.resolveIssue.request as DeclarativeRequest).body).toEqual({
+        status: {
+          $switch: 'input.inNextRelease',
+          cases: { true: 'resolvedInNextRelease' },
+          default: 'resolved',
+        },
+      });
+      expect(
+        (
+          (parsed.actions.updateIssue.request as DeclarativeRequest).body as {
+            fields: { description: unknown };
+          }
+        ).fields.description
+      ).toEqual(expect.objectContaining({ $ifSet: 'input.description' }));
+    });
+
+    it('accepts conditionals nested in arrays and in other conditionals', () => {
+      expect(() =>
+        parseDeclarativeConnectorSpec(
+          bodySpec(`        list:
+          - $when: input.a
+            value:
+              $ifSet: config.b
+              value: x`)
+        )
+      ).not.toThrow();
+    });
+
+    it('keeps unrelated $-prefixed keys as plain data', () => {
+      expect(() =>
+        parseDeclarativeConnectorSpec(bodySpec('        $filter: name eq 1'))
+      ).not.toThrow();
+    });
+
+    it.each([
+      [
+        'an unknown $ key beside a directive',
+        '        a:\n          $when: input.a\n          $unless: input.b\n          value: 1',
+        /does not support the key "\$unless"/,
+      ],
+      ['a missing value', '        a:\n          $ifSet: input.a', /\$ifSet requires a "value"/],
+      ['a missing cases', '        a:\n          $switch: input.a', /non-empty "cases"/],
+      [
+        'a response condition',
+        '        a:\n          $when: response.ok\n          value: 1',
+        /Conditions cannot read the response/,
+      ],
+      [
+        'a template as the condition',
+        '        a:\n          $ifSet: "{{ input.a }}"\n          value: 1',
+        /must name an input or config path/,
+      ],
+      [
+        'two directives',
+        '        a:\n          $when: input.a\n          $ifSet: input.b\n          value: 1',
+        /only one of/,
+      ],
+    ])('rejects %s', (_name, bodyYaml, message) => {
+      expect(() => parseDeclarativeConnectorSpec(bodySpec(bodyYaml.replace(/\\n/g, '\n')))).toThrow(
+        message
+      );
+    });
+
+    it('still validates templates inside conditional branches', () => {
+      expect(() =>
+        parseDeclarativeConnectorSpec(
+          bodySpec(
+            '        a:\n          $when: input.a\n          value: "{{ secrets.key }}"'.replace(
+              /\\n/g,
+              '\n'
+            )
+          )
+        )
+      ).toThrow(/may only read from input or config/);
+    });
+  });
+
+  it('accepts paginate on a GET and refuses it on other methods', () => {
+    const paged = (method: string): string =>
+      minimalSpec(`      method: ${method}
+      url: https://example.com/items
+      response:
+        dataPath: value
+        paginate:
+          nextLink: '@odata.nextLink'
+          maxPages: 10`);
+
+    expect(() => parseDeclarativeConnectorSpec(paged('GET'))).not.toThrow();
+    expect(() => parseDeclarativeConnectorSpec(paged('POST'))).toThrow(
+      '"paginate" is only supported for GET requests.'
+    );
+  });
+
+  describe('input constraints', () => {
+    const request = `      method: GET
+      url: https://example.com/items`;
+    const withInput = (input: string): string =>
+      minimalSpec(request).replace(
+        '      type: object\n      additionalProperties: false\n    request',
+        () => `${input}\n    request`
+      );
+
+    it('accepts pattern, item counts and oneOf', () => {
+      const spec = withInput(`      type: object
+      properties:
+        path: { type: string, pattern: '^/' }
+        ids: { type: array, items: { type: string }, minItems: 1, maxItems: 5 }
+      oneOf:
+        - required: [path]
+        - required: [ids]`);
+      expect(parseDeclarativeConnectorSpec(spec).actions.ping.input).toMatchObject({
+        properties: { path: { pattern: '^/' }, ids: { minItems: 1, maxItems: 5 } },
+        oneOf: [{ required: ['path'] }, { required: ['ids'] }],
+      });
+    });
+
+    it.each([
+      ["{ type: string, pattern: '(?=a)' }", 'Not a valid RE2 pattern'],
+      ["{ type: integer, pattern: 'a' }", 'pattern'],
+      ['{ type: string, minItems: 1 }', 'minItems'],
+      ['{ type: array, items: { type: string }, minItems: 3, maxItems: 1 }', 'higher than'],
+      ['{ type: object, oneOf: [{ required: [a] }, { required: [b] }] }', 'no property definition'],
+      ['{ type: object, oneOf: [{ required: [a] }, { type: object }] }', 'oneOf'],
+    ])('refuses %s', (property, message) => {
+      const spec = withInput(`      type: object
+      properties:
+        value: ${property}`);
+      expect(() => parseDeclarativeConnectorSpec(spec)).toThrow(message);
+    });
+
+    it('refuses oneOf on the connector config', () => {
+      const spec = minimalSpec(request).replace(
+        'config:\n  type: object\n',
+        `config:
+  type: object
+  properties: { a: { type: string }, b: { type: string } }
+  oneOf: [{ required: [a] }, { required: [b] }]
+`
+      );
+      expect(() => parseDeclarativeConnectorSpec(spec)).toThrow('config does not support "oneOf"');
+    });
+  });
+
+  it('refuses a request whose origin comes from an input or free text', () => {
+    const spec = (url: string): string =>
+      minimalSpec(`      method: GET
+      url: '${url}'`).replace(
+        'config:\n  type: object\n',
+        `config:
+  type: object
+  properties:
+    region: { type: string, enum: [us-east-1, eu-west-1] }
+    host: { type: string }
+`
+      );
+    expect(() =>
+      parseDeclarativeConnectorSpec(spec('https://logs.{{ config.region }}.amazonaws.com/'))
+    ).not.toThrow();
+    for (const url of ['https://{{ config.host }}/', 'https://{{ input.host }}/']) {
+      expect(() => parseDeclarativeConnectorSpec(spec(url))).toThrow('The origin must be fixed');
+    }
   });
 });

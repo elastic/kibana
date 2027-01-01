@@ -10,4 +10,12 @@ export { materializeDeclarativeConnectorSpec } from './materialize_declarative_c
 export { executeDeclarativeRequest } from './execute_declarative_request';
 export { TemplateRenderError } from './render_template';
 export { DeclarativeConnectorSpecError } from './types';
-export type { DeclarativeAction, DeclarativeConnectorSpec, DeclarativeRequest } from './types';
+export type {
+  DeclarativeAction,
+  DeclarativeConnectorSpec,
+  DeclarativeRequest,
+  DeclarativeRequestVariant,
+  DeclarativeRequestWhen,
+} from './types';
+export { SUPPORTED_SCHEMA_VERSION } from './schema_version';
+export { selectRequestVariant } from './request_variants';

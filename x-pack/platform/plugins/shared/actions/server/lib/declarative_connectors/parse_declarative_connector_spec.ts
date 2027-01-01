@@ -11,16 +11,27 @@ import type { AuthTypeDef } from '@kbn/connector-specs';
 import { getAuthModeForAuthTypeId } from '@kbn/connector-specs';
 import { authTypeSpecs } from '@kbn/connector-specs/server';
 import { z, ZodError, lazySchema } from '@kbn/zod/v4';
+import { assertConditionalValuesAreValid } from './conditional_values';
+import { getPatternError, getRequiredGroupErrors, MAX_PATTERN_LENGTH } from './input_constraints';
+import { getOriginConfig, getOriginError, type OriginConfig } from './request_origin';
 import { isExactSpecVersion } from '../resolve_connector_spec_version';
+import { assertSupportedSchemaVersion } from './schema_version';
+import { tokenizeTemplate, TemplateFilterError } from './template_filters';
 import type {
   DeclarativeConnectorSpec,
   DeclarativeJsonSchema,
   DeclarativeRequest,
   DeclarativeTemplateRoot,
 } from './types';
+import {
+  findUnknownConditionPaths,
+  getActionRequests,
+  requestWhenSchema,
+  validateRequestVariantList,
+} from './request_variants';
+import { responseMappingSchema } from './response_mapping';
 import { declarativeFieldMetaSchema, DeclarativeConnectorSpecError } from './types';
 
-const TEMPLATE_PATTERN = /\{\{\s*([a-zA-Z0-9_.]+)\??\s*\}\}/g;
 const UNSAFE_PATH_SEGMENTS = new Set(['__proto__', 'prototype', 'constructor']);
 const TEMPLATE_ROOTS = new Set<DeclarativeTemplateRoot>(['input', 'config']);
 const VERSION_FORMAT_MESSAGE = 'Expected a "major.minor" version such as "1.1".';
@@ -50,6 +61,13 @@ const matchesSchemaType = (value: unknown, type: DeclarativeJsonSchema['type']):
   }
 };
 
+const requiredGroupsSchema = lazySchema(() =>
+  z
+    .array(z.object({ required: z.array(z.string()).min(1).max(16) }).strict())
+    .min(2)
+    .max(16)
+);
+
 const jsonSchema: z.ZodType<DeclarativeJsonSchema> = z.lazy(() =>
   z
     .object({
@@ -64,6 +82,11 @@ const jsonSchema: z.ZodType<DeclarativeJsonSchema> = z.lazy(() =>
       maximum: z.number().optional(),
       minLength: z.number().int().nonnegative().optional(),
       maxLength: z.number().int().nonnegative().optional(),
+      pattern: z.string().min(1).max(MAX_PATTERN_LENGTH).optional(),
+      minItems: z.number().int().nonnegative().optional(),
+      maxItems: z.number().int().nonnegative().optional(),
+      oneOf: requiredGroupsSchema.optional(),
+      anyOf: requiredGroupsSchema.optional(),
       enum: z
         .array(z.union([z.string(), z.number(), z.boolean()]))
         .min(1)
@@ -104,6 +127,36 @@ const jsonSchema: z.ZodType<DeclarativeJsonSchema> = z.lazy(() =>
       reportUnsupportedField('format', 'string');
       reportUnsupportedField('minLength', 'string');
       reportUnsupportedField('maxLength', 'string');
+      reportUnsupportedField('pattern', 'string');
+      reportUnsupportedField('minItems', 'array');
+      reportUnsupportedField('maxItems', 'array');
+      reportUnsupportedField('oneOf', 'object');
+      reportUnsupportedField('anyOf', 'object');
+      if (
+        definition.minItems !== undefined &&
+        definition.maxItems !== undefined &&
+        definition.minItems > definition.maxItems
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['minItems'],
+          message: '"minItems" is higher than "maxItems".',
+        });
+      }
+      const patternError =
+        definition.pattern === undefined ? undefined : getPatternError(definition.pattern);
+      if (patternError !== undefined) {
+        context.addIssue({
+          code: 'custom',
+          path: ['pattern'],
+          message: `Not a valid RE2 pattern: ${patternError}`,
+        });
+      }
+      for (const key of ['oneOf', 'anyOf'] as const) {
+        for (const message of getRequiredGroupErrors(definition[key] ?? [], properties)) {
+          context.addIssue({ code: 'custom', path: [key], message });
+        }
+      }
       if (definition.type !== 'number' && definition.type !== 'integer') {
         if (definition.minimum !== undefined) {
           context.addIssue({
@@ -142,43 +195,73 @@ const jsonSchema: z.ZodType<DeclarativeJsonSchema> = z.lazy(() =>
     })
 );
 
+const httpRequestShape = () => ({
+  method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
+  url: z.string().optional(),
+  baseUrl: z.string().optional(),
+  path: z.string().optional(),
+  query: z.record(z.string(), z.unknown()).optional(),
+  headers: z.record(z.string(), z.unknown()).optional(),
+  body: z.unknown().optional(),
+  bodyType: z.enum(['json', 'form', 'text']).optional(),
+  response: responseMappingSchema.optional(),
+});
+
+const assertUrlFields = (
+  request: Pick<DeclarativeRequest, 'url' | 'baseUrl' | 'path'>,
+  context: z.RefinementCtx
+): void => {
+  const { url, baseUrl, path } = request;
+  const isValid =
+    url !== undefined
+      ? baseUrl === undefined && path === undefined
+      : baseUrl !== undefined && path !== undefined;
+  if (!isValid) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Provide either url or baseUrl with path.',
+    });
+  }
+};
+
+const assertPaginatedMethod = (
+  { method, response }: Pick<DeclarativeRequest, 'method' | 'response'>,
+  context: z.RefinementCtx
+): void => {
+  if (response?.paginate !== undefined && method !== 'GET') {
+    context.addIssue({
+      code: 'custom',
+      path: ['response', 'paginate'],
+      message: '"paginate" is only supported for GET requests.',
+    });
+  }
+};
+
 const httpRequestSchema = lazySchema(() =>
   z
-    .object({
-      method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
-      url: z.string().optional(),
-      baseUrl: z.string().optional(),
-      path: z.string().optional(),
-      query: z.record(z.string(), z.unknown()).optional(),
-      headers: z.record(z.string(), z.unknown()).optional(),
-      body: z.unknown().optional(),
-      bodyType: z.enum(['json', 'form', 'text']).optional(),
-      response: z
-        .object({
-          dataPath: z.string().optional(),
-          outputKey: z.string().optional(),
-          linkHeader: z
-            .object({ header: z.string().optional(), outputKey: z.string().min(1) })
-            .strict()
-            .optional(),
-        })
-        .strict()
-        .optional(),
-    })
+    .object(httpRequestShape())
     .strict()
-    .superRefine((request, context) => {
-      const { url, baseUrl, path } = request;
-      const isValid =
-        url !== undefined
-          ? baseUrl === undefined && path === undefined
-          : baseUrl !== undefined && path !== undefined;
-      if (!isValid) {
-        context.addIssue({
-          code: 'custom',
-          message: 'Provide either url or baseUrl with path.',
-        });
+    .superRefine(assertUrlFields)
+    .superRefine(assertPaginatedMethod)
+);
+
+const requestVariantSchema = lazySchema(() =>
+  z
+    .object({ ...httpRequestShape(), when: requestWhenSchema.optional() })
+    .strict()
+    .superRefine(assertUrlFields)
+    .superRefine(assertPaginatedMethod)
+);
+
+const actionRequestSchema = lazySchema(() =>
+  z.union([
+    httpRequestSchema,
+    z.array(requestVariantSchema).superRefine((variants, context) => {
+      for (const message of validateRequestVariantList(variants)) {
+        context.addIssue({ code: 'custom', message });
       }
-    })
+    }),
+  ])
 );
 
 const authTypeIdSchema = lazySchema(() => z.string().min(1).max(128));
@@ -275,8 +358,10 @@ const normalizeAuth = (auth: { types: Array<string | ParsedAuthTypeDef> }): Auth
 
 const collectTemplatePaths = (value: unknown, found: string[] = []): string[] => {
   if (typeof value === 'string') {
-    for (const match of value.matchAll(TEMPLATE_PATTERN)) {
-      found.push(match[1]);
+    for (const token of tokenizeTemplate(value)) {
+      if (token.kind === 'ref') {
+        found.push(token.path);
+      }
     }
     return found;
   }
@@ -310,17 +395,15 @@ const collectTemplateRoots = (request: DeclarativeRequest): string[] =>
 
 const assertTemplateMarkersAreValid = (actionName: string, value: unknown): void => {
   if (typeof value === 'string') {
-    let malformedPlaceholder = false;
-    const remaining = value.replace(TEMPLATE_PATTERN, (match, _path: string, offset: number) => {
-      if (value[offset - 1] === '{' || value[offset + match.length] === '}') {
-        malformedPlaceholder = true;
+    try {
+      tokenizeTemplate(value);
+    } catch (error) {
+      if (error instanceof TemplateFilterError && error.phase === 'syntax') {
+        throw new DeclarativeConnectorSpecError(
+          `Action "${actionName}" contains a malformed template placeholder. ${error.message}`
+        );
       }
-      return '';
-    });
-    if (malformedPlaceholder || remaining.includes('{{') || remaining.includes('}}')) {
-      throw new DeclarativeConnectorSpecError(
-        `Action "${actionName}" contains a malformed template placeholder.`
-      );
+      throw error;
     }
     return;
   }
@@ -344,6 +427,9 @@ const assertTemplateMarkersAreValid = (actionName: string, value: unknown): void
 
 const assertTemplateRoots = (actionName: string, request: DeclarativeRequest): void => {
   assertTemplateMarkersAreValid(actionName, requestTemplateValue(request));
+  assertConditionalValuesAreValid(actionName, requestTemplateValue(request), (message) => {
+    throw new DeclarativeConnectorSpecError(message);
+  });
   const templatePaths = collectTemplatePaths(requestTemplateValue(request));
   const roots = collectTemplateRoots(request);
   for (const [index, templatePath] of templatePaths.entries()) {
@@ -364,10 +450,21 @@ const assertTemplateRoots = (actionName: string, request: DeclarativeRequest): v
   }
 };
 
+const assertRequestOrigin = (
+  actionName: string,
+  request: DeclarativeRequest,
+  originConfig: OriginConfig
+): void => {
+  const error = getOriginError(request.url ?? request.baseUrl ?? '', originConfig);
+  if (error !== undefined) {
+    throw new DeclarativeConnectorSpecError(`Action "${actionName}": ${error}`);
+  }
+};
+
 const connectorSpecSchema = lazySchema(() =>
   z
     .object({
-      schemaVersion: z.literal(1),
+      schemaVersion: z.number().int().min(1),
       id: z.string().regex(/^\.[a-z0-9_-]+$/),
       version: z
         .string({ error: VERSION_FORMAT_MESSAGE })
@@ -400,7 +497,7 @@ const connectorSpecSchema = lazySchema(() =>
               isTool: z.boolean().optional(),
               scope: z.enum(['read', 'write', 'destroy']).optional(),
               input: jsonSchema,
-              request: httpRequestSchema,
+              request: actionRequestSchema,
             })
             .strict()
         )
@@ -438,7 +535,7 @@ const withVersionAsWritten = (document: Document, parsed: unknown): unknown => {
   return { ...parsed, version: versionNode.source };
 };
 
-/** Parses a schemaVersion 1 YAML catalog contract into a declarative connector spec. */
+/** Parses a YAML catalog contract into a declarative connector spec. */
 export const parseDeclarativeConnectorSpec = (raw: string): DeclarativeConnectorSpec => {
   let parsed: unknown;
   try {
@@ -456,15 +553,44 @@ export const parseDeclarativeConnectorSpec = (raw: string): DeclarativeConnector
   }
 
   try {
+    assertSupportedSchemaVersion(parsed);
     const connector = connectorSpecSchema.parse(parsed);
     const authTypes = normalizeAuth(connector.auth);
     for (const authType of authTypes) {
       assertSupportedAuthType(authType.type);
     }
+    if (connector.config.oneOf !== undefined || connector.config.anyOf !== undefined) {
+      // The framework adds its own keys to the config schema, which a refined schema can't take.
+      throw new DeclarativeConnectorSpecError(
+        'Declarative connector config does not support "oneOf" or "anyOf".'
+      );
+    }
+    const originConfig = getOriginConfig(connector.config);
     for (const [actionName, action] of Object.entries(connector.actions)) {
-      assertTemplateRoots(actionName, action.request);
+      const requests = getActionRequests(action);
+      requests.forEach((request, index) => {
+        const name = Array.isArray(action.request) ? `${actionName}.request[${index}]` : actionName;
+        assertTemplateRoots(name, request);
+        assertRequestOrigin(name, request, originConfig);
+      });
+      if (Array.isArray(action.request)) {
+        action.request.forEach((variant, index) => {
+          const [unknownPath] = findUnknownConditionPaths(variant.when, {
+            input: action.input,
+            config: connector.config,
+          });
+          if (unknownPath !== undefined) {
+            throw new DeclarativeConnectorSpecError(
+              `Action "${actionName}" request ${index} has a "when" on "${unknownPath}", which the ${
+                unknownPath.startsWith('input.') ? 'action input' : 'connector config'
+              } does not declare.`
+            );
+          }
+        });
+      }
     }
     assertTemplateRoots('test', connector.test.request);
+    assertRequestOrigin('test', connector.test.request, originConfig);
     return {
       ...connector,
       auth: {
