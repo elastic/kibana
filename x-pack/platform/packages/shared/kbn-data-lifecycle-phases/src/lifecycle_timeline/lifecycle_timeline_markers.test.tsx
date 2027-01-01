@@ -65,6 +65,18 @@ describe('LifecycleTimeline end marker and warning', () => {
     expect(screen.getByText('∞').parentElement).toHaveStyle({ justifyContent: 'flex-end' });
   });
 
+  it('lets a tick cell shrink to zero width, so its label does not open a collapsed column', () => {
+    render(
+      <LifecycleTimelineTicks
+        ticks={[{ id: 'a', label: '30d' }]}
+        grid={{ gridTemplateColumns: '0fr' }}
+      />
+    );
+
+    const cell = screen.getByTestId('lifecycleTimeline-tick-a').parentElement?.parentElement;
+    expect(cell).toHaveStyle({ minWidth: '0' });
+  });
+
   it('names the end marker bar and describes its age range', () => {
     render(<LifecycleTimelineTrack items={items} grid={grid} aria-label="Phases" />);
 
@@ -72,7 +84,7 @@ describe('LifecycleTimeline end marker and warning', () => {
     expect(bar).toHaveAttribute('aria-label', 'Delete phase');
     const describedBy = bar.getAttribute('aria-describedby');
     expect(describedBy).toBeTruthy();
-    expect(bar.querySelector(`[id="${describedBy}"]`)).toHaveTextContent('From 30d to ∞');
+    expect(bar.querySelector(`[id="${describedBy}"]`)).toHaveTextContent('After 30d');
   });
 });
 

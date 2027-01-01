@@ -16,11 +16,19 @@ import {
 } from '@elastic/eui';
 import type { DownsampleStep } from '@kbn/streams-schema/src/models/ingest/lifecycle';
 import type { PhaseName } from '@kbn/streams-schema';
-import { DataLifecycleTimeline } from './data_lifecycle_timeline';
-import { LifecycleBar } from './lifecycle_bar';
+import { i18n } from '@kbn/i18n';
+import { LifecycleTimelineTicks, LifecycleTimelineTrack } from '@kbn/data-lifecycle-phases';
+import {
+  buildLifecycleTimelineTicks,
+  useLifecyclePhaseTrackItems,
+} from './lifecycle_timeline_model';
 import { DownsamplingBar } from './downsampling_bar';
 import { resolveLifecycleGridLayout } from './lifecycle_grid_layout';
 import { type LifecyclePhase } from './lifecycle_types';
+
+const PHASES_LABEL = i18n.translate('xpack.streams.dataLifecycleSummary.panelLabel', {
+  defaultMessage: 'Data phases',
+});
 
 export interface DataLifecycleSummaryModel {
   phases: LifecyclePhase[];
@@ -150,6 +158,31 @@ export const DataLifecycleSummary = ({
     downsamplingSegments,
   } = resolveLifecycleGridLayout(phases, downsampleSteps, showDownsampling);
 
+  const trackItems = useLifecyclePhaseTrackItems({
+    phases,
+    phaseColumnSpans,
+    stableSlots,
+    onPhaseClick: phaseActions?.onPhaseClick,
+    testSubjPrefix,
+    showPhaseActions,
+    onRemovePhase: phaseActions?.onRemovePhase,
+    onEditPhase: phaseActions?.onEditPhase,
+    shouldShowEditPhaseAction: phaseActions?.shouldShowEditPhaseAction,
+    shouldShowRemovePhaseAction: phaseActions?.shouldShowRemovePhaseAction,
+    editedPhaseName,
+    canManageLifecycle,
+    isEditLifecycleFlyoutOpen,
+    disableInteractions,
+    frozenPhaseCallouts,
+  });
+  const { ticks, endLabel } = buildLifecycleTimelineTicks({
+    phases,
+    segments: effectiveTimelineSegments,
+    isRetentionInfinite,
+    invalidPhases,
+    invalidStepIndices,
+  });
+
   return (
     <EuiPanel
       hasShadow={false}
@@ -193,24 +226,16 @@ export const DataLifecycleSummary = ({
               />
             ) : (
               <EuiFlexItem grow={false}>
-                <LifecycleBar
-                  phases={phases}
-                  gridTemplateColumns={phaseGridTemplateColumns}
-                  phaseColumnSpans={phaseColumnSpans}
-                  stableSlots={stableSlots}
-                  animateGridChanges={animateGridChanges}
-                  onPhaseClick={phaseActions?.onPhaseClick}
-                  showPhaseActions={showPhaseActions}
-                  onRemovePhase={phaseActions?.onRemovePhase}
-                  onEditPhase={phaseActions?.onEditPhase}
-                  shouldShowEditPhaseAction={phaseActions?.shouldShowEditPhaseAction}
-                  shouldShowRemovePhaseAction={phaseActions?.shouldShowRemovePhaseAction}
-                  editedPhaseName={editedPhaseName}
+                <EuiText size="xs" color="subdued">
+                  {PHASES_LABEL}
+                </EuiText>
+                <EuiSpacer size="xs" />
+                <LifecycleTimelineTrack
+                  items={trackItems}
+                  grid={{ gridTemplateColumns: phaseGridTemplateColumns }}
+                  aria-label={PHASES_LABEL}
                   testSubjPrefix={testSubjPrefix}
-                  canManageLifecycle={canManageLifecycle}
-                  isEditLifecycleFlyoutOpen={isEditLifecycleFlyoutOpen}
-                  disableInteractions={disableInteractions}
-                  frozenPhaseCallouts={frozenPhaseCallouts}
+                  animateGridChanges={animateGridChanges}
                 />
                 {showDownsampling && downsamplingSegments && (
                   <DownsamplingBar
@@ -228,15 +253,15 @@ export const DataLifecycleSummary = ({
                   />
                 )}
                 <EuiSpacer size="xs" />
-                <DataLifecycleTimeline
-                  phases={phases}
-                  isRetentionInfinite={isRetentionInfinite}
-                  timelineSegments={effectiveTimelineSegments}
-                  gridTemplateColumns={stepsGridTemplateColumns}
-                  invalidPhases={invalidPhases}
-                  invalidStepIndices={invalidStepIndices}
-                  animateGridChanges={animateGridChanges}
-                />
+                <EuiPanel hasShadow={false} hasBorder={false} paddingSize="xs">
+                  <LifecycleTimelineTicks
+                    ticks={ticks}
+                    endLabel={endLabel}
+                    grid={{ gridTemplateColumns: stepsGridTemplateColumns }}
+                    testSubjPrefix="dataLifecycleTimeline"
+                    animateGridChanges={animateGridChanges}
+                  />
+                </EuiPanel>
               </EuiFlexItem>
             )}
           </EuiFlexGroup>

@@ -6,14 +6,295 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
-import { DataLifecycleTimeline } from './data_lifecycle_timeline';
-import type { LifecyclePhase } from './lifecycle_types';
+import { render, renderHook, screen, fireEvent } from '@testing-library/react';
+import { LifecycleTimelineTicks, LifecycleTimelineTrack } from '@kbn/data-lifecycle-phases';
+import type { PhaseName } from '@kbn/streams-schema';
+import {
+  buildLifecycleTimelineTicks,
+  useLifecyclePhaseTrackItems,
+  type LifecyclePhaseTrackItemsOptions,
+} from './lifecycle_timeline_model';
 import { buildDslSegments } from './data_lifecycle_segments';
 import type { TimelineSegment } from './data_lifecycle_segments';
-import type { PhaseName } from '@kbn/streams-schema';
+import type { LifecyclePhase } from './lifecycle_types';
+import { buildStablePhaseColumns } from './stable_phase_columns';
 
-describe('DataLifecycleTimeline', () => {
+const PhaseTrack = ({
+  gridTemplateColumns,
+  ...options
+}: LifecyclePhaseTrackItemsOptions & { gridTemplateColumns: string }) => {
+  const items = useLifecyclePhaseTrackItems(options);
+  return (
+    <LifecycleTimelineTrack items={items} grid={{ gridTemplateColumns }} aria-label="Data phases" />
+  );
+};
+
+describe('lifecycle phases as timeline periods', () => {
+  const defaultProps = {
+    phases: [] as LifecyclePhase[],
+    gridTemplateColumns: '1fr',
+    phaseColumnSpans: [1],
+  };
+
+  describe('Rendering', () => {
+    it('should render phases with labels', () => {
+      const phases: LifecyclePhase[] = [
+        { grow: 5, name: 'hot', label: 'hot', color: '#FF0000' },
+        { grow: 3, name: 'warm', label: 'warm', color: '#FFA500' },
+      ];
+
+      render(
+        <PhaseTrack
+          {...defaultProps}
+          phases={phases}
+          gridTemplateColumns="5fr 3fr"
+          phaseColumnSpans={[1, 1]}
+          canManageLifecycle
+        />
+      );
+
+      expect(screen.getByTestId('lifecyclePhase-hot-name')).toBeInTheDocument();
+      expect(screen.getByTestId('lifecyclePhase-warm-name')).toBeInTheDocument();
+    });
+
+    it('should render phases with sizes', () => {
+      const phases: LifecyclePhase[] = [
+        { grow: 5, name: 'hot', label: 'hot', color: '#FF0000', size: '1.0 GB' },
+        { grow: 3, name: 'warm', label: 'warm', color: '#FFA500', size: '500 MB' },
+      ];
+
+      render(
+        <PhaseTrack
+          {...defaultProps}
+          phases={phases}
+          gridTemplateColumns="5fr 3fr"
+          phaseColumnSpans={[1, 1]}
+          canManageLifecycle
+        />
+      );
+
+      expect(screen.getByTestId('lifecyclePhase-hot-size')).toHaveTextContent('1.0 GB');
+      expect(screen.getByTestId('lifecyclePhase-warm-size')).toHaveTextContent('500 MB');
+    });
+
+    it('should render delete phase with trash icon', () => {
+      const phases: LifecyclePhase[] = [
+        { grow: true, name: 'hot', label: 'hot', color: '#FF0000' },
+        { grow: false, color: '#000000', name: 'delete', label: 'delete', isDelete: true },
+      ];
+
+      render(
+        <PhaseTrack
+          {...defaultProps}
+          phases={phases}
+          gridTemplateColumns="1fr 50px"
+          phaseColumnSpans={[1, 1]}
+          canManageLifecycle
+        />
+      );
+
+      expect(screen.getByTestId('dataLifecycle-delete-icon')).toBeInTheDocument();
+    });
+
+    it('should render remove button in popover for ILM non-hot phase', () => {
+      const phases: LifecyclePhase[] = [
+        { grow: 5, name: 'hot', label: 'hot', color: '#FF0000' },
+        { grow: 3, name: 'warm', label: 'warm', color: '#FFA500' },
+      ];
+
+      render(
+        <PhaseTrack
+          {...defaultProps}
+          phases={phases}
+          gridTemplateColumns="5fr 3fr"
+          phaseColumnSpans={[1, 1]}
+          showPhaseActions
+          onRemovePhase={jest.fn()}
+          canManageLifecycle
+        />
+      );
+
+      const warmPhaseButton = screen.getByTestId('lifecyclePhase-warm-name').closest('button');
+      fireEvent.click(warmPhaseButton!);
+
+      expect(screen.getByTestId('lifecyclePhase-warm-removeButton')).toBeInTheDocument();
+    });
+  });
+
+  describe('Click handling', () => {
+    it('should call onPhaseClick when phase is clicked', () => {
+      const onPhaseClick = jest.fn();
+      const phases: LifecyclePhase[] = [
+        { grow: true, name: 'hot', label: 'hot', color: '#FF0000' },
+      ];
+
+      render(
+        <PhaseTrack
+          {...defaultProps}
+          phases={phases}
+          onPhaseClick={onPhaseClick}
+          phaseColumnSpans={[1]}
+          canManageLifecycle
+        />
+      );
+
+      const phaseButton = screen.getByTestId('lifecyclePhase-hot-name').closest('button');
+      fireEvent.click(phaseButton!);
+
+      expect(onPhaseClick).toHaveBeenCalledWith(phases[0], 0);
+    });
+
+    it('should call onPhaseClick with correct index for multiple phases', () => {
+      const onPhaseClick = jest.fn();
+      const phases: LifecyclePhase[] = [
+        { grow: 5, name: 'hot', label: 'hot', color: '#FF0000' },
+        { grow: 3, name: 'warm', label: 'warm', color: '#FFA500' },
+      ];
+
+      render(
+        <PhaseTrack
+          {...defaultProps}
+          phases={phases}
+          gridTemplateColumns="5fr 3fr"
+          phaseColumnSpans={[1, 1]}
+          onPhaseClick={onPhaseClick}
+          canManageLifecycle
+        />
+      );
+
+      const warmPhaseButton = screen.getByTestId('lifecyclePhase-warm-name').closest('button');
+      fireEvent.click(warmPhaseButton!);
+
+      expect(onPhaseClick).toHaveBeenCalledWith(phases[1], 1);
+    });
+
+    it('does nothing on click while an edit flyout is open and editing the phase is not allowed', () => {
+      const onEditPhase = jest.fn();
+      const onPhaseClick = jest.fn();
+      const phases: LifecyclePhase[] = [
+        { grow: true, name: 'hot', label: 'hot', color: '#FF0000' },
+      ];
+
+      render(
+        <PhaseTrack
+          {...defaultProps}
+          phases={phases}
+          onEditPhase={onEditPhase}
+          onPhaseClick={onPhaseClick}
+          shouldShowEditPhaseAction={() => false}
+          isEditLifecycleFlyoutOpen
+          canManageLifecycle
+        />
+      );
+
+      fireEvent.click(screen.getByTestId('lifecyclePhase-hot-name').closest('button')!);
+
+      expect(onEditPhase).not.toHaveBeenCalled();
+      expect(onPhaseClick).not.toHaveBeenCalled();
+    });
+
+    it('does not reopen an open popover after an edit flyout opens and closes', () => {
+      const phases: LifecyclePhase[] = [
+        { grow: true, name: 'hot', label: 'hot', color: '#FF0000' },
+      ];
+      const props = { ...defaultProps, phases, canManageLifecycle: true };
+      const { rerender } = render(<PhaseTrack {...props} />);
+
+      const getButton = () => screen.getByTestId('lifecyclePhase-hot-name').closest('button')!;
+
+      fireEvent.click(getButton());
+      expect(getButton()).toHaveAttribute('aria-expanded', 'true');
+
+      rerender(<PhaseTrack {...props} isEditLifecycleFlyoutOpen />);
+      rerender(<PhaseTrack {...props} isEditLifecycleFlyoutOpen={false} />);
+
+      // The state is checked, not the popover panel, which stays mounted while it closes.
+      expect(getButton()).toHaveAttribute('aria-expanded', 'false');
+    });
+  });
+
+  describe('Highlight', () => {
+    it('highlights the edited phase by name when the label differs', () => {
+      const phases: LifecyclePhase[] = [
+        { grow: true, name: 'frozen', label: 'Frozen', color: '#0000FF', min_age: '30d' },
+      ];
+
+      const { result } = renderHook(() =>
+        useLifecyclePhaseTrackItems({
+          ...defaultProps,
+          phases,
+          editedPhaseName: 'frozen',
+          canManageLifecycle: true,
+        })
+      );
+
+      expect(result.current[0].period.isHighlighted).toBe(true);
+    });
+  });
+
+  describe('Stable slots', () => {
+    it('leaves out a phase that does not own its slot', () => {
+      const phases: LifecyclePhase[] = [
+        { grow: 5, name: 'hot', label: 'hot', color: '#FF0000' },
+        { grow: 3, name: 'other', label: 'other', color: '#FFA500' },
+      ];
+      const { slots, gridTemplateColumns } = buildStablePhaseColumns(phases);
+
+      render(
+        <PhaseTrack
+          phases={phases}
+          phaseColumnSpans={[1, 1]}
+          gridTemplateColumns={gridTemplateColumns}
+          stableSlots={slots}
+          canManageLifecycle
+        />
+      );
+
+      expect(screen.queryByTestId('lifecyclePhase-hot-name')).not.toBeInTheDocument();
+      expect(screen.getByTestId('lifecyclePhase-other-name')).toBeInTheDocument();
+    });
+  });
+});
+
+const PhaseTicks = ({
+  phases,
+  timelineSegments,
+  gridTemplateColumns,
+  isRetentionInfinite,
+  invalidPhases,
+  invalidStepIndices,
+}: {
+  phases: LifecyclePhase[];
+  timelineSegments?: TimelineSegment[];
+  gridTemplateColumns: string;
+  isRetentionInfinite: boolean;
+  invalidPhases?: PhaseName[];
+  invalidStepIndices?: number[];
+}) => {
+  const { ticks, endLabel } = buildLifecycleTimelineTicks({
+    phases,
+    segments:
+      timelineSegments ??
+      phases.map((phase) => ({
+        grow: phase.grow,
+        leftValue: phase.min_age,
+        isDelete: phase.isDelete,
+      })),
+    isRetentionInfinite,
+    invalidPhases,
+    invalidStepIndices,
+  });
+  return (
+    <LifecycleTimelineTicks
+      ticks={ticks}
+      endLabel={endLabel}
+      grid={{ gridTemplateColumns }}
+      testSubjPrefix="dataLifecycleTimeline"
+    />
+  );
+};
+
+describe('lifecycle timeline ticks', () => {
   const defaultProps = {
     phases: [] as LifecyclePhase[],
     isRetentionInfinite: false,
@@ -35,13 +316,7 @@ describe('DataLifecycleTimeline', () => {
         },
       ];
 
-      render(
-        <DataLifecycleTimeline
-          {...defaultProps}
-          phases={phases}
-          gridTemplateColumns="5fr 3fr 50px"
-        />
-      );
+      render(<PhaseTicks {...defaultProps} phases={phases} gridTemplateColumns="5fr 3fr 50px" />);
 
       expect(screen.getByText('0d')).toBeInTheDocument();
       expect(screen.getByText('30d')).toBeInTheDocument();
@@ -59,7 +334,7 @@ describe('DataLifecycleTimeline', () => {
       ];
 
       render(
-        <DataLifecycleTimeline
+        <PhaseTicks
           {...defaultProps}
           phases={phases}
           timelineSegments={timelineSegments}
@@ -85,7 +360,7 @@ describe('DataLifecycleTimeline', () => {
       ];
 
       render(
-        <DataLifecycleTimeline
+        <PhaseTicks
           {...defaultProps}
           phases={phases}
           timelineSegments={timelineSegments}
@@ -109,7 +384,7 @@ describe('DataLifecycleTimeline', () => {
       ];
 
       render(
-        <DataLifecycleTimeline
+        <PhaseTicks
           {...defaultProps}
           phases={phases}
           gridTemplateColumns="1fr 1fr"
@@ -150,7 +425,7 @@ describe('DataLifecycleTimeline', () => {
       );
 
       render(
-        <DataLifecycleTimeline
+        <PhaseTicks
           {...defaultProps}
           phases={phases}
           timelineSegments={dslSegments.timelineSegments}
@@ -202,7 +477,7 @@ describe('DataLifecycleTimeline', () => {
       );
 
       render(
-        <DataLifecycleTimeline
+        <PhaseTicks
           {...defaultProps}
           phases={phases}
           timelineSegments={dslSegments.timelineSegments}
@@ -245,7 +520,7 @@ describe('DataLifecycleTimeline', () => {
       );
 
       render(
-        <DataLifecycleTimeline
+        <PhaseTicks
           {...defaultProps}
           phases={phases}
           timelineSegments={dslSegments.timelineSegments}
@@ -271,7 +546,7 @@ describe('DataLifecycleTimeline', () => {
       ];
 
       render(
-        <DataLifecycleTimeline
+        <PhaseTicks
           {...defaultProps}
           phases={phases}
           isRetentionInfinite
@@ -297,7 +572,7 @@ describe('DataLifecycleTimeline', () => {
       ];
 
       render(
-        <DataLifecycleTimeline
+        <PhaseTicks
           {...defaultProps}
           phases={phases}
           isRetentionInfinite={false}
@@ -324,7 +599,7 @@ describe('DataLifecycleTimeline', () => {
       ];
 
       const { container } = render(
-        <DataLifecycleTimeline {...defaultProps} phases={phases} gridTemplateColumns="1fr 50px" />
+        <PhaseTicks {...defaultProps} phases={phases} gridTemplateColumns="1fr 50px" />
       );
 
       // The component renders, we just verify it doesn't crash with delete phase

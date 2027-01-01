@@ -55,6 +55,7 @@ export const getTrackStyles = (euiTheme: EuiThemeComputed, grid: LifecycleTimeli
 
 export const getTicksStyles = (euiTheme: EuiThemeComputed, grid: LifecycleTimelineGrid) => ({
   ticks: getGridStyles(euiTheme, grid),
+  tickCell: css({ minWidth: 0 }),
   tickLine: css({
     height: '13px',
     borderRight: `1px solid ${euiTheme.colors.borderBaseSubdued}`,

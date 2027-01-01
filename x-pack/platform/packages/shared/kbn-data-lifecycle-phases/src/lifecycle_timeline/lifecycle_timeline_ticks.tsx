@@ -46,7 +46,7 @@ export const LifecycleTimelineTicks = ({
   return (
     <div css={[styles.ticks, gridTransitionCss]} aria-hidden={true}>
       {ticks.map(({ id, label, gridColumn, isInvalid, 'data-test-subj': tickTestSubj }, index) => (
-        <div key={id} css={[{ gridColumn }, fadeInCss]}>
+        <div key={id} css={[styles.tickCell, { gridColumn }, fadeInCss]}>
           <div
             css={[
               styles.tickLine,

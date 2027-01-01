@@ -19,7 +19,7 @@ import {
   useGeneratedHtmlId,
   useIsDarkMode,
 } from '@elastic/eui';
-import { getAgeRangeLabel } from './strings';
+import { getAgeRangeLabel, getEndMarkerAgeLabel } from './strings';
 import { getPeriodBarStyles } from './styles';
 import type { LifecycleTimelineTrackItem } from './types';
 
@@ -77,7 +77,9 @@ export const LifecycleTimelinePeriodBar = ({
 
   const ageRange = (
     <EuiScreenReaderOnly>
-      <span id={ageRangeId}>{getAgeRangeLabel(startLabel, endLabel)}</span>
+      <span id={ageRangeId}>
+        {isEndMarker ? getEndMarkerAgeLabel(startLabel) : getAgeRangeLabel(startLabel, endLabel)}
+      </span>
     </EuiScreenReaderOnly>
   );
 

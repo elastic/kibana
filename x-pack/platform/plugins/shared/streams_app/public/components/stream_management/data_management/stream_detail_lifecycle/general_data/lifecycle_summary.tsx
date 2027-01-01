@@ -667,13 +667,11 @@ const NonIlmLifecycleSummary = ({
   });
 
   const timelineModelPhases = (isPreviewActive && previewTimelinePhases) || dslSummary.phases;
-  // Highlight the phase currently open in the flyout. The timeline matches on the (localized) phase
-  // label, so resolve the selected schema phase id back to the matching phase's label.
-  const editedTimelinePhaseLabel =
+  const editedTimelinePhaseName =
     isDataPhaseEditing && dataPhaseSelectedPhase
-      ? timelineModelPhases.find((p) => p.name === dataPhaseSelectedPhase)?.label
+      ? dataPhaseSelectedPhase
       : isEditingDeletePhase
-        ? timelineModelPhases.find((p) => p.isDelete)?.label
+        ? 'delete'
         : undefined;
 
   return (
@@ -791,7 +789,7 @@ const NonIlmLifecycleSummary = ({
             : undefined
         }
         uiState={{
-          editedPhaseName: editedTimelinePhaseLabel,
+          editedPhaseName: editedTimelinePhaseName,
           editedDownsampleStepIndex: dslSummary.isEditLifecycleFlyoutOpen
             ? dslSummary.selectedStepIndex
             : undefined,

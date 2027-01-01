@@ -8,12 +8,11 @@
 import React from 'react';
 import { i18n } from '@kbn/i18n';
 import { EuiFlexGrid, EuiFlexItem, EuiPanel, EuiSpacer, EuiText, useEuiTheme } from '@elastic/eui';
-import { usePhaseColors } from '@kbn/data-lifecycle-phases';
+import { useGridColumnsTransitionCss, usePhaseColors } from '@kbn/data-lifecycle-phases';
 import { useDownsamplingColors } from '../../hooks/use_downsampling_colors';
 import type { DownsamplingSegment } from './data_lifecycle_segments';
 import { DownsamplingPhase } from './downsampling_phase';
 import { useDownsamplingBarStyles } from './downsampling_bar_styles';
-import { useGridColumnsTransitionCss } from './lifecycle_bar_animations';
 
 const noDownsamplingLabel = i18n.translate('xpack.streams.dataLifecycleSummary.noDownsampling', {
   defaultMessage: 'No downsampling',
