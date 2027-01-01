@@ -27,6 +27,7 @@ export interface ThinSpec {
   base: Fields;
   alertKeys?: Record<string, string>;
   countKey?: string;
+  repeatFields?: Fields;
   profiles: Record<ProfileName, ThinProfile>;
 }
 
@@ -69,6 +70,7 @@ export const thinScenariosOf = (spec: ThinSpec): PackScenario[] => {
       ...(profile.history ? { history: profile.history } : {}),
       ...(spec.attributeBy ? { attributeBy: spec.attributeBy } : {}),
       ...(spec.limits ? { burstLimits: spec.limits } : {}),
+      ...(spec.repeatFields ? { repeatFields: spec.repeatFields } : {}),
       ...extra,
     };
   };
@@ -502,6 +504,7 @@ export const GH_NEW_IP: ThinSpec = {
     'github.repo': 'corp-example/payments-core',
     'github.repository_public': false,
   },
+  repeatFields: { 'github.actor_ip': '10.81.{slot}.{n}', 'source.ip': '10.81.{slot}.{n}' },
   profiles: {
     attack: {
       hour: 2,

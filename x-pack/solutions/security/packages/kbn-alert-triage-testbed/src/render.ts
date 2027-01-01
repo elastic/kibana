@@ -75,6 +75,24 @@ const substituteIndex = (fields: Fields, index: number): Fields =>
     ])
   );
 
+const repeatedFields = (scenario: PackScenario, fields: Fields, slot: number, n: number): Fields =>
+  scenario.repeatFields
+    ? {
+        ...fields,
+        ...Object.fromEntries(
+          Object.entries(scenario.repeatFields).map(([field, value]) => [
+            field,
+            typeof value === 'string'
+              ? value
+                  .replaceAll('{value}', String(fields[field]))
+                  .replaceAll('{slot}', String(slot))
+                  .replaceAll('{n}', String(n))
+              : value,
+          ])
+        ),
+      }
+    : fields;
+
 const burstEvents = (
   scenario: PackScenario,
   fields: Fields,
@@ -112,6 +130,8 @@ const slotsOf = (scenarios: PackScenario[]): Map<string, number> => {
   return slots;
 };
 
+const ownerOf = (key: string): string => key.replace(/~r\d+$/, '');
+
 export interface PlanOptions {
   enrichment?: boolean;
   recurrence?: { profile: RecurrenceProfile; seed: string };
@@ -143,14 +163,18 @@ export const planRecords = (
       const earlier = offsets.map((days, index): PlannedRecord => {
         const earlierKey = `${key}~r${index}`;
         const earlierTimestamp = new Date(Date.parse(timestamp) - days * DAY_MS).toISOString();
+        const earlierFields = repeatedFields(scenario, fields, slots.get(key) ?? 0, index + 1);
         return {
           key: earlierKey,
           scenario,
           variantIndex,
-          fields,
+          fields: earlierFields,
           timestamp: earlierTimestamp,
+          attribution: scenario.attributeBy
+            ? String(earlierFields[scenario.attributeBy])
+            : undefined,
           occurrence: { index, total },
-          events: burstEvents(scenario, fields, earlierKey, earlierTimestamp),
+          events: burstEvents(scenario, earlierFields, earlierKey, earlierTimestamp),
         };
       });
       const primary: PlannedRecord = {
@@ -185,7 +209,7 @@ export const planRecords = (
     if (!entry.attribution) return;
     const slot = `${entry.scenario.rule.ruleId}:${entry.attribution}`;
     const clash = seen.get(slot);
-    if (clash)
+    if (clash && ownerOf(clash) !== ownerOf(entry.key))
       throw new Error(`${entry.key} and ${clash} share attribution value ${entry.attribution}`);
     seen.set(slot, entry.key);
   });

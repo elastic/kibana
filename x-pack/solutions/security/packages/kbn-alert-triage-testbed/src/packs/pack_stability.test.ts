@@ -27,7 +27,7 @@ describe('pack output that earlier scores depend on', () => {
   it('leaves every scenario of every other rule as it was', () => {
     const scenarios = WITHOUT_TEMPLATES.filter((scenario) => untouched(scenario.rule.ruleId));
     expect(hashOf(scenarios)).toBe(
-      'b98ab47a94932ffca3e54534c04a9370faf59f7cf12945ed934c938a508c83a7'
+      '45b7a3507ff768de0558e81cc1da547ae855fd1fb4ce12e88bd9b1a80d8df3b0'
     );
   });
 

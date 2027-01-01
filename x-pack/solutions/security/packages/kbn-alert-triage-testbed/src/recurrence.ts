@@ -48,7 +48,8 @@ export const earlierOffsetsOf = (
   seed: string,
   scenario: PackScenario
 ): number[] => {
-  if (profile === 'none' || scenario.rule.type === 'new_terms') return [];
+  if (profile === 'none' || (scenario.rule.type === 'new_terms' && !scenario.repeatFields))
+    return [];
   const drawKey = `${seed}:recurrence:${profile === 'independent' ? (scenario.baseScenarioId ?? scenario.id) : scenario.id}`;
   const keepGoing = meanEarlierOf(profile, scenario) / (1 + meanEarlierOf(profile, scenario));
   let count = 0;

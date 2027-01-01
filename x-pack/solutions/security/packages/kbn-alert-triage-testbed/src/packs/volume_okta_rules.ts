@@ -187,6 +187,10 @@ export const OKTA_SSO_UNKNOWN_DEVICE: ThinSpec = {
   rule: pin('1502a836-84b2-11ef-b026-f661ea17fbcc', 210, 'okta', 'new_terms'),
   builder: 'okta',
   base: SSO_BASE,
+  repeatFields: {
+    'okta.client.user_agent.raw_user_agent': '{value} (build {slot}.{n})',
+    'user_agent.original': '{value} (build {slot}.{n})',
+  },
   profiles: {
     attack: {
       hour: 3,

@@ -47,6 +47,7 @@ export const thinRoutineScenariosOf = (
     ...(story.history ? { history: story.history } : {}),
     ...(spec.attributeBy ? { attributeBy: spec.attributeBy } : {}),
     ...(spec.limits ? { burstLimits: spec.limits } : {}),
+    ...(spec.repeatFields ? { repeatFields: spec.repeatFields } : {}),
     optional: true,
   }));
 
@@ -100,6 +101,7 @@ const AWS_KEY_NEW_IP: ThinSpec = {
   rule: pin('9f8e3c5e-f72e-4e91-93f6-e98a4fae3e4f', 3, 'aws', 'new_terms'),
   builder: 'aws',
   base: {},
+  repeatFields: { 'source.ip': '10.80.{slot}.{n}' },
   profiles: {
     attack: {
       hour: 3,

@@ -55,4 +55,5 @@ export interface PackScenario {
   optional?: boolean;
   burstLimits?: BurstLimits;
   fixedKeys?: string[];
+  repeatFields?: Fields;
 }

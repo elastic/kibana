@@ -17,7 +17,8 @@ import type { Stack } from './stack';
 export const PREVIEW_ALERTS = '.internal.preview.alerts-security.alerts-default-*';
 const WINDOW_LEAD_DAYS = 30;
 const HISTORY_LEAD_DAYS = 400;
-const NEW_TERMS_TIMESTAMP = '@timestamp';
+// The rendered events have no event.ingested, which many prebuilt rules name as their timestamp override; a bounded window on that field finds nothing.
+const EVENT_TIMESTAMP = '@timestamp';
 const INTERNAL_HEADERS = { 'x-elastic-internal-origin': 'kibana', 'elastic-api-version': '1' };
 export const PUBLIC_HEADERS = { 'elastic-api-version': '2023-10-31' };
 
@@ -121,7 +122,7 @@ export const previewBody = (
   ),
   ...(rule.type === 'new_terms'
     ? {
-        timestamp_override: NEW_TERMS_TIMESTAMP,
+        timestamp_override: EVENT_TIMESTAMP,
         history_window_start: daysBack(BASE_DAY_MS - HISTORY_LEAD_DAYS * DAY_MS),
       }
     : {}),
@@ -156,6 +157,51 @@ export interface Pruned {
   keepScenarios: Set<string>;
   dropped: string[];
 }
+
+export const MAX_PREVIEW_ALERTS = 1000;
+
+export interface PreviewWindow {
+  from?: string;
+  to?: string;
+  entries: PlannedRecord[];
+}
+
+const dayStartOf = (timestamp: string): number => {
+  const ms = Date.parse(timestamp);
+  return ms - (ms % DAY_MS);
+};
+
+const isAggregation = (scenario: PackScenario): boolean =>
+  scenario.rule.aggregation === true || scenario.rule.type === 'threshold';
+
+export const previewWindowsOf = (
+  ownEntries: PlannedRecord[],
+  end: string,
+  perDay: boolean
+): PreviewWindow[] => {
+  if (!perDay || !isAggregation(ownEntries[0].scenario)) return [{ entries: ownEntries }];
+  const days = new Map<number, PlannedRecord[]>();
+  for (const entry of ownEntries) {
+    const lastEvent = String(entry.events[entry.events.length - 1]['@timestamp']);
+    if (dayStartOf(entry.timestamp) !== dayStartOf(lastEvent)) {
+      throw new Error(
+        `${entry.key} runs past midnight, so the daily window of its aggregating rule would split it`
+      );
+    }
+    const day = dayStartOf(entry.timestamp);
+    days.set(day, [...(days.get(day) ?? []), entry]);
+  }
+  const nowMs = Date.parse(end);
+  const secondsBefore = (ms: number, round: (value: number) => number): string =>
+    `now-${round((nowMs - ms) / 1000)}s`;
+  return [...days]
+    .sort(([a], [b]) => a - b)
+    .map(([day, entries]) => ({
+      from: secondsBefore(day, Math.ceil),
+      to: secondsBefore(day + DAY_MS - 1000, Math.floor),
+      entries,
+    }));
+};
 
 const MIN_TWINS = 3;
 const MIN_TWIN_KINDS = 2;
@@ -328,6 +374,7 @@ export const renderPack = async (
     recurrence: { profile: options.recurrence ?? 'none', seed },
   });
   const ruleIds = new Set(usable.map((scenario) => scenario.rule.ruleId));
+  const recurring = (options.recurrence ?? 'none') !== 'none';
 
   const streams = [...new Set(usable.map((scenario) => streamOf(scenario.builder)))];
   await clearStreams(stack, streams, options.resetStreams === true, log);
@@ -362,34 +409,55 @@ export const renderPack = async (
       }
     );
     const rule = rules.get(ruleId) as PrebuiltRule;
-    const preview = await stack.kibana(
-      'POST',
-      '/api/detection_engine/rules/preview',
-      previewBody(rule, end),
-      PUBLIC_HEADERS
-    );
-    for (const message of previewMessagesOf(preview, 'errors')) {
-      previewErrors.push(`${ruleId}: ${message.slice(0, 300)}`);
-    }
-    for (const message of previewMessagesOf(preview, 'warnings')) {
-      previewWarnings.push(`${ruleId}: ${message.slice(0, 300)}`);
-    }
-    await stack.es('POST', `/${PREVIEW_ALERTS}/_refresh`);
-    const response = await stack.es('POST', `/${PREVIEW_ALERTS}/_search`, {
-      size: 1000,
-      query: { term: { 'kibana.alert.rule.rule_id': ruleId } },
-    });
     const ownEntries = planned.filter((entry) => entry.scenario.rule.ruleId === ruleId);
-    for (const hit of hitsOf(response)) {
-      const entry = entryOf(hit._source, byKey, ownEntries);
-      if (!entry || entry.scenario.rule.ruleId !== ruleId) {
-        crossFired.push(`${ruleId} fired on ${labelOf(hit._source) || 'an unattributed event'}`);
-      } else if (!firedKeys.has(entry.key)) {
-        firedKeys.add(entry.key);
-        records.push(toRecord(entry, hit._source, seed));
+    const windows = previewWindowsOf(ownEntries, end, recurring);
+    let alertCount = 0;
+    for (const window of windows) {
+      await stack.es(
+        'POST',
+        `/${PREVIEW_ALERTS}/_delete_by_query?refresh=true&conflicts=proceed&ignore_unavailable=true`,
+        {
+          query: { term: { 'kibana.alert.rule.rule_id': ruleId } },
+        }
+      );
+      const preview = await stack.kibana(
+        'POST',
+        '/api/detection_engine/rules/preview',
+        {
+          ...previewBody(rule, end, window.from, MAX_PREVIEW_ALERTS),
+          ...(window.to ? { to: window.to, timestamp_override: EVENT_TIMESTAMP } : {}),
+        },
+        PUBLIC_HEADERS
+      );
+      for (const message of previewMessagesOf(preview, 'errors')) {
+        previewErrors.push(`${ruleId}: ${message.slice(0, 300)}`);
       }
+      for (const message of previewMessagesOf(preview, 'warnings')) {
+        previewWarnings.push(`${ruleId}: ${message.slice(0, 300)}`);
+      }
+      await stack.es('POST', `/${PREVIEW_ALERTS}/_refresh`);
+      const response = await stack.es('POST', `/${PREVIEW_ALERTS}/_search`, {
+        size: MAX_PREVIEW_ALERTS,
+        query: { term: { 'kibana.alert.rule.rule_id': ruleId } },
+      });
+      const hits = hitsOf(response);
+      if (hits.length >= MAX_PREVIEW_ALERTS) {
+        throw new Error(
+          `rule ${ruleId} returned ${hits.length} preview alerts, the most the render can read`
+        );
+      }
+      for (const hit of hits) {
+        const entry = entryOf(hit._source, byKey, window.entries);
+        if (!entry || entry.scenario.rule.ruleId !== ruleId) {
+          crossFired.push(`${ruleId} fired on ${labelOf(hit._source) || 'an unattributed event'}`);
+        } else if (!firedKeys.has(entry.key)) {
+          firedKeys.add(entry.key);
+          records.push(toRecord(entry, hit._source, seed));
+        }
+      }
+      alertCount += hits.length;
     }
-    log(`${rule.name}: ${hitsOf(response).length} alerts`);
+    log(`${rule.name}: ${alertCount} alerts`);
   }
 
   const primaries = planned.filter((entry) => !isEarlierOccurrence(entry));
