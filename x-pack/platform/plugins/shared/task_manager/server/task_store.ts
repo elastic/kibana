@@ -1377,18 +1377,25 @@ export class TaskStore {
 
   /**
    * Removes the specified task from the index.
+   * When `options.version` is provided, removes the task only if it still has that version,
+   * throwing a version conflict error before invalidating API keys or deleting otherwise.
    *
    * @param {string} id
+   * @param {{ version?: string }} [options]
    * @returns {Promise<void>}
    */
-  public async remove(id: string): Promise<void> {
-    return this.executionContextRunner.run(() => this._remove(id), {
+  public async remove(id: string, options?: { version?: string }): Promise<void> {
+    return this.executionContextRunner.run(() => this._remove(id, options), {
       id: 'remove',
     });
   }
 
-  private async _remove(id: string): Promise<void> {
+  private async _remove(id: string, options?: { version?: string }): Promise<void> {
     const taskInstance = await this._get(id);
+
+    if (options?.version !== undefined && taskInstance.version !== options.version) {
+      throw SavedObjectsErrorHelpers.createConflictError('task', id);
+    }
 
     if ((taskInstance.apiKey || taskInstance.uiamApiKey) && taskInstance.userScope) {
       const targets = this.apiKeyStrategy.getApiKeyIdsForInvalidation(taskInstance);
@@ -1402,7 +1409,10 @@ export class TaskStore {
     }
 
     try {
-      await this.savedObjectsRepository.delete('task', id, { refresh: false });
+      await this.savedObjectsRepository.delete('task', id, {
+        refresh: false,
+        ...(options?.version !== undefined ? { version: options.version } : {}),
+      });
     } catch (e) {
       this.errors$.next(e);
       throw e;

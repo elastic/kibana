@@ -5,12 +5,18 @@
  * 2.0.
  */
 
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { loggerMock } from '@kbn/logging-mocks';
+import type {
+  ConcreteTaskInstance,
+  TaskManagerStartContract,
+} from '@kbn/task-manager-plugin/server';
 import type { EsWorkflow } from '@kbn/workflows';
+import { computeDefinitionBinding } from '@kbn/workflows/server';
 
 import { syncSchedulerAfterSave } from './sync_scheduler_after_save';
 import { ConcurrentScheduleUpdateError } from '../tasks/concurrent_schedule_update_error';
-import type { WorkflowTaskScheduler } from '../tasks/workflow_task_scheduler';
+import { WorkflowTaskScheduler } from '../tasks/workflow_task_scheduler';
 
 const logger = loggerMock.create();
 
@@ -107,7 +113,8 @@ describe('syncSchedulerAfterSave', () => {
     expect(mockTaskScheduler.updateWorkflowTasks).toHaveBeenCalledWith(
       baseWorkflow,
       'default',
-      mockRequest
+      mockRequest,
+      { isStillCurrent: expect.any(Function) }
     );
   });
 
@@ -202,7 +209,9 @@ describe('syncSchedulerAfterSave', () => {
       logger,
     });
 
-    expect(mockTaskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1');
+    expect(mockTaskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1', {
+      isStillCurrent: expect.any(Function),
+    });
     expect(mockTaskScheduler.updateWorkflowTasks).not.toHaveBeenCalled();
   });
 
@@ -217,7 +226,9 @@ describe('syncSchedulerAfterSave', () => {
       logger,
     });
 
-    expect(mockTaskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1');
+    expect(mockTaskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1', {
+      isStillCurrent: expect.any(Function),
+    });
   });
 
   it('unschedules when workflow is disabled', async () => {
@@ -231,7 +242,9 @@ describe('syncSchedulerAfterSave', () => {
       logger,
     });
 
-    expect(mockTaskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1');
+    expect(mockTaskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1', {
+      isStillCurrent: expect.any(Function),
+    });
   });
 
   it('unschedules when workflow has no scheduled triggers', async () => {
@@ -248,7 +261,9 @@ describe('syncSchedulerAfterSave', () => {
       logger,
     });
 
-    expect(mockTaskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1');
+    expect(mockTaskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1', {
+      isStillCurrent: expect.any(Function),
+    });
     expect(mockTaskScheduler.updateWorkflowTasks).not.toHaveBeenCalled();
   });
 
@@ -267,7 +282,8 @@ describe('syncSchedulerAfterSave', () => {
     expect(mockTaskScheduler.updateWorkflowTasks).toHaveBeenCalledWith(
       baseWorkflow,
       'default',
-      mockRequest
+      mockRequest,
+      { isStillCurrent: expect.any(Function) }
     );
   });
 
@@ -300,7 +316,365 @@ describe('syncSchedulerAfterSave', () => {
       logger,
     });
 
-    expect(mockTaskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1');
+    expect(mockTaskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1', {
+      isStillCurrent: expect.any(Function),
+    });
     expect(mockTaskScheduler.updateWorkflowTasks).not.toHaveBeenCalled();
+  });
+
+  describe('concurrent saves with real WorkflowTaskScheduler (elastic/security-team#21614)', () => {
+    const taskId = 'workflow:wf-1:scheduled';
+
+    const makeScheduledWorkflow = (yaml: string, overrides?: Partial<EsWorkflow>): EsWorkflow => ({
+      ...baseWorkflow,
+      yaml,
+      definition: {
+        name: 'Test',
+        enabled: true,
+        version: '1',
+        triggers: [{ type: 'scheduled', with: { every: '5m' } }],
+        steps: [],
+      },
+      ...overrides,
+    });
+
+    const createDeferred = () => {
+      let resolve!: () => void;
+      const promise = new Promise<void>((res) => {
+        resolve = res;
+      });
+      return { promise, resolve };
+    };
+
+    const createInMemoryTaskManager = (hooks?: {
+      onGet?: (id: string, callNumber: number) => Promise<void> | void;
+      onRemoveIfExists?: (id: string, callNumber: number) => Promise<void> | void;
+      onSchedule?: (task: ConcreteTaskInstance, callNumber: number) => Promise<void> | void;
+    }) => {
+      const tasks = new Map<string, ConcreteTaskInstance>();
+      let versionCounter = 0;
+      let getCalls = 0;
+      let removeCalls = 0;
+      let scheduleCalls = 0;
+
+      const taskManager = {
+        get: jest.fn(async (id: string) => {
+          getCalls += 1;
+          await hooks?.onGet?.(id, getCalls);
+          const existing = tasks.get(id);
+          if (!existing) {
+            throw SavedObjectsErrorHelpers.createGenericNotFoundError('task', id);
+          }
+          return existing;
+        }),
+        removeIfExists: jest.fn(async (id: string, options?: { version?: string }) => {
+          removeCalls += 1;
+          await hooks?.onRemoveIfExists?.(id, removeCalls);
+          const existing = tasks.get(id);
+          if (!existing) {
+            return;
+          }
+          if (options?.version !== undefined && existing.version !== options.version) {
+            throw SavedObjectsErrorHelpers.createConflictError('task', id);
+          }
+          tasks.delete(id);
+        }),
+        schedule: jest.fn(async (taskInstance: ConcreteTaskInstance) => {
+          scheduleCalls += 1;
+          await hooks?.onSchedule?.(taskInstance, scheduleCalls);
+          if (tasks.has(taskInstance.id)) {
+            throw SavedObjectsErrorHelpers.createConflictError('task', taskInstance.id);
+          }
+          versionCounter += 1;
+          const created = {
+            ...taskInstance,
+            version: `v${versionCounter}`,
+            scheduledAt: taskInstance.scheduledAt ?? new Date('2030-01-01T00:00:00.000Z'),
+          } as ConcreteTaskInstance;
+          tasks.set(taskInstance.id, created);
+          return created;
+        }),
+      } as unknown as TaskManagerStartContract;
+
+      return { tasks, taskManager };
+    };
+
+    it('keeps Save B task when an existing task is present and Save A pauses before removeIfExists', async () => {
+      const workflowInitial = makeScheduledWorkflow('name: Initial');
+      const workflowA = makeScheduledWorkflow('name: Version A');
+      const workflowB = makeScheduledWorkflow('name: Version B');
+      let storedWorkflow: EsWorkflow = workflowInitial;
+      const getWorkflow = jest.fn(async () => storedWorkflow);
+
+      const saveAReachedRemove = createDeferred();
+      const releaseSaveA = createDeferred();
+      let pauseNextRemove = false;
+
+      const { tasks, taskManager } = createInMemoryTaskManager({
+        onRemoveIfExists: async () => {
+          if (pauseNextRemove) {
+            pauseNextRemove = false;
+            saveAReachedRemove.resolve();
+            await releaseSaveA.promise;
+          }
+        },
+      });
+      const realScheduler = new WorkflowTaskScheduler(logger, taskManager);
+
+      // Seed an existing scheduled task (T0) before concurrent updates arrive.
+      await syncSchedulerAfterSave({
+        workflowId: 'wf-1',
+        spaceId: 'default',
+        savedYaml: workflowInitial.yaml,
+        request: mockRequest,
+        getWorkflow,
+        taskScheduler: realScheduler,
+        logger,
+      });
+
+      // 1. Save A commits workflowA and pauses right before removeIfExists.
+      storedWorkflow = workflowA;
+      pauseNextRemove = true;
+      const saveAPromise = syncSchedulerAfterSave({
+        workflowId: 'wf-1',
+        spaceId: 'default',
+        savedYaml: workflowA.yaml,
+        request: mockRequest,
+        getWorkflow,
+        taskScheduler: realScheduler,
+        logger,
+      });
+      await saveAReachedRemove.promise;
+
+      // 2. Save B commits workflowB and finishes scheduling.
+      storedWorkflow = workflowB;
+      await syncSchedulerAfterSave({
+        workflowId: 'wf-1',
+        spaceId: 'default',
+        savedYaml: workflowB.yaml,
+        request: mockRequest,
+        getWorkflow,
+        taskScheduler: realScheduler,
+        logger,
+      });
+
+      // 3. Save A resumes and must not delete Save B's task or overwrite it with Version A.
+      releaseSaveA.resolve();
+      await saveAPromise;
+
+      expect(tasks.get(taskId)?.params?.definitionHash).toBe(computeDefinitionBinding(workflowB));
+    });
+
+    it('keeps Save B task when no prior task existed and Save A pauses before scheduling', async () => {
+      const workflowA = makeScheduledWorkflow('name: Version A');
+      const workflowB = makeScheduledWorkflow('name: Version B');
+      let storedWorkflow: EsWorkflow = workflowA;
+      const getWorkflow = jest.fn(async () => storedWorkflow);
+
+      const saveAReachedSchedule = createDeferred();
+      const releaseSaveA = createDeferred();
+      let pauseFirstRemoveOrSchedule = true;
+
+      const { tasks, taskManager } = createInMemoryTaskManager({
+        onRemoveIfExists: async () => {
+          if (pauseFirstRemoveOrSchedule) {
+            pauseFirstRemoveOrSchedule = false;
+            saveAReachedSchedule.resolve();
+            await releaseSaveA.promise;
+          }
+        },
+        onSchedule: async () => {
+          if (pauseFirstRemoveOrSchedule) {
+            pauseFirstRemoveOrSchedule = false;
+            saveAReachedSchedule.resolve();
+            await releaseSaveA.promise;
+          }
+        },
+      });
+      const realScheduler = new WorkflowTaskScheduler(logger, taskManager);
+
+      const saveAPromise = syncSchedulerAfterSave({
+        workflowId: 'wf-1',
+        spaceId: 'default',
+        savedYaml: workflowA.yaml,
+        request: mockRequest,
+        getWorkflow,
+        taskScheduler: realScheduler,
+        logger,
+      });
+      await saveAReachedSchedule.promise;
+
+      storedWorkflow = workflowB;
+      await syncSchedulerAfterSave({
+        workflowId: 'wf-1',
+        spaceId: 'default',
+        savedYaml: workflowB.yaml,
+        request: mockRequest,
+        getWorkflow,
+        taskScheduler: realScheduler,
+        logger,
+      });
+
+      releaseSaveA.resolve();
+      await saveAPromise;
+
+      expect(tasks.get(taskId)?.params?.definitionHash).toBe(computeDefinitionBinding(workflowB));
+    });
+
+    it('keeps Save B task when Save A pauses after reading workflowA and before reading existingTask', async () => {
+      const workflowA = makeScheduledWorkflow('name: Version A');
+      const workflowB = makeScheduledWorkflow('name: Version B');
+      let storedWorkflow: EsWorkflow = workflowA;
+      const getWorkflow = jest.fn(async () => storedWorkflow);
+
+      const saveAReachedGet = createDeferred();
+      const releaseSaveA = createDeferred();
+
+      const { tasks, taskManager } = createInMemoryTaskManager({
+        onGet: async (_id, callNumber) => {
+          if (callNumber === 1) {
+            saveAReachedGet.resolve();
+            await releaseSaveA.promise;
+          }
+        },
+      });
+      const realScheduler = new WorkflowTaskScheduler(logger, taskManager);
+
+      const saveAPromise = syncSchedulerAfterSave({
+        workflowId: 'wf-1',
+        spaceId: 'default',
+        savedYaml: workflowA.yaml,
+        request: mockRequest,
+        getWorkflow,
+        taskScheduler: realScheduler,
+        logger,
+      });
+      await saveAReachedGet.promise;
+
+      storedWorkflow = workflowB;
+      await syncSchedulerAfterSave({
+        workflowId: 'wf-1',
+        spaceId: 'default',
+        savedYaml: workflowB.yaml,
+        request: mockRequest,
+        getWorkflow,
+        taskScheduler: realScheduler,
+        logger,
+      });
+
+      releaseSaveA.resolve();
+      await saveAPromise;
+
+      expect(tasks.get(taskId)?.params?.definitionHash).toBe(computeDefinitionBinding(workflowB));
+    });
+
+    it('does not leave a resurrected task when Save B disables the workflow while Save A pauses before schedule', async () => {
+      const workflowA = makeScheduledWorkflow('name: Version A');
+      const workflowB = makeScheduledWorkflow('name: Disabled B', { enabled: false });
+      let storedWorkflow: EsWorkflow = workflowA;
+      const getWorkflow = jest.fn(async () => storedWorkflow);
+
+      const saveAReachedSchedule = createDeferred();
+      const releaseSaveA = createDeferred();
+
+      const { tasks, taskManager } = createInMemoryTaskManager({
+        onSchedule: async (_task, callNumber) => {
+          if (callNumber === 1) {
+            saveAReachedSchedule.resolve();
+            await releaseSaveA.promise;
+          }
+        },
+      });
+      const realScheduler = new WorkflowTaskScheduler(logger, taskManager);
+
+      const saveAPromise = syncSchedulerAfterSave({
+        workflowId: 'wf-1',
+        spaceId: 'default',
+        savedYaml: workflowA.yaml,
+        request: mockRequest,
+        getWorkflow,
+        taskScheduler: realScheduler,
+        logger,
+      });
+      await saveAReachedSchedule.promise;
+
+      storedWorkflow = workflowB;
+      await syncSchedulerAfterSave({
+        workflowId: 'wf-1',
+        spaceId: 'default',
+        savedYaml: workflowB.yaml,
+        request: mockRequest,
+        getWorkflow,
+        taskScheduler: realScheduler,
+        logger,
+      });
+
+      releaseSaveA.resolve();
+      await saveAPromise;
+
+      expect(tasks.get(taskId)).toBeUndefined();
+    });
+
+    it('does not delete Save B task when Save A disables the workflow and pauses before unscheduling', async () => {
+      const workflowInitial = makeScheduledWorkflow('name: Initial');
+      const workflowA = makeScheduledWorkflow('name: Disabled A', { enabled: false });
+      const workflowB = makeScheduledWorkflow('name: Enabled B', { enabled: true });
+      let storedWorkflow: EsWorkflow = workflowInitial;
+      const getWorkflow = jest.fn(async () => storedWorkflow);
+
+      const saveAReachedRemove = createDeferred();
+      const releaseSaveA = createDeferred();
+      let pauseNextRemove = false;
+
+      const { tasks, taskManager } = createInMemoryTaskManager({
+        onRemoveIfExists: async () => {
+          if (pauseNextRemove) {
+            pauseNextRemove = false;
+            saveAReachedRemove.resolve();
+            await releaseSaveA.promise;
+          }
+        },
+      });
+      const realScheduler = new WorkflowTaskScheduler(logger, taskManager);
+
+      await syncSchedulerAfterSave({
+        workflowId: 'wf-1',
+        spaceId: 'default',
+        savedYaml: workflowInitial.yaml,
+        request: mockRequest,
+        getWorkflow,
+        taskScheduler: realScheduler,
+        logger,
+      });
+
+      storedWorkflow = workflowA;
+      pauseNextRemove = true;
+      const saveAPromise = syncSchedulerAfterSave({
+        workflowId: 'wf-1',
+        spaceId: 'default',
+        savedYaml: workflowA.yaml,
+        request: mockRequest,
+        getWorkflow,
+        taskScheduler: realScheduler,
+        logger,
+      });
+      await saveAReachedRemove.promise;
+
+      storedWorkflow = workflowB;
+      await syncSchedulerAfterSave({
+        workflowId: 'wf-1',
+        spaceId: 'default',
+        savedYaml: workflowB.yaml,
+        request: mockRequest,
+        getWorkflow,
+        taskScheduler: realScheduler,
+        logger,
+      });
+
+      releaseSaveA.resolve();
+      await saveAPromise;
+
+      expect(tasks.get(taskId)?.params?.definitionHash).toBe(computeDefinitionBinding(workflowB));
+    });
   });
 });

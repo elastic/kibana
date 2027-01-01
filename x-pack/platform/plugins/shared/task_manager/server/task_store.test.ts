@@ -4104,6 +4104,24 @@ describe('TaskStore', () => {
       );
       expect(await firstErrorPromise).toMatchInlineSnapshot(`[Error: Failure]`);
     });
+
+    test('passes version to saved objects delete when options.version matches the stored task', async () => {
+      savedObjectsClient.get.mockResolvedValueOnce(mockTask);
+      await store.remove('task1', { version: '123' });
+      expect(savedObjectsClient.delete).toHaveBeenCalledWith('task', 'task1', {
+        refresh: false,
+        version: '123',
+      });
+      expect(invalidationSoClientMock.bulkCreate).toHaveBeenCalledTimes(1);
+    });
+
+    test('throws conflict without invalidating API keys or deleting when options.version does not match', async () => {
+      savedObjectsClient.get.mockResolvedValueOnce(mockTask);
+      const err = await store.remove('task1', { version: 'stale-version' }).catch((e) => e);
+      expect(SavedObjectsErrorHelpers.isConflictError(err)).toBe(true);
+      expect(invalidationSoClientMock.bulkCreate).not.toHaveBeenCalled();
+      expect(savedObjectsClient.delete).not.toHaveBeenCalled();
+    });
   });
 
   describe('bulkRemove', () => {

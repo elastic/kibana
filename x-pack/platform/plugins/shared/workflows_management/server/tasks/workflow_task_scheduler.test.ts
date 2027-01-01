@@ -390,6 +390,80 @@ describe('WorkflowTaskScheduler', () => {
       });
     });
 
+    describe('versioned removal and staleness guards', () => {
+      const notFound = () => SavedObjectsErrorHelpers.createGenericNotFoundError('task', taskId);
+      const conflict = () => SavedObjectsErrorHelpers.createConflictError('task', taskId);
+
+      it('passes existingTask.version to removeIfExists and throws ConcurrentScheduleUpdateError on 409', async () => {
+        const mockTm = makeMockTaskManager();
+        mockTm.get.mockResolvedValueOnce(makeTaskInstance(taskId, { version: 'v1' }));
+        mockTm.removeIfExists.mockRejectedValueOnce(conflict());
+        const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+
+        await expect(
+          scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest)
+        ).rejects.toBeInstanceOf(ConcurrentScheduleUpdateError);
+
+        expect(mockTm.removeIfExists).toHaveBeenCalledWith(taskId, { version: 'v1' });
+        expect(mockTm.schedule).not.toHaveBeenCalled();
+        expect(mockLogger.error).not.toHaveBeenCalled();
+      });
+
+      it('skips removeIfExists when no task existed at read time', async () => {
+        const mockTm = makeMockTaskManager();
+        mockTm.get.mockRejectedValueOnce(notFound());
+        const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+
+        await scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest);
+
+        expect(mockTm.removeIfExists).not.toHaveBeenCalled();
+        expect(mockTm.schedule).toHaveBeenCalledTimes(1);
+      });
+
+      it('skips removeIfExists and schedule when isStillCurrent returns false after reading existingTask', async () => {
+        const mockTm = makeMockTaskManager();
+        mockTm.get.mockResolvedValueOnce(makeTaskInstance(taskId, { version: 'v2' }));
+        const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+
+        await scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest, {
+          isStillCurrent: async () => false,
+        });
+
+        expect(mockTm.removeIfExists).not.toHaveBeenCalled();
+        expect(mockTm.schedule).not.toHaveBeenCalled();
+      });
+
+      it('removes only its own newly created task version when isStillCurrent returns false after schedule', async () => {
+        const mockTm = makeMockTaskManager();
+        mockTm.get.mockRejectedValueOnce(notFound());
+        mockTm.schedule.mockResolvedValueOnce(makeTaskInstance(taskId, { version: 'v3' }));
+        const isStillCurrent = jest.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+        const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+
+        await scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest, {
+          isStillCurrent,
+        });
+
+        expect(mockTm.removeIfExists).toHaveBeenCalledTimes(1);
+        expect(mockTm.removeIfExists).toHaveBeenCalledWith(taskId, { version: 'v3' });
+      });
+
+      it('ignores 409 when cleaning up a superseded task already replaced by a newer save', async () => {
+        const mockTm = makeMockTaskManager();
+        mockTm.get.mockRejectedValueOnce(notFound());
+        mockTm.schedule.mockResolvedValueOnce(makeTaskInstance(taskId, { version: 'v3' }));
+        mockTm.removeIfExists.mockRejectedValueOnce(conflict());
+        const isStillCurrent = jest.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+        const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+
+        await expect(
+          scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest, {
+            isStillCurrent,
+          })
+        ).resolves.toEqual([taskId]);
+      });
+    });
+
     describe('the next run of a replaced task', () => {
       const scheduledAt = new Date('2030-01-01T00:00:00.000Z');
       const runAt = new Date('2030-01-01T00:20:00.000Z');

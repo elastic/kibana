@@ -15,9 +15,17 @@ import type { TaskStore } from '../task_store';
  * @param taskStore
  * @param taskId
  */
-export async function removeIfExists(taskStore: TaskStore, taskId: string) {
+export async function removeIfExists(
+  taskStore: TaskStore,
+  taskId: string,
+  options?: { version?: string }
+) {
   try {
-    await taskStore.remove(taskId);
+    if (options !== undefined) {
+      await taskStore.remove(taskId, options);
+    } else {
+      await taskStore.remove(taskId);
+    }
   } catch (err) {
     if (!SavedObjectsErrorHelpers.isNotFoundError(err)) {
       throw err;

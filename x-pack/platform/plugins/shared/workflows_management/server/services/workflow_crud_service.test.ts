@@ -3043,7 +3043,9 @@ describe('WorkflowCrudService', () => {
         { overwrite: true }
       );
 
-      expect(taskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1');
+      expect(taskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1', {
+        isStillCurrent: expect.any(Function),
+      });
       expect(taskScheduler.updateWorkflowTasks).not.toHaveBeenCalled();
     });
 
@@ -3092,7 +3094,8 @@ describe('WorkflowCrudService', () => {
       expect(taskScheduler.updateWorkflowTasks).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'wf-1' }),
         'default',
-        request
+        request,
+        { isStillCurrent: expect.any(Function) }
       );
       expect(taskScheduler.unscheduleWorkflowTasks).not.toHaveBeenCalled();
     });
@@ -3179,7 +3182,9 @@ describe('WorkflowCrudService', () => {
         { overwrite: true }
       );
 
-      expect(taskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1');
+      expect(taskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1', {
+        isStillCurrent: expect.any(Function),
+      });
       expect(taskScheduler.updateWorkflowTasks).not.toHaveBeenCalled();
     });
 
@@ -3695,7 +3700,8 @@ describe('WorkflowCrudService', () => {
       expect(taskScheduler.updateWorkflowTasks).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'wf-1', tags: ['new'] }),
         'default',
-        request
+        request,
+        { isStillCurrent: expect.any(Function) }
       );
       expect(taskScheduler.unscheduleWorkflowTasks).not.toHaveBeenCalled();
     });
@@ -4474,7 +4480,9 @@ describe('WorkflowCrudService', () => {
         isManaged: false,
       });
 
-      expect(taskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1');
+      expect(taskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1', {
+        isStillCurrent: expect.any(Function),
+      });
       expect(client.index).toHaveBeenCalled();
       expect(client.index.mock.invocationCallOrder[0]).toBeLessThan(
         taskScheduler.unscheduleWorkflowTasks.mock.invocationCallOrder[0]
@@ -4658,7 +4666,9 @@ describe('WorkflowCrudService', () => {
         isManaged: false,
       });
 
-      expect(taskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1');
+      expect(taskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1', {
+        isStillCurrent: expect.any(Function),
+      });
       expect(taskScheduler.updateWorkflowTasks).not.toHaveBeenCalled();
     });
   });
@@ -4896,7 +4906,8 @@ describe('WorkflowCrudService administrator writes', () => {
         expect(taskScheduler.updateWorkflowTasks).toHaveBeenCalledWith(
           expect.objectContaining({ id: 'scheduled' }),
           'default',
-          request
+          request,
+          { isStillCurrent: expect.any(Function) }
         );
         expect(client.index).toHaveBeenCalledWith(
           expect.objectContaining({ document: expect.objectContaining({ owner_id: 'owner' }) })

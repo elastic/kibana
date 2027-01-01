@@ -609,9 +609,10 @@ export class TaskManagerPlugin implements Plugin<
         taskStore.aggregate(opts),
       get: (id: string) => taskStore.get(id),
       bulkGet: (...args) => taskStore.bulkGet(...args),
-      remove: (id: string) => taskStore.remove(id),
+      remove: (id: string, options?: { version?: string }) => taskStore.remove(id, options),
       bulkRemove: (ids: string[]) => taskStore.bulkRemove(ids),
-      removeIfExists: (id: string) => removeIfExists(taskStore, id),
+      removeIfExists: (id: string, options?: { version?: string }) =>
+        removeIfExists(taskStore, id, options),
       schedule: (...args) => taskScheduling.schedule(...args),
       bulkSchedule: (...args) => taskScheduling.bulkSchedule(...args),
       ensureScheduled: (...args) => taskScheduling.ensureScheduled(...args),
