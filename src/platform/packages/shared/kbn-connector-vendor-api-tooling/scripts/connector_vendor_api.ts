@@ -39,6 +39,7 @@ import {
   surfaceDrift,
 } from '../src/drift_checking/handle_detected_drift/surface_drift';
 import { updateVendorApi } from '../src/record_connectors/record/update_vendor_api';
+import { updateFixerAllowedHosts } from '../src/record_connectors/record/update_fixer_allowed_hosts';
 import { errorMessage } from '../src/emulator/schema/error_message';
 import { hasManifest, MANIFEST } from '../src/shared/common/vendor_api_files';
 import { HttpStatusError } from '../src/shared/spec/http_status_error';
@@ -130,6 +131,18 @@ run(
   async ({ log, flagsReader }) => {
     const check = flagsReader.boolean('check');
     const refresh = flagsReader.boolean('refresh');
+    // A new or moved spec URL changes the update-connector fixer's firewall allowlist, which the
+    // lock validation checks. The drift pipeline regenerates it once for all connectors instead.
+    const syncFixerAllowedHosts = async () => {
+      if (flagsReader.boolean('skip-fixer-hosts')) {
+        return;
+      }
+      try {
+        await updateFixerAllowedHosts({ repoRoot: REPO_ROOT, log });
+      } catch (error) {
+        throw createFailError(errorMessage(error));
+      }
+    };
     const sources = Object.fromEntries(
       (flagsReader.arrayOfStrings('source') ?? []).map((flag) => parseNamed('source', flag, 'url'))
     );
@@ -388,6 +401,7 @@ run(
         log.info(
           `Added the sources to ${path.relative(REPO_ROOT, path.join(directory, MANIFEST))}`
         );
+        await syncFixerAllowedHosts();
       }
       if (problems.length > 0) {
         throw createFailError(problems.join('\n'));
@@ -437,6 +451,10 @@ run(
     for (const file of changed) {
       const relative = path.relative(REPO_ROOT, path.join(directory, file));
       log.info(`${check ? 'Out of date' : 'Updated'}: ${relative}`);
+    }
+    // Before reporting problems: the manifest is written even when recording finds some
+    if (!check && changed.includes(MANIFEST)) {
+      await syncFixerAllowedHosts();
     }
     if (problems.length > 0) {
       throw createFailError(
@@ -501,6 +519,7 @@ run(
         'portability',
         'json',
         'dry-run',
+        'skip-fixer-hosts',
       ],
       help: `
         --connector  Connector metadata.id, for example datadog or .datadog (required unless --inspect,
@@ -560,6 +579,8 @@ run(
         --json       With --coverage or --portability, write all the documents as one JSON array instead of one
                      document per line (NDJSON)
         --dry-run    With --surface, read the issues but only log what would be written
+        --skip-fixer-hosts  Don't update the update-connector fixer's allowed hosts and lock file
+                     when manifest.json changes (the drift pipeline updates them once per run)
         --summary    With --surface, where to write the summary
                      (default target/connector_vendor_api/drift_summary.json)
         --refresh-pr-body  Write the refresh PR's description for the --report to this file, as

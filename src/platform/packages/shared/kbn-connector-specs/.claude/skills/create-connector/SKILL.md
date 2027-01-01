@@ -352,9 +352,11 @@ snapshot of the vendor's spec, so the connector is checked offline against it on
 "Vendor API artifacts" in the [`@kbn/connector-vendor-api-tooling` README](../../../../kbn-connector-vendor-api-tooling/README.md) for the file formats.
 
 A new or moved spec URL in `manifest.json` changes the firewall allowlist of the `update-connector-fixer`
-workflow. When the `Validate agentic workflow locks` check fails on it, run
-`node .github/scripts/connector_spec_hosts.js --write .github/workflows/update-connector-fixer.md`, then
-`node scripts/ensure_gh_aw_version.js && gh aw compile update-connector-fixer --no-check-update`, and commit both files and the lock file.
+workflow. `node scripts/connector_vendor_api` updates it whenever it writes `manifest.json`: it regenerates
+the hosts in `.github/workflows/update-connector-fixer.md` and recompiles `update-connector-fixer.lock.yml`
+with the pinned gh-aw. Commit both with the connector whenever they change. If recompiling fails, the
+script says so and prints the command to run; the `Validate agentic workflow locks` check fails until
+both files are updated.
 
 1. **Record.** The sources you inspected in Step 1 are already in `manifest.json`, so run:
 
