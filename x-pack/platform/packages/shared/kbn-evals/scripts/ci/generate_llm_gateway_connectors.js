@@ -24,6 +24,11 @@
 
 const { writeFileSync } = require('fs');
 const { slugifyId } = require('./slugify_id');
+const {
+  addReasoningEffortVariants,
+  parseModelGroup,
+  splitReasoningEffortVariantId,
+} = require('./connector_matching');
 
 function warnUnsupported(requested, allowedModels, skipped) {
   skipped.push(requested);
@@ -88,12 +93,14 @@ function parseModelList(raw) {
     .filter(Boolean);
 }
 
+// LLM Gateway groups and native ids to resolve against GET /models, EIS groups dropped and any
+// `@<level>` stripped: a variant resolves to the same model as its base; the effort is added back
+// by `addReasoningEffortVariants` once the base definition exists.
 function filterRequestedModels(models) {
-  return models.filter((m) => {
-    if (!m) return false;
-    if (m.startsWith('eis/')) return false;
-    return true;
-  });
+  const bases = models
+    .filter((m) => m && !m.startsWith('eis/'))
+    .map((m) => parseModelGroup(m).base);
+  return [...new Set(bases)];
 }
 
 async function httpJson(url, token) {
@@ -193,9 +200,13 @@ async function generateLlmGatewayConnectors({
   const isSupported = (name) => allowedKeys.has(modelKey(name));
 
   const rawList = parseModelList(modelsRaw);
-  const evalConnectorId = String(evaluationConnectorId).trim();
+  // A judge named as a variant (`llm-gateway-x-effort-high`) needs its base resolved and the variant
+  // generated like any other `<group>@<level>` request.
+  const { baseId: evalConnectorId, reasoningEffort: judgeEffort } = splitReasoningEffortVariantId(
+    String(evaluationConnectorId).trim()
+  );
   if (rawList.length > 0 && evalConnectorId.startsWith('llm-gateway-')) {
-    rawList.push(evalConnectorId);
+    rawList.push(judgeEffort ? `${evalConnectorId}@${judgeEffort}` : evalConnectorId);
   }
 
   const requested = filterRequestedModels(rawList);
@@ -259,7 +270,7 @@ async function generateLlmGatewayConnectors({
 
   const chatUrl = `${baseUrl}/chat/completions`;
   const connectors = {};
-  for (const modelId of resolved) {
+  for (const modelId of [...new Set(resolved)]) {
     const connectorId = `llm-gateway-${slugifyId(modelId)}`;
     connectors[connectorId] = {
       name: `LLM Gateway ${modelId}`,
@@ -277,7 +288,7 @@ async function generateLlmGatewayConnectors({
       },
     };
   }
-  return connectors;
+  return addReasoningEffortVariants(connectors, rawList);
 }
 
 async function main() {

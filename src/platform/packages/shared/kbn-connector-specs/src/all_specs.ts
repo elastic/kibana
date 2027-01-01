@@ -144,4 +144,5 @@ export * from './specs/qualys/qualys';
 export * from './specs/nvd/nvd';
 export * from './specs/check_point_firewall/check_point_firewall';
 export * from './specs/upwind/upwind';
+export * from './specs/proofpoint_tap/proofpoint_tap';
 export * from './specs/itop/itop';
