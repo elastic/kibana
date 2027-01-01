@@ -14,6 +14,9 @@ jest.mock('./use_connectors');
 
 const mockUseConnectors = useConnectors as jest.Mock;
 
+const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
+const futureEolDate = new Date(Date.now() + ONE_YEAR_MS).toISOString().slice(0, 10);
+
 describe('useDefaultModelValidation', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -112,7 +115,7 @@ describe('useDefaultModelValidation', () => {
       data: [
         {
           connectorId: 'deprecated-model',
-          metadata: { heuristics: { status: 'deprecated', end_of_life_date: '2027-01-01' } },
+          metadata: { heuristics: { status: 'deprecated', end_of_life_date: futureEolDate } },
         },
       ],
       isLoading: false,
