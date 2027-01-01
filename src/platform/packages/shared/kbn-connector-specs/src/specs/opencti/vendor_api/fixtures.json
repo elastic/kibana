@@ -1,0 +1,16 @@
+{
+  "createObservable": {
+    "input": [
+      { "type": "IPv4-Addr", "value": "203.0.113.7" },
+      {
+        "type": "StixFile",
+        "hashes": [
+          {
+            "algorithm": "SHA-256",
+            "hash": "5708078044029788ac128a0da604860eb498087f4a1289101159805fc996393f"
+          }
+        ]
+      }
+    ]
+  }
+}

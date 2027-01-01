@@ -34,11 +34,16 @@ const hasField = (input: ActionDefinition['input'], field: string): boolean => {
   return schema.properties?.[field] !== undefined;
 };
 
-/** The issues an input raises at the field, leaving out those for the fields it doesn't give. */
+/**
+ * The issues an input raises at the field, or at an element of it when the field is an array,
+ * leaving out those for the fields it doesn't give.
+ */
 const issuesAt = (input: ActionDefinition['input'], field: string, value: unknown) =>
   input
     ?.safeParse({ [field]: value })
-    .error?.issues.filter(({ path }) => path.join('.') === field) ?? [];
+    .error?.issues.filter(
+      ({ path }) => path[0] === field && path.slice(1).every((key) => typeof key === 'number')
+    ) ?? [];
 
 /**
  * Checks each format on every action of the connector whose input has the field, so a connector's

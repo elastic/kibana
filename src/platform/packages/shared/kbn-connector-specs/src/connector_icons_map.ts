@@ -731,4 +731,8 @@ export const ConnectorIconsMap: Map<
         import(/* webpackChunkName: "connectorIconproofpointtap" */ './specs/proofpoint_tap/icon')
     ),
   ],
+  [
+    '.opencti',
+    lazy(() => import(/* webpackChunkName: "connectorIconOpencti" */ './specs/opencti/icon')),
+  ],
 ]);
