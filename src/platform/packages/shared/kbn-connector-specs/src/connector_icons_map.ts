@@ -725,6 +725,13 @@ export const ConnectorIconsMap: Map<
   ],
   ['.ssf', lazy(() => import(/* webpackChunkName: "connectorIconSsf" */ './specs/ssf/icon'))],
   [
+    '.proofpoint_tap',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconproofpointtap" */ './specs/proofpoint_tap/icon')
+    ),
+  ],
+  [
     '.centreon_infra_monitoring',
     lazy(
       () =>
