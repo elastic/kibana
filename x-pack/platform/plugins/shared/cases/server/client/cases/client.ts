@@ -204,7 +204,8 @@ export interface CasesSubClient {
    */
   bulkGetObservables(params: BulkGetObservablesRequest): Promise<Observable[]>;
   /**
-   * Returns a page of the case's observables from both stores, sorted and filtered
+   * Returns a page of the case's observables from both stores, sorted and filtered, optionally to
+   * the ones another case also holds
    */
   findObservables(caseId: string, params: FindObservablesRequest): Promise<FindObservablesResponse>;
   /**
@@ -337,7 +338,7 @@ export const createCasesSubClient = (
     bulkGetObservables: (params: BulkGetObservablesRequest) =>
       bulkGetObservables(params, clientArgs),
     findObservables: (caseId: string, params: FindObservablesRequest) =>
-      findObservables(caseId, params, clientArgs),
+      findObservables(caseId, params, clientArgs, casesClient),
     getAllObservables: (params: GetAllObservablesRequest) =>
       getAllObservables(params, clientArgs, casesClient),
     getApplicableFields: (params: GetApplicableFieldsParams) =>

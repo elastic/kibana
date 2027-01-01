@@ -32,6 +32,16 @@ export const findObservablesRoute = createCasesRoute({
     }),
     body: schema.object({
       perPage: schema.maybe(schema.number({ min: 1, max: MAX_OBSERVABLES_FIND_PER_PAGE })),
+      inCommonWithCaseId: schema.maybe(
+        schema.string({
+          minLength: 1,
+          maxLength: MAX_CASE_ID_LENGTH,
+          meta: {
+            description:
+              'The ID of another case. Returns only the observables whose type key and value that case also holds. The user must be able to read both cases.',
+          },
+        })
+      ),
       cursor: schema.maybe(schema.string({ maxLength: MAX_OBSERVABLES_CURSOR_LENGTH })),
       sortField: schema.maybe(
         schema.oneOf(

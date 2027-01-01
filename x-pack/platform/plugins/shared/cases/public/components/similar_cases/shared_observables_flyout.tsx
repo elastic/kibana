@@ -29,7 +29,6 @@ import {
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { KbnInfoCallout } from '@kbn/ui-callout';
 
 import type { SimilarCaseUI } from '../../../common/ui/types';
 import { useGetCaseConfiguration } from '../../containers/configure/use_get_case_configuration';
@@ -43,7 +42,7 @@ import * as i18n from './translations';
 
 const TEST_SUBJ = 'similar-cases-shared-observables-flyout';
 
-/** Waits for typing to pause, so a search that later runs on the server sends one request. */
+/** Waits for typing to pause, so a search sends one request. */
 const SEARCH_DEBOUNCE_MS = 300;
 
 const getRowTestSubj = ({ typeLabel, value }: SharedObservable) => `${typeLabel}:${value}`;
@@ -99,10 +98,6 @@ export const SharedObservablesFlyout = ({
     []
   );
 
-  // Only the listed observables are searched while the list is partial, so say so.
-  const noMatchesMessage = list.isPartial
-    ? i18n.NO_MATCHING_LISTED_SHARED_OBSERVABLES(list.reachable)
-    : i18n.NO_MATCHING_SHARED_OBSERVABLES;
   const showsNoMatches = !list.isLoading && !list.isError && list.total === 0;
 
   const columns = useMemo<Array<EuiBasicTableColumn<SharedObservable>>>(
@@ -182,18 +177,6 @@ export const SharedObservablesFlyout = ({
         </EuiText>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
-        {list.isPartial && (
-          <>
-            <KbnInfoCallout
-              size="s"
-              title={i18n.ONLY_FIRST_SHARED_LISTED(list.reachable)}
-              // Part of what the flyout shows when it opens, not the result of an action.
-              announceOnMount={false}
-              data-test-subj={`${TEST_SUBJ}-partial`}
-            />
-            <EuiSpacer size="m" />
-          </>
-        )}
         <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
           <EuiFlexItem>
             <EuiFieldSearch
@@ -231,12 +214,14 @@ export const SharedObservablesFlyout = ({
             rowProps={rowProps}
             loading={list.isFetching}
             error={list.isError ? i18n.SHARED_OBSERVABLES_LOAD_ERROR : undefined}
-            noItemsMessage={noMatchesMessage}
+            noItemsMessage={i18n.NO_MATCHING_SHARED_OBSERVABLES}
             data-test-subj={`${TEST_SUBJ}-table`}
           />
         )}
         {/* The page range announces results; with none, it is gone, so announce that instead. */}
-        <EuiScreenReaderLive>{showsNoMatches ? noMatchesMessage : ''}</EuiScreenReaderLive>
+        <EuiScreenReaderLive>
+          {showsNoMatches ? i18n.NO_MATCHING_SHARED_OBSERVABLES : ''}
+        </EuiScreenReaderLive>
         {(list.total > 0 || list.hasPreviousPage) && (
           <>
             <EuiSpacer size="s" />

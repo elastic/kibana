@@ -10,8 +10,9 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithTestingProviders } from '../../common/mock';
 import { SimilarCasesTable, type SimilarCasesTableProps } from './table';
-import { mockCase, mockSimilarObservables } from '../../containers/mock';
+import { mockCase, mockObservables, mockSimilarObservables } from '../../containers/mock';
 import { useGetCaseConfiguration } from '../../containers/configure/use_get_case_configuration';
+import { useFindCaseObservables } from '../../containers/use_find_case_observables';
 import { useBulkGetUserProfiles } from '../../containers/user_profiles/use_bulk_get_user_profiles';
 import { userProfiles, userProfilesMap } from '../../containers/user_profiles/api.mock';
 import { useCaseConfigureResponse } from '../configure_cases/__mock__';
@@ -23,6 +24,7 @@ import { FieldType } from '../../../common/types/domain/template/fields';
 import type { InlineField } from '../../../common/types/domain/template/fields';
 
 jest.mock('../../containers/configure/use_get_case_configuration');
+jest.mock('../../containers/use_find_case_observables');
 jest.mock('../../containers/user_profiles/use_bulk_get_user_profiles');
 jest.mock('../../containers/configure/use_get_supported_action_connectors');
 jest.mock('../all_cases/hooks/use_global_inline_fields');
@@ -33,6 +35,7 @@ jest.mock('../../common/lib/kibana', () => ({
 }));
 
 const useGetCaseConfigurationMock = useGetCaseConfiguration as jest.Mock;
+const useFindCaseObservablesMock = useFindCaseObservables as jest.Mock;
 const useBulkGetUserProfilesMock = useBulkGetUserProfiles as jest.Mock;
 const useGetSupportedActionConnectorsMock = useGetSupportedActionConnectors as jest.Mock;
 const useGlobalInlineFieldsMock = useGlobalInlineFields as jest.Mock;
@@ -65,6 +68,14 @@ describe('SimilarCasesTable', () => {
 
   beforeEach(() => {
     useGetCaseConfigurationMock.mockReturnValue(useCaseConfigureResponse);
+    // The flyout lists what the case shares with the source case from the list route.
+    useFindCaseObservablesMock.mockReturnValue({
+      data: { observables: [mockObservables[0]], total: 1, cursor: null },
+      isInitialLoading: false,
+      isFetching: false,
+      isError: false,
+      isPreviousData: false,
+    });
     useBulkGetUserProfilesMock.mockReturnValue({ data: new Map() });
     useGetSupportedActionConnectorsMock.mockReturnValue({ data: [] });
     useCasesConfigMock.mockReturnValue({ templatesEnabled: false });

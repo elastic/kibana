@@ -59,6 +59,8 @@ export default ({ loadTestFile, getService }: FtrProviderContext): void => {
     loadTestFile(require.resolve('./internal/bulk_create_observables'));
     // the case view lists observables of both stores a page at a time
     loadTestFile(require.resolve('./internal/find_observables'));
+    // the similar cases flyout lists the observables a case shares with another a page at a time
+    loadTestFile(require.resolve('./internal/find_shared_observables'));
     // the cases list search finds cases by observable value in both stores
     loadTestFile(require.resolve('./internal/search_cases_by_observable'));
     // similar cases match on observables of both stores
