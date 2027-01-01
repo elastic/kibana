@@ -373,10 +373,10 @@ actual documented behavior — flag them even without live access to the API, ba
 
 ### LLM Descriptions and Skill Content
 
-- **`scope` classified from the action name instead of the documented side effect**: Every `isTool: true`
-  action needs an explicit `scope`, and it must reflect what the request does to the service. `scope` is
-  the signal an orchestration layer uses to decide whether an action is safe during read-only
-  exploration, so a mutating operation marked `read` is the worst case.
+- **`scope` classified from the action name instead of the documented side effect**: Every action needs an
+  explicit `scope`, and it must reflect what the request does to the service. A new connector starts with
+  its `read` actions enabled, and `scope` is the signal an orchestration layer uses to decide whether an
+  action is safe during read-only exploration, so a mutating operation marked `read` is the worst case.
 
   A read-sounding name is not evidence of a read: `listSyncFunctionTriggers` is a `POST` that
   re-synchronizes an app's deployed trigger metadata, and shipped as `scope: 'read'`.
@@ -393,6 +393,10 @@ actual documented behavior — flag them even without live access to the API, ba
   caller-chosen key and replaces any existing value there is an overwrite: Bitbucket's
   `createCommitBuildStatus` can replace a failing status with a passing one under the same key. Flag it
   when marked `write`.
+- **Same operation, different `scope`**: Compare each action with the "Same operation, same scope" table in
+  `create-connector/reference/connector-patterns.md`, and with the same operation in other connectors.
+  Flag a difference. Sophos `isolateEndpoint` shipped as `write` while the same operation is `destroy` in
+  CrowdStrike, SentinelOne and Defender for Endpoint.
 - **`skill` recipes that the actions cannot perform**: For each step of each pattern in `skill`, find the
   action it names and the output field it reads. Flag a step whose action does not return that field. The
   Bitbucket merge recipe said to check statuses via `getPullRequest`, which has no status fields.
@@ -404,9 +408,17 @@ actual documented behavior — flag them even without live access to the API, ba
   assumption was corrected — the action `description`, the `scope`, the test mock, the auth `helpText`,
   the `skill` text, and the docs page. A description rewritten alone, with the scope and mock left behind,
   has shipped before. Grep the connector directory and its docs page for the disproven claim.
-- **`isTool`**: Actions intended for AI agent use should set `isTool: true` (the default is `false`, which hides the
-  action from Agent Builder). Most actions should be tools. Flag actions that are missing `isTool: true` unless there
-  is a clear reason to hide them (e.g. destructive or admin-only operations).
+- **`isTool`**: `isTool: false` (the default) hides an action from Agent Builder, even from an admin who wants to
+  enable it. It is only for the two reasons in the `isTool` section of
+  `create-connector/reference/connector-patterns.md`: the action exposes a secret, or it is catastrophic. Check both
+  directions:
+  - Flag an `isTool: false` without a comment that gives one of these reasons. "Destructive" or "admin-only" is not
+    enough: `scope` keeps such an action off until an admin opts in.
+  - Flag an `isTool: true` action that meets one of them. Read what the handler returns, `read` actions included: a
+    response with a key, token or kubeconfig is a blocker.
+  - Flag a change from `isTool: false` to `true` that does not explain why neither reason applies.
+- **`destroy` descriptions**: The admin reads the `description` to decide whether to enable the action. Flag a
+  `destroy` action that does not say what it changes and whether it can be undone.
 - Every action has a `description` field that clearly explains its purpose, when to use it, and what it returns.
   Flag actions with missing, vague, or generic descriptions that would not help an LLM choose the right action.
 - **Action descriptions must be plain strings** — they are for LLM consumption only and should NOT use `i18n.translate()`.
@@ -631,7 +643,7 @@ Report documentation issues alongside code issues.
   `create-connector/reference/pr-validation-table.md`) lists each action with its vendor operation and
   the question it answers, says whether the user confirmed the set, and gives a reason for each notable
   operation left out. Flag a PR without it, an action that answers no question a user would ask, a
-  destructive or admin action exposed as a tool without a reason, and a set marked unconfirmed (it needs
+  `destroy` action without a use case that needs it, and a set marked unconfirmed (it needs
   the user's sign-off before merge). The checks below then judge the set itself.
 - **Discovery / metadata tools**: The tool set should include at least one tool that helps an agent orient itself —
   e.g. `who_am_i`, `get_current_user`, `list_projects`, `get_table_schema`, `list_spaces`. Without these, an agent

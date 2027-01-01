@@ -77,11 +77,17 @@ describe('AzureFunctions', () => {
     expect(AzureFunctions.metadata.supportedFeatureIds).toEqual(['workflows', 'agentBuilder']);
   });
 
-  it('exposes every action as an agent-discoverable tool with a scope', () => {
+  it('exposes every action to agents except the ones that return keys', () => {
+    const hiddenActions = Object.keys(AzureFunctions.actions).filter(
+      (name) => !AzureFunctions.actions[name].isTool
+    );
+    expect(hiddenActions).toEqual(['listFunctionKeys', 'listHostKeys']);
+  });
+
+  it('gives every action a description and a scope', () => {
     const actionNames = Object.keys(AzureFunctions.actions);
     expect(actionNames.length).toBe(11);
     for (const name of actionNames) {
-      expect(AzureFunctions.actions[name].isTool).toBe(true);
       expect(AzureFunctions.actions[name].description).toBeTruthy();
       expect(['read', 'write', 'destroy']).toContain(AzureFunctions.actions[name].scope);
     }

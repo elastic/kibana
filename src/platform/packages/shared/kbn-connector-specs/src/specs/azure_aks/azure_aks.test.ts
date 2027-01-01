@@ -54,10 +54,11 @@ describe('AzureAks', () => {
     expect(AzureAks.metadata.id).toBe('.azure_aks');
   });
 
-  it('exposes every action as an agent-discoverable tool', () => {
-    for (const name of Object.keys(AzureAks.actions)) {
-      expect(AzureAks.actions[name].isTool).toBe(true);
-    }
+  it('exposes every action to agents except the one that returns a kubeconfig', () => {
+    const hiddenActions = Object.keys(AzureAks.actions).filter(
+      (name) => !AzureAks.actions[name].isTool
+    );
+    expect(hiddenActions).toEqual(['getClusterCredentials']);
   });
 
   describe('listSubscriptions', () => {

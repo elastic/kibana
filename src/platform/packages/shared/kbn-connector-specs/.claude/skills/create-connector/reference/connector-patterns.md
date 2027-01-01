@@ -789,18 +789,46 @@ Connectors surface three levels of natural-language guidance to AI agents: the c
 
 ### `isTool` — exposing actions to Agent Builder
 
-Set `isTool: true` on actions that should be discoverable by AI agents in Agent Builder. This is the common case — most actions should be tools. The default is `false`, so omitting it silently hides the action from agents.
+Set `isTool: true` on an action unless it meets one of the two conditions below. The default is `false`, so omitting it silently hides the action from agents.
 
-Set `isTool: false` (or omit it) for actions that exist for completeness but should not be invoked by an agent autonomously — for example, destructive operations, admin-only actions, or low-level helpers that are only useful as building blocks for other actions.
+`isTool: false` makes an action workflow-only. Agent Builder rejects it even when an admin selects it, so
+keep it for actions that no agent may ever call:
+
+| Reason | Workflow-only | Agent tool |
+|---|---|---|
+| **Exposes a secret.** The response can contain a live credential. | Read a secret value, mint a cluster token, create MFA bypass codes | The same action when the handler removes the credential, as `kubernetes.ts` does for `Secret` objects |
+| **Catastrophic.** One call can destroy or take over a whole system. | Delete a cluster, delete a secret with all its versions, wipe a device, run a command on thousands of hosts, run any SQL statement | Isolate one host, disable one user, delete one ticket, kill one process, scale a workload |
+
+- Try to remove the secret from the response first. Use `isTool: false` only when the action has no use
+  without it. A `read` action needs this check too: `read` actions are enabled on a new connector.
+- An action is not catastrophic only because it changes data, needs an admin role, or cannot be undone.
+  Ask what the worst single call can do.
+- For an unrestricted action such as `executeSql`, add a separate read-only action for agents.
+- Put the reason in a comment above `isTool: false`, and in the PR description.
+- When you are not sure, use `isTool: false` and ask in the PR. It is easy to expose an action later, but
+  hiding one breaks the agents that use it.
+- Do not change an existing action from `isTool: false` to `true` in bulk. Check each one against the two
+  reasons, and get the approval of the connector's owner.
+
+For every other action, `scope` states the risk and the admin decides:
+
+| `scope` | On a new connector |
+|---|---|
+| `'read'` | Enabled |
+| `'write'` | Off until an admin enables the action |
+| `'destroy'` | Off until an admin enables the action |
 
 On a connector with `supportedFeatureIds: ['agentBuilder']` only, an `isTool: false` action is not
 reachable from any UI: agents cannot see it and workflows are not enabled. It can only be called
 through the `_execute` API. Say so on the docs page rather than listing it alongside the agent actions,
 as the GKE docs did for `createCluster` and `deleteCluster`.
 
-### `scope` — classifying side effects for every `isTool: true` action
+An action's `description` is what the admin reads when they choose. For a `destroy` action, say what it
+changes, how many targets one call can reach, and whether it can be undone.
 
-Every `isTool: true` action **must** include an explicit `scope` field. This is an advisory signal to the LLM and orchestration layer about what side effects the action may have — it does not enforce access control at runtime.
+### `scope` — classifying side effects for every action
+
+Every action **must** include an explicit `scope` field. It sets which actions a new connector starts with, and it tells the LLM and orchestration layer what side effects the action may have. The executor does not check `scope` at runtime; it checks the actions the admin selected.
 
 | Value | When to use |
 |---|---|
@@ -820,6 +848,27 @@ A `create`/`post`/`set` prefix is not evidence of `'write'` either. A call that 
 caller-chosen key and replaces whatever is already stored there is an overwrite, so it is `'destroy'`.
 Bitbucket's `createCommitBuildStatus` replaces the previous status with the same `key`, which can turn
 a failing merge gate green; it shipped as `'write'` and had to be reclassified.
+
+**Same operation, same scope.** An operation has the same `scope` in every connector, whatever the
+vendor calls it. Changing the state of something that already exists (a device, an account, a session, a
+file) is an update, so it is `'destroy'` even when the vendor's route is a `POST` that "adds" or
+"creates" something. The action that reverses it is `'destroy'` too.
+
+| Operation | `scope` |
+|---|---|
+| Isolate or contain a host; release it | `'destroy'` |
+| Disable, suspend or lock an account; enable or unlock it | `'destroy'` |
+| End sessions, sign a user out, reset a password or MFA | `'destroy'` |
+| Quarantine a file or message; restore it | `'destroy'` |
+| Add or remove a group member, grant or revoke a role or policy (changes what an existing account or device can do) | `'destroy'` |
+| Remove an entry from a blocklist, allowlist or indicator list | `'destroy'` |
+| Raw requests, unrestricted SQL or commands, running a script | `'destroy'` |
+| Add an entry to a blocklist, allowlist or indicator list, when the call cannot replace an existing entry or the whole list | `'write'` |
+| Create a user, key, rule, ticket or other new object | `'write'` |
+| Add a comment or note, start a scan, collect a file | `'write'` |
+
+Before choosing a scope for an operation that is not in the table, search `src/specs/` for the same
+operation in another connector and use its scope. If that scope is wrong, report it.
 
 **When live testing disproves a vendor's documented behaviour, fix every place that encoded the old
 assumption.** Correcting only the `description` leaves the `scope`, the test mock, the auth `helpText`,

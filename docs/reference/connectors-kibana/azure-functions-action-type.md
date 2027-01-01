@@ -9,9 +9,9 @@ applies_to:
 
 # Azure Functions connector [azure-functions-action-type]
 
-The Azure Functions connector lets an agent run custom code in Azure without leaving Elastic: invoke an HTTP-triggered function to do remediation or enrichment, read the keys that an invoke needs, resolve a function app and its running state, and restart, stop, or start an app that is wedged or compromised.
+The Azure Functions connector lets an agent run custom code in Azure without leaving Elastic: invoke an HTTP-triggered function to do remediation or enrichment, resolve a function app and its running state, and restart, stop, or start an app that is wedged or compromised. Workflows can also read the keys that an invoke needs.
 
-You can use this connector in **Agent Builder** and **Workflows**.
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ## Overview
 
@@ -49,14 +49,14 @@ The `invoke` action does not use the service principal token. It authenticates w
 | Action | Description |
 |--------|-------------|
 | `invoke` | Invoke an HTTP-triggered function and return its status, headers, and body. Resolves the app's hostname over the Azure management API first, which throws if the connector's credentials are rejected or the app is unknown. Once the function is reached, any status it returns is reported in the `status` field rather than raised as an error; only a transport failure throws. A 401 or 403 is reported too: it may be a missing or wrong function key, which the Functions host rejects before the function runs, or the function's own authorization decision. Parameters: `resourceGroupName`, `functionAppName`, `functionName` (all three required), `method`, `route`, `body`, `query`, `functionKey`. |
-| `listFunctionKeys` | Read the function-level keys of one function, as a name-to-key map. Parameters: `resourceGroupName`, `functionAppName`, `functionName` (all three required). |
+| `listFunctionKeys` _(Not exposed to agents)_ | Read the function-level keys of one function, as a name-to-key map. Parameters: `resourceGroupName`, `functionAppName`, `functionName` (all three required). |
 | `getFunctionApp` | Get a function app's configuration and running state. Parameters: `resourceGroupName`, `functionAppName` (both required). |
 | `restartFunctionApp` | Restart a function app. Parameters: `resourceGroupName`, `functionAppName` (both required), `softRestart`, `synchronous`. |
 | `listFunctions` | List the functions in an app, with each function's trigger config, language, and invoke URL template. Parameters: `resourceGroupName`, `functionAppName` (both required). |
 | `listFunctionApps` | List the App Service sites in the subscription, or in one resource group. Parameters: `resourceGroupName`, `includeSlots` (both optional). |
 | `stopFunctionApp` | Stop a function app, so it runs no further executions. Parameters: `resourceGroupName`, `functionAppName` (both required). |
 | `startFunctionApp` | Start a stopped function app. Parameters: `resourceGroupName`, `functionAppName` (both required). |
-| `listHostKeys` | Read an app's host-level keys: `masterKey`, `functionKeys`, and `systemKeys`. Parameters: `resourceGroupName`, `functionAppName` (both required). |
+| `listHostKeys` _(Not exposed to agents)_ | Read an app's host-level keys: `masterKey`, `functionKeys`, and `systemKeys`. Parameters: `resourceGroupName`, `functionAppName` (both required). |
 | `getFunction` | Get one function's configuration, including its trigger type and custom route. Parameters: `resourceGroupName`, `functionAppName`, `functionName` (all three required). |
 | `listSyncFunctionTriggers` | Re-synchronize the app's trigger metadata with its deployed content and return the sync status. Parameters: `resourceGroupName`, `functionAppName` (both required). |
 
@@ -65,7 +65,7 @@ The `invoke` action does not use the service principal token. It authenticates w
 `invoke` does not follow redirects. A function that answers with a 3xx returns that status and its `Location` header unchanged, so that the function key is never sent to another host.
 
 ::::{warning}
-`listFunctionKeys` and `listHostKeys` return live credentials. The `masterKey` from `listHostKeys` grants administrative access to the whole app, so prefer `listFunctionKeys` when only one function is invoked.
+`listFunctionKeys` and `listHostKeys` return live credentials, so agents can't use them. To invoke a function that needs a key, use a workflow that reads the key and passes it to `invoke`. The `masterKey` from `listHostKeys` grants administrative access to the whole app, so prefer `listFunctionKeys` when only one function is invoked.
 ::::
 
 ## Connector networking configuration [azure-functions-connector-networking-configuration]
