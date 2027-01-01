@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import type { JsonSchema, OpenApiDocument } from '../../../emulator/schema/types';
 import { isRecord } from '../../../emulator/schema/schema_walk';
 
@@ -40,69 +40,81 @@ const typeSchema: z.ZodType<DocgenType> = z.lazy(() =>
   })
 );
 
-const alternativeSchema = z.object({
-  name: z.string().min(1),
-  description: z.string().optional(),
-  types: z.array(typeSchema),
-  aliases: z.array(z.string().min(1)).optional(),
-  deprecated: z.boolean().optional(),
-  'default-value': z.string().optional(),
-  'field-in-request': z.boolean().optional(),
-});
+const alternativeSchema = lazySchema(() =>
+  z.object({
+    name: z.string().min(1),
+    description: z.string().optional(),
+    types: z.array(typeSchema),
+    aliases: z.array(z.string().min(1)).optional(),
+    deprecated: z.boolean().optional(),
+    'default-value': z.string().optional(),
+    'field-in-request': z.boolean().optional(),
+  })
+);
 
-const fieldSchema = alternativeSchema.extend({
-  required: z.boolean().optional(),
-  'field-alternatives': z.array(alternativeSchema).optional(),
-});
+const fieldSchema = lazySchema(() =>
+  alternativeSchema.extend({
+    required: z.boolean().optional(),
+    'field-alternatives': z.array(alternativeSchema).optional(),
+  })
+);
 
 type DocgenAlternative = z.infer<typeof alternativeSchema>;
 
-const objectSchema = z.object({
-  name: z.string().min(1),
-  description: z.string().optional(),
-  fields: z.array(fieldSchema),
-  'under-more-fields': z.array(fieldSchema).optional(),
-  'required-fields': z.array(fieldSchema).optional(),
-});
+const objectSchema = lazySchema(() =>
+  z.object({
+    name: z.string().min(1),
+    description: z.string().optional(),
+    fields: z.array(fieldSchema),
+    'under-more-fields': z.array(fieldSchema).optional(),
+    'required-fields': z.array(fieldSchema).optional(),
+  })
+);
 
 type DocgenObject = z.infer<typeof objectSchema>;
 
-const replySchema = z.object({ 'status-code': z.string(), object: typeSchema });
+const replySchema = lazySchema(() => z.object({ 'status-code': z.string(), object: typeSchema }));
 
-const commandSchema = z.object({
-  name: z.object({ web: z.string().regex(/^[a-z0-9-]+$/) }),
-  description: z.string().optional(),
-  deprecated: z.boolean().optional(),
-  headers: z.array(z.object({ name: z.string() })),
-  request: z.string().min(1),
-  response: z.object({
-    'on-success': z.object({ web: replySchema }),
-    'on-failure': z.object({ web: replySchema }).optional(),
-  }),
-});
+const commandSchema = lazySchema(() =>
+  z.object({
+    name: z.object({ web: z.string().regex(/^[a-z0-9-]+$/) }),
+    description: z.string().optional(),
+    deprecated: z.boolean().optional(),
+    headers: z.array(z.object({ name: z.string() })),
+    request: z.string().min(1),
+    response: z.object({
+      'on-success': z.object({ web: replySchema }),
+      'on-failure': z.object({ web: replySchema }).optional(),
+    }),
+  })
+);
 
 type DocgenCommand = z.infer<typeof commandSchema>;
 
-const apisSchema = z.object({
-  version: z.string().min(1),
-  commands: z.array(commandSchema).min(1),
-  objects: z.array(objectSchema),
-});
+const apisSchema = lazySchema(() =>
+  z.object({
+    version: z.string().min(1),
+    commands: z.array(commandSchema).min(1),
+    objects: z.array(objectSchema),
+  })
+);
 
-const examplesSchema = z.object({
-  examples: z.record(
-    // `<command>/<title>`
-    z.string().regex(/^[a-z0-9-]+\/./),
-    z.object({
-      web: z
-        .object({
-          request: z.object({ body: z.string().optional() }).optional(),
-          response: z.object({ body: z.string().optional() }).optional(),
-        })
-        .optional(),
-    })
-  ),
-});
+const examplesSchema = lazySchema(() =>
+  z.object({
+    examples: z.record(
+      // `<command>/<title>`
+      z.string().regex(/^[a-z0-9-]+\/./),
+      z.object({
+        web: z
+          .object({
+            request: z.object({ body: z.string().optional() }).optional(),
+            response: z.object({ body: z.string().optional() }).optional(),
+          })
+          .optional(),
+      })
+    ),
+  })
+);
 
 export interface CheckPointDocgenInput {
   /** `apis.json`, parsed. */
