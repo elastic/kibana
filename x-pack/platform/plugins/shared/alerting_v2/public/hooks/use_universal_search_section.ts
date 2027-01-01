@@ -12,9 +12,10 @@ import {
   type UniversalRuleCreateOption,
   type UniversalRuleCreateOptionId,
 } from '../components/rule_create_options/universal_rule_create_options';
-import type {
-  RuleCreateSearchItem,
-  RuleCreateSearchSectionResult,
+import {
+  EMPTY_SECTION_RESULT,
+  type RuleCreateSearchItem,
+  type RuleCreateSearchSectionResult,
 } from '../components/rule_create_search';
 import { UserCapabilities } from '../services/user_capabilities';
 import { useAlertingV2ExperimentalFeatures } from './use_alerting_v2_experimental_features';
@@ -22,11 +23,6 @@ import { useAlertingV2ExperimentalFeatures } from './use_alerting_v2_experimenta
 export type UniversalSearchSectionHandlers = Partial<
   Readonly<Record<UniversalRuleCreateOptionId, () => void>>
 >;
-
-const EMPTY_SECTION_RESULT: RuleCreateSearchSectionResult = {
-  items: [],
-  isLoading: false,
-};
 
 /** Removes pipes and lowercases so queries like "esql" match "ES|QL". */
 const normalizeForSearch = (value: string): string => value.replace(/\|/g, '').toLowerCase();

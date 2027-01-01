@@ -7,6 +7,7 @@
 
 export type * from './src/types';
 export * from './src/rule_type_modal';
+export { filterAndCountRuleTypes } from './src/rule_type_modal/components/helpers/filter_and_count_rule_types';
 
 export { RuleForm, type RuleFormProps } from './src/rule_form';
 

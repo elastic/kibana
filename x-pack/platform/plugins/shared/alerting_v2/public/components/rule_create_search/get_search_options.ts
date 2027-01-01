@@ -52,6 +52,7 @@ export const getSearchOptions = (sections: RuleCreateSearchSections): RuleCreate
     const itemOptions = visibleItems.map((item): RuleCreateSearchOption => ({
       key: `item:${sectionId}:${item.id}`,
       label: item.title,
+      disabled: item.isDisabled,
       data: { sectionId, item },
     }));
 

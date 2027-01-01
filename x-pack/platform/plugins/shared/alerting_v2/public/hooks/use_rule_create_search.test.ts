@@ -9,6 +9,7 @@ import { act, renderHook } from '@testing-library/react';
 import type { RuleCreateSearchSectionResult } from '../components/rule_create_search';
 import { getCreateRuleWithAgentPrompt } from '../constants';
 import { useRuleCreateSearch } from './use_rule_create_search';
+import type { ClassicSearchSectionHandlers } from './use_classic_search_section';
 import type { TemplatesSearchSectionHandlers } from './use_templates_search_section';
 
 let mockUnifiedRuleCreationEnabled = true;
@@ -24,6 +25,15 @@ const mockUseTemplatesSearchSection = jest.fn<
   RuleCreateSearchSectionResult,
   [string, TemplatesSearchSectionHandlers]
 >(() => mockTemplatesSection);
+
+const mockClassicSection: RuleCreateSearchSectionResult = {
+  items: [{ id: 'apm.error_rate', title: 'Error count threshold', onSelect: jest.fn() }],
+  isLoading: false,
+};
+const mockUseClassicSearchSection = jest.fn<
+  RuleCreateSearchSectionResult,
+  [string, ClassicSearchSectionHandlers]
+>(() => mockClassicSection);
 
 jest.mock('@kbn/core-di-browser', () => ({
   ...jest.requireActual('@kbn/core-di-browser'),
@@ -48,6 +58,11 @@ jest.mock('./use_templates_search_section', () => ({
     mockUseTemplatesSearchSection(query, handlers),
 }));
 
+jest.mock('./use_classic_search_section', () => ({
+  useClassicSearchSection: (query: string, handlers: ClassicSearchSectionHandlers) =>
+    mockUseClassicSearchSection(query, handlers),
+}));
+
 describe('useRuleCreateSearch', () => {
   const onClose = jest.fn();
   const onCreateEsqlRule = jest.fn();
@@ -70,6 +85,7 @@ describe('useRuleCreateSearch', () => {
     mockCanWriteRules = true;
     mockExperimentalFeaturesEnabled = true;
     mockUseTemplatesSearchSection.mockReturnValue(mockTemplatesSection);
+    mockUseClassicSearchSection.mockReturnValue(mockClassicSection);
   });
 
   it('returns undefined while the unified rule creation flag is off', () => {
@@ -106,6 +122,19 @@ describe('useRuleCreateSearch', () => {
     });
 
     expect(mockUseTemplatesSearchSection).toHaveBeenLastCalledWith('cpu', { onSelectTemplate });
+  });
+
+  it('wires the classic section and forwards query updates and the close handler', () => {
+    const { result } = renderHook(() => useRuleCreateSearch(defaultOptions));
+
+    expect(mockUseClassicSearchSection).toHaveBeenLastCalledWith('', { onClose });
+    expect(result.current?.sections.classic).toBe(mockClassicSection);
+
+    act(() => {
+      result.current?.onQueryChange('threshol');
+    });
+
+    expect(mockUseClassicSearchSection).toHaveBeenLastCalledWith('threshol', { onClose });
   });
 
   it('keeps onQueryChange stable across renders so the search does not re-report the query', () => {

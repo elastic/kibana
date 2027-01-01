@@ -10,6 +10,7 @@ import type { RuleCreateSearchProps } from '../components/rule_create_search';
 import { getCreateRuleWithAgentPrompt } from '../constants';
 import { useAreAgentBuilderSkillsAvailable } from './use_are_agent_builder_skills_available';
 import { useOpenAgentBuilderChat } from './use_open_agent_builder_chat';
+import { useClassicSearchSection } from './use_classic_search_section';
 import {
   useTemplatesSearchSection,
   type TemplatesSearchSectionHandlers,
@@ -55,13 +56,15 @@ export const useRuleCreateSearch = ({
 
   const universalSection = useUniversalSearchSection(query, universalHandlers);
   const templatesSection = useTemplatesSearchSection(query, { onSelectTemplate });
+  const classicSection = useClassicSearchSection(query, { onClose });
 
   const sections = useMemo<RuleCreateSearchProps['sections']>(
     () => ({
       universal: universalSection,
       'universal.templates': templatesSection,
+      classic: classicSection,
     }),
-    [templatesSection, universalSection]
+    [classicSection, templatesSection, universalSection]
   );
 
   if (!isUnifiedRuleCreationEnabled) {

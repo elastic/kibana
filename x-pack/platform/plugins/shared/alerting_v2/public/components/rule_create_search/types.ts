@@ -17,6 +17,8 @@ export interface RuleCreateSearchItem {
   readonly title: string;
   readonly description?: string;
   readonly iconType?: IconType;
+  /** Disabled items are listed but cannot be selected. */
+  readonly isDisabled?: boolean;
   readonly onSelect: () => void;
 }
 

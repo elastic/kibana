@@ -7,25 +7,16 @@
 
 import { getPlaywrightTagsFor } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import { UNIFIED_RULE_CREATION_FEATURE_FLAG } from '../../../../../common/feature_flags';
 import {
   agentChatTest as test,
-  deleteSeededRule,
   mockAgentAnswer,
   mockTitleGeneration,
-  seedRule,
+  openRulesListWithUnifiedRuleCreation,
+  seedRuleForCreateRuleSearch,
+  setUnifiedRuleCreationFlag,
 } from '../fixtures';
 
 const REQUEST = 'Alert me when the CPU of any host stays above 90 percent';
-let existingRuleId: string;
-
-const setUnifiedRuleCreationFlag = (
-  apiServices: { core: { settings: (overrides: Record<string, unknown>) => Promise<void> } },
-  enabled: boolean
-) =>
-  apiServices.core.settings({
-    'feature_flags.overrides': { [UNIFIED_RULE_CREATION_FEATURE_FLAG]: enabled },
-  });
 
 /*
  * Unified rule creation behind its feature flag: the search input of the create rule flyout hands
@@ -42,15 +33,14 @@ test.describe(
     ],
   },
   () => {
+    let ruleId: string;
+
     test.beforeAll(async ({ apiServices }) => {
-      existingRuleId = await seedRule(apiServices, 'Create rule search rule');
+      ruleId = await seedRuleForCreateRuleSearch(apiServices, 'scout-create-rule-search-agent');
     });
 
     test.beforeEach(async ({ apiServices, browserAuth, pageObjects }) => {
-      await setUnifiedRuleCreationFlag(apiServices, true);
-      await browserAuth.loginAsAdmin();
-      await pageObjects.rulesList.goto();
-      await expect(pageObjects.rulesList.createRuleButton).toBeVisible();
+      await openRulesListWithUnifiedRuleCreation({ apiServices, browserAuth, pageObjects });
     });
 
     test.afterEach(async ({ apiServices }) => {
@@ -58,7 +48,7 @@ test.describe(
     });
 
     test.afterAll(async ({ apiServices }) => {
-      await deleteSeededRule(apiServices, existingRuleId);
+      await apiServices.alertingV2.rules.delete(ruleId);
     });
 
     test('is not shown while the unified rule creation flag is off', async ({
