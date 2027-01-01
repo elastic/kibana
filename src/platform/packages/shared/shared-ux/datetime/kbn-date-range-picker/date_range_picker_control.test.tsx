@@ -161,31 +161,37 @@ describe('DateRangePickerControl', () => {
 
     it('derives readable input from bounds when selecting a preset with a display-only label', async () => {
       const expectedInputText = 'May 1, 2026, 00:00:00.000 to May 2, 2026, 23:59:00.000';
+      jest.useFakeTimers().setSystemTime(new Date('2026-06-04T12:00:00.000Z'));
 
-      renderWithEuiTheme(
-        <DateRangePicker
-          {...defaultProps}
-          defaultValue="last 20 minutes"
-          settings={{ roundRelativeTime: false, timePrecision: 'm' }}
-          presets={[
-            {
-              start: '2026-05-01T00:00:00.000Z',
-              end: '2026-05-02T23:59:00.000Z',
-              label: 'May 1, 00:00 → May 2, 23:59',
-            },
-          ]}
-        />
-      );
+      try {
+        renderWithEuiTheme(
+          <DateRangePicker
+            {...defaultProps}
+            defaultValue="last 20 minutes"
+            settings={{ roundRelativeTime: false, timePrecision: 'm' }}
+            presets={[
+              {
+                start: '2026-05-01T00:00:00.000Z',
+                end: '2026-05-02T23:59:00.000Z',
+                label: 'May 1, 00:00 → May 2, 23:59',
+              },
+            ]}
+          />
+        );
 
-      const input = openEditing();
-      fireEvent.keyDown(input, { key: 'ArrowDown' });
-      fireEvent.click(screen.getByText('May 1, 00:00 → May 2, 23:59'));
+        const input = openEditing();
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        fireEvent.click(screen.getByText('May 1, 00:00 → May 2, 23:59'));
 
-      const selectedInput = openEditing() as HTMLInputElement;
+        const selectedInput = openEditing() as HTMLInputElement;
 
-      expect(selectedInput.value).toBe(expectedInputText);
-      fireEvent.keyDown(selectedInput, { key: 'Escape' });
-      await waitForPopoverClose();
+        expect(selectedInput.value).toBe(expectedInputText);
+        jest.useRealTimers();
+        fireEvent.keyDown(selectedInput, { key: 'Escape' });
+        await waitForPopoverClose();
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it('uses a custom preset label in the list, the input, and the button', async () => {

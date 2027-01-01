@@ -39,6 +39,14 @@ describe('timeRangeToDisplayText', () => {
   const toDisplay = (text: string, options?: Parameters<typeof timeRangeToDisplayText>[1]) =>
     timeRangeToDisplayText(textToTimeRange(text), options);
 
+  beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(new Date(2026, 6, 15, 12, 0, 0));
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('handles relative to relative', () => {
     expect(toDisplay('-15m to -5m')).toBe('15 minutes ago → 5 minutes ago');
   });
@@ -80,7 +88,6 @@ describe('timeRangeToDisplayText', () => {
   it('handles relative to absolute', () => {
     jest.useFakeTimers().setSystemTime(new Date('2016-02-03T19:00:00.000Z'));
     expect(toDisplay('-15m to feb 3 2026, 19:00')).toBe('15 minutes ago → Feb 3, 2026, 19:00:00');
-    jest.useRealTimers();
   });
 
   it('handles absolute to relative', () => {
@@ -88,7 +95,6 @@ describe('timeRangeToDisplayText', () => {
     expect(toDisplay('feb 3 2016, 19:00 to +10y')).toBe(
       'Feb 3, 2016, 19:00:00 → 10 years from now'
     );
-    jest.useRealTimers();
   });
 
   it('keeps natural language, capitalized', () => {

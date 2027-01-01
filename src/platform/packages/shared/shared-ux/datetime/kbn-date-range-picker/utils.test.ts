@@ -98,6 +98,14 @@ describe('isValidTimeRange', () => {
 });
 
 describe('getOptionDisplayLabel', () => {
+  beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(new Date(2026, 6, 15, 12, 0, 0));
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('keeps a natural-language label verbatim', () => {
     expect(getOptionDisplayLabel({ start: 'now-15m', end: 'now', label: 'Last 15 minutes' })).toBe(
       'Last 15 minutes'
