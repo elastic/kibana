@@ -108,6 +108,52 @@ describe('Lens API - Visualizations Search Route', () => {
     expect(responsePayload.body.meta.per_page).toBe(50);
   });
 
+  it('maps API search_fields to the searchFields search option', async () => {
+    const mockRoute = { addVersion: jest.fn() };
+    const mockRouter = {
+      get: jest.fn().mockReturnValue(mockRoute),
+    } as unknown as VersionedRouter<RequestHandlerContext>;
+
+    const mockSearch = jest.fn().mockResolvedValue({
+      result: { hits: [], pagination: { total: 0 } },
+    });
+    const mockContentManagement = {
+      contentClient: {
+        getForRequest: jest.fn().mockReturnValue({
+          for: jest.fn().mockReturnValue({ search: mockSearch }),
+        }),
+      },
+    } as unknown as ContentManagementServerSetup;
+
+    registerLensVisualizationsSearchAPIRoute(mockRouter, {
+      contentManagement: mockContentManagement,
+      builder: {} as unknown as LensConfigBuilder,
+      logger: {} as unknown as Logger,
+      usageCounter: undefined,
+    });
+
+    const routeHandler = mockRoute.addVersion.mock.calls[0][1];
+    const mockReq = httpServerMock.createKibanaRequest({
+      query: {
+        query: 'search query',
+        search_fields: ['title', 'description'],
+        page: 1,
+        per_page: PAGINATION_DEFAULT_PER_PAGE,
+      },
+    });
+
+    await routeHandler(
+      {} as unknown as RequestHandlerContext,
+      mockReq,
+      httpServerMock.createResponseFactory()
+    );
+
+    // Lens storage rejects unknown options, so `search_fields` must not be forwarded as is
+    expect(mockSearch).toHaveBeenCalledWith(expect.anything(), {
+      searchFields: ['title', 'description'],
+    });
+  });
+
   it('applies lensSearchResponseBodySchema defaults to data items via .parse()', async () => {
     const mockRoute = { addVersion: jest.fn() };
     const mockRouter = {
