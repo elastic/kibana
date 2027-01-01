@@ -1170,6 +1170,61 @@ describe('stop', () => {
     expect(stopSpy3).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    { kind: 'required', first: 'dependant' },
+    { kind: 'required', first: 'dependency' },
+    { kind: 'optional', first: 'dependant' },
+    { kind: 'optional', first: 'dependency' },
+  ] as const)(
+    'waits for the dependant to finish before stopping its $kind dependency ($first registered first)',
+    async ({ kind, first }) => {
+      const dependant = createPlugin('dependant', {
+        required: kind === 'required' ? ['dependency'] : [],
+        optional: kind === 'optional' ? ['dependency', 'absent'] : ['absent'],
+      });
+      const dependency = createPlugin('dependency');
+      const independent = createPlugin('independent');
+      const pair = first === 'dependant' ? [dependant, dependency] : [dependency, dependant];
+      for (const plugin of [...pair, independent]) {
+        jest.spyOn(plugin, 'setup').mockResolvedValue({});
+        pluginsSystem.addPlugin(plugin);
+      }
+      const pending = Promise.withResolvers<void>();
+      const stopDependant = jest.spyOn(dependant, 'stop').mockReturnValue(pending.promise);
+      const stopDependency = jest.spyOn(dependency, 'stop').mockResolvedValue();
+      const stopIndependent = jest.spyOn(independent, 'stop').mockResolvedValue();
+
+      await pluginsSystem.setupPlugins(setupDeps);
+      const stopping = pluginsSystem.stopPlugins();
+      await nextTick();
+
+      expect(stopDependant).toHaveBeenCalledTimes(1);
+      expect(stopIndependent).toHaveBeenCalledTimes(1);
+      expect(stopDependency).not.toHaveBeenCalled();
+
+      pending.resolve();
+      await stopping;
+      expect(stopDependency).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('stops only successfully set up plugins when a dependant fails setup', async () => {
+    const dependant = createPlugin('dependant', { required: ['dependency'] });
+    const dependency = createPlugin('dependency');
+    pluginsSystem.addPlugin(dependant);
+    pluginsSystem.addPlugin(dependency);
+    jest.spyOn(dependency, 'setup').mockResolvedValue({});
+    jest.spyOn(dependant, 'setup').mockRejectedValue(new Error('setup failed'));
+    const stopDependant = jest.spyOn(dependant, 'stop').mockResolvedValue();
+    const stopDependency = jest.spyOn(dependency, 'stop').mockResolvedValue();
+
+    await expect(pluginsSystem.setupPlugins(setupDeps)).rejects.toThrow('setup failed');
+    await pluginsSystem.stopPlugins();
+
+    expect(stopDependant).not.toHaveBeenCalled();
+    expect(stopDependency).toHaveBeenCalledTimes(1);
+  });
+
   it('stops plugins in the correct order', async () => {
     // stop order: 3 => 1 => 2
     const [plugin1, plugin2, plugin3] = [
@@ -1202,14 +1257,15 @@ describe('stop', () => {
   });
 
   it('waits for 15 sec to finish "stop" and move on to the next plugin.', async () => {
-    const [plugin1, plugin2] = [createPlugin('timeout-stop-1'), createPlugin('timeout-stop-2')].map(
-      (plugin, index) => {
-        jest.spyOn(plugin, 'setup').mockResolvedValue(`setup-as-${index}`);
-        jest.spyOn(plugin, 'start').mockResolvedValue(`started-as-${index}`);
-        pluginsSystem.addPlugin(plugin);
-        return plugin;
-      }
-    );
+    const [plugin1, plugin2] = [
+      createPlugin('timeout-stop-1', { required: ['timeout-stop-2'] }),
+      createPlugin('timeout-stop-2'),
+    ].map((plugin, index) => {
+      jest.spyOn(plugin, 'setup').mockResolvedValue(`setup-as-${index}`);
+      jest.spyOn(plugin, 'start').mockResolvedValue(`started-as-${index}`);
+      pluginsSystem.addPlugin(plugin);
+      return plugin;
+    });
 
     const stopSpy1 = jest
       .spyOn(plugin1, 'stop')
@@ -1222,6 +1278,7 @@ describe('stop', () => {
     const stopPromise = pluginsSystem.stopPlugins();
 
     await nextTick();
+    expect(stopSpy2).not.toHaveBeenCalled();
     jest.runAllTimers();
 
     await stopPromise;
