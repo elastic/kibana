@@ -200,6 +200,13 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         },
       },
       {
+        placeholder: '__PROOFPOINT_TAP_CONNECTOR_ID__',
+        name: 'scout-rebuild-proofpoint-tap',
+        connectorTypeId: '.proofpoint_tap',
+        // Creating a connector does not call out, so TAP is never reached.
+        secrets: { authType: 'basic', username: 'scout', password: 'scout' },
+      },
+      {
         placeholder: '__RECORDED_FUTURE_CONNECTOR_ID__',
         name: 'scout-rebuild-recorded-future',
         connectorTypeId: '.recorded_future',
