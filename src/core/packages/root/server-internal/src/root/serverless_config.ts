@@ -9,7 +9,7 @@
 
 import type { TypeOf } from '@kbn/config-schema';
 import { schema, type Type } from '@kbn/config-schema';
-import type { ServiceConfigDescriptor } from '@kbn/core-base-server-internal';
+import type { ServiceConfigDescriptor } from '@kbn/core-base-server/internal';
 import { KIBANA_PROJECTS, type KibanaProject } from '@kbn/projects-solutions-groups';
 
 // Config validation for how to run Kibana in Serverless mode.

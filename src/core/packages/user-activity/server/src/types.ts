@@ -127,7 +127,7 @@ export interface TrackUserActionParams {
  * @example
  * ```ts
  * core.userActivity.trackUserAction({
- *   event: { action: 'edit_dashboard', type: ['change'] },
+ *   event: { action: 'dashboard_update', type: ['change'] },
  *   object: { id: 'dash-123', name: 'My Dashboard', type: 'dashboard', tags: [] },
  * });
  * ```

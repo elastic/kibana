@@ -102,7 +102,9 @@ export const useWorkflowJsonSchema = ({
   loose = false,
 }: UseWorkflowJsonSchemaOptions = {}): UseWorkflowJsonSchemaResult => {
   const connectorsData = useAvailableConnectors();
-  const serviceAccountsEnabled = useKibana().services.security.serviceAccounts.isEnabled();
+  const { security, workflowsManagement } = useKibana().services;
+  const runAsEnabled =
+    security.serviceAccounts.isEnabled() || workflowsManagement?.runAsModesEnabled;
 
   // TODO: download from server instead of generating on client
 
@@ -113,9 +115,9 @@ export const useWorkflowJsonSchema = ({
       buildWorkflowJsonSchema({
         loose,
         connectorTypes: connectorsData?.connectorTypes,
-        serviceAccountsEnabled,
+        serviceAccountsEnabled: Boolean(runAsEnabled),
       }),
-    [connectorsData, loose, serviceAccountsEnabled]
+    [connectorsData, loose, runAsEnabled]
   );
 };
 
@@ -127,15 +129,17 @@ export const useGetWorkflowJsonSchema = ({
   loose = false,
 }: UseWorkflowJsonSchemaOptions = {}): (() => UseWorkflowJsonSchemaResult) => {
   const connectorsData = useAvailableConnectors();
-  const serviceAccountsEnabled = useKibana().services.security.serviceAccounts.isEnabled();
+  const { security, workflowsManagement } = useKibana().services;
+  const runAsEnabled =
+    security.serviceAccounts.isEnabled() || workflowsManagement?.runAsModesEnabled;
 
   return useCallback(
     () =>
       buildWorkflowJsonSchema({
         loose,
         connectorTypes: connectorsData?.connectorTypes,
-        serviceAccountsEnabled,
+        serviceAccountsEnabled: Boolean(runAsEnabled),
       }),
-    [connectorsData, loose, serviceAccountsEnabled]
+    [connectorsData, loose, runAsEnabled]
   );
 };

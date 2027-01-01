@@ -208,6 +208,10 @@ export const BROWSER_CSS_SELECTOR = 'browser.css_selector';
 /** `false` on the `browser.navigation` of a page load, `true` on an in-app navigation. */
 export const BROWSER_NAVIGATION_SAME_DOCUMENT = 'browser.navigation.same_document';
 export const BROWSER_TAG_NAME = 'browser.tag_name';
+/** The readable name EDOT Browser gives a clicked element, on `browser.user_action.click`. */
+export const BROWSER_USER_ACTION_NAME = 'browser.user_action.name';
+/** Where that name comes from: `attribute`, `label`, `text` or `selector`. */
+export const BROWSER_USER_ACTION_NAME_SOURCE = 'browser.user_action.name_source';
 
 /** Resource attributes describing the browser, as stored in the OTel indices. */
 
