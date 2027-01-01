@@ -5,12 +5,20 @@
  * 2.0.
  */
 
+import { SECURITY_SOLUTION_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
 import type { EsClient } from '@kbn/scout-security';
 import { createDetectionsApi } from '@kbn/security-solution-test-api-clients/scout';
 import { expectStatus, type CleanupStep, type SpaceArgs } from '../review_harness';
 import { GAP_INDICATOR_INDEX } from './common';
 import { listSpaceRules } from './results';
-import { gapEventsIndex, gapIndicatorId } from './seed';
+import {
+  coveringRule,
+  gapEventsIndex,
+  gapIndicatorId,
+  PREBUILT_RULE_VERSION,
+  ruleAssetId,
+  SYSTEM_INDEX_WRITE,
+} from './seed';
 
 /** Removes the rules the review created, and the seeded gap and its events. */
 export const coverageCleanUpSteps = ({
@@ -49,6 +57,23 @@ export const coverageCleanUpSteps = ({
     name: 'delete the gap events',
     run: async () => {
       await esClient.indices.deleteDataStream({ name: gapEventsIndex(gapName) }, { ignore: [404] });
+    },
+  },
+  {
+    // A test writes the asset at its version and, to make a proposal stale, at the next one.
+    name: 'delete the prebuilt rule assets',
+    run: async () => {
+      const { ruleId } = coveringRule(gapName);
+      for (const version of [PREBUILT_RULE_VERSION, PREBUILT_RULE_VERSION + 1]) {
+        await esClient.delete(
+          {
+            index: SECURITY_SOLUTION_SAVED_OBJECT_INDEX,
+            id: ruleAssetId(ruleId, version),
+            refresh: 'wait_for',
+          },
+          { ...SYSTEM_INDEX_WRITE, ignore: [404] }
+        );
+      }
     },
   },
 ];

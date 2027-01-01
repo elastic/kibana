@@ -17,9 +17,9 @@ import { typeRegistryMock } from '@kbn/core-saved-objects-base-server-mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
-import { userActivityServiceMock } from '@kbn/core-user-activity-server-mocks';
+import { userActivityServiceMock } from '@kbn/core-user-activity-server/mocks';
 import { deprecationsServiceMock } from '@kbn/core-deprecations-server-mocks';
-import { docLinksServiceMock } from '@kbn/core-doc-links-server-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 
 const defaultCoreId = Symbol('core');
 

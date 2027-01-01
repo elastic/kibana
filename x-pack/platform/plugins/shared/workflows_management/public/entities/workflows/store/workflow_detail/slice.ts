@@ -24,6 +24,8 @@ import type {
   WorkflowDetailState,
 } from './types';
 import { addLoadingStateReducers, initialLoadingState } from './utils/loading_states';
+import { isOwnerMode } from './utils/run_as_access';
+import type { PendingAccess } from './utils/run_as_access';
 import { resolveFocusForLine } from './utils/trigger_finder';
 import { getWorkflowZodSchema } from '../../../../../common/schema';
 import { triggerSchemas } from '../../../../trigger_schemas';
@@ -95,6 +97,7 @@ const workflowDetailSlice = createSlice({
   reducers: {
     setWorkflow: (state, action: { payload: WorkflowDetailDto }) => {
       if (state.workflow?.id !== action.payload?.id) {
+        state.pendingAccess = undefined;
         // New workflow: re-arm the middleware bootstrap (the `!computed` guard needs
         // undefined) and drop cursor/focus state carried over from the previous workflow.
         state.computed = undefined;
@@ -112,6 +115,10 @@ const workflowDetailSlice = createSlice({
       }
     },
     setYamlString: (state, action: { payload: string }) => {
+      // A manual YAML edit (including undo) must not carry delegation into another mode.
+      if (state.pendingAccess && state.pendingAccess.ownerMode !== isOwnerMode(action.payload)) {
+        state.pendingAccess = undefined;
+      }
       state.yamlString = action.payload;
     },
     /**
@@ -121,6 +128,9 @@ const workflowDetailSlice = createSlice({
      * so the Monaco editor and undo history (⌘Z) see the change.
      */
     applyYamlEdit: (state, action: { payload: string }) => {
+      if (state.pendingAccess && state.pendingAccess.ownerMode !== isOwnerMode(action.payload)) {
+        state.pendingAccess = undefined;
+      }
       state.yamlString = action.payload;
     },
     /**
@@ -131,6 +141,7 @@ const workflowDetailSlice = createSlice({
       state.yamlString = action.payload;
       state.baselineYaml = action.payload;
       state.workflow = undefined;
+      state.pendingAccess = undefined;
       state.computed = undefined;
       state.cursorPosition = undefined;
       state.focusedStepId = undefined;
@@ -140,6 +151,9 @@ const workflowDetailSlice = createSlice({
       state.breakpoints = [];
       state.treeRuns = [];
       state.aiAssisted = false;
+    },
+    setPendingAccess: (state, action: { payload: PendingAccess | undefined }) => {
+      state.pendingAccess = action.payload;
     },
     setIsYamlSynced: (state, action: { payload: boolean }) => {
       state.isYamlSynced = action.payload;
@@ -394,6 +408,7 @@ export const {
   setYamlString,
   applyYamlEdit,
   seedCreateYaml,
+  setPendingAccess,
   setIsYamlSynced,
   setIsCheckingSave,
   setCursorPosition,

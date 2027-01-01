@@ -28,6 +28,7 @@ import type {
   ReportAgentUpdatedParams,
   ReportCompactionTriggeredParams,
   ReportConversationFieldsChangedParams,
+  ReportConversationSnapshotParams,
   ReportPluginImportedParams,
   ReportExecutionCompleteParams,
   ReportRoundCompleteParams,
@@ -47,6 +48,7 @@ import type {
   ThreadEntryPoint,
 } from '@kbn/agent-builder-common/telemetry/agent_builder_events';
 import type { ModelProvider } from '@kbn/inference-common';
+import type { ConversationSnapshot } from '../services/execution/utils/report_conversation_snapshot';
 import type { ExecutionTelemetry } from '../services/execution/utils/report_round_telemetry';
 import { normalizeErrorType, sanitizeForCounterName } from './error_utils';
 import {
@@ -587,6 +589,46 @@ export class AnalyticsService {
     }
   }
 
+  reportConversationSnapshot({
+    agentId,
+    conversationId,
+    parentConversation,
+    executionId,
+    outcome,
+    roundCount,
+    eventCount,
+    attachmentVersionCount,
+    toolResults,
+    size,
+  }: ConversationSnapshot): void {
+    try {
+      this.analytics.reportEvent<ReportConversationSnapshotParams>(
+        AGENT_BUILDER_EVENT_TYPES.ConversationSnapshot,
+        {
+          agent_id: normalizeAgentIdForTelemetry(agentId) ?? 'unknown',
+          conversation_id: conversationId,
+          ...conversationKindFields(parentConversation),
+          execution_id: executionId,
+          outcome,
+          round_count: roundCount,
+          event_count: eventCount,
+          attachment_version_count: attachmentVersionCount,
+          tool_call_count: toolResults.callCount,
+          truncated_tool_result_count: toolResults.truncatedCount,
+          tool_results_bytes: toolResults.totalBytes,
+          max_tool_result_bytes: toolResults.maxBytes,
+          rounds_bytes: size.rounds,
+          events_bytes: size.events,
+          attachments_bytes: size.attachments,
+          state_bytes: size.state,
+          total_bytes: size.total,
+        }
+      );
+    } catch (error) {
+      this.logger.debug('Failed to report ConversationSnapshot telemetry event', { error });
+    }
+  }
+
   reportToolCallSuccess({
     agentId,
     conversationId,
@@ -597,6 +639,8 @@ export class AnalyticsService {
     toolCallId,
     source,
     resultTypes,
+    resultBytes,
+    resultTruncated,
     duration,
   }: {
     agentId?: string;
@@ -608,6 +652,9 @@ export class AnalyticsService {
     toolCallId: string;
     source: string;
     resultTypes: string[];
+    /** Size of the results before the storage limit, when it was measured. */
+    resultBytes?: number;
+    resultTruncated?: boolean;
     duration: number;
   }): void {
     try {
@@ -622,6 +669,8 @@ export class AnalyticsService {
           tool_call_id: toolCallId,
           source,
           result_types: resultTypes,
+          result_bytes: resultBytes,
+          result_truncated: resultTruncated,
           duration_ms: duration,
         }
       );

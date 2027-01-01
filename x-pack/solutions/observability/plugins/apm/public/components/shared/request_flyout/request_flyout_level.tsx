@@ -13,6 +13,7 @@ import { ACTIONS_BUTTON_LABEL, useRequestFlyoutFooterMenu } from './footer';
 import { RequestFlyoutNoMetricsMessage } from './no_metrics_message';
 import { renderRequestFlyoutChild } from './render_request_flyout_child';
 import { RequestFlyoutChildProvider } from './request_flyout_child';
+import { RequestFlyoutMapSelectionProvider } from './latency_map';
 import { RequestFlyoutBody } from './request_flyout_content';
 import { useOptionalRequestFlyoutContext } from './request_flyout_context';
 import type { RequestFlyoutChildSession } from './types';
@@ -40,7 +41,19 @@ interface RequestFlyoutLevelProps {
  * edge. Each level owns one child flyout slot. The template only recognizes zones that are its
  * direct JSX children, so the tree is authored here.
  */
-export function RequestFlyoutLevel({
+export function RequestFlyoutLevel(props: RequestFlyoutLevelProps) {
+  const context = useOptionalRequestFlyoutContext();
+  if (!context) {
+    return <RequestFlyoutLevelContent {...props} />;
+  }
+  return (
+    <RequestFlyoutMapSelectionProvider resetKey={props.childFlyoutKey}>
+      <RequestFlyoutLevelContent {...props} />
+    </RequestFlyoutMapSelectionProvider>
+  );
+}
+
+function RequestFlyoutLevelContent({
   title,
   titleText,
   onClose,

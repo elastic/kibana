@@ -140,7 +140,13 @@ function filterRequiredFields(ctx: {
   // Adjust the 'required' array on object schemas because we validating user input not the result of safeParse.
   // we'd love to use 'io:input' but it results in memory leak currently
   if (ctx.jsonSchema.required && ctx.jsonSchema.required.length > 0) {
+    const { def } = ctx.zodSchema._zod;
+    const shape = def.type === 'object' ? def.shape : undefined;
     const newRequired = ctx.jsonSchema.required.filter((field) => {
+      // The fields of a refined object are refs that can't be resolved here, so check the Zod field first.
+      if (shape?.[field]?._zod.optin === 'defaulted') {
+        return false;
+      }
       const fieldObject = ctx.jsonSchema.properties?.[field];
       if (!fieldObject) {
         // field is not defined in the schema, weird, skipping

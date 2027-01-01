@@ -11,5 +11,13 @@ export {
   COVERAGE_TEST_TIMEOUT_MS,
   runScriptedCoverageCase,
   type CoverageCaseResult,
+  type ScriptedCoverageCaseInput,
 } from './review_case';
-export { deleteCoveringRule, editCoveringRule, type CoveringRule } from './seed';
+export {
+  deleteCoveringRule,
+  editCoveringRule,
+  installPrebuiltRule,
+  PREBUILT_RULE_VERSION,
+  seedPrebuiltRuleAsset,
+  type CoveringRule,
+} from './seed';

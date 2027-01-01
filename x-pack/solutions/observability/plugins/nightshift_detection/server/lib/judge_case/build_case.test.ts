@@ -5,6 +5,10 @@
  * 2.0.
  */
 
+import { tableOf } from '../../test_utils/esql_client';
+import { resolveEvidence } from '../grounding/scope/resolve_evidence';
+import { toSeriesDigest } from '../grounding/summarize/series_digest';
+import { compileCountEvidenceQuery } from '../strategies/known_failures/compile_known_failure_query';
 import { buildCase } from './build_case';
 import type { CaseCandidate, CaseEvent, CaseMember, CaseSignal } from './judge_case_types';
 
@@ -136,6 +140,76 @@ describe('buildCase', () => {
 
     expect(Object.keys(result).sort()).toEqual(['evidence', 'kind', 'signal']);
   });
+
+  it.each([
+    {
+      check: 'lasting_rise',
+      bucketMinutes: 1,
+      duration: 61,
+      windowMinutes: 121,
+      hour: '09',
+      lead: '08',
+    },
+    {
+      check: 'slow_rise',
+      bucketMinutes: 10,
+      duration: 120,
+      windowMinutes: 360,
+      hour: '08',
+      lead: '07',
+    },
+  ])(
+    'measures a stored $check from the onset used for history',
+    ({ check, bucketMinutes, duration, windowMinutes, hour, lead }) => {
+      const since = BUCKET_END - duration * 60_000;
+      const range = {
+        esql: 'FROM signal | WHERE level == "error"',
+        from: BUCKET_END - windowMinutes * 60_000,
+        to: BUCKET_END,
+        cpsEnabled: false,
+      };
+      const storedSignal = {
+        ...signal,
+        data: {
+          ...signal.data,
+          evidence_esql: compileCountEvidenceQuery({ ...range, bucketMinutes }),
+          details: { ...signal.data.details, check, since: new Date(since).toISOString() },
+        },
+      };
+
+      const { case: result } = buildCase({ signal: storedSignal, kind: 'new_event' });
+      const scope = resolveEvidence('own', result.evidence[0]);
+      if ('status' in scope) throw new Error(scope.status);
+      expect(scope.seriesQuery).toEqual(compileCountEvidenceQuery({ ...range, bucketMinutes: 1 }));
+      const series = tableOf(
+        [
+          ['period', 'date'],
+          ['matches', 'long'],
+        ],
+        ...Array.from({ length: windowMinutes }, (_, index): [string, number] => {
+          const minute = range.from + index * 60_000;
+          return [new Date(minute).toISOString(), minute < since ? 1 : 5];
+        })
+      );
+      expect(toSeriesDigest(series, scope.seriesSplitAt)?.since_change).toMatchObject({
+        minutes: duration,
+        matches: duration * 5,
+        per_hour: 300,
+        before_per_hour: 60,
+      });
+      expect(result.evidence[0].history).toMatchObject({
+        on_demand: true,
+        query: expect.stringContaining(
+          `WHERE @timestamp >= "2026-11-24T${hour}:00:00.000Z" AND @timestamp < "2026-12-01T${hour}:00:00.000Z"`
+        ),
+        data_start_query: expect.stringContaining(
+          `WHERE @timestamp >= "2026-11-24T${lead}:00:00.000Z"`
+        ),
+      });
+      expect(result.evidence[0].history?.query).toContain('WHERE level == "error"');
+      expect(result.evidence[0].history?.query).not.toContain('2026-12-01T10:31:00.000Z');
+    }
+  );
 
   it('join numbers up to 2 members per candidate E2 to En and skips the signal own member', () => {
     const first = event('ev1', [member('a'), member('own'), member('b'), member('c')]);

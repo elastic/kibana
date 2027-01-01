@@ -102,6 +102,9 @@ export {
   coveredVerdict,
   deleteCoveringRule,
   editCoveringRule,
+  installPrebuiltRule,
+  PREBUILT_RULE_VERSION,
+  seedPrebuiltRuleAsset,
   readReviewOutcome,
   readReviewProposals,
   readGapStatus,
@@ -109,5 +112,6 @@ export {
   uncopyableDraftAnswer,
   runScriptedCoverageCase,
   type CoverageCaseResult,
+  type ScriptedCoverageCaseInput,
   type CoveringRule,
 } from './rule_coverage';

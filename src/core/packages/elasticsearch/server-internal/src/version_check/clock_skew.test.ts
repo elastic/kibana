@@ -19,7 +19,7 @@ import {
   type ClockSkewSample,
   type ClockSkewState,
 } from './clock_skew';
-import { virtualClock, type ActionResult } from '@kbn/core-base-server-internal';
+import { virtualClock, type ActionResult } from '@kbn/core-base-server/internal';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
