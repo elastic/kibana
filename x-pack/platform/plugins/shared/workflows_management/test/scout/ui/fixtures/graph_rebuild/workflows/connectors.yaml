@@ -91,3 +91,8 @@ steps:
     with:
       window: 30
       size: 100
+  - name: get_joe_sandbox_analysis
+    type: joe_sandbox.getAnalysisInfo
+    connector-id: __JOE_SANDBOX_CONNECTOR_ID__
+    with:
+      webid: "1001"

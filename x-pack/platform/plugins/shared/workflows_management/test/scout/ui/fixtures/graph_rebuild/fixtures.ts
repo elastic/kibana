@@ -206,6 +206,14 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         // Creating a connector does not call out, so TAP is never reached.
         secrets: { authType: 'basic', username: 'scout', password: 'scout' },
       },
+      {
+        placeholder: '__JOE_SANDBOX_CONNECTOR_ID__',
+        name: 'scout-rebuild-joe-sandbox',
+        connectorTypeId: '.joe_sandbox',
+        config: { apiUrl: 'https://scout.example.com/api' },
+        // Creating a connector does not call out, so the server is never reached.
+        secrets: { authType: 'api_key_header', apikey: 'scout' },
+      },
     ],
     knownGaps: [],
   },

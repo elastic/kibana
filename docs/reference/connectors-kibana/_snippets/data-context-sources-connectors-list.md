@@ -146,6 +146,7 @@
 - [CISA KEV](/reference/connectors-kibana/cisa-kev-action-type.md): Check CVEs against the CISA Known Exploited Vulnerabilities catalog and list catalog entries by vendor, product, or date added.
 - [Google Threat Intelligence](/reference/connectors-kibana/google-threat-intelligence-action-type.md): Search threat collections and IOC streams, enrich IP, domain, URL, and file indicators, and scan URLs.
 - [GreyNoise](/reference/connectors-kibana/greynoise-action-type.md): Detect and classify Internet scanning noise.
+- [Joe Sandbox](/reference/connectors-kibana/joe-sandbox-action-type.md): Submit files and URLs for sandbox analysis, check analysis status and verdicts, and download analysis reports.
 - [MISP](/reference/connectors-kibana/misp-action-type.md): Search attributes and events, check indicators and warninglists, and write sightings, events, attributes, and tags back to MISP.
 - [National Vulnerability Database (NVD)](/reference/connectors-kibana/nvd-action-type.md): Look up CVE records, CVE change history, and product names (CPE) in the NIST National Vulnerability Database.
 - [Shodan](/reference/connectors-kibana/shodan-action-type.md): Perform Internet-wide asset discovery and vulnerability scanning.

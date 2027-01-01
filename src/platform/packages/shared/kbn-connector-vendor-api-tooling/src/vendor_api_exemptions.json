@@ -75,6 +75,11 @@
     "apiType": "self_hosted",
     "reason": "Self-hosted Jenkins at a user-configured base URL. Its remote access API (/job/{name}/api/json, /build, /buildWithParameters, /queue/item/{id}/api/json, ...) is documented only in prose (jenkins.io/doc/book/using/remote-access-api). Jenkins publishes no OpenAPI, and the surface depends on installed plugins."
   },
+  ".joe_sandbox": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "Joe Security publishes no public machine-readable spec for the Joe Sandbox Web API v2. The Web API reference is HTML in the Joe Sandbox user guide, reachable only after a login to Joe Sandbox Cloud, and it states no licence that allows a snapshot to be committed. The connector follows the official MIT-licensed jbxapi 3.25.0 client and live calls."
+  },
   ".microsoft_defender_endpoint2": {
     "category": "permanent",
     "apiType": "no_public_spec",
