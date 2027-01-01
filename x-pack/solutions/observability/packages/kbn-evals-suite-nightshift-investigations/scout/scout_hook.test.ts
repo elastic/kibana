@@ -22,6 +22,9 @@ writeFileSync(KEY, 'KEY', { mode: 0o600 });
 writeFileSync(SHELL_KEY, 'SHELL_KEY', { mode: 0o600 });
 writeFileSync(CA, 'CA');
 
+// Every default-set run needs a GitHub token; tests that check its absence override it with ''.
+const SHELL_GITHUB = { NIGHTSHIFT_GITHUB_TOKEN: 'shell-github-token' };
+
 const runHook = (config: unknown, env: Record<string, string> = {}) => {
   const baseEnv = Object.fromEntries(
     Object.entries(process.env).filter(
@@ -34,7 +37,7 @@ const runHook = (config: unknown, env: Record<string, string> = {}) => {
   );
   const result = spawnSync('bash', [HOOK], {
     input: typeof config === 'string' ? config : JSON.stringify(config),
-    env: { ...baseEnv, ...env },
+    env: { ...baseEnv, ...SHELL_GITHUB, ...env },
     encoding: 'utf8',
   });
   return {
@@ -347,6 +350,7 @@ describe('nightshift-investigations scout hook', () => {
           NIGHTSHIFT_CONNECTORS_KIBANA_CONFIG: Path.join(__dirname, 'connector_sets/default.yml'),
           NIGHTSHIFT_ES_URL: 'https://remote.example.com',
           NIGHTSHIFT_ES_API_KEY: 'remote-key',
+          NIGHTSHIFT_GITHUB_TOKEN: 'shell-github-token',
         },
       });
 
@@ -363,11 +367,31 @@ describe('nightshift-investigations scout hook', () => {
           config: { url: 'https://remote.example.com' },
           secrets: { authType: 'api_key_header', Authorization: 'ApiKey remote-key' },
         });
+        expect(xpack.actions.preconfigured.github).toMatchObject({
+          actionTypeId: '.github',
+          secrets: { authType: 'bearer', token: 'shell-github-token' },
+        });
         // Connectors are saved on the investigator by the eval, not configured on the plugin.
         expect(xpack.nightshift_investigations).toBeUndefined();
       } finally {
         process.env = originalEnv;
       }
+    });
+
+    it('takes the GitHub token from the profile before the shell', () => {
+      const { output } = runHook({
+        ...PROFILE,
+        nightshift: { ...PROFILE.nightshift, github: { token: 'profile-github-token' } },
+      });
+      expect(output.env.NIGHTSHIFT_GITHUB_TOKEN).toBe('profile-github-token');
+    });
+
+    // Without the GitHub connector the investigator would silently lack production's code access.
+    it('rejects the set without a GitHub token, without echoing credentials', () => {
+      const { status, stderr } = runHook(PROFILE, { NIGHTSHIFT_GITHUB_TOKEN: '' });
+      expect(status).toBe(1);
+      expect(stderr).toContain('default connector set requires a GitHub token');
+      expect(stderr).not.toContain('remote-key');
     });
 
     it('ignores a readable-indices hint left in the profile', () => {

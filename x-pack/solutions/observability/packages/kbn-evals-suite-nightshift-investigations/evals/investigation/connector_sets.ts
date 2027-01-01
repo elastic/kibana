@@ -20,7 +20,7 @@ export const isOrcaConnectorId = (connectorId: unknown): boolean =>
  * preconfigures none: the eval creates its connector and puts each cutoff's key on it in turn.
  */
 export const CONNECTOR_SETS = {
-  default: ['elasticsearch'],
+  default: ['elasticsearch', 'github'],
   orcabench: [],
 } as const;
 

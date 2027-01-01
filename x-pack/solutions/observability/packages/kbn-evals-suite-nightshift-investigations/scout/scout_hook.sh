@@ -107,6 +107,7 @@ ca="$(pem_path SANDBOX_CA_CERT_PATH '.sandbox.ssl.certificateAuthorities')"
 connector_set=''
 es_url=''
 es_key=''
+github_token=''
 orca_username=''
 orca_password=''
 # The CI shards `orcabench-<index>-of-<count>` each run one slice of the release on their own server.
@@ -158,6 +159,14 @@ else
     # The URL becomes unredacted connector config, so credentials belong in the API key alone.
     if [[ "$es_url" == *@* ]]; then
       echo "nightshift-investigations scout hook: the Elasticsearch URL must not embed credentials" >&2
+      exit 1
+    fi
+    # The GitHub connector stands in for production's, so the set never starts without it.
+    github_token="$(config_value '.nightshift.github.token')"
+    github_token="${github_token:-${NIGHTSHIFT_GITHUB_TOKEN:-}}"
+    if [[ -z "$github_token" ]]; then
+      echo "nightshift-investigations scout hook: the default connector set requires a GitHub" \
+        "token (nightshift.github.token or NIGHTSHIFT_GITHUB_TOKEN)" >&2
       exit 1
     fi
     connector_set=default
@@ -256,6 +265,7 @@ HOOK_HOST="$host" \
   HOOK_CONNECTORS_CONFIG="${connector_set:+$script_dir/connector_sets/$connector_set.yml}" \
   HOOK_ES_URL="$es_url" \
   HOOK_ES_KEY="$es_key" \
+  HOOK_GITHUB_TOKEN="$github_token" \
   HOOK_ORCA_USERNAME="$orca_username" \
   HOOK_ORCA_PASSWORD="$orca_password" \
   HOOK_ORCA_SLICE="$orca_slice" \
@@ -282,7 +292,8 @@ HOOK_HOST="$host" \
       NIGHTSHIFT_CONNECTOR_SET: "default",
       NIGHTSHIFT_CONNECTORS_KIBANA_CONFIG: $ENV.HOOK_CONNECTORS_CONFIG,
       NIGHTSHIFT_ES_URL: $ENV.HOOK_ES_URL,
-      NIGHTSHIFT_ES_API_KEY: $ENV.HOOK_ES_KEY
+      NIGHTSHIFT_ES_API_KEY: $ENV.HOOK_ES_KEY,
+      NIGHTSHIFT_GITHUB_TOKEN: $ENV.HOOK_GITHUB_TOKEN
     } elif $ENV.HOOK_CONNECTOR_SET == "orcabench" then {
       NIGHTSHIFT_CONNECTOR_SET: "orcabench",
       NIGHTSHIFT_DATASETS: "orcabench",

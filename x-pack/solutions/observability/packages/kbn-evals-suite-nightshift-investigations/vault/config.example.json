@@ -7,6 +7,9 @@
     "telemetry": {
       "url": "https://REPLACE_ME",
       "apiKey": "REPLACE_ME"
+    },
+    "github": {
+      "token": "REPLACE_ME"
     }
   },
   "nightshiftOrcaEs": {
