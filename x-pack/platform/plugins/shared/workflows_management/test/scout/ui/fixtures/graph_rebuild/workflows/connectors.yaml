@@ -29,6 +29,11 @@ steps:
     connector-id: not_existing
     with:
       text: "an id no connector has"
+  - name: get_privileged_account
+    type: idira_pam_saas.getAccountDetails
+    connector-id: __IDIRA_PAM_SAAS_CONNECTOR_ID__
+    with:
+      accountId: "12_3"
   - name: list_held_messages
     type: mimecast.listHeldMessages
     connector-id: __MIMECAST_CONNECTOR_ID__

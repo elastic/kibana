@@ -97,6 +97,19 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         },
       },
       {
+        placeholder: '__IDIRA_PAM_SAAS_CONNECTOR_ID__',
+        name: 'scout-rebuild-idira-pam-saas',
+        connectorTypeId: '.idira_pam_saas',
+        config: { apiUrl: 'https://scout.privilegecloud.cyberark.cloud' },
+        // Creating a connector does not call out, so the token URL is never reached.
+        secrets: {
+          authType: 'oauth_client_credentials',
+          tokenUrl: 'https://scout.id.cyberark.cloud/oauth2/platformtoken',
+          clientId: 'scout',
+          clientSecret: 'scout',
+        },
+      },
+      {
         placeholder: '__MIMECAST_CONNECTOR_ID__',
         name: 'scout-rebuild-mimecast',
         connectorTypeId: '.mimecast',
