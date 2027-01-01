@@ -449,11 +449,19 @@ describe('BackfillClient', () => {
       );
     });
 
-    test('should not schedule backfill for a rule with an rrule schedule', async () => {
-      const rule = getMockRule({
-        schedule: { rrule: { freq: Frequency.DAILY, interval: 1, tzid: 'UTC', byhour: [9] } },
-      });
+    test('should schedule backfill for a rule with an rrule schedule', async () => {
+      const rrule = {
+        freq: Frequency.DAILY,
+        interval: 1,
+        tzid: 'UTC',
+        byhour: [9],
+        byminute: [0],
+      };
+      const rule = getMockRule({ schedule: { rrule } });
       ruleTypeRegistry.get.mockReturnValue({ ...mockRuleType, ruleTaskTimeout: '1d' });
+      unsecuredSavedObjectsClient.bulkCreate.mockResolvedValueOnce({
+        saved_objects: [getBulkCreateParam('abc', '1', getMockAdHocRunAttributes())],
+      });
 
       const result = await backfillClient.bulkQueue({
         actionsClient,
@@ -468,15 +476,23 @@ describe('BackfillClient', () => {
         eventLogger,
       });
 
-      expect(unsecuredSavedObjectsClient.bulkCreate).not.toHaveBeenCalled();
-      expect(result).toEqual([
-        {
-          error: {
-            message: "Rule 1 has an rrule schedule, which backfill doesn't support yet",
-            rule: { id: '1', name: 'my rule name' },
-          },
-        },
+      expect(unsecuredSavedObjectsClient.bulkCreate).toHaveBeenCalledWith([
+        expect.objectContaining({
+          attributes: expect.objectContaining({
+            duration: '1h',
+            rule: expect.objectContaining({ schedule: { rrule } }),
+            schedule: [
+              { runAt: '2023-11-16T09:00:00.000Z', interval: '1h', status: adHocRunStatus.PENDING },
+              {
+                runAt: '2023-11-16T20:00:00.000Z',
+                interval: '11h',
+                status: adHocRunStatus.PENDING,
+              },
+            ],
+          }),
+        }),
       ]);
+      expect(result).not.toContainEqual(expect.objectContaining({ error: expect.anything() }));
     });
 
     test('should successfully schedule backfill for rule with actions when runActions=true', async () => {
