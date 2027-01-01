@@ -71,13 +71,25 @@ describe('owner credential', () => {
         'space',
         new Set(['uid1', 'uid2'])
       );
-      expect(allowed).toEqual(new Set(['uid1']));
+      expect(allowed).toEqual({ allowed: new Set(['uid1']), unavailable: new Set() });
       expect(atSpace).toHaveBeenCalledWith('space', {
         kibana: [`api:${WorkflowsManagementApiActions.execute}`],
       });
     });
 
-    it('returns null when authz is absent, reports errors, or a check throws', async () => {
+    it('never grants a UID that also has an error and rejects unrelated error details', async () => {
+      const { authz, atSpace, userProfile } = createDeps();
+      atSpace.mockResolvedValue({
+        hasPrivilegeUids: ['uid1'],
+        errors: { count: 1, details: { uid1: { type: 'exception', reason: 'unavailable' } } },
+      });
+      const check = (uid: string) =>
+        checkOwnerProfilesExecuteAccess({ authz, userProfile }, 'space', new Set([uid]));
+      expect(await check('uid1')).toEqual({ allowed: new Set(), unavailable: new Set(['uid1']) });
+      expect(await check('uid2')).toBeNull();
+    });
+
+    it('returns null when authz is absent, error details are missing, or a check throws', async () => {
       const { authz, atSpace, bulkGet, userProfile } = createDeps();
       expect(
         await checkOwnerProfilesExecuteAccess({ userProfile }, 'space', new Set(['uid1']))

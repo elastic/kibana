@@ -138,19 +138,54 @@ const buildInvalidationSavedObjects = (targets: InvalidationTarget[]) => {
   }));
 };
 
+// Tasks of one type share a key, so removing or updating several of them yields the same target
+// once per task. A target recorded for a running task names that task, so it is never a duplicate
+// of another task's.
+const getUniqueInvalidationTargets = (targets: InvalidationTarget[]): InvalidationTarget[] => [
+  ...new Map(
+    targets.map((target) => [
+      JSON.stringify([target.apiKeyId, target.uiamApiKey, target.taskId, target.taskStartedAt]),
+      target,
+    ])
+  ).values(),
+];
+
+// A key is queued once, so nothing else would revoke it when its queue write is rejected.
+const MAX_QUEUE_WRITE_RETRIES = 2;
+// Rejected writes are mostly 429s, so each retry waits a little longer than the one before.
+const QUEUE_WRITE_RETRY_DELAY_MS = 250;
+
+/** Queues each distinct target once for the invalidation task. */
 export const markApiKeysForInvalidation = async (
-  targets: InvalidationTarget[],
+  allTargets: InvalidationTarget[],
   logger: Logger,
   savedObjectsClient: SavedObjectsClientContract
 ): Promise<void> => {
-  if (targets.length === 0) {
+  let pending = buildInvalidationSavedObjects(getUniqueInvalidationTargets(allTargets));
+  let rejection: string | undefined;
+
+  try {
+    for (let attempt = 0; pending.length > 0 && attempt <= MAX_QUEUE_WRITE_RETRIES; attempt++) {
+      if (attempt > 0) {
+        await new Promise((resolve) => setTimeout(resolve, QUEUE_WRITE_RETRY_DELAY_MS * attempt));
+      }
+      // `bulkCreate` resolves when single writes are rejected, and reports them in request order.
+      const { saved_objects: results } = await savedObjectsClient.bulkCreate(pending);
+      rejection = results.find(isSavedObjectErrorResult)?.error.message;
+      pending = pending.filter((_, index) => isSavedObjectErrorResult(results[index]));
+    }
+  } catch (e) {
+    logger.error(`Failed to bulk mark ${pending.length} API keys for invalidation: ${e.message}`);
     return;
   }
 
-  try {
-    await savedObjectsClient.bulkCreate(buildInvalidationSavedObjects(targets));
-  } catch (e) {
-    logger.error(`Failed to bulk mark ${targets.length} API keys for invalidation: ${e.message}`);
+  if (pending.length > 0) {
+    const apiKeyIds = pending.map(({ attributes }) => `"${attributes.apiKeyId}"`).join(', ');
+    logger.error(
+      `Failed to mark API keys [${apiKeyIds}] for invalidation after ${
+        MAX_QUEUE_WRITE_RETRIES + 1
+      } attempts: ${rejection}`
+    );
   }
 };
 

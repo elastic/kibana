@@ -163,7 +163,7 @@ export const RiskiestEntitiesSection: React.FC<RiskiestEntitiesSectionProps> = (
       );
     }
     return (
-      <StatusMessage>
+      <StatusMessage size="xs">
         <FormattedMessage
           id="xpack.securitySolution.entityAnalytics.overview.riskiestEntities.countUnavailable"
           defaultMessage="Couldn't load the entity count"
