@@ -6,6 +6,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { css } from '@emotion/react';
 import {
   EuiAccordion,
   EuiBadge,
@@ -15,6 +16,7 @@ import {
   EuiPanel,
   EuiText,
   EuiTitle,
+  useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import type { InventoryType, UnsupportedMetric } from '@kbn/entity-inventory-plugin/common';
@@ -22,10 +24,12 @@ import type { OnMissingAlertCountsChange } from '../../hooks/use_alert_counts_to
 import { hasMissingAlertCounts } from '../../hooks/use_alert_counts_toast';
 import { useEntityList } from '../../hooks/use_entity_list';
 import { useIsNearViewport } from '../../hooks/use_is_near_viewport';
+import { getEntitiesWithAlertsCount } from '../../utils/alert_counts';
 import type { SourceProblem } from '../../utils/list_source_problems';
 import { listSourceProblems } from '../../utils/list_source_problems';
 import { EntityTable } from '../entity_table/entity_table';
 import {
+  ENTITIES_WITH_ALERTS_COUNT_LABEL,
   ENTITY_COUNT_LABEL,
   getEntityCountValue,
   getListWarningsTitle,
@@ -87,12 +91,20 @@ export const EntitySection = ({
   const isNearViewport = useIsNearViewport(panelElement);
   const listResult = useEntityList(type, { enabled: isNearViewport });
   const { data: list, loading, error } = listResult;
+  const { euiTheme } = useEuiTheme();
+  const countDividerStyle = css({
+    display: 'inline-block',
+    blockSize: euiTheme.size.base,
+    borderInlineStart: euiTheme.border.thin,
+    marginInline: euiTheme.size.s,
+  });
   const { truncated } = list;
   const [detailsSourceProblems, setDetailsSourceProblems] = useState<SourceProblem[]>([]);
   const sourceProblems = [...listSourceProblems(list), ...detailsSourceProblems];
   const showEntityCount = !error && (!loading || list.rows.length > 0);
   const showWarnings = sourceProblems.length > 0 || list.unsupportedMetrics.length > 0;
   const isMissingAlertCounts = hasMissingAlertCounts(list);
+  const entitiesWithAlertsCount = getEntitiesWithAlertsCount(list);
 
   useEffect(() => {
     if (!truncated) {
@@ -146,6 +158,28 @@ export const EntitySection = ({
                   {getEntityCountValue({ count: list.rows.length, truncated })}
                 </EuiBadge>
               </EuiFlexItem>
+              {entitiesWithAlertsCount && (
+                <>
+                  <EuiFlexItem grow={false}>
+                    <span
+                      aria-hidden
+                      css={countDividerStyle}
+                      data-test-subj="entityInventoryTypeSectionCountDivider"
+                    />
+                  </EuiFlexItem>
+                  <EuiFlexItem grow={false}>
+                    <EuiText size="s">{ENTITIES_WITH_ALERTS_COUNT_LABEL}</EuiText>
+                  </EuiFlexItem>
+                  <EuiFlexItem grow={false}>
+                    <EuiBadge
+                      color={entitiesWithAlertsCount.count > 0 ? 'danger' : 'hollow'}
+                      data-test-subj="entityInventoryTypeSectionAlertCount"
+                    >
+                      {getEntityCountValue(entitiesWithAlertsCount)}
+                    </EuiBadge>
+                  </EuiFlexItem>
+                </>
+              )}
             </EuiFlexGroup>
           )
         }

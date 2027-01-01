@@ -69,6 +69,11 @@ export const ENTITY_COUNT_LABEL = i18n.translate(
   { defaultMessage: 'Entities:' }
 );
 
+export const ENTITIES_WITH_ALERTS_COUNT_LABEL = i18n.translate(
+  'xpack.entityInventoryApp.entityTable.section.entitiesWithAlertsCountLabel',
+  { defaultMessage: 'Entities with alerts:' }
+);
+
 /** The number of listed entities, "1,234"; a truncated list holds only some, so it reads "9,999+". */
 export const getEntityCountValue = ({ count, truncated }: { count: number; truncated: boolean }) =>
   truncated
