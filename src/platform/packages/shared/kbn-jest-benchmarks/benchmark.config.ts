@@ -11,11 +11,13 @@ import type { InitialBenchConfig } from '@kbn/bench';
 import type { ScriptBenchmark } from '@kbn/bench';
 
 function createBenchmark(name: string, config: string, shards: number) {
+  const jestCommand = 'env -u BUILDKITE node scripts/jest';
+
   return {
     kind: 'script' as const,
     name,
-    beforeAll: `node scripts/jest --clearCache --config ${config} && node scripts/jest --config ${config} --runInBand --shard=1/${shards}`,
-    run: `node scripts/jest --config ${config} --runInBand --shard=1/${shards}`,
+    beforeAll: `${jestCommand} --clearCache --config ${config} && ${jestCommand} --config ${config} --runInBand --shard=1/${shards}`,
+    run: `${jestCommand} --config ${config} --runInBand --shard=1/${shards}`,
     compare: {
       exists: 'lhs' as const,
       missing: 'lhs' as const,

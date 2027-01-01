@@ -7,18 +7,19 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-const { getNodeRegisterParserConfig } = require('./node_register');
+const { getNodeRegisterParserConfig, getLazyReexportSources } = require('./node_register');
 
 /**
  * Get SWC configuration for Node.js server-side builds. Must stay loadable
  * without a runtime transpiler, so it cannot require `@kbn/transpiler-config`.
  *
  * @param {string} path
- * @param {{ production?: boolean }} [options]
+ * @param {{ production?: boolean, source?: string }} [options]
  * @returns {import('@swc/core').Options}
  */
 function getNodeSwcConfig(path, options = {}) {
-  const { production = false } = options;
+  const { production = false, source } = options;
+  const lazy = getLazyReexportSources(path, source);
 
   return {
     filename: path,
@@ -38,6 +39,7 @@ function getNodeSwcConfig(path, options = {}) {
     inlineSourcesContent: !production,
     module: {
       type: 'commonjs',
+      ...(lazy.length > 0 ? { lazy } : {}),
     },
     minify: false,
   };

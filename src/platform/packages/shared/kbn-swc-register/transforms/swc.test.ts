@@ -59,6 +59,7 @@ it('caches compiled code and parsed source maps on misses', () => {
 
   expect(swcTransform('/repo/foo.ts', 'const value: number = 1;', cache)).toBe('const value = 1;');
   expect(getNodeRegisterSwcConfigMock).toHaveBeenCalledWith('/repo/foo.ts', {
+    source: 'const value: number = 1;',
     inlineSourceMaps: false,
     inlineSourcesContent: false,
   });
@@ -77,6 +78,7 @@ it('uses inline source maps when no persistent cache is available', () => {
     'const value = 1;\n//# sourceMappingURL=data:application/json;base64,eyJ2ZXJzaW9uIjozfQ=='
   );
   expect(getNodeRegisterSwcConfigMock).toHaveBeenCalledWith('/repo/foo.ts', {
+    source: 'const value: number = 1;',
     inlineSourceMaps: true,
     inlineSourcesContent: true,
   });
