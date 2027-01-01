@@ -1327,7 +1327,7 @@ x-pack/platform/plugins/shared/rule_registry @elastic/response-ops @elastic/nigh
 x-pack/platform/plugins/shared/sample_data_ingest @elastic/search-ml-ux
 x-pack/platform/plugins/shared/sandbox @elastic/nightshift
 x-pack/platform/plugins/shared/saved_objects_tagging @elastic/appex-sharedux
-x-pack/platform/plugins/shared/screenshotting @elastic/kibana-reporting-services
+x-pack/platform/plugins/shared/screenshotting @elastic/response-ops
 x-pack/platform/plugins/shared/searchprofiler @elastic/kibana-management
 x-pack/platform/plugins/shared/security @elastic/kibana-security
 x-pack/platform/plugins/shared/serverless @elastic/appex-sharedux
@@ -2452,7 +2452,7 @@ x-pack/platform/test/plugin_api_integration/test_suites/platform/ @elastic/kiban
 /src/platform/packages/shared/kbn-jest/src/setup/mocks.kbn_i18n_react.js @elastic/kibana-core
 /packages/kbn-eslint-plugin-imports/src/helpers/core_private_importers.ts @elastic/kibana-core
 /src/platform/packages/shared/kbn-jest/src/setup/mocks.vega.js @elastic/kibana-dashboards
-/src/platform/packages/shared/kbn-jest/src/setup/mocks.pdfmake.js @elastic/kibana-reporting-services
+/src/platform/packages/shared/kbn-jest/src/setup/mocks.pdfmake.js @elastic/response-ops
 /x-pack/platform/test/serverless/**/test_suites/saved_objects_management/ @elastic/kibana-core
 /x-pack/platform/test/serverless/api_integration/test_suites/telemetry/ @elastic/kibana-core
 /src/platform/plugins/shared/files/server @elastic/kibana-core

@@ -6,7 +6,7 @@ $schema: https://moonrepo.dev/schemas/project.json
 id: '@kbn/screenshotting-plugin'
 layer: unknown
 owners:
-  defaultOwner: '@elastic/kibana-reporting-services'
+  defaultOwner: '@elastic/response-ops'
 toolchains:
   default: node
 language: typescript
@@ -14,7 +14,7 @@ project:
   title: '@kbn/screenshotting-plugin'
   description: Moon project for @kbn/screenshotting-plugin
   channel: ''
-  owner: '@elastic/kibana-reporting-services'
+  owner: '@elastic/response-ops'
   sourceRoot: x-pack/platform/plugins/shared/screenshotting
 dependsOn:
   - '@kbn/core'

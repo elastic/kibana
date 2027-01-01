@@ -2,7 +2,7 @@
   "type": "plugin",
   "id": "@kbn/screenshotting-plugin",
   "owner": [
-    "@elastic/kibana-reporting-services"
+    "@elastic/response-ops"
   ],
   "group": "platform",
   "visibility": "shared",
