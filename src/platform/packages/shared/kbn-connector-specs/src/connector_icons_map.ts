@@ -26,6 +26,7 @@ export const ConnectorIconsMap: Map<
     '.virustotal',
     lazy(() => import(/* webpackChunkName: "connectorIconVirustotal" */ './specs/virustotal/icon')),
   ],
+  ['.vmray', lazy(() => import(/* webpackChunkName: "connectorIconVmray" */ './specs/vmray/icon'))],
   [
     '.alienvault-otx',
     lazy(

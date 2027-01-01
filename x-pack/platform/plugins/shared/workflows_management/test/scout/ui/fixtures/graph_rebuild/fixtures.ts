@@ -110,6 +110,14 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         },
       },
       {
+        placeholder: '__VMRAY_CONNECTOR_ID__',
+        name: 'scout-rebuild-vmray',
+        connectorTypeId: '.vmray',
+        config: { url: 'https://cloud.vmray.com' },
+        // Creating a connector does not call out, so the instance is never reached.
+        secrets: { authType: 'api_key_header_with_tls', apiKey: 'api_key scout' },
+      },
+      {
         placeholder: '__TENABLE_SC_CONNECTOR_ID__',
         name: 'scout-rebuild-tenable-sc',
         connectorTypeId: '.tenable_sc',

@@ -35,6 +35,11 @@ steps:
     with:
       admin: true
       pageSize: 25
+  - name: lookup_sample
+    type: vmray.getSampleByHash
+    connector-id: __VMRAY_CONNECTOR_ID__
+    with:
+      hash: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
   - name: get_plugin
     type: tenable_sc.getPlugin
     connector-id: __TENABLE_SC_CONNECTOR_ID__
