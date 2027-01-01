@@ -6,14 +6,24 @@
  */
 
 import { randomBytes } from 'crypto';
-import { deflateSync } from 'zlib';
+import { promisify } from 'util';
+import { deflate, deflateSync, unzip } from 'zlib';
 import { getPackagePolicyWithSourceMap } from './get_package_policy_decorators';
 import type { ArtifactSourceMap, FleetPluginStart } from './source_maps';
 import {
   getArtifactMetadata,
   getCleanedBundleFilePath,
+  getUnzippedArtifactBody,
+  listSourceMapArtifacts,
   listSourceMapArtifactsMetadata,
 } from './source_maps';
+
+jest.mock('zlib', () => {
+  const actual = jest.requireActual('zlib');
+  return { ...actual, unzip: jest.fn(actual.unzip) };
+});
+
+const unzipMock = unzip as unknown as jest.Mock;
 
 const packagePolicy = {
   id: '123',
@@ -193,6 +203,62 @@ describe('Source maps', () => {
       expect(getCleanedBundleFilePath('/general-usecase/bundle.js.map')).toEqual(
         '/general-usecase/bundle.js.map'
       );
+    });
+  });
+
+  describe('getUnzippedArtifactBody', () => {
+    const doDeflate = promisify(deflate);
+
+    it('returns the parsed artifact body', async () => {
+      const body = { ...artifacts[0].body };
+      const encoded = (await doDeflate(JSON.stringify(body))).toString('base64');
+      expect(await getUnzippedArtifactBody(encoded)).toEqual(body);
+    });
+
+    it('does not pass a maximum output length by default', async () => {
+      const body = { ...artifacts[0].body };
+      const encoded = (await doDeflate(JSON.stringify(body))).toString('base64');
+      unzipMock.mockClear();
+      await getUnzippedArtifactBody(encoded);
+      expect(unzipMock).toHaveBeenCalledTimes(1);
+      expect(unzipMock.mock.calls[0][1]).not.toHaveProperty('maxOutputLength');
+    });
+
+    it('rejects artifacts that inflate beyond the given maximum size', async () => {
+      const body = { ...artifacts[0].body, sourceMap: { mappings: 'a'.repeat(2048) } };
+      const encoded = (await doDeflate(JSON.stringify(body))).toString('base64');
+      await expect(
+        getUnzippedArtifactBody(encoded, { maxOutputLength: 1024 })
+      ).rejects.toMatchObject({ code: 'ERR_BUFFER_TOO_LARGE' });
+    });
+  });
+
+  describe('listSourceMapArtifacts', () => {
+    const doDeflate = promisify(deflate);
+    const body = { ...artifacts[0].body, sourceMap: { mappings: 'a'.repeat(2048) } };
+
+    const getFleetPluginStart = async () => {
+      const encoded = (await doDeflate(JSON.stringify(body))).toString('base64');
+      return {
+        createArtifactsClient: () => ({
+          listArtifacts: jest.fn().mockResolvedValue({ items: [{ body: encoded }], total: 1 }),
+        }),
+      } as unknown as FleetPluginStart;
+    };
+
+    it('does not pass a maximum output length when no cap is given', async () => {
+      const fleetPluginStart = await getFleetPluginStart();
+      unzipMock.mockClear();
+      const { artifacts: listed } = await listSourceMapArtifacts({ fleetPluginStart });
+      expect(listed[0].body).toEqual(body);
+      expect(unzipMock.mock.calls[0][1]).not.toHaveProperty('maxOutputLength');
+    });
+
+    it('rejects when an artifact exceeds the given cap', async () => {
+      const fleetPluginStart = await getFleetPluginStart();
+      await expect(
+        listSourceMapArtifacts({ fleetPluginStart, maxUnzippedArtifactSize: 1024 })
+      ).rejects.toMatchObject({ code: 'ERR_BUFFER_TOO_LARGE' });
     });
   });
 

@@ -32,8 +32,14 @@ export type ArtifactSourceMapMetadata = Omit<Artifact, 'body'> & {
 
 export type FleetPluginStart = NonNullable<APMPluginStartDependencies['fleet']>;
 
-export async function getUnzippedArtifactBody(artifactBody: string) {
-  const unzippedBody = await doUnzip(Buffer.from(artifactBody, 'base64'));
+export async function getUnzippedArtifactBody(
+  artifactBody: string,
+  { maxOutputLength }: { maxOutputLength?: number } = {}
+) {
+  const unzippedBody = await doUnzip(
+    Buffer.from(artifactBody, 'base64'),
+    maxOutputLength === undefined ? {} : { maxOutputLength }
+  );
   return JSON.parse(unzippedBody.toString()) as ApmSourceMapArtifactBody;
 }
 
@@ -120,16 +126,20 @@ export async function listSourceMapArtifacts({
   fleetPluginStart,
   perPage = 20,
   page = 1,
+  maxUnzippedArtifactSize,
 }: {
   fleetPluginStart: FleetPluginStart;
   perPage?: number;
   page?: number;
+  maxUnzippedArtifactSize?: number;
 }): Promise<ListSourceMapArtifactsResponse> {
   const artifactsResponse = await listNewestSourceMapArtifacts({ fleetPluginStart, perPage, page });
 
   const artifacts = await Promise.all(
     artifactsResponse.items.map(async (item) => {
-      const body = await getUnzippedArtifactBody(item.body);
+      const body = await getUnzippedArtifactBody(item.body, {
+        maxOutputLength: maxUnzippedArtifactSize,
+      });
       return { ...item, body };
     })
   );
