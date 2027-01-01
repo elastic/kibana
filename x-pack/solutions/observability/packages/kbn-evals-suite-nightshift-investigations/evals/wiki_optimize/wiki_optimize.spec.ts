@@ -28,12 +28,10 @@ const suiteTags = [...tags.stateful.classic, ...tags.serverless.observability.co
 evaluate.describe('Nightshift Wiki optimizer: replay', { tag: suiteTags }, () => {
   evaluate(
     'distils replayed rounds into durable Wiki pages',
-    async ({ executorClient, inferenceClient, connector, log, concurrency, repetitions }) => {
+    async ({ executorClient, inferenceClient, log, concurrency, repetitions }) => {
       const dataset = readWikiReplayDataset();
       const logger = toKibanaLogger(log);
-      const proposeEdits = createLlmProposeWikiEdits({
-        inferenceClient: inferenceClient.bindTo({ connectorId: connector.id }),
-      });
+      const proposeEdits = createLlmProposeWikiEdits({ inferenceClient });
 
       const [experiment] = await executorClient.runExperiment(
         {

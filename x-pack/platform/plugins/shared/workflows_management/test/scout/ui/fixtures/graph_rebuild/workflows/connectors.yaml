@@ -85,6 +85,12 @@ steps:
     connector-id: __UPWIND_CONNECTOR_ID__
     with:
       perPage: 50
+  - name: list_very_attacked_people
+    type: proofpoint_tap.listVeryAttackedPeople
+    connector-id: __PROOFPOINT_TAP_CONNECTOR_ID__
+    with:
+      window: 30
+      size: 100
 
   - name: send_matrix_message
     type: matrix.sendMessage
