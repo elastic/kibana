@@ -179,7 +179,8 @@ describe('DateRangePickerControl', () => {
 
       const input = openEditing();
       fireEvent.keyDown(input, { key: 'ArrowDown' });
-      fireEvent.click(screen.getByText('May 1, 00:00 → May 2, 23:59'));
+      const item = screen.getByTestId('dateRangePickerPresetItem-May_1,_00:00_-_May_2,_23:59');
+      fireEvent.click(within(item).getByRole('button'));
 
       const selectedInput = openEditing() as HTMLInputElement;
 
