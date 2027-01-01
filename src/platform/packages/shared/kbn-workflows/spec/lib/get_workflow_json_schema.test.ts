@@ -75,6 +75,22 @@ describe('getWorkflowJsonSchema', () => {
     }
   });
 
+  it('does not require fields with a default in a refined object', () => {
+    const jsonSchema = getWorkflowJsonSchema(
+      z.object({
+        with: z
+          .object({
+            summary: z.string(),
+            severity: z.enum(['critical', 'info']).default('info').describe('The severity'),
+          })
+          .superRefine(() => {}),
+      })
+    );
+
+    expect(JSON.stringify(jsonSchema)).toContain('"required":["summary"]');
+    expect(JSON.stringify(jsonSchema)).not.toContain('"severity"]');
+  });
+
   it('merges built-in kibana workflow input definitions at the document root', () => {
     const baseSchema = z.object({
       version: z.literal('1').default('1'),

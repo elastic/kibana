@@ -9,7 +9,7 @@
 
 import type { Observable, Subscription } from 'rxjs';
 import type { Logger } from '@kbn/logging';
-import type { CoreContext, CoreService } from '@kbn/core-base-server-internal';
+import type { CoreContext, CoreService } from '@kbn/core-base-server/internal';
 import type { LoggerContextConfigInput } from '@kbn/core-logging-server';
 import { LoggingConfig } from './logging_config';
 import type { ILoggingSystem } from './logging_system';

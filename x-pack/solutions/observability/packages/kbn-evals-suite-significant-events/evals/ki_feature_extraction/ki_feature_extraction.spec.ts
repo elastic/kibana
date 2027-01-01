@@ -130,7 +130,7 @@ evaluate.describe('KI feature extraction', { tag: tags.serverless.observability.
 
       evaluate(
         'KI feature extraction',
-        async ({ fetch, connector, executorClient, evaluators, traceEsClient, log }) => {
+        async ({ agentBuilderClient, executorClient, evaluators, traceEsClient, log }) => {
           const heavyDataByScenario = new Map(
             collectedExamples.map(({ scenario, sampleDocuments }) => [
               scenario.input.scenario_id,
@@ -164,10 +164,8 @@ evaluate.describe('KI feature extraction', { tag: tags.serverless.observability.
                 }
 
                 const { features, tokensUsed } = await runFeatureIdentificationAgent({
-                  fetch,
-                  log,
+                  agentBuilderClient,
                   streamName: MANAGED_STREAM_NAME,
-                  connectorId: connector.id,
                   sampleDocuments: heavy.sampleDocuments,
                 });
 

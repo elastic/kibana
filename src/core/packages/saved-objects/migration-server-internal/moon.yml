@@ -30,7 +30,6 @@ dependsOn:
   - '@kbn/core-logging-server-mocks'
   - '@kbn/core-elasticsearch-client-server-mocks'
   - '@kbn/config-schema'
-  - '@kbn/core-doc-links-server-mocks'
   - '@kbn/core-logging-server-internal'
   - '@kbn/core-saved-objects-base-server-mocks'
   - '@kbn/doc-links'

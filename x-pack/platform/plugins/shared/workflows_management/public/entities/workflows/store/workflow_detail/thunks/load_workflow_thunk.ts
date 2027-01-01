@@ -13,7 +13,7 @@ import { WorkflowApi } from '@kbn/workflows-ui';
 import { loadWorkflowsThunk } from './load_workflows_thunk';
 import type { WorkflowsServices } from '../../../../../types';
 import type { RootState } from '../../types';
-import { setWorkflow, setYamlString } from '../slice';
+import { setPendingAccess, setWorkflow, setYamlString } from '../slice';
 
 export interface LoadWorkflowParams {
   id: string;
@@ -32,6 +32,7 @@ export const loadWorkflowThunk = createAsyncThunk<
     const api = new WorkflowApi(http);
     try {
       const response = await api.getWorkflow(id);
+      dispatch(setPendingAccess(undefined));
       dispatch(setWorkflow(response));
       dispatch(setYamlString(response.yaml));
       dispatch(loadWorkflowsThunk());

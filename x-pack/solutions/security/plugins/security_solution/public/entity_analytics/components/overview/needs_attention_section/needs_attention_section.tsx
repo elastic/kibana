@@ -9,15 +9,15 @@ import React from 'react';
 import { EuiButton, EuiSkeletonRectangle, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { useGetLinkProps } from '@kbn/security-solution-navigation/links';
 
 import type { SignalCardData, SignalCardId } from '../../home/needs_attention_tiles/data';
 import type { TimeRange } from '../../../../../common/entity_analytics/home/constants';
-import { SecurityPageName } from '../../../../app/types';
 import { ENTITY_ANALYTICS_URL_PARAMS } from '../../home/entities_grid/hooks/use_entity_analytics_url_state';
 import { OverviewSection } from '../overview_section';
+import { useAllEntitiesLinks } from '../use_all_entities_links';
 import { NeedsAttentionRow } from './needs_attention_row';
 import type { SignalStatus } from './needs_attention_row';
+import { StatusMessage } from '../status_message';
 
 const NEEDS_ATTENTION_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.overview.needsAttention.title',
@@ -36,47 +36,6 @@ const getSignalStatus = (
   return countIssue || !hasCount ? 'unavailable' : 'ready';
 };
 
-type NeedsAttentionSummary =
-  | { status: 'pending' }
-  | { status: 'unavailable' }
-  | { status: 'ready'; count: number };
-
-const getNeedsAttentionSummary = (
-  statuses: readonly SignalStatus[],
-  cards: readonly SignalCardData[],
-  signalsEntityIds: Readonly<Record<SignalCardId, readonly string[]>>
-): NeedsAttentionSummary => {
-  if (statuses.includes('pending')) return { status: 'pending' };
-
-  const readyCards = cards.filter((_, index) => statuses[index] === 'ready');
-  if (readyCards.length === 0) return { status: 'unavailable' };
-
-  return {
-    status: 'ready',
-    count: new Set(readyCards.flatMap(({ id }) => signalsEntityIds[id])).size,
-  };
-};
-
-const getSummaryText = (summary: NeedsAttentionSummary): React.ReactNode => {
-  if (summary.status === 'ready') {
-    return (
-      <FormattedMessage
-        id="xpack.securitySolution.entityAnalytics.overview.needsAttention.summary"
-        defaultMessage="{formattedCount} {count, plural, one {entity matches} other {entities match}} a signal in the selected period"
-        values={{ count: summary.count, formattedCount: <strong>{summary.count}</strong> }}
-      />
-    );
-  }
-  if (summary.status === 'unavailable') {
-    return i18n.translate(
-      'xpack.securitySolution.entityAnalytics.overview.needsAttention.summaryUnavailable',
-      {
-        defaultMessage: 'No signal could be counted',
-      }
-    );
-  }
-};
-
 interface NeedsAttentionSectionProps {
   timeRange: TimeRange;
   cards: SignalCardData[];
@@ -90,43 +49,53 @@ export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({
   signalsEntityIds,
   isWaitingForAccess,
 }) => {
-  const getLinkProps = useGetLinkProps();
-
-  const getAllEntitiesLink = (params: Record<string, string>) =>
-    getLinkProps({
-      id: SecurityPageName.entityAnalyticsHomePage,
-      path: `?${new URLSearchParams(params).toString()}`,
-    });
+  const { getAllEntitiesLink } = useAllEntitiesLinks(timeRange);
 
   const statuses = cards.map((card) => getSignalStatus(card, isWaitingForAccess));
 
-  const summary = getNeedsAttentionSummary(statuses, cards, signalsEntityIds);
-  const summaryText = getSummaryText(summary);
+  const getSummary = (): React.ReactNode => {
+    if (statuses.includes('pending')) {
+      return (
+        <EuiSkeletonRectangle
+          width={220}
+          height={16}
+          borderRadius="m"
+          contentAriaLabel={SUMMARY_SKELETON_LABEL}
+        />
+      );
+    }
+
+    const readyCards = cards.filter((_, index) => statuses[index] === 'ready');
+
+    if (readyCards.length === 0) {
+      return (
+        <StatusMessage size="xs">
+          <FormattedMessage
+            id="xpack.securitySolution.entityAnalytics.overview.needsAttention.summaryUnavailable"
+            defaultMessage="No signal could be counted"
+          />
+        </StatusMessage>
+      );
+    }
+
+    const count = new Set(readyCards.flatMap(({ id }) => signalsEntityIds[id])).size;
+    return (
+      <EuiText size="xs" color="subdued">
+        <FormattedMessage
+          id="xpack.securitySolution.entityAnalytics.overview.needsAttention.summary"
+          defaultMessage="{formattedCount} {count, plural, one {entity matches} other {entities match}} a signal in the selected period"
+          values={{ count, formattedCount: <strong>{count}</strong> }}
+        />
+      </EuiText>
+    );
+  };
 
   return (
     <OverviewSection
       title={NEEDS_ATTENTION_TITLE}
-      subtitle={
-        summary.status === 'pending' ? (
-          <EuiSkeletonRectangle
-            width={220}
-            height={20}
-            borderRadius="m"
-            contentAriaLabel={SUMMARY_SKELETON_LABEL}
-          />
-        ) : (
-          <EuiText size="xs" color="subdued">
-            {summaryText}
-          </EuiText>
-        )
-      }
+      subtitle={getSummary()}
       action={
-        <EuiButton
-          size="s"
-          color="text"
-          iconType="listBullet"
-          {...getAllEntitiesLink({ [ENTITY_ANALYTICS_URL_PARAMS.TIME_RANGE]: timeRange })}
-        >
+        <EuiButton size="s" color="text" iconType="listBullet" {...getAllEntitiesLink({})}>
           {i18n.translate(
             'xpack.securitySolution.entityAnalytics.overview.needsAttention.browseAllEntities',
             {
@@ -139,7 +108,6 @@ export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({
         const status = statuses[index];
         const hasEntities = status === 'ready' && card.value > 0;
         const linkProps = getAllEntitiesLink({
-          [ENTITY_ANALYTICS_URL_PARAMS.TIME_RANGE]: timeRange,
           [ENTITY_ANALYTICS_URL_PARAMS.ACTIVE_TILE]: card.id,
         });
 

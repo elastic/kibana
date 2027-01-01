@@ -12,7 +12,7 @@
     "**/*.ts",
   ],
   "kbn_references": [
-    "@kbn/core-base-server-internal",
+    "@kbn/core-base-server",
     "@kbn/core-logging-server-internal",
     "@kbn/config",
     "@kbn/config-mocks",

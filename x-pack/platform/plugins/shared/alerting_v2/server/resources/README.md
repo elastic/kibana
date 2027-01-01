@@ -54,6 +54,9 @@ This stream is the durable history of rule evaluation.
 | `scheduled_timestamp` | `date` | When the rule run was scheduled. |
 | `rule.id` | `keyword` | Rule identifier. |
 | `rule.version` | `long` | Rule version at execution time. |
+| `config.type` | `keyword` | The kind of config that produced an event with no rule, such as `external_source`. Not the vendor; the vendor stays on `source`. See [`config.type` naming](#configtype-naming). The `config` object is optional, but when it is set, `type`, `id`, and `version` are all required. Mapped in v13. |
+| `config.id` | `keyword` | The id of that config. Mapped in v13. |
+| `config.version` | `long` | The config version in effect when the event was created, a positive integer. Configs without versioning write `1`. Mapped in v13. |
 | `group_hash` | `keyword` | Per-rule series identity. |
 | `data` | `flattened` | ES\|QL row payload. |
 | `status` | `keyword` | `breached`, `recovered`, or `no_data`. |
@@ -80,6 +83,24 @@ Readers:
 - UI and APIs that surface alert history / episodes
 
 Runtime schema: `alertEventSchema` in `datastreams/alert_events.ts`
+
+#### `config.type` naming
+
+A `config.type` value:
+
+- Represents a domain-level concept.
+- Uses lowercase snake_case. The schema enforces `^[a-z][a-z0-9_]*$`, up to 128 characters.
+- Remains stable across implementation changes.
+- Is meaningful to users querying the data through Discover.
+- Is independent of the underlying persistence mechanism, such as a saved object type.
+- Uniquely identifies the configuration kind across producers.
+
+| Good | Avoid |
+| --- | --- |
+| `external_source` | `alerting_external_source` |
+| `anomaly_detector` | `ml_saved_object_v2` |
+| `workflow` | `workflow_so` |
+| `significant_event` | `observability_plugin_config` |
 
 ### `.alert-actions`
 

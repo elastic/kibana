@@ -1,0 +1,1074 @@
+{
+  "sha1": "8d1e474b16998a97197f3263334e4ad3560fd5b8",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "b17859d274b6d3f-6be84fcdc9a379d",
+      "title": "UI capabilities: catalogue at everything_space no_kibana_privileges at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_everything_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "b17859d274b6d3f-2784ec17a2dc08b",
+      "title": "UI capabilities: catalogue at everything_space superuser at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_everything_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "b17859d274b6d3f-01fe967232595ef",
+      "title": "UI capabilities: catalogue at everything_space legacy_all at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_everything_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "b17859d274b6d3f-ac30ec9b5968b2c",
+      "title": "UI capabilities: catalogue at everything_space dual_privileges_all at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_everything_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "b17859d274b6d3f-1a5e3afecc7fe7a",
+      "title": "UI capabilities: catalogue at everything_space dual_privileges_read at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_everything_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "b17859d274b6d3f-fd49d41513c4bd9",
+      "title": "UI capabilities: catalogue at everything_space global_all at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_everything_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "b17859d274b6d3f-4f22636968d8162",
+      "title": "UI capabilities: catalogue at everything_space global_read at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_everything_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "b17859d274b6d3f-1d917ea94088f98",
+      "title": "UI capabilities: catalogue at everything_space foo_all at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_everything_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "b17859d274b6d3f-de43509c400e6fc",
+      "title": "UI capabilities: catalogue at everything_space foo_read at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_everything_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "b17859d274b6d3f-1ce0b0565b9c2aa",
+      "title": "UI capabilities: catalogue at everything_space everything_space_all at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_everything_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "b17859d274b6d3f-747d4199d62ca19",
+      "title": "UI capabilities: catalogue at everything_space everything_space_read at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_everything_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "b17859d274b6d3f-22a16abf0274cdf",
+      "title": "UI capabilities: catalogue at everything_space nothing_space_all at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_everything_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "b17859d274b6d3f-88084f2d961004b",
+      "title": "UI capabilities: catalogue at everything_space nothing_space_read at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_everything_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "29cec3d307ca116-543f4d35e6a6639",
+      "title": "UI capabilities: catalogue at nothing_space no_kibana_privileges at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_nothing_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "29cec3d307ca116-cd9b3e73834f497",
+      "title": "UI capabilities: catalogue at nothing_space superuser at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_nothing_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "29cec3d307ca116-b28e9bae7f3c7a5",
+      "title": "UI capabilities: catalogue at nothing_space legacy_all at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_nothing_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "29cec3d307ca116-77adba73c41bc70",
+      "title": "UI capabilities: catalogue at nothing_space dual_privileges_all at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_nothing_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "29cec3d307ca116-3f76988846044d1",
+      "title": "UI capabilities: catalogue at nothing_space dual_privileges_read at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_nothing_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "29cec3d307ca116-64a7aef8ea747a9",
+      "title": "UI capabilities: catalogue at nothing_space global_all at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_nothing_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "29cec3d307ca116-969688f4a449c02",
+      "title": "UI capabilities: catalogue at nothing_space global_read at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_nothing_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "29cec3d307ca116-f4784a03d666fcb",
+      "title": "UI capabilities: catalogue at nothing_space foo_all at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_nothing_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "29cec3d307ca116-f115eb00b54e877",
+      "title": "UI capabilities: catalogue at nothing_space foo_read at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_nothing_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "29cec3d307ca116-d6602adb727bf90",
+      "title": "UI capabilities: catalogue at nothing_space everything_space_all at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_nothing_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "29cec3d307ca116-120357823ff4ae6",
+      "title": "UI capabilities: catalogue at nothing_space everything_space_read at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_nothing_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "29cec3d307ca116-03dfd63fa51120e",
+      "title": "UI capabilities: catalogue at nothing_space nothing_space_all at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_nothing_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "29cec3d307ca116-48c90266461d31b",
+      "title": "UI capabilities: catalogue at nothing_space nothing_space_read at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/catalogue_nothing_space.spec.ts",
+        "line": 41,
+        "column": 22
+      }
+    },
+    {
+      "id": "1561c962c03a576-ad5c9209dc9ed99",
+      "title": "UI capabilities: foo at everything_space no_kibana_privileges at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_everything_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "1561c962c03a576-8c135f2eb5e2d34",
+      "title": "UI capabilities: foo at everything_space superuser at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_everything_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "1561c962c03a576-fdb8b28fcceddac",
+      "title": "UI capabilities: foo at everything_space legacy_all at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_everything_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "1561c962c03a576-616509f74073639",
+      "title": "UI capabilities: foo at everything_space dual_privileges_all at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_everything_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "1561c962c03a576-8ea00e54a9742ce",
+      "title": "UI capabilities: foo at everything_space dual_privileges_read at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_everything_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "1561c962c03a576-76e7916e78952a3",
+      "title": "UI capabilities: foo at everything_space global_all at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_everything_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "1561c962c03a576-686559e3e7bd302",
+      "title": "UI capabilities: foo at everything_space global_read at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_everything_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "1561c962c03a576-66e63c4fb4951dd",
+      "title": "UI capabilities: foo at everything_space foo_all at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_everything_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "1561c962c03a576-6becf077a6b963f",
+      "title": "UI capabilities: foo at everything_space foo_read at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_everything_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "1561c962c03a576-07483f95225a152",
+      "title": "UI capabilities: foo at everything_space everything_space_all at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_everything_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "1561c962c03a576-b64e414cdba446d",
+      "title": "UI capabilities: foo at everything_space everything_space_read at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_everything_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "1561c962c03a576-85d0a61b86e3994",
+      "title": "UI capabilities: foo at everything_space nothing_space_all at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_everything_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "1561c962c03a576-e75de832138f5a0",
+      "title": "UI capabilities: foo at everything_space nothing_space_read at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_everything_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "e2dcbef20bddf84-7069d417e12e625",
+      "title": "UI capabilities: foo at nothing_space no_kibana_privileges at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_nothing_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "e2dcbef20bddf84-7b84b5289b7e57d",
+      "title": "UI capabilities: foo at nothing_space superuser at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_nothing_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "e2dcbef20bddf84-90556763fd79aba",
+      "title": "UI capabilities: foo at nothing_space legacy_all at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_nothing_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "e2dcbef20bddf84-9172213e886cb87",
+      "title": "UI capabilities: foo at nothing_space dual_privileges_all at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_nothing_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "e2dcbef20bddf84-5bf72564bde97b3",
+      "title": "UI capabilities: foo at nothing_space dual_privileges_read at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_nothing_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "e2dcbef20bddf84-eca5fb46311fe39",
+      "title": "UI capabilities: foo at nothing_space global_all at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_nothing_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "e2dcbef20bddf84-f6db755c618b758",
+      "title": "UI capabilities: foo at nothing_space global_read at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_nothing_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "e2dcbef20bddf84-230fc4e3886f92c",
+      "title": "UI capabilities: foo at nothing_space foo_all at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_nothing_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "e2dcbef20bddf84-0dca36f6fe6b4c1",
+      "title": "UI capabilities: foo at nothing_space foo_read at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_nothing_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "e2dcbef20bddf84-89a66032e7fb061",
+      "title": "UI capabilities: foo at nothing_space everything_space_all at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_nothing_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "e2dcbef20bddf84-30c81449b578458",
+      "title": "UI capabilities: foo at nothing_space everything_space_read at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_nothing_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "e2dcbef20bddf84-9a89bb8f4d491b4",
+      "title": "UI capabilities: foo at nothing_space nothing_space_all at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_nothing_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "e2dcbef20bddf84-51ce073f21aa902",
+      "title": "UI capabilities: foo at nothing_space nothing_space_read at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/foo_nothing_space.spec.ts",
+        "line": 36,
+        "column": 22
+      }
+    },
+    {
+      "id": "ee5d6120bf25d3d-11bb3d2267ba7aa",
+      "title": "UI capabilities: navLinks at everything_space no_kibana_privileges at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_everything_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "ee5d6120bf25d3d-6c34c5359d5d570",
+      "title": "UI capabilities: navLinks at everything_space superuser at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_everything_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "ee5d6120bf25d3d-889f90d830519d9",
+      "title": "UI capabilities: navLinks at everything_space legacy_all at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_everything_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "ee5d6120bf25d3d-37d2e8c79384dd2",
+      "title": "UI capabilities: navLinks at everything_space dual_privileges_all at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_everything_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "ee5d6120bf25d3d-0b83e63a5065158",
+      "title": "UI capabilities: navLinks at everything_space dual_privileges_read at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_everything_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "ee5d6120bf25d3d-b8099a28765106a",
+      "title": "UI capabilities: navLinks at everything_space global_all at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_everything_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "ee5d6120bf25d3d-ccf491ccd972f1f",
+      "title": "UI capabilities: navLinks at everything_space global_read at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_everything_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "ee5d6120bf25d3d-884078a428180aa",
+      "title": "UI capabilities: navLinks at everything_space foo_all at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_everything_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "ee5d6120bf25d3d-1b7213f13ab7001",
+      "title": "UI capabilities: navLinks at everything_space foo_read at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_everything_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "ee5d6120bf25d3d-6d7917fbf94a4cc",
+      "title": "UI capabilities: navLinks at everything_space everything_space_all at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_everything_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "ee5d6120bf25d3d-ae315506aba9a9f",
+      "title": "UI capabilities: navLinks at everything_space everything_space_read at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_everything_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "ee5d6120bf25d3d-846ca20370e6431",
+      "title": "UI capabilities: navLinks at everything_space nothing_space_all at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_everything_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "ee5d6120bf25d3d-fd4c5f554745af2",
+      "title": "UI capabilities: navLinks at everything_space nothing_space_read at everything_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_everything_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "b6d5aeea962bb27-3320f3c4caeb8c2",
+      "title": "UI capabilities: navLinks at nothing_space no_kibana_privileges at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_nothing_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "b6d5aeea962bb27-a0d2b0547eefdfe",
+      "title": "UI capabilities: navLinks at nothing_space superuser at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_nothing_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "b6d5aeea962bb27-febe4a82bfc8256",
+      "title": "UI capabilities: navLinks at nothing_space legacy_all at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_nothing_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "b6d5aeea962bb27-05549de0187769d",
+      "title": "UI capabilities: navLinks at nothing_space dual_privileges_all at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_nothing_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "b6d5aeea962bb27-fc5643c66700f9d",
+      "title": "UI capabilities: navLinks at nothing_space dual_privileges_read at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_nothing_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "b6d5aeea962bb27-dc50c5f09f3d5fa",
+      "title": "UI capabilities: navLinks at nothing_space global_all at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_nothing_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "b6d5aeea962bb27-04ff8e03e6b7671",
+      "title": "UI capabilities: navLinks at nothing_space global_read at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_nothing_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "b6d5aeea962bb27-bf6dea22c392597",
+      "title": "UI capabilities: navLinks at nothing_space foo_all at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_nothing_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "b6d5aeea962bb27-2329501853adb44",
+      "title": "UI capabilities: navLinks at nothing_space foo_read at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_nothing_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "b6d5aeea962bb27-6dcb3a28d7db7c9",
+      "title": "UI capabilities: navLinks at nothing_space everything_space_all at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_nothing_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "b6d5aeea962bb27-013d808063ee157",
+      "title": "UI capabilities: navLinks at nothing_space everything_space_read at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_nothing_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "b6d5aeea962bb27-16fba0f6f96b40b",
+      "title": "UI capabilities: navLinks at nothing_space nothing_space_all at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_nothing_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "b6d5aeea962bb27-be359ce75796665",
+      "title": "UI capabilities: navLinks at nothing_space nothing_space_read at nothing_space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/nav_links_nothing_space.spec.ts",
+        "line": 43,
+        "column": 22
+      }
+    },
+    {
+      "id": "ebd5b2e668b41f4-d064e866fb5bdf6",
+      "title": "UI capabilities: role management superuser role capabilities should have all role capabilities set to true",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/roles.spec.ts",
+        "line": 60,
+        "column": 33
+      }
+    },
+    {
+      "id": "ebd5b2e668b41f4-1af88784d66a15b",
+      "title": "UI capabilities: role management user without cluster privileges should have all role capabilities set to false",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/roles.spec.ts",
+        "line": 60,
+        "column": 33
+      }
+    },
+    {
+      "id": "ebd5b2e668b41f4-cd2ad26a064d308",
+      "title": "UI capabilities: role management user with read_security cluster privilege should have view role capabilities set to true",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/roles.spec.ts",
+        "line": 60,
+        "column": 33
+      }
+    },
+    {
+      "id": "ebd5b2e668b41f4-b2d700d5c00469f",
+      "title": "UI capabilities: role management user with manage_security cluster privilege should have view/save role capabilities set to true",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_ui_capabilities/api/tests/roles.spec.ts",
+        "line": 60,
+        "column": 33
+      }
+    }
+  ]
+}
