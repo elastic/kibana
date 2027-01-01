@@ -140,6 +140,7 @@ export * from './specs/cisco_secure_access/cisco_secure_access';
 export * from './specs/palo_alto_scm/palo_alto_scm';
 export * from './specs/microsoft_exchange_online/microsoft_exchange_online';
 export * from './specs/cloudflare/cloudflare';
+export * from './specs/idira_identity/idira_identity';
 export * from './specs/qualys/qualys';
 export * from './specs/nvd/nvd';
 export * from './specs/check_point_firewall/check_point_firewall';

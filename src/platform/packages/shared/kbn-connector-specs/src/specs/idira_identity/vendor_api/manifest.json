@@ -1,0 +1,152 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "post",
+        "path": "/UserMgmt/GetUserInfo",
+        "source": "user_mgmt"
+      }
+    ],
+    "addUserToRole": [
+      {
+        "method": "post",
+        "path": "/SaasManage/AddUsersAndGroupsToRole",
+        "source": "saas_manage"
+      }
+    ],
+    "closeUserSessions": [
+      {
+        "method": "post",
+        "path": "/UserMgmt/SignOutEverywhere",
+        "source": "user_mgmt"
+      }
+    ],
+    "disableUser": [
+      {
+        "method": "post",
+        "path": "/CDirectoryService/ChangeUserState",
+        "source": "cdirectory"
+      }
+    ],
+    "enableUser": [
+      {
+        "method": "post",
+        "path": "/CDirectoryService/ChangeUserState",
+        "source": "cdirectory"
+      }
+    ],
+    "expirePassword": [
+      {
+        "method": "post",
+        "path": "/CDirectoryService/ChangeUser",
+        "source": "cdirectory"
+      }
+    ],
+    "getUser": [
+      {
+        "method": "post",
+        "path": "/CDirectoryService/GetUser",
+        "source": "cdirectory"
+      }
+    ],
+    "getUserLockState": [
+      {
+        "method": "post",
+        "path": "/UserMgmt/IsUserCloudLocked",
+        "source": "user_mgmt"
+      }
+    ],
+    "listRoleMembers": [
+      {
+        "method": "post",
+        "path": "/Roles/GetRoleMembers",
+        "source": "roles"
+      }
+    ],
+    "listRoles": [
+      {
+        "method": "post",
+        "pagination": {
+          "request": {
+            "in": "body",
+            "pageParam": "Args.PageNumber",
+            "sizeParam": "Args.PageSize"
+          },
+          "response": {
+            "itemsPath": "Result.Results",
+            "totalPath": "Result.FullCount"
+          },
+          "style": "page"
+        },
+        "path": "/Redrock/query",
+        "source": "saas_manage"
+      }
+    ],
+    "lockUser": [
+      {
+        "method": "post",
+        "path": "/UserMgmt/SetCloudLock",
+        "source": "user_mgmt"
+      }
+    ],
+    "removeUserFromRole": [
+      {
+        "method": "post",
+        "path": "/SaasManage/RemoveUsersAndGroupsFromRole",
+        "source": "saas_manage"
+      }
+    ],
+    "searchUsers": [
+      {
+        "method": "post",
+        "pagination": {
+          "request": {
+            "in": "body",
+            "pageParam": "Args.PageNumber",
+            "sizeParam": "Args.PageSize"
+          },
+          "response": {
+            "itemsPath": "Result.Results",
+            "totalPath": "Result.FullCount"
+          },
+          "style": "page"
+        },
+        "path": "/Redrock/query",
+        "source": "saas_manage"
+      }
+    ],
+    "unlockUser": [
+      {
+        "method": "post",
+        "path": "/UserMgmt/SetCloudLock",
+        "source": "user_mgmt"
+      }
+    ]
+  },
+  "sources": {
+    "cdirectory": {
+      "apiVersion": "main-public",
+      "fetchedAt": "2026-12-30T06:59:46.632Z",
+      "format": "openapi",
+      "url": "https://api-docs.cyberark.com/services/api/published-definition?productId=5e33ca57-6287-420d-8613-65ec349880cc&flattened=false&format=json&tocId=d317a02a-73ec-40d7-b5ee-097e85f91083"
+    },
+    "roles": {
+      "apiVersion": "main-public",
+      "fetchedAt": "2026-12-30T06:59:47.319Z",
+      "format": "openapi",
+      "url": "https://api-docs.cyberark.com/services/api/published-definition?productId=5e33ca57-6287-420d-8613-65ec349880cc&flattened=false&format=json&tocId=f57d5ae0-5b05-45f6-98ff-c961e01b47f8"
+    },
+    "saas_manage": {
+      "apiVersion": "main-public",
+      "fetchedAt": "2026-12-30T06:59:47.640Z",
+      "format": "openapi",
+      "url": "https://api-docs.cyberark.com/services/api/published-definition?productId=5e33ca57-6287-420d-8613-65ec349880cc&flattened=false&format=json&tocId=4c5dbfc5-e7fd-4d4d-bc4f-13b3d9ecaf0a"
+    },
+    "user_mgmt": {
+      "apiVersion": "main-public",
+      "fetchedAt": "2026-12-30T06:59:46.990Z",
+      "format": "openapi",
+      "url": "https://api-docs.cyberark.com/services/api/published-definition?productId=5e33ca57-6287-420d-8613-65ec349880cc&flattened=false&format=json&tocId=a5e82486-cfe8-47ff-a648-32dec769a139"
+    }
+  }
+}

@@ -1,0 +1,479 @@
+{
+  "components": {
+    "schemas": {
+      "UserMgmtGetUserInfo": {
+        "properties": {
+          "Error": {
+            "properties": {
+              "InvalidUserId": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "Result": {
+            "properties": {
+              "Result": {
+                "properties": {
+                  "CanChangePassword": {
+                    "type": "boolean"
+                  },
+                  "DirectoryServiceId": {
+                    "type": "string"
+                  },
+                  "DirectoryServiceLocalizedName": {
+                    "type": "string"
+                  },
+                  "DirectoryServiceName": {
+                    "type": "string"
+                  },
+                  "DirectoryServiceType": {
+                    "type": "string"
+                  },
+                  "DisplayName": {
+                    "type": "string"
+                  },
+                  "EmailAddress": {
+                    "type": "string"
+                  },
+                  "ErrorCode": {
+                    "type": "string"
+                  },
+                  "ErrorID": {
+                    "type": "string"
+                  },
+                  "Exception": {
+                    "type": "string"
+                  },
+                  "HasPicture": {
+                    "type": "boolean"
+                  },
+                  "Id": {
+                    "type": "string"
+                  },
+                  "InnerExceptions": {
+                    "type": "string"
+                  },
+                  "IsSoftError": {
+                    "type": "boolean"
+                  },
+                  "IsSysAdmin": {
+                    "type": "boolean"
+                  },
+                  "LastLastLoginDate": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "LastLoginDate": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "LastPasswordChangeDate": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "Message": {
+                    "type": "string"
+                  },
+                  "MessageID": {
+                    "type": "string"
+                  },
+                  "MobileNumber": {
+                    "type": "string"
+                  },
+                  "Name": {
+                    "type": "string"
+                  },
+                  "PasswordChangeHardHours": {
+                    "type": "integer"
+                  },
+                  "PasswordChangeSoftDays": {
+                    "type": "integer"
+                  },
+                  "PasswordExpDate": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "PasswordResetFlag": {
+                    "type": "integer"
+                  },
+                  "PhonePinLastChangeDate": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "SecurityQuestion": {
+                    "type": "string"
+                  },
+                  "SecurityQuestionsLastUpdate": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "SelfUnlocked": {
+                    "type": "string"
+                  },
+                  "Settings": {
+                    "properties": {
+                      "DisplayPreferredCulture": {
+                        "type": "string"
+                      },
+                      "EnablePurchasedLicenseMenu": {
+                        "type": "boolean"
+                      },
+                      "HasU2fDeviceWithFacetIdMatched": {
+                        "type": "boolean"
+                      },
+                      "MfaSetupWizardSettings": {
+                        "properties": {
+                          "RequiredFactorSetupCount": {
+                            "type": "integer"
+                          },
+                          "ShowMfaSetupWizard": {
+                            "type": "boolean"
+                          },
+                          "ShowOathPassCodeInMfaSetupWizard": {
+                            "type": "boolean"
+                          },
+                          "ShowSecurityQuestionInMfaSetupWizard": {
+                            "type": "boolean"
+                          },
+                          "ShowSmsMessageInMfaSetupWizard": {
+                            "type": "boolean"
+                          },
+                          "ShowU2fInMfaSetupWizard": {
+                            "type": "boolean"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "MobileDeviceAuthCapableCount": {
+                        "type": "integer"
+                      },
+                      "OnDeviceAuthenticatorConfigured": {
+                        "type": "boolean"
+                      },
+                      "PreferredCulture": {
+                        "type": "string"
+                      },
+                      "SecurityKeyConfigured": {
+                        "type": "boolean"
+                      },
+                      "SlackAuthEnabled": {
+                        "type": "boolean"
+                      },
+                      "SlackMemberIdSet": {
+                        "type": "boolean"
+                      },
+                      "uisection": {
+                        "properties": {
+                          "doNotShowIdaptiveWelcomeWizard": {
+                            "type": "boolean"
+                          },
+                          "floating-nav-part-Settings-expanded": {
+                            "type": "boolean"
+                          },
+                          "nav-part-Settings-expanded": {
+                            "type": "boolean"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "SqEnabled": {
+                    "type": "boolean"
+                  },
+                  "TenantId": {
+                    "type": "string"
+                  },
+                  "ThirdPartyOathConfigured": {
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              },
+              "success": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "UserMgmtIsUserCloudLocked": {
+        "properties": {
+          "Error": {
+            "type": "object"
+          },
+          "Result": {
+            "properties": {
+              "ErrorCode": {
+                "type": "string"
+              },
+              "ErrorID": {
+                "type": "string"
+              },
+              "Exception": {
+                "type": "string"
+              },
+              "InnerExceptions": {
+                "type": "string"
+              },
+              "IsSoftError": {
+                "type": "boolean"
+              },
+              "Message": {
+                "type": "string"
+              },
+              "MessageID": {
+                "type": "string"
+              },
+              "Result": {
+                "type": "string"
+              },
+              "success": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "UserMgmtSetCloudLock": {
+        "properties": {
+          "Error": {
+            "properties": {
+              "InvalidUserId": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "Result": {
+            "properties": {
+              "ErrorCode": {
+                "type": "string"
+              },
+              "ErrorID": {
+                "type": "string"
+              },
+              "Exception": {
+                "type": "string"
+              },
+              "InnerExceptions": {
+                "type": "string"
+              },
+              "IsSoftError": {
+                "type": "boolean"
+              },
+              "Message": {
+                "type": "string"
+              },
+              "MessageID": {
+                "type": "string"
+              },
+              "Result": {
+                "type": "string"
+              },
+              "success": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "UserMgmtSignOutEverywhere": {
+        "properties": {
+          "Error": {
+            "properties": {
+              "UnAuthorized": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "Result": {
+            "properties": {
+              "ErrorCode": {
+                "type": "string"
+              },
+              "ErrorID": {
+                "type": "string"
+              },
+              "Exception": {
+                "type": "string"
+              },
+              "InnerExceptions": {
+                "type": "string"
+              },
+              "IsSoftError": {
+                "type": "boolean"
+              },
+              "Message": {
+                "type": "string"
+              },
+              "MessageID": {
+                "type": "string"
+              },
+              "Result": {
+                "type": "string"
+              },
+              "success": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "JWT",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "User Management APIs"
+  },
+  "openapi": "3.0.1",
+  "paths": {
+    "/UserMgmt/GetUserInfo": {
+      "post": {
+        "operationId": "get-user-info",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMgmtGetUserInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/UserMgmt/IsUserCloudLocked": {
+      "post": {
+        "operationId": "is-user-cloud-locked",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMgmtIsUserCloudLocked"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/UserMgmt/SetCloudLock": {
+      "post": {
+        "operationId": "set-cloud-lock",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lockUser",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMgmtSetCloudLock"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/UserMgmt/SignOutEverywhere": {
+      "post": {
+        "operationId": "sign-out-everywhere",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMgmtSignOutEverywhere"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://virtserver.swaggerhub.com/CyberArk/user-mgmt-api/main"
+    },
+    {
+      "url": "https://{tenant_url}/",
+      "variables": {
+        "tenant_url": {
+          "default": "example.id.cyberark.cloud"
+        }
+      }
+    }
+  ]
+}

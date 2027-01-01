@@ -1,0 +1,56 @@
+{
+  "_test": {
+    "queries": [
+      {
+        "source": "user_mgmt",
+        "method": "POST",
+        "path": "/UserMgmt/GetUserInfo"
+      }
+    ]
+  },
+  "getUser": {
+    "queries": [
+      {
+        "source": "cdirectory",
+        "method": "POST",
+        "path": "/CDirectoryService/GetUser"
+      }
+    ]
+  },
+  "getUserLockState": {
+    "queries": [
+      {
+        "source": "user_mgmt",
+        "method": "POST",
+        "path": "/UserMgmt/IsUserCloudLocked"
+      }
+    ]
+  },
+  "listRoleMembers": {
+    "queries": [
+      {
+        "source": "roles",
+        "method": "POST",
+        "path": "/Roles/GetRoleMembers"
+      }
+    ]
+  },
+  "listRoles": {
+    "queries": [
+      {
+        "source": "saas_manage",
+        "method": "POST",
+        "path": "/Redrock/query"
+      }
+    ]
+  },
+  "searchUsers": {
+    "queries": [
+      {
+        "source": "saas_manage",
+        "method": "POST",
+        "path": "/Redrock/query"
+      }
+    ]
+  }
+}

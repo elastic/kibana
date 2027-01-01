@@ -29,6 +29,12 @@ steps:
     connector-id: not_existing
     with:
       text: "an id no connector has"
+  - name: search_users
+    type: idira_identity.searchUsers
+    connector-id: __IDIRA_IDENTITY_CONNECTOR_ID__
+    with:
+      search: jsmith
+      pageSize: 25
   - name: list_held_messages
     type: mimecast.listHeldMessages
     connector-id: __MIMECAST_CONNECTOR_ID__

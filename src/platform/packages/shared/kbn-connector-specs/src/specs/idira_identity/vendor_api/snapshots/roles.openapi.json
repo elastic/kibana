@@ -1,0 +1,220 @@
+{
+  "components": {
+    "schemas": {
+      "GetRoleMembers": {
+        "properties": {
+          "Error": {
+            "properties": {
+              "Invalid_Data": {
+                "type": "string"
+              },
+              "Invalid_Role": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "Result": {
+            "properties": {
+              "ErrorCode": {
+                "type": "string"
+              },
+              "ErrorID": {
+                "type": "string"
+              },
+              "Exception": {
+                "type": "string"
+              },
+              "InnerExceptions": {
+                "type": "string"
+              },
+              "IsSoftError": {
+                "type": "boolean"
+              },
+              "Message": {
+                "type": "string"
+              },
+              "MessageID": {
+                "type": "string"
+              },
+              "Result": {
+                "properties": {
+                  "FullCount": {
+                    "type": "integer"
+                  },
+                  "IsAggregrate": {
+                    "type": "string"
+                  },
+                  "Results": {
+                    "items": {
+                      "properties": {
+                        "Entities": {
+                          "items": {
+                            "properties": {
+                              "IsForeignKey": {
+                                "type": "boolean"
+                              },
+                              "Key": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "Row": {
+                          "items": {
+                            "properties": {
+                              "Guid": {
+                                "type": "string"
+                              },
+                              "IsEffective": {
+                                "type": "boolean"
+                              },
+                              "Name": {
+                                "type": "string"
+                              },
+                              "OrgId": {
+                                "type": "string"
+                              },
+                              "OrgPath": {
+                                "type": "string"
+                              },
+                              "Type": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "ReturnID": {
+                    "type": "string"
+                  },
+                  "columns": {
+                    "items": {
+                      "properties": {
+                        "DDTitle": {
+                          "type": "string"
+                        },
+                        "DDname": {
+                          "type": "string"
+                        },
+                        "Description": {
+                          "type": "string"
+                        },
+                        "ForeignKey": {
+                          "type": "string"
+                        },
+                        "Format": {
+                          "type": "string"
+                        },
+                        "IsHidden": {
+                          "type": "boolean"
+                        },
+                        "Name": {
+                          "type": "string"
+                        },
+                        "TableKey": {
+                          "type": "string"
+                        },
+                        "TableName": {
+                          "type": "string"
+                        },
+                        "Title": {
+                          "type": "string"
+                        },
+                        "Type": {
+                          "type": "integer"
+                        },
+                        "Width": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "count": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "success": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "JWT",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "Role Management"
+  },
+  "openapi": "3.0.1",
+  "paths": {
+    "/Roles/GetRoleMembers": {
+      "post": {
+        "operationId": "get-role-members",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetRoleMembers"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://virtserver.swaggerhub.com/CyberArk/roles-api/main"
+    },
+    {
+      "url": "https://{tenant_url}/",
+      "variables": {
+        "tenant_url": {
+          "default": "example.id.cyberark.cloud"
+        }
+      }
+    }
+  ]
+}
