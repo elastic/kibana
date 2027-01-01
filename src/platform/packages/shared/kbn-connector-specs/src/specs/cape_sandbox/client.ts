@@ -83,12 +83,10 @@ export const download = async (
   action: string,
   segments: Segment[],
   limitBytes: number,
-  params?: Params,
   tooLargeHint?: string
 ): Promise<Download> => {
   const response = await ctx.client.get(apiUrl(ctx, ...segments), {
     responseType: 'arraybuffer',
-    ...(params ? { params } : {}),
   });
   const declared = Number(response.headers?.['content-length']);
   if (Number.isFinite(declared) && declared > limitBytes) {

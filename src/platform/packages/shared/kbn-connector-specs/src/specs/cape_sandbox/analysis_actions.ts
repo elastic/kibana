@@ -12,13 +12,8 @@ import type { Download } from './client';
 import { download, getJson, parseJsonBody, throwIfCapeError } from './client';
 import { BYTES_PER_MB, MAX_DOWNLOAD_MB } from './constants';
 import { ACTION_DESCRIPTIONS } from './descriptions';
-import type { GetDroppedFilesInput, GetReportInput, TaskInput } from './types';
-import {
-  GetDroppedFilesInputSchema,
-  GetReportInputSchema,
-  NoInputSchema,
-  TaskInputSchema,
-} from './types';
+import type { GetReportInput, TaskInput } from './types';
+import { GetReportInputSchema, NoInputSchema, TaskInputSchema } from './types';
 
 const MAX_DOWNLOAD_BYTES = MAX_DOWNLOAD_MB * BYTES_PER_MB;
 
@@ -43,7 +38,6 @@ const getReport = async (ctx: ActionContext, input: GetReportInput) => {
     'getReport',
     ['tasks', 'get', 'report', input.taskId, input.reportFormat],
     input.maxBytes,
-    undefined,
     input.reportFormat === 'json' ? 'Use reportFormat litereport for a smaller report.' : undefined
   );
   const report = parseJsonBody('getReport', file);
@@ -71,27 +65,6 @@ export const analysisActions: ConnectorSpec['actions'] = {
         input.taskId,
         await download(ctx, 'getPcap', ['tasks', 'get', 'pcap', input.taskId], MAX_DOWNLOAD_BYTES),
         `${input.taskId}_dump.pcap`
-      ),
-  },
-
-  getDroppedFiles: {
-    isTool: false,
-    scope: 'read',
-    description: ACTION_DESCRIPTIONS.getDroppedFiles,
-    input: GetDroppedFilesInputSchema,
-    handler: async (ctx, input: GetDroppedFilesInput) =>
-      fileResult(
-        'getDroppedFiles',
-        input.taskId,
-        // CAPE compares whole MB rounded down, so the byte limit is checked here too.
-        await download(
-          ctx,
-          'getDroppedFiles',
-          ['tasks', 'get', 'dropped', input.taskId],
-          input.maxSizeMb * BYTES_PER_MB,
-          { max_size: input.maxSizeMb }
-        ),
-        `${input.taskId}_dropped.zip`
       ),
   },
 

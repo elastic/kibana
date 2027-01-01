@@ -18,14 +18,8 @@ describe('CAPE Sandbox connector', () => {
     const notTools = Object.entries(CapeSandbox.actions)
       .filter(([, action]) => !action.isTool)
       .map(([name]) => name);
-    expect(notTools).toEqual([
-      'submitFile',
-      'submitUrl',
-      'deleteTask',
-      'getPcap',
-      'getDroppedFiles',
-    ]);
-    expect(Object.keys(CapeSandbox.actions)).toHaveLength(10);
+    expect(notTools).toEqual(['submitFile', 'submitUrl', 'deleteTask', 'getPcap']);
+    expect(Object.keys(CapeSandbox.actions)).toHaveLength(9);
     expect(CapeSandbox.actions.deleteTask.scope).toBe('destroy');
   });
 

@@ -12,7 +12,7 @@ import { AxiosError } from 'axios';
 import { API, file, htmlPage, httpError, json, mockClient, parse, run } from './test_helpers';
 
 const MB = 1_048_576;
-const MAX_REPORT = 204_800;
+const MAX_REPORT = 1_048_576;
 const BINARY = { responseType: 'arraybuffer' };
 const JSON_TYPE = { 'content-type': 'application/json' };
 // The error Axios raises when an answer passes Kibana's response limit: no response object.
@@ -59,7 +59,7 @@ describe('getReport', () => {
     );
   });
 
-  it('refuses a report over 200 KB from its Content-Length and points to litereport', async () => {
+  it('refuses a report over 1 MB from its Content-Length and points to litereport', async () => {
     mockClient.get.mockResolvedValueOnce({
       status: 200,
       data: Buffer.from('{}'),
@@ -68,7 +68,7 @@ describe('getReport', () => {
     await expect(
       run('getReport', { taskId: 42, reportFormat: 'json', maxBytes: MAX_REPORT })
     ).rejects.toThrow(
-      'getReport: the file is larger than the limit of 204800 bytes. Use reportFormat litereport for a smaller report.'
+      'getReport: the file is larger than the limit of 1048576 bytes. Use reportFormat litereport for a smaller report.'
     );
   });
 
@@ -79,7 +79,7 @@ describe('getReport', () => {
       headers: { ...JSON_TYPE, 'content-length': String(MAX_REPORT + 1) },
     });
     await expect(run('getReport', { taskId: 42, maxBytes: MAX_REPORT })).rejects.toThrow(
-      /^getReport: the file is larger than the limit of 204800 bytes$/
+      /^getReport: the file is larger than the limit of 1048576 bytes$/
     );
   });
 
@@ -117,11 +117,11 @@ describe('getReport', () => {
   it('refuses an input key the action does not know', () => {
     expect(parse('getReport', { taskId: 1, unknown: true }).success).toBe(false);
     expect(parse('getTaskStatus', { taskId: 1, unknown: true }).success).toBe(false);
-    expect(parse('getDroppedFiles', { taskId: 1, unknown: true }).success).toBe(false);
+    expect(parse('getPcap', { taskId: 1, unknown: true }).success).toBe(false);
     expect(parse('listMachines', { unknown: true }).success).toBe(false);
   });
 
-  it('takes maxBytes from 1 to 204800 and does not send it to CAPE', async () => {
+  it('takes maxBytes from 1 to 1048576 and does not send it to CAPE', async () => {
     expect(parse('getReport', { taskId: 1, maxBytes: MAX_REPORT }).success).toBe(true);
     expect(parse('getReport', { taskId: 1, maxBytes: MAX_REPORT + 1 }).success).toBe(false);
     expect(parse('getReport', { taskId: 1, maxBytes: 0 }).success).toBe(false);
@@ -164,17 +164,15 @@ describe('getPcap', () => {
     );
   });
 
-  it('returns padded standard base64 that decodes to the exact bytes of both downloads', async () => {
+  it('returns padded standard base64 that decodes to the exact bytes', async () => {
     const bytes = Buffer.from([0xfb, 0xff, 0xbf, 0x00, 0x3e]);
-    mockClient.get
-      .mockResolvedValueOnce(file(bytes, { 'content-type': 'application/vnd.tcpdump.pcap' }))
-      .mockResolvedValueOnce(file(bytes, { 'content-type': 'application/zip' }));
-    for (const action of ['getPcap', 'getDroppedFiles']) {
-      const { contentBase64 } = (await run(action, { taskId: 42 })) as { contentBase64: string };
-      expect(contentBase64).toBe('+/+/AD4=');
-      expect(Buffer.from(contentBase64, 'base64').equals(bytes)).toBe(true);
-      expect(Buffer.from(contentBase64, 'base64').toString('base64')).toBe(contentBase64);
-    }
+    mockClient.get.mockResolvedValueOnce(
+      file(bytes, { 'content-type': 'application/vnd.tcpdump.pcap' })
+    );
+    const { contentBase64 } = (await run('getPcap', { taskId: 42 })) as { contentBase64: string };
+    expect(contentBase64).toBe('+/+/AD4=');
+    expect(Buffer.from(contentBase64, 'base64').equals(bytes)).toBe(true);
+    expect(Buffer.from(contentBase64, 'base64').toString('base64')).toBe(contentBase64);
   });
 
   it('refuses a capture whose received bytes pass 10 MB', async () => {
@@ -202,52 +200,6 @@ describe('getPcap', () => {
       sizeBytes: 10 * MB,
       fileName: '42_dump.pcap',
     });
-  });
-});
-
-describe('getDroppedFiles', () => {
-  it('sends max_size 10 by default and returns the zip as base64', async () => {
-    const zip = Buffer.from('PK\u0003\u0004');
-    mockClient.get.mockResolvedValueOnce(
-      file(zip, {
-        'content-type': 'application/zip',
-        'content-disposition': 'attachment; filename=42_dropped.zip',
-      })
-    );
-    await expect(run('getDroppedFiles', { taskId: 42 })).resolves.toEqual({
-      taskId: 42,
-      fileName: '42_dropped.zip',
-      contentType: 'application/zip',
-      sizeBytes: 4,
-      contentBase64: zip.toString('base64'),
-    });
-    expect(mockClient.get).toHaveBeenCalledWith(`${API}/tasks/get/dropped/42/`, {
-      ...BINARY,
-      params: { max_size: 10 },
-    });
-  });
-
-  it('checks the archive against maxSizeMb in bytes, not whole MB', async () => {
-    mockClient.get.mockResolvedValueOnce(
-      file(Buffer.alloc(2 * MB + 1), { 'content-type': 'application/zip' })
-    );
-    await expect(run('getDroppedFiles', { taskId: 42, maxSizeMb: 2 })).rejects.toThrow(
-      'getDroppedFiles: the file is larger than the limit of 2097152 bytes'
-    );
-    expect(mockClient.get.mock.calls[0][1]).toEqual({ ...BINARY, params: { max_size: 2 } });
-  });
-
-  it('throws the CAPE text when the sample dropped no files', async () => {
-    mockClient.get.mockResolvedValueOnce(envelope('No files dropped for task 42'));
-    await expect(run('getDroppedFiles', { taskId: 42 })).rejects.toThrow(
-      'getDroppedFiles: No files dropped for task 42'
-    );
-  });
-
-  it('takes maxSizeMb from 1 to 10', () => {
-    expect(parse('getDroppedFiles', { taskId: 1, maxSizeMb: 10 }).success).toBe(true);
-    expect(parse('getDroppedFiles', { taskId: 1, maxSizeMb: 11 }).success).toBe(false);
-    expect(parse('getDroppedFiles', { taskId: 1, maxSizeMb: 0 }).success).toBe(false);
   });
 });
 

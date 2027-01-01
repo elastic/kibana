@@ -1,7 +1,7 @@
 ---
 navigation_title: "CAPE Sandbox"
 type: reference
-description: "Use the CAPE Sandbox connector to detonate files and URLs, get analysis reports, network captures, and dropped files, and look up earlier analyses by hash."
+description: "Use the CAPE Sandbox connector to detonate files and URLs, get analysis reports, and network captures, and look up earlier analyses by hash."
 applies_to:
   stack: preview 9.7
   serverless: preview
@@ -9,9 +9,9 @@ applies_to:
 
 # CAPE Sandbox connector [cape-sandbox-action-type]
 
-Use the CAPE Sandbox connector to analyze suspicious files and URLs in [CAPE](https://capev2.readthedocs.io/en/latest/), an open source malware sandbox. After a sample runs in an analysis virtual machine, you get the report, the network capture (PCAP), and the files the sample dropped. Earlier analyses of a sample are also searchable by hash. The connector uses the [CAPE REST API](https://capev2.readthedocs.io/en/latest/usage/api.html) and works with a self-hosted CAPE server.
+Use the CAPE Sandbox connector to analyze suspicious files and URLs in [CAPE](https://capev2.readthedocs.io/en/latest/), an open source malware sandbox. After a sample runs in an analysis virtual machine, you get the report and the network capture (PCAP). Earlier analyses of a sample are also searchable by hash. The connector uses the [CAPE REST API](https://capev2.readthedocs.io/en/latest/usage/api.html) and works with a self-hosted CAPE server.
 
-You can use this connector in **Agent Builder** and **Workflows**. Agents can use the actions that read data, except the file downloads. The actions that start an analysis or delete data in CAPE (`submitFile`, `submitUrl`, and `deleteTask`) and the file downloads (`getPcap` and `getDroppedFiles`) aren't available to agents. Run them in a workflow or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+You can use this connector in **Agent Builder** and **Workflows**. Agents can use the actions that read data, except the network capture download. The actions that start an analysis or delete data in CAPE (`submitFile`, `submitUrl`, and `deleteTask`) and the network capture download (`getPcap`) aren't available to agents. Run them in a workflow or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ::::{note}
 This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including the actions that change data. A workflow can also run them, including a workflow that an agent starts. To keep these actions from running, enable only the read actions on the connector.
@@ -82,9 +82,9 @@ The CAPE Sandbox connector exposes the following actions:
 `getReport`
 :   Gets the analysis report of a task in status `reported` as JSON: `info`, `target`, `malscore`, `signatures`, `behavior`, `network`, `dropped`, `CAPE`, and `ttps`. `reportFormat` is `litereport` (a smaller report, default) or `json` (the full report).
 
-    `maxBytes` sets the largest report that the action accepts, from 1 to 204,800 bytes (200 KB). The default is 51,200 bytes (50 KB), and the action refuses a larger report.
+    `maxBytes` sets the largest report that the action accepts, from 1 to 1,048,576 bytes (1 MB). The default is 51,200 bytes (50 KB), and the action refuses a larger report.
 
-    The full `json` report of a real analysis is usually tens of MB. That's over both the `maxBytes` limit and the default {{kib}} response limit of 1 MB, so use `litereport`. For details, refer to [Behavior of the actions](#cape-sandbox-action-behavior).
+    The full `json` report of a real analysis is usually tens of MB. That's over the `maxBytes` limit and the default {{kib}} response limit of 1 MB, so use `litereport`. For details, refer to [Behavior of the actions](#cape-sandbox-action-behavior).
 
 `getFileByHash`
 :   Finds earlier analysis tasks of a sample by `hashType` (`md5` or `sha256`) and `hash` (32 or 64 hexadecimal characters). Returns `total`, `truncated`, and `data`: at most 100 tasks with their ID, status, file name, machine, and dates, and the sample's hashes, size, and type. An unknown hash returns an empty list.
@@ -98,16 +98,13 @@ The CAPE Sandbox connector exposes the following actions:
 `getPcap`
 :   Gets the network capture of a task in status `reported`. Returns `contentBase64` (the PCAP file as base64), `fileName`, `sizeBytes`, `contentType`, and `taskId`. The action refuses a capture larger than 10 MB. Not available to agents.
 
-`getDroppedFiles`
-:   Gets the files that the sample wrote during the analysis of a task in status `reported`, as one password-protected zip archive. Returns `contentBase64` (the archive as base64), `fileName`, `sizeBytes`, `contentType`, and `taskId`. `maxSizeMb` (1 to 10, default 10) is the largest archive the action accepts. The archive password is the download password of the CAPE server (`infected` by default). Not available to agents.
-
 `deleteTask`
 :   Deletes a task in status `reported` and everything CAPE stored for it: the report, the network capture, and the dropped files. You can't undo it. Takes one `taskId`. Returns `data`, the confirmation text of CAPE. Not available to agents.
 
 ### Behavior of the actions [cape-sandbox-action-behavior]
 
-* **Analysis takes time.** `submitFile` and `submitUrl` return at once. Call `getTaskStatus` until the status is `reported` before you call `getReport`, `getPcap`, `getDroppedFiles`, or `deleteTask`. Stop waiting if the status starts with `failed_`, because `getReport`, `getPcap`, and `getDroppedFiles` then fail with `Task failed`. While an analysis is still running, they fail with `Task is still being analyzed`.
+* **Analysis takes time.** `submitFile` and `submitUrl` return at once. Call `getTaskStatus` until the status is `reported` before you call `getReport`, `getPcap`, or `deleteTask`. Stop waiting if the status starts with `failed_`, because `getReport` and `getPcap` then fail with `Task failed`. While an analysis is still running, they fail with `Task is still being analyzed`.
 * **Errors.** When CAPE reports an error, the action fails with the CAPE message, for example `Task does not exist` or `Machine list API is disabled`. `deleteTask` fails with `Task(s) ID(s) N failed to remove` both for an unknown task and for a task that isn't in status `reported`. Other failed requests fail the action with the HTTP status of CAPE (for example 401 for a token that isn't valid, or 429 when CAPE limits the requests).
-* **Response size.** {{kib}} refuses any connector response larger than the setting `xpack.actions.maxResponseContentLength` (1 MB by default). The action then fails with the error `maxContentLength size of 1048576 exceeded`. With the default setting, `getPcap` and `getDroppedFiles` return at most 1 MB, whatever `maxSizeMb` allows. The setting applies to every connector.
+* **Response size.** {{kib}} refuses any connector response larger than the setting `xpack.actions.maxResponseContentLength` (1 MB by default). The action then fails with the error `maxContentLength size of 1048576 exceeded`. With the default setting, `getPcap` returns at most 1 MB. The setting applies to every connector.
 * **File size.** Through the Run a connector API, the {{kib}} setting `server.maxPayload` (1 MB by default) limits the request body. With the default setting, the largest file that `submitFile` can send that way is about 750 KB.
 * **Tasks and downloads.** The connector doesn't stop or reschedule a running task, and it can't download memory dumps or screenshots.

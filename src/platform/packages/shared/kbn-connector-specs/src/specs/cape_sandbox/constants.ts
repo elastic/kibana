@@ -25,8 +25,8 @@ export const BYTES_PER_MB = 1_048_576;
 /** Default size limit of getReport (50 KB): a report an agent can read; maxBytes raises it. */
 export const DEFAULT_REPORT_BYTES = 51_200;
 
-/** Largest maxBytes of getReport (200 KB): more is too much for one tool result. */
-export const MAX_REPORT_BYTES = 204_800;
+/** Largest maxBytes of getReport (1 MB): the default Kibana connector response limit. */
+export const MAX_REPORT_BYTES = BYTES_PER_MB;
 
 /** Rows returned by getFileByHash; the CAPE route has no paging. */
 export const MAX_SEARCH_ROWS = 100;
