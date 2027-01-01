@@ -20,6 +20,7 @@ import { AlertsLocatorDefinition, sloFeatureId } from '@kbn/observability-plugin
 import { SLO_ALERTING_FEATURES } from '@kbn/rule-data-utils';
 import { mapValues } from 'lodash';
 import { registerDataProviders } from './agent_builder/register_data_provider';
+import { createSloDefinitionAttachmentType } from './agent_builder/slo_definition_attachment_type';
 import { createGetScopedClients } from './client/create_get_scoped_clients';
 import type { SloClientFactory } from './client';
 import { createSloClientFactory } from './client/create_slo_client_factory';
@@ -191,6 +192,7 @@ export class SLOPlugin implements Plugin<
     }) as SLORoutesDependencies['plugins'];
 
     registerDataProviders({ core, plugins });
+    plugins.agentBuilder?.attachments.registerType(createSloDefinitionAttachmentType());
     registerAlertContextProvider({
       core,
       nightshiftInvestigations: plugins.nightshiftInvestigations,

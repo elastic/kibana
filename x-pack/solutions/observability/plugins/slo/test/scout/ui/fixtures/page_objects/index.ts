@@ -7,11 +7,13 @@
 
 import type { ScoutPage, ObltPageObjects, ScoutTestConfig } from '@kbn/scout-oblt';
 import { createLazyPageObject } from '@kbn/scout-oblt';
+import { AgentChat } from './agent_chat';
 import { AnnotationsApp } from './annotations_app';
 import { SLOApp } from './slo_app';
 import { SLOEmbeddable } from './slo_embeddable';
 
 export interface SLOPageObjects extends ObltPageObjects {
+  agentChat: AgentChat;
   slo: SLOApp;
   sloEmbeddable: SLOEmbeddable;
   annotations: AnnotationsApp;
@@ -24,6 +26,7 @@ export function extendPageObjects(
 ): SLOPageObjects {
   return {
     ...pageObjects,
+    agentChat: createLazyPageObject(AgentChat, page),
     slo: createLazyPageObject(SLOApp, page, config),
     sloEmbeddable: createLazyPageObject(SLOEmbeddable, page),
     annotations: createLazyPageObject(AnnotationsApp, page),

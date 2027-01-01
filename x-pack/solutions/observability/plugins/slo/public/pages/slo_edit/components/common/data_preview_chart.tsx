@@ -354,7 +354,7 @@ function PreviewChartBody({
   );
 }
 
-const PreviewChart = React.memo(PreviewChartBody);
+export const PreviewChart = React.memo(PreviewChartBody);
 
 function getChartDomain(previewData?: GetPreviewDataResponse, threshold?: number) {
   const allGroupsValues = map(previewData?.results, (datum) => datum.sliValue);
