@@ -336,6 +336,10 @@ export default ({ getPageObject, getService }: FtrProviderContext) => {
         await testSubjects.click('cases-show-more-user-actions');
 
         await header.waitUntilLoadingHasFinished();
+        await testSubjects.missingOrFail('user-actions-loading');
+
+        // one click loads every hidden activity, so the button is gone
+        await testSubjects.missingOrFail('cases-show-more-user-actions');
 
         // more items are loaded into the same single list
         const countAfter = (

@@ -12,7 +12,7 @@ import {
   EuiSkeletonText,
   useEuiTheme,
 } from '@elastic/eui';
-import React, { useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { notFound } from '@elastic/eui-illustrations';
 import { AddComment } from '../add_comment';
@@ -49,6 +49,7 @@ export const UserActions = React.memo((props: UserActionsProps) => {
     attachActionButton,
     userActivityQueryParams,
     userActionsStats,
+    onShowAllActivities,
   } = props;
   const { detailName: caseId } = useCaseViewParams();
 
@@ -64,12 +65,13 @@ export const UserActions = React.memo((props: UserActionsProps) => {
   const { lastPage } = useLastPage({ userActivityQueryParams, userActionsStats });
 
   const {
-    infiniteCaseUserActions,
-    infiniteLatestAttachments,
+    infinitePages,
     isLoadingInfiniteUserActions,
-    hasNextPage,
+    isErrorInfiniteUserActions,
+    hasNextPage: hasNextInfinitePage,
+    isFetchingNextPage: isFetchingNextInfinitePage,
     fetchNextPage,
-    isFetchingNextPage,
+    isPreviousData: isLoadingShowAll,
     remainingActionCount: notLoadedByInfiniteQueryCount,
     total: totalFilteredUserActions,
   } = useUserActionsPagination({
@@ -77,18 +79,47 @@ export const UserActions = React.memo((props: UserActionsProps) => {
     caseId: caseData.id,
   });
 
+  // While show all loads its first page, the feed keeps its old rows and its "Show N more" row.
+  const hasNextPage = Boolean(hasNextInfinitePage) || isLoadingShowAll;
+  const isFetchingNextPage = isFetchingNextInfinitePage || isLoadingShowAll;
+
   const hasActiveFilter = hasActiveUserActivityFilter(userActivityQueryParams);
   const showNoResults =
     hasActiveFilter && !isLoadingInfiniteUserActions && totalFilteredUserActions === 0;
 
   const { euiTheme } = useEuiTheme();
 
-  const { isLoadingLastPageUserActions, lastPageUserActions, lastPageAttachments } =
+  const { isLoadingLastPageUserActions, lastPagePages: currentLastPagePages } =
     useLastPageUserActions({
       userActivityQueryParams,
       caseId: caseData.id,
       lastPage,
     });
+
+  // Show all turns the last-page query off, so keep its rows until the infinite query has every page.
+  // They all belong to its final page, so no row shows twice.
+  const isLoadingAllPages = Boolean(userActivityQueryParams.showAll) && hasNextPage;
+  const shownLastPagePagesRef = useRef(currentLastPagePages);
+  useEffect(() => {
+    if (!isLoadingAllPages) {
+      shownLastPagePagesRef.current = currentLastPagePages;
+    }
+  }, [isLoadingAllPages, currentLastPagePages]);
+  const lastPagePages = isLoadingAllPages ? shownLastPagePagesRef.current : currentLastPagePages;
+
+  // Show all is already on when one of its pages failed, so asking again retries that page.
+  const showAllActivities = useCallback(() => {
+    if (userActivityQueryParams.showAll && isErrorInfiniteUserActions) {
+      void fetchNextPage({ cancelRefetch: false });
+    } else {
+      onShowAllActivities();
+    }
+  }, [
+    userActivityQueryParams.showAll,
+    isErrorInfiniteUserActions,
+    fetchNextPage,
+    onShowAllActivities,
+  ]);
 
   const { getCanAddUserComments } = useUserPermissions();
   const shouldShowCommentEditor = getCanAddUserComments(userActivityQueryParams);
@@ -120,17 +151,9 @@ export const UserActions = React.memo((props: UserActionsProps) => {
     handleDeleteComment,
   });
 
-  const builtInfiniteActions = useBuildUserActions({
-    caseUserActions: infiniteCaseUserActions,
-    attachments: infiniteLatestAttachments,
-    ...builderContext,
-  });
+  const builtInfiniteActions = useBuildUserActions({ pages: infinitePages, builderContext });
 
-  const builtLastPageActions = useBuildUserActions({
-    caseUserActions: lastPageUserActions,
-    attachments: lastPageAttachments,
-    ...builderContext,
-  });
+  const builtLastPageActions = useBuildUserActions({ pages: lastPagePages, builderContext });
 
   const commentEditor = useMemo(
     () => (
@@ -155,8 +178,12 @@ export const UserActions = React.memo((props: UserActionsProps) => {
     ]
   );
 
+  const lastPageUserActionsCount = lastPagePages.reduce(
+    (count, { userActions }) => count + userActions.length,
+    0
+  );
   const remainingActionCount = Math.max(
-    notLoadedByInfiniteQueryCount - lastPageUserActions.length,
+    notLoadedByInfiniteQueryCount - lastPageUserActionsCount,
     0
   );
 
@@ -165,12 +192,35 @@ export const UserActions = React.memo((props: UserActionsProps) => {
     total: totalFilteredUserActions,
   });
 
+  // The last row above "Show N more" when it was clicked: focus moves to the row after it.
+  const [lastRowBeforeLoad, setLastRowBeforeLoad] = useState<string | null>(null);
+  const handleLoadMore = useCallback(() => {
+    setLastRowBeforeLoad(builtInfiniteActions.at(-1)?.actionId ?? null);
+    showAllActivities();
+  }, [builtInfiniteActions, showAllActivities]);
+  const clearRowToFocus = useCallback(() => setLastRowBeforeLoad(null), []);
+
+  const rowToFocus = useMemo(() => {
+    if (lastRowBeforeLoad == null || isLoadingShowAll) {
+      return undefined;
+    }
+    const index = builtInfiniteActions.findIndex(({ actionId }) => actionId === lastRowBeforeLoad);
+    return index < 0 ? undefined : builtInfiniteActions[index + 1]?.actionId;
+  }, [lastRowBeforeLoad, isLoadingShowAll, builtInfiniteActions]);
+
+  // Everything loaded and no row follows the remembered one, so there is nothing to focus.
+  useEffect(() => {
+    if (lastRowBeforeLoad != null && !hasNextPage && rowToFocus == null) {
+      clearRowToFocus();
+    }
+  }, [lastRowBeforeLoad, hasNextPage, rowToFocus, clearRowToFocus]);
+
   const allComments = useCommentsList({
     builtInfiniteActions,
     builtLastPageActions,
     hasNextPage,
     remainingActionCount,
-    fetchNextPage,
+    onShowAllActivities: handleLoadMore,
     isFetchingNextPage,
     shouldShowCommentEditor,
     currentUserProfile,
@@ -219,6 +269,10 @@ export const UserActions = React.memo((props: UserActionsProps) => {
           commentRefs={commentRefs}
           handleManageQuote={handleManageQuote}
           actionsHandler={actionsHandler}
+          hasHiddenActivities={hasNextPage}
+          onShowAllActivities={showAllActivities}
+          rowToFocus={rowToFocus}
+          onRowFocusDone={clearRowToFocus}
         />
       </EuiFlexItem>
     </EuiSkeletonText>

@@ -52,7 +52,7 @@ describe('useLastPageUserActions', () => {
       expect(result.current).toEqual(
         expect.objectContaining({
           isLoadingLastPageUserActions: false,
-          lastPageUserActions: defaultUseFindCaseUserActions.data.userActions,
+          lastPagePages: [defaultUseFindCaseUserActions.data],
         })
       );
     });
@@ -103,7 +103,7 @@ describe('useLastPageUserActions', () => {
       expect(result.current).toEqual(
         expect.objectContaining({
           isLoadingLastPageUserActions: false,
-          lastPageUserActions: [],
+          lastPagePages: [],
         })
       );
     });
@@ -132,7 +132,7 @@ describe('useLastPageUserActions', () => {
       expect(result.current).toEqual(
         expect.objectContaining({
           isLoadingLastPageUserActions: true,
-          lastPageUserActions: [],
+          lastPagePages: [],
         })
       );
     });
@@ -161,7 +161,7 @@ describe('useLastPageUserActions', () => {
       expect(result.current).toEqual(
         expect.objectContaining({
           isLoadingLastPageUserActions: false,
-          lastPageUserActions: [],
+          lastPagePages: [],
         })
       );
     });

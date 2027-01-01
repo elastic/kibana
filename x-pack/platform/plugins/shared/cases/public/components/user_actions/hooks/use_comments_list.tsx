@@ -5,22 +5,23 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo } from 'react';
-import type { EuiCommentProps } from '@elastic/eui';
+import React, { useMemo } from 'react';
 
 import type { CurrentUserProfile } from '../../types';
+import type { EuiCommentPropsWithActionId } from '../types';
 import { UserToolTip } from '../../user_profiles/user_tooltip';
 import { Username } from '../../user_profiles/username';
 import { CaseUserAvatar } from '../../user_profiles/user_avatar';
+import { ADD_COMMENT_ACTION_ID } from '../constants';
 import { ShowMoreActivities } from '../show_more_activities';
 import * as i18n from '../translations';
 
 interface UseCommentsListArgs {
-  builtInfiniteActions: EuiCommentProps[];
-  builtLastPageActions: EuiCommentProps[];
-  hasNextPage: boolean | undefined;
+  builtInfiniteActions: EuiCommentPropsWithActionId[];
+  builtLastPageActions: EuiCommentPropsWithActionId[];
+  hasNextPage: boolean;
   remainingActionCount: number;
-  fetchNextPage: (() => void) | undefined;
+  onShowAllActivities: () => void;
   isFetchingNextPage: boolean;
   shouldShowCommentEditor: boolean;
   currentUserProfile: CurrentUserProfile;
@@ -32,23 +33,18 @@ export const useCommentsList = ({
   builtLastPageActions,
   hasNextPage,
   remainingActionCount,
-  fetchNextPage,
+  onShowAllActivities,
   isFetchingNextPage,
   shouldShowCommentEditor,
   currentUserProfile,
   commentEditor,
-}: UseCommentsListArgs): EuiCommentProps[] => {
-  const handleShowMore = useCallback(() => {
-    if (fetchNextPage) {
-      fetchNextPage();
-    }
-  }, [fetchNextPage]);
-
-  return useMemo<EuiCommentProps[]>(() => {
-    const items: EuiCommentProps[] = [...builtInfiniteActions];
+}: UseCommentsListArgs): EuiCommentPropsWithActionId[] => {
+  return useMemo<EuiCommentPropsWithActionId[]>(() => {
+    const items: EuiCommentPropsWithActionId[] = [...builtInfiniteActions];
 
     if (hasNextPage) {
       items.push({
+        actionId: 'show-more-activities',
         username: '',
         'data-test-subj': 'cases-show-more-user-actions-wrapper',
         timelineAvatar: 'maximize',
@@ -58,7 +54,7 @@ export const useCommentsList = ({
         children: (
           <ShowMoreActivities
             count={remainingActionCount}
-            onClick={handleShowMore}
+            onClick={onShowAllActivities}
             isLoading={isFetchingNextPage}
           />
         ),
@@ -69,6 +65,8 @@ export const useCommentsList = ({
 
     if (shouldShowCommentEditor) {
       items.push({
+        actionId: ADD_COMMENT_ACTION_ID,
+        linkId: ADD_COMMENT_ACTION_ID,
         username: (
           <UserToolTip userInfo={currentUserProfile}>
             <Username userInfo={currentUserProfile} />
@@ -86,7 +84,7 @@ export const useCommentsList = ({
     builtInfiniteActions,
     hasNextPage,
     remainingActionCount,
-    handleShowMore,
+    onShowAllActivities,
     isFetchingNextPage,
     builtLastPageActions,
     shouldShowCommentEditor,

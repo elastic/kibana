@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import { hasActiveUserActivityFilter, hasNonTypeActivityFilter } from './utils';
+import {
+  hasActiveUserActivityFilter,
+  hasNonTypeActivityFilter,
+  isShowAllSwitch,
+  isSingleActivityList,
+} from './utils';
 import type { UserActivityParams } from './types';
 
 describe('hasActiveUserActivityFilter', () => {
@@ -87,5 +92,58 @@ describe('hasNonTypeActivityFilter', () => {
 
   it('returns false when sources is an empty array', () => {
     expect(hasNonTypeActivityFilter({ sources: [] })).toBe(false);
+  });
+});
+
+describe('isSingleActivityList', () => {
+  it('returns false when showAll and the non-type filters are unset', () => {
+    expect(isSingleActivityList({})).toBe(false);
+  });
+
+  it('returns false when showAll is false', () => {
+    expect(isSingleActivityList({ showAll: false })).toBe(false);
+  });
+
+  it('returns true when showAll is set', () => {
+    expect(isSingleActivityList({ showAll: true })).toBe(true);
+  });
+
+  it('returns true when a non-type filter is set', () => {
+    expect(isSingleActivityList({ search: 'hello' })).toBe(true);
+    expect(isSingleActivityList({ authors: ['elastic'] })).toBe(true);
+    expect(isSingleActivityList({ sources: ['agent'] })).toBe(true);
+  });
+});
+
+describe('isShowAllSwitch', () => {
+  const paged: UserActivityParams = {
+    type: 'all',
+    sortOrder: 'asc',
+    page: 1,
+    perPage: 10,
+    authors: ['elastic'],
+  };
+  const showAll: UserActivityParams = { ...paged, perPage: 100, showAll: true };
+
+  it('returns true when only show all and the page size change', () => {
+    expect(isShowAllSwitch(paged, showAll)).toBe(true);
+  });
+
+  it('returns false when show all was already on', () => {
+    expect(isShowAllSwitch(showAll, showAll)).toBe(false);
+  });
+
+  it('returns false when show all is turned off', () => {
+    expect(isShowAllSwitch(showAll, paged)).toBe(false);
+  });
+
+  it.each<[string, Partial<UserActivityParams>]>([
+    ['the type', { type: 'user' }],
+    ['the sort order', { sortOrder: 'desc' }],
+    ['the search', { search: 'hello' }],
+    ['the authors', { authors: ['other'] }],
+    ['the sources', { sources: ['agent'] }],
+  ])('returns false when %s changes too', (_, change) => {
+    expect(isShowAllSwitch(paged, { ...showAll, ...change })).toBe(false);
   });
 });

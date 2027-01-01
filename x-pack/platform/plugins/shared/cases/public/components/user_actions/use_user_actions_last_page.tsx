@@ -7,7 +7,7 @@
 
 import { useMemo } from 'react';
 
-import type { AttachmentUIV2, UserActionUI } from '../../containers/types';
+import type { InternalFindCaseUserActions } from '../../../common/ui/types';
 import { useFindCaseUserActions } from '../../containers/use_find_case_user_actions';
 import type { UserActivityParams } from '../user_actions_activity_bar/types';
 
@@ -34,23 +34,16 @@ export const useLastPageUserActions = ({
   // Only trust `isLoading` while the query is enabled.
   const isLoadingLastPageUserActions = isLastPageQueryEnabled && isLoadingLastPageUserActionsQuery;
 
-  const { userActions, latestAttachments } = useMemo<{
-    userActions: UserActionUI[];
-    latestAttachments: AttachmentUIV2[];
-  }>(() => {
+  const lastPagePages = useMemo<InternalFindCaseUserActions[]>(() => {
     if (isLoadingLastPageUserActions || !lastPageUserActionsData) {
-      return { userActions: [], latestAttachments: [] };
+      return [];
     }
 
-    return {
-      userActions: lastPageUserActionsData.userActions,
-      latestAttachments: lastPageUserActionsData.latestAttachments,
-    };
+    return [lastPageUserActionsData];
   }, [lastPageUserActionsData, isLoadingLastPageUserActions]);
 
   return {
     isLoadingLastPageUserActions,
-    lastPageUserActions: userActions,
-    lastPageAttachments: latestAttachments,
+    lastPagePages,
   };
 };

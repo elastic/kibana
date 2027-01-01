@@ -7,17 +7,20 @@
 
 import React from 'react';
 import { renderHook } from '@testing-library/react';
-import type { EuiCommentProps } from '@elastic/eui';
 
+import type { EuiCommentPropsWithActionId } from '../types';
 import { useCommentsList } from './use_comments_list';
+import { ADD_COMMENT_ACTION_ID } from '../constants';
 
 describe('useCommentsList', () => {
-  const infiniteAction: EuiCommentProps = {
+  const infiniteAction: EuiCommentPropsWithActionId = {
+    actionId: 'infinite-action-0',
     username: 'user1',
     children: <div>{'Infinite action'}</div>,
   };
 
-  const lastPageAction: EuiCommentProps = {
+  const lastPageAction: EuiCommentPropsWithActionId = {
+    actionId: 'last-page-action-0',
     username: 'user2',
     children: <div>{'Last page action'}</div>,
   };
@@ -27,7 +30,7 @@ describe('useCommentsList', () => {
     builtLastPageActions: [lastPageAction],
     hasNextPage: false,
     remainingActionCount: 0,
-    fetchNextPage: jest.fn(),
+    onShowAllActivities: jest.fn(),
     isFetchingNextPage: false,
     shouldShowCommentEditor: false,
     currentUserProfile: undefined,
@@ -56,6 +59,8 @@ describe('useCommentsList', () => {
 
     expect(result.current).toHaveLength(3);
     expect(result.current[2]['data-test-subj']).toBe('add-comment');
+    // Quoting outlines this row, and the list scrolls to the outlined row.
+    expect(result.current[2].linkId).toBe(ADD_COMMENT_ACTION_ID);
   });
 
   it('includes both show-more and add-comment when both conditions are met', () => {

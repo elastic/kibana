@@ -13,7 +13,7 @@ import type { AddCommentRefObject } from '../add_comment';
 import type { UserActionMarkdownRefObject } from './markdown_form';
 import type { UserActionBuilderArgs } from './types';
 import type { RelatedRemovalOptions } from '../../client/attachment_framework/types';
-import { NEW_COMMENT_ID } from './constants';
+import { ADD_COMMENT_ACTION_ID, NEW_COMMENT_ID } from './constants';
 import { useDeleteComment } from '../../containers/use_delete_comment';
 import { useRefreshCaseViewPage } from '../case_view/use_on_refresh_case_view_page';
 
@@ -120,20 +120,6 @@ export const useUserActionsHandler = (): UseUserActionsHandler => {
 
   const handleOutlineComment = useCallback(
     (id: string) => {
-      const moveToTarget = document.getElementById(`${id}-permLink`);
-      if (moveToTarget != null) {
-        const yOffset = -120;
-        const y = moveToTarget.getBoundingClientRect().top + window.pageYOffset + yOffset;
-        window.scrollTo({
-          top: y,
-          behavior: 'smooth',
-        });
-
-        if (id === 'add-comment') {
-          moveToTarget.getElementsByTagName('textarea')[0].focus();
-        }
-      }
-
       window.clearTimeout(handlerTimeoutId.current);
       setSelectedOutlineCommentId(id);
 
@@ -152,7 +138,10 @@ export const useUserActionsHandler = (): UseUserActionsHandler => {
         ref.addQuote(quote);
       }
 
-      handleOutlineComment('add-comment');
+      // The feed scrolls to the outlined editor row, below the sticky header.
+      document.getElementById('add-comment-permLink')?.getElementsByTagName('textarea')[0]?.focus();
+
+      handleOutlineComment(ADD_COMMENT_ACTION_ID);
     },
     [handleOutlineComment]
   );

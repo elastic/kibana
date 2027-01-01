@@ -10,7 +10,7 @@ import { useMemo } from 'react';
 
 import type { CaseUserActionsStats } from '../../containers/types';
 import type { UserActivityParams } from '../user_actions_activity_bar/types';
-import { hasNonTypeActivityFilter } from '../user_actions_activity_bar/utils';
+import { isSingleActivityList } from '../user_actions_activity_bar/utils';
 
 export const useLastPage = ({
   userActivityQueryParams,
@@ -29,8 +29,8 @@ export const useLastPage = ({
     // 1..N-1 + a separately fetched last page N) can't be computed from it.
     // Returning 1 here disables the separate last-page fetch and lets the
     // infinite query alone paginate through the filtered results using the
-    // `total` returned by the API.
-    if (hasNonTypeActivityFilter(userActivityQueryParams)) {
+    // `total` returned by the API. `showAll` asks for the same single list.
+    if (isSingleActivityList(userActivityQueryParams)) {
       return 1;
     }
 
