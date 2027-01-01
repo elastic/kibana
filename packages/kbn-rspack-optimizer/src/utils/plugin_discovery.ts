@@ -49,6 +49,7 @@ function toPluginEntry(repoRoot: string, pkg: PluginPackage): PluginEntry | null
     targets: ['public', ...(pkg.manifest.plugin.extraPublicDirs ?? [])],
     requiredPlugins: pkg.manifest.plugin.requiredPlugins ?? [],
     requiredBundles: pkg.manifest.plugin.requiredBundles ?? [],
+    enabledOnAnonymousPages: pkg.manifest.plugin.enabledOnAnonymousPages ?? false,
     manifestPath: Path.resolve(contextDir, 'kibana.jsonc'),
     type: 'plugin',
     ignoreMetrics: !isDefaultPlugin(pkg),

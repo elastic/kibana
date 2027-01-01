@@ -17,10 +17,19 @@ describe('getCommonStylesheetPaths', () => {
       })
     ).toMatchInlineSnapshot(`
       Array [
-        "/base-path/bundles/kbn-ui-shared-deps-src/kbn-ui-shared-deps-src.css",
+        "/base-path/bundles/kbn-ui-shared-deps-src/kbn-ui-shared-deps-src-heavy.css",
         "/base-path/ui/legacy_styles.css",
       ]
     `);
+  });
+
+  it('leaves out the editor dependencies CSS on anonymous pages', () => {
+    expect(
+      getCommonStylesheetPaths({
+        baseHref: '/base-path',
+        isAnonymousPage: true,
+      })
+    ).toEqual(['/base-path/ui/legacy_styles.css']);
   });
 });
 

@@ -34,6 +34,8 @@ export interface PluginEntry {
   requiredPlugins: string[];
   /** Bundle IDs this plugin depends on (from manifest `plugin.requiredBundles`). */
   requiredBundles: string[];
+  /** Whether the plugin loads on anonymous pages (from manifest `plugin.enabledOnAnonymousPages`). */
+  enabledOnAnonymousPages?: boolean;
   /** Path to kibana.jsonc manifest */
   manifestPath: string;
   /** Bundle type */

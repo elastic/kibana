@@ -13,6 +13,8 @@
   ],
   "exclude": [
     "src/entry.js",
+    "src/heavy_entry.js",
+    "src/heavy_stub_entry.js",
     "src/set_public_path.js",
     "**/*.config.js",
     "target/**/*",

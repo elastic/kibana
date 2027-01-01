@@ -7,7 +7,15 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { getSplitChunksCacheGroups, getSharedChunkNames, JQUERY_FLOT_MODULE } from './split_chunks';
+import type { Chunk, ChunkGroup, Module } from '@rspack/core';
+import type { PluginEntry } from '../types';
+import {
+  ANONYMOUS_CHUNK_PREFIX,
+  getAnonymousPluginIds,
+  getSplitChunksCacheGroups,
+  getSharedChunkNames,
+  JQUERY_FLOT_MODULE,
+} from './split_chunks';
 
 const asRegExp = (test: unknown): RegExp => {
   expect(test).toBeInstanceOf(RegExp);
@@ -148,5 +156,88 @@ describe('getSharedChunkNames', () => {
     const a = getSharedChunkNames();
     const b = getSharedChunkNames();
     expect([...a].sort()).toEqual([...b].sort());
+  });
+});
+
+const plugin = (
+  id: string,
+  requiredPlugins: string[] = [],
+  enabledOnAnonymousPages = false,
+  requiredBundles: string[] = []
+): PluginEntry => ({
+  id,
+  pkgId: `@kbn/${id}`,
+  contextDir: `/repo/${id}`,
+  targets: ['public'],
+  requiredPlugins,
+  requiredBundles,
+  enabledOnAnonymousPages,
+  manifestPath: `/repo/${id}/kibana.jsonc`,
+  type: 'plugin',
+  ignoreMetrics: false,
+});
+
+describe('getAnonymousPluginIds', () => {
+  it('returns core, anonymous plugins and their required plugins and bundles graph', () => {
+    const ids = getAnonymousPluginIds([
+      plugin('security', ['licensing', 'spaces'], true),
+      plugin('spaces', ['features'], false, ['kibanaReact']),
+      plugin('kibanaReact'),
+      plugin('features'),
+      plugin('licensing'),
+      plugin('discover', ['data']),
+      plugin('data'),
+    ]);
+    expect([...ids].sort()).toEqual([
+      'core',
+      'features',
+      'kibanaReact',
+      'licensing',
+      'security',
+      'spaces',
+    ]);
+  });
+});
+
+describe('anonymous cache groups', () => {
+  const group = (name: string, parents: ChunkGroup[] = []) =>
+    ({ name, getParents: () => parents }) as unknown as ChunkGroup;
+  const chunk = (...groups: ChunkGroup[]) =>
+    ({ groupsIterable: new Set(groups) }) as unknown as Chunk;
+  const module = (resource: string) => ({ nameForCondition: () => resource }) as unknown as Module;
+  const ctxFor = (chunks: Chunk[]) => ({ chunkGraph: { getModuleChunks: () => chunks } }) as never;
+
+  const groups = getSplitChunksCacheGroups(new Set(['core', 'workflowsForms']));
+  const sharedPluginsAnonymous = groups.sharedPluginsAnonymous as {
+    name: string;
+    priority: number;
+    test: (module: Module, ctx: never) => boolean;
+  };
+  const pluginModule = module('/repo/x-pack/platform/plugins/shared/foo/public/index.ts');
+
+  it('adds an anon- copy of every named group, above the regular groups', () => {
+    expect(sharedPluginsAnonymous.name).toBe(`${ANONYMOUS_CHUNK_PREFIX}shared-plugins`);
+    expect(sharedPluginsAnonymous.priority).toBeGreaterThan(50);
+    expect(groups.jqueryFlotAnonymous).toBeUndefined();
+  });
+
+  it('takes a module used by an anonymous plugin, also from a lazy chunk', () => {
+    const lazy = group('form_app', [group('plugin-workflowsForms')]);
+    expect(sharedPluginsAnonymous.test(pluginModule, ctxFor([chunk(lazy)]))).toBe(true);
+  });
+
+  it('leaves a module that only regular plugins use', () => {
+    const regular = chunk(group('plugin-discover'));
+    expect(sharedPluginsAnonymous.test(pluginModule, ctxFor([regular]))).toBe(false);
+  });
+
+  it('keeps the base test of the group', () => {
+    const anonymous = chunk(group('plugin-workflowsForms'));
+    const npmModule = module('/repo/node_modules/lodash/index.js');
+    expect(sharedPluginsAnonymous.test(npmModule, ctxFor([anonymous]))).toBe(false);
+  });
+
+  it('getSharedChunkNames includes the anon- chunk names', () => {
+    expect(getSharedChunkNames()).toContain('anon-shared-plugins');
   });
 });

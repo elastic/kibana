@@ -7,9 +7,106 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { OptimizationSplitChunksOptions } from '@rspack/core';
+import type { Chunk, ChunkGroup, Module, OptimizationSplitChunksOptions } from '@rspack/core';
+import type { PluginEntry } from '../types';
 
 type CacheGroups = NonNullable<OptimizationSplitChunksOptions['cacheGroups']>;
+type CacheGroup = Exclude<CacheGroups[string], false | string | RegExp | Function | undefined>;
+type CacheGroupTestCtx = Parameters<Extract<NonNullable<CacheGroup['test']>, Function>>[1];
+
+/** Name prefix of the shared chunks that hold the code anonymous-page plugins use. */
+export const ANONYMOUS_CHUNK_PREFIX = 'anon-';
+
+/** Priority offset that puts every anonymous cache group above every regular one. */
+const ANONYMOUS_PRIORITY_OFFSET = 100;
+
+/**
+ * Returns the plugin IDs that load on anonymous pages: the plugins with
+ * `enabledOnAnonymousPages`, their `requiredPlugins` and `requiredBundles` graph, and
+ * core. Same rule as `filterUiPlugins` and `getPluginsBundlePaths` in core rendering.
+ */
+export const getAnonymousPluginIds = (plugins: readonly PluginEntry[]): Set<string> => {
+  const byId = new Map(plugins.map((plugin) => [plugin.id, plugin]));
+  const toProcess = plugins.filter((p) => p.enabledOnAnonymousPages).map((p) => p.id);
+  const result = new Set<string>(['core']);
+  while (toProcess.length > 0) {
+    const id = toProcess.pop() as string;
+    const plugin = byId.get(id);
+    if (!plugin || result.has(id)) continue;
+    result.add(id);
+    const dependencies = [...plugin.requiredPlugins, ...plugin.requiredBundles];
+    toProcess.push(...dependencies.filter((dependencyId) => !result.has(dependencyId)));
+  }
+  return result;
+};
+
+const PLUGIN_CHUNK_PREFIX = 'plugin-';
+
+/**
+ * Returns true when the chunk belongs to an anonymous plugin: the chunk group or one of
+ * its ancestors is the `plugin-<id>` group of an anonymous plugin. Lazy chunks count, so
+ * an `import()` inside an anonymous plugin never pulls in the regular shared chunks.
+ */
+const createAnonymousChunkMatcher = (anonymousPluginIds: ReadonlySet<string>) => {
+  const memo = new Map<string, boolean>();
+
+  const groupIsAnonymous = (group: ChunkGroup, visiting: Set<ChunkGroup>): boolean => {
+    const { name } = group;
+    if (name?.startsWith(PLUGIN_CHUNK_PREFIX)) {
+      return anonymousPluginIds.has(name.slice(PLUGIN_CHUNK_PREFIX.length));
+    }
+    if (name && memo.has(name)) return memo.get(name) as boolean;
+    if (visiting.has(group)) return false;
+    visiting.add(group);
+    const result = group.getParents().some((parent) => groupIsAnonymous(parent, visiting));
+    if (name) memo.set(name, result);
+    return result;
+  };
+
+  return (chunk: Chunk): boolean => {
+    for (const group of chunk.groupsIterable) {
+      if (groupIsAnonymous(group, new Set())) return true;
+    }
+    return false;
+  };
+};
+
+const matchesBaseTest = (
+  test: CacheGroup['test'],
+  module: Module,
+  ctx: CacheGroupTestCtx
+): boolean => {
+  if (test === undefined) return true;
+  if (typeof test === 'function') return test(module, ctx);
+  const name = module.nameForCondition() ?? '';
+  return typeof test === 'string' ? name.startsWith(test) : test.test(name);
+};
+
+/**
+ * For every named (preloaded) cache group, adds an `anon-` copy that takes the modules
+ * anonymous plugins use. Anonymous pages then load only the small `anon-*` chunks, and
+ * authenticated pages load both sets.
+ */
+const withAnonymousCacheGroups = (
+  cacheGroups: CacheGroups,
+  anonymousPluginIds: ReadonlySet<string>
+): CacheGroups => {
+  const isAnonymousChunk = createAnonymousChunkMatcher(anonymousPluginIds);
+  const anonymousGroups: CacheGroups = {};
+  for (const [key, group] of Object.entries(cacheGroups)) {
+    if (!group || typeof group !== 'object' || typeof group.name !== 'string') continue;
+    const { test, name, priority = 0 } = group;
+    anonymousGroups[`${key}Anonymous`] = {
+      ...group,
+      name: `${ANONYMOUS_CHUNK_PREFIX}${name}`,
+      priority: priority + ANONYMOUS_PRIORITY_OFFSET,
+      test: (module: Module, ctx: CacheGroupTestCtx) =>
+        matchesBaseTest(test, module, ctx) &&
+        ctx.chunkGraph.getModuleChunks(module).some(isAnonymousChunk),
+    };
+  }
+  return { ...cacheGroups, ...anonymousGroups };
+};
 
 /**
  * jQuery and the Flot plugin package are only used by Canvas, Stack Monitoring,
@@ -50,7 +147,12 @@ const isJqueryFlotModule = (name: string | null | undefined): boolean =>
  * ChunkPreloadManifestPlugin omits it from bootstrap. No maxSize — benchmarked at
  * 500K/1M/6M/10M/20M (global and per-group); all caused regressions.
  */
-export const getSplitChunksCacheGroups = (): CacheGroups => ({
+export const getSplitChunksCacheGroups = (anonymousPluginIds?: ReadonlySet<string>): CacheGroups =>
+  anonymousPluginIds
+    ? withAnonymousCacheGroups(getBaseCacheGroups(), anonymousPluginIds)
+    : getBaseCacheGroups();
+
+const getBaseCacheGroups = (): CacheGroups => ({
   // Disable rspack's built-in defaultVendors group (test: /node_modules/i,
   // priority: -10). Without this, node_modules shared by fewer than 3
   // chunks bypass our custom `vendors` group (minChunks: 3) and create
@@ -185,7 +287,7 @@ export const getSplitChunksCacheGroups = (): CacheGroups => ({
  */
 export const getSharedChunkNames = (): Set<string> => {
   const names = new Set<string>();
-  for (const group of Object.values(getSplitChunksCacheGroups())) {
+  for (const group of Object.values(getSplitChunksCacheGroups(new Set()))) {
     if (group && typeof group === 'object' && typeof group.name === 'string') {
       names.add(group.name);
     }

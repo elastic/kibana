@@ -198,7 +198,8 @@ export const bootstrapRendererFactory: BootstrapRendererFactory = ({
     const jsDependencyPaths = getRspackDependencyPaths(
       bundlesHref,
       externalPluginScriptPaths,
-      chunkPaths
+      chunkPaths,
+      isAnonymousPage
     );
 
     const bundlesDir = `${bundlesHref}/`;

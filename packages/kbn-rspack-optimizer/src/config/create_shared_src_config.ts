@@ -45,6 +45,18 @@ export function createSharedSrcConfig({
         Path.resolve(srcPackageRoot, 'src/set_public_path.js'),
         Path.resolve(srcPackageRoot, 'src/entry.js'),
       ],
+      // Editor dependencies, loaded only on authenticated pages. `dependOn` reuses the
+      // main bundle's runtime and modules; `assign-properties` adds the exports to
+      // `__kbnSharedDeps__` instead of replacing it.
+      'kbn-ui-shared-deps-src-heavy': {
+        import: Path.resolve(srcPackageRoot, 'src/heavy_entry.js'),
+        dependOn: 'kbn-ui-shared-deps-src',
+        library: { name: '__kbnSharedDeps__', type: 'assign-properties' },
+      },
+      'kbn-ui-shared-deps-src-heavy-stub': {
+        import: Path.resolve(srcPackageRoot, 'src/heavy_stub_entry.js'),
+        library: { name: '__kbnSharedDeps__', type: 'assign-properties' },
+      },
     },
     output: {
       path: srcOutput,

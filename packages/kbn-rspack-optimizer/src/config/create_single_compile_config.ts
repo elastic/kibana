@@ -44,7 +44,11 @@ import { XPackBannerPlugin } from '../plugins/xpack_banner_plugin';
 import { BundleMetricsPlugin, type PluginMetricsInfo } from '../plugins/bundle_metrics_plugin';
 import { ChunkPreloadManifestPlugin } from '../plugins/chunk_preload_manifest_plugin';
 import { readLimits, DEFAULT_LIMITS_PATH } from '../limits';
-import { getSplitChunksCacheGroups, getSharedChunkNames } from './split_chunks';
+import {
+  getAnonymousPluginIds,
+  getSplitChunksCacheGroups,
+  getSharedChunkNames,
+} from './split_chunks';
 import { EmitStatsPlugin, type FocusPluginInfo } from '../plugins/emit_stats_plugin';
 import { CrossPluginTargetValidationPlugin } from '../plugins/cross_plugin_target_validation_plugin';
 import { PluginWatchPlugin } from '../plugins/plugin_watch_plugin';
@@ -339,7 +343,7 @@ export async function createSingleCompileConfig(
         minSize: 20000,
         maxAsyncRequests: 30,
         maxInitialRequests: 30,
-        cacheGroups: getSplitChunksCacheGroups(),
+        cacheGroups: getSplitChunksCacheGroups(getAnonymousPluginIds(plugins)),
       },
       // Runtime is embedded in the main entry bundle (kibana.bundle.js)
       // Async chunks do NOT contain runtime - they use JSONP to register modules

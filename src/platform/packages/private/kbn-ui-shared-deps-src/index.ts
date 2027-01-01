@@ -7,7 +7,15 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { distDir, jsFilename, cssDistFilename, externals } from './src/definitions';
+import {
+  distDir,
+  jsFilename,
+  heavyJsFilename,
+  heavyStubJsFilename,
+  cssDistFilename,
+  heavyCssDistFilename,
+  externals,
+} from './src/definitions';
 
 /**
  * Absolute path to the distributable directory
@@ -20,9 +28,14 @@ export { distDir };
 export { jsFilename };
 
 /**
+ * Filenames of the editor dependencies bundle and of its stub for anonymous pages
+ */
+export { heavyJsFilename, heavyStubJsFilename };
+
+/**
  * Filename of the main bundle file in the distributable directory
  */
-export { cssDistFilename };
+export { cssDistFilename, heavyCssDistFilename };
 
 /**
  * Externals mapping inteded to be used in a webpack config
