@@ -228,7 +228,7 @@ export const PushCandidateConfigInputSchema = lazySchema(() =>
       .min(1)
       .max(LIST_MAX)
       .describe(
-        'Push only the changes of these administrators or service accounts, for example the service account of this connector.'
+        'Push only the changes of these administrators or service accounts. For a service account, give its client ID: <name>@<tsg_id>.iam.panserviceaccount.com.'
       ),
     description: z.string().max(LONG_TEXT_MAX).optional().describe('Description of the push.'),
   })
