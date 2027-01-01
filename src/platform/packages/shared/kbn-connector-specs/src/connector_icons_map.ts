@@ -731,4 +731,8 @@ export const ConnectorIconsMap: Map<
         import(/* webpackChunkName: "connectorIconproofpointtap" */ './specs/proofpoint_tap/icon')
     ),
   ],
+  [
+    '.polyswarm',
+    lazy(() => import(/* webpackChunkName: "connectorIconPolySwarm" */ './specs/polyswarm/icon')),
+  ],
 ]);

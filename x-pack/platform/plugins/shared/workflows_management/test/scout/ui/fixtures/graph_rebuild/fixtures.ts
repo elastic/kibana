@@ -206,6 +206,14 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         // Creating a connector does not call out, so TAP is never reached.
         secrets: { authType: 'basic', username: 'scout', password: 'scout' },
       },
+      {
+        placeholder: '__POLYSWARM_CONNECTOR_ID__',
+        name: 'scout-rebuild-polyswarm',
+        connectorTypeId: '.polyswarm',
+        config: { community: 'default' },
+        // Creating a connector does not call out, so PolySwarm is never reached.
+        secrets: { authType: 'api_key_header', Authorization: 'scout' },
+      },
     ],
     knownGaps: [],
   },

@@ -91,3 +91,8 @@ steps:
     with:
       window: 30
       size: 100
+  - name: search_hash
+    type: polyswarm.searchHash
+    connector-id: __POLYSWARM_CONNECTOR_ID__
+    with:
+      hash: 275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f
