@@ -29,7 +29,7 @@ export type { NamespaceConflictWarning };
  * correctly identified as OTel when its backing input has `type: otelcol`.
  *
  * Shared between the namespace-scoped data stream template and ILM policy sync logic, which
- * both need to derive the same (possibly OTel-suffixed) base template name for a data stream.
+ * both need to derive the same (possibly OTel-suffixed) namespace asset name.
  */
 export function isOtelDataStream(
   dataStream: RegistryDataStream,

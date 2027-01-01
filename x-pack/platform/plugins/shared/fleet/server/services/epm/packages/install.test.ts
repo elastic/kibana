@@ -6,6 +6,7 @@
  */
 
 import fs from 'fs/promises';
+
 import { elasticsearchServiceMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { ElasticsearchClient, SavedObject, SavedObjectsFindResponse } from '@kbn/core/server';
@@ -16,7 +17,7 @@ import type {
   Installation,
   RegistryPackage,
 } from '../../../../common';
-import { PACKAGES_SAVED_OBJECT_TYPE } from '../../../../common';
+import { ElasticsearchAssetType, PACKAGES_SAVED_OBJECT_TYPE } from '../../../../common';
 
 import { sendTelemetryEvents } from '../../upgrade_sender';
 import { licenseService } from '../../license';
@@ -52,6 +53,12 @@ import { getInstallation, getInstallationObject, getPackageSavedObjects } from '
 import { shouldIncludePackageWithDatastreamTypes } from './exclude_datastreams_helper';
 import { setLastUploadInstallCache } from './utils';
 import { assertBreakingChangesAcknowledged } from './breaking_changes';
+import { withColumnarLock } from './columnar_lock';
+
+jest.mock('./columnar_lock', () => ({
+  ...jest.requireActual('./columnar_lock'),
+  withColumnarLock: jest.fn(),
+}));
 
 jest.mock('../../data_streams');
 jest.mock('./get');
@@ -300,6 +307,60 @@ describe('createInstallation', () => {
       });
     });
   });
+
+  describe('logsdb_columnar_enabled', () => {
+    beforeEach(() => {
+      soClient.create.mockClear();
+    });
+
+    it('stores logsdb_columnar_enabled: true for a package whose logs data streams all default to columnar', async () => {
+      await createInstallation({
+        savedObjectsClient: soClient,
+        packageInfo: {
+          ...packageInfo,
+          elasticsearch: { logsdb_columnar: 'default' },
+          data_streams: [
+            {
+              type: 'logs',
+              dataset: 'test-package.access',
+              path: 'access',
+              title: 'access',
+              release: 'ga',
+            } as any,
+          ],
+        },
+        installSource: 'registry',
+        spaceId: DEFAULT_SPACE_ID,
+      });
+
+      const [, savedObject] = soClient.create.mock.calls[0];
+      expect((savedObject as Installation).logsdb_columnar_enabled).toBe(true);
+    });
+
+    it('leaves logsdb_columnar_enabled unset for an opt_in package', async () => {
+      await createInstallation({
+        savedObjectsClient: soClient,
+        packageInfo: {
+          ...packageInfo,
+          elasticsearch: { logsdb_columnar: 'opt_in' },
+          data_streams: [
+            {
+              type: 'logs',
+              dataset: 'test-package.access',
+              path: 'access',
+              title: 'access',
+              release: 'ga',
+            } as any,
+          ],
+        },
+        installSource: 'registry',
+        spaceId: DEFAULT_SPACE_ID,
+      });
+
+      const [, savedObject] = soClient.create.mock.calls[0];
+      expect((savedObject as Installation).logsdb_columnar_enabled).toBeUndefined();
+    });
+  });
 });
 
 describe('install', () => {
@@ -469,6 +530,55 @@ describe('install', () => {
         automaticInstall: false,
       });
     });
+
+    it.each([true, false])(
+      'checks the installation snapshot under the columnar lock (changed=%s)',
+      async (changed) => {
+        const installation: SavedObject<Installation> = {
+          id: 'apache',
+          type: PACKAGES_SAVED_OBJECT_TYPE,
+          references: [],
+          version: 'old',
+          attributes: {
+            name: 'apache',
+            version: '1.2.0',
+            install_version: '1.2.0',
+            install_status: 'installed',
+            install_started_at: '2026-12-01T00:00:00.000Z',
+            install_source: 'registry',
+            verification_status: 'verified',
+            es_index_patterns: {},
+            installed_kibana: [],
+            installed_es: [
+              { type: ElasticsearchAssetType.indexTemplate, id: 'logs-apache.access' },
+            ],
+          },
+        };
+        jest
+          .mocked(getInstallationObject)
+          .mockResolvedValueOnce(installation)
+          .mockResolvedValueOnce(changed ? { ...installation, version: 'new' } : installation);
+        jest.mocked(withColumnarLock).mockImplementationOnce((_, run) => run());
+        jest.spyOn(licenseService, 'hasAtLeast').mockReturnValue(true);
+        const savedObjectsClient = savedObjectsClientMock.create();
+        const result = await installPackage({
+          spaceId: DEFAULT_SPACE_ID,
+          installSource: 'registry',
+          pkgkey: 'apache-1.3.0',
+          savedObjectsClient,
+          esClient: {} as ElasticsearchClient,
+        });
+        expect(withColumnarLock).toHaveBeenCalledWith('apache', expect.any(Function));
+        if (!changed) {
+          expect(result).toMatchObject({ status: 'installed' });
+          expect(installStateMachine._stateMachineInstallPackage).toHaveBeenCalledTimes(1);
+          return;
+        }
+        expect(result).toMatchObject({ error: expect.any(ConcurrentInstallOperationError) });
+        expect(installStateMachine._stateMachineInstallPackage).not.toHaveBeenCalled();
+        expect(savedObjectsClient.update).not.toHaveBeenCalled();
+      }
+    );
 
     it('should send telemetry on update success', async () => {
       jest

@@ -31,7 +31,11 @@ import type {
   PackageInstallContext,
   RegistryDataStream,
 } from '../../../../common/types';
-import { isPackagePrerelease, getNormalizedDataStreams } from '../../../../common/services';
+import {
+  isPackagePrerelease,
+  getNormalizedDataStreams,
+  isLogsdbColumnarDefault,
+} from '../../../../common/services';
 import { FLEET_INSTALL_FORMAT_VERSION } from '../../../constants/fleet_es_assets';
 import { generateESIndexPatterns } from '../elasticsearch/template/template';
 import type {
@@ -85,7 +89,11 @@ import {
 } from '../filtered_packages';
 import { isAgentlessEnabled, isOnlyAgentlessIntegration } from '../../utils/agentless';
 
-import { _stateMachineInstallPackage } from './install_state_machine/_state_machine_package_install';
+import {
+  _stateMachineInstallPackage,
+  type InstallContext,
+} from './install_state_machine/_state_machine_package_install';
+import { hasLogsTemplates, withColumnarLock } from './columnar_lock';
 
 import { formatVerificationResultForSO } from './package_verification';
 import { brandInstallationSpaceId } from './brand_installation_space_id';
@@ -880,8 +888,7 @@ export async function installPackageWithStateMachine(options: {
       .getSavedObjectsTagging()
       .createTagClient({ client: savedObjectClientWithSpace });
 
-    // try installing the package, if there was an error, call error handler and rethrow
-    return await _stateMachineInstallPackage({
+    const installContext: InstallContext = {
       savedObjectsClient,
       savedObjectsImporter,
       savedObjectTagAssignmentService,
@@ -904,7 +911,30 @@ export async function installPackageWithStateMachine(options: {
       skipDependencyCheck,
       authorizedSpaces,
       skipAssetVerification,
-    })
+    };
+    let started = false;
+    const runInstall = async () => {
+      if (installedPkg && hasLogsTemplates(installedPkg.attributes)) {
+        return withColumnarLock(pkgName, async () => {
+          // The archive may have been downloaded while the toggle changed the choice.
+          const current = await getInstallationObject({
+            savedObjectsClient,
+            pkgName,
+            failOnUnexpectedError: true,
+          });
+          if (!current || current.version !== installedPkg.version) {
+            throw new ConcurrentInstallOperationError(
+              `Installation changed while preparing ${pkgName}. Retry the installation.`
+            );
+          }
+          started = true;
+          return _stateMachineInstallPackage(installContext);
+        });
+      }
+      started = true;
+      return _stateMachineInstallPackage(installContext);
+    };
+    return await runInstall()
       .then(async (assets) => {
         logger.debug(`Removing old assets from previous versions of ${pkgName}`);
         await removeOldAssets({
@@ -925,6 +955,8 @@ export async function installPackageWithStateMachine(options: {
         };
       })
       .catch(async (err: Error) => {
+        // A failed lock or snapshot check has no installation to mark failed or roll back.
+        if (!started) throw err;
         logger.warn(`Failure to install package [${pkgName}]: [${err.toString()}]`, {
           error: err,
         });
@@ -1499,6 +1531,9 @@ export async function createInstallation(options: {
     install_source: installSource,
     install_format_schema_version: FLEET_INSTALL_FORMAT_VERSION,
     keep_policies_up_to_date: defaultKeepPoliciesUpToDate,
+    // A package whose logs data streams all default to columnar starts the installation on it.
+    // Upgrades follow this stored choice, so an installation never changes mode on its own.
+    ...(isLogsdbColumnarDefault(packageInfo) ? { logsdb_columnar_enabled: true } : {}),
     verification_status: 'unknown',
     ...(dependencies ? { dependencies } : {}),
     ...(installedAsDependencyOf

@@ -118,6 +118,10 @@ import {
   runNamespacePreflightCheck,
   runAndLogNamespacePreflightCheck,
 } from '../../services/epm/packages/namespace_datastream_templates';
+import { FLEET_API_PRIVILEGES } from '../../constants/api_privileges';
+import { assertPrivilegesInAllSpaces } from '../../services/security/assert_privileges_in_spaces';
+import { withColumnarLock } from '../../services/epm/packages/columnar_lock';
+import { scheduleColumnarRecovery } from '../../tasks/columnar_recovery_task';
 import { scheduleSyncNamespaceTemplatesTask } from '../../tasks/sync_namespace_templates_task';
 import { scheduleSyncIlmPolicyTask } from '../../tasks/sync_ilm_policy_task';
 import { getGpgKeyIdOrUndefined } from '../../services/epm/packages/package_verification';
@@ -345,6 +349,20 @@ export const updatePackageHandler: FleetRequestHandler<
   const { pkgName } = request.params;
   const spaceId = savedObjectsClient.getCurrentNamespace() ?? DEFAULT_SPACE_ID;
 
+  // Even an unchanged choice can repair shared templates and roll over writers.
+  if (request.body.logsdb_columnar !== undefined) {
+    await assertPrivilegesInAllSpaces({
+      request,
+      objectType: 'columnar index mode',
+      apiPrivileges: [
+        FLEET_API_PRIVILEGES.INTEGRATIONS.ALL,
+        FLEET_API_PRIVILEGES.AGENT_POLICIES.ALL,
+      ],
+      errorMessage:
+        'Changing columnar index mode requires Integrations and Agent Policies write privileges in all spaces.',
+    });
+  }
+
   // Gate both added and removed namespaces on the current space's allowed_namespace_prefixes.
   const requestedList = request.body.namespace_customization_enabled_for;
   const requestedSettings = request.body.namespace_customization_settings;
@@ -417,11 +435,36 @@ export const updatePackageHandler: FleetRequestHandler<
     }
   }
 
-  const { packageInfo, namespaceCustomizationDiff, ilmPolicyChanges } = await updatePackage({
-    savedObjectsClient,
-    pkgName,
-    ...request.body,
-  });
+  const applyUpdate = async () =>
+    updatePackage({
+      savedObjectsClient,
+      // Needed to apply a `logsdb_columnar` change to the package's index templates.
+      esClient: (await context.core).elasticsearch.client.asInternalUser,
+      logger: appContextService.getLogger(),
+      pkgName,
+      ...request.body,
+      ...(request.body.logsdb_columnar !== undefined && {
+        // Rebuilding namespace templates can fail before ILM references are reattached,
+        // even when the choice and base templates already match.
+        beforeColumnarMutation: async (
+          { version, install_started_at, namespace_customization_enabled_for },
+          { persistsChoice }
+        ) => {
+          if (!persistsChoice && !namespace_customization_enabled_for?.length) return;
+          await scheduleColumnarRecovery(getTaskManagerStart(), {
+            spaceId,
+            pkgName,
+            version,
+            startedAt: install_started_at,
+          });
+        },
+      }),
+    });
+
+  const { packageInfo, namespaceCustomizationDiff, ilmPolicyChanges } =
+    request.body.logsdb_columnar === undefined
+      ? await applyUpdate()
+      : await withColumnarLock(pkgName, applyUpdate);
 
   let warnings: UpdatePackageResponse['warnings'];
   if (namespaceCustomizationDiff.addedNamespaces.length > 0) {
@@ -915,6 +958,7 @@ const soToInstallationInfo = (pkg: PackageListItem | PackageInfo) => {
       is_rollback_ttl_expired: isIntegrationRollbackTTLExpired(attributes.install_started_at),
       pending_upgrade_review: attributes.pending_upgrade_review,
       keep_policies_up_to_date: attributes.keep_policies_up_to_date,
+      logsdb_columnar_enabled: attributes.logsdb_columnar_enabled,
       namespace_customization_enabled_for: attributes.namespace_customization_enabled_for,
       namespace_customization_settings: attributes.namespace_customization_settings,
     };

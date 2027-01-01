@@ -16,12 +16,16 @@ import { appContextService } from '../../app_context';
 import {
   updateCurrentWriteIndices,
   generateNamespaceTemplateName,
+  generateTemplateName,
   generateNamespaceTemplateIndexPattern,
   getNamespaceTemplatePriority,
 } from '../elasticsearch/template/template';
 import { isUserSettingsTemplate } from '../elasticsearch/template/utils';
 import { deleteComponentTemplates } from '../elasticsearch/template/remove';
-import { getRegistryDataStreamAssetBaseName } from '../../../../common/services';
+import {
+  getRegistryDataStreamAssetBaseName,
+  isLogsdbDataStream,
+} from '../../../../common/services';
 import { MAX_CONCURRENT_COMPONENT_TEMPLATES } from '../../../constants';
 import { throwIfAborted } from '../../../tasks/utils';
 import type { PackageInfo } from '../../../../common/types';
@@ -134,7 +138,7 @@ function buildNamespaceTemplate({
   const composedOf = insertNamespaceCustomTemplate(
     [...(baseTemplate.composed_of ?? [])],
     namespace,
-    templateName
+    generateTemplateName(dataStream)
   );
 
   const ignoreMissing = composedOf.filter(isUserSettingsTemplate);
@@ -153,6 +157,9 @@ function buildNamespaceTemplate({
 /**
  * Creates namespace-scoped index templates for every `(dataStream, namespace)` pair
  * and tracks them in `installed_es`. Returns the created template names.
+ *
+ * Strict restores propagate rejected logs templates unless a same-priority template
+ * prevents creation and there is no existing namespace template to leave stale.
  */
 async function createNamespaceTemplatesForPackage({
   soClient,
@@ -163,6 +170,9 @@ async function createNamespaceTemplatesForPackage({
   namespaces,
   logContext,
   signal,
+  strict = false,
+  columnarChange = false,
+  skipDataStreamRollover,
 }: {
   soClient: SavedObjectsClientContract;
   esClient: ElasticsearchClient;
@@ -172,76 +182,119 @@ async function createNamespaceTemplatesForPackage({
   namespaces: string[];
   logContext: string;
   signal?: AbortSignal;
+  strict?: boolean;
+  columnarChange?: boolean;
+  skipDataStreamRollover?: boolean;
 }): Promise<string[]> {
   if (dataStreams.length === 0 || namespaces.length === 0) {
     return [];
   }
   const logger = appContextService.getLogger();
   const updatedIndexTemplates: IndexTemplateEntry[] = [];
+  // With `strict`, the first error is held until every data stream has stopped writing. pMap
+  // rejects at once while the other data streams keep running, so a template built from a base
+  // read before the caller's rollback could otherwise be written after it.
+  let strictFailure: { error: unknown } | undefined;
+
+  const createForDataStream = async (dataStream: RegistryDataStream) => {
+    if (signal) throwIfAborted(signal);
+    const isOtelInputType = isOtelDataStream(dataStream, packageInfo);
+    const templateName = getRegistryDataStreamAssetBaseName(dataStream, isOtelInputType);
+    // OTel patterns and namespace assets have a suffix. The base template uses the dataset ID.
+    const baseTemplateName = generateTemplateName(dataStream);
+    const baseTemplate = await fetchIndexTemplate(esClient, baseTemplateName, logContext, signal);
+    if (!baseTemplate) {
+      if (strict && isLogsdbDataStream(dataStream)) {
+        throw new Error(`Missing base index template ${baseTemplateName} during namespace restore`);
+      }
+      return;
+    }
+
+    for (const namespace of namespaces) {
+      if (strictFailure) return;
+      const { name: nsName, template: nsTemplate } = buildNamespaceTemplate({
+        baseTemplate,
+        dataStream,
+        namespace,
+        templateName,
+        isOtelInputType,
+      });
+
+      try {
+        await esClient.indices.putIndexTemplate({ name: nsName, ...nsTemplate }, { signal });
+        updatedIndexTemplates.push({ templateName: nsName, indexTemplate: nsTemplate });
+      } catch (err) {
+        if (
+          !isResponseError(err) ||
+          err.statusCode !== 400 ||
+          err.body?.error?.type !== 'illegal_argument_exception'
+        ) {
+          throw err;
+        }
+
+        const reason = err.body.error.reason;
+        if (strict && isLogsdbDataStream(dataStream)) {
+          // Elasticsearch uses the same error type for invalid mappings and priority
+          // conflicts. Only a blocked creation is safe to skip. A failed replacement
+          // can leave a higher-priority namespace template on the previous index mode.
+          const blockedBySamePriority =
+            typeof reason === 'string' &&
+            reason.startsWith(`index template [${nsName}] has index patterns `) &&
+            reason.includes(`that have the same priority [${nsTemplate.priority}]`);
+          if (
+            !blockedBySamePriority ||
+            (await fetchIndexTemplate(esClient, nsName, logContext, signal))
+          ) {
+            throw err;
+          }
+        }
+
+        logger.warn(
+          `[${logContext}] Skipping namespace template "${nsName}": ${
+            reason ?? 'illegal_argument_exception'
+          }. Check the pre-flight conflict warning for this namespace.`
+        );
+      }
+    }
+  };
 
   await pMap(
     dataStreams,
     async (dataStream) => {
-      if (signal) throwIfAborted(signal);
-      const isOtelInputType = isOtelDataStream(dataStream, packageInfo);
-      const templateName = getRegistryDataStreamAssetBaseName(dataStream, isOtelInputType);
-      const baseTemplate = await fetchIndexTemplate(esClient, templateName, logContext, signal);
-      if (!baseTemplate) return;
-
-      for (const namespace of namespaces) {
-        const { name: nsName, template: nsTemplate } = buildNamespaceTemplate({
-          baseTemplate,
-          dataStream,
-          namespace,
-          templateName,
-          isOtelInputType,
-        });
-
-        try {
-          await esClient.indices.putIndexTemplate({ name: nsName, ...nsTemplate }, { signal });
-          updatedIndexTemplates.push({ templateName: nsName, indexTemplate: nsTemplate });
-        } catch (err) {
-          if (
-            isResponseError(err) &&
-            err.statusCode === 400 &&
-            err.body?.error?.type === 'illegal_argument_exception'
-          ) {
-            // A pre-existing template at the same priority blocks creation (blocked_by_same_priority
-            // case from the pre-flight check). Log and continue so other templates are not affected.
-            logger.warn(
-              `[${logContext}] Skipping namespace template "${nsName}": ${
-                (err.body?.error?.reason as string | undefined) ?? 'illegal_argument_exception'
-              }. Check the pre-flight conflict warning for this namespace.`
-            );
-          } else {
-            throw err;
-          }
-        }
+      if (!strict) return createForDataStream(dataStream);
+      if (strictFailure) return;
+      try {
+        await createForDataStream(dataStream);
+      } catch (error) {
+        strictFailure ??= { error };
       }
     },
     { concurrency: MAX_CONCURRENT_COMPONENT_TEMPLATES }
   );
+  if (strictFailure) {
+    throw strictFailure.error;
+  }
 
   if (updatedIndexTemplates.length === 0) {
     return [];
   }
 
   if (signal) throwIfAborted(signal);
-  // A user can opt in a namespace before any data stream for that namespace exists
-  // (no data has been ingested yet). In that case `getDataStream` 404s on the
-  // namespace-scoped pattern; nothing to update, so just continue.
-  try {
-    await updateCurrentWriteIndices(esClient, logger, updatedIndexTemplates);
-  } catch (err: unknown) {
-    if ((err as { meta?: { statusCode?: number } })?.meta?.statusCode !== 404) {
-      throw err;
-    }
-    logger.debug(`[${logContext}] no existing data streams to update for new namespace templates`);
+  // The old namespace template can mask a mode reset during the base update.
+  // Reconcile after Elasticsearch has installed the new winning template.
+  // A columnar change reconciles the winning templates after restoring their ILM components.
+  if (!columnarChange) {
+    await updateCurrentWriteIndices(esClient, logger, updatedIndexTemplates, {
+      signal,
+      rolloverOnIndexModeReset: true,
+      skipDataStreamRollover,
+    });
   }
 
   const freshInstallation = await getInstallation({
     savedObjectsClient: soClient,
     pkgName: packageName,
+    ...((columnarChange || strict) && { failOnUnexpectedError: true }),
   });
   const assetsToAdd = updatedIndexTemplates.map(({ templateName }) => ({
     id: templateName,
@@ -356,6 +409,8 @@ async function deleteNamespaceTemplatesForPackage({
  * final step so namespace templates survive reinstalls and upgrades.
  *
  * On first install the opt-in list is empty, so this is a no-op.
+ *
+ * Strict restores fail if an existing logs namespace template cannot be updated.
  */
 export async function handleNamespaceTemplateRestoreAfterPackageInstall({
   soClient,
@@ -363,12 +418,20 @@ export async function handleNamespaceTemplateRestoreAfterPackageInstall({
   packageName,
   packageInfo,
   dataStreams,
+  signal,
+  strict = false,
+  columnarChange = false,
+  skipDataStreamRollover,
 }: {
   soClient: SavedObjectsClientContract;
   esClient: ElasticsearchClient;
   packageName: string;
   packageInfo: Pick<PackageInfo, 'policy_templates'>;
   dataStreams: RegistryDataStream[];
+  signal?: AbortSignal;
+  strict?: boolean;
+  columnarChange?: boolean;
+  skipDataStreamRollover?: boolean;
 }) {
   if (dataStreams.length === 0) {
     return;
@@ -377,6 +440,7 @@ export async function handleNamespaceTemplateRestoreAfterPackageInstall({
   const installation = await getInstallation({
     savedObjectsClient: soClient,
     pkgName: packageName,
+    ...((columnarChange || strict) && { failOnUnexpectedError: true }),
   });
   const namespaces = installation?.namespace_customization_enabled_for ?? [];
   if (namespaces.length === 0) {
@@ -391,12 +455,19 @@ export async function handleNamespaceTemplateRestoreAfterPackageInstall({
     dataStreams,
     namespaces,
     logContext: 'handleNamespaceTemplateRestoreAfterPackageInstall',
+    strict,
+    signal,
+    columnarChange,
+    skipDataStreamRollover,
   });
 
   await handleIlmSettingsRestoreAfterPackageInstall({
     soClient,
     esClient,
     packageName,
+    signal,
+    columnarStreams: columnarChange ? dataStreams : undefined,
+    strict,
   });
 }
 
@@ -594,7 +665,7 @@ export async function runNamespacePreflightCheck({
           esClient,
           dataStream,
           indexName,
-          baseTemplateName: templateName,
+          baseTemplateName: generateTemplateName(dataStream),
           nsTemplateName,
           namespace,
           logger,

@@ -18,7 +18,7 @@ import {
 import { GENERIC_DATASET_NAME } from '../../../../../../common/constants';
 import { handleNamespaceTemplateRestoreAfterPackageInstall } from '../..';
 import type { InstallablePackage, Installation, RegistryDataStream } from '../../../../../types';
-import { getNormalizedDataStreams } from '../../../../../../common/services';
+import { getNormalizedDataStreams, isLogsdbDataStream } from '../../../../../../common/services';
 
 import { packagePolicyService } from '../../../../package_policy';
 
@@ -152,6 +152,12 @@ export async function stepSaveSystemObject(context: InstallContext) {
   // Recreate namespace-scoped index templates for every namespace opted in on this
   // package's Installation SO. On first install this is a no-op (opt-in list is empty).
   if (packageInfo.type === 'integration') {
+    // A higher-priority namespace template can keep the old mode across an upgrade,
+    // including when an unsupported sibling forces an opted-in installation off.
+    const requireColumnarRestore =
+      updatedPackage.attributes.logsdb_columnar_enabled === true &&
+      !!updatedPackage.attributes.namespace_customization_enabled_for?.length &&
+      !!packageInfo.data_streams?.some(isLogsdbDataStream);
     try {
       await handleNamespaceTemplateRestoreAfterPackageInstall({
         soClient: savedObjectsClient,
@@ -159,8 +165,11 @@ export async function stepSaveSystemObject(context: InstallContext) {
         packageName: pkgName,
         packageInfo,
         dataStreams: packageInfo.data_streams ?? [],
+        skipDataStreamRollover: context.skipDataStreamRollover,
+        strict: requireColumnarRestore,
       });
     } catch (err: any) {
+      if (requireColumnarRestore) throw err;
       logger.warn(
         `[stepSaveSystemObject] Failed to restore namespace templates for ${pkgName}: ${err.message}`
       );

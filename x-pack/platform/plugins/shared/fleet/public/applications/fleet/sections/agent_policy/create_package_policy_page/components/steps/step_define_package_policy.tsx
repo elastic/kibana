@@ -56,6 +56,7 @@ import type { PackagePolicyValidationResults } from '../../services';
 import { OTEL_COLLECTOR_INPUT_TYPE } from '../../../../../../../../common/constants/epm';
 
 import {
+  ColumnarIndexModeSetting,
   PackagePolicyConditionField,
   PackagePolicyInputVarField,
   VarGroupSelector,
@@ -108,6 +109,13 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
     newIdentityDraft?: AwsIdentityFederationSetupProps['newIdentityDraft'];
     onNewIdentityDraftChange?: AwsIdentityFederationSetupProps['onNewIdentityDraftChange'];
   };
+  /** The columnar index mode picked on this page; `undefined` until the switch is used. */
+  logsdbColumnar?: boolean;
+  /**
+   * Shows the columnar index mode switch in the advanced options. The page applies the choice
+   * when it saves.
+   */
+  onLogsdbColumnarChange?: (enabled: boolean) => void;
 }> = memo(
   ({
     namespacePlaceholder,
@@ -126,6 +134,8 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
     deploymentSelector,
     packageVarGroups,
     identityFederation,
+    logsdbColumnar,
+    onLogsdbColumnarChange,
   }) => {
     const { docLinks, cloud } = useStartServices();
     const varGroups = packageInfo.var_groups;
@@ -748,6 +758,13 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
                       )}
                     </EuiFormRow>
                   </EuiFlexItem>
+                  {onLogsdbColumnarChange && (
+                    <ColumnarIndexModeSetting
+                      packageInfo={packageInfo}
+                      logsdbColumnar={logsdbColumnar}
+                      onLogsdbColumnarChange={onLogsdbColumnarChange}
+                    />
+                  )}
                   <EuiFlexItem>
                     <EuiFormRow
                       isInvalid={validationResults?.additional_datastreams_permissions !== null}

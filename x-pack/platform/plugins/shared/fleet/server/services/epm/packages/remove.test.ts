@@ -26,6 +26,12 @@ import {
 import { assertUninstallAuthorizedForAffectedSpaces } from './uninstall_authz';
 import { deletePackageKnowledgeBase } from './knowledge_base_index';
 import { getInstallation } from './get';
+import { withColumnarLock } from './columnar_lock';
+
+jest.mock('./columnar_lock', () => ({
+  ...jest.requireActual('./columnar_lock'),
+  withColumnarLock: jest.fn(),
+}));
 
 // These are defined outside jest.mock to be mutated by tests.
 // Note: jest.mock is hoisted, so we use a module-level object that the factory closure can close over.
@@ -454,6 +460,25 @@ describe('removeInstallation', () => {
       package_assets: [],
     } as any);
   });
+  it('does not delete assets or policies while a toggle owns the package lock', async () => {
+    mockGetInstallation.mockResolvedValueOnce({
+      name: 'system',
+      installed_es: [{ type: ElasticsearchAssetType.indexTemplate, id: 'logs-system.auth' }],
+    } as NonNullable<Awaited<ReturnType<typeof getInstallation>>>);
+    jest.mocked(withColumnarLock).mockRejectedValueOnce(new Error('busy'));
+    await expect(
+      removeInstallation({
+        savedObjectsClient: soClientMock,
+        pkgName: 'system',
+        esClient: esClientMock,
+        force: true,
+      })
+    ).rejects.toThrow('busy');
+    expect(withColumnarLock).toHaveBeenCalledWith('system', expect.any(Function));
+    expect(mockPackagePolicyService.delete).not.toHaveBeenCalled();
+    expect(soClientMock.delete).not.toHaveBeenCalled();
+  });
+
   it('should remove package policies when force', async () => {
     await removeInstallation({
       savedObjectsClient: soClientMock,

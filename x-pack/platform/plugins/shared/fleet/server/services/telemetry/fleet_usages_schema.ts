@@ -393,6 +393,14 @@ export const fleetUsagesSchema: RootSchema<any> = {
           type: 'boolean',
           _meta: { description: 'true if package is agent-based', optional: true },
         },
+        logsdb_columnar: {
+          type: 'boolean',
+          _meta: {
+            description:
+              'Saved logsdb_columnar preference, including package defaults. The active mode also depends on readiness.',
+            optional: true,
+          },
+        },
       },
     },
   },

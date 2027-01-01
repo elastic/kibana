@@ -62,6 +62,7 @@ import type { Installation, PackageInfo, PackagePolicySOAttributes } from '../..
 import {
   PackageFailedVerificationError,
   PackageNotFoundError,
+  PackageReinstallRequiredError,
   RegistryResponseError,
   PackageInvalidArchiveError,
   FleetUnauthorizedError,
@@ -74,7 +75,6 @@ import { getEsPackage, packageAssetToArchiveEntry } from '../archive/storage';
 import { normalizeKuery } from '../../saved_object';
 import { getPackagePolicySavedObjectType } from '../../package_policy';
 import { auditLoggingService } from '../../audit_logging';
-import { brandInstallationSpaceId } from './brand_installation_space_id';
 
 import { getFilteredSearchPackages } from '../filtered_packages';
 import { filterAssetPathForParseAndVerifyArchive } from '../archive/parse';
@@ -84,6 +84,8 @@ import type {
   PackageAssetReference,
   RegistryPolicyTemplate,
 } from '../../../../common/types/models/epm';
+
+import { brandInstallationSpaceId } from './brand_installation_space_id';
 
 import { createInstallableFrom } from '.';
 import { getPackageKnowledgeBaseFromIndex } from './knowledge_base_index';
@@ -602,6 +604,41 @@ export async function getPackageInfo({
   return installable;
 }
 
+// Recovery must use the installed version and must not wait on registry requests while
+// holding the package lock. Apply the same project filters as getPackageInfo.
+export async function getInstalledPackageInfoForRecovery(
+  savedObjectsClient: SavedObjectsClientContract,
+  installation: Installation,
+  signal?: AbortSignal
+): Promise<
+  Pick<PackageInfo, 'name' | 'version' | 'data_streams' | 'policy_templates' | 'elasticsearch'>
+> {
+  signal?.throwIfAborted();
+  const { name, version, package_assets: assets } = installation;
+  if (!assets?.length) {
+    throw new PackageReinstallRequiredError(
+      `Missing assets for ${name}-${version}. Reinstall the package.`,
+      409
+    );
+  }
+  const stored = await getEsPackage(name, version, assets, savedObjectsClient);
+  signal?.throwIfAborted();
+  if (!stored) {
+    // A bulk read can fail transiently. Never continue with an empty stream list.
+    throw new Error(`Could not read installed assets for ${name}-${version}`);
+  }
+  const { filteredDataStreams, filteredPolicyTemplates } = getFilteredDataStreamsAndPolicyTemplates(
+    stored.packageInfo
+  );
+  return {
+    name: stored.packageInfo.name,
+    version: stored.packageInfo.version,
+    elasticsearch: stored.packageInfo.elasticsearch,
+    data_streams: filteredDataStreams,
+    policy_templates: filteredPolicyTemplates,
+  };
+}
+
 function getFilteredDataStreamsAndPolicyTemplates(packageInfo: ArchivePackage | RegistryPackage) {
   const excludeDataStreamTypes =
     appContextService.getConfig()?.internal?.excludeDataStreamTypes ?? [];
@@ -867,6 +904,7 @@ async function getInstallationObjects(options: {
 }
 
 export async function getInstallation(options: {
+  failOnUnexpectedError?: boolean;
   savedObjectsClient: SavedObjectsClientContract;
   pkgName: string;
   logger?: Logger;
@@ -879,6 +917,7 @@ export async function getInstallation(options: {
  * Return an installed package with his related assets
  */
 export async function getInstalledPackageWithAssets(options: {
+  failOnUnexpectedError?: boolean;
   savedObjectsClient: SavedObjectsClientContract;
   pkgName: string;
   logger?: Logger;

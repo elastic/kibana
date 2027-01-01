@@ -168,6 +168,7 @@ import {
   scheduleIacUpgradeCheckTask,
 } from './tasks/iac_upgrade_check_task';
 import { registerReindexIntegrationKnowledgeTask } from './tasks/reindex_integration_knowledge_task';
+import { registerColumnarRecovery } from './tasks/columnar_recovery_task';
 import { registerSyncNamespaceTemplatesTask } from './tasks/sync_namespace_templates_task';
 import { registerSyncIlmPolicyTask } from './tasks/sync_ilm_policy_task';
 import {
@@ -714,6 +715,7 @@ export class FleetPlugin implements Plugin<
     registerVerifierPolicyCleanupTask(deps.taskManager);
     registerIacUpgradeCheckTask(deps.taskManager);
     registerReindexIntegrationKnowledgeTask(deps.taskManager);
+    registerColumnarRecovery(deps.taskManager);
     registerSyncNamespaceTemplatesTask(deps.taskManager);
     registerSyncIlmPolicyTask(deps.taskManager);
     registerReassignAgentsToVersionSpecificPoliciesTask(deps.taskManager);

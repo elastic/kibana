@@ -2156,6 +2156,10 @@ describe('removeAssetsForInputPackagePolicy', () => {
 
       expect(jest.mocked(installIndexTemplatesAndPipelines)).toHaveBeenCalledTimes(1);
       const installCall = jest.mocked(installIndexTemplatesAndPipelines).mock.calls[0];
+      expect(installCall[0].installedPackageInfo).toMatchObject({
+        name: 'nginx',
+        version: '1.0.0',
+      });
       const dataStreams = installCall?.[0]?.onlyForDataStreams;
       expect(dataStreams?.[0]?.dataset).toBe('my_custom_access');
       expect(dataStreams?.[0]?.type).toBe('logs');

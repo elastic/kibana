@@ -762,6 +762,18 @@ export function parseDataStreamElasticsearchEntry(
     parsedElasticsearchEntry.dynamic_namespace = expandedElasticsearch.dynamic_namespace;
   }
 
+  // Columnar readiness for the logsdb_columnar index mode. At data stream
+  // level it overrides the package-level value and may additionally be `unsupported`.
+  const logsdbColumnar = (expandedElasticsearch as { logsdb_columnar?: unknown } | undefined)
+    ?.logsdb_columnar;
+  if (
+    logsdbColumnar === 'opt_in' ||
+    logsdbColumnar === 'default' ||
+    logsdbColumnar === 'unsupported'
+  ) {
+    parsedElasticsearchEntry.logsdb_columnar = logsdbColumnar;
+  }
+
   return parsedElasticsearchEntry;
 }
 
@@ -813,6 +825,14 @@ export function parseTopLevelElasticsearchEntry(elasticsearch?: Record<string, a
       // @ts-expect-error upgrade typescript v5.1.6
       expandedElasticsearch.index_template.settings
     );
+  }
+
+  // Package-level columnar readiness for the logsdb_columnar index mode.
+  // It applies to every logs data stream that does not override it in its own manifest.
+  const logsdbColumnar = (expandedElasticsearch as { logsdb_columnar?: unknown } | undefined)
+    ?.logsdb_columnar;
+  if (logsdbColumnar === 'opt_in' || logsdbColumnar === 'default') {
+    parsedElasticsearchEntry.logsdb_columnar = logsdbColumnar;
   }
 
   return parsedElasticsearchEntry;

@@ -10,6 +10,7 @@ import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 
+import { createPackageInfoMock } from '../../../../common/mocks';
 import { ElasticsearchAssetType } from '../../../../common/types';
 import { appContextService } from '../../app_context';
 import { updateCurrentWriteIndices } from '../elasticsearch/template/template';
@@ -190,13 +191,30 @@ function mockInstalledPackage(
   } as any);
 }
 
-function makeEsClientWithTemplate(composedOf: string[] = BASE_COMPOSED_OF) {
+const samePriorityConflict = () =>
+  new errors.ResponseError({
+    body: {
+      error: {
+        type: 'illegal_argument_exception',
+        reason:
+          'index template [logs-nginx.access@namespace.production] has index patterns [logs-nginx.access-production] ' +
+          'matching patterns from existing templates [custom] with patterns (custom => [logs-nginx.*-production]) ' +
+          'that have the same priority [250], multiple index templates may not match during index creation, please use a different priority',
+      },
+    },
+    statusCode: 400,
+    headers: {},
+    warnings: [],
+    meta: {} as errors.ResponseError['meta']['meta'],
+  });
+
+function makeEsClientWithTemplate({ namespaceExists = false } = {}) {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
   // Base template calls return the mock template; NS template calls (identified by the
   // `@namespace.` marker) return 404 — NS templates don't pre-exist by default, so the
   // pre-flight check correctly treats the base being in overlapping as a user conflict.
   esClient.indices.getIndexTemplate.mockImplementation((params: any) => {
-    if ((params?.name as string).includes('@namespace.')) {
+    if (!namespaceExists && (params?.name as string).includes('@namespace.')) {
       return Promise.reject({ meta: { statusCode: 404 } });
     }
     return Promise.resolve({
@@ -204,7 +222,7 @@ function makeEsClientWithTemplate(composedOf: string[] = BASE_COMPOSED_OF) {
         {
           name: params?.name,
           index_template: {
-            composed_of: composedOf,
+            composed_of: BASE_COMPOSED_OF,
             index_patterns: [`${params?.name}-*`],
             priority: 200,
             template: { settings: {}, mappings: {} },
@@ -228,6 +246,27 @@ function makeEsClientWithTemplate(composedOf: string[] = BASE_COMPOSED_OF) {
 // ---------------------------------------------------------------------------
 
 describe('handleNamespaceTemplateRestoreAfterPackageInstall', () => {
+  it('fails the columnar change on a namespace read error', async () => {
+    mockedGetInstallation.mockRejectedValueOnce(new Error('read unavailable'));
+    const esClient = makeEsClientWithTemplate();
+    await expect(
+      handleNamespaceTemplateRestoreAfterPackageInstall({
+        soClient,
+        esClient,
+        packageName: 'nginx',
+        packageInfo,
+        dataStreams,
+        columnarChange: true,
+        strict: true,
+      })
+    ).rejects.toThrow('read unavailable');
+    expect(mockedGetInstallation).toHaveBeenCalledWith(
+      expect.objectContaining({ failOnUnexpectedError: true })
+    );
+    expect(esClient.indices.putIndexTemplate).not.toHaveBeenCalled();
+    expect(mockedUpdateCurrentWriteIndices).not.toHaveBeenCalled();
+  });
+
   const soClient = savedObjectsClientMock.create();
   const dataStreams = [{ dataset: 'nginx.access', type: 'logs' }] as any[];
 
@@ -244,6 +283,42 @@ describe('handleNamespaceTemplateRestoreAfterPackageInstall', () => {
   });
 
   const packageInfo = { policy_templates: [] } as any;
+
+  it('reads the unsuffixed OTel base template and keeps the suffix in the namespace pattern', async () => {
+    mockedAppContextService.getExperimentalFeatures.mockReturnValueOnce({
+      enableOtelIntegrations: true,
+    } as ReturnType<typeof appContextService.getExperimentalFeatures>);
+    mockedGetInstallation.mockResolvedValue({
+      name: 'nginx',
+      version: '1.0.0',
+      namespace_customization_enabled_for: ['production'],
+    } as NonNullable<Awaited<ReturnType<typeof getInstallation>>>);
+    const esClient = makeEsClientWithTemplate();
+    await handleNamespaceTemplateRestoreAfterPackageInstall({
+      soClient,
+      esClient,
+      packageName: 'nginx',
+      packageInfo,
+      dataStreams: [{ ...dataStreams[0], use_otel_suffix: true }],
+      columnarChange: true,
+      strict: true,
+    });
+    expect(esClient.indices.getIndexTemplate).toHaveBeenCalledWith(
+      { name: 'logs-nginx.access' },
+      expect.anything()
+    );
+    expect(esClient.indices.putIndexTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        index_patterns: ['logs-nginx.access.otel-production'],
+        composed_of: [
+          ...BASE_COMPOSED_OF.slice(0, -1),
+          'production@custom',
+          'logs-nginx.access@custom',
+        ],
+      }),
+      expect.anything()
+    );
+  });
 
   it('is a no-op when there are no data streams', async () => {
     const esClient = elasticsearchServiceMock.createElasticsearchClient();
@@ -297,6 +372,37 @@ describe('handleNamespaceTemplateRestoreAfterPackageInstall', () => {
     ]);
   });
 
+  const mockOptedInNamespaces = (namespaces: string[]) => {
+    const fixture = createPackageInfoMock();
+    if (fixture.status !== 'installed' || !fixture.savedObject)
+      throw new Error('Missing installation fixture');
+    mockedGetInstallation.mockResolvedValue({
+      ...fixture.savedObject.attributes,
+      namespace_customization_enabled_for: namespaces,
+      installed_es: [],
+    });
+  };
+
+  it('leaves writer reconciliation to the columnar change after namespace templates are restored', async () => {
+    mockOptedInNamespaces(['production']);
+    const esClient = makeEsClientWithTemplate();
+    const { signal } = new AbortController();
+    await handleNamespaceTemplateRestoreAfterPackageInstall({
+      soClient,
+      esClient,
+      packageName: 'nginx',
+      packageInfo,
+      dataStreams,
+      columnarChange: true,
+      signal,
+    });
+    expect(esClient.indices.putIndexTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'logs-nginx.access@namespace.production' }),
+      { signal }
+    );
+    expect(mockedUpdateCurrentWriteIndices).not.toHaveBeenCalled();
+  });
+
   it('tracks restored namespace templates in installed_es', async () => {
     mockedGetInstallation.mockResolvedValue({
       namespace_customization_enabled_for: ['production'],
@@ -325,6 +431,139 @@ describe('handleNamespaceTemplateRestoreAfterPackageInstall', () => {
         ]),
       })
     );
+    expect(mockedUpdateCurrentWriteIndices).toHaveBeenCalledWith(
+      esClient,
+      expect.anything(),
+      expect.arrayContaining([
+        expect.objectContaining({ templateName: 'logs-nginx.access@namespace.production' }),
+      ]),
+      { rolloverOnIndexModeReset: true }
+    );
+  });
+
+  it.each([
+    { operation: 'columnar recovery', columnarChange: true },
+    { operation: 'package upgrade', columnarChange: false },
+  ])(
+    'continues $operation when another template blocks namespace creation',
+    async ({ columnarChange }) => {
+      mockOptedInNamespaces(['production', 'staging']);
+      const esClient = makeEsClientWithTemplate();
+      esClient.indices.putIndexTemplate.mockRejectedValueOnce(samePriorityConflict());
+
+      await handleNamespaceTemplateRestoreAfterPackageInstall({
+        soClient,
+        esClient,
+        packageName: 'nginx',
+        packageInfo,
+        dataStreams,
+        columnarChange,
+        strict: true,
+      });
+
+      expect(mockedAppContextService.getLogger().warn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'Skipping namespace template "logs-nginx.access@namespace.production"'
+        )
+      );
+      expect(mockedUpdateEsAssetReferences).toHaveBeenCalledWith(soClient, 'nginx', [], {
+        assetsToAdd: [
+          { id: 'logs-nginx.access@namespace.staging', type: ElasticsearchAssetType.indexTemplate },
+        ],
+      });
+      expect(mockedUpdateCurrentWriteIndices).toHaveBeenCalledTimes(columnarChange ? 0 : 1);
+    }
+  );
+
+  it('does not ignore a conflict that leaves an existing namespace template in place', async () => {
+    mockOptedInNamespaces(['production']);
+    const esClient = makeEsClientWithTemplate({ namespaceExists: true });
+    const conflict = samePriorityConflict();
+    esClient.indices.putIndexTemplate.mockRejectedValueOnce(conflict);
+
+    await expect(
+      handleNamespaceTemplateRestoreAfterPackageInstall({
+        soClient,
+        esClient,
+        packageName: 'nginx',
+        packageInfo,
+        dataStreams,
+        strict: true,
+      })
+    ).rejects.toBe(conflict);
+    expect(mockedUpdateEsAssetReferences).not.toHaveBeenCalled();
+  });
+
+  it('still rejects invalid mappings during a strict restore', async () => {
+    mockOptedInNamespaces(['production']);
+    const rejected = new errors.ResponseError({
+      body: {
+        error: {
+          type: 'illegal_argument_exception',
+          reason: 'invalid composite mappings for [logs-nginx.access@namespace.production]',
+        },
+      },
+      statusCode: 400,
+      headers: {},
+      warnings: [],
+      meta: {} as any,
+    });
+    const esClient = makeEsClientWithTemplate();
+    esClient.indices.putIndexTemplate.mockRejectedValue(rejected);
+    const args = { soClient, esClient, packageName: 'nginx', packageInfo, dataStreams };
+
+    await expect(handleNamespaceTemplateRestoreAfterPackageInstall(args)).resolves.toBeUndefined();
+    await expect(
+      handleNamespaceTemplateRestoreAfterPackageInstall({ ...args, strict: true })
+    ).rejects.toBe(rejected);
+    // Only a priority conflict should trigger an additional namespace lookup.
+    expect(esClient.indices.getIndexTemplate).toHaveBeenCalledTimes(2);
+  });
+
+  it('when strict, throws the rejection only once the other data streams have stopped writing', async () => {
+    mockedGetInstallation.mockResolvedValue({
+      namespace_customization_enabled_for: ['production', 'staging'],
+      installed_es: [],
+    } as any);
+    const rejected = new errors.ResponseError({
+      body: { error: { type: 'illegal_argument_exception', reason: 'invalid composite mappings' } },
+      statusCode: 400,
+      headers: {},
+      warnings: [],
+      meta: {} as any,
+    });
+    const esClient = makeEsClientWithTemplate();
+    const events: string[] = [];
+    let finishPendingWrite = () => {};
+    esClient.indices.putIndexTemplate.mockImplementation((async (params: { name: string }) => {
+      events.push(`put ${params.name}`);
+      if (params.name.startsWith('logs-nginx.access@')) throw rejected;
+      await new Promise<void>((resolve) => {
+        finishPendingWrite = resolve;
+      });
+      events.push(`done ${params.name}`);
+    }) as any);
+    const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+    const restore = handleNamespaceTemplateRestoreAfterPackageInstall({
+      soClient,
+      esClient,
+      packageName: 'nginx',
+      packageInfo,
+      dataStreams: [...dataStreams, { dataset: 'nginx.error', type: 'logs' }] as any[],
+      strict: true,
+    }).catch((err) => {
+      events.push('rejected');
+      return err;
+    });
+    await flush();
+    finishPendingWrite();
+    await flush();
+
+    expect(await restore).toBe(rejected);
+    // The pending write finished before the rejection, and nothing was written after it.
+    expect(events.slice(-2)).toEqual(['done logs-nginx.error@namespace.production', 'rejected']);
+    expect(events).not.toContain('put logs-nginx.error@namespace.staging');
   });
 });
 
@@ -405,26 +644,21 @@ describe('syncNamespaceTemplates', () => {
     expect(summary.removed).toEqual([]);
   });
 
-  it('does not throw when no data stream exists yet for the new namespace', async () => {
+  it('propagates 404 errors from later writer operations', async () => {
     mockInstalledPackage();
     const esClient = makeEsClientWithTemplate();
-    // updateCurrentWriteIndices throws index_not_found when the namespace's
-    // data stream doesn't exist yet (no data ingested). The handler should
-    // swallow the 404 so the sync task can complete.
-    mockedUpdateCurrentWriteIndices.mockRejectedValueOnce({
-      meta: { statusCode: 404 },
-      message: 'index_not_found_exception',
-    });
+    const error = { meta: { statusCode: 404 }, message: 'template not found' };
+    mockedUpdateCurrentWriteIndices.mockRejectedValueOnce(error);
 
-    const summary = await syncNamespaceTemplates({
-      soClient,
-      esClient,
-      packageName: 'nginx',
-      addedNamespaces: ['production'],
-      removedNamespaces: [],
-    });
-
-    expect(summary.created).toEqual(['production']);
+    await expect(
+      syncNamespaceTemplates({
+        soClient,
+        esClient,
+        packageName: 'nginx',
+        addedNamespaces: ['production'],
+        removedNamespaces: [],
+      })
+    ).rejects.toBe(error);
   });
 
   it('deletes namespace templates for removed namespaces', async () => {
@@ -556,18 +790,7 @@ describe('syncNamespaceTemplates', () => {
       { dataset: 'nginx.error', type: 'logs' },
     ]);
     const esClient = makeEsClientWithTemplate();
-    const conflictError = new errors.ResponseError({
-      body: {
-        error: {
-          type: 'illegal_argument_exception',
-          reason: 'index template [logs-nginx.access@namespace.production] has same priority',
-        },
-      },
-      statusCode: 400,
-      headers: {},
-      warnings: [],
-      meta: {} as any,
-    });
+    const conflictError = samePriorityConflict();
     esClient.indices.putIndexTemplate.mockImplementation(async (params: any) => {
       if ((params?.name as string) === 'logs-nginx.access@namespace.production') {
         throw conflictError;

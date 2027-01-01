@@ -36,7 +36,10 @@ import type {
 } from '../../../../types';
 import { isOtelDataStream } from '../../packages/namespace_template_utils';
 import { appContextService } from '../../..';
-import { getRegistryDataStreamAssetBaseName } from '../../../../../common/services';
+import {
+  getRegistryDataStreamAssetBaseName,
+  LOGSDB_COLUMNAR_INDEX_MODE,
+} from '../../../../../common/services';
 import {
   STACK_COMPONENT_TEMPLATE_ECS_MAPPINGS,
   FLEET_GLOBALS_COMPONENT_TEMPLATE_NAME,
@@ -84,6 +87,7 @@ export function getTemplate({
   hidden,
   registryElasticsearch,
   isIndexModeTimeSeries,
+  indexMode,
   type,
   isOtelInputType,
 }: {
@@ -95,6 +99,7 @@ export function getTemplate({
   hidden?: boolean;
   registryElasticsearch?: RegistryElasticsearch | undefined;
   isIndexModeTimeSeries?: boolean;
+  indexMode?: string;
   isOtelInputType?: boolean;
 }): IndexTemplate {
   const template = getBaseTemplate({
@@ -105,6 +110,7 @@ export function getTemplate({
     registryElasticsearch,
     hidden,
     isIndexModeTimeSeries,
+    indexMode,
   });
   if (template.template.settings.index.final_pipeline) {
     throw new PackageInvalidArchiveError(
@@ -190,12 +196,16 @@ export function generateTemplateName(dataStream: RegistryDataStream): string {
  */
 async function getIndexTemplate(
   esClient: ElasticsearchClient,
-  dataStreamName: string
+  dataStreamName: string,
+  signal?: AbortSignal
 ): Promise<string> {
-  const dataStream = await esClient.indices.getDataStream({
-    name: dataStreamName,
-    expand_wildcards: ['open', 'hidden'],
-  });
+  const dataStream = await esClient.indices.getDataStream(
+    {
+      name: dataStreamName,
+      expand_wildcards: ['open', 'hidden'],
+    },
+    ...requestOptions(signal)
+  );
   return dataStream.data_streams[0].template;
 }
 
@@ -337,6 +347,7 @@ function getBaseTemplate({
   hidden,
   registryElasticsearch,
   isIndexModeTimeSeries,
+  indexMode,
 }: {
   templateIndexPattern: string;
   packageName: string;
@@ -345,6 +356,7 @@ function getBaseTemplate({
   hidden?: boolean;
   registryElasticsearch: RegistryElasticsearch | undefined;
   isIndexModeTimeSeries?: boolean;
+  indexMode?: string;
 }): IndexTemplate {
   const _meta = getESAssetMetadata({ packageName });
 
@@ -352,6 +364,10 @@ function getBaseTemplate({
   if (isIndexModeTimeSeries) {
     settingsIndex = {
       mode: 'time_series',
+    };
+  } else if (indexMode) {
+    settingsIndex = {
+      mode: indexMode,
     };
   }
 
@@ -374,18 +390,28 @@ function getBaseTemplate({
   };
 }
 
+function requestOptions(signal?: AbortSignal): [] | [{ signal: AbortSignal }] {
+  signal?.throwIfAborted();
+  return signal ? [{ signal }] : [];
+}
+
+interface WriteIndexOptions {
+  ignoreMappingUpdateErrors?: boolean;
+  skipDataStreamRollover?: boolean;
+  rolloverOnIndexModeReset?: boolean;
+  reconcileColumnarOnly?: boolean;
+  signal?: AbortSignal;
+}
+
 export const updateCurrentWriteIndices = async (
   esClient: ElasticsearchClient,
   logger: Logger,
   templates: IndexTemplateEntry[],
-  options?: {
-    ignoreMappingUpdateErrors?: boolean;
-    skipDataStreamRollover?: boolean;
-  }
+  options?: WriteIndexOptions
 ): Promise<void> => {
   if (!templates.length) return;
 
-  const allIndices = await queryDataStreamsFromTemplates(esClient, templates);
+  const allIndices = await queryDataStreamsFromTemplates(esClient, templates, options?.signal);
   const allUpdatablesIndices = allIndices.filter((indice) => {
     if (indice.replicated) {
       logger.warn(
@@ -405,7 +431,8 @@ function isCurrentDataStream(item: CurrentDataStream[] | undefined): item is Cur
 
 const queryDataStreamsFromTemplates = async (
   esClient: ElasticsearchClient,
-  templates: IndexTemplateEntry[]
+  templates: IndexTemplateEntry[],
+  signal?: AbortSignal
 ): Promise<CurrentDataStream[]> => {
   const concurrency =
     appContextService.getConfig()?.packageInstallation?.maxConcurrentDatastreamOperations ??
@@ -413,7 +440,7 @@ const queryDataStreamsFromTemplates = async (
   const dataStreamObjects = await pMap(
     templates,
     (template) => {
-      return getDataStreams(esClient, template);
+      return getDataStreams(esClient, template, signal);
     },
     {
       concurrency,
@@ -424,17 +451,34 @@ const queryDataStreamsFromTemplates = async (
 
 const getDataStreams = async (
   esClient: ElasticsearchClient,
-  template: IndexTemplateEntry
+  template: IndexTemplateEntry,
+  signal?: AbortSignal
 ): Promise<CurrentDataStream[] | undefined> => {
   const { indexTemplate } = template;
 
-  const body = await esClient.indices.getDataStream({
-    name: indexTemplate.index_patterns.join(','),
-    expand_wildcards: ['open', 'hidden'],
-  });
+  // A newly added sibling stream may not have received its first event yet. A 404
+  // on its exact namespace pattern must not suppress updates for other writers.
+  const body = await esClient.indices
+    .getDataStream(
+      {
+        name: indexTemplate.index_patterns.join(','),
+        expand_wildcards: ['open', 'hidden'],
+      },
+      ...requestOptions(signal)
+    )
+    .catch((err: unknown) => {
+      if (
+        isNamespaceTemplate(template.templateName) &&
+        ((isResponseError(err) && err.statusCode === 404) ||
+          (err as { meta?: { statusCode?: number } })?.meta?.statusCode === 404)
+      ) {
+        return undefined;
+      }
+      throw err;
+    });
 
-  const dataStreams = body.data_streams;
-  if (!dataStreams.length) return;
+  const dataStreams = body?.data_streams;
+  if (!dataStreams?.length) return;
   return dataStreams.map((dataStream: any) => ({
     dataStreamName: dataStream.name,
     replicated: dataStream.replicated,
@@ -442,6 +486,12 @@ const getDataStreams = async (
     currentWriteIndex: dataStream.indices?.at(-1)?.index_name,
   }));
 };
+
+// Index modes whose removal from the template triggers a rollover. `logsdb_columnar` is only
+// ever present on a write index because Fleet put it there (user choice or package default),
+// never because of a cluster default. That is what makes it safe to roll over when the template
+// no longer declares a mode: the write index is still on a mode that nothing asks for anymore.
+const TOGGLEABLE_INDEX_MODES: string[] = [LOGSDB_COLUMNAR_INDEX_MODE];
 
 const MAPPER_EXCEPTION_REASONS_REQUIRING_ROLLOVER = [
   'subobjects',
@@ -573,17 +623,21 @@ export function isTotalFieldsLimitError(err: any): boolean {
 const rolloverDataStream = (
   dataStreamName: string,
   esClient: ElasticsearchClient,
-  logger: Logger
+  logger: Logger,
+  signal?: AbortSignal
 ) => {
   return retryDataStreamUpdateOnClusterEventTimeout(
     () =>
-      esClient.transport.request({
-        method: 'POST',
-        path: `/${encodeURIComponent(dataStreamName)}/_rollover`,
-        querystring: {
-          lazy: true,
+      esClient.transport.request(
+        {
+          method: 'POST',
+          path: `/${encodeURIComponent(dataStreamName)}/_rollover`,
+          querystring: {
+            lazy: true,
+          },
         },
-      }),
+        ...requestOptions(signal)
+      ),
     { logger, dataStreamName }
   );
 };
@@ -592,10 +646,7 @@ const updateAllDataStreams = async (
   indexNameWithTemplates: CurrentDataStream[],
   esClient: ElasticsearchClient,
   logger: Logger,
-  options?: {
-    ignoreMappingUpdateErrors?: boolean;
-    skipDataStreamRollover?: boolean;
-  }
+  options?: WriteIndexOptions
 ): Promise<void> => {
   const concurrency =
     appContextService.getConfig()?.packageInstallation?.maxConcurrentDatastreamOperations ??
@@ -628,19 +679,44 @@ const updateExistingDataStream = async ({
   currentWriteIndex: string;
   esClient: ElasticsearchClient;
   logger: Logger;
-  options?: {
-    ignoreMappingUpdateErrors?: boolean;
-    skipDataStreamRollover?: boolean;
-  };
+  options?: WriteIndexOptions;
 }) => {
-  const existingDs = await esClient.indices.get({
-    index: currentWriteIndex,
-  });
+  const signal = options?.signal;
+  const existingDs = await esClient.indices.get(
+    {
+      index: currentWriteIndex,
+    },
+    ...requestOptions(signal)
+  );
 
   const existingDsConfig = Object.values(existingDs);
   const currentBackingIndexConfig = existingDsConfig.at(-1);
   const currentIndexMode = currentBackingIndexConfig?.settings?.index?.mode;
   const currentSourceType = currentBackingIndexConfig?.settings?.index?.mapping?.source?.mode;
+
+  // Retrying a choice or compensating a failed save only repairs mode drift.
+  // Do not reapply mappings, analysis or lifecycle settings on an otherwise idle writer.
+  if (options?.reconcileColumnarOnly) {
+    if (options.skipDataStreamRollover) {
+      return;
+    }
+    const result = await retryTransientEsErrors(async () =>
+      esClient.indices.simulateTemplate(
+        {
+          name: await getIndexTemplate(esClient, dataStreamName, signal),
+        },
+        ...requestOptions(signal)
+      )
+    );
+    const target = result.template.settings?.index?.mode;
+    if (
+      (target === LOGSDB_COLUMNAR_INDEX_MODE) !==
+      (currentIndexMode === LOGSDB_COLUMNAR_INDEX_MODE)
+    ) {
+      await rolloverDataStream(dataStreamName, esClient, logger, signal);
+    }
+    return;
+  }
 
   let settings: IndicesIndexSettings;
   let mappings: MappingTypeMapping = {};
@@ -652,9 +728,12 @@ const updateExistingDataStream = async ({
   let simulatedAnalysis: IndicesIndexSettingsAnalysis | undefined;
   try {
     simulateResult = await retryTransientEsErrors(async () =>
-      esClient.indices.simulateTemplate({
-        name: await getIndexTemplate(esClient, dataStreamName),
-      })
+      esClient.indices.simulateTemplate(
+        {
+          name: await getIndexTemplate(esClient, dataStreamName, signal),
+        },
+        ...requestOptions(signal)
+      )
     );
 
     settings = simulateResult.template.settings;
@@ -686,11 +765,14 @@ const updateExistingDataStream = async ({
     logger.debug(`Attempt to update the mappings for the ${dataStreamName} (write_index_only)`);
     await retryTransientEsErrors(
       () =>
-        esClient.indices.putMapping({
-          index: dataStreamName,
-          ...mappings,
-          write_index_only: true,
-        }),
+        esClient.indices.putMapping(
+          {
+            index: dataStreamName,
+            ...mappings,
+            write_index_only: true,
+          },
+          ...requestOptions(signal)
+        ),
       { logger }
     );
 
@@ -706,7 +788,7 @@ const updateExistingDataStream = async ({
         return;
       } else {
         logger.info(`Triggering a rollover for ${dataStreamName}`);
-        await rolloverDataStream(dataStreamName, esClient, logger);
+        await rolloverDataStream(dataStreamName, esClient, logger, signal);
         return;
       }
     }
@@ -759,9 +841,20 @@ const updateExistingDataStream = async ({
   const packageDefinedIndexMode = settings?.index?.mode;
   const packageDefinedSourceMode = settings?.index?.mapping?.source?.mode;
 
+  // When the template declares no mode the cluster default applies at index creation, so a
+  // mismatch with the current write index is normal (e.g. logsdb by default) and must not roll
+  // over. The exception is an explicit opt-out of a toggleable mode: the write index still has
+  // the old mode while the template reset to the default, and only a rollover can switch it.
+  const indexModeChanged =
+    packageDefinedIndexMode !== undefined
+      ? currentIndexMode !== packageDefinedIndexMode
+      : options?.rolloverOnIndexModeReset === true &&
+        currentIndexMode !== undefined &&
+        TOGGLEABLE_INDEX_MODES.includes(currentIndexMode);
+
   // Trigger a rollover if the index mode or source type has changed
   if (
-    (packageDefinedIndexMode !== undefined && currentIndexMode !== settings?.index?.mode) ||
+    indexModeChanged ||
     (packageDefinedSourceMode !== undefined &&
       currentSourceType !== settings?.index?.mapping?.source?.mode) ||
     dynamicDimensionMappingsChanged
@@ -777,7 +870,7 @@ const updateExistingDataStream = async ({
           ? `Dynamic dimension mappings changed for ${dataStreamName}, triggering a rollover`
           : `Index mode or source type has changed for ${dataStreamName}, triggering a rollover`
       );
-      await rolloverDataStream(dataStreamName, esClient, logger);
+      await rolloverDataStream(dataStreamName, esClient, logger, signal);
     }
   }
 
@@ -787,11 +880,14 @@ const updateExistingDataStream = async ({
 
       await retryTransientEsErrors(
         () =>
-          esClient.transport.request({
-            method: 'PUT',
-            path: `_data_stream/${encodeURIComponent(dataStreamName)}/_lifecycle`,
-            body: { data_retention: lifecycle.data_retention },
-          }),
+          esClient.transport.request(
+            {
+              method: 'PUT',
+              path: `_data_stream/${encodeURIComponent(dataStreamName)}/_lifecycle`,
+              body: { data_retention: lifecycle.data_retention },
+            },
+            ...requestOptions(signal)
+          ),
         { logger }
       );
     } catch (err) {
@@ -815,10 +911,13 @@ const updateExistingDataStream = async ({
 
     await retryTransientEsErrors(
       () =>
-        esClient.indices.putSettings({
-          index: dataStreamName,
-          settings: { default_pipeline: settings!.index!.default_pipeline },
-        }),
+        esClient.indices.putSettings(
+          {
+            index: dataStreamName,
+            settings: { default_pipeline: settings!.index!.default_pipeline },
+          },
+          ...requestOptions(signal)
+        ),
       { logger }
     );
   } catch (err) {

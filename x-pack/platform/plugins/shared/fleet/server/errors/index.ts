@@ -341,6 +341,7 @@ export class FleetServerHostNotFoundError extends FleetNotFoundError {}
 export class SigningServiceNotFoundError extends FleetNotFoundError {}
 export class InputNotFoundError extends FleetNotFoundError {}
 export class OutputNotFoundError extends FleetNotFoundError {}
+export class PackageReinstallRequiredError extends FleetErrorWithStatusCode {}
 export class PackageNotFoundError extends FleetNotFoundError {}
 export class ArchiveNotFoundError extends FleetNotFoundError {}
 export class IndexNotFoundError extends FleetNotFoundError {}

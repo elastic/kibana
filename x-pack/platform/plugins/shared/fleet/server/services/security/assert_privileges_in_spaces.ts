@@ -99,11 +99,18 @@ export async function isCrossSpaceCheckNeeded(request: KibanaRequest) {
   );
 }
 
-/** A global default applies to every space, so require Fleet privileges in all of them. */
-export async function assertCanManageDefaultSettings(
-  request: KibanaRequest,
-  objectType: string
-): Promise<void> {
+/** Shared settings affect every existing space, even spaces without a policy yet. */
+export async function assertPrivilegesInAllSpaces({
+  request,
+  objectType,
+  apiPrivileges,
+  errorMessage,
+}: {
+  request: KibanaRequest;
+  objectType: string;
+  apiPrivileges: string[];
+  errorMessage: string;
+}): Promise<void> {
   if (!(await isCrossSpaceCheckNeeded(request))) {
     return;
   }
@@ -113,9 +120,16 @@ export async function assertCanManageDefaultSettings(
       `Unable to verify authorization for ${objectType}: too many spaces to enumerate`
     );
   }
-  await assertPrivilegesInSpaces({
+  await assertPrivilegesInSpaces({ request, spaceIds, apiPrivileges, errorMessage });
+}
+
+export async function assertCanManageDefaultSettings(
+  request: KibanaRequest,
+  objectType: string
+): Promise<void> {
+  await assertPrivilegesInAllSpaces({
     request,
-    spaceIds,
+    objectType,
     apiPrivileges: ['fleet-agent-policies-all'],
     errorMessage: `Insufficient privileges for ${objectType}: global defaults apply to every space and require Fleet agent policy privileges in all spaces`,
   });

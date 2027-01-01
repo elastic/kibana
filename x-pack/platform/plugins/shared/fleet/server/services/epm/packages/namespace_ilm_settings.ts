@@ -8,6 +8,7 @@
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 
+import type { RegistryDataStream } from '../../../types';
 import { appContextService } from '../../app_context';
 
 import { getInstalledPackageWithAssets, getInstallation } from './get';
@@ -121,14 +122,22 @@ export async function handleIlmSettingsRestoreAfterPackageInstall({
   soClient,
   esClient,
   packageName,
+  signal,
+  columnarStreams,
+  strict = false,
 }: {
   soClient: SavedObjectsClientContract;
   esClient: ElasticsearchClient;
   packageName: string;
+  signal?: AbortSignal;
+  columnarStreams?: RegistryDataStream[];
+  strict?: boolean;
 }) {
+  const requireRestore = strict || !!columnarStreams;
   const installation = await getInstallation({
     savedObjectsClient: soClient,
     pkgName: packageName,
+    ...(requireRestore && { failOnUnexpectedError: true }),
   });
   const settings = installation?.namespace_customization_settings ?? {};
   const namespaceIlmPolicies = Object.entries(settings)
@@ -141,8 +150,12 @@ export async function handleIlmSettingsRestoreAfterPackageInstall({
   const installedPkg = await getInstalledPackageWithAssets({
     savedObjectsClient: soClient,
     pkgName: packageName,
+    ...(requireRestore && { failOnUnexpectedError: true }),
   });
   if (!installedPkg) {
+    if (requireRestore) {
+      throw new Error(`Could not load ${packageName} for namespace ILM restore`);
+    }
     appContextService
       .getLogger()
       .debug(`[syncIlmPolicy] Package ${packageName} not installed, skipping ILM restore`);
@@ -150,7 +163,7 @@ export async function handleIlmSettingsRestoreAfterPackageInstall({
   }
 
   const { packageInfo } = installedPkg;
-  const dataStreams = packageInfo.data_streams ?? [];
+  const dataStreams = columnarStreams ?? packageInfo.data_streams ?? [];
   if (dataStreams.length === 0) {
     return;
   }
@@ -162,5 +175,7 @@ export async function handleIlmSettingsRestoreAfterPackageInstall({
     packageInfo,
     dataStreams,
     namespaceIlmPolicies,
+    signal,
+    skipWriterUpdate: !!columnarStreams,
   });
 }

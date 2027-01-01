@@ -13,7 +13,7 @@ import { generateESIndexPatterns } from '../../../elasticsearch/template/templat
 
 import type { InstallContext } from '../_state_machine_package_install';
 import type { InstallablePackage, RegistryDataStream } from '../../../../../../common/types';
-import type { EsAssetReference, Installation } from '../../../../../types';
+import type { EsAssetReference, IndexTemplateEntry, Installation } from '../../../../../types';
 import { withPackageSpan } from '../../utils';
 import { deletePrerequisiteAssets, splitESAssets, cleanupComponentTemplate } from '../../remove';
 import { INSTALL_STATES } from '../../../../../../common/types';
@@ -41,8 +41,9 @@ export async function stepInstallIndexTemplatePipelines(context: InstallContext)
     );
 
     let finalEsReferences = templateEsReferences;
+    let customTemplates: IndexTemplateEntry[] = [];
     if (installedPkg) {
-      finalEsReferences = await reinstallCustomDatasetTemplates({
+      const customResult = await reinstallCustomDatasetTemplates({
         packageInfo,
         packageInstallContext,
         installedPkg: installedPkg.attributes,
@@ -51,11 +52,13 @@ export async function stepInstallIndexTemplatePipelines(context: InstallContext)
         logger,
         esReferences: templateEsReferences,
       });
+      finalEsReferences = customResult.esReferences;
+      customTemplates = customResult.installedTemplates;
     }
 
     return {
       esReferences: finalEsReferences,
-      indexTemplates: installedTemplates,
+      indexTemplates: [...installedTemplates, ...customTemplates],
     };
   }
 
@@ -115,12 +118,14 @@ async function reinstallCustomDatasetTemplates({
   esClient: InstallContext['esClient'];
   logger: InstallContext['logger'];
   esReferences: EsAssetReference[];
-}): Promise<EsAssetReference[]> {
+}): Promise<{ esReferences: EsAssetReference[]; installedTemplates: IndexTemplateEntry[] }> {
   const customDataStreamRefs = installedPkg.installed_es.filter(
     (ref) => ref.type === 'index_template' && ref.customDataStreamOriginDataset
   );
 
-  if (customDataStreamRefs.length === 0) return esReferences;
+  if (customDataStreamRefs.length === 0) {
+    return { esReferences, installedTemplates: [] };
+  }
 
   const toReinstall: Array<{
     dataStream: RegistryDataStream;
@@ -144,13 +149,16 @@ async function reinstallCustomDatasetTemplates({
     }
   }
 
-  if (toReinstall.length === 0) return esReferences;
+  if (toReinstall.length === 0) {
+    return { esReferences, installedTemplates: [] };
+  }
 
   let currentRefs = esReferences;
+  const customInstalledTemplates: IndexTemplateEntry[] = [];
 
   for (const { dataStream, originInfo } of toReinstall) {
     try {
-      await installIndexTemplatesAndPipelines({
+      const { installedTemplates } = await installIndexTemplatesAndPipelines({
         installedPkg,
         packageInstallContext,
         esClient,
@@ -161,6 +169,7 @@ async function reinstallCustomDatasetTemplates({
         customDataStreamOriginDataset: originInfo.dataset,
         customDataStreamOriginType: originInfo.type,
       });
+      customInstalledTemplates.push(...installedTemplates);
 
       // Pass packageInfo so an OTel-derived custom dataset gets the `.otel` suffix too; it has
       // no manifest entry for stepSaveSystemObject's recompute to repair later.
@@ -177,7 +186,7 @@ async function reinstallCustomDatasetTemplates({
     }
   }
 
-  return currentRefs;
+  return { esReferences: currentRefs, installedTemplates: customInstalledTemplates };
 }
 
 export async function cleanupIndexTemplatePipelinesStep(context: InstallContext) {

@@ -62,6 +62,7 @@ import { deleteEsqlViews } from '../elasticsearch/esql_views/remove';
 import type { PackageSpecConditions } from '../../../../common';
 
 import { isTrustedInstallSource } from './install_source';
+import { hasLogsTemplates, withColumnarLock } from './columnar_lock';
 import { assertUninstallAuthorizedForAffectedSpaces } from './uninstall_authz';
 
 import { getInstallation, getPackageInfo, kibanaSavedObjectTypes } from '.';
@@ -138,7 +139,7 @@ export async function cleanupDependenciesStep(options: {
   }
 }
 
-export async function removeInstallation(options: {
+interface RemoveInstallationOptions {
   savedObjectsClient: SavedObjectsClientContract;
   pkgName: string;
   pkgVersion?: string;
@@ -146,12 +147,42 @@ export async function removeInstallation(options: {
   force?: boolean;
   installSource?: InstallSource;
   request?: KibanaRequest;
-}): Promise<AssetReference[]> {
-  const { savedObjectsClient, pkgName, pkgVersion, esClient } = options;
+}
+
+export async function removeInstallation(
+  options: RemoveInstallationOptions
+): Promise<AssetReference[]> {
+  const { savedObjectsClient, pkgName } = options;
   const installation = await getInstallation({ savedObjectsClient, pkgName });
   if (!installation) {
     throw new PackageRemovalError(`${pkgName} is not installed`);
   }
+  if (!hasLogsTemplates(installation)) return removeInstalledAssets(options, installation);
+
+  return withColumnarLock(pkgName, async () => {
+    const current = await getInstallation({
+      savedObjectsClient,
+      pkgName,
+      failOnUnexpectedError: true,
+    });
+    if (
+      !current ||
+      current.version !== installation.version ||
+      current.install_started_at !== installation.install_started_at
+    ) {
+      throw new PackageRemovalError(
+        `Installation changed while removing ${pkgName}. Retry the removal.`
+      );
+    }
+    return removeInstalledAssets(options, current);
+  });
+}
+
+async function removeInstalledAssets(
+  options: RemoveInstallationOptions,
+  installation: Installation
+): Promise<AssetReference[]> {
+  const { savedObjectsClient, pkgName, pkgVersion, esClient } = options;
 
   // Fetch package policies before cleanupDependenciesStep so we can run authz check
   const { total, items } = await packagePolicyService.list(

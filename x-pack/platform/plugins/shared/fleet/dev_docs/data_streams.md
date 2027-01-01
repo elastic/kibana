@@ -16,6 +16,10 @@ Other details to note about the index template:
 
 ### OpenTelemetry integrations and the `.otel` suffix
 
+The base index template ID stays `{type}-{dataset}`. For example, Fleet fetches
+`logs-nginx.access` when changing the index mode or restoring a namespace
+template, even when the template matches `logs-nginx.access.otel-*`.
+
 OpenTelemetry (`otelcol`) integration packages use two related but different notions of **dataset**:
 
 1. **Registry / package `dataset`** — The value declared on the integration data stream in the package manifest (often short, e.g. `generic`). The Fleet UI and saved package policy streams refer to this registry identity when matching streams to package definitions.
