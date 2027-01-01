@@ -16,6 +16,7 @@ import {
   ALERTING_V2_ACTION_POLICIES_ALL_AND_RULES_READ_ROLE,
   ALERTING_V2_ACTION_POLICIES_ALL_ROLE,
   ALERTING_V2_ACTION_POLICIES_READ_ROLE,
+  ALERTING_V2_ALERTS_ALL_AND_RULES_READ_ROLE,
   ALERTING_V2_ALERTS_ALL_ROLE,
   ALERTING_V2_ALERTS_AND_RULES_READ_ROLE,
   ALERTING_V2_ALERTS_READ_ROLE,
@@ -48,6 +49,8 @@ export interface AlertingBrowserAuthFixture extends BrowserAuthFixture {
   /** Rule create/edit from Discover: rule write plus the reads the form's steps issue. */
   loginAsRuleFormEditor: () => Promise<void>;
   loginAsAlertEditor: () => Promise<void>;
+  /** Alert write plus the rule read the episodes list needs to resolve an episode's rule. */
+  loginAsAlertEditorAndRuleViewer: () => Promise<void>;
   loginAsAlertViewer: () => Promise<void>;
   /** Alert read plus the rule read the episodes list needs to resolve an episode's rule. */
   loginAsAlertAndRuleViewer: () => Promise<void>;
@@ -94,6 +97,8 @@ export const test = mergeTests(baseTest, defaultRolesFixture, requestAuthFixture
       loginAsRuleViewer: () => browserAuth.loginWithCustomRole(ALERTING_V2_RULES_READ_ROLE),
       loginAsRuleFormEditor: () => browserAuth.loginWithCustomRole(RULE_FORM_ROLE),
       loginAsAlertEditor: () => browserAuth.loginWithCustomRole(ALERTING_V2_ALERTS_ALL_ROLE),
+      loginAsAlertEditorAndRuleViewer: () =>
+        browserAuth.loginWithCustomRole(ALERTING_V2_ALERTS_ALL_AND_RULES_READ_ROLE),
       loginAsAlertViewer: () => browserAuth.loginWithCustomRole(ALERTING_V2_ALERTS_READ_ROLE),
       loginAsAlertAndRuleViewer: () =>
         browserAuth.loginWithCustomRole(ALERTING_V2_ALERTS_AND_RULES_READ_ROLE),

@@ -169,6 +169,21 @@ export const ALERTING_V2_ALERTS_READ_ROLE: KibanaRole = {
   ],
 };
 
+export const ALERTING_V2_ALERTS_ALL_AND_RULES_READ_ROLE: KibanaRole = {
+  elasticsearch: NO_ACCESS_ES_PRIVILEGES,
+  kibana: [
+    {
+      base: [],
+      feature: {
+        alerting_v2_alerts: ['all'],
+        alerting_v2_rules: ['read'],
+        discover: ['all'],
+      },
+      spaces: ['*'],
+    },
+  ],
+};
+
 export const ALERTING_V2_ALERTS_AND_RULES_READ_ROLE: KibanaRole = {
   elasticsearch: READER_ES_PRIVILEGES,
   kibana: [
