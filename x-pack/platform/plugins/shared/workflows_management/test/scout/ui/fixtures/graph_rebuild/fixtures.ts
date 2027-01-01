@@ -146,6 +146,14 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         secrets: { authType: 'api_key_header_with_tls', apiKey: 'scout' },
       },
       {
+        placeholder: '__JUNIPER_SRX_CONNECTOR_ID__',
+        name: 'scout-rebuild-juniper-srx',
+        connectorTypeId: '.juniper_srx',
+        config: { url: 'https://scout.example.com:3443', addressSetName: 'SOAR-CONTAINMENT' },
+        // Creating a connector does not call out, so the device is never reached.
+        secrets: { authType: 'basic_with_tls', username: 'scout', password: 'scout' },
+      },
+      {
         placeholder: '__PALO_ALTO_SCM_CONNECTOR_ID__',
         name: 'scout-rebuild-palo-alto-scm',
         connectorTypeId: '.palo_alto_scm',

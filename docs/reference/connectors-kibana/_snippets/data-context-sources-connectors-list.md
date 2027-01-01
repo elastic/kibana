@@ -133,6 +133,7 @@
 - [Netskope](/reference/connectors-kibana/netskope-action-type.md): Search alerts, incidents, and events, update incidents, and manage URL lists and SCIM group membership.
 - [Palo Alto Strata Cloud Manager](/reference/connectors-kibana/palo-alto-scm-action-type.md): Block addresses, domains, and URLs with objects and security rules, quarantine devices, and push or roll back the configuration in Strata Cloud Manager.
 - [Cloudflare](/reference/connectors-kibana/cloudflare-action-type.md): Block or challenge attackers at the Cloudflare edge, manage WAF custom rules, IP lists and DNS records, purge the cache, and read firewall events.
+- [Juniper SRX Firewall](/reference/connectors-kibana/juniper-srx-action-type.md): Block IP addresses and applications, suspend and restore security policies, clear live sessions, and commit or roll back configuration on a Juniper SRX firewall.
 
 **Cloud security**
 

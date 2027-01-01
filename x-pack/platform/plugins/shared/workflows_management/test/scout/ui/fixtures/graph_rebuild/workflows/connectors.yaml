@@ -59,6 +59,12 @@ steps:
       limit: 50
       offset: 0
       detailsLevel: standard
+  - name: block_ip
+    type: juniper_srx.blockIp
+    connector-id: __JUNIPER_SRX_CONNECTOR_ID__
+    with:
+      ipAddress: 192.0.2.10
+      direction: source
   - name: list_tags
     type: palo_alto_scm.listTags
     connector-id: __PALO_ALTO_SCM_CONNECTOR_ID__
