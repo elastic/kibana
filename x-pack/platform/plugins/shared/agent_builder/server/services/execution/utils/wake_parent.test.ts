@@ -11,7 +11,6 @@ import type { SavedObjectsServiceStart } from '@kbn/core-saved-objects-server';
 import type { UiSettingsServiceStart } from '@kbn/core-ui-settings-server';
 import {
   AgentExecutionMode,
-  ChatEventType,
   ChatTriggerMode,
   EventActorType,
   ExecutionStatus,
@@ -47,12 +46,7 @@ const finishedChild = {
   parentExecutionId: 'parent-1',
   owner: { id: 'profile-1', username: 'alice' },
   agentParams: { nextInput: { message: 'go' }, parentTriggerMode: ChatTriggerMode.Always },
-  events: [
-    {
-      type: ChatEventType.roundComplete,
-      data: { round: { response: { message: 'APPLE' } } },
-    },
-  ],
+  response: { message: 'APPLE' },
 } as unknown as AgentExecution;
 
 describe('describeFinishedChild', () => {
@@ -64,7 +58,7 @@ describe('describeFinishedChild', () => {
       describeFinishedChild({
         ...finishedChild,
         status: ExecutionStatus.failed,
-        events: [],
+        response: undefined,
         error: { code: 'internalError', message: 'boom' },
       } as unknown as AgentExecution)
     ).toBe(

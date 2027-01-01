@@ -18,12 +18,14 @@ import {
   decodeJourneyStep,
   DEFAULT_JOURNEY_DIRECTION,
   DEFAULT_JOURNEY_STEPS,
+  DEFAULT_STEP_SUGGESTIONS,
   JOURNEY_COMPARISONS,
   JOURNEY_DIRECTIONS,
   MAX_JOURNEY_PATH_PARAM_LENGTH,
   MAX_JOURNEY_STEP_PARAM_LENGTH,
   MAX_JOURNEY_SESSION_STEPS,
   MAX_JOURNEY_STEPS,
+  MAX_STEP_SUGGESTIONS,
   MIN_JOURNEY_STEPS,
 } from '../../common/journeys';
 import { FILTERS_PARAM_MAX_LENGTH, type FiltersParamCodec } from '../../common/filters_param';
@@ -164,6 +166,20 @@ export const networkTimeRangeQuery = () =>
 export const journeyStepsTimeRangeQuery = () =>
   z
     .object(filteredTimeRangeShape(PAGE_FILTER_NAMES))
+    .refine(isStartBeforeEnd, START_AFTER_END_ISSUE);
+
+/** The query of the step suggestions route: the anchor picker's, and how many of each kind. */
+export const stepSuggestionsTimeRangeQuery = () =>
+  z
+    .object({
+      ...filteredTimeRangeShape(PAGE_FILTER_NAMES),
+      size: z.coerce
+        .number()
+        .int()
+        .min(1)
+        .max(MAX_STEP_SUGGESTIONS)
+        .default(DEFAULT_STEP_SUGGESTIONS),
+    })
     .refine(isStartBeforeEnd, START_AFTER_END_ISSUE);
 
 /** A step as `encodeJourneyStep` encodes it, e.g. `page:/checkout`, read as the step it names. */

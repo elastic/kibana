@@ -41,6 +41,7 @@ import {
   setActiveTab,
   setExecution,
   setIsTestModalOpen,
+  setPendingAccess,
   setRemixTemplate,
   setReplayExecutionId,
   setYamlString,
@@ -209,6 +210,7 @@ export function WorkflowDetailPage({ id }: { id?: string }) {
     // hello-world sample instead of the empty structure the canvas starts from.
     const isVisual = isVisualEditorEnabledRef.current;
     const seedYaml = initialYaml || (isVisual ? workflowDefaultYaml : workflowYamlEditorSeedYaml);
+    dispatch(setPendingAccess(undefined));
     // The baseline that lets an untouched create page leave without a prompt belongs to the
     // visual editor; without it the page keeps counting as changed.
     dispatch(isVisual ? seedCreateYaml(seedYaml) : setYamlString(seedYaml));
@@ -435,6 +437,7 @@ export function WorkflowDetailPage({ id }: { id?: string }) {
       <EuiFlexItem grow={false}>
         <WorkflowDetailHeader
           isLoading={isLoadingWorkflow}
+          onEditGranted={id ? () => loadWorkflow({ id }) : undefined}
           highlightDiff={highlightDiff}
           setHighlightDiff={setHighlightDiff}
           onOpenExecutionList={canShowExecutionUi && id ? onOpenExecutionList : undefined}

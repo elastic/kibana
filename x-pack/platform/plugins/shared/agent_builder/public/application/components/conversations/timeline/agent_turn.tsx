@@ -74,6 +74,7 @@ const renderContent = (
               attachmentRefs={item.attachmentRefs}
               conversationId={conversationId}
               isAborted
+              codeBlockBackground="plain"
             />
           </EuiFlexItem>
         )}

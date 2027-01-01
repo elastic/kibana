@@ -1552,3 +1552,78 @@ export const ManageStatusPagesInputSchema = lazySchema(() =>
   })
 );
 export type ManageStatusPagesInput = z.infer<typeof ManageStatusPagesInputSchema>;
+
+// =============================================================================
+// Events API v2
+// =============================================================================
+
+export const SendEventInputSchema = lazySchema(() =>
+  z
+    .object({
+      event_action: z
+        .enum(['trigger', 'acknowledge', 'resolve'])
+        .default('trigger')
+        .describe('What to do with the alert'),
+      dedup_key: z
+        .string()
+        .min(1)
+        .max(255)
+        .optional()
+        .describe(
+          'Identifies the alert. Required for acknowledge and resolve. PagerDuty creates one for a trigger event without it.'
+        ),
+      summary: z
+        .string()
+        .min(1)
+        .max(1024)
+        .optional()
+        .describe('A short text summary of the event. Required for trigger.'),
+      source: z
+        .string()
+        .min(1)
+        .max(1024)
+        .default('Kibana')
+        .describe('The affected system, for example a hostname'),
+      severity: z
+        .enum(['critical', 'error', 'warning', 'info'])
+        .default('info')
+        .describe('The severity of the event'),
+      timestamp: dateTimeSchema
+        .optional()
+        .describe('ISO 8601 time when the event occurred, with a UTC offset'),
+      component: z.string().max(1024).optional().describe('The affected component'),
+      group: z.string().max(1024).optional().describe('A logical group of components'),
+      class: z.string().max(1024).optional().describe('The class or type of the event'),
+      links: z
+        .array(
+          z.object({
+            href: z.url().max(2048).describe('The URL of the link'),
+            text: z.string().max(1024).describe('The text of the link'),
+          })
+        )
+        .max(50)
+        .optional()
+        .describe('Links to show on the incident'),
+      custom_details: z
+        .record(z.string().max(255), z.unknown())
+        .optional()
+        .describe('Additional details about the event'),
+    })
+    .superRefine(({ event_action: eventAction, dedup_key: dedupKey, summary }, ctx) => {
+      if (eventAction === 'trigger' && !summary) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['summary'],
+          message: 'summary is required when event_action is trigger',
+        });
+      }
+      if (eventAction !== 'trigger' && !dedupKey) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['dedup_key'],
+          message: `dedup_key is required when event_action is ${eventAction}`,
+        });
+      }
+    })
+);
+export type SendEventInput = z.infer<typeof SendEventInputSchema>;

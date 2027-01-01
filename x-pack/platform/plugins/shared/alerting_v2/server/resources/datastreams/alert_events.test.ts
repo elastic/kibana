@@ -7,6 +7,7 @@
 
 import {
   ALERT_EVENTS_MAPPINGS,
+  ID_MAX_LENGTH,
   MAX_REASON_TEMPLATE_LENGTH,
   signalEventStatusSchema,
 } from '@kbn/alerting-v2-schemas';
@@ -39,6 +40,17 @@ describe('getAlertEventsResourceDefinition', () => {
     expect(mappings.properties?.rule).toEqual({
       type: 'object',
       properties: {
+        id: { type: 'keyword' },
+        version: { type: 'long' },
+      },
+    });
+  });
+
+  it('maps the config object with type, id, and version', () => {
+    expect(getAlertEventsResourceDefinition().mappings.properties?.config).toEqual({
+      type: 'object',
+      properties: {
+        type: { type: 'keyword' },
         id: { type: 'keyword' },
         version: { type: 'long' },
       },
@@ -144,6 +156,17 @@ describe('buildRuleEventDocument', () => {
 
     expect(buildRuleEventDocument({ ...baseParams, severity: 'high' }).severity).toBe('high');
   });
+
+  it('passes config through when provided', () => {
+    expect(buildRuleEventDocument(baseParams)).not.toHaveProperty('config');
+
+    const { rule, ...ruleLessParams } = baseParams;
+    const config = { type: 'external_source', id: 'source-1', version: 2 };
+    const doc = buildRuleEventDocument({ ...ruleLessParams, source: 'pagerduty', config });
+
+    expect(doc.config).toEqual(config);
+    expect(doc).not.toHaveProperty('rule');
+  });
 });
 
 describe('alertEventSchema', () => {
@@ -182,6 +205,69 @@ describe('alertEventSchema', () => {
 
     const result = alertEventSchema.safeParse(externalEvent);
     expect(result.success).toBe(true);
+  });
+
+  it('validates an external event document with a config object', () => {
+    const event = {
+      '@timestamp': '2026-07-01T12:00:00.000Z',
+      config: { type: 'external_source', id: 'source-1', version: 2 },
+      group_hash: 'pd-group-hash',
+      data: {},
+      status: 'breached' as const,
+      source: 'pagerduty',
+      type: 'alert' as const,
+      space_id: 'default',
+    };
+    const isValidConfig = (config: Record<string, unknown>) =>
+      alertEventSchema.safeParse({ ...event, config }).success;
+
+    expect(alertEventSchema.safeParse(event).success).toBe(true);
+    expect(isValidConfig({ ...event.config, type: 'anomaly_detector' })).toBe(true);
+    expect(isValidConfig({ ...event.config, id: 'a'.repeat(ID_MAX_LENGTH) })).toBe(true);
+  });
+
+  it.each([
+    ['an empty type', { type: '' }],
+    ['a type with uppercase letters', { type: 'External_Source' }],
+    ['a type with dashes', { type: 'external-source' }],
+    ['a type starting with a digit', { type: '1_source' }],
+    ['a type longer than 128 characters', { type: 'a'.repeat(129) }],
+    ['an empty id', { id: '' }],
+    ['an id longer than ID_MAX_LENGTH', { id: 'a'.repeat(ID_MAX_LENGTH + 1) }],
+    ['a version of 0', { version: 0 }],
+    ['a non-integer version', { version: 1.5 }],
+    ['an unknown key', { name: 'PagerDuty' }],
+  ])('rejects a config with %s', (_label, override) => {
+    const event = {
+      '@timestamp': '2026-07-01T12:00:00.000Z',
+      config: { type: 'external_source', id: 'source-1', version: 1, ...override },
+      group_hash: 'pd-group-hash',
+      data: {},
+      status: 'breached' as const,
+      source: 'pagerduty',
+      type: 'alert' as const,
+      space_id: 'default',
+    };
+
+    expect(alertEventSchema.safeParse(event).success).toBe(false);
+  });
+
+  it.each(['type', 'id', 'version'])('rejects a config without %s', (key) => {
+    const config: Record<string, unknown> = { type: 'external_source', id: 'source-1', version: 1 };
+    delete config[key];
+
+    const event = {
+      '@timestamp': '2026-07-01T12:00:00.000Z',
+      config,
+      group_hash: 'pd-group-hash',
+      data: {},
+      status: 'breached' as const,
+      source: 'pagerduty',
+      type: 'alert' as const,
+      space_id: 'default',
+    };
+
+    expect(alertEventSchema.safeParse(event).success).toBe(false);
   });
 
   it('validates routing tags on an event document and rejects an empty list', () => {

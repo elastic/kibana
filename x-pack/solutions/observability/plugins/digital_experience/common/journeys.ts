@@ -168,6 +168,12 @@ export const isJourneyLimitNode = (id: string): boolean =>
 /** The most steps the anchor picker lists, the steps of the most sessions first. */
 export const JOURNEY_STEP_OPTIONS = 100;
 
+/** How many suggestions of each kind (routes, clicks, actions) the step suggestions list by default. */
+export const DEFAULT_STEP_SUGGESTIONS = 10;
+
+/** The most suggestions of each kind a request for step suggestions can ask for. */
+export const MAX_STEP_SUGGESTIONS = 50;
+
 /** The most sessions of a step whose errors, frustration and web vitals are read. */
 export const JOURNEY_EVIDENCE_SESSIONS = 500;
 
@@ -177,12 +183,29 @@ export const JOURNEY_WATCH_SESSIONS = SESSIONS_LIST_MAX_SESSION_IDS;
 /** Where the session was before or after the journey: its end, or its start. */
 export type JourneyBoundary = 'exit' | 'entry';
 
+/**
+ * Where EDOT Browser takes the name of a click from: `attribute` is a `data-otel-action` the
+ * developer chose, `label` and `text` are what it read from the element, and `selector` is the
+ * CSS selector, when the element gave nothing better.
+ */
+export const CLICK_NAME_SOURCES = ['attribute', 'label', 'text', 'selector'] as const;
+
+export type ClickNameSource = (typeof CLICK_NAME_SOURCES)[number];
+
+export const isClickNameSource = (value: unknown): value is ClickNameSource =>
+  CLICK_NAME_SOURCES.some((source) => source === value);
+
 /** Where a click or action step happened, and on what, to name it. */
 export interface JourneyStepDetails {
   /** The clicked element's tag, lowercase, e.g. `button`. */
   tagName?: string;
-  /** The clicked element's `data-otel-action` attribute, which names what the click does. */
+  /**
+   * The clicked element's readable name: EDOT Browser's `browser.user_action.name`, or else the
+   * `data-otel-action` attribute of data it sent before it named clicks.
+   */
   name?: string;
+  /** Where `name` comes from, when the click says so. */
+  nameSource?: ClickNameSource;
   /** The page it happened on the most, as Top pages names it. */
   page?: string;
 }
@@ -581,6 +604,20 @@ export interface JourneyStepOption {
   sessions: number;
   /** For a click or action step: where it happened, and on what. */
   details?: JourneyStepDetails;
+}
+
+/**
+ * What a funnel can be built from in an application, by kind: its pages, the elements users click
+ * (named as clicks are, with where the name comes from) and its named actions, each the sessions
+ * of the most first and with their sessions counted.
+ */
+export interface ApplicationStepSuggestionsResponse {
+  serviceName: string;
+  routes: JourneyStepOption[];
+  clicks: JourneyStepOption[];
+  actions: JourneyStepOption[];
+  /** As `ApplicationJourneyResponse['sessionShare']`: the sessions are estimated when it is set. */
+  sessionShare?: number;
 }
 
 /**

@@ -17,6 +17,7 @@ import type { WorkflowGraph } from '@kbn/workflows/graph';
 import type { WorkflowsCreateRouteTemplate } from '@kbn/workflows-ui';
 import type { WorkflowLookup } from './utils/build_workflow_lookup';
 import type { LoadingStates } from './utils/loading_states';
+import type { PendingAccess } from './utils/run_as_access';
 import type { WorkflowZodSchemaType } from '../../../../../common/schema';
 import type { ConnectorsResponse } from '../../../connectors/model/types';
 import type { WorkflowsResponse } from '../../model/types';
@@ -52,6 +53,7 @@ export interface WorkflowDetailState {
   isCheckingSave: boolean;
   /** The persisted workflow detail data */
   workflow?: WorkflowDetailDto;
+  pendingAccess?: PendingAccess;
   /** The computed data derived from the workflow yaml string, it is updated by the workflowComputationMiddleware */
   computed?: ComputedData;
   /** The currently selected execution (when viewing executions tab) */

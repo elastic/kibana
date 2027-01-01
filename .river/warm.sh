@@ -46,7 +46,7 @@ fi
 
 echo "=== Starting Elasticsearch ==="
 mkdir -p target
-pnpm es snapshot >target/river-elasticsearch-warmup.log 2>&1 &
+pnpm es snapshot -E "path.data=$PWD/.es/river-data" >target/river-elasticsearch-warmup.log 2>&1 &
 ELASTICSEARCH_PID=$!
 
 for attempt in $(seq 1 60); do
@@ -69,7 +69,7 @@ done
 
 echo "=== Starting Kibana ==="
 NODE_OPTIONS="${NODE_OPTIONS:+${NODE_OPTIONS} }--max-old-space-size=8192" \
-  pnpm start --no-base-path --server.host=0.0.0.0 >target/river-kibana-warmup.log 2>&1 &
+  pnpm start --no-base-path --server.host=0.0.0.0 --xpack.notificationCenter.enabled=true >target/river-kibana-warmup.log 2>&1 &
 KIBANA_PID=$!
 
 for attempt in $(seq 1 120); do
@@ -78,7 +78,12 @@ for attempt in $(seq 1 120); do
     # Exercise the login route too; this matches the old Ona prebuild and
     # ensures its server-side assets have been loaded before imaging.
     curl -sf -o /dev/null http://localhost:5601/login
-    echo "Kibana is available; River prebuild warmup is complete"
+    echo "=== Seeding demo data ==="
+    if ! bash .river/seed_demo_data.sh >target/river-demo-data.log 2>&1; then
+      echo "WARNING: Demo data is incomplete. See target/river-demo-data.log" >&2
+      tail -10 target/river-demo-data.log >&2
+    fi
+    echo "River prebuild warmup is complete"
     exit 0
   fi
   if ! kill -0 "$KIBANA_PID" 2>/dev/null; then
