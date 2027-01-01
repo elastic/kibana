@@ -36,18 +36,22 @@ import {
 } from '@kbn/lens-common';
 import { isQueryAnnotationConfig } from '@kbn/event-annotation-common';
 import type { EventAnnotationConfig } from '@kbn/event-annotation-common';
-import type { ConvertibleLayer } from './esql_conversion_types';
+import type { ConvertibleLayer, QueryChoiceByLayerId } from './esql_conversion_types';
 import { operationDefinitionMap } from '../../../datasources/form_based/operations';
 import type { LensPluginStartDependencies } from '../../../plugin';
 import { layerTypes } from '../../..';
 import { useLensSelector, selectPersistedDoc } from '../../../state_management';
 import { convertFormBasedToTextBasedLayer } from './convert_to_text_based_layer';
+import { addOptimizedQueries } from './esql_optimized_query';
 
 interface EsqlConversionSettings {
   isConvertToEsqlButtonDisabled: boolean;
   convertToEsqlButtonTooltip: string;
   convertibleLayers: ConvertibleLayer[];
-  attributes?: TypedLensSerializedState['attributes'];
+  /** Converted attributes with the query picked for each layer; undefined when conversion is not possible. */
+  buildAttributes?: (
+    queryChoiceByLayerId: QueryChoiceByLayerId
+  ) => TypedLensSerializedState['attributes'] | undefined;
 }
 
 const getEsqlConversionDisabledSettings = (
@@ -330,7 +334,8 @@ export const useEsqlConversionCheck = (
 
     // Trendline is auto-included in the conversion but not shown in the modal.
     // Non-data helper layers (reference lines/annotations) remain in their original datasource.
-    const convertibleDataLayers = convertibleLayers.filter(
+    const layersWithQueryChoice = addOptimizedQueries(convertibleLayers, layers);
+    const convertibleDataLayers = layersWithQueryChoice.filter(
       (layer) => layer.type === layerTypes.DATA && layer.isConvertibleToEsql
     );
     const layersToConvert = trendlineResult?.success
@@ -348,13 +353,22 @@ export const useEsqlConversionCheck = (
     }
     const visualizationState = annotationsConversion.state;
 
-    const newAttributes = convertFormBasedToTextBasedLayer({
-      layersToConvert,
-      attributes,
-      visualizationState,
-      datasourceStates,
-      framePublicAPI,
-    });
+    const buildAttributes: NonNullable<EsqlConversionSettings['buildAttributes']> = (
+      queryChoiceByLayerId
+    ) =>
+      convertFormBasedToTextBasedLayer({
+        layersToConvert: layersToConvert.map((layer) =>
+          layer.optimizedQuery !== undefined && queryChoiceByLayerId[layer.id] === 'optimized'
+            ? { ...layer, query: layer.optimizedQuery }
+            : layer
+        ),
+        attributes,
+        visualizationState,
+        datasourceStates,
+        framePublicAPI,
+      });
+
+    const newAttributes = buildAttributes({});
 
     if (newAttributes === undefined) {
       return getEsqlConversionDisabledSettings();
@@ -365,8 +379,8 @@ export const useEsqlConversionCheck = (
       convertToEsqlButtonTooltip: i18n.translate('xpack.lens.config.convertToEsqlTooltip', {
         defaultMessage: 'Convert visualization to ES|QL',
       }),
-      convertibleLayers,
-      attributes: newAttributes,
+      convertibleLayers: layersWithQueryChoice,
+      buildAttributes,
     };
   }, [
     activeVisualization,

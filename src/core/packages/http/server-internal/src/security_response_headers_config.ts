@@ -9,7 +9,7 @@
 
 import type { TypeOf } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
-import { CriticalError } from '@kbn/core-base-server-internal';
+import { CriticalError } from '@kbn/core-base-server/internal';
 import type {
   PermissionsPolicyConfigType,
   PermissionsPolicyDirectiveSetting,

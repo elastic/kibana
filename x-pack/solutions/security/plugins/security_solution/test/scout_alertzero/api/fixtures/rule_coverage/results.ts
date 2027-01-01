@@ -54,6 +54,7 @@ export const readReviewOutcome = (
   creationError: string;
   coverageConfirmed?: boolean;
   ruleEnabled?: boolean;
+  ruleInstalled?: boolean;
 } => {
   const output = findStepOutputObject(review, 'emit_result');
   // Undefined when the review did not report it, so a check for false cannot pass on a missing field.
@@ -64,6 +65,7 @@ export const readReviewOutcome = (
     creationError: String(output?.creation_error ?? ''),
     coverageConfirmed: flag(output?.coverage_confirmed),
     ruleEnabled: flag(output?.rule_enabled),
+    ruleInstalled: flag(output?.rule_installed),
   };
 };
 

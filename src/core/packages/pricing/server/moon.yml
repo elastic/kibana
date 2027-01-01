@@ -18,6 +18,16 @@ project:
   sourceRoot: src/core/packages/pricing/server
 dependsOn:
   - '@kbn/core-pricing-common'
+  - '@kbn/config'
+  - '@kbn/config-schema'
+  - '@kbn/core-http-server'
+  - '@kbn/core-base-server'
+  - '@kbn/logging'
+  - '@kbn/core-http-server-internal'
+  - '@kbn/core-http-router-server-mocks'
+  - '@kbn/core-http-server-mocks'
+  - '@kbn/utility-types'
+  - '@kbn/lazy-object'
 tags:
   - shared-server
   - package

@@ -13,7 +13,7 @@
   "kbn_references": [
     "@kbn/config",
     "@kbn/config-mocks",
-    "@kbn/core-base-server-internal",
+    "@kbn/core-base-server",
     "@kbn/core-test-helpers-deprecations-getters"
   ],
   "exclude": [
