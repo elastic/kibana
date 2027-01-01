@@ -123,13 +123,24 @@
   },
   "sources": {
     "mcp": {
-      "captured": true,
+      "authenticated": {
+        "fetch": "tools_list",
+        "oauth": {
+          "grant": "client_credentials",
+          "params": {
+            "box_subject_id": "REPLACE_WITH_ENTERPRISE_ID",
+            "box_subject_type": "enterprise"
+          },
+          "tokenUrl": "https://api.box.com/oauth2/token"
+        },
+        "secret": "box"
+      },
       "endpoints": [
         "https://mcp.box.com"
       ],
       "fetchedAt": "2026-11-17T15:26:02.006Z",
       "format": "mcp",
-      "note": "Box's MCP server answers initialize with 401, so its tools/list can't be fetched. Captured once on 2026-11-17 with a throwaway Box developer token, and committed as the snapshot. Refreshing it means capturing it again with credentials. The tool list may also depend on the account's plan, so a tool missing here may exist for another account.",
+      "note": "Box's MCP server answers initialize with 401, so its tools/list is fetched with an access token. Those last an hour, so each run exchanges a client credentials app, authorized in the enterprise box_subject_id names, for one. The tool list may also depend on the account's plan, so a tool missing here may exist for another account.",
       "url": "https://mcp.box.com"
     }
   }

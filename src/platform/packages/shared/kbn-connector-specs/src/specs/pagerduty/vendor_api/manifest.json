@@ -183,13 +183,17 @@
   },
   "sources": {
     "mcp": {
-      "captured": true,
+      "authenticated": {
+        "fetch": "tools_list",
+        "scheme": "Token",
+        "secret": "pagerduty"
+      },
       "endpoints": [
         "https://mcp.pagerduty.com/mcp"
       ],
       "fetchedAt": "2026-12-14T10:16:10.629Z",
       "format": "mcp",
-      "note": "PagerDuty's remote MCP server answers initialize with 401, so its tools/list can't be fetched, and PagerDuty's docs publish no machine-readable tool definitions. Captured once on 2026-12-14 with a trial account's API key (Authorization: Token token=...), and committed as the snapshot. Refreshing it means capturing it again with credentials.",
+      "note": "PagerDuty's remote MCP server answers initialize with 401, and PagerDuty's docs publish no machine-readable tool definitions, so its tools/list is fetched with an API key. PagerDuty takes it as Authorization: Token token=<key>, so the secret has to hold token=<key>, not the key alone.",
       "url": "https://mcp.pagerduty.com/mcp"
     },
     "v2": {

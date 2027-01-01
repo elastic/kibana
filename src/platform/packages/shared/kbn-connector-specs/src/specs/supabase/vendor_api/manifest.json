@@ -87,14 +87,17 @@
   },
   "sources": {
     "mcp": {
-      "captured": true,
+      "authenticated": {
+        "fetch": "tools_list",
+        "secret": "supabase"
+      },
       "endpoints": [
         "https://mcp.supabase.com/mcp"
       ],
       "fetchedAt": "2026-12-12T03:42:45.681Z",
       "format": "mcp",
-      "note": "tools/list of mcp.supabase.com/mcp?read_only=true, called through the connector's listTools action with a Supabase personal access token",
-      "url": "https://mcp.supabase.com/mcp"
+      "note": "Supabase's MCP server answers initialize with 401, so its tools/list is fetched with a personal access token. The url asks for the read-only tools, as the connector does.",
+      "url": "https://mcp.supabase.com/mcp?read_only=true"
     }
   }
 }

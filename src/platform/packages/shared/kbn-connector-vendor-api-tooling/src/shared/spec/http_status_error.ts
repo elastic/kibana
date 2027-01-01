@@ -11,7 +11,9 @@
 export class HttpStatusError extends Error {
   constructor(
     public readonly status: number,
-    statusText: string
+    statusText: string,
+    /** What the server answered, for callers that read an error code from it; never in the message. */
+    public readonly body?: string
   ) {
     super(`${status} ${statusText}`);
     this.name = 'HttpStatusError';

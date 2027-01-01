@@ -115,13 +115,16 @@
   },
   "sources": {
     "mcp": {
-      "captured": true,
+      "authenticated": {
+        "fetch": "tools_list",
+        "secret": "buildkite"
+      },
       "endpoints": [
         "https://mcp.buildkite.com/direct"
       ],
       "fetchedAt": "2026-11-17T16:34:11.158Z",
       "format": "mcp",
-      "note": "Buildkite's MCP server answers initialize with 401, so its tools/list can't be fetched. Captured once on 2026-11-17 with a read-only API access token, and committed as the snapshot. The server lists its tools the same way for every organization, and the capture holds no organization, pipeline or user data. Refreshing it means capturing it again with a token.",
+      "note": "Buildkite's MCP server answers initialize with 401, so its tools/list is fetched with an API access token. A read-only one is enough, and it has to be created without an expiry. The server lists its tools the same way for every organization, and the list holds no organization, pipeline or user data.",
       "url": "https://mcp.buildkite.com/direct"
     }
   }
