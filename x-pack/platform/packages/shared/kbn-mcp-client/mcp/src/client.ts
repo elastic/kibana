@@ -45,6 +45,19 @@ function formatConnectionErrorMessage(error: unknown): string {
 }
 
 /**
+ * Adds the cause of a failed request to its message. The new error keeps the original `cause`,
+ * not the original error, because callers only look one level deep to classify a failure.
+ * Errors without a cause, such as the SDK's own, are returned unchanged.
+ */
+function withCauseInMessage(error: unknown): unknown {
+  if (error instanceof Error && error.cause instanceof Error) {
+    return new Error(formatConnectionErrorMessage(error), { cause: error.cause });
+  }
+
+  return error;
+}
+
+/**
  * McpClient is a wrapper around the MCP client SDK.
  * It provides a simple interface for connecting to an MCP client,
  * listing tools, and calling tools.
@@ -186,8 +199,8 @@ export class McpClient {
 
     this.logger.debug(`Listing tools from MCP server ${this.name}, ${this.version}`);
     const getNextPage = async (cursor?: string): Promise<Tool[]> => {
-      const response = await this.client.listTools({
-        cursor,
+      const response = await this.client.listTools({ cursor }).catch((error) => {
+        throw withCauseInMessage(error);
       });
 
       if (response.isError) {
@@ -228,11 +241,15 @@ export class McpClient {
     }
 
     this.logger.debug(`Calling tool ${params.name} on MCP server ${this.name}, ${this.version}`);
-    const response = await this.client.callTool({
-      name: params.name,
-      arguments: params.arguments,
-      ...(params._meta ? { _meta: params._meta } : {}),
-    });
+    const response = await this.client
+      .callTool({
+        name: params.name,
+        arguments: params.arguments,
+        ...(params._meta ? { _meta: params._meta } : {}),
+      })
+      .catch((error) => {
+        throw withCauseInMessage(error);
+      });
 
     const content = (Array.isArray(response.content) ? response.content : []) as Array<
       ContentPart | null | undefined

@@ -586,6 +586,17 @@ describe('McpClient', () => {
       await expect(client.listTools()).rejects.toThrow('Error listing tools: [object Object]');
     });
 
+    it('includes the cause of a failed request in the message', async () => {
+      const client = await createConnectedClient();
+      const cause = new Error('connect ECONNREFUSED 127.0.0.1:3000');
+      mockClient.listTools.mockRejectedValue(new TypeError('fetch failed', { cause }));
+
+      await expect(client.listTools()).rejects.toMatchObject({
+        message: 'fetch failed (cause: connect ECONNREFUSED 127.0.0.1:3000)',
+        cause,
+      });
+    });
+
     it('throws error when not connected', async () => {
       const client = new McpClient(mockLogger, clientDetails);
 
@@ -897,6 +908,25 @@ describe('McpClient', () => {
       await expect(client.callTool({ name: 'test-tool', arguments: {} })).rejects.toThrow(
         `Error calling tool 'test-tool' with arguments '{}': Unknown tool error`
       );
+    });
+
+    it('includes the cause of a failed request in the message', async () => {
+      const client = await createConnectedClient();
+      const cause = new Error('connect ECONNREFUSED 127.0.0.1:3000');
+      mockClient.callTool.mockRejectedValue(new TypeError('fetch failed', { cause }));
+
+      await expect(client.callTool({ name: 'test-tool', arguments: {} })).rejects.toMatchObject({
+        message: 'fetch failed (cause: connect ECONNREFUSED 127.0.0.1:3000)',
+        cause,
+      });
+    });
+
+    it('rethrows an error without a cause unchanged', async () => {
+      const client = await createConnectedClient();
+      const error = new StreamableHTTPError(404, 'Session not found');
+      mockClient.callTool.mockRejectedValue(error);
+
+      await expect(client.callTool({ name: 'test-tool', arguments: {} })).rejects.toBe(error);
     });
 
     it('throws error when not connected', async () => {
