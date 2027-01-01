@@ -104,6 +104,7 @@
 - [Qualys](/reference/connectors-kibana/qualys-action-type.md): Find vulnerable hosts, look up vulnerabilities by QID, run scans and reports, and manage remediation tickets in Qualys.
 - [SentinelOne (v2)](/reference/connectors-kibana/sentinelone-v2-action-type.md): Find and isolate endpoints, triage and mitigate threats, run remote scripts, retrieve files, and manage blocklists, exclusions, indicators, firewall and detection rules.
 - [Sophos Central](/reference/connectors-kibana/sophos-central-action-type.md): Manage alerts, isolate and scan endpoints, maintain the IOC block list, monitor tamper protection status, and query XDR detections in Sophos Central.
+- [Tenable Security Center](/reference/connectors-kibana/tenable-sc-action-type.md): Search vulnerabilities and hosts, launch scans, and manage accept-risk rules in Tenable Security Center.
 - [Tenable Vulnerability Management](/reference/connectors-kibana/tenable-vm-action-type.md): Search assets and vulnerabilities, run and stop scans, export findings and scan reports, and tag assets.
 - [TrendAI Vision One](/reference/connectors-kibana/trend-vision-one-action-type.md): Read Workbench alerts, Observed Attack Techniques detections, endpoints, response tasks, and sandbox analysis results.
 
@@ -127,7 +128,6 @@
 - [Cisco ISE](/reference/connectors-kibana/cisco-ise-action-type.md): Look up network sessions, quarantine endpoints with ANC policies, disconnect or re-authenticate sessions, and read endpoints, groups, and network devices in Cisco Identity Services Engine.
 - [Cisco Secure Access](/reference/connectors-kibana/cisco-secure-access-action-type.md): Block destinations, end VPN sessions, and read activity, threats, and domain intelligence in Cisco Secure Access.
 - [Fortinet FortiGate](/reference/connectors-kibana/fortigate-action-type.md): Block addresses, domains and URLs, quarantine hosts, and read firewall addresses, groups and policies on a FortiGate unit.
-- [Tenable Security Center](/reference/connectors-kibana/tenable-sc-action-type.md): Search vulnerabilities and hosts, launch scans, and manage accept-risk rules in Tenable Security Center.
 - [Palo Alto Next-Gen Firewall](/reference/connectors-kibana/palo-alto-ngfw-action-type.md): Block IPs, URLs, users, and applications on Panorama or a PAN-OS firewall with tags, address groups, external dynamic lists, and security rules, then commit and push the change.
 - [Zscaler Internet Access](/reference/connectors-kibana/zscaler-action-type.md): Block or allow URLs and IP addresses, edit custom URL categories, and look up URL classifications in Zscaler Internet Access.
 - [Netskope](/reference/connectors-kibana/netskope-action-type.md): Search alerts, incidents, and events, update incidents, and manage URL lists and SCIM group membership.

@@ -102,10 +102,10 @@ describe('Tenable Security Center connector', () => {
 
     it('fails with the status and the vendor message when the keys are refused, keeping the response', async () => {
       const ctx = mockCtx({
-        request: jest.fn().mockRejectedValue(scHttpError(403, 74, 'Login denied.\n')),
+        request: jest.fn().mockRejectedValue(scHttpError(403, 74, 'API Key login denied.\n')),
       });
       const error = await runTest(ctx).catch((e) => e);
-      expect(error.message).toBe('Request failed with status code 403: Login denied.');
+      expect(error.message).toBe('connection test failed (HTTP 403): API Key login denied.');
       expect(error.response.status).toBe(403);
     });
   });
@@ -126,7 +126,7 @@ describe('Tenable Security Center connector', () => {
       });
       await expect(
         scRequest(ctx, { action: 'getPlugin', method: 'GET', path: '/plugin/1' })
-      ).rejects.toThrow('Tenable Security Center getPlugin failed: Invalid filter.');
+      ).rejects.toThrow(/^getPlugin failed: Invalid filter\.$/);
     });
 
     it('rethrows a request that never got an answer as it is, once', async () => {
@@ -138,7 +138,7 @@ describe('Tenable Security Center connector', () => {
       expect(ctx.client.request).toHaveBeenCalledTimes(1);
     });
 
-    it('rethrows the axios error of a refused call once, with the vendor message and the whole response', async () => {
+    it('rethrows the axios error of a refused call once, with the action, the status, the vendor message and the whole response', async () => {
       const refused = scHttpError(429, 0, 'Too many requests.');
       refused.response.headers = { 'retry-after': '30' };
       const ctx = mockCtx({ request: jest.fn().mockRejectedValue(refused) });
@@ -148,13 +148,13 @@ describe('Tenable Security Center connector', () => {
         path: '/scan',
       }).catch((e: unknown) => e);
       expect(error).toBe(refused);
-      expect(refused.message).toBe('Request failed with status code 429: Too many requests.');
+      expect(refused.message).toBe('listScans failed (HTTP 429): Too many requests.');
       expect(refused.response.headers['retry-after']).toBe('30');
       expect(refused.response.data.error_msg).toBe('Too many requests.');
       expect(ctx.client.request).toHaveBeenCalledTimes(1);
     });
 
-    it('keeps the axios message of a server error that carries no vendor message', async () => {
+    it('names the action and the status of a server error that carries no vendor message', async () => {
       const serverError = Object.assign(new Error('Request failed with status code 503'), {
         isAxiosError: true,
         response: { status: 503, headers: {}, data: '' },
@@ -162,7 +162,7 @@ describe('Tenable Security Center connector', () => {
       const ctx = mockCtx({ request: jest.fn().mockRejectedValue(serverError) });
       await expect(
         scRequest(ctx, { action: 'listScans', method: 'GET', path: '/scan' })
-      ).rejects.toThrow(/^Request failed with status code 503$/);
+      ).rejects.toThrow(/^listScans failed \(HTTP 503\)$/);
     });
   });
 });

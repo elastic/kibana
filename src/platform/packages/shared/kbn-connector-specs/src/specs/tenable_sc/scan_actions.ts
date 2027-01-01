@@ -37,12 +37,12 @@ interface UsableManageable {
   manageable?: Row[];
 }
 
-/** Applies a row filter and a cap to each list the answer carries (with `filter`, only one). */
-const eachList = (lists: UsableManageable, keep: (row: Row) => boolean, limit?: number) =>
+/** Applies a change to each list the answer carries (with `filter`, only one). */
+const eachList = (lists: UsableManageable, change: (rows: Row[]) => Row[]): UsableManageable =>
   Object.fromEntries(
     (['usable', 'manageable'] as const)
       .filter((key) => lists[key] !== undefined)
-      .map((key) => [key, (lists[key] as Row[]).filter(keep).slice(0, limit)])
+      .map((key) => [key, change(lists[key] as Row[])])
   );
 
 export const scanActions: ConnectorSpec['actions'] = {
@@ -63,9 +63,10 @@ export const scanActions: ConnectorSpec['actions'] = {
         },
       });
       const name = input.name?.toLowerCase();
-      return eachList(
-        lists,
-        (row) => name === undefined || (row.name as string).toLowerCase().includes(name)
+      return eachList(lists, (rows) =>
+        rows.filter(
+          (row) => name === undefined || (row.name as string).toLowerCase().includes(name)
+        )
       );
     },
   },
@@ -104,7 +105,7 @@ export const scanActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'List scan results (runs) created in a time window (default the last 30 days), optionally only running or only completed runs and only the runs of one scan definition, in a usable and a manageable list of at most limit rows each. Use it to find the previous run of a scan.',
+      'List scan results (runs) created in a time window (default the last 30 days), optionally only running or only completed runs and only the runs of one scan definition, in a usable and a manageable list of at most limit rows each. truncated is true when a list had more rows than limit: narrow startTime and endTime, or raise limit, to read the rest. Use it to find the previous run of a scan.',
     input: ListScanResultsInputSchema,
     handler: async (ctx, input: ListScanResultsInput) => {
       const lists = await scRequest<UsableManageable>(ctx, {
@@ -120,11 +121,17 @@ export const scanActions: ConnectorSpec['actions'] = {
       });
       // The API has no scan definition filter, so it is applied here. scan.id is a numeric
       // string, or the number -1 for an imported result.
-      return eachList(
-        lists,
-        (row) => input.scanId === undefined || String((row.scan as Row).id) === input.scanId,
-        input.limit ?? DEFAULT_SCAN_RESULTS_LIMIT
+      const matching = eachList(lists, (rows) =>
+        rows.filter(
+          (row) => input.scanId === undefined || String((row.scan as Row).id) === input.scanId
+        )
       );
+      const limit = input.limit ?? DEFAULT_SCAN_RESULTS_LIMIT;
+      return {
+        // Before the rows, so a cut tool result still carries it.
+        truncated: Object.values(matching).some((rows) => rows.length > limit),
+        ...eachList(matching, (rows) => rows.slice(0, limit)),
+      };
     },
   },
 

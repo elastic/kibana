@@ -82,7 +82,7 @@ describe('launchScan', () => {
       request: jest.fn().mockRejectedValue(scHttpError(403, 10, 'Resource is not supported.\n')),
     });
     await expect(runAction('launchScan', ctx, { scanId: '999' })).rejects.toThrow(
-      'Request failed with status code 403: Resource is not supported.'
+      'launchScan failed (HTTP 403): Resource is not supported.'
     );
   });
 });
@@ -121,10 +121,43 @@ describe('listScanResults', () => {
       limit: 2,
     });
 
-    expect(result).toEqual({ usable: [run('1', '2'), run('3', '2')], manageable: [run('1', '2')] });
+    expect(result).toEqual({
+      truncated: true,
+      usable: [run('1', '2'), run('3', '2')],
+      manageable: [run('1', '2')],
+    });
+    expect(Object.keys(result)[0]).toBe('truncated');
     expect(sentRequests(ctx)[0]).toMatchObject({
       url: `${REST}/scanResult`,
       params: { startTime: 1700000000, endTime: 1700086400, filter: 'completed' },
+    });
+  });
+
+  it('reports truncated only when a list has more matching runs than limit', async () => {
+    const runs = [
+      { id: '1', scan: { id: '2' } },
+      { id: '2', scan: { id: '7' } },
+      { id: '3', scan: { id: '2' } },
+    ];
+    const list = (lists: Record<string, unknown>, input: Record<string, unknown>) =>
+      runAction(
+        'listScanResults',
+        mockCtx({ request: jest.fn().mockResolvedValue(scResponse(lists)) }),
+        input
+      );
+
+    // Exactly limit rows, and rows of another scan, are not a cut.
+    await expect(list({ usable: runs }, { limit: 3 })).resolves.toEqual({
+      truncated: false,
+      usable: runs,
+    });
+    await expect(list({ usable: runs }, { scanId: '2', limit: 2 })).resolves.toMatchObject({
+      truncated: false,
+    });
+    await expect(list({ usable: [], manageable: runs }, { limit: 2 })).resolves.toEqual({
+      truncated: true,
+      usable: [],
+      manageable: runs.slice(0, 2),
     });
   });
 

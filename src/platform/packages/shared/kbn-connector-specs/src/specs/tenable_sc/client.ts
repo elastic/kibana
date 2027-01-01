@@ -32,18 +32,18 @@ export const getRestUrl = (ctx: ActionContext): string =>
   `${new URL(ctx.config?.url as string).origin}/rest`;
 
 /**
- * Adds Security Center's own error text to a failed request and rethrows the same error, so its
- * HTTP status and response are kept.
+ * Names the action, the HTTP status and Security Center's own error text in the message of a
+ * refused call and rethrows the same error, so its response is kept.
  */
-const withVendorMessage = (error: unknown): never => {
-  if (isAxiosError<ScEnvelope<unknown>>(error)) {
-    const text = error.response?.data?.error_msg?.trim();
-    if (text) {
-      error.message = `${error.message}: ${text}`;
+const withVendorMessage =
+  (action: string) =>
+  (error: unknown): never => {
+    if (isAxiosError<ScEnvelope<unknown>>(error) && error.response) {
+      const text = error.response.data?.error_msg?.trim();
+      error.message = `${action} failed (HTTP ${error.response.status})${text ? `: ${text}` : ''}`;
     }
-  }
-  throw error;
-};
+    throw error;
+  };
 
 export interface ScRequestOptions {
   action: string;
@@ -71,9 +71,9 @@ export const scRequest = async <T>(ctx: ActionContext, opts: ScRequestOptions): 
       // The API does not redirect: a 3xx fails with its status, so the x-apikey header is never sent on.
       maxRedirects: 0,
     })
-    .catch(withVendorMessage);
+    .catch(withVendorMessage(opts.action));
   if (body.error_code !== 0) {
-    throw new Error(`Tenable Security Center ${opts.action} failed: ${body.error_msg}`);
+    throw new Error(`${opts.action} failed: ${body.error_msg}`);
   }
   return body.response as T;
 };

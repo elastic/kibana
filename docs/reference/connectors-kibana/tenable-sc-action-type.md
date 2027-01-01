@@ -106,7 +106,7 @@ The Tenable Security Center connector exposes the following actions:
 :   Get one scan result (run) by id: its status, such as `Running`, `Completed`, or `Error`, the import status, the error details, start and finish times, scanned and total IPs, and progress. Use it to wait for a scan started with `launchScan`: its findings can be read with `searchVulnerabilities` and `scanResultId` once `status` is `Completed` and `importStatus` is `Finished`, which can be a few minutes after the scan completes.
 
 `listScanResults`
-:   List scan results created in a time window, by default the last 30 days. Set `startTime` and `endTime` in epoch seconds, `state` to `running` or `completed`, and `scanId` to keep only the runs of one scan definition. `limit` caps the rows of each list, from 1 to 1,000, and defaults to 100.
+:   List scan results created in a time window, by default the last 30 days. Set `startTime` and `endTime` in epoch seconds, `state` to `running` or `completed`, and `scanId` to keep only the runs of one scan definition. The action returns a `usable` list and a `manageable` list. `limit` caps the rows of each list, from 1 to 1,000, and defaults to 100. `truncated` is `true` when a list had more rows than `limit`. To read the rest, narrow the time window or raise `limit`.
 
 `listScanners`
 :   List scanners with their id, name, status, and whether they can run agent scans. An administrator sees every scanner. An organization user sees only the agent-capable scanners of their organization, often none.
@@ -123,15 +123,15 @@ The Tenable Security Center connector exposes the following actions:
 :   List accept-risk rules, optionally only for one repository or one plugin, with the host scope, justification, expiry, and status of each. Use it to find the rule id that `deleteAcceptRiskRule` takes and the repository id that `applyAcceptRiskRules` takes.
 
 `deleteAcceptRiskRule`
-:   Delete an accept-risk rule by id. The findings the rule covered stay accepted until the accept-risk rules of its repository are applied again, so run `applyAcceptRiskRules` with the rule's repository id after the delete. An unknown id fails with the message Security Center returns. Not available to agents.
+:   Delete an accept-risk rule by id. The findings the rule covered stay accepted until the accept-risk rules of its repository are applied again, so run `applyAcceptRiskRules` with the rule's repository id after the delete. An unknown id fails with the message Security Center returns. Returns the `ruleId`. Not available to agents.
 
 `applyAcceptRiskRules`
-:   Apply the accept-risk rules of one repository again, by `repositoryId`. Run it after `deleteAcceptRiskRule`, so the findings of the deleted rule show as open again. Security Center applies the rules in the background, so the findings reopen shortly after the action returns. `acceptRisk` doesn't need it, because Security Center applies a new rule by itself. Not available to agents.
+:   Ask Security Center to apply the accept-risk rules of one repository again, by `repositoryId`. The action rejects `0`, which Security Center reads as all repositories. Run it after `deleteAcceptRiskRule` to show the findings of the deleted rule as open again. Returns `requested` as `true` once Security Center accepts the request. Security Center applies the rules in the background, and the findings reopen shortly after the action returns. `acceptRisk` doesn't need it, because Security Center applies a new rule by itself. Not available to agents.
 
 ### Behavior of the actions [tenable-sc-action-behavior]
 
 * **Pagination.** `searchAssets`, `searchVulnerabilities`, and `listAcceptRiskRules` return one page per call. `limit` sets the page size, from 1 to 1,000, and defaults to 50. For `searchVulnerabilities` it's from 1 to 20 and defaults to 20, a connector cap that keeps a page small enough for an agent. `startOffset` sets the first row, starting at 0. For the next page, pass the previous `startOffset` plus `returnedRecords`, until you reach `totalRecords`. Security Center returns `totalRecords` as a numeric string. `listRepositories`, `listAssetLists`, `listScans`, `listScanners`, and `listScanZones` return the whole list in one answer.
-* **Errors.** When Security Center refuses a call, the action fails with the HTTP status and the message Security Center returned, for example `Login denied.` for keys that are wrong or turned off.
+* **Errors.** When Security Center refuses a call, the action fails with its name, the HTTP status, and the message Security Center returned. For example, wrong API keys give `listScans failed (HTTP 403): API Key login denied.`
 
 ## Workflow examples [tenable-sc-workflow-examples]
 

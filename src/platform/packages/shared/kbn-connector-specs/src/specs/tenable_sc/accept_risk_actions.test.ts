@@ -172,7 +172,6 @@ describe('deleteAcceptRiskRule', () => {
   it('deletes the rule with one request', async () => {
     const ctx = mockCtx({ request: jest.fn().mockResolvedValue(scResponse('')) });
     await expect(runAction('deleteAcceptRiskRule', ctx, { ruleId: '15' })).resolves.toEqual({
-      deleted: true,
       ruleId: '15',
     });
     expect(sentRequests(ctx)).toEqual([
@@ -187,7 +186,7 @@ describe('deleteAcceptRiskRule', () => {
         .mockRejectedValue(scHttpError(403, 145, 'Accept Risk Rule #999 not present.\n')),
     });
     await expect(runAction('deleteAcceptRiskRule', ctx, { ruleId: '999' })).rejects.toThrow(
-      'Request failed with status code 403: Accept Risk Rule #999 not present.'
+      'deleteAcceptRiskRule failed (HTTP 403): Accept Risk Rule #999 not present.'
     );
     expect(inputError('deleteAcceptRiskRule', { ruleId: '%2e%2e' })).toBe('ruleId must be digits.');
   });
@@ -197,7 +196,7 @@ describe('applyAcceptRiskRules', () => {
   it('applies the rules of one repository with one request', async () => {
     const ctx = mockCtx({ request: jest.fn().mockResolvedValue(scResponse('')) });
     await expect(runAction('applyAcceptRiskRules', ctx, { repositoryId: '1' })).resolves.toEqual({
-      applied: true,
+      requested: true,
       repositoryId: '1',
     });
     expect(sentRequests(ctx)).toEqual([
@@ -218,10 +217,19 @@ describe('applyAcceptRiskRules', () => {
         ),
     });
     await expect(runAction('applyAcceptRiskRules', ctx, { repositoryId: '999' })).rejects.toThrow(
-      'Request failed with status code 403: User is not allowed to apply rules for Repository #999.'
+      'applyAcceptRiskRules failed (HTTP 403): User is not allowed to apply rules for Repository #999.'
     );
     expect(inputError('applyAcceptRiskRules', { repositoryId: '1;2' })).toBe(
       'repositoryId must be digits.'
     );
+  });
+
+  it('refuses repository 0, which Security Center reads as all repositories', () => {
+    for (const repositoryId of ['0', '00']) {
+      expect(inputError('applyAcceptRiskRules', { repositoryId })).toBe(
+        'repositoryId must be one repository, not 0.'
+      );
+    }
+    expect(inputError('applyAcceptRiskRules', { repositoryId: '10' })).toBeUndefined();
   });
 });
