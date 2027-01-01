@@ -13,7 +13,7 @@ The F5 BIG-IP connector lets you work with a self-managed (on-premises) BIG-IP d
 
 The connector signs in with the username and password of a BIG-IP user account. {{kib}} signs in once and shares that session across all the actions of the connector, so actions don't each open a session on BIG-IP, which limits the active sessions of a user. {{kib}} signs in again after 15 minutes, before the session expires on BIG-IP after 20 minutes. Actions that start at the same time before a session exists can each sign in once.
 
-You can use this connector in **Agent Builder** and **Workflows**. Agents can use the actions that read data, `blockIp`, and `disablePoolMember`. The actions marked **Not available to agents** below aren't offered to agents: run them in a workflow or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
+You can use this connector in **Agent Builder** and **Workflows**. Agents can use the actions that read data, `blockIp`, `disablePoolMember`, and `enablePoolMember`. The actions marked **Not available to agents** below aren't offered to agents: run them in a workflow or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ::::{note}
 This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, if the BIG-IP account has the role for it. A workflow can also run them, including a workflow that an agent starts.
@@ -107,7 +107,7 @@ The F5 BIG-IP connector exposes the following actions. `partition` is the admini
 :   Gets the hostname, software version and build, platform, edition, and failover state of the device. On a high-availability pair it returns one item per device of the trust group.
 
 `listPools`
-:   Lists the LTM pools with their load-balancing mode and monitor. Set `expandSubcollections` to `true` to include the members of each pool. The result is large on a device with many pools, so set `top` (for example 25) to read one page at a time.
+:   Lists the LTM pools with their load-balancing mode and monitor. Set `expandSubcollections` to `true` to include the members of each pool. The result is then much larger. On a device with many pools, set a smaller `top`, for example 25.
 
 `listPoolMembers`
 :   Lists the members of the pool `pool` with `address`, `session`, and `state`. Any `session` other than `user-disabled` means the member is enabled (`user-enabled` or `monitor-enabled`). `state` is `up`, `down`, `unchecked` (no monitor), or `user-down` (forced offline).
@@ -119,7 +119,7 @@ The F5 BIG-IP connector exposes the following actions. `partition` is the admini
 :   Forces the member `member` of the pool `pool` offline (`state` `user-down`, `session` `user-disabled`) to isolate a server without deleting it. The member gets no new connections, persistent connections included, and active connections continue until they close. Forcing offline a member that is already offline succeeds. Returns `pool`, `name`, `fullPath`, `session`, and `state`. Undo with `enablePoolMember`.
 
 `enablePoolMember`
-:   **Not available to agents.** Enables the member `member` of the pool `pool` again (`state` `user-up`, `session` `user-enabled`) so it receives traffic. Right after the change `session` is `user-enabled`. When a health monitor then reports the member up, `session` is `monitor-enabled`, and `state` shows the monitor result as described in `listPoolMembers`. Enabling a member that is already enabled succeeds.
+:   Enables the member `member` of the pool `pool` again (`state` `user-up`, `session` `user-enabled`) so it receives traffic. Right after the change `session` is `user-enabled`. When a health monitor then reports the member up, `session` is `monitor-enabled`, and `state` shows the monitor result as described in `listPoolMembers`. Enabling a member that is already enabled succeeds.
 
 `listAsmPolicies`
 :   Lists the WAF security policies with `id`, `name`, `fullPath`, `active`, `enforcementMode`, `type`, and `virtualServers`. `filter` takes an OData filter, for example `name eq 'my_policy'`. The other WAF actions take the policy `id`, a hash such as `i8Y24ZdJGLrHvlZZTtTZYQ`, not the name.
@@ -141,8 +141,12 @@ The F5 BIG-IP connector exposes the following actions. `partition` is the admini
 
 ### Behavior of the actions [f5-big-ip-action-behavior]
 
-* **Pagination.** The list actions return the whole collection unless you set `top` (1 to 1,000). With `top`, the result holds one page with `totalItems` and BIG-IP's `nextLink` when more items exist. Set `skip` to `top` times the page number to read the next page. `listAddressLists`, `listFirewallRules`, `listPools`, `listPoolMembers`, `listAsmPolicies`, and `listAsmIpExceptions` are paged this way.
-* **Errors.** A failed request fails the action with the HTTP status and, when BIG-IP returns one, its message, for example `01020036:3: The requested Pool (/Common/app-pool) was not found.` BIG-IP's HTTP status is in `error_meta.statusCode` in the response of [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute). A 401 means that BIG-IP no longer accepts the session, for example because it was deleted on BIG-IP. The next run signs in again, so run the action again.
+* **Pagination.** The list actions return one page of up to `top` items (1 to 1,000, 100 by default). The result has `totalItems`, the number of items across all pages, and BIG-IP's `nextLink` when it returns one. If `totalItems` is larger than the number of items you've read, set `skip` to the number you've read to get the next page. `listAddressLists`, `listFirewallRules`, `listPools`, `listPoolMembers`, `listAsmPolicies`, and `listAsmIpExceptions` are paged this way.
+* **Errors.** A failed request fails the action with the HTTP status and, when BIG-IP returns one, its message, for example `01020036:3: The requested Pool (/Common/app-pool) was not found.` BIG-IP's HTTP status is in `error_meta.statusCode` in the response of [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute).
+
+  When BIG-IP's message in a 401 error starts with `Authorization failed`, the BIG-IP user doesn't have the role for the action, or has no role on the partition. Running the action again doesn't help. Check [Required permissions](#f5-big-ip-permissions).
+
+  Any other 401 means that BIG-IP refused the sign-in, or that it no longer accepts the session, for example because the session was deleted on BIG-IP. Run the action again, because the next run signs in again. If the error stays, check the username and password.
 * **Object names.** The actions reach an object by its partition and name. Objects in a sub-folder below a partition, for example the folder of an AS3 application, aren't addressable.
 * **Address ranges.** `ip` takes an address or a CIDR, not a range. `listAddressLists` and `getAddressList` can return a range entry such as `10.0.0.1-10.0.0.9`. Remove a range entry on BIG-IP.
 * **Address matching.** BIG-IP compares IPv6 addresses in any letter case and zero padding, so `2001:DB8::30` matches a stored `2001:db8::30`. An address and the same address with `/32` or `/128` are different entries.

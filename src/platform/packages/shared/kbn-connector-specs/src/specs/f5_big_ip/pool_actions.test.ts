@@ -45,7 +45,7 @@ describe('pool actions', () => {
     });
   });
 
-  it('listPools asks for the members only when expandSubcollections is set', async () => {
+  it('listPools asks for the members only when expandSubcollections is set, and for 100 pools by default', async () => {
     signIn();
     signIn();
     mockClient.get.mockResolvedValue({ data: { items: [{ name: 'web-pool' }], totalItems: 1 } });
@@ -53,7 +53,7 @@ describe('pool actions', () => {
     const result = await run('listPools', {});
     expect(mockClient.get.mock.calls.map(([, options]) => options.params)).toEqual([
       { $top: 5, $skip: undefined, expandSubcollections: 'true' },
-      { $top: undefined, $skip: undefined, expandSubcollections: undefined },
+      { $top: 100, $skip: undefined, expandSubcollections: undefined },
     ]);
     expect(result).toEqual({ items: [{ name: 'web-pool' }], totalItems: 1, nextLink: null });
   });
@@ -64,7 +64,7 @@ describe('pool actions', () => {
     const result = await run('listPoolMembers', { pool: 'web-pool', partition: 'Tenant_A' });
     expect(mockClient.get).toHaveBeenCalledWith(`${POOLS}/~Tenant_A~web-pool/members`, {
       ...HEADERS,
-      params: { $top: undefined, $skip: undefined },
+      params: { $top: 100, $skip: undefined },
     });
     expect(result).toMatchObject({ items: [member('user-enabled', 'up')] });
   });

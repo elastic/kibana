@@ -8,7 +8,13 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
-import { BLOCK_REQUESTS, DEFAULT_PARTITION, PAGE_SIZE_MAX, SKIP_MAX } from './constants';
+import {
+  BLOCK_REQUESTS,
+  DEFAULT_PARTITION,
+  PAGE_SIZE_DEFAULT,
+  PAGE_SIZE_MAX,
+  SKIP_MAX,
+} from './constants';
 
 /** One BIG-IP path segment: not blank, not a dot segment, no / or ~ (BIG-IP path separators). */
 const segment = (max: number) =>
@@ -33,8 +39,8 @@ const topField = () =>
     .int()
     .min(1)
     .max(PAGE_SIZE_MAX)
-    .optional()
-    .describe(`Page size (1-${PAGE_SIZE_MAX}). When omitted, BIG-IP returns the whole collection.`);
+    .default(PAGE_SIZE_DEFAULT)
+    .describe(`Page size (1-${PAGE_SIZE_MAX}). Defaults to ${PAGE_SIZE_DEFAULT}.`);
 
 const skipField = () =>
   z

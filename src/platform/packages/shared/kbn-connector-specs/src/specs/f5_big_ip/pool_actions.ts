@@ -42,7 +42,7 @@ export const poolActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'List the LTM load-balancing pools with their load-balancing mode and monitor. Set expandSubcollections to include each pool members; each pool is then about 2 KB (measured), so on a large device pass top (for example 25) and skip to read one page at a time.',
+      'List the LTM load-balancing pools with their load-balancing mode and monitor. Set expandSubcollections to include the members of each pool; the result is then much larger, so pass a smaller top (for example 25) on a large device.',
     input: ListPoolsInputSchema,
     handler: async (ctx, input: ListPoolsInput) =>
       withBigIp(ctx, 'listPools', async (bigIp) =>
@@ -86,14 +86,14 @@ export const poolActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'destroy',
     description:
-      'Force an LTM pool member offline (state user-down, session user-disabled) to isolate a compromised server without deleting it. The member gets no new connections, persistent ones included; active connections continue until they close. Returns pool, name, fullPath, session and state. enablePoolMember (workflows only) undoes it.',
+      'Force an LTM pool member offline (state user-down, session user-disabled) to isolate a compromised server without deleting it. The member gets no new connections, persistent ones included; active connections continue until they close. Returns pool, name, fullPath, session and state. enablePoolMember undoes it.',
     input: PoolMemberInputSchema,
     handler: async (ctx, input: PoolMemberInput) =>
       setMember(ctx, 'disablePoolMember', input, { state: 'user-down', session: 'user-disabled' }),
   },
 
   enablePoolMember: {
-    isTool: false,
+    isTool: true,
     scope: 'destroy',
     description:
       'Re-enable an LTM pool member (state user-up, session user-enabled) so it receives traffic again. session is user-enabled until a health monitor reports the member up, then monitor-enabled; state then shows the monitor result.',

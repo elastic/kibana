@@ -44,13 +44,25 @@ const objectOf = (data: unknown): JsonObject => (isRecord(data) ? data : {});
 export const statusOf = (error: unknown): number | undefined =>
   (error as AxiosError | undefined)?.response?.status;
 
+/** BIG-IP's own JSON message of a failed call, or '' when it sent none (an HTML page, no response). */
+const messageOf = (error: unknown): string => {
+  const { message } = objectOf((error as AxiosError | undefined)?.response?.data);
+  return typeof message === 'string' ? message : '';
+};
+
+/**
+ * Whether a 401 means that BIG-IP no longer accepts the token. BIG-IP also answers 401, with
+ * "Authorization failed: user=... resource=...", when the account's role doesn't allow the call;
+ * the token is still valid then.
+ */
+const isSessionRejected = (error: unknown): boolean =>
+  statusOf(error) === 401 && !messageOf(error).startsWith('Authorization failed');
+
 /** Adds BIG-IP's own JSON message to the error of a failed call; the status stays on error.response. */
 export const withBigIpMessage = (action: string, error: unknown): unknown => {
   if (!(error instanceof Error)) return error;
-  const message = objectOf((error as AxiosError).response?.data).message;
-  error.message = `${action} failed: ${error.message}${
-    typeof message === 'string' && message !== '' ? `: ${message}` : ''
-  }`;
+  const message = messageOf(error);
+  error.message = `${action} failed: ${error.message}${message ? `: ${message}` : ''}`;
   return error;
 };
 
@@ -75,7 +87,8 @@ const signIn = async (ctx: ActionContext, origin: string): Promise<string> => {
 /**
  * Runs one action with a BIG-IP token sent in the X-F5-Auth-Token header on every call. With
  * `ctx.sessionCache` the token is shared by all runs of the connector and kept for 15 minutes
- * (BIG-IP ends it after 20); a 401 drops the rejected token so the next run signs in again.
+ * (BIG-IP ends it after 20); a 401 for a rejected token drops it so the next run signs in
+ * again, and a 401 for a missing role keeps it.
  * Without it (a test of an unsaved connector) the run signs in and ends its token at the end.
  */
 export const withBigIp = async <T>(
@@ -102,7 +115,7 @@ export const withBigIp = async <T>(
         objectOf((await ctx.client.patch(`${origin}${path}`, body, { headers, params })).data),
     });
   } catch (error) {
-    if (sessionCache && token && statusOf(error) === 401) {
+    if (sessionCache && token && isSessionRejected(error)) {
       await sessionCache.delete(token);
     }
     throw withBigIpMessage(action, error);
@@ -123,8 +136,8 @@ export const pageOf = (data: JsonObject) => ({
   items: Array.isArray(data.items) ? data.items : [],
 });
 
-/** OData paging parameters; unset values are not sent. */
-export const pageParams = (input: { top?: number; skip?: number }): Params => ({
+/** OData paging parameters; an unset skip is not sent. */
+export const pageParams = (input: { top: number; skip?: number }): Params => ({
   $top: input.top,
   $skip: input.skip,
 });
