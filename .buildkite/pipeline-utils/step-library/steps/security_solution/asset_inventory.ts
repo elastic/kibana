@@ -21,7 +21,7 @@ export const assetInventorySteps = (): readonly Step[] => [
   }),
   commandStep({
     ...testDefaults,
-    command: '.buildkite/scripts/steps/functional/asset_inventory.sh',
+    command: '.buildkite/scripts/steps/functional/asset_inventory_serverless.sh',
     label: 'Asset Inventory Cypress Tests on Serverless',
     key: 'asset-inventory-serverless',
     if: mainTargetBranchOnly,
