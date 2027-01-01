@@ -30,6 +30,7 @@ dependsOn:
   - '@kbn/connector-specs'
   - '@kbn/zod'
   - '@kbn/logging'
+  - '@kbn/actions-plugin'
 tags:
   - test-helper
   - package

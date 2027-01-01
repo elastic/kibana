@@ -498,11 +498,7 @@ export class TaskStore {
       fields ? this.apiKeyStrategy.getApiKeyIdsForInvalidation(fields) : []
     );
 
-    // Keys are granted per task type and shared across instances, so several failed tasks can
-    // carry the same key; queue each key once instead of once per task.
-    const uniqueTargets = [...new Map(targets.map((target) => [target.apiKeyId, target])).values()];
-
-    await this.markApiKeysForInvalidation(uniqueTargets);
+    await this.markApiKeysForInvalidation(targets);
   }
 
   private async bulkGetDecryptedTaskApiKeys(

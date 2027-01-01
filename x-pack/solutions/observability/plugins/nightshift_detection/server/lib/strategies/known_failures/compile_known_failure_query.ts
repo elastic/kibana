@@ -317,11 +317,10 @@ export function compileDataStartQuery({
 
 /**
  * A stored history (a {@link compileCountEvidenceQuery} and its {@link compileDataStartQuery}) cut
- * to its last `spanMs`, for a read that was too slow over its whole range. The data start stays
- * `dataStartLeadMs` before the first bucket. Undefined when the queries are not in that form or the
- * span is not shorter than the one they have.
+ * to at most the last `spanMs`. The data start stays `dataStartLeadMs` before the first bucket.
+ * A request for the full planned span reuses the original queries.
  */
-export function shortenHistoryQueries({
+export function limitHistoryQueries({
   countsQuery,
   dataStartQuery,
   spanMs,
@@ -334,8 +333,9 @@ export function shortenHistoryQueries({
 }): { countsQuery: string; dataStartQuery: string } | undefined {
   const [, storedFrom, storedTo] =
     countsQuery.match(/BUCKET\(@timestamp, \d+ minutes, "([^"]+)", "([^"]+)"/) ?? [];
-  const from = Date.parse(storedTo) - spanMs;
-  if (!(from > Date.parse(storedFrom))) return undefined;
+  const from = Math.max(Date.parse(storedFrom), Date.parse(storedTo) - spanMs);
+  if (!(from < Date.parse(storedTo))) return undefined;
+  if (from === Date.parse(storedFrom)) return { countsQuery, dataStartQuery };
 
   // The compiled range and bucket follow the indicator's own filters, so each is the last match.
   const shortCounts = [
@@ -357,6 +357,17 @@ export function shortenHistoryQueries({
     ? { countsQuery: shortCounts, dataStartQuery: shortStart }
     : undefined;
 }
+
+/** Keep the stored rise window and filters while measuring both sides in minutes. */
+export const toMinuteSeries = (query: string): string | undefined => {
+  const bucket = 'BY period = BUCKET(@timestamp, ';
+  const start = query.lastIndexOf(bucket);
+  if (start < 0) return undefined;
+  const offset = start + bucket.length;
+  const suffix = query.slice(offset);
+  if (!/^\d+ minutes,/.test(suffix)) return undefined;
+  return query.slice(0, offset) + suffix.replace(/^\d+/, '1');
+};
 
 function replaceLast(text: string, search: string, replacement: string): string | undefined {
   const at = text.lastIndexOf(search);
