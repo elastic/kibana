@@ -46,6 +46,24 @@ describe('ServicenowSearch', () => {
       expect(types).toContain('oauth_client_credentials');
     });
 
+    it('accepts OAuth JWT bearer credentials', () => {
+      const schema = generateSecretsSchemaFromSpec(ServicenowSearch.auth, {
+        isPfxEnabled: false,
+      });
+
+      expect(
+        schema.safeParse({
+          authType: 'oauth_jwt_bearer',
+          tokenUrl: 'https://example.service-now.com/oauth_token.do',
+          clientId: 'client-id',
+          clientSecret: 'client-secret',
+          keyId: 'key-id',
+          subject: 'kibana@example.com',
+          privateKey: '-----BEGIN PRIVATE KEY-----',
+        }).success
+      ).toBe(true);
+    });
+
     it('supports oauth_authorization_code', () => {
       const oauthType = (
         ServicenowSearch.auth?.types as Array<

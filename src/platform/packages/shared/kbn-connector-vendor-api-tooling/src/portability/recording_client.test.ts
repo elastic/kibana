@@ -40,6 +40,12 @@ describe('recordingClient', () => {
     ]);
   });
 
+  it('records the body of a DELETE', async () => {
+    const { calls, client } = setup();
+    await client.delete('https://x.test/file', { data: { branch: 'main' } });
+    expect(calls).toMatchObject([{ method: 'DELETE', data: { branch: 'main' } }]);
+  });
+
   it('answers with a response that records what the handler reads', async () => {
     const { client, reads } = setup();
     const { data } = await client.get('https://x.test');

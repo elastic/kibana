@@ -12,12 +12,14 @@ import { PageLoader } from '../../common/components/page_loader';
 import { SecuritySolutionPageWrapper } from '../../common/components/page_wrapper';
 import { SpyRoute } from '../../common/utils/route/spy_routes';
 import { useEntityStoreStatus } from '../components/entity_store/hooks/use_entity_store';
+import { AssetCriticalitySection } from '../components/overview/asset_criticality_section/asset_criticality_section';
 import { useSpaceId } from '../../common/hooks/use_space_id';
 import { EMPTY_ENTITY_FILTERS } from '../components/home/entities_grid/common';
 import { TimeRangeSelector } from '../components/home/time_range_selector';
 import { useEntityAnalyticsTimeRange } from '../components/home/use_entity_analytics_time_range';
 import { WatchlistsSection } from '../components/overview/watchlists_section/watchlists_section';
 import { useEntityAnalyticsReadAccess } from '../components/needs_attention/use_entity_analytics_read_access';
+import { useRefreshOnCriticalityChange } from '../components/overview/use_refresh_on_criticality_change';
 import { NeedsAttentionSection } from '../components/overview/needs_attention_section/needs_attention_section';
 import { useOverviewAiBriefAction } from '../components/overview/ai_brief/use_overview_ai_brief_action';
 import { useNeedsAttentionSignals } from '../components/needs_attention/use_needs_attention_signals';
@@ -32,6 +34,7 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
   const { data: entityStoreStatus, isLoading } = useEntityStoreStatus();
   const { timeRange, setTimeRange } = useEntityAnalyticsTimeRange();
   const { readAccess } = useEntityAnalyticsReadAccess();
+  useRefreshOnCriticalityChange();
 
   // Nothing is shown, so nothing is read, until the entity store is on.
   const isEntityStoreDisabled =
@@ -92,6 +95,7 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
               <EuiFlexItem grow={false}>
                 <EuiFlexGrid columns={2} gutterSize="m">
                   <WatchlistsSection timeRange={timeRange} />
+                  <AssetCriticalitySection timeRange={timeRange} />
                 </EuiFlexGrid>
               </EuiFlexItem>
             </EuiFlexGroup>

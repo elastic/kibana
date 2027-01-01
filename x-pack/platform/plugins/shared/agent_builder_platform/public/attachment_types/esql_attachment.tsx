@@ -7,9 +7,9 @@
 
 import React from 'react';
 import { i18n } from '@kbn/i18n';
-import { EuiCodeBlock } from '@elastic/eui';
 import type { EsqlAttachment } from '@kbn/agent-builder-common/attachments';
 import type { ILocatorClient } from '@kbn/share-plugin/common/url_service';
+import { PlainCodeBlock } from '@kbn/agent-builder-browser';
 import {
   ActionButtonType,
   type AttachmentUIDefinition,
@@ -21,7 +21,7 @@ import { css } from '@emotion/react';
  * Component that renders inline ESQL query content
  */
 const EsqlInlineContent: React.FC<AttachmentRenderProps<EsqlAttachment>> = ({ attachment }) => (
-  <EuiCodeBlock
+  <PlainCodeBlock
     language="esql"
     fontSize="s"
     overflowHeight={300}
@@ -34,7 +34,7 @@ const EsqlInlineContent: React.FC<AttachmentRenderProps<EsqlAttachment>> = ({ at
     `}
   >
     {attachment.data.query}
-  </EuiCodeBlock>
+  </PlainCodeBlock>
 );
 
 /**
