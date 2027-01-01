@@ -5,13 +5,16 @@
  * 2.0.
  */
 
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { toKqlExpression } from '@kbn/es-query';
 import type { KueryNode } from '@kbn/es-query';
 import type { UnifiedAttachmentPayload } from '../../../common/types/domain/attachment/v2';
 import { type Case, type Observable } from '../../../common/types/domain';
 import {
   CASE_CONFIGURE_SAVED_OBJECT,
+  CASE_SAVED_OBJECT,
   MAX_OBSERVABLE_VALUE_LENGTH,
+  OBSERVABILITY_OWNER,
   OBSERVABLE_TYPE_IPV4,
   SECURITY_SOLUTION_OWNER,
 } from '../../../common/constants';
@@ -537,5 +540,97 @@ describe('extractAndAddObservables', () => {
         expect.objectContaining({ typeKey: 'observable-type-agent-id', value: 'agent-1' }),
       ]);
     });
+  });
+
+  describe('the case the add starts from', () => {
+    const importedCase = {
+      ...caseSO,
+      attributes: { ...caseSO.attributes, owner: OBSERVABILITY_OWNER },
+    };
+
+    beforeEach(() => {
+      licensingService.isAtLeastPlatinum.mockResolvedValue(true);
+      alertsService.getAlerts.mockResolvedValue({
+        docs: [makeEcsDoc({ 'source.ip': '1.2.3.4' })],
+      });
+      caseService.patchCase.mockResolvedValue(caseSO);
+      clientArgs.services.observableService.bulkCreate.mockImplementation(async ({ observables }) =>
+        observables.map((observable) => ({ ...observable, updatedAt: null }))
+      );
+    });
+
+    it('keeps an observable that another request saved after the attachments read the case', async () => {
+      const savedSince: Observable = {
+        id: 'observable-saved-since',
+        typeKey: OBSERVABLE_TYPE_IPV4.key,
+        value: '5.6.7.8',
+        description: null,
+        createdAt: '2026-12-10T18:00:00.000Z',
+        updatedAt: null,
+      };
+      const currentCase = {
+        ...caseSO,
+        version: 'current-version',
+        attributes: { ...caseSO.attributes, observables: [savedSince], total_observables: 1 },
+      };
+      caseService.getCase.mockResolvedValue(currentCase);
+
+      await extractAndAddObservables('case-1', [alertAttachment], makeCase(true), clientArgs);
+
+      expect(caseService.patchCase).toHaveBeenCalledTimes(1);
+      const [[{ originalCase, version, updatedAttributes }]] = caseService.patchCase.mock.calls;
+      expect(originalCase).toBe(currentCase);
+      expect(version).toBe('current-version');
+      expect(updatedAttributes).toEqual({
+        observables: [savedSince, expect.objectContaining({ value: '1.2.3.4' })],
+        total_observables: 2,
+      });
+    });
+
+    it.each([
+      ['the case field', false],
+      ['dedicated storage', true],
+    ])(
+      'skips a case that an import gave another owner before the add, writing to %s',
+      async (_, typeWrites) => {
+        clientArgs.config.observablesTypeWrites = { enabled: typeWrites };
+        caseService.getCase.mockResolvedValue(importedCase);
+
+        await expect(
+          extractAndAddObservables('case-1', [alertAttachment], makeCase(true), clientArgs)
+        ).resolves.toBeUndefined();
+
+        expect(clientArgs.services.observableService.bulkCreate).not.toHaveBeenCalled();
+        expect(caseService.patchCase).not.toHaveBeenCalled();
+        expect(clientArgs.logger.warn).toHaveBeenCalledWith(
+          '[extractAndAddObservables] Skipping observable extraction for case case-1: its owner changed while the attachments were added'
+        );
+      }
+    );
+
+    it.each([
+      ['the case field', false],
+      ['dedicated storage', true],
+    ])(
+      'does not return a case that an import gave another owner during the add, writing to %s',
+      async (_, typeWrites) => {
+        clientArgs.config.observablesTypeWrites = { enabled: typeWrites };
+        // The import lands after the add read the case, so the update conflicts and the re-read
+        // sees the new owner.
+        caseService.getCase.mockResolvedValueOnce(caseSO).mockResolvedValue(importedCase);
+        caseService.patchCase.mockRejectedValueOnce(
+          SavedObjectsErrorHelpers.createConflictError(CASE_SAVED_OBJECT, caseSO.id)
+        );
+
+        await expect(
+          extractAndAddObservables('case-1', [alertAttachment], makeCase(true), clientArgs)
+        ).resolves.toBeUndefined();
+
+        expect(caseService.patchCase).toHaveBeenCalledTimes(1);
+        expect(clientArgs.logger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('Failed to extract observables for case case-1')
+        );
+      }
+    );
   });
 });

@@ -9,6 +9,7 @@ import { schema } from '@kbn/config-schema';
 import {
   INTERNAL_CASE_OBSERVABLES_URL,
   MAX_OBSERVABLES_PER_CASE,
+  MAX_STORED_OBSERVABLES_PER_CASE,
 } from '../../../../common/constants';
 import { createCaseError } from '../../../common/error';
 import { createCasesRoute } from '../create_cases_route';
@@ -27,7 +28,7 @@ export const postObservableRoute = createCasesRoute({
   routerOptions: {
     access: 'internal',
     summary: `Add a case observable`,
-    description: `Each case can have a maximum of ${MAX_OBSERVABLES_PER_CASE} observables.`,
+    description: `Add an observable to a case. The per-case limit is ${MAX_OBSERVABLES_PER_CASE}, or ${MAX_STORED_OBSERVABLES_PER_CASE} when writes to dedicated observable storage are enabled.`,
     // You must have `all` privileges for the **Cases** feature in the **Management**, **Observability**, or **Security** section of the Kibana feature privileges, depending on the owner of the case you're creating.
   },
   handler: async ({ context, request, response }) => {

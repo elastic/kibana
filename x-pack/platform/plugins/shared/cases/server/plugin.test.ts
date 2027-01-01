@@ -220,6 +220,16 @@ describe('Cases Plugin', () => {
   });
 
   describe('start', () => {
+    it('passes the configured observable write mode to the Cases client factory', () => {
+      const config = getConfig({ observablesTypeWrites: { enabled: true } });
+      const configuredPlugin = new CasePlugin(coreMock.createPluginInitializerContext(config));
+      const initialize = jest.spyOn(CasesClientFactory.prototype, 'initialize');
+      configuredPlugin.start(coreStart, pluginsStart);
+      const [{ config: clientConfig }] = initialize.mock.calls[0];
+      initialize.mockRestore();
+      expect(clientConfig.observablesTypeWrites.enabled).toBe(true);
+    });
+
     it('should start cases plugin correctly', async () => {
       const pluginStart = plugin.start(coreStart, pluginsStart);
 
