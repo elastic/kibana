@@ -1345,6 +1345,32 @@ describe('runInvalidate', () => {
       );
     });
 
+    test('should revoke an API key once per run when its pending invalidations span more than one page', async () => {
+      mockPendingPages([
+        Array.from({ length: 100 }, (_, index) =>
+          pendingUiamApiKey(`shared-${index}`, 'uiam-key', 'essu_secret')
+        ),
+        [pendingUiamApiKey('shared-100', 'uiam-key', 'essu_secret')],
+      ]);
+
+      const result = await runInvalidate({
+        encryptedSavedObjectsClient,
+        removalDelay: '1h',
+        invalidateUiamApiKeyFn,
+        logger,
+        savedObjectsClient: internalSavedObjectsRepository,
+        savedObjectType: type,
+        savedObjectTypesToQuery,
+      });
+
+      // UIAM only lets a key revoke itself, so a second call for it could not authenticate.
+      expect(invalidateUiamApiKeyFn).toHaveBeenCalledTimes(1);
+      expect(invalidateUiamApiKeyFn).toHaveBeenCalledWith(expect.anything(), { id: 'uiam-key' });
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(101);
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(type, 'shared-100');
+      expect(result.totalInvalidated).toEqual(101);
+    });
+
     test('should attempt an API key that fails to invalidate once per run, without adding it to the filter', async () => {
       invalidateUiamApiKeyFn.mockResolvedValueOnce({
         invalidated_api_keys: [],
