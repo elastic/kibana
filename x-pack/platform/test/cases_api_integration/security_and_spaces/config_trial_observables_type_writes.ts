@@ -11,6 +11,10 @@ export default createTestConfig('security_and_spaces', {
   license: 'trial',
   ssl: true,
   publicBaseUrl: true,
-  testFiles: [require.resolve('./tests/trial/internal/observables_type_writes')],
+  testFiles: [
+    require.resolve('./tests/trial/internal/observables_type_writes'),
+    require.resolve('./tests/trial/internal/get_observables_workflow_step'),
+    require.resolve('./tests/trial/internal/bulk_delete_observables_workflow_step'),
+  ],
   kbnServerArgs: ['--xpack.cases.observablesTypeWrites.enabled=true'],
 });

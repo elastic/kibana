@@ -6,6 +6,7 @@
  */
 
 import { i18n } from '@kbn/i18n';
+import { MAX_OBSERVABLE_IDS_IN_ERROR } from '../../../common/constants';
 
 export const UPDATE_CASE_FAILED_MESSAGE = (caseId: string) =>
   i18n.translate('xpack.cases.workflowSteps.updateCase.error.caseCouldNotBeUpdated', {
@@ -45,8 +46,13 @@ export const BULK_DELETE_OBSERVABLES_FAILED_MESSAGE = (
     'xpack.cases.workflowSteps.bulkDeleteObservables.error.observablesCouldNotBeDeleted',
     {
       defaultMessage:
-        'Observables could not be deleted on case "{caseId}": {observableIds}. Reason: {errorMessage}',
-      values: { caseId, observableIds: observableIds.join(', '), errorMessage },
+        'Observables could not be deleted on case "{caseId}": {observableIds}{moreCount, plural, =0 {} other { and # more}}. Reason: {errorMessage}',
+      values: {
+        caseId,
+        observableIds: observableIds.slice(0, MAX_OBSERVABLE_IDS_IN_ERROR).join(', '),
+        moreCount: Math.max(0, observableIds.length - MAX_OBSERVABLE_IDS_IN_ERROR),
+        errorMessage,
+      },
     }
   );
 

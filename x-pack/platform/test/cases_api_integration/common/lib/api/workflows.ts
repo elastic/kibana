@@ -139,6 +139,45 @@ export const runWorkflow = async ({
   return (body as { workflowExecutionId: string }).workflowExecutionId;
 };
 
+/** The parts of a step execution the Cases suites assert on. */
+export interface WorkflowStepExecutionSummary {
+  stepId: string;
+  status: string;
+  workflowRunId: string;
+  input?: Record<string, unknown>;
+  output?: Record<string, unknown>;
+  error?: unknown;
+}
+
+/**
+ * Lists the executions of one step across every run of a workflow, with their input and output,
+ * via GET /api/workflows/workflow/{workflowId}/executions/steps.
+ */
+export const getWorkflowStepExecutions = async ({
+  supertest: st,
+  workflowId,
+  stepId,
+  auth = { user: superUser, space: null },
+}: {
+  supertest: SuperTest.Agent;
+  workflowId: string;
+  stepId: string;
+  auth?: { user: User; space: string | null } | null;
+}): Promise<WorkflowStepExecutionSummary[]> => {
+  const apiCall = st.get(
+    `${getSpaceUrlPrefix(auth?.space)}/api/workflows/workflow/${workflowId}/executions/steps`
+  );
+
+  void setupAuth({ apiCall, headers: {}, auth });
+
+  const { body } = await apiCall
+    .set('elastic-api-version', WORKFLOWS_API_VERSION)
+    .query({ stepId, includeInput: true, includeOutput: true })
+    .expect(200);
+
+  return (body as { results: WorkflowStepExecutionSummary[] }).results;
+};
+
 /** A trigger event logged by the workflows engine. */
 export interface LoggedTriggerEvent {
   triggerId: string;
