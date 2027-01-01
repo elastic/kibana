@@ -21,52 +21,24 @@ const POLICY = 'security policies from-zone trust to-zone untrust policy SOAR-BL
 const load = (statement: string) =>
   `<load-configuration action="set" format="text"><configuration-set>${statement}</configuration-set></load-configuration>`;
 const settings = { denyPolicyName: 'SOAR-BLOCK-APP', fromZone: 'trust', toZone: 'untrust' };
-const policyRead = (from: string, to: string, name: string) =>
-  `<get-configuration database="candidate" inherit="inherit"><configuration><security><policies><policy><from-zone-name>${from}</from-zone-name><to-zone-name>${to}</to-zone-name><policy><name>${name}</name></policy></policy></policies></security></configuration></get-configuration>`;
-const policyFound = (from: string, to: string, name: string) =>
-  xmlReply(
-    `<configuration><security><policies><policy><from-zone-name>${from}</from-zone-name><to-zone-name>${to}</to-zone-name><policy><name>${name}</name><match><application>junos-ftp</application></match><then><deny/></then></policy></policy></policies></security></configuration>`
-  );
-const expected = (statement: string) => ({
-  policy: { name: 'SOAR-BLOCK-APP', fromZone: 'trust', toZone: 'untrust' },
-  statements: [statement],
-  warnings: [],
-});
 
 describe('application actions', () => {
-  it('blockApplication confirms the configured deny policy exists, then stages one statement', async () => {
-    const statement = `set ${POLICY} match application junos-http`;
-    const ctx = mockCtx({
-      request: jest
-        .fn()
-        .mockResolvedValueOnce(policyFound('trust', 'untrust', 'SOAR-BLOCK-APP'))
-        .mockResolvedValueOnce(loadReply()),
-      config: settings,
-    });
-    const result = await runAction('blockApplication', ctx, { applicationName: 'junos-http' });
-    expect(sentBodies(ctx)).toEqual([
-      policyRead('trust', 'untrust', 'SOAR-BLOCK-APP'),
-      load(statement),
-    ]);
-    expect(result).toEqual(expected(statement));
-  });
-
-  it('unblockApplication stages one statement on the configured deny policy', async () => {
-    const statement = `delete ${POLICY} match application junos-http`;
+  it.each([
+    ['blockApplication', `set ${POLICY} match application junos-http`],
+    ['unblockApplication', `delete ${POLICY} match application junos-http`],
+  ])('%s stages one statement on the configured deny policy', async (name, statement) => {
     const ctx = mockCtx({ request: jest.fn().mockResolvedValue(loadReply()), config: settings });
-    const result = await runAction('unblockApplication', ctx, { applicationName: 'junos-http' });
+    const result = await runAction(name, ctx, { applicationName: 'junos-http' });
     expect(sentBodies(ctx)).toEqual([load(statement)]);
-    expect(result).toEqual(expected(statement));
+    expect(result).toEqual({
+      policy: { name: 'SOAR-BLOCK-APP', fromZone: 'trust', toZone: 'untrust' },
+      statements: [statement],
+      warnings: [],
+    });
   });
 
   it('uses the policy and zones named in the call over the settings', async () => {
-    const ctx = mockCtx({
-      request: jest
-        .fn()
-        .mockResolvedValueOnce(policyFound('dmz', 'untrust', 'OTHER'))
-        .mockResolvedValueOnce(loadReply()),
-      config: settings,
-    });
+    const ctx = mockCtx({ request: jest.fn().mockResolvedValue(loadReply()), config: settings });
     await runAction('blockApplication', ctx, {
       applicationName: 'junos-ftp',
       policyName: 'OTHER',
@@ -74,24 +46,10 @@ describe('application actions', () => {
       toZone: 'untrust',
     });
     expect(sentBodies(ctx)).toEqual([
-      policyRead('dmz', 'untrust', 'OTHER'),
       load(
         'set security policies from-zone dmz to-zone untrust policy OTHER match application junos-ftp'
       ),
     ]);
-  });
-
-  it('blockApplication refuses a policy that is not in the candidate and stages nothing', async () => {
-    const ctx = mockCtx({
-      request: jest.fn().mockResolvedValue(xmlReply('<configuration>\n</configuration>')),
-      config: settings,
-    });
-    await expect(
-      runAction('blockApplication', ctx, { applicationName: 'junos-http', policyName: 'TYPO' })
-    ).rejects.toThrow(
-      'Juniper SRX blockApplication: there is no policy TYPO from zone trust to zone untrust in the candidate configuration, and this action does not create one. Check the name and zones with listSecurityPolicies.'
-    );
-    expect(sentBodies(ctx)).toEqual([policyRead('trust', 'untrust', 'TYPO')]);
   });
 
   it('refuses before any request when no deny policy is configured or named', async () => {

@@ -81,7 +81,7 @@ You can test connectors as you're creating or editing the connector in {{kib}}. 
 
 ## Connector actions [juniper-srx-connector-actions]
 
-Each action sends one request to the device, except `blockApplication`, which sends two: it first reads the candidate configuration to confirm the policy exists, because a `set` on a missing policy would create one. The other actions that change the configuration don't read it first: they send the change, and the device's own errors and warnings come back in the result. A `delete` of something that isn't there returns the warning `statement not found`. To check the device state before or after a change, chain a read action in a workflow.
+Each action sends one request to the device. The actions that change the configuration don't read it first: they send the change, and the device's own errors and warnings come back in the result. A `delete` of something that isn't there returns the warning `statement not found`. To check the device state before or after a change, chain a read action in a workflow.
 
 ### Block and unblock an address [juniper-srx-block-address]
 
@@ -98,7 +98,7 @@ Both actions take a `direction` input. `source`, the default, uses the source-si
 Both actions return the policy, the statement staged, and any warnings from the device.
 
 `blockApplication`
-:   Stage a block for an application by adding it to the match of an existing deny security policy. Use `listApplications` to find the names the device accepts, including the `junos-` entries that ship with Junos OS. An application the device doesn't know fails the next commit. Name a deny policy: adding an application to a permit policy widens what it permits. The policy must already exist in the candidate configuration; the action refuses a name or zone pair it can't find and never creates a policy. Not available to agents.
+:   Stage a block for an application by adding it to the match of an existing deny security policy. Use `listApplications` to find the names the device accepts, including the `junos-` entries that ship with Junos OS. An application the device doesn't know fails the next commit. Name a deny policy: adding an application to a permit policy widens what it permits. The action doesn't check that the policy exists. A wrong policy name or zone pair stages a new policy that has only an application match. The device accepts it without a warning, and the next commit fails with `Missing mandatory statement` errors. Use `listSecurityPolicies` to check the name and zones first. To remove a partial policy, run `rollbackConfig`, which discards every staged change, or delete the policy on the device. Not available to agents.
 
 `unblockApplication`
 :   Stage the removal of an application from the match of a deny security policy. Don't remove the only application a policy matches: a policy with no application match fails the next commit. Not available to agents.

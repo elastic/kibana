@@ -9,8 +9,6 @@
 
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import { loadConfigurationBody, requireSetting, rpcRequest } from './client';
-import { getConfigurationBody, readPolicies, subtreePath } from './junos_config';
-import { RPC } from './constants';
 import {
   BlockApplicationInputSchema,
   DisableSecurityPolicyInputSchema,
@@ -54,34 +52,6 @@ const applicationTarget = (
 const policyPath = (target: PolicyTarget): string =>
   `security policies from-zone ${target.fromZone} to-zone ${target.toZone} policy ${target.policyName}`;
 
-/**
- * Refuses when the policy is not in the candidate configuration. A `set` creates whatever hierarchy
- * is missing, so a wrong name or zone pair would otherwise stage a new policy with only an
- * application match, and that partial policy fails the next commit for everyone.
- */
-const requireExistingPolicy = async (ctx: ActionContext, action: string, target: PolicyTarget) => {
-  const reply = await rpcRequest(
-    ctx,
-    action,
-    getConfigurationBody({
-      database: 'candidate',
-      inherit: 'groups',
-      subtree: subtreePath(['security', RPC.policiesSubtree], {
-        policy: {
-          'from-zone-name': target.fromZone,
-          'to-zone-name': target.toZone,
-          policy: { name: target.policyName },
-        },
-      }),
-    })
-  );
-  if (readPolicies(reply.root).length === 0) {
-    throw new Error(
-      `Juniper SRX ${action}: there is no policy ${target.policyName} from zone ${target.fromZone} to zone ${target.toZone} in the candidate configuration, and this action does not create one. Check the name and zones with listSecurityPolicies.`
-    );
-  }
-};
-
 /** Loads one statement about a policy and reports it. */
 const stagePolicyStatement = async (
   ctx: ActionContext,
@@ -104,11 +74,10 @@ export const policyActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Stage a block for an application by adding it to the match of an existing deny security policy. Name a deny policy: adding an application to a permit policy widens what it permits. The application must exist on the device (use listApplications), or the next commit fails. The policy must already exist in the candidate configuration: the action refuses a name or zone pair it cannot find, and never creates a policy. Nothing is enforced until the candidate configuration is committed, which this connector does not offer to agents. Sends two requests: one to confirm the policy exists and one to stage the statement. Returns the policy, the statement staged and any warnings from the device.',
+      'Stage a block for an application by adding it to the match of an existing deny security policy. Name a deny policy: adding an application to a permit policy widens what it permits. The application must exist on the device (use listApplications), or the next commit fails. The action does not check that the policy exists: a wrong policy name or zone pair stages a new policy with only an application match, the device accepts it without a warning, and that partial policy fails the next commit. Check the name and zones with listSecurityPolicies first. Nothing is enforced until the candidate configuration is committed, which this connector does not offer to agents. Sends one request. Returns the policy, the statement staged and any warnings from the device.',
     input: BlockApplicationInputSchema,
     handler: async (ctx, input: BlockApplicationInput) => {
       const target = applicationTarget(ctx, 'blockApplication', input);
-      await requireExistingPolicy(ctx, 'blockApplication', target);
       return stagePolicyStatement(
         ctx,
         'blockApplication',
