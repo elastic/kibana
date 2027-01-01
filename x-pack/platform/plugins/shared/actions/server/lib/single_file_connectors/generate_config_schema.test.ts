@@ -274,6 +274,7 @@ describe('generateConfigSchema', () => {
         '.datadog',
         '.github',
         '.microsoft-teams',
+        '.new_relic',
         '.servicenow_search',
         '.slack2',
         '.supabase',

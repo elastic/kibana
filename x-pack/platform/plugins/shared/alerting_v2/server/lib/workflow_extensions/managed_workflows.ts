@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import { DATADOG_ALERT_TRANSLATION_WORKFLOW_ID } from '@kbn/workflows/managed';
+import {
+  DATADOG_ALERT_TRANSLATION_WORKFLOW_ID,
+  NEW_RELIC_ALERT_TRANSLATION_WORKFLOW_ID,
+} from '@kbn/workflows/managed';
 import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
 import type {
   WorkflowsExtensionsServerPluginSetup,
@@ -13,7 +16,10 @@ import type {
 } from '@kbn/workflows-extensions/server';
 
 export const ALERTING_V2_MANAGED_WORKFLOW_OWNER = 'alertingVTwo';
-const DATADOG_ALERT_TRIGGER_ID = 'datadog.alert';
+const INBOUND_ALERT_MANAGED_WORKFLOWS = [
+  { triggerId: 'datadog.alert', workflowId: DATADOG_ALERT_TRANSLATION_WORKFLOW_ID },
+  { triggerId: 'new_relic.alert', workflowId: NEW_RELIC_ALERT_TRANSLATION_WORKFLOW_ID },
+] as const;
 
 export const registerAlertingV2ManagedWorkflowOwner = (
   workflowsExtensions: WorkflowsExtensionsServerPluginSetup
@@ -28,10 +34,10 @@ export const installAlertingV2ManagedWorkflows = async (
     ALERTING_V2_MANAGED_WORKFLOW_OWNER
   );
 
-  if (workflowsExtensions.getTriggerDefinition(DATADOG_ALERT_TRIGGER_ID)) {
-    await managedWorkflowsClient.install(DATADOG_ALERT_TRANSLATION_WORKFLOW_ID, {
-      spaceId: GLOBAL_WORKFLOW_SPACE_ID,
-    });
+  for (const { triggerId, workflowId } of INBOUND_ALERT_MANAGED_WORKFLOWS) {
+    if (workflowsExtensions.getTriggerDefinition(triggerId)) {
+      await managedWorkflowsClient.install(workflowId, { spaceId: GLOBAL_WORKFLOW_SPACE_ID });
+    }
   }
 
   await managedWorkflowsClient.ready();

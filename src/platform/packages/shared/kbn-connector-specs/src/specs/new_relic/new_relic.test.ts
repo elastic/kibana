@@ -7,8 +7,15 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { newRelicAlert } from '@kbn/connector-topics';
+import { loggerMock } from '@kbn/logging-mocks';
 import type { ActionContext } from '../../connector_spec';
+import type { ConnectorIngressContext, HandleEventsResult } from '../../connector_spec_events';
+import { buildEventId } from '../../event_type_id';
+import { SPECS_ALLOWED_EVENTS } from '../../specs_allowed_events';
+import { validateEmittedEvents } from '../../validate_emitted_events';
 import { getConnectorSpec, getSandboxHosts } from '../../..';
+import { NEW_RELIC_ALERT_EVENT_KEY, NEW_RELIC_CONNECTOR_TYPE_ID } from './constants';
 import { NewRelic } from './new_relic';
 import {
   NewRelicCreateDeploymentMarkerInputSchema,
@@ -36,6 +43,98 @@ describe('NewRelic', () => {
 
   it('should be defined', () => {
     expect(NewRelic).toBeDefined();
+  });
+
+  describe('inbound events', () => {
+    const { events } = NewRelic;
+    if (events === undefined) {
+      throw new Error('New Relic must declare events');
+    }
+
+    const createContext = (rawBody: unknown): ConnectorIngressContext => ({
+      spaceId: 'default',
+      log: loggerMock.create(),
+      connectorId: 'new-relic-connector',
+      connectorTypeId: NEW_RELIC_CONNECTOR_TYPE_ID,
+      config: {},
+      rawBody,
+    });
+
+    const expectEmit = (result: HandleEventsResult) => {
+      expect(result.type).toBe('emit');
+      if (result.type !== 'emit') {
+        throw new Error('expected emit');
+      }
+      return result;
+    };
+
+    it('is allowlisted and uses the connector event id convention', () => {
+      expect(SPECS_ALLOWED_EVENTS.has(NEW_RELIC_CONNECTOR_TYPE_ID)).toBe(true);
+      expect(newRelicAlert.name).toBe(
+        buildEventId(NEW_RELIC_CONNECTOR_TYPE_ID, NEW_RELIC_ALERT_EVENT_KEY)
+      );
+      expect(newRelicAlert.name).toBe('new_relic.alert');
+    });
+
+    it('accepts partial issue payloads with custom properties and value types', () => {
+      const result = events.definitions[NEW_RELIC_ALERT_EVENT_KEY].eventSchema.safeParse({
+        body: {
+          id: 'issue-1',
+          totalIncidents: 2,
+          impactedEntities: ['web-01'],
+          custom_property: { nested: true },
+        },
+      });
+
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.body).toEqual(
+          expect.objectContaining({ custom_property: { nested: true } })
+        );
+      }
+    });
+
+    it('emits the raw webhook body with a correlation key', async () => {
+      const rawBody = {
+        id: 'issue-1',
+        state: 'ACTIVATED',
+        priority: 'CRITICAL',
+        title: 'High CPU on web-01',
+      };
+      const result = expectEmit(await events.handleEvents(createContext(rawBody)));
+
+      expect(result.events).toEqual([
+        {
+          eventId: newRelicAlert.name,
+          correlationKey: expect.any(String),
+          payload: { body: rawBody },
+        },
+      ]);
+      expect(validateEmittedEvents(events.definitions, result.events)).toEqual({ ok: true });
+    });
+
+    it.each([
+      { state: 'ACTIVATED' },
+      { id: null, state: 'ACTIVATED' },
+      { id: 'issue-1' },
+      { id: 'issue-1', state: null },
+      [{ id: 'issue-1', state: 'ACTIVATED' }],
+      'issue-1',
+      null,
+    ])('does not emit an alert without an issue id and state: %p', async (rawBody) => {
+      await expect(events.handleEvents(createContext(rawBody))).resolves.toEqual({
+        type: 'emit',
+        events: [],
+      });
+    });
+
+    it('assigns a distinct correlation key to each request', async () => {
+      const context = createContext({ id: 'issue-1', state: 'ACTIVATED' });
+      const first = expectEmit(await events.handleEvents(context));
+      const second = expectEmit(await events.handleEvents(context));
+
+      expect(first.events[0].correlationKey).not.toBe(second.events[0].correlationKey);
+    });
   });
 
   it('should be discoverable via getConnectorSpec (all_specs wiring)', () => {

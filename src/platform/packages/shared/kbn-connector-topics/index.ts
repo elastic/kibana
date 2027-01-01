@@ -35,6 +35,7 @@ export {
   microsoftTeamsChatMessage,
   microsoftTeamsTeamMemberAdded,
 } from './src/events/microsoft_teams';
+export { newRelicAlert } from './src/events/new_relic';
 export {
   SERVICENOW_CHANGED_FIELDS_MAX,
   SERVICENOW_ID_MAX,
