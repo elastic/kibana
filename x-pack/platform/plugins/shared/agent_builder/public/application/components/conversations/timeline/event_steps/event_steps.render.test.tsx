@@ -11,11 +11,22 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { render, screen } from '@testing-library/react';
 import {
   createDeliveredMessageStep,
+  createInterimAnswerStep,
   createSubstitutionStep,
   createToolCallStep,
 } from '@kbn/agent-builder-common/chat/conversation';
 import { EventActorType } from '@kbn/agent-builder-common';
 import { EventSteps } from './event_steps';
+
+jest.mock('../response/chat_message_text', () => ({
+  ChatMessageText: ({
+    content,
+    codeBlockBackground = 'default',
+  }: {
+    content: string;
+    codeBlockBackground?: string;
+  }) => <div data-code-block-background={codeBlockBackground}>{content}</div>,
+}));
 
 jest.mock('./steps/delivered_message_step', () => ({
   DeliveredMessageStep: () => <div data-test-subj="mockDeliveredMessageStep" />,
@@ -112,5 +123,22 @@ describe('EventSteps — stopped turn threads isAborted to the labels', () => {
     renderWithProviders(<EventSteps steps={[toolStep('tc-1', 'search')]} />);
     expect(screen.queryByText('running…')).not.toBeInTheDocument();
     expect(screen.queryByText('stopped')).not.toBeInTheDocument();
+  });
+});
+
+describe('EventSteps — code block background of interim answers', () => {
+  const interimStep = createInterimAnswerStep({ message: 'First answer' });
+
+  it('passes the plain background to an interim answer when asked', () => {
+    renderWithProviders(<EventSteps steps={[interimStep]} codeBlockBackground="plain" />);
+    expect(screen.getByText('First answer')).toHaveAttribute('data-code-block-background', 'plain');
+  });
+
+  it('keeps the default background otherwise, as in the sub-agent flyout', () => {
+    renderWithProviders(<EventSteps steps={[interimStep]} />);
+    expect(screen.getByText('First answer')).toHaveAttribute(
+      'data-code-block-background',
+      'default'
+    );
   });
 });

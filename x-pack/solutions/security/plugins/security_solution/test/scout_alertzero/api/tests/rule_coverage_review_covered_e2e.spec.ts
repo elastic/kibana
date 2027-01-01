@@ -8,6 +8,7 @@
 import { expect } from '@kbn/scout-security/api';
 import type { LlmProxy } from '@kbn/ftr-llm-proxy';
 import type { Proposal } from '@kbn/proposals-common';
+import { ExecutionStatus } from '@kbn/workflows';
 import {
   apiTest,
   COVERAGE_TEST_TIMEOUT_MS,
@@ -15,29 +16,45 @@ import {
   deleteCoveringRule,
   editCoveringRule,
   getPlaywrightTagsFor,
+  installPrebuiltRule,
+  PREBUILT_RULE_VERSION,
   readGapStatus,
   readReviewOutcome,
   readReviewProposals,
   runScriptedCoverageCase,
+  seedPrebuiltRuleAsset,
   startReviewHarness,
-  type CoveringRule,
-  type SpaceArgs,
+  type ScriptedCoverageCaseInput,
 } from '../fixtures';
 
 const CONFIRM_TITLE = 'Confirm rule coverage';
 const FOLLOW_UP_TITLE = 'Coverage check needs follow-up';
 const ENABLE_ACTION = 'system-alertzero-action-enable-rule';
+const INSTALL_ACTION = 'system-alertzero-action-install-prebuilt-rule';
+const INSTALLED_MEANWHILE = 'was installed after this proposal was created';
+const NOTHING_REPORTED = {
+  coverageConfirmed: undefined,
+  ruleEnabled: undefined,
+  ruleInstalled: undefined,
+};
 
 interface CoveredCase {
   title: string;
   name: string;
   verdict: string;
   installedRule?: { enabled: boolean };
-  action: 'approve' | 'dismiss';
-  beforeDecision?: (space: SpaceArgs, rule: CoveringRule) => Promise<void>;
+  prebuiltRule?: boolean;
+  prebuiltVersion?: number;
+  /** The decision on the coverage proposal. Absent when the review makes none. */
+  action?: 'approve' | 'dismiss';
+  beforeDecision?: ScriptedCoverageCaseInput['beforeCoverageDecision'];
   expected: {
-    proposal: Partial<Proposal>;
-    outcome: Partial<ReturnType<typeof readReviewOutcome>>;
+    /** Matched against the proposal, so a value can be a matcher. */
+    proposal?: Partial<Record<keyof Proposal, unknown>>;
+    /** Set when the review fails: part of its error message. */
+    error?: string;
+    /** What the review reported. Absent when the review fails: it then reports nothing. */
+    outcome?: Partial<ReturnType<typeof readReviewOutcome>>;
     /** Whether the covering rule ends enabled. Absent when the space ends without it. */
     ruleEnabled?: boolean;
     gap: 'processed' | 'pending';
@@ -149,11 +166,118 @@ const CASES: readonly CoveredCase[] = [
       gap: 'pending',
     },
   },
+  {
+    title: 'approving installs and enables the prebuilt rule that covers the gap',
+    name: 'prebuilt-install-approve',
+    verdict: 'prebuilt_available',
+    prebuiltRule: true,
+    prebuiltVersion: PREBUILT_RULE_VERSION,
+    action: 'approve',
+    expected: {
+      proposal: { actionWorkflowId: INSTALL_ACTION, status: 'succeeded' },
+      outcome: { ruleInstalled: true },
+      ruleEnabled: true,
+      gap: 'processed',
+    },
+  },
+  {
+    title: 'dismissing leaves the prebuilt rule uninstalled',
+    name: 'prebuilt-install-dismiss',
+    verdict: 'prebuilt_available',
+    prebuiltRule: true,
+    prebuiltVersion: PREBUILT_RULE_VERSION,
+    action: 'dismiss',
+    expected: {
+      proposal: { actionWorkflowId: INSTALL_ACTION, decision: 'dismissed' },
+      outcome: { ruleInstalled: false },
+      gap: 'processed',
+    },
+  },
+  {
+    title: 'a prebuilt rule without a version is reported for follow-up',
+    name: 'prebuilt-no-version-report',
+    verdict: 'prebuilt_available',
+    prebuiltRule: true,
+    action: 'approve',
+    expected: {
+      proposal: { title: FOLLOW_UP_TITLE },
+      outcome: { ruleInstalled: false },
+      gap: 'processed',
+    },
+  },
+  {
+    title: 'a prebuilt rule installed and enabled while the proposal waits still handles the gap',
+    name: 'prebuilt-stale-installed-on',
+    verdict: 'prebuilt_available',
+    prebuiltRule: true,
+    prebuiltVersion: PREBUILT_RULE_VERSION,
+    action: 'approve',
+    beforeDecision: (space, rule) => installPrebuiltRule(space, rule, { enabled: true }),
+    expected: {
+      proposal: {
+        actionWorkflowId: INSTALL_ACTION,
+        status: 'failed',
+        executionError: expect.stringContaining(INSTALLED_MEANWHILE),
+      },
+      outcome: { ruleInstalled: false },
+      ruleEnabled: true,
+      gap: 'processed',
+    },
+  },
+  {
+    title:
+      'a prebuilt rule installed but off while the proposal waits leaves the gap for the next sweep',
+    name: 'prebuilt-stale-installed-off',
+    verdict: 'prebuilt_available',
+    prebuiltRule: true,
+    prebuiltVersion: PREBUILT_RULE_VERSION,
+    action: 'approve',
+    beforeDecision: (space, rule) => installPrebuiltRule(space, rule, { enabled: false }),
+    expected: {
+      proposal: {
+        actionWorkflowId: INSTALL_ACTION,
+        status: 'failed',
+        executionError: expect.stringContaining(INSTALLED_MEANWHILE),
+      },
+      outcome: { ruleInstalled: false },
+      ruleEnabled: false,
+      gap: 'pending',
+    },
+  },
+  {
+    title: 'a prebuilt rule updated while the proposal waits is not installed',
+    name: 'prebuilt-stale-new-version',
+    verdict: 'prebuilt_available',
+    prebuiltRule: true,
+    prebuiltVersion: PREBUILT_RULE_VERSION,
+    action: 'approve',
+    beforeDecision: ({ esClient }, rule) =>
+      seedPrebuiltRuleAsset(esClient, rule, PREBUILT_RULE_VERSION + 1),
+    expected: {
+      proposal: {
+        actionWorkflowId: INSTALL_ACTION,
+        status: 'failed',
+        executionError: expect.stringContaining('is now at version'),
+      },
+      outcome: { ruleInstalled: false },
+      gap: 'pending',
+    },
+  },
+  {
+    // The answer schema allows only the known verdicts, so an unknown one leaves the review none.
+    title: 'an unknown verdict fails the review and leaves the gap for the next sweep',
+    name: 'unknown-verdict',
+    verdict: 'fake_verdict',
+    expected: {
+      error: 'coverage_check produced no verdict',
+      gap: 'pending',
+    },
+  },
 ];
 
 // Each test has its own space: the worker reviews every pending gap of its space.
 apiTest.describe(
-  'Rule Coverage review - end to end - installed rule',
+  'Rule Coverage review - end to end - verdicts',
   // Local only: the scripted model listens on the loopback of the test runner, which a Kibana on
   // Elastic Cloud cannot reach.
   { tag: [...getPlaywrightTagsFor('stateful', 'classic', 'local')] },
@@ -173,7 +297,17 @@ apiTest.describe(
       stopHarness?.();
     });
 
-    for (const { title, name, verdict, installedRule, action, beforeDecision, expected } of CASES) {
+    for (const {
+      title,
+      name,
+      verdict,
+      installedRule,
+      prebuiltRule,
+      prebuiltVersion,
+      action,
+      beforeDecision,
+      expected,
+    } of CASES) {
       apiTest(title, async ({ apiClient, apiServices, esClient, samlAuth, log }) => {
         apiTest.setTimeout(COVERAGE_TEST_TIMEOUT_MS);
         if (!llmProxy) {
@@ -185,15 +319,25 @@ apiTest.describe(
             name,
             adminHeaders,
             proxy: llmProxy,
-            scenario: { autonomy: 'assisted', decisions: [{ gate: 'coverage_proposal', action }] },
+            scenario: {
+              autonomy: 'assisted',
+              decisions: action ? [{ gate: 'coverage_proposal', action }] : [],
+            },
             installedRule,
-            answerVerdict: (rule) => coveredVerdict({ verdict, ...rule }),
+            prebuiltRule,
+            answerVerdict: (rule) => coveredVerdict({ verdict, ...rule, prebuiltVersion }),
             beforeCoverageDecision: beforeDecision,
+            reviewStatus: expected.error ? ExecutionStatus.FAILED : undefined,
           },
           async ({ review, rules, indicatorId, space }) => {
             const proposals = await readReviewProposals(space, review);
-            expect(proposals).toStrictEqual([expect.objectContaining(expected.proposal)]);
-            expect(readReviewOutcome(review)).toMatchObject(expected.outcome);
+            expect(proposals).toStrictEqual(
+              expected.proposal ? [expect.objectContaining(expected.proposal)] : []
+            );
+            expect(review.error?.message).toStrictEqual(
+              expected.error ? expect.stringContaining(expected.error) : undefined
+            );
+            expect(readReviewOutcome(review)).toMatchObject(expected.outcome ?? NOTHING_REPORTED);
             expect(rules).toStrictEqual(
               expected.ruleEnabled === undefined
                 ? []

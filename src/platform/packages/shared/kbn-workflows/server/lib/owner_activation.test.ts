@@ -77,9 +77,11 @@ describe('owner activation', () => {
   });
 
   it('distinguishes denial from an unavailable profile check', () => {
-    const allowed = new Set([owner.profile_uid]);
+    const allowed = { allowed: new Set([owner.profile_uid]), unavailable: new Set<string>() };
     expect(checkOwnerExecuteAccess(workflow, params, allowed)).toBe('valid');
-    expect(checkOwnerExecuteAccess(workflow, params, new Set())).toBe('access_denied');
+    expect(checkOwnerExecuteAccess(workflow, params, { ...allowed, allowed: new Set() })).toBe(
+      'access_denied'
+    );
     expect(checkOwnerExecuteAccess(workflow, params, null)).toBe('unavailable');
     expect(
       checkOwnerExecuteAccess(
