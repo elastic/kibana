@@ -18,11 +18,14 @@ import { useCasesFeatures } from '../../common/use_cases_features';
 import { useCasesContext } from '../cases_context/use_cases_context';
 import { ObservablesBulkActions } from './observables_bulk_actions';
 import * as i18n from './translations';
+import { getTotalObservables, useObservablesLimit } from './observables_limit';
 
 export interface ObservablesUtilityBarProps {
   caseData: CaseUI;
   /** How many observables match the search and filters, across every page. */
   totalObservables: number;
+  /** A search or a type filter is set, so `totalObservables` counts the matches. */
+  isFiltered: boolean;
   /** Filter controls shown before the count. */
   filters?: ReactNode;
   onExtractObservablesChanged: (isOn: boolean) => void;
@@ -37,6 +40,7 @@ export interface ObservablesUtilityBarProps {
 export const ObservablesUtilityBar = ({
   caseData,
   totalObservables,
+  isFiltered,
   filters,
   onExtractObservablesChanged,
   selectedObservables,
@@ -46,17 +50,37 @@ export const ObservablesUtilityBar = ({
   const { permissions } = useCasesContext();
   const { isExtractObservablesEnabled, observablesAuthorized } = useCasesFeatures();
   const canUseBulkActions = canRunWorkflow || permissions.update;
+  const observablesLimit = useObservablesLimit();
+  const caseTotalObservables = getTotalObservables(caseData);
 
   return (
     // Wraps onto a second line when the controls don't fit, instead of squeezing the count.
     <EuiFlexGroup alignItems="center" gutterSize="s" wrap>
       {filters != null && <EuiFlexItem grow={false}>{filters}</EuiFlexItem>}
       <EuiFlexItem grow={false}>
-        {totalObservables > 0 && (
-          <EuiText size="xs" color="subdued" data-test-subj="cases-observables-table-results-count">
-            {i18n.SHOWING_OBSERVABLES(totalObservables)}
-          </EuiText>
-        )}
+        <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false} wrap>
+          {/* Without a search or filter, the matches are every observable, which the usage counts. */}
+          {isFiltered && totalObservables > 0 && (
+            <EuiFlexItem grow={false}>
+              <EuiText
+                size="xs"
+                color="subdued"
+                data-test-subj="cases-observables-table-results-count"
+              >
+                {i18n.SHOWING_OBSERVABLES(totalObservables)}
+              </EuiText>
+            </EuiFlexItem>
+          )}
+          {caseTotalObservables > 0 && (
+            <EuiFlexItem grow={false}>
+              <EuiText size="xs" color="subdued" data-test-subj="cases-observables-limit-usage">
+                {caseTotalObservables > observablesLimit
+                  ? i18n.OBSERVABLES_LIMIT_EXCEEDED_USAGE(caseTotalObservables, observablesLimit)
+                  : i18n.OBSERVABLES_LIMIT_USAGE(caseTotalObservables, observablesLimit)}
+              </EuiText>
+            </EuiFlexItem>
+          )}
+        </EuiFlexGroup>
       </EuiFlexItem>
 
       {/* Right-aligned on whichever line it lands. */}

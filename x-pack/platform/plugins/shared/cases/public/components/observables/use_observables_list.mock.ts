@@ -14,6 +14,7 @@ export const createObservablesListMock = (
 ): ObservablesList => ({
   observables: mockObservables,
   total: mockObservables.length,
+  isFiltered: false,
   searchMatchesNone: false,
   pageIndex: 0,
   pageSize: 50,

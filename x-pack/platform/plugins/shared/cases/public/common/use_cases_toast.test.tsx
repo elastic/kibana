@@ -21,6 +21,8 @@ import { useApplication } from './lib/kibana/use_application';
 jest.mock('./lib/kibana');
 jest.mock('./lib/kibana/use_application');
 
+const { useCasesConfig } = jest.requireMock('./lib/kibana');
+
 const useToastsMock = useToasts as jest.Mock;
 const useKibanaMock = useKibana as jest.Mocked<typeof useKibana>;
 const useApplicationMock = useApplication as jest.Mock;
@@ -40,6 +42,7 @@ const unifiedComment: SupportedCaseAttachment = {
 
 describe('Use cases toast hook', () => {
   const successMock = jest.fn();
+  const warningMock = jest.fn();
   const errorMock = jest.fn();
   const dangerMock = jest.fn();
   const getUrlForApp = jest.fn().mockReturnValue(`/app/cases/${mockCase.id}`);
@@ -63,6 +66,7 @@ describe('Use cases toast hook', () => {
   useToastsMock.mockImplementation(() => {
     return {
       addSuccess: successMock,
+      addWarning: warningMock,
       addError: errorMock,
       addDanger: dangerMock,
     };
@@ -215,6 +219,118 @@ describe('Use cases toast hook', () => {
         const mockParams = successMock.mock.calls[0][0];
         expect(mockParams.text).toBeUndefined();
         expect(mockParams.actionProps.primary).toMatchObject({ children: 'View case' });
+      });
+
+      describe('when the case is at its observables limit', () => {
+        const extractingCase = (totalObservables: number, syncAlerts = false) => ({
+          ...mockCase,
+          totalObservables,
+          settings: { ...mockCase.settings, syncAlerts, extractObservables: true },
+        });
+
+        const showAttach = (
+          args: Parameters<ReturnType<typeof useCasesToast>['showSuccessAttach']>[0]
+        ) => {
+          const { result } = renderHook(() => useCasesToast(), { wrapper: TestProviders });
+          result.current.showSuccessAttach(args);
+        };
+
+        afterEach(() => {
+          useCasesConfig.mockReturnValue({ observablesTypeWritesEnabled: false });
+        });
+
+        it('warns that no observables were added from the alerts', () => {
+          showAttach({ theCase: extractingCase(50), attachments: [unifiedAlert] });
+
+          expect(successMock).not.toHaveBeenCalled();
+          expect(warningMock).toHaveBeenCalledWith(
+            expect.objectContaining({
+              'data-test-subj': 'cases-toast-warning-attach',
+              title: 'An alert was added to "Another horrible breach!!"',
+              text: 'No observables were added from the alerts because the case reached its limit of 50 observables.',
+            })
+          );
+          expect(warningMock.mock.calls[0][0].actionProps.primary).toMatchObject({
+            children: 'View case',
+          });
+        });
+
+        it('says that alert statuses were synced too', () => {
+          showAttach({ theCase: extractingCase(50, true), attachments: [unifiedAlert] });
+
+          expect(warningMock.mock.calls[0][0].text).toBe(
+            "Alert statuses were synced with the case's status. No observables were added from the alerts because the case reached its limit of 50 observables."
+          );
+        });
+
+        it('counts a case past the limit as at it', () => {
+          showAttach({ theCase: extractingCase(57), attachments: [unifiedAlert] });
+
+          expect(warningMock).toHaveBeenCalledTimes(1);
+        });
+
+        it('uses the limit of 10,000 when new observables go to their own store', () => {
+          useCasesConfig.mockReturnValue({ observablesTypeWritesEnabled: true });
+
+          showAttach({ theCase: extractingCase(10_000), attachments: [unifiedAlert] });
+
+          expect(warningMock.mock.calls[0][0].text).toBe(
+            'No observables were added from the alerts because the case reached its limit of 10,000 observables.'
+          );
+        });
+
+        it('shows the success toast below the limit', () => {
+          useCasesConfig.mockReturnValue({ observablesTypeWritesEnabled: true });
+
+          showAttach({ theCase: extractingCase(50), attachments: [unifiedAlert] });
+
+          expect(warningMock).not.toHaveBeenCalled();
+          validateContent('Observables were extracted and added to the case.');
+        });
+
+        it('shows the success toast when the case does not extract observables', () => {
+          showAttach({
+            theCase: {
+              ...extractingCase(50),
+              settings: { ...mockCase.settings, syncAlerts: true, extractObservables: false },
+            },
+            attachments: [unifiedAlert],
+          });
+
+          expect(warningMock).not.toHaveBeenCalled();
+          validateContent("Alert statuses were synced with the case's status.");
+        });
+
+        it('shows the success toast when no alert is attached', () => {
+          showAttach({ theCase: extractingCase(50), attachments: [unifiedComment] });
+
+          expect(warningMock).not.toHaveBeenCalled();
+          expect(successMock).toHaveBeenCalledTimes(1);
+        });
+
+        it('keeps the custom content of the caller and adds the limit to it', () => {
+          showAttach({
+            theCase: extractingCase(50),
+            attachments: [unifiedAlert],
+            content: 'Custom content',
+          });
+
+          expect(successMock).not.toHaveBeenCalled();
+          expect(warningMock.mock.calls[0][0].text).toBe(
+            'Custom content No observables were added from the alerts because the case reached its limit of 50 observables.'
+          );
+        });
+
+        it('keeps only the custom content of the caller below the limit', () => {
+          showAttach({
+            theCase: extractingCase(49),
+            attachments: [unifiedAlert],
+            content: 'Custom content',
+          });
+
+          expect(warningMock).not.toHaveBeenCalled();
+          validateContent('Custom content');
+        });
       });
     });
 

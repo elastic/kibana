@@ -30,7 +30,7 @@ describe('Case View Page observables tab', () => {
   it('should render the utility bar for the observables table', async () => {
     renderWithTestingProviders(
       <CaseViewObservables
-        caseData={basicCase}
+        caseData={{ ...basicCase, totalObservables: 2 }}
         list={createObservablesListMock()}
         onUpdateField={jest.fn()}
       />
@@ -38,7 +38,9 @@ describe('Case View Page observables tab', () => {
 
     // The list has rows, so only the utility bar offers to add one.
     expect((await screen.findAllByTestId('cases-observables-add')).length).toBe(1);
-    expect(screen.getByTestId('cases-observables-table-results-count')).toBeInTheDocument();
+    expect(screen.getByTestId('cases-observables-limit-usage')).toHaveTextContent(
+      '2 of 50 observables'
+    );
   });
 
   it('should render the observable table', async () => {

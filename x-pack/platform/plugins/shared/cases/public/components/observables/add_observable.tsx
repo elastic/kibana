@@ -23,27 +23,55 @@ import * as i18n from './translations';
 import { usePostObservable } from '../../containers/use_post_observables';
 import { ObservableForm, type ObservableFormProps } from './observable_form';
 import { useCasesFeatures } from '../../common/use_cases_features';
+import {
+  getTotalObservables,
+  isAtObservablesLimit,
+  useObservablesLimit,
+} from './observables_limit';
 
 export interface AddObservableProps {
   caseData: CaseUI;
 }
+
+const getDisabledReason = ({
+  isObservablesEnabled,
+  totalObservables,
+  observablesLimit,
+}: {
+  isObservablesEnabled: boolean;
+  totalObservables: number;
+  observablesLimit: number;
+}): string | undefined => {
+  if (!isObservablesEnabled) {
+    return i18n.PLATINUM_NOTICE;
+  }
+  return isAtObservablesLimit(totalObservables, observablesLimit)
+    ? i18n.getLimitReachedTitle(totalObservables, observablesLimit)
+    : undefined;
+};
 
 const AddObservableComponent: React.FC<AddObservableProps> = ({ caseData }) => {
   const { permissions } = useCasesContext();
   const [isModalVisible, setIsModalVisible] = useState(false);
   const { isLoading, mutateAsync: postObservable } = usePostObservable(caseData.id);
   const { observablesAuthorized: isObservablesEnabled } = useCasesFeatures();
+  const observablesLimit = useObservablesLimit();
+  const totalObservables = getTotalObservables(caseData);
+  const isAtLimit = isAtObservablesLimit(totalObservables, observablesLimit);
 
   const closeModal = () => setIsModalVisible(false);
   const showModal = () => setIsModalVisible(true);
 
   const handleCreateObservable = useCallback(
     async (observable: ObservablePost) => {
-      await postObservable({
+      const { added } = await postObservable({
         observable,
       });
 
-      closeModal();
+      // A skipped observable keeps the form open, with its value, so it can be corrected.
+      if (added.length > 0) {
+        closeModal();
+      }
     },
     [postObservable]
   );
@@ -54,8 +82,8 @@ const AddObservableComponent: React.FC<AddObservableProps> = ({ caseData }) => {
     <EuiFlexItem grow={false}>
       <EuiButton
         size="s"
-        disabled={!isObservablesEnabled}
-        title={isObservablesEnabled ? undefined : i18n.PLATINUM_NOTICE}
+        disabled={!isObservablesEnabled || isAtLimit}
+        title={getDisabledReason({ isObservablesEnabled, totalObservables, observablesLimit })}
         data-test-subj="cases-observables-add"
         iconType="plusCircle"
         onClick={showModal}

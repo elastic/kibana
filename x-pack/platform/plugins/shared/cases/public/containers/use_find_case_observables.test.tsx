@@ -7,7 +7,7 @@
 
 import { act, renderHook, waitFor } from '@testing-library/react';
 import * as api from './api';
-import { useToasts } from '../common/lib/kibana/hooks';
+import { useCasesConfig, useToasts } from '../common/lib/kibana/hooks';
 import { useRefreshCaseViewPage } from '../components/case_view/use_on_refresh_case_view_page';
 import { useFindCaseObservables } from './use_find_case_observables';
 import { mockCase } from './mock';
@@ -19,6 +19,7 @@ jest.mock('../common/lib/kibana/hooks');
 describe('useFindCaseObservables', () => {
   const addError = jest.fn();
   (useToasts as jest.Mock).mockReturnValue({ addSuccess: jest.fn(), addError });
+  (useCasesConfig as jest.Mock).mockReturnValue({ observablesTypeWritesEnabled: false });
 
   const params = { perPage: 50, sortField: 'createdAt' as const, sortOrder: 'desc' as const };
 

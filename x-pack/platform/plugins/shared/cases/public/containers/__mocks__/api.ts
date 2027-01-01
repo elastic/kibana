@@ -196,7 +196,12 @@ export const replaceCustomField = async ({
 
 export const getSimilarCases = async () => allCasesSnake;
 
-export const postObservable = jest.fn();
+export const bulkCreateObservables = jest.fn().mockResolvedValue({
+  added: [],
+  skipped_duplicates: [],
+  skipped_over_limit: [],
+  total_observables: 0,
+});
 export const patchObservable = jest.fn();
 export const deleteObservable = jest.fn();
 export const bulkDeleteObservables = jest.fn();

@@ -6,30 +6,48 @@
  */
 
 import { useMutation } from '@kbn/react-query';
-import type { AddObservableRequest } from '../../common/types/api';
-import { postObservable } from './api';
+import type { AddObservableRequest, BulkCreateObservablesResponse } from '../../common/types/api';
+import { bulkCreateObservables } from './api';
 import * as i18n from './translations';
 import type { ServerError } from '../types';
 import { useCasesToast } from '../common/use_cases_toast';
 import { casesMutationsKeys } from './constants';
 import { useRefreshCaseViewPage } from '../components/case_view/use_on_refresh_case_view_page';
+import { useObservablesLimit } from '../components/observables/observables_limit';
 
+/**
+ * Adds one observable through the bulk create route, which reports a repeat or an observable over
+ * the case's limit as skipped instead of failing, so the toast can say why it was not added.
+ */
 export const usePostObservable = (caseId: string) => {
-  const { showErrorToast, showSuccessToast } = useCasesToast();
+  const { showErrorToast, showSuccessToast, showWarningToast } = useCasesToast();
   const refreshCaseViewPage = useRefreshCaseViewPage();
+  const observablesLimit = useObservablesLimit();
 
   return useMutation(
-    (request: AddObservableRequest) => {
-      return postObservable(request, caseId);
-    },
+    ({ observable }: AddObservableRequest) => bulkCreateObservables(caseId, [observable]),
     {
       mutationKey: casesMutationsKeys.postObservable,
       onError: (error: ServerError) => {
         showErrorToast(error, { title: i18n.ERROR_TITLE });
       },
-      onSuccess: () => {
+      onSuccess: ({
+        added,
+        skipped_over_limit: skippedOverLimit,
+      }: BulkCreateObservablesResponse) => {
         refreshCaseViewPage();
-        showSuccessToast(i18n.OBSERVABLE_CREATED);
+
+        if (added.length > 0) {
+          showSuccessToast(i18n.OBSERVABLE_CREATED);
+          return;
+        }
+
+        showWarningToast(
+          i18n.OBSERVABLE_NOT_ADDED,
+          skippedOverLimit.length > 0
+            ? i18n.OBSERVABLE_OVER_LIMIT(observablesLimit)
+            : i18n.OBSERVABLE_ALREADY_IN_CASE
+        );
       },
     }
   );
