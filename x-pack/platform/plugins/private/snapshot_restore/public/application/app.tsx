@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Redirect } from 'react-router-dom';
 import { Routes, Route } from '@kbn/shared-ux-router';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -31,6 +31,20 @@ import {
   PolicyEdit,
 } from './sections';
 import { useConfig } from './app_context';
+import { breadcrumbService } from './services/navigation';
+
+/**
+ * The sections set their own breadcrumbs, but they are only mounted once the privileges check
+ * has passed. The screens shown before that fall back to the root breadcrumb of the app, so the
+ * breadcrumbs of the previously visited app don't stay in place.
+ */
+const HomeBreadcrumbs: React.FunctionComponent<{ children: React.ReactNode }> = ({ children }) => {
+  useEffect(() => {
+    breadcrumbService.setBreadcrumbs('home');
+  }, []);
+
+  return <>{children}</>;
+};
 
 export const App: React.FunctionComponent = () => {
   const { slm_ui: slmUi } = useConfig();
@@ -45,25 +59,29 @@ export const App: React.FunctionComponent = () => {
   const sectionsRegex = sections.join('|');
 
   return apiError ? (
-    <PageError
-      title={
-        <FormattedMessage
-          id="xpack.snapshotRestore.app.checkingPrivilegesErrorMessage"
-          defaultMessage="Error fetching user privileges from the server."
-        />
-      }
-      error={apiError}
-    />
+    <HomeBreadcrumbs>
+      <PageError
+        title={
+          <FormattedMessage
+            id="xpack.snapshotRestore.app.checkingPrivilegesErrorMessage"
+            defaultMessage="Error fetching user privileges from the server."
+          />
+        }
+        error={apiError}
+      />
+    </HomeBreadcrumbs>
   ) : (
     <WithPrivileges privileges={APP_REQUIRED_CLUSTER_PRIVILEGES.map((name) => `cluster.${name}`)}>
       {({ isLoading, hasPrivileges, privilegesMissing }) =>
         isLoading ? (
-          <PageLoading>
-            <FormattedMessage
-              id="xpack.snapshotRestore.app.checkingPrivilegesDescription"
-              defaultMessage="Checking privileges…"
-            />
-          </PageLoading>
+          <HomeBreadcrumbs>
+            <PageLoading>
+              <FormattedMessage
+                id="xpack.snapshotRestore.app.checkingPrivilegesDescription"
+                defaultMessage="Checking privileges…"
+              />
+            </PageLoading>
+          </HomeBreadcrumbs>
         ) : hasPrivileges ? (
           <div data-test-subj="snapshotRestoreApp" className={APP_WRAPPER_CLASS}>
             <Routes>
@@ -87,25 +105,27 @@ export const App: React.FunctionComponent = () => {
             </Routes>
           </div>
         ) : (
-          <NotAuthorizedSection
-            title={
-              <FormattedMessage
-                id="xpack.snapshotRestore.app.deniedPrivilegeTitle"
-                defaultMessage="You're missing cluster privileges"
-              />
-            }
-            message={
-              <FormattedMessage
-                id="xpack.snapshotRestore.app.deniedPrivilegeDescription"
-                defaultMessage="To use Snapshot and Restore, you must have {privilegesCount,
-                  plural, one {this cluster privilege} other {these cluster privileges}}: {missingPrivileges}."
-                values={{
-                  missingPrivileges: privilegesMissing.cluster!.join(', '),
-                  privilegesCount: privilegesMissing.cluster!.length,
-                }}
-              />
-            }
-          />
+          <HomeBreadcrumbs>
+            <NotAuthorizedSection
+              title={
+                <FormattedMessage
+                  id="xpack.snapshotRestore.app.deniedPrivilegeTitle"
+                  defaultMessage="You're missing cluster privileges"
+                />
+              }
+              message={
+                <FormattedMessage
+                  id="xpack.snapshotRestore.app.deniedPrivilegeDescription"
+                  defaultMessage="To use Snapshot and Restore, you must have {privilegesCount,
+                    plural, one {this cluster privilege} other {these cluster privileges}}: {missingPrivileges}."
+                  values={{
+                    missingPrivileges: privilegesMissing.cluster!.join(', '),
+                    privilegesCount: privilegesMissing.cluster!.length,
+                  }}
+                />
+              }
+            />
+          </HomeBreadcrumbs>
         )
       }
     </WithPrivileges>
