@@ -9,10 +9,6 @@ import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/type
 import { escapeStringValue } from '@kbn/esql-utils';
 import { CriticalityLevelsForBulkUpload } from '../../../../../../common/entity_analytics/asset_criticality/constants';
 import {
-  CRITICALITY_LEVELS,
-  getCriticalityRank,
-} from '../../../../../../common/entity_analytics/entity_store/resolution_group_values';
-import {
   CRITICALITY_FIELD,
   ENTITY_ID_FIELD,
   RESOLVED_TO_FIELD,
@@ -22,7 +18,6 @@ import {
 } from '../common';
 import type { QueryArgs, Row } from '../common';
 import {
-  ESQL_MAX_RESULT_ROWS,
   buildFilterClause,
   buildRowFieldsSteps,
   buildStatsByEntityClause,
@@ -30,7 +25,11 @@ import {
 } from './esql';
 import {
   ENTITY_TYPE_FILTER,
+  ESQL_MAX_RESULT_ROWS,
   SET_UNMAPPED_NULLIFY,
+  buildCriticalityLevelExpression,
+  buildCriticalityRankExpression,
+  buildExtreme,
   buildLookupJoinClause,
   getEntityAlias,
   toList,
@@ -50,20 +49,6 @@ const GROUP_VALUE_FIELDS = [
   FIRST_SEEN_FIELD,
   LAST_SEEN_FIELD,
 ];
-
-const buildCriticalityRankExpression = (field: string): string =>
-  `CASE(${CRITICALITY_LEVELS.map(
-    (level) => `${field} == ${escapeStringValue(level)}, ${getCriticalityRank(level)}`
-  ).join(', ')})`;
-
-const buildCriticalityLevelExpression = (rankField: string): string =>
-  `CASE(${CRITICALITY_LEVELS.map(
-    (level) => `${rankField} == ${getCriticalityRank(level)}, ${escapeStringValue(level)}`
-  ).join(', ')})`;
-
-/** `GREATEST` or `LEAST` of two values, either of which may be missing. */
-const buildExtreme = (fn: 'GREATEST' | 'LEAST', a: string, b: string): string =>
-  `${fn}(COALESCE(${a}, ${b}), COALESCE(${b}, ${a}))`;
 
 /** The distinct values of two multi-value fields, either of which may be missing. */
 const buildUnion = (a: string, b: string): string =>

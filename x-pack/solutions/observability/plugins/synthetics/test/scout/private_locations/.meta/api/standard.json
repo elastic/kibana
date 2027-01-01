@@ -1,5 +1,5 @@
 {
-  "sha1": "e918de0a517961194102ba68271cdda527f9731b",
+  "sha1": "107d77dc38fbce569f093f6ab3e17083b6d41e30",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -80,8 +80,22 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/api/tests/clean_up_extra_package_policies.spec.ts",
-        "line": 54,
-        "column": 40
+        "line": 74,
+        "column": 54
+      }
+    },
+    {
+      "id": "a5c3f83be276d2a-ee19b3b461ea2e9",
+      "title": "CleanUpExtraPackagePolicies defers deleting leftover policies until missing monitor policies are recreated",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/api/tests/clean_up_extra_package_policies.spec.ts",
+        "line": 119,
+        "column": 11
       }
     },
     {

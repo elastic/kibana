@@ -31,3 +31,8 @@ export * from './src/action_variables';
 export { useFetchFlappingSettings } from './src/common/hooks/use_fetch_flapping_settings';
 
 export type { AlertRuleFromVisUIActionData } from './src/alert_rule_from_vis_ui_action/types';
+
+export { ConnectorTypeIcon } from './src/common/components/connector_type_icon';
+export type { ConnectorTypeIconProps } from './src/common/components/connector_type_icon';
+export { resolveConnectorTypeIcon } from './src/common/utils/resolve_connector_type_icon';
+export type { ResolveConnectorTypeIconParams } from './src/common/utils/resolve_connector_type_icon';

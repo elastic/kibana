@@ -8,6 +8,7 @@
 import type {
   ApplicationJourneyResponse,
   ApplicationJourneySignalsResponse,
+  ApplicationStepSuggestionsResponse,
   ApplicationJourneyStepResponse,
   ApplicationJourneyStepsResponse,
   JourneySessionSteps,
@@ -20,13 +21,20 @@ import {
   journeyApplicationTabRouteParams,
   journeyStepApplicationTabRouteParams,
   journeyStepsApplicationTabRouteParams,
+  stepSuggestionsApplicationTabRouteParams,
   toApplicationSearch,
 } from '../application_tab_route';
 import {
   createDigitalExperienceServerRoute,
   type DigitalExperienceRouteHandlerResources,
 } from '../create_digital_experience_server_route';
-import { getJourney, getJourneySignals, getJourneyStep, getJourneySteps } from './get_journey';
+import {
+  getJourney,
+  getJourneySignals,
+  getJourneyStep,
+  getJourneySteps,
+  getStepSuggestions,
+} from './get_journey';
 
 /** The length of the sessions a journey reads, from its route's query. */
 const sessionStepsOf = ({
@@ -69,6 +77,9 @@ export const APPLICATION_JOURNEY_STEP_ENDPOINT =
 
 export const APPLICATION_JOURNEY_SIGNALS_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/journey/signals';
+
+export const APPLICATION_STEP_SUGGESTIONS_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/funnels/step-suggestions';
 
 const journeyRoute = createDigitalExperienceServerRoute({
   endpoint: APPLICATION_JOURNEY_ENDPOINT,
@@ -145,8 +156,19 @@ const journeyStepsRoute = createDigitalExperienceServerRoute({
     getJourneySteps(await toApplicationSearch(resources)),
 });
 
+/** The pages, clicked elements and actions a funnel step can be, for an application. */
+const stepSuggestionsRoute = createDigitalExperienceServerRoute({
+  endpoint: APPLICATION_STEP_SUGGESTIONS_ENDPOINT,
+  options: APPLICATION_TAB_ROUTE_OPTIONS,
+  security: APPLICATION_TAB_ROUTE_SECURITY,
+  params: stepSuggestionsApplicationTabRouteParams,
+  handler: async (resources): Promise<ApplicationStepSuggestionsResponse> =>
+    getStepSuggestions(await toApplicationSearch(resources), resources.params.query.size),
+});
+
 /** The Journeys tab's routes, keyed by their endpoints; `plugin.ts` registers them. */
 export const journeysRouteRepository = {
+  ...stepSuggestionsRoute,
   ...journeyRoute,
   ...journeyStepsRoute,
   ...journeyStepRoute,

@@ -10,7 +10,7 @@
 import type { TypeOf } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
 import type { ConfigDeprecationProvider } from '@kbn/config';
-import type { ServiceConfigDescriptor } from '@kbn/core-base-server-internal';
+import type { ServiceConfigDescriptor } from '@kbn/core-base-server/internal';
 import { SUPPORTED_LOCALE_IDS } from '@kbn/i18n';
 
 const DEFAULT_LOCALES = [...SUPPORTED_LOCALE_IDS];
