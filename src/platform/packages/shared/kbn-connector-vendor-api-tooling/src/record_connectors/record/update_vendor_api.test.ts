@@ -712,7 +712,7 @@ actions:
       expect(fetched).toEqual([]);
     });
 
-    it.each(['tenable-sc-html', 'qualys-reference-html'] as const)(
+    it.each(['tenable-sc-html', 'qualys-reference-html', 'learn-markdown'] as const)(
       'does not capture a %s reference, which is read a page per operation',
       async (format) => {
         await expect(
@@ -721,7 +721,7 @@ actions:
             captures: { main: '<html></html>' },
             notes: { main: 'Captured.' },
           })
-        ).rejects.toThrow('main is a Tenable.sc or Qualys reference');
+        ).rejects.toThrow('main is a Tenable.sc, Qualys or Microsoft Learn reference');
         expect(fetched).toEqual([]);
       }
     );
@@ -912,7 +912,7 @@ actions:
       await expect(
         update({ sources: { main: SPEC_URL }, pages: { main: ['api/'] } })
       ).rejects.toThrow(
-        'main: --pages only applies to Markdown, Tenable.sc and Qualys references; pass --format'
+        'main: --pages only applies to Markdown, Tenable.sc, Qualys and Microsoft Learn references; pass --format'
       );
     });
 

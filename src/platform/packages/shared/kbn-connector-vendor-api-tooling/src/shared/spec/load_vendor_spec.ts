@@ -14,6 +14,7 @@ import { convertSmithy } from '../convert/smithy/convert_smithy';
 import { isSmithyModel } from '../convert/smithy/smithy_model';
 import { convertSwagger2 } from '../convert/swagger2/convert_swagger2';
 import { bundleSpec } from './bundle_spec';
+import { loadLearnReference } from './load_learn_reference';
 import { loadMarkdownReference } from './load_markdown_reference';
 import { loadQualysReference } from './load_qualys_reference';
 import { loadTenableScReference } from './load_tenable_sc_reference';
@@ -65,12 +66,15 @@ export const loadVendorSpec = async (
     };
   }
   if (isMultiPageHtmlFormat(declaredFormat)) {
+    const loadReference =
+      declaredFormat === 'qualys-reference-html'
+        ? loadQualysReference
+        : declaredFormat === 'learn-markdown'
+          ? loadLearnReference
+          : loadTenableScReference;
     return {
       format: declaredFormat,
-      document:
-        declaredFormat === 'qualys-reference-html'
-          ? await loadQualysReference({ url, pages, fetchText })
-          : await loadTenableScReference({ url, pages, fetchText }),
+      document: await loadReference({ url, pages, fetchText }),
     };
   }
   if (isHtmlFormat(declaredFormat)) {

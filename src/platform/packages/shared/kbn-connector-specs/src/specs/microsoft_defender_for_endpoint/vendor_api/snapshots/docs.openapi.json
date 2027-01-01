@@ -1,0 +1,2875 @@
+{
+  "components": {
+    "schemas": {
+      "DeviceAvInfo": {
+        "properties": {
+          "avEngineUpdateTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "avEngineVersion": {
+            "type": "string"
+          },
+          "avIsEngineUpToDate": {
+            "type": "string"
+          },
+          "avIsPlatformUpToDate": {
+            "type": "string"
+          },
+          "avIsSignatureUpToDate": {
+            "type": "string"
+          },
+          "avMode": {
+            "type": "string"
+          },
+          "avPlatformUpdateTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "avPlatformVersion": {
+            "type": "string"
+          },
+          "avSignaturePublishTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "avSignatureUpdateTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "avSignatureVersion": {
+            "type": "string"
+          },
+          "computerDnsName": {
+            "type": "string"
+          },
+          "dataRefreshTimestamp": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fullScanError": {
+            "type": "string"
+          },
+          "fullScanResult": {
+            "type": "string"
+          },
+          "fullScanTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastSeenTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "machineId": {
+            "type": "string"
+          },
+          "osKind": {
+            "type": "string"
+          },
+          "osPlatform": {
+            "type": "string"
+          },
+          "osVersion": {
+            "type": "string"
+          },
+          "quickScanError": {
+            "type": "string"
+          },
+          "quickScanResult": {
+            "type": "string"
+          },
+          "quickScanTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "rbacGroupId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rbacGroupName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "File": {
+        "properties": {
+          "determinationType": {
+            "type": "string"
+          },
+          "determinationValue": {
+            "type": "string"
+          },
+          "fileProductName": {
+            "type": "string"
+          },
+          "filePublisher": {
+            "type": "string"
+          },
+          "fileType": {
+            "type": "string"
+          },
+          "globalFirstObserved": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "globalLastObserved": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "globalPrevalence": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "isPeFile": {
+            "type": "boolean"
+          },
+          "isValidCertificate": {
+            "type": "boolean"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "sha1": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "signer": {
+            "type": "string"
+          },
+          "signerHash": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Indicator": {
+        "properties": {
+          "action": {
+            "enum": [
+              "Warn",
+              "Block",
+              "Audit",
+              "Alert",
+              "AlertAndBlock",
+              "BlockAndRemediate",
+              "Allowed"
+            ],
+            "type": "string"
+          },
+          "application": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdBySource": {
+            "type": "string"
+          },
+          "creationTimeDateTimeUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "expirationTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "externalID": {
+            "type": "string"
+          },
+          "generateAlert": {},
+          "id": {
+            "type": "string"
+          },
+          "indicatorType": {
+            "enum": [
+              "FileSha1",
+              "FileSha256",
+              "FileMd5",
+              "CertificateThumbprint",
+              "IpAddress",
+              "DomainName",
+              "Url"
+            ],
+            "type": "string"
+          },
+          "indicatorValue": {
+            "type": "string"
+          },
+          "lastUpdateTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastUpdatedBy": {
+            "type": "string"
+          },
+          "rbacGroupIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rbacGroupNames": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "recommendedActions": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "Informational",
+              "Low",
+              "Medium",
+              "High"
+            ],
+            "type": "string"
+          },
+          "sourceType": {},
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Machine": {
+        "properties": {
+          "aadDeviceId": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "computerDnsName": {
+            "type": "string"
+          },
+          "deviceValue": {
+            "enum": [
+              "Normal",
+              "Low",
+              "High"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "exposureLevel": {
+            "enum": [
+              "None",
+              "Low",
+              "Medium",
+              "High"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "firstSeen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "healthStatus": {
+            "enum": [
+              "Active",
+              "Inactive",
+              "ImpairedCommunication",
+              "NoSensorData",
+              "NoSensorDataImpairedCommunication",
+              "Unknown"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ipAddresses": {
+            "items": {},
+            "type": "array"
+          },
+          "lastExternalIpAddress": {
+            "type": "string"
+          },
+          "lastIpAddress": {
+            "type": "string"
+          },
+          "lastSeen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "machineTags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "onboardingstatus": {
+            "enum": [
+              "onboarded",
+              "CanBeOnboarded",
+              "Unsupported",
+              "InsufficientInfo"
+            ],
+            "type": "string"
+          },
+          "osArchitecture": {
+            "enum": [
+              "32-bit",
+              "64-bit"
+            ],
+            "type": "string"
+          },
+          "osBuild": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "osPlatform": {
+            "type": "string"
+          },
+          "osProcessor": {
+            "type": "string"
+          },
+          "rbacGroupId": {
+            "type": "string"
+          },
+          "rbacGroupName": {
+            "type": "string"
+          },
+          "riskScore": {
+            "enum": [
+              "None",
+              "Informational",
+              "Low",
+              "Medium",
+              "High"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MachineAction": {
+        "properties": {
+          "cancellationComment": {
+            "type": "string"
+          },
+          "cancellationDateTimeUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "cancellationRequestor": {
+            "type": "string"
+          },
+          "commands": {
+            "items": {},
+            "type": "array"
+          },
+          "computerDnsName": {
+            "type": "string"
+          },
+          "creationDateTimeUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "externalID": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lastUpdateDateTimeUtc": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "machineId": {
+            "type": "string"
+          },
+          "relatedFileInfo": {
+            "type": "object"
+          },
+          "requestSource": {
+            "type": "string"
+          },
+          "requestor": {
+            "type": "string"
+          },
+          "requestorComment": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "Pending",
+              "InProgress",
+              "Succeeded",
+              "Failed",
+              "TimeOut",
+              "Cancelled"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "RunAntiVirusScan",
+              "Offboard",
+              "LiveResponse",
+              "CollectInvestigationPackage",
+              "Isolate",
+              "Unisolate",
+              "StopAndQuarantineFile",
+              "RestrictCodeExecution",
+              "UnrestrictCodeExecution"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Vulnerability": {
+        "properties": {
+          "cveSupportability": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "cvssV3": {
+            "type": "number"
+          },
+          "cvssVector": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "epss": {
+            "type": "number"
+          },
+          "exploitInKit": {
+            "type": "boolean"
+          },
+          "exploitTypes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "exploitUris": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "exploitVerified": {
+            "type": "boolean"
+          },
+          "exposedMachines": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "publicExploit": {
+            "type": "boolean"
+          },
+          "publishedOn": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "Low",
+              "Medium",
+              "High",
+              "Critical"
+            ],
+            "type": "string"
+          },
+          "updatedOn": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "Microsoft Defender for Endpoint API"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/api/Software/{id}/vulnerabilities": {
+      "get": {
+        "operationId": "getVulnBySoftware",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "@odata.context": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "items": {
+                        "$ref": "#/components/schemas/Vulnerability"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/deviceavinfo": {
+      "get": {
+        "operationId": "deviceHealthExportAntivirusHealthReportApi",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "$filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "$top",
+            "schema": {
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "$skip",
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "@odata.context": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "items": {
+                        "$ref": "#/components/schemas/DeviceAvInfo"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/domains/{domain}/machines": {
+      "get": {
+        "operationId": "getDomainRelatedMachines",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "domain",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "@odata.context": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "items": {
+                        "$ref": "#/components/schemas/Machine"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/domains/{domain}/stats": {
+      "get": {
+        "operationId": "getDomainStatistics",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "domain",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lookBackHours",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "@odata.context": {
+                      "type": "string"
+                    },
+                    "host": {
+                      "type": "string"
+                    },
+                    "orgFirstSeen": {
+                      "type": "string"
+                    },
+                    "orgLastSeen": {
+                      "type": "string"
+                    },
+                    "organizationPrevalence": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/files/{id}": {
+      "get": {
+        "operationId": "getFileInformation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/File"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/files/{id}/machines": {
+      "get": {
+        "operationId": "getFileRelatedMachines",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "@odata.context": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "items": {
+                        "$ref": "#/components/schemas/Machine"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/files/{id}/stats": {
+      "get": {
+        "operationId": "getFileStatistics",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lookBackHours",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "@odata.context": {
+                      "type": "string"
+                    },
+                    "globalFirstObserved": {
+                      "type": "string"
+                    },
+                    "globalLastObserved": {
+                      "type": "string"
+                    },
+                    "globallyPrevalence": {
+                      "type": "integer"
+                    },
+                    "orgFirstSeen": {
+                      "type": "string"
+                    },
+                    "orgLastSeen": {
+                      "type": "string"
+                    },
+                    "organizationPrevalence": {
+                      "type": "integer"
+                    },
+                    "sha1": {
+                      "type": "string"
+                    },
+                    "topFileNames": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/indicators": {
+      "get": {
+        "operationId": "getTiIndicatorsCollection",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "$filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "$top",
+            "schema": {
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "$skip",
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "@odata.context": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "items": {
+                        "$ref": "#/components/schemas/Indicator"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "postTiIndicator",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "action": {
+                    "enum": [
+                      "Alert",
+                      "Warn",
+                      "Block",
+                      "Audit",
+                      "BlockAndRemediate",
+                      "AlertAndBlock",
+                      "Allowed"
+                    ],
+                    "type": "string"
+                  },
+                  "application": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "educateUrl": {
+                    "type": "string"
+                  },
+                  "expirationTime": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "generateAlert": {
+                    "type": "boolean"
+                  },
+                  "indicatorType": {
+                    "enum": [
+                      "FileSha1",
+                      "FileMd5",
+                      "CertificateThumbprint",
+                      "FileSha256",
+                      "IpAddress",
+                      "DomainName",
+                      "Url"
+                    ],
+                    "type": "string"
+                  },
+                  "indicatorValue": {
+                    "type": "string"
+                  },
+                  "rbacGroupNames": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "recommendedActions": {
+                    "type": "string"
+                  },
+                  "severity": {
+                    "enum": [
+                      "Informational",
+                      "Low",
+                      "Medium",
+                      "High"
+                    ],
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "indicatorValue",
+                  "indicatorType",
+                  "action",
+                  "title",
+                  "description"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Indicator"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/indicators/BatchDelete": {
+      "post": {
+        "operationId": "batchDeleteTiIndicators",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "IndicatorIds": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "IndicatorIds"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/indicators/import": {
+      "post": {
+        "operationId": "importTiIndicators",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "Indicators": {
+                    "items": {
+                      "$ref": "#/components/schemas/Indicator"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "Indicators"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "value": {
+                      "items": {
+                        "properties": {
+                          "failureReason": {
+                            "nullable": true
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "indicator": {
+                            "type": "string"
+                          },
+                          "isFailed": {
+                            "type": "boolean"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/indicators/{id}": {
+      "delete": {
+        "operationId": "deleteTiIndicatorById",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ips/{ip}/stats": {
+      "get": {
+        "operationId": "getIpStatistics",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ip",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lookBackHours",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "@odata.context": {
+                      "type": "string"
+                    },
+                    "ipAddress": {
+                      "type": "string"
+                    },
+                    "orgFirstSeen": {
+                      "type": "string"
+                    },
+                    "orgLastSeen": {
+                      "type": "string"
+                    },
+                    "organizationPrevalence": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/libraryfiles": {
+      "get": {
+        "operationId": "listLibraryFiles",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "@odata.context": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "items": {
+                        "properties": {
+                          "createdBy": {
+                            "type": "string"
+                          },
+                          "creationTime": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "fileName": {
+                            "type": "string"
+                          },
+                          "hasParameters": {
+                            "type": "boolean"
+                          },
+                          "lastUpdatedTime": {
+                            "type": "string"
+                          },
+                          "parametersDescription": {
+                            "type": "string"
+                          },
+                          "sha256": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/machineactions": {
+      "get": {
+        "operationId": "getMachineactionsCollection",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "$filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "$top",
+            "schema": {
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "$skip",
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "@odata.context": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "items": {
+                        "$ref": "#/components/schemas/MachineAction"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/machineactions/{machineActionId}/GetLiveResponseResultDownloadLink(index={commandIndex})": {
+      "get": {
+        "operationId": "getLiveResponseResult",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "machineActionId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "commandIndex",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "@odata.context": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/machineactions/{machineActionId}/getPackageUri": {
+      "get": {
+        "operationId": "getPackageSasUri",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "machineActionId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "@odata.context": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/machineactions/{machineactionid}/cancel": {
+      "post": {
+        "operationId": "cancelMachineAction",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "machineactionid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "Comment": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineAction"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/machines": {
+      "get": {
+        "operationId": "getMachines",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "$filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "$top",
+            "schema": {
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "$skip",
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "@odata.context": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "items": {
+                        "$ref": "#/components/schemas/Machine"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/machines/{id}": {
+      "get": {
+        "operationId": "getMachineById",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Machine"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/machines/{id}/StopAndQuarantineFile": {
+      "post": {
+        "operationId": "stopAndQuarantineFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "Comment": {
+                    "type": "string"
+                  },
+                  "Sha1": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Comment",
+                  "Sha1"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineAction"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/machines/{id}/collectInvestigationPackage": {
+      "post": {
+        "operationId": "collectInvestigationPackage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "Comment": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Comment"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineAction"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/machines/{id}/isolate": {
+      "post": {
+        "operationId": "isolateMachine",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "Comment": {
+                    "type": "string"
+                  },
+                  "IsolationType": {
+                    "enum": [
+                      "Full",
+                      "Selective",
+                      "UnManagedDevice"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Comment"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineAction"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/machines/{id}/logonusers": {
+      "get": {
+        "operationId": "getMachineLogOnUsers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "@odata.context": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "items": {
+                        "properties": {
+                          "accountDomain": {
+                            "type": "string"
+                          },
+                          "accountName": {
+                            "type": "string"
+                          },
+                          "firstSeen": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "isDomainAdmin": {
+                            "type": "boolean"
+                          },
+                          "isOnlyNetworkUser": {
+                            "type": "boolean"
+                          },
+                          "lastSeen": {
+                            "type": "string"
+                          },
+                          "logonTypes": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/machines/{id}/restrictCodeExecution": {
+      "post": {
+        "operationId": "restrictCodeExecution",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "Comment": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Comment"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineAction"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/machines/{id}/runAntiVirusScan": {
+      "post": {
+        "operationId": "runAvScan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "Comment": {
+                    "type": "string"
+                  },
+                  "ScanType": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Comment",
+                  "ScanType"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineAction"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/machines/{id}/tags": {
+      "post": {
+        "operationId": "addOrRemoveMachineTags",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "Action": {
+                    "enum": [
+                      "Add",
+                      "Remove"
+                    ],
+                    "type": "string"
+                  },
+                  "Value": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Value",
+                  "Action"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Machine"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/machines/{id}/unisolate": {
+      "post": {
+        "operationId": "unisolateMachine",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "Comment": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Comment"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineAction"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/machines/{id}/unrestrictCodeExecution": {
+      "post": {
+        "operationId": "unrestrictCodeExecution",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "Comment": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Comment"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineAction"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/machines/{machineId}/runliveresponse": {
+      "post": {
+        "operationId": "runLiveResponse",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "machineId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "Commands": {
+                    "items": {},
+                    "type": "array"
+                  },
+                  "Comment": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineAction"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users/{id}/machines": {
+      "get": {
+        "operationId": "getUserRelatedMachines",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "@odata.context": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "items": {
+                        "$ref": "#/components/schemas/Machine"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vulnerabilities": {
+      "get": {
+        "operationId": "getAllVulnerabilities",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "$filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "$top",
+            "schema": {
+              "maximum": 8000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "$skip",
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "@odata.context": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "items": {
+                        "$ref": "#/components/schemas/Vulnerability"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://api.security.microsoft.com"
+    },
+    {
+      "url": "https://us.api.security.microsoft.com"
+    },
+    {
+      "url": "https://eu.api.security.microsoft.com"
+    },
+    {
+      "url": "https://uk.api.security.microsoft.com"
+    },
+    {
+      "url": "https://au.api.security.microsoft.com"
+    },
+    {
+      "url": "https://swa.api.security.microsoft.com"
+    },
+    {
+      "url": "https://ina.api.security.microsoft.com"
+    },
+    {
+      "url": "https://aea.api.security.microsoft.com"
+    },
+    {
+      "url": "https://api.securitycenter.microsoft.com"
+    },
+    {
+      "url": "https://api-gcc.securitycenter.microsoft.us"
+    },
+    {
+      "url": "https://api-gov.securitycenter.microsoft.us"
+    }
+  ]
+}

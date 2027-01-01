@@ -1,0 +1,32 @@
+{
+  "batchSubmitIndicators": {
+    "input": {
+      "indicators": [
+        {
+          "indicatorValue": "192.0.2.10",
+          "indicatorType": "IpAddress",
+          "action": "Block",
+          "title": "Known bad IP",
+          "description": "Seen in an incident"
+        }
+      ]
+    }
+  },
+  "listVulnerabilities": {
+    "input": [
+      {},
+      {
+        "softwareId": "microsoft-_-windows_10"
+      }
+    ]
+  },
+  "submitIndicator": {
+    "input": {
+      "indicatorValue": "192.0.2.10",
+      "indicatorType": "IpAddress",
+      "action": "Block",
+      "title": "Known bad IP",
+      "description": "Seen in an incident"
+    }
+  }
+}

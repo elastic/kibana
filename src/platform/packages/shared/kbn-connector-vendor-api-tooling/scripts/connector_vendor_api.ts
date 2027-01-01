@@ -513,12 +513,15 @@ run(
                      or an introspection result, mcp, whose url serves a tools/list result, or
                      openrpc, whose url serves an OpenRPC document. Or a JSON-RPC reference with a
                      page per method, whose url the --pages are relative to: zabbix-html or
-                     bitdefender-html. Kept in manifest.json.
+                     bitdefender-html. Or a reference with a page per operation, whose url is the
+                     folder the --pages are relative to: tenable-sc-html, qualys-reference-html or
+                     learn-markdown (Microsoft Learn). Kept in manifest.json.
         --endpoint   name=url the connector calls for a graphql, mcp or JSON-RPC source;
                      repeatable. Kept in manifest.json.
         --pages      name=prefix of the reference pages to fetch, absolute or relative to the
                      index, such as an API group's folder; or for a JSON-RPC reference, the page
-                     of a method the connector calls, such as host/get. Repeatable. Kept in
+                     of a method the connector calls, such as host/get; or for a reference with a
+                     page per operation, the page of an operation, such as get-machines. Repeatable. Kept in
                      manifest.json.
         --tool       name=url of one tool document of an mcp source, absolute or relative to its
                      url, for a vendor that publishes a document per tool rather than a tools/list

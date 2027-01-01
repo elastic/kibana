@@ -1,0 +1,353 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "$skip",
+            "sizeParam": "$top"
+          },
+          "response": {
+            "itemsPath": "value"
+          },
+          "style": "offset"
+        },
+        "path": "/api/machines",
+        "source": "docs"
+      }
+    ],
+    "batchDeleteIndicators": [
+      {
+        "method": "post",
+        "path": "/api/indicators/BatchDelete",
+        "source": "docs"
+      }
+    ],
+    "batchSubmitIndicators": [
+      {
+        "method": "post",
+        "path": "/api/indicators/import",
+        "source": "docs"
+      }
+    ],
+    "cancelAction": [
+      {
+        "method": "post",
+        "path": "/api/machineactions/{machineactionid}/cancel",
+        "source": "docs"
+      }
+    ],
+    "collectInvestigationPackage": [
+      {
+        "method": "post",
+        "path": "/api/machines/{id}/collectInvestigationPackage",
+        "source": "docs"
+      }
+    ],
+    "deleteIndicator": [
+      {
+        "method": "delete",
+        "path": "/api/indicators/{id}",
+        "source": "docs"
+      }
+    ],
+    "getActionResults": [
+      {
+        "method": "get",
+        "path": "/api/machineactions/{machineActionId}/GetLiveResponseResultDownloadLink(index={commandIndex})",
+        "source": "docs"
+      }
+    ],
+    "getActions": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "$skip",
+            "sizeParam": "$top"
+          },
+          "response": {
+            "itemsPath": "value"
+          },
+          "style": "offset"
+        },
+        "path": "/api/machineactions",
+        "source": "docs"
+      }
+    ],
+    "getAgentDetails": [
+      {
+        "method": "get",
+        "path": "/api/machines/{id}",
+        "source": "docs"
+      }
+    ],
+    "getAgentList": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "$skip",
+            "sizeParam": "$top"
+          },
+          "response": {
+            "itemsPath": "value"
+          },
+          "style": "offset"
+        },
+        "path": "/api/machines",
+        "source": "docs"
+      }
+    ],
+    "getDeviceAvHealth": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "$skip",
+            "sizeParam": "$top"
+          },
+          "response": {
+            "itemsPath": "value"
+          },
+          "style": "offset"
+        },
+        "path": "/api/deviceavinfo",
+        "source": "docs"
+      }
+    ],
+    "getDomainDevices": [
+      {
+        "method": "get",
+        "path": "/api/domains/{domain}/machines",
+        "source": "docs"
+      }
+    ],
+    "getDomainPrevalence": [
+      {
+        "method": "get",
+        "path": "/api/domains/{domain}/stats",
+        "source": "docs"
+      }
+    ],
+    "getFile": [
+      {
+        "method": "post",
+        "path": "/api/machines/{machineId}/runliveresponse",
+        "source": "docs"
+      }
+    ],
+    "getFileDevices": [
+      {
+        "method": "get",
+        "path": "/api/files/{id}/machines",
+        "source": "docs"
+      }
+    ],
+    "getFileInfo": [
+      {
+        "method": "get",
+        "path": "/api/files/{id}",
+        "source": "docs"
+      }
+    ],
+    "getFilePrevalence": [
+      {
+        "method": "get",
+        "path": "/api/files/{id}/stats",
+        "source": "docs"
+      }
+    ],
+    "getInvestigationUri": [
+      {
+        "method": "get",
+        "path": "/api/machineactions/{machineActionId}/getPackageUri",
+        "source": "docs"
+      }
+    ],
+    "getIpPrevalence": [
+      {
+        "method": "get",
+        "path": "/api/ips/{ip}/stats",
+        "source": "docs"
+      }
+    ],
+    "getLibraryFiles": [
+      {
+        "method": "get",
+        "path": "/api/libraryfiles",
+        "source": "docs"
+      }
+    ],
+    "getMachineUsers": [
+      {
+        "method": "get",
+        "path": "/api/machines/{id}/logonusers",
+        "source": "docs"
+      }
+    ],
+    "getUserDevices": [
+      {
+        "method": "get",
+        "path": "/api/users/{id}/machines",
+        "source": "docs"
+      }
+    ],
+    "isolateHost": [
+      {
+        "method": "post",
+        "path": "/api/machines/{id}/isolate",
+        "source": "docs"
+      }
+    ],
+    "listIndicators": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "$skip",
+            "sizeParam": "$top"
+          },
+          "response": {
+            "itemsPath": "value"
+          },
+          "style": "offset"
+        },
+        "path": "/api/indicators",
+        "source": "docs"
+      }
+    ],
+    "listVulnerabilities": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "$skip",
+            "sizeParam": "$top"
+          },
+          "response": {
+            "itemsPath": "value"
+          },
+          "style": "offset"
+        },
+        "path": "/api/Software/{id}/vulnerabilities",
+        "source": "docs"
+      },
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "$skip",
+            "sizeParam": "$top"
+          },
+          "response": {
+            "itemsPath": "value"
+          },
+          "style": "offset"
+        },
+        "path": "/api/vulnerabilities",
+        "source": "docs"
+      }
+    ],
+    "releaseHost": [
+      {
+        "method": "post",
+        "path": "/api/machines/{id}/unisolate",
+        "source": "docs"
+      }
+    ],
+    "removeAppRestriction": [
+      {
+        "method": "post",
+        "path": "/api/machines/{id}/unrestrictCodeExecution",
+        "source": "docs"
+      }
+    ],
+    "restrictAppExecution": [
+      {
+        "method": "post",
+        "path": "/api/machines/{id}/restrictCodeExecution",
+        "source": "docs"
+      }
+    ],
+    "runAntivirusScan": [
+      {
+        "method": "post",
+        "path": "/api/machines/{id}/runAntiVirusScan",
+        "source": "docs"
+      }
+    ],
+    "runScript": [
+      {
+        "method": "post",
+        "path": "/api/machines/{machineId}/runliveresponse",
+        "source": "docs"
+      }
+    ],
+    "stopAndQuarantineFile": [
+      {
+        "method": "post",
+        "path": "/api/machines/{id}/StopAndQuarantineFile",
+        "source": "docs"
+      }
+    ],
+    "submitIndicator": [
+      {
+        "method": "post",
+        "path": "/api/indicators",
+        "source": "docs"
+      }
+    ],
+    "updateMachineTag": [
+      {
+        "method": "post",
+        "path": "/api/machines/{id}/tags",
+        "source": "docs"
+      }
+    ]
+  },
+  "sources": {
+    "docs": {
+      "fetchedAt": "2027-01-01T10:09:45.564Z",
+      "format": "learn-markdown",
+      "pages": [
+        "get-machines",
+        "find-machines-by-ip",
+        "get-machine-by-id",
+        "get-machine-log-on-users",
+        "device-health-export-antivirus-health-report-api",
+        "isolate-machine",
+        "unisolate-machine",
+        "run-live-response",
+        "list-library-files",
+        "run-av-scan",
+        "collect-investigation-package",
+        "stop-and-quarantine-file",
+        "restrict-code-execution",
+        "unrestrict-code-execution",
+        "add-or-remove-machine-tags",
+        "get-machineactions-collection",
+        "get-machineaction-object",
+        "get-live-response-result",
+        "cancel-machine-action",
+        "get-package-sas-uri",
+        "get-file-information",
+        "get-file-statistics",
+        "get-file-related-machines",
+        "get-ip-statistics",
+        "get-domain-statistics",
+        "get-domain-related-machines",
+        "get-user-related-machines",
+        "get-all-vulnerabilities",
+        "get-vuln-by-software",
+        "get-ti-indicators-collection",
+        "post-ti-indicator",
+        "delete-ti-indicator-by-id",
+        "import-ti-indicators",
+        "batch-delete-ti-indicators"
+      ],
+      "url": "https://learn.microsoft.com/en-us/defender-endpoint/api/"
+    }
+  }
+}
