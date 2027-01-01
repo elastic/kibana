@@ -148,11 +148,12 @@ export const useImageUpload = ({
         reportEvent: services.analytics.reportEvent,
         abortSignal: controller.signal,
         getImageUrl: (fileId) =>
-          attachmentsService.getAttachmentUiDefinition(AttachmentType.image)?.getThumbnail?.({
-            id: fileId,
-            type: AttachmentType.image,
-            data: { file_id: fileId },
-          }),
+          attachmentsService
+            .getAttachmentUiDefinition(AttachmentType.image)
+            ?.getThumbnail?.(
+              { id: fileId, type: AttachmentType.image, data: { file_id: fileId } },
+              { conversationId }
+            ),
       })
         .then((success) => {
           // A name can be reused after this upload was aborted and removed.
@@ -175,6 +176,7 @@ export const useImageUpload = ({
       attachmentsService,
       modelSupportsImages,
       forgetUpload,
+      conversationId,
     ]
   );
 

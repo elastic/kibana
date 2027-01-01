@@ -22,6 +22,7 @@ import type { Attachment } from '@kbn/agent-builder-common/attachments';
 import { AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
 import { getEbtProps } from '@kbn/ebt-click';
 import { useAgentBuilderServices } from '../../../hooks/use_agent_builder_service';
+import { useConversationId } from '../../../context/conversation/use_conversation_id';
 import { getFileAttachmentInfo } from './file_type';
 import { FileAttachmentPill } from './file_attachment_pill';
 import { ThumbnailAttachmentPill } from './thumbnail_attachment_pill';
@@ -46,13 +47,14 @@ export const AttachmentPill: React.FC<AttachmentPillProps> = ({
   isLoading = false,
 }) => {
   const { attachmentsService } = useAgentBuilderServices();
+  const conversationId = useConversationId();
   const { euiTheme } = useEuiTheme();
   const uiDefinition = attachmentsService.getAttachmentUiDefinition(attachment.type);
   const [isHovered, setIsHovered] = useState(false);
 
   const canRemoveAttachment = Boolean(onRemoveAttachment);
   const label = uiDefinition?.getLabel(attachment) ?? attachment.type;
-  const thumbnailUrl = uiDefinition?.getThumbnail?.(attachment);
+  const thumbnailUrl = uiDefinition?.getThumbnail?.(attachment, { conversationId });
 
   if (thumbnailUrl) {
     return (

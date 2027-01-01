@@ -9,10 +9,7 @@ import React from 'react';
 import { EMPTY } from 'rxjs';
 import { EuiCodeBlock, EuiPanel, EuiText } from '@elastic/eui';
 import { agentBuilderDefaultAgentId, type AgentDefinition } from '@kbn/agent-builder-common';
-import {
-  AttachmentType,
-  CHAT_ATTACHMENT_IMAGES_FILE_KIND,
-} from '@kbn/agent-builder-common/attachments';
+import { AttachmentType } from '@kbn/agent-builder-common/attachments';
 import type {
   ImageAttachmentData,
   BinaryAttachmentData,
@@ -27,6 +24,7 @@ import { AttachmentsService } from '../../services/attachments';
 import { ConversationEventsService } from '../../services/conversation_events';
 import type { AgentBuilderInternalService } from '../../services/types';
 import { createStorybookKibanaServices } from './kibana_services';
+import { getChatFilePath } from '../../../common/chat_files';
 
 const noOp = () => {};
 
@@ -75,13 +73,13 @@ type StorybookImageAttachment = UnknownAttachment & { data: ImageAttachmentData 
 const storybookImageAttachmentDefinition: AttachmentUIDefinition<StorybookImageAttachment> = {
   getLabel: (attachment) => attachment.data.name ?? 'Image',
   getIcon: () => 'image',
-  getThumbnail: (attachment) => {
+  getThumbnail: (attachment, context) => {
     const { file_id: fileId } = attachment.data;
     if (!fileId) return undefined;
     return (
       storybookFileBlobUrls.get(fileId) ??
       kibanaServices.http.basePath.prepend(
-        `/api/files/files/${CHAT_ATTACHMENT_IMAGES_FILE_KIND}/${fileId}/blob`
+        getChatFilePath({ fileId, conversationId: context?.conversationId })
       )
     );
   },

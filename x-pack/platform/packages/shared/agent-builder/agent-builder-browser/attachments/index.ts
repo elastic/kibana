@@ -9,6 +9,7 @@ export type {
   AttachmentUIDefinition,
   AttachmentServiceStartContract,
   AttachmentRenderProps,
+  AttachmentThumbnailContext,
   ConversationDetailsRenderProps,
   CanvasRenderCallbacks,
   InlineRenderCallbacks,

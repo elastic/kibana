@@ -21,6 +21,11 @@ import type { AttachmentBoundedTool } from './tools';
  */
 export interface AttachmentValidateContext {
   request: KibanaRequest;
+  /**
+   * True when a person already sent this input and it was checked then, as when an agent run
+   * loads the message again. Checks about who adds the attachment are skipped.
+   */
+  inputAlreadyAuthorized?: boolean;
 }
 
 /**
@@ -144,6 +149,11 @@ export interface AttachmentResolveContext extends AttachmentFormatContext {
    * Saved objects client scoped to the current user.
    */
   savedObjectsClient: SavedObjectsClientContract;
+  /**
+   * True when a person already sent this input and it was checked then, as when an agent run
+   * loads the message again. Checks about who adds the attachment are skipped.
+   */
+  inputAlreadyAuthorized?: boolean;
 }
 
 /**

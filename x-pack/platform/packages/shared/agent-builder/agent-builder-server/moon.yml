@@ -22,6 +22,7 @@ dependsOn:
   - '@kbn/utility-types'
   - '@kbn/core-elasticsearch-server'
   - '@kbn/core-http-server'
+  - '@kbn/core-security-server'
   - '@kbn/agent-builder-common'
   - '@kbn/inference-common'
   - '@kbn/logging'

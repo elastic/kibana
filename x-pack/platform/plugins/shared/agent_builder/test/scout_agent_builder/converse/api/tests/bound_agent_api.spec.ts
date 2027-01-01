@@ -11,6 +11,7 @@ import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { createLlmProxy, type LlmProxy } from '@kbn/ftr-llm-proxy';
 import { AgentAccessControlMode, ConversationAccessControlMode } from '@kbn/agent-builder-common';
+import { CHAT_ATTACHMENT_IMAGES_FILE_KIND } from '@kbn/agent-builder-common/attachments';
 import type {
   AgentDefinitionWithPermissions,
   ListAgentResponse,
@@ -55,6 +56,9 @@ const BIND_TEST_PATH = (id: string) =>
   `/internal/agent_builder_test/agents/${encodeURIComponent(id)}/service_account`;
 const WORKLOADS_PATH = (serviceAccountId: string) =>
   `${SERVICE_ACCOUNTS_PATH}/${encodeURIComponent(serviceAccountId)}/workloads`;
+const IMAGES_PATH = `/api/files/files/${CHAT_ATTACHMENT_IMAGES_FILE_KIND}`;
+const PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
 const basicAuthHeader = (username: string, password: string): Record<string, string> => ({
   Authorization: `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`,
@@ -431,6 +435,70 @@ apiTest.describe(
         expect(conversation.rounds).toHaveLength(2);
         expect(toolStep).toContain(marker);
         expect(conversation.user).toMatchObject({ username: editor.username });
+      }
+    );
+
+    apiTest(
+      'gives the model an image the caller attached, in a run as the service account',
+      async ({ apiClient }) => {
+        const editorHeaders = { ...COMMON_HEADERS, ...asEditor };
+        const created = await apiClient.post(IMAGES_PATH, {
+          headers: editorHeaders,
+          body: { name: 'pixel', mimeType: 'image/png' },
+          responseType: 'json',
+        });
+        expect(created).toHaveStatusCode(200);
+        const fileId = (created.body as { file: { id: string } }).file.id;
+
+        try {
+          const uploaded = await apiClient.put(`${IMAGES_PATH}/${fileId}/blob`, {
+            headers: { ...editorHeaders, 'Content-Type': 'image/png' },
+            body: Buffer.from(PNG_BASE64, 'base64'),
+            responseType: 'json',
+          });
+          expect(uploaded).toHaveStatusCode(200);
+
+          mockTitleGeneration(llmProxy, 'Image run');
+          mockAgentToolCall({
+            llmProxy,
+            toolName: 'attachments_read',
+            toolArg: { attachment_id: 'user-image' },
+          });
+          mockFinalAnswer(llmProxy, 'a pixel');
+
+          const res = await postConverse(
+            apiClient,
+            asEditor,
+            {
+              agent_id: agentId,
+              input: 'what is in the image?',
+              connector_id: connectorId,
+              attachments: [
+                {
+                  id: 'user-image',
+                  type: 'image',
+                  data: { file_id: fileId, name: 'pixel.png', mime_type: 'image/png' },
+                },
+              ],
+            },
+            'task_manager'
+          );
+          expect(res, JSON.stringify(res.body)).toHaveStatusCode(200);
+          await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
+          conversationIds.push((res.body as { conversation_id: string }).conversation_id);
+
+          // An image the run can't read is dropped with a notice, so only its bytes prove it was read.
+          const sentImage = llmProxy.interceptedRequests.some(({ requestBody }) =>
+            JSON.stringify(requestBody.messages).includes(PNG_BASE64)
+          );
+          expect(sentImage).toBe(true);
+        } finally {
+          await apiClient.delete('/api/files/blobs', {
+            headers: { ...COMMON_HEADERS, ...adminCredentials.apiKeyHeader },
+            body: { ids: [fileId] },
+            responseType: 'json',
+          });
+        }
       }
     );
 

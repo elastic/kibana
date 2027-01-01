@@ -18,6 +18,7 @@
   "kbn_references": [
     "@kbn/isomer-components",
     "@kbn/core",
+    "@kbn/core-http-common",
     "@kbn/datemath",
     "@kbn/alerting-plugin",
     "@kbn/logging",
