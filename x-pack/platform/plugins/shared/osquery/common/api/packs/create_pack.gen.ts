@@ -19,7 +19,6 @@ import { z, lazySchema, isoDateTime } from '@kbn/zod/v4';
 import {
   PackName,
   PackDescriptionOrUndefined,
-  EnabledOrUndefined,
   PolicyIdsOrUndefined,
   Shards,
   ObjectQueriesInput,
@@ -30,6 +29,7 @@ import {
   ResultType,
   PackPlatform,
   ObjectQueries,
+  EnabledOrUndefined,
   MinOsqueryVersion,
 } from '../model/schema/common_attributes.gen';
 
@@ -37,7 +37,16 @@ export const CreatePacksRequestBody = lazySchema(() =>
   z.object({
     name: PackName.optional(),
     description: PackDescriptionOrUndefined.optional(),
-    enabled: EnabledOrUndefined.optional(),
+    /**
+     * Enables the pack. A pack left with no target agent policies is stored disabled, except a global (`*`) pack.
+     */
+    enabled: z
+      .boolean()
+      .nullable()
+      .optional()
+      .describe(
+        'Enables the pack. A pack left with no target agent policies is stored disabled, except a global (`*`) pack.'
+      ),
     policy_ids: PolicyIdsOrUndefined.optional(),
     shards: Shards.optional(),
     queries: ObjectQueriesInput.optional(),

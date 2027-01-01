@@ -111,7 +111,7 @@ export const createPackRoute = (router: IRouter, osqueryContext: OsqueryAppConte
           name,
           description,
           queries: rawQueries,
-          enabled,
+          enabled: rawEnabled,
           policy_ids,
           shards = {},
           // Pack-level schedule fields (PR C). Stripped when the feature
@@ -194,6 +194,11 @@ export const createPackRoute = (router: IRouter, osqueryContext: OsqueryAppConte
             body: `The following policy ids are invalid: ${invalidPolicies.join(', ')}`,
           });
         }
+
+        // A pack with no target policies is stored disabled, even if `enabled: true` was
+        // sent (#288929). Global (`*`) packs are exempt.
+        const isGlobalPack = Boolean(shards['*']);
+        const enabled = rawEnabled && (isGlobalPack || policiesList.length > 0);
 
         const agentPolicies = await agentPolicyService?.getByIds(spaceScopedClient, policiesList);
 

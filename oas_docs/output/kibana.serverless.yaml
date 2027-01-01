@@ -217522,7 +217522,10 @@ components:
         description:
           $ref: '#/components/schemas/Security_Osquery_API_PackDescriptionOrUndefined'
         enabled:
-          $ref: '#/components/schemas/Security_Osquery_API_EnabledOrUndefined'
+          description: Enables the pack. A pack left with no target agent policies is stored disabled, except a global (`*`) pack.
+          example: true
+          nullable: true
+          type: boolean
         interval:
           $ref: '#/components/schemas/Security_Osquery_API_PackInterval'
         min_osquery_version:
@@ -219251,7 +219254,10 @@ components:
         description:
           $ref: '#/components/schemas/Security_Osquery_API_PackDescriptionOrUndefined'
         enabled:
-          $ref: '#/components/schemas/Security_Osquery_API_EnabledOrUndefined'
+          description: Enables the pack. A pack left with no target agent policies is stored disabled, except a global (`*`) pack.
+          example: true
+          nullable: true
+          type: boolean
         interval:
           $ref: '#/components/schemas/Security_Osquery_API_PackIntervalOrUndefined'
         min_osquery_version:

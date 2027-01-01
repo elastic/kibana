@@ -62,7 +62,7 @@ export const useUpdatePack = ({ withRedirect, options }: UseUpdatePackProps) => 
       onError: (error) => {
         setErrorToast(error, { title: error?.body?.error, toastMessage: error?.body?.message });
       },
-      onSuccess: (response, { id }) => {
+      onSuccess: (response, { id, enabled }) => {
         queryClient.invalidateQueries([PACKS_ID]);
         // Also the single pack: usePack keeps previous data, so the edit page
         // would otherwise show pre-update queries until a hard reload.
@@ -79,6 +79,20 @@ export const useUpdatePack = ({ withRedirect, options }: UseUpdatePackProps) => 
             },
           })
         );
+        // The server stores a pack with no policies disabled, even when it was sent enabled.
+        if (enabled && response?.data?.enabled === false) {
+          toasts.addWarning({
+            title: i18n.translate('xpack.osquery.pack.deactivatedNoPoliciesToast.title', {
+              defaultMessage: 'Pack "{packName}" was deactivated',
+              values: { packName: response.data.name ?? '' },
+            }),
+            text: i18n.translate('xpack.osquery.pack.deactivatedNoPoliciesToast.text', {
+              defaultMessage:
+                'A pack needs at least one agent policy to be active. Assign a policy and enable it again from the packs list.',
+            }),
+          });
+        }
+
         addSharedIntegrationWarningToasts({
           warnings: response?.warnings,
           packId: id,

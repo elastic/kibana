@@ -35,7 +35,10 @@ components:
         description:
           $ref: '../model/schema/common_attributes.schema.yaml#/components/schemas/PackDescriptionOrUndefined'
         enabled:
-          $ref: '../model/schema/common_attributes.schema.yaml#/components/schemas/EnabledOrUndefined'
+          description: 'Enables the pack. A pack left with no target agent policies is stored disabled, except a global (`*`) pack.'
+          example: true
+          type: boolean
+          nullable: true
         policy_ids:
           $ref: '../model/schema/common_attributes.schema.yaml#/components/schemas/PolicyIdsOrUndefined'
         shards:

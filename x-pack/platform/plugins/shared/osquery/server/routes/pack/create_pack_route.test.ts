@@ -208,6 +208,66 @@ describe('createPackRoute', () => {
     });
   });
 
+  describe('zero-policy auto-deactivation', () => {
+    const runCreate = async (
+      body: Record<string, unknown>,
+      { withIntegrations = true }: { withIntegrations?: boolean } = {}
+    ) => {
+      const packagePolicyUpdate = jest.fn().mockResolvedValue({});
+      const { mockClient } = setupRoute({
+        agentPolicies: withIntegrations ? [{ id: 'policy-1', name: 'policy-1' }] : [],
+        packagePolicies: withIntegrations
+          ? [osqueryPackagePolicy({ id: 'package-policy-1', policy_ids: ['policy-1'] })]
+          : [],
+        packagePolicyUpdate,
+      });
+      const request = httpServerMock.createKibanaRequest({
+        body: { name: 'my-pack', queries: {}, ...body },
+      });
+      const response = httpServerMock.createResponseFactory();
+      await routeHandler(buildMockContext() as Parameters<RequestHandler>[0], request, response);
+
+      expect(response.ok).toHaveBeenCalledTimes(1);
+      const responseBody = response.ok.mock.calls[0][0]?.body as { data: { enabled?: boolean } };
+      const storedAttributes = mockClient.create.mock.calls[0][1] as { enabled?: boolean };
+
+      return { responseBody, storedAttributes, packagePolicyUpdate };
+    };
+
+    it('stores an enabled pack with no policies as disabled', async () => {
+      const { responseBody, storedAttributes, packagePolicyUpdate } = await runCreate({
+        enabled: true,
+        policy_ids: [],
+        shards: {},
+      });
+
+      expect(storedAttributes.enabled).toBe(false);
+      expect(responseBody.data.enabled).toBe(false);
+      expect(packagePolicyUpdate).not.toHaveBeenCalled();
+    });
+
+    it('leaves `enabled` unset when it is omitted on a pack with no policies', async () => {
+      const { responseBody, storedAttributes, packagePolicyUpdate } = await runCreate({
+        policy_ids: [],
+      });
+
+      expect(storedAttributes.enabled).toBeUndefined();
+      expect(responseBody.data.enabled).toBeUndefined();
+      expect(packagePolicyUpdate).not.toHaveBeenCalled();
+    });
+
+    it('keeps an enabled global pack enabled when no Osquery integrations exist yet', async () => {
+      const { responseBody, storedAttributes, packagePolicyUpdate } = await runCreate(
+        { enabled: true, policy_ids: [], shards: { '*': 100 } },
+        { withIntegrations: false }
+      );
+
+      expect(storedAttributes.enabled).toBe(true);
+      expect(responseBody.data.enabled).toBe(true);
+      expect(packagePolicyUpdate).not.toHaveBeenCalled();
+    });
+  });
+
   describe('Fleet package-policy write dedup', () => {
     it('a package policy shared by two agent policies is written exactly once', async () => {
       const packagePolicyUpdate = jest.fn().mockResolvedValue({});
