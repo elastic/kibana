@@ -706,6 +706,10 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
   ],
   [
+    '.cyberhaven',
+    lazy(() => import(/* webpackChunkName: "connectorIconCyberhaven" */ './specs/cyberhaven/icon')),
+  ],
+  [
     '.qualys',
     lazy(() => import(/* webpackChunkName: "connectorIconqualys" */ './specs/qualys/icon')),
   ],

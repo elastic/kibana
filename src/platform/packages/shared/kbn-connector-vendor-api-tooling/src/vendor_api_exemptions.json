@@ -34,6 +34,11 @@
     "apiType": "database",
     "reason": "Talks to Azure SQL Database through the mssql driver's TDS protocol, not an HTTP API"
   },
+  ".cyberhaven": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "Cyberhaven publishes its API v2 spec (Swagger 2.0) only on its documentation site behind the customer sign-in: every path of docs.cyberhaven.io redirects to a login page, and no public copy exists on the docs host, at common spec paths or in the CyberhavenInc GitHub organization. The Cyberhaven Enterprise Terms the spec cites state no terms for redistributing it, so no snapshot can be committed to record against."
+  },
   ".dynatrace": {
     "category": "temporary",
     "blockedBy": 310909,
