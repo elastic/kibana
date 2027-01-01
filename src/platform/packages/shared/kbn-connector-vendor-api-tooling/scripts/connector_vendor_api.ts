@@ -133,14 +133,17 @@ run(
     const refresh = flagsReader.boolean('refresh');
     // A new or moved spec URL changes the update-connector fixer's firewall allowlist, which the
     // lock validation checks. The drift pipeline regenerates it once for all connectors instead.
-    const syncFixerAllowedHosts = async () => {
+    // Returns the failure instead of throwing it, so that it is reported with, not instead of,
+    // the problems recording found.
+    const syncFixerAllowedHosts = async (): Promise<string[]> => {
       if (flagsReader.boolean('skip-fixer-hosts')) {
-        return;
+        return [];
       }
       try {
         await updateFixerAllowedHosts({ repoRoot: REPO_ROOT, log });
+        return [];
       } catch (error) {
-        throw createFailError(errorMessage(error));
+        return [errorMessage(error)];
       }
     };
     const sources = Object.fromEntries(
@@ -397,14 +400,15 @@ run(
         log,
       });
       log.write(output);
+      const hostProblems: string[] = [];
       if (directory && manifestUpdated) {
         log.info(
           `Added the sources to ${path.relative(REPO_ROOT, path.join(directory, MANIFEST))}`
         );
-        await syncFixerAllowedHosts();
+        hostProblems.push(...(await syncFixerAllowedHosts()));
       }
-      if (problems.length > 0) {
-        throw createFailError(problems.join('\n'));
+      if (problems.length > 0 || hostProblems.length > 0) {
+        throw createFailError([...problems, ...hostProblems].join('\n'));
       }
       return;
     }
@@ -452,16 +456,19 @@ run(
       const relative = path.relative(REPO_ROOT, path.join(directory, file));
       log.info(`${check ? 'Out of date' : 'Updated'}: ${relative}`);
     }
-    // Before reporting problems: the manifest is written even when recording finds some
-    if (!check && changed.includes(MANIFEST)) {
-      await syncFixerAllowedHosts();
-    }
+    // The manifest is written even when recording finds problems, so its hosts are synced too
+    const hostProblems = !check && changed.includes(MANIFEST) ? await syncFixerAllowedHosts() : [];
     if (problems.length > 0) {
       throw createFailError(
-        `${problems.length} problem(s) recording ${id}:\n${problems
-          .map((p) => `  - ${p}`)
-          .join('\n')}`
+        [
+          `${problems.length} problem(s) recording ${id}:`,
+          ...problems.map((p) => `  - ${p}`),
+          ...hostProblems,
+        ].join('\n')
       );
+    }
+    if (hostProblems.length > 0) {
+      throw createFailError(hostProblems.join('\n'));
     }
     if (check && changed.length > 0) {
       throw createFailError(
