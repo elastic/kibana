@@ -31,6 +31,7 @@ export interface PhraseSuggestorProps {
 export interface PhraseSuggestorState {
   suggestions: string[];
   isLoading: boolean;
+  searchValue: string;
 }
 
 /**
@@ -47,6 +48,7 @@ export class PhraseSuggestorUI<T extends PhraseSuggestorProps> extends React.Com
   public state: PhraseSuggestorState = {
     suggestions: [],
     isLoading: false,
+    searchValue: '',
   };
 
   public componentDidMount() {
@@ -74,9 +76,15 @@ export class PhraseSuggestorUI<T extends PhraseSuggestorProps> extends React.Com
     );
   }
 
-  protected onSearchChange = (value: string | number | boolean) => {
-    this.setState({ isLoading: true });
-    this.updateSuggestions(`${value}`);
+  protected getSuggestions(): string[] {
+    const { searchValue, suggestions } = this.state;
+    // Keep the empty suggestion out of text searches so its display label cannot match typed text.
+    return searchValue ? suggestions.filter((suggestion) => suggestion !== '') : suggestions;
+  }
+
+  protected onSearchChange = (searchValue: string) => {
+    this.setState({ isLoading: true, searchValue });
+    this.updateSuggestions(searchValue);
   };
 
   protected updateSuggestions = debounce(async (query: string = '') => {

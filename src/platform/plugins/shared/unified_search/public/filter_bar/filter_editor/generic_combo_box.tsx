@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { EuiComboBoxOptionOption, EuiComboBoxProps } from '@elastic/eui';
+import type { EuiComboBoxOptionOption, EuiComboBoxProps, EuiThemeComputed } from '@elastic/eui';
 import { EuiComboBox, useEuiTheme } from '@elastic/eui';
 import React from 'react';
 import { genericComboBoxStyle } from './generic_combo_box.styles';
@@ -16,6 +16,9 @@ export interface GenericComboBoxProps<T> {
   options: T[];
   selectedOptions: T[];
   getLabel: (value: T) => string;
+  /** Display text when it differs from the value's identifying label. */
+  getDisplayLabel?: (value: T) => string;
+  getOptionClassName?: (value: T, theme: EuiThemeComputed) => string | undefined;
   /**
    * Returns a stable `data-test-subj` for each option.
    *
@@ -42,12 +45,26 @@ export interface GenericComboBoxProps<T> {
  * selected objects, rather than an option object.
  */
 export function GenericComboBox<T>(props: GenericComboBoxProps<T>) {
-  const { options, selectedOptions, getLabel, getOptionTestSubj, onChange, ...otherProps } = props;
+  const {
+    options,
+    selectedOptions,
+    getLabel,
+    getDisplayLabel,
+    getOptionClassName,
+    getOptionTestSubj,
+    onChange,
+    ...otherProps
+  } = props;
   const { euiTheme } = useEuiTheme();
   const labels = options.map(getLabel);
   const euiOptions: EuiComboBoxOptionOption[] = options.map((option, idx) => {
     const testSubj = getOptionTestSubj?.(option);
-    return testSubj ? { label: labels[idx], 'data-test-subj': testSubj } : { label: labels[idx] };
+    return {
+      label: getDisplayLabel ? getDisplayLabel(option) : labels[idx],
+      key: `option-${labels[idx]}`,
+      className: getOptionClassName?.(option, euiTheme),
+      ...(testSubj ? { 'data-test-subj': testSubj } : {}),
+    };
   });
   const selectedEuiOptions = selectedOptions
     .filter((option) => {
@@ -58,9 +75,9 @@ export function GenericComboBox<T>(props: GenericComboBoxProps<T>) {
     });
 
   const onComboBoxChange = (newOptions: EuiComboBoxOptionOption[]) => {
-    const newValues = newOptions.map(({ label }) => {
-      return options[labels.indexOf(label)];
-    });
+    const newValues = newOptions.map(
+      ({ key }) => options[euiOptions.findIndex((option) => option.key === key)]
+    );
     onChange(newValues);
   };
 

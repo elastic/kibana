@@ -146,6 +146,12 @@ describe('Filter editor utils', () => {
   });
 
   describe('isFilterValid', () => {
+    it('distinguishes an empty string from a missing string value', () => {
+      const field = stubFields.find(({ type }) => type === 'string');
+      expect(isFilterValid(stubIndexPattern, field, isOperator, '')).toBe(true);
+      expect(isFilterValid(stubIndexPattern, field, isOperator, undefined)).toBe(false);
+    });
+
     it('should return false if index pattern is not provided', () => {
       const isValid = isFilterValid(undefined, stubFields[0], isOperator, 'foo');
       expect(isValid).toBe(false);

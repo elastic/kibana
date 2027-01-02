@@ -99,7 +99,10 @@ export function isFilterValid(
 
   switch (operator.type) {
     case 'phrase':
-      return validateParams(params, field);
+      return (
+        (field.type !== 'string' || (params !== undefined && params !== null)) &&
+        validateParams(params, field)
+      );
     case 'phrases':
       if (!Array.isArray(params) || !params.length) {
         return false;
