@@ -76,6 +76,60 @@ To use the storage index adapter, instantiate it with an authenticated Elasticse
 ```
 
 
+### Reading and deleting by id
+
+`get` and `delete` address 1 document by `_id`. They don't depend on a refresh.
+
+- `get` is a realtime `GET` through the storage alias. It sees a document as soon as it's written, even before the next refresh.
+  - It always returns `_seq_no` and `_primary_term`, so its result can drive a versioned write.
+  - A missing document or index throws a 404 `ResponseError`.
+  - Besides `id`, it accepts only `_source`, `_source_includes` and `_source_excludes`.
+- `delete` deletes by `_id` directly. It returns `{ acknowledged: true, result: 'deleted' | 'not_found' }`.
+  - `not_found` means an unversioned delete found no document, or the alias resolves to no index.
+  - Pass `if_seq_no` and `if_primary_term` together to delete only the version you read. A stale version throws a 409.
+  - A versioned delete of a document that no longer exists also throws a 409, not `not_found`. Elasticsearch treats a missing document as a version conflict. So retrying a versioned delete that already succeeded throws a 409. If "already gone" counts as success for you, catch the 409 and check with `get`.
+- Bulk `delete` items also accept `if_seq_no` and `if_primary_term`. A stale version, or a document that no longer exists, fails that item with a 409.
+- Both need the alias to resolve to exactly 1 index, marked as the write index (`is_write_index: true`). The adapter never rolls over and always sets the flag, so that's always true unless something outside the adapter changes the alias.
+  - With more than 1 index, the adapter logs an error that names the indices, `get` fails, and `delete` and bulk `delete` throw without deleting anything.
+  - With 1 index that isn't marked as the write index, `delete` and bulk `delete` throw without deleting anything. The error names the alias and the index.
+
+`search` is near real-time: it can't see a write until the next refresh. That's 1s by default on stateful and 5s on serverless, and longer under load. Never let a search result decide a write. Read by id with `get` instead.
+
+### Safe write patterns
+
+Create once: use the record's natural key as `_id` and create with `op_type: 'create'`. The record is its own lock.
+
+```ts
+try {
+  await client.index({ id: `${spaceId}:${name}`, document, op_type: 'create' });
+} catch (error) {
+  if (!isResponseError(error) || error.statusCode !== 409) throw error;
+  // Someone else created it first. Read it with `client.get` if you need it.
+}
+```
+
+Update: read with `get`, write with the version you read, and retry from a fresh `get` on a 409.
+
+```ts
+for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+  const current = await client.get({ id });
+  try {
+    await client.index({
+      id,
+      document: change(current._source),
+      if_seq_no: current._seq_no,
+      if_primary_term: current._primary_term,
+    });
+    return;
+  } catch (error) {
+    if (!isResponseError(error) || error.statusCode !== 409) throw error;
+  }
+}
+throw new Error(`Could not update ${id}: it kept changing`);
+```
+
+Delete what you read: pass `if_seq_no` and `if_primary_term` from `get` to `delete`, or to bulk `delete` items.
+
 # Development
 
 To run integration tests locally, run `node scripts/jest_integration.js --config src/platform/packages/shared/kbn-storage-adapter/jest.integration.config.js`

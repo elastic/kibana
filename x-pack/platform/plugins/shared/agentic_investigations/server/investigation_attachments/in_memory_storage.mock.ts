@@ -15,6 +15,12 @@ interface StoredEntry<TStored> {
 }
 
 const conflict = () => Object.assign(new Error('version_conflict'), { statusCode: 409 });
+/** What the storage adapter's `get` throws for a missing document or index. */
+const notFound = () =>
+  Object.assign(new Error('resource_not_found_exception'), { statusCode: 404 });
+
+/** The only primary term the in-memory index has. */
+const PRIMARY_TERM = 1;
 
 const fieldValue = (id: string, source: object, field: string): string | undefined => {
   if (field === '_id') {
@@ -52,22 +58,52 @@ const matches = (
 
 /**
  * Just enough of the storage adapter for service tests: term / terms filters and bool
- * filter / should, versioned reads,
- * `op_type: 'create'` and `if_seq_no` conflicts, bulk deletes.
+ * filter / should, versioned reads, `op_type: 'create'` and `if_seq_no` conflicts, bulk deletes.
+ *
+ * Models the refresh lag: a search only sees refreshed writes, while `get` (real time, like the
+ * storage adapter's) sees the latest one. Writes through the storage client wait for a refresh,
+ * as the storage adapter's do by default; `put` refreshes unless told not to.
  */
 export const createInMemoryStorage = <TStored extends StoredInvestigationAttachment>() => {
   const entries = new Map<string, StoredEntry<TStored>>();
+  let refreshed = new Map<string, StoredEntry<TStored>>();
   let seqNo = 0;
+  const refresh = () => {
+    refreshed = new Map(entries);
+  };
 
   const storage: InvestigationAttachmentStorage<TStored> & {
     entries: Map<string, StoredEntry<TStored>>;
-    /** Writes as another writer would, bumping the version. */
-    put: (id: string, source: TStored) => void;
+    /**
+     * Writes as another writer would, bumping the version. With `refresh: false` the write is not
+     * searchable until the next refresh, as another writer's write whose refresh is still pending.
+     */
+    put: (id: string, source: TStored, options?: { refresh?: boolean }) => void;
+    /** Makes every write so far searchable, as an index refresh. */
+    refresh: () => void;
   } = {
     entries,
-    put: (id, source) => {
+    put: (id, source, { refresh: refreshAfter = true } = {}) => {
       entries.set(id, { source, seqNo: ++seqNo });
+      if (refreshAfter) {
+        refresh();
+      }
     },
+    refresh,
+    get: jest.fn(async ({ id }) => {
+      const entry = entries.get(id);
+      if (!entry) {
+        throw notFound();
+      }
+      return {
+        _index: '.kibana-test',
+        _id: id,
+        found: true as const,
+        _source: entry.source,
+        _seq_no: entry.seqNo,
+        _primary_term: PRIMARY_TERM,
+      };
+    }),
     search: jest.fn(async (request) => {
       if (request._source === false) {
         // Like the storage adapter, which migrates every hit's source.
@@ -75,14 +111,14 @@ export const createInMemoryStorage = <TStored extends StoredInvestigationAttachm
       }
       const filter = request.query?.bool?.filter;
       const clauses = Array.isArray(filter) ? filter : filter ? [filter] : [];
-      const hits = [...entries.entries()]
+      const hits = [...refreshed.entries()]
         .filter(([id, { source }]) => clauses.every((clause) => matches(id, source, clause)))
         .slice(0, request.size)
         .map(([id, entry]) => ({
           _index: '.kibana-test',
           _id: id,
           _source: entry.source,
-          ...(request.seq_no_primary_term && { _seq_no: entry.seqNo, _primary_term: 1 }),
+          ...(request.seq_no_primary_term && { _seq_no: entry.seqNo, _primary_term: PRIMARY_TERM }),
         }));
       return { hits: { hits } };
     }),
@@ -96,6 +132,7 @@ export const createInMemoryStorage = <TStored extends StoredInvestigationAttachm
       }
       const id = request.id ?? `generated-${seqNo + 1}`;
       entries.set(id, { source: request.document as TStored, seqNo: ++seqNo });
+      refresh();
       return {
         _id: id,
         _index: '.kibana-test',
@@ -110,6 +147,7 @@ export const createInMemoryStorage = <TStored extends StoredInvestigationAttachm
         throw conflict();
       }
       const deleted = entries.delete(request.id);
+      refresh();
       return {
         acknowledged: true,
         result: deleted ? ('deleted' as const) : ('not_found' as const),
@@ -121,6 +159,7 @@ export const createInMemoryStorage = <TStored extends StoredInvestigationAttachm
           entries.delete(operation.delete._id);
         }
       }
+      refresh();
       return { errors: false, items: [], took: 0 };
     }),
   };

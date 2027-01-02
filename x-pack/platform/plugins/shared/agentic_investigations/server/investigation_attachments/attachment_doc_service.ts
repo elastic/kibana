@@ -21,7 +21,11 @@ import {
   isVersionConflict,
 } from './errors';
 import { sameInvestigationAttachmentDocument } from './same_document';
-import { withTransientSearchRetry } from './search_with_transient_retry';
+import {
+  isNotFoundError,
+  retryWhileShardUnavailable,
+  withTransientSearchRetry,
+} from './search_with_transient_retry';
 
 /** Two writers converge on the retry; the third attempt is spare. */
 export const MAX_INVESTIGATION_ATTACHMENT_WRITE_ATTEMPTS = 3;
@@ -41,10 +45,11 @@ export const MAX_INVESTIGATION_ATTACHMENT_ID_LENGTH = 256;
 /**
  * The storage-adapter operations the service uses, as provided by the entity index's
  * `IStorageClient`. `search` is narrowed to plain hits so generic code can read `_source`.
+ * `get` is the adapter's real-time get by id, which also returns the document's version.
  */
 export type InvestigationAttachmentStorage<TStored extends StoredInvestigationAttachment> = Pick<
   InternalIStorageClient<TStored>,
-  'index' | 'delete' | 'bulk'
+  'get' | 'index' | 'delete' | 'bulk'
 > & {
   search: (
     request: StorageClientSearchRequest,
@@ -324,36 +329,25 @@ export class InvestigationAttachmentDocService<TStored extends StoredInvestigati
   }
 
   /**
-   * Versioned read for optimistic concurrency. Storage `get` is a search that does not request
-   * `_seq_no` / `_primary_term`, and a search hit omits them unless asked. This read asks.
+   * Versioned read for optimistic concurrency: a real-time get by id, so it sees a concurrent
+   * writer's document as soon as that write returns, without waiting for an index refresh. A
+   * missing document or index reads as undefined; unassigned shards are retried.
    */
   private async findVersioned(id: string): Promise<VersionedDocument<TStored> | undefined> {
-    const response = await this.search({
-      track_total_hits: false,
-      size: 1,
-      terminate_after: 1,
-      seq_no_primary_term: true,
-      query: { bool: { filter: [{ term: { _id: id } }] } },
-    });
-    const hit = response.hits.hits[0];
-    if (!hit) {
-      return undefined;
+    let response: Awaited<ReturnType<InvestigationAttachmentStorage<TStored>['get']>>;
+    try {
+      response = await retryWhileShardUnavailable(() => this.options.storage.get({ id }));
+    } catch (error) {
+      if (isNotFoundError(error)) {
+        return undefined;
+      }
+      throw error;
     }
-    if (
-      hit._id === undefined ||
-      !hit._source ||
-      hit._seq_no === undefined ||
-      hit._primary_term === undefined
-    ) {
-      throw new Error(
-        `Investigation attachment ${this.options.type} [${id}] is missing concurrency metadata`
-      );
+    const { _id: foundId, _source: source, _seq_no: seqNo, _primary_term: primaryTerm } = response;
+    if (!source) {
+      throw new Error(`Investigation attachment ${this.options.type} [${id}] has no source`);
     }
-    return {
-      document: toDocument(hit._id, hit._source),
-      seqNo: hit._seq_no,
-      primaryTerm: hit._primary_term,
-    };
+    return { document: toDocument(foundId, source), seqNo, primaryTerm };
   }
 }
 
