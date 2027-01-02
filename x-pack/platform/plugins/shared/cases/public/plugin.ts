@@ -132,6 +132,7 @@ export class CasesUiPlugin implements Plugin<
     registerInternalAttachments(this.unifiedAttachmentTypeRegistry, {
       hasDashboardPluginEnabled: Boolean(plugins.dashboard),
       hasMapsPluginEnabled: Boolean(plugins.maps),
+      incidentTimelineEnabled: config.incidentTimeline?.enabled === true,
     });
 
     KibanaServices.init({
