@@ -25,14 +25,19 @@ const installPrebuiltRulesPackageMock = installPrebuiltRulesPackage as jest.Mock
 const createMockSecurityContext = () =>
   ({
     getInternalFleetServices: jest.fn(),
-    getConfig: jest.fn(),
+    getConfig: jest.fn().mockReturnValue({ experimentalFeatures: {} }),
     getAppClient: jest.fn(),
   }) as unknown;
 
-const createMockInitializationFlowContext = (): InitializationFlowContext =>
+const createMockInitializationFlowContext = (
+  experimentalFeatures: Record<string, boolean> = {}
+): InitializationFlowContext =>
   ({
     requestHandlerContext: {
-      securitySolution: Promise.resolve(createMockSecurityContext()),
+      securitySolution: Promise.resolve({
+        ...(createMockSecurityContext() as object),
+        getConfig: jest.fn().mockReturnValue({ experimentalFeatures }),
+      }),
     },
     logger: loggerMock.create(),
   }) as unknown as InitializationFlowContext;
@@ -51,6 +56,23 @@ describe('initPrebuiltRulesFlow', () => {
   });
 
   describe('runFlow', () => {
+    it('skips the Fleet package installation when object storage sync is enabled', async () => {
+      const context = createMockInitializationFlowContext({
+        prebuiltRulesObjectStorageSyncEnabled: true,
+      });
+      const result = await initPrebuiltRulesFlow.runFlow(context);
+
+      expect(installPrebuiltRulesPackageMock).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        status: INITIALIZATION_FLOW_STATUS_READY,
+        payload: {
+          name: 'security_detection_engine',
+          version: '',
+          install_status: 'skipped',
+        },
+      });
+    });
+
     it('returns ready with package info on successful installation', async () => {
       installPrebuiltRulesPackageMock.mockResolvedValue({
         status: 'installed',
