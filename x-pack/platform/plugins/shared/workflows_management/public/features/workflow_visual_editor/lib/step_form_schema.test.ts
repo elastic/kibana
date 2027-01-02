@@ -481,6 +481,26 @@ describe('step_form_schema', () => {
         expect(buildDefaultStep('literals', 'step', [contract]).with).toEqual({ value: 14 });
       });
 
+      it('offers a union of number literals as choices that keep their type', () => {
+        expect(fieldOf(z.union([z.literal(1), z.literal(2)]))).toMatchObject({
+          kind: 'select',
+          options: [1, 2],
+        });
+        expect(fieldOf(z.union([z.literal([50, 100]), z.literal([100, 200])]))).toMatchObject({
+          kind: 'select',
+          options: [50, 100, 200],
+        });
+        expect(fieldOf(z.union([z.literal(0), z.literal('auto')]))).toMatchObject({
+          kind: 'select',
+          options: [0, 'auto'],
+        });
+      });
+
+      it('leaves a union of text literals, or of a literal and any text, as text', () => {
+        expect(fieldOf(z.union([z.literal('a'), z.literal('b')]))?.kind).toBe('text');
+        expect(fieldOf(z.union([z.literal(0), z.string()]))?.kind).toBe('text');
+      });
+
       it('edits a list of text literals as tags, and a list of number literals as JSON', () => {
         expect(fieldOf(z.array(z.literal(['a', 'b'])))).toMatchObject({
           kind: 'list',

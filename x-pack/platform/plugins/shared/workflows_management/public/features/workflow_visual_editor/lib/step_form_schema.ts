@@ -530,6 +530,12 @@ const resolveKind = (
   if (inner instanceof z.ZodString) return { kind: 'text' };
   if (inner instanceof z.ZodUnion) {
     const members = (inner.options as z.ZodType[]).map(unwrapSchema);
+    // Literals that are not all text (`1 | 2`) are choices: a text field would save `1` as `"1"`.
+    const literals = members.filter((member) => member instanceof z.ZodLiteral);
+    if (literals.length === members.length && !literals.every(isTextLiteral)) {
+      const values = literals.flatMap((literal) => Array.from(literal.values));
+      return { kind: 'select', options: Array.from(new Set(values)) };
+    }
     if (members.every(isStringLikeMember)) {
       return { kind: 'text' };
     }

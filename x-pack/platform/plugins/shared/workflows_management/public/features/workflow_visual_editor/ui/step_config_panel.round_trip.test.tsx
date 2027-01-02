@@ -46,6 +46,7 @@ const connectors = [
       method: z.enum(['GET', 'POST']).optional(),
       window: z.literal([14, 30, 90]).optional(),
       version: z.literal([1, '1']).optional(),
+      hashType: z.union([z.literal(1), z.literal(2)]).optional(),
       query: z.record(z.string(), z.unknown()).optional(),
       labels: z.record(z.string(), z.string()).optional(),
     }),
@@ -193,6 +194,18 @@ describe('StepConfigPanel values round trip', () => {
       fireEvent.click(screen.getByRole('option', { name: '30' }));
       expect(writtenWith().window).toBe(30);
       expect(onFragmentChange.mock.calls.at(-1)?.[0]).toContain('window: 30\n');
+    });
+
+    it('select: the chosen number of a union of number literals, not its text', () => {
+      const { onFragmentChange } = renderPanel(
+        'name: sample\ntype: sample\nwith:\n  hashType: 1\n'
+      );
+      const input = within(screen.getByTestId(field('hashType'))).getByTestId(
+        'comboBoxSearchInput'
+      );
+      fireEvent.focus(input);
+      fireEvent.click(screen.getByRole('option', { name: '2' }));
+      expect(onFragmentChange.mock.calls.at(-1)?.[0]).toContain('hashType: 2\n');
     });
 
     it('select: a typed number that is one of the choices, as a number', () => {
