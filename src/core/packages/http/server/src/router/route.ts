@@ -139,6 +139,30 @@ export interface RouteConfigOptionsBody {
  */
 export type RouteAccess = 'public' | 'internal';
 
+/** CSP source directives that a route may restrict. */
+export type RouteCspDirective =
+  | 'child-src'
+  | 'connect-src'
+  | 'default-src'
+  | 'font-src'
+  | 'form-action'
+  | 'frame-ancestors'
+  | 'frame-src'
+  | 'img-src'
+  | 'manifest-src'
+  | 'media-src'
+  | 'object-src'
+  | 'prefetch-src'
+  | 'script-src'
+  | 'script-src-attr'
+  | 'script-src-elem'
+  | 'style-src'
+  | 'style-src-attr'
+  | 'style-src-elem'
+  | 'worker-src';
+
+export type RouteCsp = Readonly<Partial<Record<RouteCspDirective, readonly string[]>>>;
+
 export type Privilege = string;
 
 /**
@@ -559,6 +583,17 @@ export interface RouteConfigOptions<Method extends RouteMethod> {
    * @default false
    */
   httpResponseLogRedact?: boolean;
+
+  /**
+   * Enforces additional CSP source directives for this route. The global policy,
+   * including any global frame-ancestors, remains active, so a route can only
+   * restrict what it allows. Frame ancestors accept 'none', 'self', or HTTP(S)
+   * origins, including wildcard subdomains. Invalid values throw when the route
+   * is registered.
+   *
+   * @example csp: { 'frame-ancestors': ["'none'"], 'form-action': ["'self'"] }
+   */
+  csp?: RouteCsp;
 
   /**
    * Based on the the ES API specification (see https://github.com/elastic/elasticsearch-specification)

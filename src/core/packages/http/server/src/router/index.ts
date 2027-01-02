@@ -50,6 +50,8 @@ export type {
 export { isKibanaResponse } from './response';
 export type {
   RouteConfigOptions,
+  RouteCsp,
+  RouteCspDirective,
   RouteMethod,
   DestructiveRouteMethod,
   RouteConfig,

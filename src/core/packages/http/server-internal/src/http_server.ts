@@ -67,6 +67,7 @@ import { BasePath } from './base_path_service';
 import { getEcsResponseLog, getSlimInfoResponseLog } from './logging';
 import { type InternalStaticAssets, StaticAssets } from './static_assets';
 import { createSelfCallPreHandler, createSelfCallPreResponseHandler } from './self_client_observer';
+import { getBlockedRouteFrameAncestors, getRouteCspHeaders } from './csp/route_csp';
 
 /**
  * Adds ELU timings for the executed function to the current's context transaction
@@ -1090,6 +1091,22 @@ export class HttpServer {
   }
 
   private configureRoute(route: RouterRoute) {
+    if (!this.config) {
+      throw new Error('HTTP server must be set up before configuring routes');
+    }
+    if (route.options.csp) {
+      const { header } = this.config.csp;
+      // Prepare the headers once, so responses reuse them.
+      getRouteCspHeaders(header, route.options.csp);
+      const blockedFrameAncestors = getBlockedRouteFrameAncestors(header, route.options.csp);
+      if (blockedFrameAncestors.length > 0) {
+        this.log.warn(
+          `Route [${route.path}] allows frame ancestors [${blockedFrameAncestors.join(
+            ' '
+          )}] that the global frame-ancestors policy does not list. Browsers enforce both policies, so these sources may be unable to frame the route.`
+        );
+      }
+    }
     const optionsLogger = this.log.get('options');
     this.log.debug(`registering route handler for [${route.path}]`);
     // Hapi does not allow payload validation to be specified for 'head' or 'get' requests
@@ -1109,6 +1126,7 @@ export class HttpServer {
           excludeFromRateLimiter: route.options.excludeFromRateLimiter,
           httpResponseLogLevel: route.options.httpResponseLogLevel,
           httpResponseLogRedact: route.options.httpResponseLogRedact,
+          csp: route.options.csp,
         },
         isNil
       ),

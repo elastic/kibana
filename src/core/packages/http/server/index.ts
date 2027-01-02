@@ -81,6 +81,8 @@ export type {
   ResponseErrorAttributes,
   ErrorHttpResponseOptions,
   RouteConfigOptions,
+  RouteCsp,
+  RouteCspDirective,
   RouteMethod,
   DestructiveRouteMethod,
   RouteConfig,

@@ -753,6 +753,15 @@ describe('CoreKibanaRequest', () => {
       });
     });
 
+    it('exposes route CSP directives on the request', () => {
+      const csp = { 'frame-ancestors': ["'none'"] };
+      const request = hapiMocks.createRequest({
+        route: { settings: { app: { csp } } },
+      });
+
+      expect(CoreKibanaRequest.from(request).route.options.csp).toEqual(csp);
+    });
+
     describe('route.options.excludeFromRateLimiter property', () => {
       it.each`
         value        | expected

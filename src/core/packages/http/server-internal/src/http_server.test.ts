@@ -34,6 +34,7 @@ import {
 import { createServer } from '@kbn/server-http-tools';
 import type { HttpConfig } from './http_config';
 import { HttpServer } from './http_server';
+import { createCustomHeadersPreResponseHandler } from './lifecycle_handlers';
 import { Readable } from 'stream';
 import { randomBytes } from 'crypto';
 import { gzipSync } from 'zlib';
@@ -126,6 +127,133 @@ beforeEach(() => {
 afterEach(async () => {
   await server.stop();
   jest.clearAllMocks();
+});
+
+describe('route CSP', () => {
+  it('applies route headers to successful, not-found, and authentication responses', async () => {
+    Object.assign(config.csp, {
+      header: "default-src 'self'; frame-ancestors 'self'",
+      reportOnlyHeader: '',
+      disableEmbedding: false,
+    });
+    const router = new Router('', logger, enhanceWithContext, routerOptions);
+    const csp = { 'frame-ancestors': ["'none'"] } as const;
+
+    router.get(
+      {
+        path: '/csp/ok',
+        validate: false,
+        options: { access: 'public', csp },
+        security: {
+          authc: { enabled: false, reason: 'test' },
+          authz: { enabled: false, reason: 'test' },
+        },
+      },
+      (_context, _request, response) => response.ok({ body: 'ok' })
+    );
+    router.get(
+      {
+        path: '/csp/missing',
+        validate: false,
+        options: { access: 'public', csp },
+        security: {
+          authc: { enabled: false, reason: 'test' },
+          authz: { enabled: false, reason: 'test' },
+        },
+      },
+      (_context, _request, response) => response.notFound()
+    );
+    router.get(
+      {
+        path: '/csp/auth',
+        validate: false,
+        options: { access: 'public', csp },
+        security: { authz: { enabled: false, reason: 'test' } },
+      },
+      (_context, _request, response) => response.ok()
+    );
+
+    const {
+      registerRouter,
+      registerAuth,
+      registerOnPreResponse,
+      server: innerServer,
+    } = await server.setup({ config$ });
+    registerRouter(router);
+    registerAuth((_request, response) => response.unauthorized());
+    registerOnPreResponse(createCustomHeadersPreResponseHandler(config));
+    await server.start();
+
+    for (const [path, status] of [
+      ['/csp/ok', 200],
+      ['/csp/missing', 404],
+      ['/csp/auth', 401],
+    ] as const) {
+      const result = await supertest(innerServer.listener).get(path).expect(status);
+      expect(result.headers['content-security-policy']).toBe(
+        "default-src 'self'; frame-ancestors 'self', frame-ancestors 'none'"
+      );
+      expect(result.headers['x-frame-options']).toBe('DENY');
+    }
+  });
+
+  it.each([
+    { name: 'disableEmbedding', header: "frame-ancestors 'self'", disableEmbedding: true },
+    {
+      name: 'configured frame ancestors',
+      header: "frame-ancestors 'self' https://intranet.example.com",
+      disableEmbedding: false,
+    },
+  ])(
+    'warns when the global $name policy does not list a route frame ancestor',
+    async ({ header, disableEmbedding }) => {
+      Object.assign(config.csp, { header, disableEmbedding });
+      const router = new Router('', logger, enhanceWithContext, routerOptions);
+      router.get(
+        {
+          path: '/csp/external',
+          validate: false,
+          options: {
+            access: 'public',
+            csp: { 'frame-ancestors': ['https://embed.example.com'] },
+          },
+          security: { authz: { enabled: false, reason: 'test' } },
+        },
+        (_context, _request, response) => response.ok()
+      );
+      const { registerRouter } = await server.setup({ config$ });
+      registerRouter(router);
+      await server.start();
+
+      expect(loggingService.get().warn).toHaveBeenCalledWith(
+        'Route [/csp/external] allows frame ancestors [https://embed.example.com] that the global frame-ancestors policy does not list. Browsers enforce both policies, so these sources may be unable to frame the route.'
+      );
+    }
+  );
+
+  it('does not warn when the global policy has no frame ancestors', async () => {
+    Object.assign(config.csp, { header: "default-src 'self'", disableEmbedding: false });
+    const router = new Router('', logger, enhanceWithContext, routerOptions);
+    router.get(
+      {
+        path: '/csp/external',
+        validate: false,
+        options: {
+          access: 'public',
+          csp: { 'frame-ancestors': ['https://embed.example.com'] },
+        },
+        security: { authz: { enabled: false, reason: 'test' } },
+      },
+      (_context, _request, response) => response.ok()
+    );
+    const { registerRouter } = await server.setup({ config$ });
+    registerRouter(router);
+    await server.start();
+
+    expect(loggingService.get().warn).not.toHaveBeenCalledWith(
+      expect.stringContaining('frame ancestors')
+    );
+  });
 });
 
 describe('HTTP response log redaction', () => {
