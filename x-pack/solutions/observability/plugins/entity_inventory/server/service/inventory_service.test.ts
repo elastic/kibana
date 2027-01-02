@@ -7,6 +7,7 @@
 
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { EntityDefinitionsClient } from '@kbn/entity-store/server';
+import { k8sReplicaSetDefinition } from '../definitions/kubernetes/k8s_replicaset';
 import type { InventoryDefinitionFixture } from '../inventory/__fixtures__/definitions';
 import {
   entityIdFixture,
@@ -2358,5 +2359,94 @@ describe('InventoryService.list with includeAlertCounts for alerting v2', () => 
     expect(v2Query.params).toContainEqual({ rule_id_0: 'grouped' });
     expect(JSON.stringify(v2Query.params)).not.toContain('ungrouped');
     expect(JSON.stringify(v2Query.params)).not.toContain('other-fields');
+  });
+});
+
+describe('InventoryService.list with entity events', () => {
+  const COLUMNS = [
+    'entity.id',
+    'orchestrator.cluster.name',
+    'kubernetes.namespace',
+    'kubernetes.replicaset.name',
+    'k8s.deployment.name',
+    'k8s.replicaset.uid',
+    'last_seen',
+  ];
+
+  const response = (rows: Row[]) => esqlResponse(COLUMNS, rows);
+
+  const listReplicaSets = async (entityEventsEnabled: boolean, events: Row[] | Error) => {
+    const { esClient, logger } = createService([k8sReplicaSetDefinition]);
+    const service = new InventoryService(
+      { get: jest.fn().mockResolvedValue(k8sReplicaSetDefinition), list: jest.fn() },
+      esClient,
+      logger,
+      'default',
+      undefined,
+      { entityEventsEnabled }
+    );
+    esClient.esql.query.mockImplementation(async ({ query }) => {
+      if (isProbe(query)) {
+        return probeResponse(false);
+      }
+      if (query.includes('entity.state')) {
+        if (events instanceof Error) {
+          throw events;
+        }
+        return response(events);
+      }
+      return response(
+        query.includes(OTEL_PATTERN)
+          ? [
+              {
+                'entity.id': 'k8s.replicaset:prod/checkout/cart-1',
+                'k8s.replicaset.uid': 'uid-1',
+                last_seen: '2026-11-01T10:00:00.000Z',
+              },
+            ]
+          : []
+      );
+    });
+    const result = await service.list({ type: 'k8s.replicaset', window: WINDOW, limit: 10 });
+    return { result, esClient };
+  };
+
+  const eventRow = (name: string, uid: string): Row => ({
+    'entity.id': `k8s.replicaset:checkout/${name}`,
+    'k8s.replicaset.uid': uid,
+    'k8s.deployment.name': name,
+    last_seen: '2026-11-01T11:00:00.000Z',
+  });
+
+  it('does not query entity events while the feature is off', async () => {
+    const { esClient } = await listReplicaSets(false, []);
+
+    expect(
+      esClient.esql.query.mock.calls.some(([{ query }]) => query.includes('entity.state'))
+    ).toBe(false);
+  });
+
+  it('enriches source rows by uid and adds entities only events report', async () => {
+    const { result } = await listReplicaSets(true, [
+      eventRow('cart-1', 'uid-1'),
+      eventRow('pay-1', 'uid-2'),
+    ]);
+
+    const rows = result.rows.map((row) => [row['entity.id'], row['k8s.deployment.name']]);
+    expect(rows.sort()).toEqual([
+      ['k8s.replicaset:checkout/pay-1', 'pay-1'],
+      ['k8s.replicaset:prod/checkout/cart-1', 'cart-1'],
+    ]);
+  });
+
+  it('keeps the source rows and reports nothing when the logs hold no entity events', async () => {
+    const error = Object.assign(new Error('verification_exception'), {
+      meta: { body: { error: { type: 'verification_exception' } } },
+    });
+
+    const { result } = await listReplicaSets(true, error);
+
+    expect(result.rows).toHaveLength(1);
+    expect(result.queries.filter((query) => query.error)).toEqual([]);
   });
 });

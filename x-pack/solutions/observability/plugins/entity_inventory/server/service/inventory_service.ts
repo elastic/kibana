@@ -31,11 +31,13 @@ import { InventoryRequestError } from '../inventory/errors/inventory_request_err
 import { InventoryTypeDefinitionError } from '../inventory/errors/inventory_type_definition_error';
 import { InventoryTypeNotFoundError } from '../inventory/errors/inventory_type_not_found_error';
 import {
+  alignEntityEvents,
   applyLimit,
   applyValueLabels,
   executeEsql,
   fillColumns,
   interpretPlanResult,
+  isVerificationError,
   mergeMetricSeries,
   mergeRows,
   orderRows,
@@ -48,6 +50,8 @@ import {
 import type { EsqlQueryResult, EsqlStats, PlanResult, ProbeResult } from '../inventory/executor';
 import {
   buildColumns,
+  buildEntityEventsPlan,
+  buildEntityEventsQuery,
   DETAILS_ROW_LIMIT,
   ENTITY_ID_COLUMN,
   generateDetailsQueries,
@@ -336,7 +340,8 @@ export class InventoryService {
     private readonly logger: Logger,
     private readonly spaceId: string,
     /** Absent when alerting v2 is not available; the response then counts the classic alerts only. */
-    private readonly listAlertingV2Rules?: ListAlertingV2Rules
+    private readonly listAlertingV2Rules?: ListAlertingV2Rules,
+    private readonly features: { entityEventsEnabled?: boolean } = {}
   ) {}
 
   /**
@@ -430,11 +435,18 @@ export class InventoryService {
     const results = outcomes.flatMap((outcome, planIndex): PlanResult[] => {
       const plan = plans[planIndex];
       if (outcome.status === 'rejected') {
-        queryErrors[planIndex] = { kind: 'failed', ...toErrorDetail(outcome.reason) };
+        // Logs that are not shaped like entity events fail verification; they hold no entities.
+        if (!plan.entityEvents || !isVerificationError(outcome.reason)) {
+          queryErrors[planIndex] = { kind: 'failed', ...toErrorDetail(outcome.reason) };
+        }
         return [];
       }
       const { columns: resultColumns, rows } = outcome.value;
       const result: PlanResult = { plan, columns: resultColumns, rows };
+      // Entity events are an extra source: having none is not a problem to report.
+      if (plan.entityEvents) {
+        return [result];
+      }
       const {
         usable,
         reason,
@@ -448,7 +460,7 @@ export class InventoryService {
       return [{ ...result, rows: applyValueLabels(rows, plan) }];
     });
 
-    const merged = mergeRows(results, columns);
+    const merged = mergeRows(alignEntityEvents(results, `${type}.uid`), columns);
     const ordered = orderRows(merged.rows);
     const { truncated } = summarizeResults(results, limit, ordered.length);
     const rows = fillColumns(applyLimit(ordered, limit), columns);
@@ -779,6 +791,18 @@ export class InventoryService {
       const runnable = allPlans.flatMap((plan, position) =>
         failedPatterns.has(plan.indexPattern) ? [] : [{ plan, query: allQueries[position] }]
       );
+      const eventsQuery = this.features.entityEventsEnabled
+        ? buildEntityEventsQuery(definition, {
+            identity,
+            columns,
+            window,
+            limit: planRowLimit(limit),
+          })
+        : undefined;
+      // Last in plan order, so source metrics and identity win. Attributes follow the newest `last_seen`.
+      if (eventsQuery) {
+        runnable.push({ plan: buildEntityEventsPlan(allPlans.length), query: eventsQuery });
+      }
       return {
         probes,
         plans: runnable.map(({ plan }) => plan),

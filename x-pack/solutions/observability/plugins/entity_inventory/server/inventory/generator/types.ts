@@ -33,6 +33,8 @@ export interface QueryPlan {
   metrics: DynamicMetric[];
   /** `TS` reads the pattern's time-series indices, `FROM` every other index behind it. */
   engine: QueryEngine;
+  /** The plan reads OpenTelemetry entity events rather than a source of the definition. */
+  entityEvents?: boolean;
 }
 
 /** The query window as ISO 8601 bounds, `[from, to)`. */

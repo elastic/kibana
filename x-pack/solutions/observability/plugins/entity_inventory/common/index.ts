@@ -14,6 +14,9 @@ import type {
 
 export type { DefinitionCategory, DynamicMetricAgg, DynamicMetricUnit };
 
+/** Lists entities from OpenTelemetry entity events, beside the sources of each definition. */
+export const ENTITY_EVENTS_ENABLED_FLAG = 'observability.entityEventsEnabled';
+
 /** The most rows one list request may ask for, and the route's default `limit`. */
 export const MAX_LIST_LIMIT = 9_999;
 

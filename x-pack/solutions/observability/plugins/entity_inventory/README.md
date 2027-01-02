@@ -382,6 +382,19 @@ No metadata API is called and no concrete index is named: the executor learns ev
 
 Nothing is cached yet.
 
+### OTel entity events (feature flag)
+
+With `observability.entityEventsEnabled` on (off by default), `_list` and `_plan` add one `FROM logs-*.otel-*,logs.otel*` query per Kubernetes type that reads [OTel entity events](https://opentelemetry.io/docs/specs/otel/entities/entity-events/), as emitted by the k8sclusterreceiver. Event `entity.type` matches the definition type, so definitions need no changes. Event rows are last in plan order, so source metrics and identity win, while attributes come from the row with the newest `last_seen`, which may be the event. Event rows are matched to metric rows by `k8s.<type>.uid`. An `entity.delete` removes only the event-sourced row. A verification error from this query is ignored.
+
+`_details` and `filters/_values` do not read entity events yet.
+
+To try it locally, add to `kibana.dev.yml`:
+
+```yaml
+feature_flags.overrides:
+  observability.entityEventsEnabled: true
+```
+
 The reasoning behind the probe, the result reading and the absence of a count query, with the Elasticsearch behaviours relied on and which of them are documented, is in the note `docs/infra-inventory/notes/entity_inventory_minimal_resolver_proposal.md` in `elastic/observability-dev`.
 
 ## Scout
