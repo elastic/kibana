@@ -36,7 +36,7 @@ export interface TracesCharts {
   latencyMapBand(n: number): Locator;
   /** Moves the pointer over the map, which calibrates its geometry as any real use does. */
   hoverLatencyMap(at?: { x: number; y: number }): Promise<void>;
-  /** Waits until the map has drawn its cells and takes pointer input. */
+  /** Waits until the map has drawn the cells of its current source and takes pointer input. */
   waitForLatencyMapReady(): Promise<void>;
   /** Draws a selection by dragging between two fractions of the map's plot area. */
   dragLatencyMapSelection(
@@ -95,8 +95,10 @@ export function createTracesCharts(page: ScoutPage): TracesCharts {
       await page.mouse.move(point.x, point.y, { steps: 5 });
     },
     waitForLatencyMapReady: async () => {
-      await latencyMapLayer.waitFor({ state: 'visible' });
-      await page.testSubj.locator('traceLatencyMapLoading').waitFor({ state: 'hidden' });
+      // A reload keeps the previous map on screen, only marked busy until the new one lands.
+      await page
+        .locator('[data-test-subj="traceLatencyMapLayer"][aria-busy="false"]')
+        .waitFor({ state: 'visible' });
     },
     dragLatencyMapSelection: async (from = { x: 0.25, y: 0.25 }, to = { x: 0.75, y: 0.75 }) => {
       const start = await layerPoint(from);
