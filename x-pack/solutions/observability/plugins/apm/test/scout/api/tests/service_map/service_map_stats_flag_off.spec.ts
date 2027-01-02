@@ -46,7 +46,7 @@ const getServicesWithStats = (body: ServiceMapResponse) =>
 // https://github.com/elastic/kibana/issues/300607
 apiTest.describe(
   'Service map stats with service map grouping disabled',
-  // Local servers only: the flag can only be overridden there (see `disableServiceMapGrouping`)
+  // Local servers only: Cloud nodes apply the override with a delay (see `disableServiceMapGrouping`)
   { tag: ['@local-stateful-classic', '@local-serverless-observability_complete'] },
   () => {
     let headers: Record<string, string>;
