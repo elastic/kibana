@@ -35,8 +35,8 @@ steps:
           EVAL_SUITE_ID: 'nightshift-investigations'
           EVAL_FANOUT: '1'
           EVAL_INCLUDE_EIS_MODELS: '1'
-          # Sonnet 5.5 only, the production investigation model; the weekly run compares models.
-          EVAL_MODEL_GROUPS: 'eis/anthropic-claude-5.5-sonnet'
+          # Sonnet 5.5 (the production investigation model) plus Gemini 4 Neon.
+          EVAL_MODEL_GROUPS: 'eis/anthropic-claude-5.5-sonnet,eis/google-gemini-4-neon'
           EVAL_SERVER_CONFIG_SET: 'evals_nightshift_investigations'
           # Labels the triage message "Daily LLM evals" instead of an on-demand run.
           KBN_EVALS_DAILY: '1'
