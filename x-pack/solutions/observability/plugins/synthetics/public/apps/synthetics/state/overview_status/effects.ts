@@ -9,7 +9,6 @@ import { put, select, takeLatest } from 'redux-saga/effects';
 import { uniq } from 'lodash';
 import type { MonitorOverviewPageState } from '..';
 import type { RequestCancellationManager } from '../request_cancellation_manager';
-import type { OverviewStatus } from '../../../../../common/runtime_types';
 import { selectOverviewPageState } from '../overview/selectors';
 import { fetchEffectFactory } from '../utils/fetch_effect';
 import {
@@ -113,7 +112,12 @@ export function* augmentStaleStatusWorker(
     | ReturnType<typeof fetchOverviewStatusAction.success>
     | ReturnType<typeof appendOverviewStatusAction.success>
 ) {
-  const status = action.payload as OverviewStatus;
+  const status = action.payload;
+  // The server already checked the prior window before slicing this page.
+  if (status?.page != null && status.perPage != null) {
+    return;
+  }
+
   const pendingConfigs = status?.pendingConfigs ?? {};
   const monitorQueryIds = uniq(
     Object.values(pendingConfigs).map((config) => config.monitorQueryId)

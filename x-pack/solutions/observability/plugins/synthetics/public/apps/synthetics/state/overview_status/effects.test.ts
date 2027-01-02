@@ -68,6 +68,15 @@ describe('augmentStaleStatusWorker', () => {
     expect(gen.next().done).toBe(true);
   });
 
+  it('skips the prior-window lookup for both initial and appended pages', () => {
+    const status = { ...statusWithPending(['mon1']), page: 1, perPage: 20 };
+    const initial = fetchOverviewStatusAction.success(status);
+    const appended = appendOverviewStatusAction.success({ ...status, page: 2 });
+
+    expect(augmentStaleStatusWorker(initial).next().done).toBe(true);
+    expect(augmentStaleStatusWorker(appended).next().done).toBe(true);
+  });
+
   it('does nothing when there are no pending monitors', () => {
     const action = fetchOverviewStatusAction.success(statusWithPending([]));
     const gen = augmentStaleStatusWorker(action);

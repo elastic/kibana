@@ -2805,6 +2805,31 @@ describe('current status route', () => {
           });
         });
 
+        it('matches stale and pending counts to rows without a status filter', async () => {
+          const { esClient, syntheticsEsClient } = getUptimeESMockClient();
+          const priorTs = moment().subtract(20, 'minutes').toISOString();
+          esClient.search
+            .mockResponseOnce(getEsResponse({ buckets: [] }))
+            .mockResponseOnce(getEsResponse({ buckets: id1BucketAt(priorTs) }));
+
+          const service = new OverviewStatusService(
+            buildRouteContext(
+              { dateRangeStart: 'now-15m', dateRangeEnd: 'now', page: 1, perPage: 20 },
+              syntheticsEsClient
+            )
+          );
+          service.getMonitorConfigs = jest.fn().mockResolvedValue(testMonitors);
+
+          const result = await service.getOverviewStatus();
+
+          expect(result.stale).toBe(1);
+          expect(result.pending).toBe(1);
+          expect(result.staleConfigs.id1.overallStatus).toBe('stale');
+          expect(result.pendingConfigs.id2.overallStatus).toBe('pending');
+          expect(result.staleIds).toEqual([{ monitorQueryId: 'id1' }]);
+          expect(result.pendingIds).toEqual([{ monitorQueryId: 'id2' }]);
+        });
+
         it('classifies pending-before-window as stale before statusFilter pagination', async () => {
           const { esClient, syntheticsEsClient } = getUptimeESMockClient();
           const priorTs = moment().subtract(3, 'hours').toISOString();
