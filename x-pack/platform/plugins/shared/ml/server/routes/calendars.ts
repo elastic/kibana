@@ -5,8 +5,8 @@
  * 2.0.
  */
 
+import { wrapError } from '@kbn/ml-route-utils';
 import { ML_INTERNAL_BASE_PATH } from '../../common/constants/app';
-import { wrapError } from '../client/error_wrapper';
 import type { RouteInitialization } from '../types';
 import { calendarSchema, calendarIdSchema, calendarIdsSchema } from './schemas/calendars_schema';
 import type { Calendar, FormCalendar } from '../models/calendar';
