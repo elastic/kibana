@@ -1,0 +1,72 @@
+overlay: 1.0.0
+info:
+  title: CrowdSec Local API corrections
+  version: 1.0.0
+actions:
+  - target: $.servers[?@.url == 'https://127.0.0.1/v1']
+    description: >-
+      The Local API is served by each Security Engine at its own address (api.server.listen_uri in
+      https://docs.crowdsec.net/docs/next/configuration/crowdsec_configuration/), which the
+      connector takes from its config. The spec names the default listen address, 127.0.0.1.
+    update:
+      url: https://{host}/v1
+      variables:
+        host:
+          default: 127.0.0.1
+
+  - target: $.components.securitySchemes.JWTAuthorizer
+    description: >-
+      The spec declares an API key in a header named "Authorization: Bearer", which is not a header
+      name. The server reads a bearer token in the Authorization header: TokenLookup and
+      TokenHeadName in
+      https://github.com/crowdsecurity/crowdsec/blob/v1.8.3/pkg/apiserver/middlewares/v1/jwt.go.
+      Removed here and added back below, since an update would keep the name and in fields.
+    remove: true
+
+  - target: $.components.securitySchemes
+    description: The bearer token that jwt.go reads.
+    update:
+      JWTAuthorizer:
+        type: http
+        scheme: bearer
+
+  - target: $.paths['/alerts'].get.parameters[?@.name == 'since' || @.name == 'until'].schema.format
+    description: >-
+      The format is date-time in the spec, but the description of both parameters asks for a
+      duration, and handleTimeFilters parses one, such as 24h or 7d
+      (https://github.com/crowdsecurity/crowdsec/blob/v1.8.3/pkg/database/alertfilter.go). A date is
+      refused with a 500.
+    remove: true
+
+  - target: $.paths['/alerts'].get
+    description: >-
+      The spec leaves out two filters that alertPredicatesFromFilter accepts: include_capi, which
+      leaves out the community blocklist and the subscribed lists, and with_decisions
+      (https://github.com/crowdsecurity/crowdsec/blob/v1.8.3/pkg/database/alertfilter.go).
+      QueryAlertWithFilter leaves the decisions out when with_decisions is false
+      (https://github.com/crowdsecurity/crowdsec/blob/v1.8.3/pkg/database/alerts.go).
+    update:
+      parameters:
+        - name: include_capi
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: with_decisions
+          in: query
+          required: false
+          schema:
+            type: boolean
+
+  - target: $.paths['/decisions'].delete
+    description: >-
+      The spec only describes contains on GET /decisions. ExpireDecisionsWithFilter, which serves
+      this operation, reads it too
+      (https://github.com/crowdsecurity/crowdsec/blob/v1.8.3/pkg/database/decisions.go).
+    update:
+      parameters:
+        - name: contains
+          in: query
+          required: false
+          schema:
+            type: boolean

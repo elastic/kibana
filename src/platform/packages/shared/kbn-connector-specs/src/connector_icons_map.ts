@@ -731,4 +731,13 @@ export const ConnectorIconsMap: Map<
         import(/* webpackChunkName: "connectorIconproofpointtap" */ './specs/proofpoint_tap/icon')
     ),
   ],
+  [
+    '.crowdsec_security_engine',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconCrowdsecSecurityEngine" */ './specs/crowdsec_security_engine/icon'
+        )
+    ),
+  ],
 ]);

@@ -1,0 +1,73 @@
+{
+  "_test": {
+    "queries": [
+      {
+        "source": "v1",
+        "method": "POST",
+        "path": "/watchers/login"
+      }
+    ]
+  },
+  "blockIp": {
+    "responses": [
+      {
+        "source": "v1",
+        "method": "POST",
+        "path": "/alerts",
+        "status": 201,
+        "body": [
+          "51"
+        ]
+      }
+    ]
+  },
+  "checkAllowlist": {
+    "queries": [
+      {
+        "source": "v1",
+        "method": "POST",
+        "path": "/watchers/login"
+      }
+    ]
+  },
+  "getAlert": {
+    "queries": [
+      {
+        "source": "v1",
+        "method": "POST",
+        "path": "/watchers/login"
+      }
+    ]
+  },
+  "getIpBlockStatus": {
+    "queries": [
+      {
+        "source": "v1",
+        "method": "POST",
+        "path": "/watchers/login"
+      }
+    ]
+  },
+  "searchAlerts": {
+    "queries": [
+      {
+        "source": "v1",
+        "method": "POST",
+        "path": "/watchers/login"
+      }
+    ]
+  },
+  "unblockIp": {
+    "responses": [
+      {
+        "source": "v1",
+        "method": "DELETE",
+        "path": "/decisions",
+        "status": 200,
+        "body": {
+          "nbDeleted": "2"
+        }
+      }
+    ]
+  }
+}

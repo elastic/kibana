@@ -1,0 +1,784 @@
+{
+  "components": {
+    "schemas": {
+      "AddAlertsRequest": {
+        "items": {
+          "$ref": "#/components/schemas/Alert"
+        },
+        "title": "AddAlertsRequest",
+        "type": "array"
+      },
+      "AddAlertsResponse": {
+        "items": {
+          "type": "string"
+        },
+        "title": "AddAlertsResponse",
+        "type": "array"
+      },
+      "Alert": {
+        "properties": {
+          "capacity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "created_at": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "decisions": {
+            "items": {
+              "$ref": "#/components/schemas/Decision"
+            },
+            "type": "array"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "type": "array"
+          },
+          "events_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "readOnly": true,
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "leakspeed": {
+            "type": "string"
+          },
+          "machine_id": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          },
+          "remediation": {
+            "type": "boolean"
+          },
+          "scenario": {
+            "type": "string"
+          },
+          "scenario_hash": {
+            "type": "string"
+          },
+          "scenario_version": {
+            "type": "string"
+          },
+          "simulated": {
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "start_at": {
+            "type": "string"
+          },
+          "stop_at": {
+            "type": "string"
+          },
+          "uuid": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario",
+          "scenario_hash",
+          "scenario_version",
+          "message",
+          "events_count",
+          "start_at",
+          "stop_at",
+          "capacity",
+          "leakspeed",
+          "simulated",
+          "events",
+          "source"
+        ],
+        "title": "Alert",
+        "type": "object"
+      },
+      "AllowlistItem": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "expiration": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "title": "AllowlistItem",
+        "type": "object"
+      },
+      "CheckAllowlistResponse": {
+        "properties": {
+          "allowlisted": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "title": "CheckAllowlistResponse",
+        "type": "object"
+      },
+      "Decision": {
+        "properties": {
+          "duration": {
+            "type": "string"
+          },
+          "id": {
+            "readOnly": true,
+            "type": "integer"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "scenario": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "simulated": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "type": {
+            "type": "string"
+          },
+          "until": {
+            "type": "string"
+          },
+          "uuid": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "origin",
+          "type",
+          "scope",
+          "value",
+          "duration",
+          "scenario"
+        ],
+        "title": "Decision",
+        "type": "object"
+      },
+      "DeleteDecisionResponse": {
+        "properties": {
+          "nbDeleted": {
+            "type": "string"
+          }
+        },
+        "title": "DeleteDecisionResponse",
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "errors": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "error response",
+        "type": "object"
+      },
+      "Event": {
+        "properties": {
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "timestamp",
+          "meta"
+        ],
+        "title": "Event",
+        "type": "object"
+      },
+      "GetAlertsResponse": {
+        "items": {
+          "$ref": "#/components/schemas/Alert"
+        },
+        "title": "AlertsResponse",
+        "type": "array"
+      },
+      "GetAllowlistResponse": {
+        "properties": {
+          "allowlist_id": {
+            "type": "string"
+          },
+          "console_managed": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AllowlistItem"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "title": "GetAllowlistResponse",
+        "type": "object"
+      },
+      "GetAllowlistsResponse": {
+        "items": {
+          "$ref": "#/components/schemas/GetAllowlistResponse"
+        },
+        "title": "GetAllowlistsResponse",
+        "type": "array"
+      },
+      "Meta": {
+        "items": {
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "title": "Meta",
+        "type": "array"
+      },
+      "Source": {
+        "properties": {
+          "as_name": {
+            "type": "string"
+          },
+          "as_number": {
+            "type": "string"
+          },
+          "cn": {
+            "type": "string"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "latitude": {
+            "format": "float",
+            "type": "number"
+          },
+          "longitude": {
+            "format": "float",
+            "type": "number"
+          },
+          "range": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "value"
+        ],
+        "title": "Source",
+        "type": "object"
+      },
+      "WatcherAuthRequest": {
+        "properties": {
+          "machine_id": {
+            "type": "string"
+          },
+          "password": {
+            "format": "password",
+            "type": "string"
+          },
+          "scenarios": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "machine_id",
+          "password"
+        ],
+        "title": "WatcherAuthRequest",
+        "type": "object"
+      },
+      "WatcherAuthResponse": {
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "expire": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "title": "WatcherAuthResponse",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "JWTAuthorizer": {
+        "in": "header",
+        "name": "Authorization: Bearer",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "Swagger CrowdSec"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/alerts": {
+      "get": {
+        "deprecated": false,
+        "operationId": "searchAlerts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "value",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scenario",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ip",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "range",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "simulated",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "has_active_decision",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "decision_type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetAlertsResponse"
+                }
+              }
+            },
+            "headers": {}
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWTAuthorizer": []
+          }
+        ]
+      },
+      "post": {
+        "deprecated": false,
+        "operationId": "pushAlerts",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddAlertsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddAlertsResponse"
+                }
+              }
+            },
+            "headers": {}
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWTAuthorizer": []
+          }
+        ]
+      }
+    },
+    "/alerts/{alert_id}": {
+      "get": {
+        "deprecated": false,
+        "operationId": "GetAlertbyID",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "alert_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Alert"
+                }
+              }
+            },
+            "headers": {}
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWTAuthorizer": []
+          }
+        ]
+      }
+    },
+    "/allowlists": {
+      "get": {
+        "operationId": "getAllowlists",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetAllowlistsResponse"
+                }
+              }
+            },
+            "headers": {}
+          }
+        }
+      }
+    },
+    "/allowlists/check/{ip_or_range}": {
+      "get": {
+        "operationId": "checkAllowlist",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ip_or_range",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckAllowlistResponse"
+                }
+              }
+            },
+            "headers": {}
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/decisions": {
+      "delete": {
+        "deprecated": false,
+        "operationId": "deleteDecisions",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "value",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ip",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "range",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scenario",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteDecisionResponse"
+                }
+              }
+            },
+            "headers": {}
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWTAuthorizer": []
+          }
+        ]
+      }
+    },
+    "/watchers/login": {
+      "post": {
+        "deprecated": false,
+        "operationId": "AuthenticateWatcher",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatcherAuthRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatcherAuthResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://127.0.0.1/v1"
+    },
+    {
+      "url": "http://127.0.0.1/v1"
+    }
+  ]
+}

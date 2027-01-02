@@ -1,0 +1,100 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/allowlists",
+        "source": "v1"
+      },
+      {
+        "method": "post",
+        "path": "/watchers/login",
+        "source": "v1"
+      }
+    ],
+    "blockIp": [
+      {
+        "method": "post",
+        "pagination": "none",
+        "path": "/alerts",
+        "source": "v1"
+      },
+      {
+        "method": "post",
+        "path": "/watchers/login",
+        "source": "v1"
+      }
+    ],
+    "checkAllowlist": [
+      {
+        "method": "get",
+        "path": "/allowlists/check/{ip_or_range}",
+        "source": "v1"
+      },
+      {
+        "method": "post",
+        "path": "/watchers/login",
+        "source": "v1"
+      }
+    ],
+    "getAlert": [
+      {
+        "method": "get",
+        "path": "/alerts/{alert_id}",
+        "source": "v1"
+      },
+      {
+        "method": "post",
+        "path": "/watchers/login",
+        "source": "v1"
+      }
+    ],
+    "getIpBlockStatus": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/alerts",
+        "source": "v1"
+      },
+      {
+        "method": "post",
+        "path": "/watchers/login",
+        "source": "v1"
+      }
+    ],
+    "searchAlerts": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/alerts",
+        "source": "v1"
+      },
+      {
+        "method": "post",
+        "path": "/watchers/login",
+        "source": "v1"
+      }
+    ],
+    "unblockIp": [
+      {
+        "method": "delete",
+        "path": "/decisions",
+        "source": "v1"
+      },
+      {
+        "method": "post",
+        "path": "/watchers/login",
+        "source": "v1"
+      }
+    ]
+  },
+  "sources": {
+    "v1": {
+      "apiVersion": "1.0.0",
+      "fetchedAt": "2026-12-27T21:54:59.275Z",
+      "format": "swagger",
+      "url": "https://raw.githubusercontent.com/crowdsecurity/crowdsec/master/pkg/models/localapi_swagger.yaml"
+    }
+  }
+}

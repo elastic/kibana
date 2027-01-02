@@ -91,3 +91,11 @@ steps:
     with:
       window: 30
       size: 100
+
+  - name: block_ip
+    type: crowdsec_security_engine.blockIp
+    connector-id: __CROWDSEC_SECURITY_ENGINE_CONNECTOR_ID__
+    with:
+      ip: 192.0.2.10
+      durationSeconds: 14400
+      reason: Blocked by a workflow
