@@ -264,6 +264,38 @@ describe('IacProvisionerService', () => {
     });
   });
 
+  it.each(['render.no_covered_integrations', 'render.below_support_floor'])(
+    'logs expected %s responses at debug level',
+    async (code) => {
+      mockConfig();
+      const logger = mockLogger();
+      mockedFetch.mockResolvedValueOnce(jsonResponse(422, { code, message: 'not covered' }));
+
+      await expect(iacProvisionerService.renderTemplate(RENDER_REQUEST)).rejects.toThrow(
+        IacProvisionerRequestError
+      );
+      expect(logger.debug).toHaveBeenCalledWith(
+        expect.stringContaining('Request failed with status 422')
+      );
+      expect(logger.error).not.toHaveBeenCalled();
+    }
+  );
+
+  it('keeps an unexpected 422 at error level', async () => {
+    mockConfig();
+    const logger = mockLogger();
+    mockedFetch.mockResolvedValueOnce(
+      jsonResponse(422, { code: 'render.unknown_blueprint', message: 'blueprint not found' })
+    );
+
+    await expect(iacProvisionerService.renderTemplate(RENDER_REQUEST)).rejects.toThrow(
+      IacProvisionerRequestError
+    );
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('Request failed with status 422')
+    );
+  });
+
   it('maps a 5xx response to IacProvisionerUnavailableError', async () => {
     mockConfig();
     mockLogger();

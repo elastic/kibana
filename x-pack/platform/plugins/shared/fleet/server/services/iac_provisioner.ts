@@ -240,9 +240,18 @@ class IacProvisionerServiceImpl implements IacProvisionerService {
     const providerErrors = parseIacProvisionerErrors(await response.json().catch(() => undefined));
     const codes = providerErrors.map(({ code }) => code);
     const details = providerErrors.map(({ code, message }) => `${code}: ${message}`).join('; ');
-    logger.error(
-      `[IaC Provisioner] Request failed with status ${status} after ${latencyMs}ms, errors: [${details}] [Request Id: ${traceId}]`
-    );
+    const message = `[IaC Provisioner] Request failed with status ${status} after ${latencyMs}ms, errors: [${details}] [Request Id: ${traceId}]`;
+    if (
+      status === 422 &&
+      codes.length > 0 &&
+      codes.every((code) =>
+        ['render.no_covered_integrations', 'render.below_support_floor'].includes(code)
+      )
+    ) {
+      logger.debug(message);
+    } else {
+      logger.error(message);
+    }
     if (status >= 500) {
       return new IacProvisionerUnavailableError(`request failed with status ${status}`, status);
     }
