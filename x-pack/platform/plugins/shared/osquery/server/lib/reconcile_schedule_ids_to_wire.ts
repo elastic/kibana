@@ -7,7 +7,7 @@
 
 import { set } from '@kbn/safer-lodash-set';
 import { get, isEqual, unset } from 'lodash';
-import { produce } from 'immer-v9';
+import { produce } from 'immer';
 import type { CoreStart, Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import type { PackagePolicy } from '@kbn/fleet-plugin/common';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';

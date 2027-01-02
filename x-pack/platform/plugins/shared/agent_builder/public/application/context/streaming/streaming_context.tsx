@@ -30,7 +30,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import produce from 'immer-v9';
+import { produce } from 'immer';
 import { v4 as uuidv4 } from 'uuid';
 import type { ConversationStreamService } from '../../../services/events';
 import { useSendMessageMutation } from './use_send_message_mutation';
