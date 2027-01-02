@@ -206,6 +206,14 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         // Creating a connector does not call out, so TAP is never reached.
         secrets: { authType: 'basic', username: 'scout', password: 'scout' },
       },
+      {
+        placeholder: '__OPNSENSE_CONNECTOR_ID__',
+        name: 'scout-rebuild-opnsense',
+        connectorTypeId: '.opnsense',
+        config: { url: 'https://opnsense.example.com' },
+        // Creating a connector does not call out, so the firewall is never reached.
+        secrets: { authType: 'basic_with_tls', username: 'scout', password: 'scout' },
+      },
     ],
     knownGaps: [],
   },

@@ -731,4 +731,8 @@ export const ConnectorIconsMap: Map<
         import(/* webpackChunkName: "connectorIconproofpointtap" */ './specs/proofpoint_tap/icon')
     ),
   ],
+  [
+    '.opnsense',
+    lazy(() => import(/* webpackChunkName: "connectorIconOpnsense" */ './specs/opnsense/icon')),
+  ],
 ]);
