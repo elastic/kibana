@@ -84,7 +84,15 @@ properties:
         status:
           $ref: 'case_status.yaml'
         tags:
-          $ref: 'case_tags.yaml'
+          description: >
+            The words and phrases that help categorize the case. The array replaces all of the
+            case's existing tags. To add a tag, send the current tags with the new one. To remove
+            all tags, send an empty array. To keep the current tags, omit this property.
+          type: array
+          maxItems: 200
+          items:
+            type: string
+            maxLength: 256
         title:
           $ref: 'case_title.yaml'
         closeReason:
