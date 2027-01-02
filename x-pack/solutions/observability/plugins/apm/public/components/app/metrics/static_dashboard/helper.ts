@@ -12,7 +12,7 @@ import type { APMIndices } from '@kbn/apm-sources-access-plugin/public';
 import type { FormBasedPrivateState, TextBasedPrivateState } from '@kbn/lens-common';
 import type { DashboardFileName } from './dashboards/dashboard_catalog';
 import { loadDashboardFile } from './dashboards/dashboard_catalog';
-import { getDashboardFileName } from './dashboards/get_dashboard_file_name';
+import { getDashboardFileName, isUnsupportedRuntime } from './dashboards/get_dashboard_file_name';
 
 interface DashboardFileProps {
   agentName?: string;
@@ -64,6 +64,25 @@ export function getDashboardFileNameFromProps({
 
 export function hasDashboard(props: DashboardFileProps) {
   return !!getDashboardFileNameFromProps(props);
+}
+
+/** Whether the service has no dashboard because its runtime version is out of support. */
+export function hasUnsupportedRuntime({
+  agentName,
+  telemetrySdkName,
+  telemetrySdkLanguage,
+  runtimeVersion,
+}: DashboardFileProps): boolean {
+  if (!agentName) {
+    return false;
+  }
+
+  return isUnsupportedRuntime({
+    agentName,
+    telemetrySdkName,
+    telemetrySdkLanguage,
+    runtimeVersion,
+  });
 }
 
 const getAdhocDataView = (dataView: DataView) => {
