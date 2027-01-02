@@ -33,7 +33,6 @@ import { QueryList } from './query_list';
 export function HistoryAndStarredQueriesTabs({
   containerCSS,
   containerWidth,
-  isSpaceReduced,
   onUpdateAndSubmit,
   onClose,
   height,
@@ -44,7 +43,6 @@ export function HistoryAndStarredQueriesTabs({
   containerWidth: number;
   onUpdateAndSubmit: (qs: string, querySource: QuerySource) => void;
   onClose: () => void;
-  isSpaceReduced?: boolean;
   height: number;
   starredQueriesService: EsqlStarredQueriesService | null;
   enableCreateView?: boolean;
@@ -217,11 +215,39 @@ export function HistoryAndStarredQueriesTabs({
     ));
   }, [selectedTabId, tabs, setSelectedTabId]);
 
+  const isRecentTab = selectedTabId === HistoryTabId.recentQueries;
+  const queryCountLabel = isRecentTab
+    ? i18n.translate('esqlEditor.history.historyItemsStorage', {
+        defaultMessage: 'Showing {queryCount} queries',
+        values: {
+          queryCount: searchQuery.trim()
+            ? filteredHistoryItems.length
+            : getStorageStats().queryCount,
+        },
+      })
+    : i18n.translate('esqlEditor.history.starredItemslimit', {
+        defaultMessage: 'Showing {starredItemsCount} queries (max {starredItemsLimit})',
+        values: {
+          starredItemsCount: filteredStarredQueries.length,
+          starredItemsLimit: ESQL_STARRED_QUERIES_LIMIT,
+        },
+      });
+  const setActiveSearchQuery = isRecentTab ? setSearchQuery : setStarredSearchQuery;
+  const searchPlaceholder = isRecentTab
+    ? i18n.translate('esqlEditor.history.searchPlaceholder', {
+        defaultMessage: 'Search query history',
+      })
+    : i18n.translate('esqlEditor.starred.searchPlaceholder', {
+        defaultMessage: 'Search starred queries',
+      });
+
   return (
     <>
       <EuiFlexGroup
         data-test-subj="ESQLEditor-history-container"
         responsive={false}
+        wrap
+        gutterSize="s"
         alignItems="center"
         justifyContent="spaceBetween"
         css={css`
@@ -232,77 +258,39 @@ export function HistoryAndStarredQueriesTabs({
         <EuiTabs bottomBorder={false} size="s">
           {renderTabs()}
         </EuiTabs>
-        <EuiFlexItem grow={false}>
-          <EuiFlexGroup responsive={false} alignItems="center" gutterSize="s">
-            {!isSpaceReduced && (
-              <EuiText
-                size="xs"
-                color="subdued"
-                data-test-subj="ESQLEditor-history-starred-queries-helpText"
-              >
-                <p>
-                  {selectedTabId === 'history-queries-tab'
-                    ? (() => {
-                        const stats = getStorageStats();
-                        const displayCount = searchQuery.trim()
-                          ? filteredHistoryItems.length
-                          : stats.queryCount;
-                        return i18n.translate('esqlEditor.history.historyItemsStorage', {
-                          defaultMessage: 'Showing {queryCount} queries',
-                          values: {
-                            queryCount: displayCount,
-                          },
-                        });
-                      })()
-                    : (() => {
-                        const displayCount = starredSearchQuery.trim()
-                          ? filteredStarredQueries.length
-                          : starredQueries.length;
-                        return i18n.translate('esqlEditor.history.starredItemslimit', {
-                          defaultMessage:
-                            'Showing {starredItemsCount} queries (max {starredItemsLimit})',
-                          values: {
-                            starredItemsLimit: ESQL_STARRED_QUERIES_LIMIT,
-                            starredItemsCount: displayCount ?? 0,
-                          },
-                        });
-                      })()}
-                </p>
-              </EuiText>
-            )}
-            {selectedTabId === 'history-queries-tab' && (
-              <EuiFlexItem grow={false}>
-                <EuiFieldSearch
-                  placeholder={i18n.translate('esqlEditor.history.searchPlaceholder', {
-                    defaultMessage: 'Search query history',
-                  })}
-                  compressed
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  data-test-subj="ESQLEditor-history-search"
-                  css={css`
-                    max-width: 400px;
-                    width: ${isSpaceReduced ? '100%' : '400px'};
-                  `}
-                />
-              </EuiFlexItem>
-            )}
-            {selectedTabId === 'starred-queries-tab' && (
-              <EuiFlexItem grow={false}>
-                <EuiFieldSearch
-                  placeholder={i18n.translate('esqlEditor.starred.searchPlaceholder', {
-                    defaultMessage: 'Search starred queries',
-                  })}
-                  compressed
-                  value={starredSearchQuery}
-                  onChange={(e) => setStarredSearchQuery(e.target.value)}
-                  data-test-subj="ESQLEditor-starred-search"
-                  css={css`
-                    width: 400px;
-                  `}
-                />
-              </EuiFlexItem>
-            )}
+        <EuiFlexGroup
+          responsive={false}
+          wrap
+          alignItems="center"
+          gutterSize="s"
+          css={{ flexGrow: 0, minInlineSize: 0, maxInlineSize: '100%' }}
+        >
+          <EuiText
+            size="xs"
+            color="subdued"
+            data-test-subj="ESQLEditor-history-starred-queries-helpText"
+          >
+            <p>{queryCountLabel}</p>
+          </EuiText>
+          <EuiFlexGroup
+            responsive={false}
+            alignItems="center"
+            gutterSize="s"
+            css={{ minInlineSize: 0, maxInlineSize: '100%' }}
+          >
+            <EuiFlexItem grow={false} css={{ flexShrink: 1, inlineSize: 400, minInlineSize: 0 }}>
+              <EuiFieldSearch
+                key={selectedTabId}
+                placeholder={searchPlaceholder}
+                compressed
+                fullWidth
+                value={isRecentTab ? searchQuery : starredSearchQuery}
+                onChange={(e) => setActiveSearchQuery(e.target.value)}
+                data-test-subj={
+                  isRecentTab ? 'ESQLEditor-history-search' : 'ESQLEditor-starred-search'
+                }
+              />
+            </EuiFlexItem>
             <EuiFlexItem grow={false}>
               <EuiToolTip
                 position="top"
@@ -324,7 +312,7 @@ export function HistoryAndStarredQueriesTabs({
               </EuiToolTip>
             </EuiFlexItem>
           </EuiFlexGroup>
-        </EuiFlexItem>
+        </EuiFlexGroup>
       </EuiFlexGroup>
       {selectedTabContent}
     </>

@@ -205,24 +205,33 @@ describe('Starred and History queries components', () => {
       );
     });
 
-    it('should not render the history queries help text for small sized', () => {
+    it('keeps the query count, search, and close available on both tabs at narrow widths', () => {
+      const onClose = jest.fn();
       render(
         <KibanaContextProvider services={services}>
           <HistoryAndStarredQueriesTabs
             containerCSS={{}}
-            containerWidth={1024}
-            isSpaceReduced={true}
+            containerWidth={320}
             onUpdateAndSubmit={jest.fn()}
-            onClose={jest.fn()}
+            onClose={onClose}
             height={200}
             starredQueriesService={createMockStarredQueriesService()}
           />
         </KibanaContextProvider>
       );
       expect(screen.getByTestId('ESQLEditor-queryHistory')).toBeInTheDocument();
-      expect(
-        screen.queryByTestId('ESQLEditor-history-starred-queries-helpText')
-      ).not.toBeInTheDocument();
+      expect(screen.getByTestId('ESQLEditor-history-search')).toBeInTheDocument();
+      expect(screen.getByTestId('ESQLEditor-history-starred-queries-helpText')).toHaveTextContent(
+        'Showing 3 queries'
+      );
+
+      fireEvent.click(screen.getByTestId('starred-queries-tab'));
+      expect(screen.getByTestId('ESQLEditor-starred-search')).toBeInTheDocument();
+      expect(screen.getByTestId('ESQLEditor-history-starred-queries-helpText')).toHaveTextContent(
+        'Showing 0 queries (max'
+      );
+      fireEvent.click(screen.getByTestId('ESQLEditor-history-close-button'));
+      expect(onClose).toHaveBeenCalledTimes(1);
     });
 
     it('should render the starred queries if the corresponding btn is clicked', () => {
