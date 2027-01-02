@@ -78,6 +78,41 @@ describe('nightshift.renderSlackMessage step', () => {
     }
   );
 
+  it('posts the chart as its table, since the workflow cannot resend a refused message', async () => {
+    const { definition, getNotifiableInvestigation, context } = setup();
+    getNotifiableInvestigation.mockResolvedValue({
+      investigation_id: 'inv-1',
+      title: 'Checkout latency spike',
+      verdict: 'A bad deploy saturated the database pool.',
+      impact: {
+        summary: 'Checkout errors for 12% of users.',
+        chart: {
+          type: 'line',
+          title: 'Checkout error rate',
+          x_axis: { type: 'time' },
+          y_axis: { unit: 'percent' },
+          series: [
+            {
+              name: 'checkout',
+              points: [
+                { x: '2026-11-03T14:00:00Z', y: 1 },
+                { x: '2026-11-03T14:05:00Z', y: 12 },
+              ],
+            },
+          ],
+        },
+      },
+    } as never);
+    const { output } = (await definition.handler(
+      context({ investigation_id: 'inv-1', phase: 'completed' })
+    )) as { output: { blocks: SlackBlock[] } };
+    const types = output.blocks.map(({ type }) => type);
+
+    expect(types).not.toContain('data_visualization');
+    expect(types).toContain('table');
+    expect(output).not.toHaveProperty('withoutNativeBlocks');
+  });
+
   it('passes the failure reason through', async () => {
     const { definition, context } = setup();
     const { output } = (await definition.handler(

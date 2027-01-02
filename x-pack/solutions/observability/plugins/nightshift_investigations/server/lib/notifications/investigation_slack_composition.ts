@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { XyChartNode } from '@elastic/isomer-primitives-charts/schema';
 import { md, serializeMarkdown } from '@elastic/isomer-sdk/markdown';
 import { clampSlackText } from '@elastic/isomer-sdk/slack';
 import { i18n } from '@kbn/i18n';
@@ -14,9 +15,12 @@ import type { JsonObject } from '@kbn/utility-types';
 import type { Severity } from '@kbn/significant-events-schema';
 import type { NotificationPhase } from './notification_routing';
 import type { NotifiableInvestigation } from './notification_delivery';
+import { evidenceChartToXyChart } from './evidence_chart_node';
 import { timeTagsToText } from './time_tags_to_text';
 
 export type SlackBlock = JsonObject & { type: string };
+
+type InvestigationNode = ComponentsNode | XyChartNode;
 
 const MAX_HEADER_LENGTH = 200;
 const MAX_CONTEXT_ITEM_LENGTH = 500;
@@ -311,7 +315,7 @@ export const buildInvestigationSlackComposition = ({
   automationName?: string;
   phase?: NotificationPhase;
   reason?: string;
-}): ComponentsNode[] => {
+}): InvestigationNode[] => {
   const title: ComponentsNode = {
     type: 'header',
     text: clampSlackText(oneLine(investigation.title) || 'Investigation', MAX_HEADER_LENGTH),
@@ -335,42 +339,56 @@ export const buildInvestigationSlackComposition = ({
 
   const readable = withReadableTimes(investigation);
   const findings = findingsOf(readable);
+  const isConclusion = ({ label }: Finding) => label === 'Conclusion';
+  const chart = investigation.impact?.chart;
 
+  // Slack draws no chart inside a container, so the chart sits above the details.
   return [
     title,
     ...context(
       investigation.severity ? `Severity: ${SEVERITY_LABELS[investigation.severity]}` : '',
       automation
     ),
-    ...leadNodes(findings),
+    ...leadNodes(findings.filter((finding) => !isConclusion(finding))),
+    ...(chart ? [evidenceChartToXyChart(chart)] : []),
+    ...leadNodes(findings.filter(isConclusion)),
     ...detailsSection(findings, readable.hypotheses, readable.recommendations),
     openInvestigation(url),
   ];
 };
 
-/** Renders the composition as Slack blocks and fallback text, throwing if Isomer rejects it. */
+// `section` cannot set the container width or initial collapsed state.
+// https://docs.slack.dev/reference/block-kit/blocks/container-block
+const withContainerOptions = (blocks: readonly object[]): SlackBlock[] =>
+  (blocks as SlackBlock[]).map((block) =>
+    block.type === 'container'
+      ? {
+          ...block,
+          width: 'full',
+          ...(block.is_collapsible ? { default_collapsed: true } : {}),
+        }
+      : block
+  );
+
+/**
+ * Renders the composition as Slack blocks and fallback text, throwing if Isomer rejects it.
+ * `withoutNativeBlocks` holds the blocks to resend if Slack refuses a native block, such as a chart.
+ */
 export const renderInvestigationSlackMessage = ({
   runtime,
   ...params
 }: Parameters<typeof buildInvestigationSlackComposition>[0] & {
   runtime: KibanaIsomerRuntime;
-}): { text: string; blocks: SlackBlock[] } => {
-  const { text, blocks } = runtime.surfaces.slack.render(
+}): { text: string; blocks: SlackBlock[]; withoutNativeBlocks?: SlackBlock[] } => {
+  const { text, blocks, withoutNativeBlocks } = runtime.surfaces.slack.render(
     { type: 'view', body: buildInvestigationSlackComposition(params) },
     { heading: false }
   );
   return {
     text,
-    // `section` cannot set the container width or initial collapsed state.
-    // https://docs.slack.dev/reference/block-kit/blocks/container-block
-    blocks: (blocks as SlackBlock[]).map((block) =>
-      block.type === 'container'
-        ? {
-            ...block,
-            width: 'full',
-            ...(block.is_collapsible ? { default_collapsed: true } : {}),
-          }
-        : block
-    ),
+    blocks: withContainerOptions(blocks),
+    ...(withoutNativeBlocks && {
+      withoutNativeBlocks: withContainerOptions(withoutNativeBlocks.blocks),
+    }),
   };
 };
