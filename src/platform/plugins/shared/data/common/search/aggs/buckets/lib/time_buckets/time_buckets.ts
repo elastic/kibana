@@ -13,6 +13,8 @@ import type { Moment } from 'moment';
 import moment from 'moment-timezone';
 
 import type { Unit } from '@kbn/datemath';
+import type { DateInterval } from '@kbn/es-date-rounding';
+import { ianaTimeZoneOrUtc, pickDateRounding } from '@kbn/es-date-rounding';
 import { parseInterval, splitStringInterval } from '../../../utils';
 import type { TimeRangeBounds } from '../../../../../query';
 import { calcAutoIntervalLessThan, calcAutoIntervalNear } from './calc_auto_interval';
@@ -30,6 +32,8 @@ export interface TimeBucketsInterval extends moment.Duration {
   esValue: EsInterval['value'];
   esUnit: EsInterval['unit'];
   expression: EsInterval['expression'];
+  /** The interval must be sent as a `fixed_interval`, even a single unit such as `1h`. */
+  forceFixed?: boolean;
   preScaled?: TimeBucketsInterval;
   scale?: number;
   scaled?: boolean;
@@ -47,11 +51,39 @@ function isDurationInterval(i: any): i is moment.Duration {
   return moment.isDuration(i) && Boolean(+i);
 }
 
+/** Decorate an interval picked like ES|QL `BUCKET`, keeping its rounding kind. */
+function decoratePickedInterval({
+  expression,
+  kind,
+  nominalMs,
+}: DateInterval): TimeBucketsInterval {
+  const split = splitStringInterval(expression);
+  const esValue = split?.value ?? 0;
+  const esUnit = (split?.unit ?? 'ms') as EsInterval['unit'];
+  const prettyUnits = moment.normalizeUnits(esUnit) as moment.unitOfTime.Base;
+  // A calendar duration keeps adding 1M to a bucket key on the next month start.
+  const duration =
+    kind === 'calendar' ? moment.duration(esValue, esUnit) : moment.duration(nominalMs);
+  return Object.assign(duration, {
+    description: getPreciseDurationDescription(esValue, prettyUnits),
+    esValue,
+    esUnit,
+    expression,
+    ...(kind === 'fixed' ? { forceFixed: true } : {}),
+  });
+}
+
 export interface TimeBucketsConfig extends Record<string, any> {
   'histogram:maxBars': number;
   'histogram:barTarget': number;
   dateFormat: string;
   'dateFormat:scaled': string[][];
+  /**
+   * When set, the `auto` interval is the finest one that gives at most this many buckets in
+   * `dateFormat:tz`, like ES|QL `BUCKET`, and `histogram:barTarget` and `histogram:maxBars` don't apply.
+   */
+  autoMaxBuckets?: number;
+  /** Time zone the range is displayed in, and with `autoMaxBuckets` the one buckets are counted in. */
   'dateFormat:tz'?: string;
 }
 
@@ -233,6 +265,25 @@ export class TimeBuckets {
    */
   getInterval(useNormalizedEsInterval = true): TimeBucketsInterval {
     const duration = this.getDuration();
+    const { autoMaxBuckets } = this._timeBucketConfig;
+    if (
+      typeof autoMaxBuckets === 'number' &&
+      Number.isInteger(autoMaxBuckets) &&
+      autoMaxBuckets > 0 &&
+      !isDurationInterval(this._i) &&
+      this._lb !== undefined &&
+      this._ub !== undefined &&
+      Number(duration) > 0
+    ) {
+      return decoratePickedInterval(
+        pickDateRounding(autoMaxBuckets, {
+          from: this._lb.valueOf(),
+          to: this._ub.valueOf(),
+          timeZone: ianaTimeZoneOrUtc(this._timeBucketConfig['dateFormat:tz']),
+        })
+      );
+    }
+
     const parsedInterval = isDurationInterval(this._i)
       ? this._i
       : calcAutoIntervalNear(this._timeBucketConfig['histogram:barTarget'], Number(duration));

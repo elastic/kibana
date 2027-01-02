@@ -89,6 +89,13 @@ export const aggDateHistogram = (): FunctionDefinition => ({
         defaultMessage: 'Specifies whether to use scaleMetricValues for this aggregation',
       }),
     },
+    auto_max_buckets: {
+      types: ['number'],
+      help: i18n.translate('data.search.aggs.buckets.dateHistogram.autoMaxBuckets.help', {
+        defaultMessage:
+          'Picks the auto interval as the finest one that produces at most this many buckets, like ES|QL BUCKET',
+      }),
+    },
     interval: {
       types: ['string'],
       help: i18n.translate('data.search.aggs.buckets.dateHistogram.interval.help', {

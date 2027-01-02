@@ -8,13 +8,14 @@
  */
 
 import { keyBy } from 'lodash';
+import moment from 'moment';
 import type { IEsSearchResponse } from '@kbn/search-types';
 import type { ExpressionAstExpression } from '@kbn/expressions-plugin/common';
 import { buildExpression } from '@kbn/expressions-plugin/common';
 import { AggConfig } from './agg_config';
 import { AggConfigs } from './agg_configs';
 import type { AggTypesRegistryStart } from './agg_types_registry';
-import { mockAggTypesRegistry } from './test_helpers';
+import { mockAggTypesDependencies, mockAggTypesRegistry } from './test_helpers';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import { stubIndexPattern } from '../../stubs';
 
@@ -1009,6 +1010,42 @@ describe('AggConfigs', () => {
       );
 
       expect(ac.isSamplingEnabled()).toBeTruthy();
+    });
+  });
+
+  describe('date_histogram auto_max_buckets', () => {
+    const timeRange = { from: '2024-01-01T00:00:00.000Z', to: '2024-01-05T00:00:00.000Z' };
+
+    const dateHistogramDsl = (params: Record<string, unknown>) => {
+      const registry = mockAggTypesRegistry({
+        ...mockAggTypesDependencies,
+        calculateBounds: (range) => ({ min: moment.utc(range.from), max: moment.utc(range.to) }),
+      });
+      const ac = new AggConfigs(
+        indexPattern,
+        [
+          {
+            enabled: true,
+            type: 'date_histogram',
+            schema: 'segment',
+            params: { field: '@timestamp', interval: 'auto', timeRange, ...params },
+          },
+        ],
+        { typesRegistry: registry },
+        jest.fn()
+      );
+      return ac.toDsl()[ac.aggs[0].id].date_histogram;
+    };
+
+    it('sends the finest interval with at most auto_max_buckets buckets as a fixed_interval', () => {
+      expect(dateHistogramDsl({ auto_max_buckets: 100 })).toMatchObject({ fixed_interval: '1h' });
+    });
+
+    it('keeps the histogram:barTarget interval when auto_max_buckets is not set', () => {
+      // The mocked histogram:barTarget is 3: around 3 bars over 4 days is daily bars.
+      const dsl = dateHistogramDsl({});
+      expect(dsl).toHaveProperty('calendar_interval', '1d');
+      expect(dsl).not.toHaveProperty('auto_max_buckets');
     });
   });
 });

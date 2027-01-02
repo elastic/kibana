@@ -19,11 +19,14 @@ export function getChartAggConfigs({
   timeInterval,
   timeRange,
   data,
+  autoMaxBuckets,
 }: {
   dataView: DataView;
   timeInterval: string;
   timeRange: TimeRange;
   data: DataPublicPluginStart;
+  /** The `auto_max_buckets` of the Lens date histogram the chart renders. */
+  autoMaxBuckets?: number;
 }) {
   const visStateAggs = [
     {
@@ -37,6 +40,7 @@ export function getChartAggConfigs({
         field: dataView.timeFieldName!,
         interval: timeInterval,
         timeRange,
+        ...(autoMaxBuckets !== undefined && { auto_max_buckets: autoMaxBuckets }),
       },
     },
   ];

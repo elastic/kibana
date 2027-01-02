@@ -306,7 +306,7 @@ export function getEventAnnotationService(
       );
     },
     toExpression: annotationsToExpression,
-    toFetchExpression: ({ interval, groups }) => {
+    toFetchExpression: ({ interval, autoMaxBuckets, groups }) => {
       if (groups.length === 0) {
         return [];
       }
@@ -355,6 +355,7 @@ export function getEventAnnotationService(
             function: 'fetch_event_annotations',
             arguments: {
               interval: [interval],
+              ...(autoMaxBuckets !== undefined && { autoMaxBuckets: [autoMaxBuckets] }),
               groups: [...groupsExpressions],
             },
           },
