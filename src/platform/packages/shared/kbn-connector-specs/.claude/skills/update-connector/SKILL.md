@@ -66,6 +66,11 @@ that changed the connector without rerunning the recording is the usual cause.
 
 ### Unreachable or `unknown`: a spec didn't load
 
+If the `error` says `credential expired` or `credential missing`, or that a document is not among the
+saved specs, the vendor didn't move anything: the source is `authenticated`, and this run can't read it.
+Don't move the source or edit the connector. Say on the issue which credential the error names, as
+someone with access to it has to renew or add it, and stop.
+
 The vendor moved or stopped publishing the spec. Find the current URL on the vendor's docs or in its
 own repository (the source rules in `review-connector`'s "Vendor API Artifacts" apply), searching in the
 order of "Find the vendor's specification" in `create-connector/SKILL.md`: a machine-readable spec, then an

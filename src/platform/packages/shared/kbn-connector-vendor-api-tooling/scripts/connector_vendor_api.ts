@@ -40,11 +40,16 @@ import {
 } from '../src/drift_checking/handle_detected_drift/surface_drift';
 import { updateVendorApi } from '../src/record_connectors/record/update_vendor_api';
 import { errorMessage } from '../src/emulator/schema/error_message';
-import { hasManifest, MANIFEST } from '../src/shared/common/vendor_api_files';
+import { hasManifest, MANIFEST, readManifest } from '../src/shared/common/vendor_api_files';
+import { fetchTextForSources, secretsOf } from '../src/shared/spec/source_credentials';
+import { JSON_HEADERS } from '../src/emulator/contract/json_headers';
+import type { SavedSpecs } from '../src/shared/spec/saved_specs';
 import { HttpStatusError } from '../src/shared/spec/http_status_error';
+import type { PostForm, PostJson, PostResponse } from '../src/shared/spec/live_protocol_sources';
 
 const SPEC_CACHE = path.join(REPO_ROOT, 'data', 'connector_vendor_api');
 const DRIFT_REPORT = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'drift.json');
+const SECRETS_REPORT = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'secrets.txt');
 const DRIFT_SUMMARY = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'drift_summary.json');
 // A vendor that doesn't answer fails its own fetch, not the whole run.
 const FETCH_TIMEOUT_MS = 120_000;
@@ -100,10 +105,14 @@ const readBounded = async (response: Response, url: string): Promise<string> => 
   return Buffer.concat(chunks).toString('utf8');
 };
 
-const fetchWith = async (url: string, headers: Record<string, string>): Promise<string> => {
+const fetchWith = async (
+  url: string,
+  headers: Record<string, string>,
+  redirect: 'follow' | 'error' = 'follow'
+): Promise<string> => {
   const deadline = timeoutSignal(FETCH_TIMEOUT_MS);
   try {
-    const response = await fetch(url, { signal: deadline, headers });
+    const response = await fetch(url, { signal: deadline, headers, redirect });
     if (!response.ok) {
       throw new HttpStatusError(response.status, response.statusText);
     }
@@ -113,11 +122,54 @@ const fetchWith = async (url: string, headers: Record<string, string>): Promise<
   }
 };
 
+// A redirect would carry a credential's header to wherever it points, so one is an error.
+const fetchWithHeaders = (url: string, headers: Record<string, string>): Promise<string> =>
+  fetchWith(url, headers, Object.keys(headers).length > 0 ? 'error' : 'follow');
+
+const send = async (
+  url: string,
+  headers: Record<string, string>,
+  body: string
+): Promise<PostResponse> => {
+  const deadline = timeoutSignal(FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      signal: deadline,
+      redirect: 'error',
+      headers,
+      body,
+    });
+    if (!response.ok) {
+      const answer = await readBounded(response, url).catch(() => undefined);
+      throw new HttpStatusError(response.status, response.statusText, answer);
+    }
+    return {
+      text: await readBounded(response, url),
+      contentType: response.headers.get('content-type'),
+      header: (name) => response.headers.get(name),
+    };
+  } finally {
+    deadline.dispose();
+  }
+};
+
+const postJson: PostJson = (url, headers, body) =>
+  send(url, { ...headers, ...JSON_HEADERS }, JSON.stringify(body));
+
+const postForm: PostForm = (url, headers, form) =>
+  send(
+    url,
+    { ...headers, 'content-type': 'application/x-www-form-urlencoded' },
+    new URLSearchParams(form).toString()
+  );
+
 // Specs choose the URLs this reads, through their `$ref`s, so it sends no credentials.
 const fetchText = (url: string): Promise<string> => fetchWith(url, {});
 
 // The GitHub API allows 60 unauthenticated requests an hour per address, which a CI agent's shared
-// address can use up. The `latest` pages manifests name there are read with the job's token.
+// address can use up. The `latest` pages manifests name there are read with the job's token. GitHub
+// redirects renamed repositories, and fetch drops the authorization header on leaving the origin.
 const fetchLatestPage = (url: string): Promise<string> => {
   const token = process.env.GITHUB_TOKEN;
   return fetchWith(
@@ -149,7 +201,64 @@ run(
     );
     const captureFlagsGiven = Object.keys(captureFiles).length + Object.keys(notes).length > 0;
     const now = () => new Date();
-    const cache = createSpecCache({ directory: SPEC_CACHE, fetchText, refresh, now, log });
+    const saveSpecs = flagsReader.string('save-specs');
+    const specsFrom = flagsReader.string('specs-from');
+    if (saveSpecs !== undefined && !flagsReader.boolean('drift')) {
+      throw createFlagError('--save-specs only applies to --drift');
+    }
+    if (saveSpecs !== undefined && specsFrom !== undefined) {
+      throw createFlagError('--save-specs needs the credentials that --specs-from does without');
+    }
+    const savedSpecs: SavedSpecs | undefined =
+      saveSpecs !== undefined
+        ? { directory: path.resolve(saveSpecs), mode: 'save' }
+        : specsFrom !== undefined
+          ? { directory: path.resolve(specsFrom), mode: 'read' }
+          : undefined;
+    const createCache = (fetchSpec: typeof fetchText) =>
+      createSpecCache({ directory: SPEC_CACHE, fetchText: fetchSpec, refresh, now, log });
+
+    if (flagsReader.boolean('secrets')) {
+      if (
+        check ||
+        refresh ||
+        flagsReader.boolean('inspect') ||
+        flagsReader.boolean('drift') ||
+        flagsReader.boolean('surface') ||
+        flagsReader.boolean('coverage') ||
+        flagsReader.boolean('portability')
+      ) {
+        throw createFlagError('--secrets only lists the secrets the manifests name');
+      }
+      const wanted = flagsReader.string('connector');
+      const connectors = wanted
+        ? [await findConnector(wanted)]
+        : (await listConnectors()).filter(({ directory }) => hasManifest(directory));
+      const names = new Set<string>();
+      for (const { connector, directory } of connectors) {
+        try {
+          const manifest = await readManifest(directory);
+          for (const secret of manifest ? secretsOf(manifest) : []) {
+            names.add(secret);
+          }
+        } catch (error) {
+          // --drift reports it for this connector; the others still need their secrets.
+          log.warning(`Skipping ${connector.metadata.id}: ${errorMessage(error)}`);
+        }
+      }
+      // One name per line, for the pipeline to read each secret from Vault. Never a value.
+      const secretsPath = path.resolve(flagsReader.string('report') ?? SECRETS_REPORT);
+      await fs.mkdir(path.dirname(secretsPath), { recursive: true });
+      await fs.writeFile(
+        secretsPath,
+        [...names]
+          .sort()
+          .map((name) => `${name}\n`)
+          .join('')
+      );
+      log.success(`Wrote ${names.size} secret names to ${secretsPath}`);
+      return;
+    }
 
     if (
       flagsReader.boolean('json') &&
@@ -339,6 +448,10 @@ run(
             connector,
             directory,
             fetchText,
+            fetchWithHeaders,
+            postJson,
+            postForm,
+            savedSpecs,
             fetchLatestPage,
             now,
             log,
@@ -370,6 +483,7 @@ run(
       }
       const inspectedId = flagsReader.string('connector');
       const directory = inspectedId ? await findVendorApiDirectory(inspectedId) : undefined;
+      const cache = createCache(fetchText);
       const { output, manifestUpdated, problems } = await inspectVendorApi({
         sources,
         formats,
@@ -416,6 +530,17 @@ run(
         `${id} has no vendor_api/manifest.json yet; pass its specs with --source`
       );
     }
+    // The drift pipeline refreshes what it found drifted, so authenticated sources take their
+    // credential here too.
+    const cache = createCache(
+      fetchTextForSources(await readManifest(directory), {
+        fetchText,
+        fetchWithHeaders,
+        postJson,
+        postForm,
+        savedSpecs,
+      })
+    );
     const { changed, problems } = await updateVendorApi({
       connector,
       directory,
@@ -490,6 +615,8 @@ run(
         'not-moved',
         'left-out',
         'write-specs',
+        'save-specs',
+        'specs-from',
       ],
       boolean: [
         'refresh',
@@ -499,6 +626,7 @@ run(
         'surface',
         'coverage',
         'portability',
+        'secrets',
         'json',
         'dry-run',
       ],
@@ -545,6 +673,13 @@ run(
                      --portability, where to write it (default
                      target/connector_vendor_api/coverage.ndjson or portability.ndjson, or the
                      same with .json with --json)
+        --secrets    Write the names of the Vault secrets that the authenticated sources of
+                     --connector, or of every connector with a manifest, name, one per line, to
+                     --report (default target/connector_vendor_api/secrets.txt)
+        --save-specs  With --drift, save what the authenticated sources answer to this folder, for a
+                     run without their credentials to read with --specs-from
+        --specs-from  With --drift, --refresh or --source, read the authenticated sources from this
+                     folder, as --save-specs left it, instead of fetching them
         --surface    Turn the --report into GitHub issues in --github-repo, with gh and its
                      GITHUB_TOKEN, and write a summary listing the connectors to refresh
                      and how much of every connector the check covers

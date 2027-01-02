@@ -26,6 +26,10 @@ spec:
         CONNECTOR_VENDOR_API_GITHUB_REPO: 'elastic/kibana'
         # A connector metadata.id to check only that one; set it on a manual build
         CONNECTOR_VENDOR_API_CONNECTOR: ''
+        # Where in Vault (under secret/ci/elastic-kibana/) the credentials for fetching the specs
+        # of authenticated sources are kept, one field per secret name the manifests give. The
+        # pipeline needs read access to it.
+        CONNECTOR_VENDOR_API_VAULT_PATH: 'connector-vendor-api-spec-credentials'
       allow_rebuilds: true
       branch_configuration: main
       cancel_intermediate_builds: true
