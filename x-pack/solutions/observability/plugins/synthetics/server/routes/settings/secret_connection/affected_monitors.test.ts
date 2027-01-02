@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { getAllowedHostsRefusal } from './affected_monitors';
+import type { RouteContext } from '../../types';
+import { findAffectedMonitors, getAllowedHostsRefusal } from './affected_monitors';
 
 const allowed = new Set(['api.example.com', '10.0.0.1', '::1', '2001:db8::1']);
 
@@ -81,5 +82,57 @@ describe('getAllowedHostsRefusal', () => {
     ['an empty target', { type: 'http', urls: '' }, 'host'],
   ])('refuses %s', (_name, monitor, reason) => {
     expect(getAllowedHostsRefusal(monitor, allowed)).toBe(reason);
+  });
+});
+
+describe('findAffectedMonitors', () => {
+  const savedMonitor = (name: string, attributes: Record<string, unknown>) => ({
+    id: name,
+    type: 'synthetics-monitor',
+    attributes: { name, ...attributes },
+    references: [],
+  });
+
+  const routeContext = {
+    spaceId: 'default',
+    syntheticsMonitorClient: { getSyntheticsParams: jest.fn().mockResolvedValue({}) },
+    monitorConfigRepository: {
+      findDecryptedMonitors: jest.fn().mockResolvedValue([
+        savedMonitor('on-list', {
+          type: 'http',
+          urls: 'https://api.example.com',
+          headers: { Authorization: 'vault://r7@secret/a#token' },
+        }),
+        savedMonitor('off-list', {
+          type: 'tcp',
+          hosts: 'other.example.com:443',
+          username: 'vault://r7@secret/a#user',
+        }),
+        savedMonitor('browser', { type: 'browser', params: '{"k":"vault://r7@secret/a#k"}' }),
+      ]),
+    },
+  } as unknown as Pick<
+    RouteContext,
+    'syntheticsMonitorClient' | 'monitorConfigRepository' | 'spaceId'
+  >;
+
+  it('reports no affected monitors when the allowed hosts list is empty (unrestricted)', async () => {
+    const result = await findAffectedMonitors(routeContext, [
+      { name: 'r7', allowedMonitorHosts: [] },
+    ]);
+    expect(result).toEqual({ r7: { monitors: [], total: 0 } });
+  });
+
+  it('still reports the monitors refused by a non-empty list', async () => {
+    const result = await findAffectedMonitors(routeContext, [
+      { name: 'r7', allowedMonitorHosts: ['api.example.com'] },
+    ]);
+    expect(result.r7.total).toBe(2);
+    expect(result.r7.monitors).toEqual(
+      expect.arrayContaining([
+        { name: 'off-list', reason: 'host' },
+        { name: 'browser', reason: 'monitor_type' },
+      ])
+    );
   });
 });
