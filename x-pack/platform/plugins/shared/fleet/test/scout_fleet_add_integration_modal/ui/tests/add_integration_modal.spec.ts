@@ -8,7 +8,7 @@
 import { test } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 
-import { mockPackageList } from '../fixtures/mock_packages';
+import { mockCategoryList, mockPackageList } from '../fixtures/mock_packages';
 
 const HOST_APP = 'fleetAddIntegrationModalHost';
 
@@ -16,6 +16,7 @@ const HOST_APP = 'fleetAddIntegrationModalHost';
 test.describe('Fleet Add integration modal', { tag: ['@local-stateful-classic'] }, () => {
   test.beforeEach(async ({ browserAuth, page }) => {
     await mockPackageList(page);
+    await mockCategoryList(page);
     await browserAuth.loginAsAdmin();
     await page.gotoApp(HOST_APP);
   });
@@ -28,17 +29,56 @@ test.describe('Fleet Add integration modal', { tag: ['@local-stateful-classic'] 
     await page.testSubj.click('hostOpenAddIntegration');
     const modal = page.testSubj.locator('fleetAddIntegrationModal');
     await expect(modal).toBeVisible();
-    await expect(page.testSubj.locator('fleetCatalogueCard-nginx')).toBeVisible();
-    await expect(page.testSubj.locator('fleetCatalogueCard-apache-logs')).toBeVisible();
+    await expect(modal.getByTestId('integration-card:epr:nginx')).toBeVisible();
+    await expect(modal.getByTestId('integration-card:epr:apache-logs')).toBeVisible();
 
-    await page.testSubj.fill('fleetCatalogueSearch', 'apache');
-    await expect(page.testSubj.locator('fleetCatalogueCard-nginx')).toBeHidden();
+    await modal.getByTestId('fleetCatalogueSearch').fill('apache');
+    await expect(modal.getByTestId('integration-card:epr:nginx')).toBeHidden();
 
-    await page.testSubj.click('fleetCatalogueCard-apache-logs');
+    await modal.getByTestId('integration-card:epr:apache-logs').click();
 
     await expect(modal).toBeHidden();
     await expect(page.testSubj.locator('hostSelection')).toHaveText(
       JSON.stringify({ pkgName: 'apache', pkgVersion: '1.0.0', integration: 'logs' })
+    );
+    expect(page.url()).toBe(hostUrl);
+  });
+
+  test('filters by category without changing the host URL', async ({ page }) => {
+    const hostUrl = page.url();
+
+    await page.testSubj.click('hostOpenAddIntegration');
+    const modal = page.testSubj.locator('fleetAddIntegrationModal');
+    await expect(modal.getByTestId('integration-card:epr:nginx')).toBeVisible();
+
+    await modal.getByTestId('epmList.categories.datastore').click();
+    await expect(modal.getByTestId('integration-card:epr:mysql')).toBeVisible();
+    await expect(modal.getByTestId('integration-card:epr:nginx')).toBeHidden();
+
+    await modal.getByTestId('epmList.categories.').click();
+    await expect(modal.getByTestId('integration-card:epr:nginx')).toBeVisible();
+    expect(page.url()).toBe(hostUrl);
+  });
+
+  test('lists the variants of a collection and reports the picked one', async ({ page }) => {
+    const hostUrl = page.url();
+
+    await page.testSubj.click('hostOpenAddIntegration');
+    const modal = page.testSubj.locator('fleetAddIntegrationModal');
+    await expect(modal.getByTestId('integration-card:epr:redis')).toBeHidden();
+    await modal.getByTestId('integration-card:collection:redis').click();
+
+    await expect(modal.getByTestId('fleetCatalogueCollection')).toBeVisible();
+    await expect(modal.getByTestId('collectionVariantRow-epr:redis')).toBeVisible();
+    await modal.getByTestId('fleetCatalogueCollectionBack').click();
+    await expect(modal.getByTestId('fleetCatalogueCollection')).toBeHidden();
+
+    await modal.getByTestId('integration-card:collection:redis').click();
+    await modal.getByTestId('collectionVariantRow-epr:redis_otel').click();
+
+    await expect(modal).toBeHidden();
+    await expect(page.testSubj.locator('hostSelection')).toHaveText(
+      JSON.stringify({ pkgName: 'redis_otel', pkgVersion: '1.0.0' })
     );
     expect(page.url()).toBe(hostUrl);
   });

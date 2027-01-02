@@ -8,7 +8,7 @@
 import { test } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 
-import { mockPackageInfo, mockPackageList } from '../fixtures/mock_packages';
+import { mockCategoryList, mockPackageInfo, mockPackageList } from '../fixtures/mock_packages';
 
 // Runs in this suite's config set, which turns on the modal's feature flag.
 test.describe(
@@ -17,6 +17,7 @@ test.describe(
   () => {
     test.beforeEach(async ({ browserAuth, page }) => {
       await mockPackageList(page);
+      await mockCategoryList(page);
       await mockPackageInfo(page);
       await browserAuth.loginAsAdmin();
       // The Installed integrations page needs more of each package than the mocked list has.
@@ -29,7 +30,7 @@ test.describe(
       await page.testSubj.click('integrationsHeaderAddIntegrationButton');
       const modal = page.testSubj.locator('fleetAddIntegrationModal');
       await expect(modal).toBeVisible();
-      await expect(page.testSubj.locator('fleetCatalogueCard-nginx')).toBeVisible();
+      await expect(modal.getByTestId('integration-card:epr:nginx')).toBeVisible();
       await page.keyboard.press('Escape');
 
       await expect(modal).toBeHidden();
@@ -40,7 +41,7 @@ test.describe(
       await page.testSubj.click('integrationsHeaderAddIntegrationButton');
       const modal = page.testSubj.locator('fleetAddIntegrationModal');
       await expect(modal).toBeVisible();
-      await page.testSubj.click('fleetCatalogueCard-apache-logs');
+      await modal.getByTestId('integration-card:epr:apache-logs').click();
 
       await expect(modal).toBeHidden();
       await expect(page).toHaveURL(
@@ -54,7 +55,7 @@ test.describe(
       await page.testSubj.click('integrationsHeaderAddIntegrationButton');
       const modal = page.testSubj.locator('fleetAddIntegrationModal');
       await expect(modal).toBeVisible();
-      await page.testSubj.click('fleetCatalogueCard-nginx');
+      await modal.getByTestId('integration-card:epr:nginx').click();
 
       await expect(modal).toBeHidden();
       await expect(page).toHaveURL(/\/app\/integrations\/detail\/nginx-1\.0\.0\/overview/);

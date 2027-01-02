@@ -213,6 +213,17 @@ describe('SearchAndFiltersBar', () => {
 
       expect(sortButton).toHaveTextContent('A-Z');
     });
+
+    it('writes the selected sort option to the URL', () => {
+      const addUrlFilters = jest.fn();
+      mockUseAddUrlFilters.mockReturnValue(addUrlFilters);
+
+      const { getByTestId } = renderSearchAndFiltersBar();
+      fireEvent.click(getByTestId('browseIntegrations.searchBar.sortBtn'));
+      fireEvent.click(getByTestId('browseIntegrations.searchBar.sortByZAOption'));
+
+      expect(addUrlFilters).toHaveBeenCalledWith({ sort: 'z-a' });
+    });
   });
 
   describe('Setup Method (Ingestion Method) Filter', () => {

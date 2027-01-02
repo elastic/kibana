@@ -7,7 +7,15 @@
 
 import type { ScoutPage } from '@kbn/scout';
 
-const mockPackage = (name: string, title: string, policyTemplates: object[] = []) => ({
+const mockPackage = (
+  name: string,
+  title: string,
+  {
+    policyTemplates = [],
+    categories = ['web'],
+    group,
+  }: { policyTemplates?: object[]; categories?: string[]; group?: string } = {}
+) => ({
   id: name,
   name,
   title,
@@ -17,19 +25,31 @@ const mockPackage = (name: string, title: string, policyTemplates: object[] = []
   release: 'ga',
   download: `/epr/${name}/${name}-1.0.0.zip`,
   path: `/package/${name}/1.0.0`,
-  categories: ['web'],
+  categories,
   icons: [],
   policy_templates: policyTemplates,
+  ...(group ? { group } : {}),
 });
 
 const PACKAGES = [
   // No policy templates or data streams: classified as a package without an add integration flow.
   mockPackage('nginx', 'Nginx'),
   // Two policy templates, so the catalogue shows a card for each integration as well.
-  mockPackage('apache', 'Apache', [
-    { name: 'logs', title: 'Apache logs', description: 'Collect Apache logs' },
-    { name: 'metrics', title: 'Apache metrics', description: 'Collect Apache metrics' },
-  ]),
+  mockPackage('apache', 'Apache', {
+    policyTemplates: [
+      { name: 'logs', title: 'Apache logs', description: 'Collect Apache logs' },
+      { name: 'metrics', title: 'Apache metrics', description: 'Collect Apache metrics' },
+    ],
+  }),
+  mockPackage('mysql', 'MySQL', { categories: ['datastore'] }),
+  // Two packages of a known group: the catalogue shows one collection tile for them.
+  mockPackage('redis', 'Redis', { categories: ['datastore'], group: 'redis' }),
+  mockPackage('redis_otel', 'Redis OpenTelemetry', { categories: ['datastore'], group: 'redis' }),
+];
+
+const CATEGORIES = [
+  { id: 'datastore', title: 'Database', count: 3 },
+  { id: 'web', title: 'Web', count: 2 },
 ];
 
 // The catalogue is driven by the package list: serve a fixed one so the suite doesn't depend on
@@ -42,6 +62,18 @@ export const mockPackageList = (page: ScoutPage) =>
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({ items: PACKAGES }),
+      })
+  );
+
+// The catalogue's category column is driven by the category list: serve a fixed one too.
+export const mockCategoryList = (page: ScoutPage) =>
+  page.route(
+    (url) => url.pathname.endsWith('/api/fleet/epm/categories'),
+    (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: CATEGORIES }),
       })
   );
 
