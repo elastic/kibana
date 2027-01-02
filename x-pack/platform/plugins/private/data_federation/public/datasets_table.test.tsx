@@ -122,6 +122,99 @@ describe('DatasetsTable', () => {
     expect(queryByText('set3')).toBeInTheDocument();
   });
 
+  it('shows every dataset when no initial data source is given', async () => {
+    const { queryByText } = renderTable({
+      items: [
+        createDataSetRow({ name: 'set1', dataSource: 'ds1' }),
+        createDataSetRow({ name: 'set2', dataSource: 'ds2' }),
+      ],
+      dataSourceNames: ['ds1', 'ds2'],
+    });
+
+    expect(queryByText('set1')).toBeInTheDocument();
+    expect(queryByText('set2')).toBeInTheDocument();
+  });
+
+  describe('with an initial data source', () => {
+    const initialFilterProps = {
+      items: [
+        createDataSetRow({ name: 'set1', dataSource: 'ds1' }),
+        createDataSetRow({ name: 'set2', dataSource: 'ds10' }),
+        createDataSetRow({ name: 'set3', dataSource: 'ds2' }),
+      ],
+      dataSourceNames: ['ds1', 'ds10', 'ds2'],
+      initialDataSource: 'ds1',
+    };
+
+    it('only shows datasets of that data source', async () => {
+      const { queryByText, getByTestId } = renderTable(initialFilterProps);
+
+      expect(queryByText('set1')).toBeInTheDocument();
+      expect(queryByText('set2')).not.toBeInTheDocument();
+      expect(queryByText('set3')).not.toBeInTheDocument();
+      expect(getByTestId('dataSetsSetsSearch')).toHaveValue('data_source=(ds1)');
+    });
+
+    it('marks the data source as selected in the filter', async () => {
+      const { getByRole, findByRole } = renderTable(initialFilterProps);
+
+      await act(async () => {
+        fireEvent.click(getByRole('button', { name: /Data sources/ }));
+      });
+      expect(await findByRole('option', { name: 'ds1' })).toHaveAttribute('aria-checked', 'true');
+      expect(await findByRole('option', { name: 'ds2' })).toHaveAttribute('aria-checked', 'false');
+    });
+
+    it('lets the user change the filter', async () => {
+      const { getByRole, findByRole, queryByText } = renderTable(initialFilterProps);
+
+      await act(async () => {
+        fireEvent.click(getByRole('button', { name: /Data sources/ }));
+      });
+      const option = await findByRole('option', { name: 'ds2' });
+      await act(async () => {
+        fireEvent.click(option);
+      });
+
+      expect(queryByText('set1')).toBeInTheDocument();
+      expect(queryByText('set2')).not.toBeInTheDocument();
+      expect(queryByText('set3')).toBeInTheDocument();
+    });
+
+    it('lets the user clear the filter', async () => {
+      const { getByRole, findByRole, queryByText } = renderTable(initialFilterProps);
+
+      await act(async () => {
+        fireEvent.click(getByRole('button', { name: /Data sources/ }));
+      });
+      const option = await findByRole('option', { name: 'ds1' });
+      await act(async () => {
+        fireEvent.click(option);
+      });
+
+      expect(queryByText('set1')).toBeInTheDocument();
+      expect(queryByText('set2')).toBeInTheDocument();
+      expect(queryByText('set3')).toBeInTheDocument();
+    });
+
+    it('clears the selection when the user changes the filter', async () => {
+      const onSelectionChange = jest.fn();
+      const { getByRole, findByRole } = renderTable({ ...initialFilterProps, onSelectionChange });
+
+      expect(onSelectionChange).not.toHaveBeenCalled();
+
+      await act(async () => {
+        fireEvent.click(getByRole('button', { name: /Data sources/ }));
+      });
+      const option = await findByRole('option', { name: 'ds2' });
+      await act(async () => {
+        fireEvent.click(option);
+      });
+
+      expect(onSelectionChange).toHaveBeenCalledWith([]);
+    });
+  });
+
   it('clears the selection when the data source filter changes', async () => {
     const onSelectionChange = jest.fn();
     const selectedItems = [createDataSetRow({ name: 'set1', dataSource: 'ds1' })];
@@ -142,6 +235,154 @@ describe('DatasetsTable', () => {
     });
 
     expect(onSelectionChange).toHaveBeenCalledWith([]);
+  });
+
+  describe('state filter', () => {
+    const stateRows = [
+      createDataSetRow({ name: 'set1', dataSource: 'ds1' }),
+      createDataSetRow({ name: 'set2', dataSource: 'ds2' }),
+      createDataSetRow({ name: 'set3', dataSource: 'ds1' }),
+    ];
+    const stateProps = {
+      items: stateRows,
+      dataSourceNames: ['ds1', 'ds2'],
+      disabledDataSourceNames: new Set(['ds2']),
+    };
+
+    // The column header is also a "State" button, so pick the one that opens the filter popover.
+    const openStateFilter = async (view: ReturnType<typeof renderTable>) => {
+      const button = view
+        .getAllByRole('button', { name: /State/ })
+        .find((candidate) => !candidate.closest('th'));
+      await act(async () => {
+        fireEvent.click(button as HTMLElement);
+      });
+    };
+    const chooseState = async (view: ReturnType<typeof renderTable>, name: 'Open' | 'Closed') => {
+      await openStateFilter(view);
+      const option = await view.findByRole('option', { name });
+      await act(async () => {
+        fireEvent.click(option);
+      });
+    };
+
+    it('offers the Open and Closed states', async () => {
+      const view = renderTable(stateProps);
+
+      await openStateFilter(view);
+      expect(await view.findByRole('option', { name: 'Open' })).toBeInTheDocument();
+      expect(await view.findByRole('option', { name: 'Closed' })).toBeInTheDocument();
+    });
+
+    it('only shows open datasets, treating those of a closed data source as closed', async () => {
+      const view = renderTable(stateProps);
+
+      await chooseState(view, 'Open');
+
+      expect(view.queryByText('set1')).toBeInTheDocument();
+      expect(view.queryByText('set2')).not.toBeInTheDocument();
+      expect(view.queryByText('set3')).toBeInTheDocument();
+    });
+
+    it('only shows closed datasets', async () => {
+      const view = renderTable(stateProps);
+
+      await chooseState(view, 'Closed');
+
+      expect(view.queryByText('set1')).not.toBeInTheDocument();
+      expect(view.queryByText('set2')).toBeInTheDocument();
+      expect(view.queryByText('set3')).not.toBeInTheDocument();
+    });
+
+    it('reacts when a dataset is closed from the row actions', async () => {
+      const view = renderTable({ ...stateProps, disabledDataSourceNames: new Set() });
+
+      await chooseState(view, 'Open');
+      expect(view.queryByText('set1')).toBeInTheDocument();
+
+      fireEvent.click(view.getAllByTestId('dataSetsSetsActionsButton')[0]);
+      await act(async () => {
+        fireEvent.click(view.getByTestId('dataSetsSetsToggleOpenButton'));
+      });
+
+      expect(view.queryByText('set1')).not.toBeInTheDocument();
+      expect(view.queryByText('set2')).toBeInTheDocument();
+    });
+
+    it('reacts when the data source is closed or opened', async () => {
+      const view = renderTable({ ...stateProps, disabledDataSourceNames: new Set() });
+      const renderWith = (disabledDataSourceNames: ReadonlySet<string>) =>
+        view.rerender(
+          <EuiProvider>
+            <Router history={view.history}>
+              <KibanaContextProvider services={{ docLinks: docLinksMock }}>
+                <DatasetsTable
+                  {...stateProps}
+                  selectedItems={[]}
+                  onSelectionChange={jest.fn()}
+                  onDelete={jest.fn()}
+                  onDeleteSelected={jest.fn()}
+                  disabledDataSourceNames={disabledDataSourceNames}
+                />
+              </KibanaContextProvider>
+            </Router>
+          </EuiProvider>
+        );
+
+      await chooseState(view, 'Closed');
+      expect(view.queryByText('set2')).not.toBeInTheDocument();
+
+      renderWith(new Set(['ds2']));
+      expect(view.queryByText('set2')).toBeInTheDocument();
+      expect(view.queryByText('set1')).not.toBeInTheDocument();
+
+      renderWith(new Set());
+      expect(view.queryByText('set2')).not.toBeInTheDocument();
+    });
+
+    it('clears the selection when the state filter changes', async () => {
+      const onSelectionChange = jest.fn();
+      const view = renderTable({ ...stateProps, onSelectionChange });
+
+      await chooseState(view, 'Open');
+
+      expect(onSelectionChange).toHaveBeenCalledWith([]);
+    });
+
+    it('clears the selection after bulk closing while filtered to open datasets', async () => {
+      const onSelectionChange = jest.fn();
+      const selectedItems = [stateRows[0]];
+      const view = renderTable({ ...stateProps, selectedItems, onSelectionChange });
+
+      await chooseState(view, 'Open');
+      onSelectionChange.mockClear();
+
+      fireEvent.click(view.getByTestId('dataSetsSetsManageButton'));
+      await act(async () => {
+        fireEvent.click(view.getByTestId('dataSetsSetsManageButtonClose'));
+      });
+
+      expect(onSelectionChange).toHaveBeenCalledWith([]);
+    });
+
+    it('combines with the initial data source filter', async () => {
+      const view = renderTable({ ...stateProps, initialDataSource: 'ds1' });
+
+      expect(view.getByTestId('dataSetsSetsSearch')).toHaveValue('data_source=(ds1)');
+      expect(view.queryByText('set1')).toBeInTheDocument();
+      expect(view.queryByText('set2')).not.toBeInTheDocument();
+
+      await chooseState(view, 'Open');
+
+      expect(view.getByTestId('dataSetsSetsSearch')).toHaveValue('data_source=(ds1) state=open');
+      expect(view.queryByText('set1')).toBeInTheDocument();
+      expect(view.queryByText('set3')).toBeInTheDocument();
+      expect(view.queryByText('set2')).not.toBeInTheDocument();
+
+      await chooseState(view, 'Closed');
+      expect(view.queryByText('set1')).not.toBeInTheDocument();
+      expect(view.queryByText('set3')).not.toBeInTheDocument();
+    });
   });
 
   const twoRows = [
@@ -222,7 +463,8 @@ describe('DatasetsTable', () => {
       onDeleteSelected,
     });
 
-    fireEvent.click(getByTestId('dataSetsSetsDeleteButton'));
+    fireEvent.click(getByTestId('dataSetsSetsManageButton'));
+    fireEvent.click(getByTestId('dataSetsSetsManageButtonDelete'));
     expect(onDeleteSelected).toHaveBeenCalledTimes(1);
     expect(onDeleteSelected).toHaveBeenCalledWith(selectedItems);
   });

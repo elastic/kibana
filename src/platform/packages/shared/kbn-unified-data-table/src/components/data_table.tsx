@@ -192,6 +192,16 @@ interface InternalUnifiedDataTableProps {
    */
   showColumnTokens?: boolean;
   /**
+   * Shows a tooltip with the field type when hovering the token in the column header.
+   * Only applies when `showColumnTokens` is enabled.
+   */
+  showColumnTokenTooltips?: boolean;
+  /**
+   * Shows the actions menu in the column headers (move, hide, copy, reset width).
+   * @default true
+   */
+  isColumnActionsEnabled?: boolean;
+  /**
    * Set to true to allow users to drag and drop columns for reordering
    */
   canDragAndDropColumns?: boolean;
@@ -423,6 +433,11 @@ interface InternalUnifiedDataTableProps {
    */
   externalAdditionalControls?: React.ReactNode;
   /**
+   * Optional controls rendered on the right side of the toolbar, next to the grid's own controls.
+   * Ignored when `renderCustomToolbar` is used.
+   */
+  externalAdditionalRightControls?: React.ReactNode;
+  /**
    * Optional list of number type values to set custom UnifiedDataTable paging options to display the records per page.
    */
   rowsPerPageOptions?: number[];
@@ -602,6 +617,7 @@ const InternalUnifiedDataTable = React.forwardRef<
       columns,
       dataSource,
       showColumnTokens,
+      showColumnTokenTooltips,
       canDragAndDropColumns,
       configHeaderRowHeight,
       headerRowHeightState,
@@ -627,6 +643,7 @@ const InternalUnifiedDataTable = React.forwardRef<
       showFullScreenButton = true,
       sort,
       isSortEnabled = true,
+      isColumnActionsEnabled = true,
       isColumnSelectorEnabled = true,
       isInMemorySortEnabled = true,
       isPaginationEnabled = true,
@@ -661,6 +678,7 @@ const InternalUnifiedDataTable = React.forwardRef<
       showMultiFields = true,
       maxDocFieldsDisplayed = 50,
       externalAdditionalControls,
+      externalAdditionalRightControls,
       rowsPerPageOptions,
       externalCustomRenderers,
       copyValueConverters,
@@ -1262,6 +1280,7 @@ const InternalUnifiedDataTable = React.forwardRef<
           visibleCellActions,
           dataSource,
           showColumnTokens,
+          showColumnTokenTooltips,
           headerRowHeightLines,
           customGridColumnsConfiguration,
           onResize,
@@ -1270,6 +1289,7 @@ const InternalUnifiedDataTable = React.forwardRef<
           hideFilteringOnComputedColumns,
           documentsDisplayMode,
           isInteractive,
+          isColumnActionsEnabled,
         }),
       [
         cellActionsHandling,
@@ -1284,10 +1304,12 @@ const InternalUnifiedDataTable = React.forwardRef<
         headerRowHeightLines,
         isSortEnabled,
         isInteractive,
+        isColumnActionsEnabled,
         onFilter,
         onResize,
         settings,
         showColumnTokens,
+        showColumnTokenTooltips,
         toastNotifications,
         uiSettings,
         valueToStringConverter,
@@ -1367,7 +1389,10 @@ const InternalUnifiedDataTable = React.forwardRef<
     const additionalControls = useMemo(() => {
       if (
         !isInteractive ||
-        (!externalAdditionalControls && !selectedDocsCount && !inTableSearchControl)
+        (!externalAdditionalControls &&
+          !externalAdditionalRightControls &&
+          !selectedDocsCount &&
+          !inTableSearchControl)
       ) {
         return null;
       }
@@ -1400,16 +1425,26 @@ const InternalUnifiedDataTable = React.forwardRef<
         </EuiFlexGroup>
       );
 
-      if (!renderCustomToolbar && inTableSearchControl) {
+      if (!renderCustomToolbar && (inTableSearchControl || externalAdditionalRightControls)) {
         return {
           left: leftControls,
-          right: inTableSearchControl,
+          right: (
+            <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
+              {inTableSearchControl && (
+                <EuiFlexItem grow={false}>{inTableSearchControl}</EuiFlexItem>
+              )}
+              {externalAdditionalRightControls && (
+                <EuiFlexItem grow={false}>{externalAdditionalRightControls}</EuiFlexItem>
+              )}
+            </EuiFlexGroup>
+          ),
         };
       }
 
       return leftControls;
     }, [
       externalAdditionalControls,
+      externalAdditionalRightControls,
       selectedDocsCount,
       inTableSearchControl,
       dataSource,
@@ -1608,6 +1643,47 @@ const InternalUnifiedDataTable = React.forwardRef<
 
     const { run: throttledHandleOnScroll } = useThrottleFn(handleOnScroll, { wait: 200 });
 
+    const scrollLeftRef = useRestorableRef('scrollLeft', 0);
+    const pendingScrollLeftRef = useRef(scrollLeftRef.current);
+    const restoreScrollFrameRef = useRef<number>();
+    const handleGridScroll = useCallback(
+      (event: { scrollTop: number; scrollLeft: number }) => {
+        if (!pendingScrollLeftRef.current) {
+          scrollLeftRef.current = event.scrollLeft;
+        }
+        if (paginationMode !== 'multiPage') {
+          throttledHandleOnScroll(event);
+        }
+      },
+      [paginationMode, scrollLeftRef, throttledHandleOnScroll]
+    );
+
+    // EuiDataGrid measures line-count row heights only from cells in the first column, and only in
+    // a ResizeObserver callback after they mount. Mounting already scrolled past that column leaves
+    // rows at EUI's default height, so the restored position is applied once those cells measured.
+    const handleItemsRendered = useCallback(() => {
+      const pendingScrollLeft = pendingScrollLeftRef.current;
+      if (!pendingScrollLeft || restoreScrollFrameRef.current !== undefined) {
+        return;
+      }
+      restoreScrollFrameRef.current = requestAnimationFrame(() => {
+        restoreScrollFrameRef.current = requestAnimationFrame(() => {
+          restoreScrollFrameRef.current = undefined;
+          pendingScrollLeftRef.current = 0;
+          dataGridRef.current?.scrollTo?.({ scrollLeft: pendingScrollLeft });
+        });
+      });
+    }, []);
+
+    useEffect(
+      () => () => {
+        if (restoreScrollFrameRef.current !== undefined) {
+          cancelAnimationFrame(restoreScrollFrameRef.current);
+        }
+      },
+      []
+    );
+
     useEffect(() => {
       if (loadingState === DataLoadingState.loadingMore) {
         setHasScrolledToBottom(false);
@@ -1616,7 +1692,8 @@ const InternalUnifiedDataTable = React.forwardRef<
 
     const virtualizationOptions = useMemo(() => {
       const options = {
-        onScroll: paginationMode === 'multiPage' ? undefined : throttledHandleOnScroll,
+        onScroll: handleGridScroll,
+        onItemsRendered: handleItemsRendered,
       };
 
       // Don't use row "overscan" when showing Summary column since
@@ -1629,7 +1706,7 @@ const InternalUnifiedDataTable = React.forwardRef<
         ...VIRTUALIZATION_OPTIONS,
         ...options,
       };
-    }, [showSummaryColumn, paginationMode, throttledHandleOnScroll]);
+    }, [showSummaryColumn, handleGridScroll, handleItemsRendered]);
 
     const isLoaded = loadingState === DataLoadingState.loaded;
 

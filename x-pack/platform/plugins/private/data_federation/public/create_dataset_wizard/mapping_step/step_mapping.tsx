@@ -7,23 +7,40 @@
 
 import type { SetStateAction } from 'react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { EuiSpacer } from '@elastic/eui';
+import { EuiCheckableCard, EuiHorizontalRule, EuiSpacer, EuiText } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { useController, useFormContext, useFormState, useWatch } from 'react-hook-form';
 
 import type { CreateDatasetFormValues } from '../create_dataset_form_state';
+import { SchemaResolutionField } from '../components/fields/schema_resolution_field';
 import { InferSchemaToggle } from './infer_schema_toggle';
 import { MappingHeader } from './mapping_header';
+import type { StepLayout } from './prototype_layout_menu';
+import type { SimulatedErrorControls } from '../prototype_error_states';
 import { TimeseriesDataSection } from './timeseries_data_section';
 import type { DataFederationKibanaServices } from '../../types';
-import { MappingEditor, type MappingEditorValue } from './mapping_editor';
+import { MappingEditor, type MappingEditorValue, type PreviewMode } from './mapping_editor';
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { TIMESTAMP_FIELD_ID, TIMESTAMP_LOGICAL_FIELD_NAME } from '../constants';
+import { passThroughStyles } from '../fill_height_styles';
 import { useWizardStep } from '../wizard_step_context';
 import { isDefineSchemaValid, isTimestampField, isTimestampFieldValid } from '../step_validity';
 
-export function StepMapping() {
+export interface StepMappingProps {
+  /** Prototype-only layout switches, owned by the page so they can live in the app header. */
+  previewMode?: PreviewMode;
+  stepLayout?: StepLayout;
+  /** Prototype only: the mock load error picked from the app header menu. */
+  simulatedError?: SimulatedErrorControls;
+}
+
+export function StepMapping({
+  previewMode = 'integrated-import-mapped',
+  stepLayout = 'current',
+  simulatedError,
+}: StepMappingProps) {
   const {
     services: { docLinks },
   } = useKibana<DataFederationKibanaServices>();
@@ -36,6 +53,7 @@ export function StepMapping() {
     schemaResolutionFormState
   ).invalid;
   const schemaResolutionIsValid = useWatch({ control, name: 'ui.schemaResolutionIsValid' });
+  const datasetFormat = useWatch({ control, name: 'settings.format' }) as string;
   const [hasAttemptedValidation, setHasAttemptedValidation] = useState(false);
 
   const setMappings = useCallback(
@@ -56,7 +74,10 @@ export function StepMapping() {
     return { timestampField, otherFields };
   }, [field.value.fields]);
 
+  const isNewLayout = stepLayout !== 'current';
+  const isFixSchemaAlwaysVisible = stepLayout === 'new-persistent';
   const isTimeseriesEnabled = Boolean(splitFields.timestampField);
+  const hasMappedFields = splitFields.otherFields.length > 0;
   const dynamicMode = field.value.dynamic;
   const isSchemaDefined = isDefineSchemaValid(field.value);
   const isMappingStepValid = isTimestampFieldValid(field.value) && isSchemaDefined;
@@ -170,6 +191,14 @@ export function StepMapping() {
   );
 
   useEffect(() => {
+    // A fixed schema needs a mapped field, so a fixed schema with no
+    // fields left would be unreachable and invalid.
+    if (isNewLayout && !hasMappedFields && !dynamicMode) {
+      onDynamicModeChange(true);
+    }
+  }, [isNewLayout, hasMappedFields, dynamicMode, onDynamicModeChange]);
+
+  useEffect(() => {
     updateContent({
       // Always report a boolean so other steps can still validate/navigate.
       // We keep the "don't show errors until Next is pressed" behavior separate.
@@ -196,46 +225,108 @@ export function StepMapping() {
   }, [schemaResolutionIsValid, dynamicMode, hasAttemptedValidation, trigger]);
 
   return (
-    <div data-test-subj="createDatasetWizardMappingStep">
-      <MappingHeader docLinks={docLinks} />
+    // The step and its wrappers have no box of their own, so the mapped fields list is a flex item
+    // of the wizard content and the only one that shrinks. Content around it is grouped in plain
+    // blocks, which keep their own size.
+    <div data-test-subj="createDatasetWizardMappingStep" css={passThroughStyles}>
+      <div>
+        <MappingHeader docLinks={docLinks} />
+        {isNewLayout ? (
+          <>
+            <SchemaResolutionField isDisabled={!dynamicMode} buttonSize="s" buttonColor="text" />
+            <EuiHorizontalRule margin="l" />
+          </>
+        ) : null}
+      </div>
 
-      <div data-test-subj="createDatasetWizardMappedFields">
-        <EuiSpacer size="xl" />
-        <TimeseriesDataSection
-          isEnabled={isTimeseriesEnabled}
-          shouldShowValidation={hasAttemptedValidation}
-          timestampField={splitFields.timestampField}
-          onToggle={onTimeseriesToggle}
-          onChangeTimestampField={updateTimestampField}
-        />
+      <div data-test-subj="createDatasetWizardMappedFields" css={passThroughStyles}>
+        <div>
+          {stepLayout === 'current' ? <EuiSpacer size="xl" /> : null}
+          <TimeseriesDataSection
+            isEnabled={isTimeseriesEnabled}
+            shouldShowValidation={hasAttemptedValidation}
+            timestampField={splitFields.timestampField}
+            onToggle={onTimeseriesToggle}
+            onChangeTimestampField={updateTimestampField}
+          />
 
-        <EuiSpacer size="m" />
-        <InferSchemaToggle dynamicMode={dynamicMode} onDynamicModeChange={onDynamicModeChange} />
+          {stepLayout === 'current' ? (
+            <>
+              <EuiSpacer size="m" />
+              <InferSchemaToggle
+                dynamicMode={dynamicMode}
+                onDynamicModeChange={onDynamicModeChange}
+              />
+            </>
+          ) : null}
 
-        <EuiSpacer size="m" />
+          {isNewLayout ? <EuiHorizontalRule margin="l" /> : <EuiSpacer size="m" />}
+        </div>
         <MappingEditor
           value={{ ...field.value, fields: splitFields.otherFields }}
           onChange={onEditorChange}
           reservedFieldNames={isTimeseriesEnabled ? [TIMESTAMP_LOGICAL_FIELD_NAME] : undefined}
+          datasetFormat={datasetFormat}
+          previewMode={previewMode}
+          hasFixSchemaToggle={isNewLayout}
+          simulatedError={simulatedError}
         />
-        {mappingStepErrors.length > 0 ? (
-          <>
-            <EuiSpacer size="l" />
-            <KbnDangerCallout
-              title={createDatasetWizardStrings.mappingStepErrorsTitle}
-              data-test-subj="createDatasetWizardMappingStepErrors"
-              text={
-                <ul>
-                  {mappingStepErrors.map((e) => (
-                    <li key={e.testSubj} data-test-subj={e.testSubj}>
-                      {e.message}
-                    </li>
-                  ))}
-                </ul>
-              }
-            />
-          </>
-        ) : null}
+        <div>
+          {isNewLayout && (hasMappedFields || isFixSchemaAlwaysVisible) ? (
+            <>
+              <EuiSpacer size="m" />
+              <EuiCheckableCard
+                id="createDatasetWizardFixedSchema"
+                checkableType="checkbox"
+                // The description lives in the label because the card's children area has a fixed
+                // top margin that cannot be reduced through props.
+                label={
+                  <>
+                    <EuiText size="s">
+                      <strong>
+                        {i18n.translate('xpack.dataFederation.createDatasetWizard.fixSchemaLabel', {
+                          defaultMessage: 'Only query the mapped fields',
+                        })}
+                      </strong>
+                    </EuiText>
+                    <EuiSpacer size="xs" />
+                    <EuiText size="xs" color="subdued">
+                      {i18n.translate(
+                        'xpack.dataFederation.createDatasetWizard.fixSchemaDescription',
+                        {
+                          defaultMessage:
+                            'Only the fields defined above are available to query. When off, remaining fields are inferred at query time.',
+                        }
+                      )}
+                    </EuiText>
+                  </>
+                }
+                checked={!dynamicMode}
+                disabled={!hasMappedFields}
+                onChange={() => onDynamicModeChange(!dynamicMode)}
+                data-test-subj="createDatasetWizardFixedSchemaCard"
+              />
+            </>
+          ) : null}
+          {mappingStepErrors.length > 0 ? (
+            <>
+              <EuiSpacer size="l" />
+              <KbnDangerCallout
+                title={createDatasetWizardStrings.mappingStepErrorsTitle}
+                data-test-subj="createDatasetWizardMappingStepErrors"
+                text={
+                  <ul>
+                    {mappingStepErrors.map((e) => (
+                      <li key={e.testSubj} data-test-subj={e.testSubj}>
+                        {e.message}
+                      </li>
+                    ))}
+                  </ul>
+                }
+              />
+            </>
+          ) : null}
+        </div>
       </div>
     </div>
   );

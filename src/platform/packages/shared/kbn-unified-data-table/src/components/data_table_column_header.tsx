@@ -10,9 +10,9 @@
 import React, { useMemo } from 'react';
 import type { CSSObject } from '@emotion/react';
 import { css } from '@emotion/react';
-import { EuiIconTip, useEuiTheme } from '@elastic/eui';
+import { EuiIconTip, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import type { DataView, DataViewField } from '@kbn/data-views-plugin/common';
-import { FieldIcon, getFieldIconProps, getFieldIconType } from '@kbn/field-utils';
+import { FieldIcon, getFieldIconProps, getFieldIconType, getFieldTypeName } from '@kbn/field-utils';
 import { columnToFieldBase } from '@kbn/data-source';
 import { isNestedFieldParent } from '@kbn/discover-utils';
 import { i18n } from '@kbn/i18n';
@@ -26,11 +26,13 @@ interface DataTableColumnHeaderProps {
   dataSource?: DataSource;
   headerRowHeight?: number;
   showColumnTokens?: boolean;
+  showColumnTokenTooltips?: boolean;
 }
 
 export const DataTableColumnHeader: React.FC<DataTableColumnHeaderProps> = ({
   columnDisplayName,
   showColumnTokens,
+  showColumnTokenTooltips,
   columnName,
   dataSource,
   dataView,
@@ -39,7 +41,12 @@ export const DataTableColumnHeader: React.FC<DataTableColumnHeaderProps> = ({
   return (
     <ColumnHeaderTruncateContainer headerRowHeight={headerRowHeight}>
       {showColumnTokens && (
-        <DataTableColumnToken columnName={columnName} dataSource={dataSource} dataView={dataView} />
+        <DataTableColumnToken
+          columnName={columnName}
+          dataSource={dataSource}
+          dataView={dataView}
+          showTooltip={showColumnTokenTooltips}
+        />
       )}
       <DataTableColumnTitle columnDisplayName={columnDisplayName} />
     </ColumnHeaderTruncateContainer>
@@ -47,16 +54,30 @@ export const DataTableColumnHeader: React.FC<DataTableColumnHeaderProps> = ({
 };
 
 const DataTableColumnToken: React.FC<
-  Pick<DataTableColumnHeaderProps, 'columnName' | 'dataSource' | 'dataView'>
+  Pick<DataTableColumnHeaderProps, 'columnName' | 'dataSource' | 'dataView'> & {
+    showTooltip?: boolean;
+  }
 > = (props) => {
   const { euiTheme } = useEuiTheme();
-  const { columnName, dataSource, dataView } = props;
+  const { columnName, dataSource, dataView, showTooltip } = props;
   const columnToken = useMemo(
     () => getRenderedToken({ columnName, dataSource, dataView }),
     [columnName, dataSource, dataView]
   );
 
-  return columnToken ? <span css={{ paddingRight: euiTheme.size.xs }}>{columnToken}</span> : null;
+  if (!columnToken) return null;
+
+  return (
+    <span css={{ paddingRight: euiTheme.size.xs }}>
+      {showTooltip ? (
+        <EuiToolTip content={columnToken.typeLabel} disableScreenReaderOutput>
+          {columnToken.element}
+        </EuiToolTip>
+      ) : (
+        columnToken.element
+      )}
+    </span>
+  );
 };
 
 const DataTableColumnTitle: React.FC<Pick<DataTableColumnHeaderProps, 'columnDisplayName'>> = ({
@@ -71,7 +92,10 @@ function getRenderedToken({
   dataView,
   columnName,
   dataSource,
-}: Pick<DataTableColumnHeaderProps, 'dataView' | 'columnName' | 'dataSource'>) {
+}: Pick<DataTableColumnHeaderProps, 'dataView' | 'columnName' | 'dataSource'>): {
+  element: React.ReactElement;
+  typeLabel: string;
+} | null {
   if (!columnName || columnName === '_source') {
     return null;
   }
@@ -80,19 +104,29 @@ function getRenderedToken({
   if (dataSource?.kind === 'esql') {
     const column = dataSource.getColumn(columnName);
     const columnIconType = column && getFieldIconType(columnToFieldBase(column));
-    return columnIconType && columnIconType !== 'unknown' ? ( // renders an icon or nothing
-      <FieldIcon type={columnIconType} css={fieldIconCss} />
-    ) : null;
+    return columnIconType && columnIconType !== 'unknown' // renders an icon or nothing
+      ? {
+          element: <FieldIcon type={columnIconType} css={fieldIconCss} />,
+          typeLabel: getFieldTypeName(columnIconType),
+        }
+      : null;
   }
 
   const dataViewField = dataView.getFieldByName(columnName);
 
   if (dataViewField) {
-    return <FieldIcon {...getFieldIconProps(dataViewField)} css={fieldIconCss} />;
+    const iconProps = getFieldIconProps(dataViewField);
+    return {
+      element: <FieldIcon {...iconProps} css={fieldIconCss} />,
+      typeLabel: getFieldTypeName(iconProps.type),
+    };
   }
 
   if (isNestedFieldParent(columnName, dataView)) {
-    return <FieldIcon type="nested" css={fieldIconCss} />;
+    return {
+      element: <FieldIcon type="nested" css={fieldIconCss} />,
+      typeLabel: getFieldTypeName('nested'),
+    };
   }
 
   return null;

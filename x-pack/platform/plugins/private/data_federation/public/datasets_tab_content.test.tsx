@@ -27,6 +27,7 @@ jest.mock('./datasets_table', () => ({
     return (
       <div data-test-subj="mockDatasetsTable">
         <div data-test-subj="mockSelectedCount">{String(selectedItems.length)}</div>
+        <div data-test-subj="mockInitialDataSource">{String(props.initialDataSource ?? '')}</div>
         <button
           data-test-subj="mockSelectFirst"
           onClick={() => (props.onSelectionChange as any)([items[0]])}
@@ -124,6 +125,7 @@ const renderComponent = async ({
   loadDataSets,
   addDanger,
   reportUiCounter,
+  initialDataSource,
 }: {
   dataSources: DataSource[];
   dataSets: DataSetWithName[];
@@ -131,6 +133,7 @@ const renderComponent = async ({
   loadDataSets: () => Promise<void>;
   addDanger?: jest.Mock;
   reportUiCounter?: jest.Mock;
+  initialDataSource?: string;
 }) => {
   return render(
     <EuiProvider>
@@ -141,6 +144,7 @@ const renderComponent = async ({
           dataSources={dataSources}
           dataSets={dataSets}
           loadDataSets={loadDataSets}
+          initialDataSource={initialDataSource}
         />
       </KibanaContextProvider>
     </EuiProvider>
@@ -148,6 +152,29 @@ const renderComponent = async ({
 };
 
 describe('DatasetsTabContent', () => {
+  it('passes the initial data source filter to the table', async () => {
+    const { getByTestId } = await renderComponent({
+      dataSources: [createDataSource('ds1')],
+      dataSets: [createDataSet({ name: 'set1', dataSource: 'ds1' })],
+      datasetsClient: { add: jest.fn(), delete: jest.fn() },
+      loadDataSets: jest.fn().mockResolvedValue(undefined),
+      initialDataSource: 'ds1',
+    });
+
+    expect(getByTestId('mockInitialDataSource')).toHaveTextContent('ds1');
+  });
+
+  it('does not filter the table by default', async () => {
+    const { getByTestId } = await renderComponent({
+      dataSources: [createDataSource('ds1')],
+      dataSets: [createDataSet({ name: 'set1', dataSource: 'ds1' })],
+      datasetsClient: { add: jest.fn(), delete: jest.fn() },
+      loadDataSets: jest.fn().mockResolvedValue(undefined),
+    });
+
+    expect(getByTestId('mockInitialDataSource')).toBeEmptyDOMElement();
+  });
+
   it('confirms single delete via client and reloads', async () => {
     const loadDataSets = jest.fn().mockResolvedValue(undefined);
     const deleteMock = jest.fn().mockResolvedValue(undefined);

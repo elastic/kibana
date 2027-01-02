@@ -6,7 +6,7 @@
  */
 
 import type { FunctionComponent } from 'react';
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Redirect, useHistory, useLocation } from 'react-router-dom';
 import { EuiSpacer } from '@elastic/eui';
 
@@ -24,12 +24,16 @@ import { useLoadList } from './use_load_list';
 import {
   CLONE_DATASET_PATH,
   CREATE_DATASET_PATH,
+  DATASETS_DATA_SOURCE_PARAM,
   DATASETS_PATH,
   DATA_SOURCES_PATH,
   EDIT_DATASET_PATH,
   findDatasetByRouteParam,
+  // USAGE_PATH,
   isDatasetWizardPath,
 } from './app_paths';
+// Usage stats page is parked until the dashboard entry point is ready.
+// import { UsageStatisticsPage } from './usage_statistics_page';
 
 export const Main: FunctionComponent = () => {
   const {
@@ -39,7 +43,9 @@ export const Main: FunctionComponent = () => {
   const dataFederationLinks = docLinks.links.dataFederation;
 
   const history = useHistory();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const datasetsDataSourceFilter =
+    new URLSearchParams(search).get(DATASETS_DATA_SOURCE_PARAM) ?? undefined;
 
   const { items: dataSources, reload: reloadDataSources } = useLoadList<DataSource>(
     useCallback(async () => await dataSourcesClient.get(), [dataSourcesClient])
@@ -53,7 +59,25 @@ export const Main: FunctionComponent = () => {
     useCallback(async () => await datasetsClient.get(), [datasetsClient])
   );
 
+  const [disabledDataSourceNames, setDisabledDataSourceNames] = useState<ReadonlySet<string>>(
+    () => new Set()
+  );
+  const onDataSourceEnabledChange = useCallback((name: string, enabled: boolean) => {
+    setDisabledDataSourceNames((current) => {
+      const next = new Set(current);
+      if (enabled) {
+        next.delete(name);
+      } else {
+        next.add(name);
+      }
+      return next;
+    });
+  }, []);
+
   const isWizardPath = isDatasetWizardPath(pathname);
+  // const isUsagePath = pathname === USAGE_PATH;
+  // const showMainHeader = !isWizardPath && !isUsagePath;
+  const showMainHeader = !isWizardPath;
   const selectedTabId = useMemo<'datasets' | 'data_sources'>(() => {
     return pathname.startsWith(DATA_SOURCES_PATH) ? 'data_sources' : 'datasets';
   }, [pathname]);
@@ -86,7 +110,7 @@ export const Main: FunctionComponent = () => {
 
   return (
     <>
-      {!isWizardPath && (
+      {showMainHeader && (
         <>
           <AppHeader
             title={mainTranslations.pageTitle}
@@ -96,6 +120,15 @@ export const Main: FunctionComponent = () => {
             spacing="bleed"
             docLink={dataFederationLinks.overview}
             menu={{
+              primaryActionItem: {
+                id: 'usage',
+                label: mainTranslations.usageLink,
+                iconType: 'productDashboard',
+                // run: () => history.push(USAGE_PATH),
+                run: () => {},
+                disableButton: true,
+                tooltipContent: mainTranslations.usageComingSoon,
+              },
               items: [
                 {
                   id: 'quickstart',
@@ -179,9 +212,13 @@ export const Main: FunctionComponent = () => {
           path={DATASETS_PATH}
           render={() => (
             <DatasetsTabContent
+              // Remount when the link target changes so the filter is re-initialized from the URL.
+              key={datasetsDataSourceFilter ?? ''}
+              initialDataSource={datasetsDataSourceFilter}
               dataSources={dataSources}
               dataSets={dataSets}
               loadDataSets={reloadDataSets}
+              disabledDataSourceNames={disabledDataSourceNames}
             />
           )}
         />
@@ -193,9 +230,12 @@ export const Main: FunctionComponent = () => {
               dataSources={dataSources}
               dataSets={dataSets}
               loadDataSources={reloadDataSources}
+              disabledDataSourceNames={disabledDataSourceNames}
+              onDataSourceEnabledChange={onDataSourceEnabledChange}
             />
           )}
         />
+        {/* <Route exact path={USAGE_PATH} render={() => <UsageStatisticsPage />} /> */}
         <Redirect exact from="/" to={DATASETS_PATH} />
         <Redirect to={DATASETS_PATH} />
       </Routes>

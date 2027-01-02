@@ -11,6 +11,8 @@ import { act, fireEvent, render, waitFor, within } from '@testing-library/react'
 
 import type { HttpStart, ToastsStart } from '@kbn/core/public';
 import type { DocLinksStart } from '@kbn/core-doc-links-browser';
+import { coreMock } from '@kbn/core/public/mocks';
+import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { DataSourcesClient } from '../data_sources_client';
 import { getDataSourceByIdApiPath } from '../../common';
@@ -61,6 +63,7 @@ const createDocLinksMock = (): DocLinksStart =>
         federatedIdentity: 'https://example.com/data-federation-federated-identity',
         querying: 'https://example.com/data-federation-querying',
         security: 'https://example.com/data-federation-security',
+        grantReadAccess: 'https://example.com/data-federation-grant-read-access',
       },
     },
   }) as unknown as DocLinksStart;
@@ -87,6 +90,8 @@ const renderFederatedS3EditFlyout = (onSave: jest.Mock) => {
     serviceRegistry: createServiceRegistry(),
     toasts: createToastsMock(),
     docLinks: createDocLinksMock(),
+    data: dataPluginMock.createStartContract(),
+    http: coreMock.createStart().http,
     featureFlags: {},
     cloudInfo: {
       jwtIssuer: 'https://issuer.example.com',
@@ -119,6 +124,8 @@ const renderCreateFlyout = (
     datasetsClient: createDatasetsClientMock(),
     toasts: createToastsMock(),
     docLinks: createDocLinksMock(),
+    data: dataPluginMock.createStartContract(),
+    http: coreMock.createStart().http,
     featureFlags: {},
     cloudInfo,
     serviceRegistry: createServiceRegistry(),
@@ -142,6 +149,8 @@ describe('CreateDataSourceFlyout', () => {
         datasetsClient: createDatasetsClientMock(),
         toasts: createToastsMock(),
         docLinks: createDocLinksMock(),
+        data: dataPluginMock.createStartContract(),
+        http: coreMock.createStart().http,
         featureFlags: {},
         reportUiCounter,
         serviceRegistry: createServiceRegistry(),
@@ -235,6 +244,45 @@ describe('CreateDataSourceFlyout', () => {
       expect(queryByTestId('createDataSourceFlyoutS3FederatedDeployPanel')).not.toBeInTheDocument();
       expect(getByTestId('createDataSourceFlyoutS3FederatedManualSteps')).toBeInTheDocument();
       expect(getByText(s3FederatedIdentitySetupStrings.roleArnHelp)).toBeInTheDocument();
+    });
+
+    it('shows the data permissions callout in the CloudFormation panel only', () => {
+      const { getByTestId, queryByTestId } = renderCreateFlyout({
+        jwtIssuer: 'https://issuer.example.com',
+        deploymentId: 'deployment:abc123',
+        isServerless: false,
+        awsCloudFormationTemplateUrl: 'https://cft.s3.amazonaws.com/aws/v1/datasource-cft.yml',
+      });
+
+      const accordion = within(
+        getByTestId('createDataSourceFlyoutS3FederatedDeployPanel')
+      ).getByTestId('createDataSourceFlyoutS3FederatedDeployCreates');
+      fireEvent.click(
+        within(accordion).getByRole('button', { name: /what the template creates/i })
+      );
+
+      const callout = within(accordion).getByTestId('createDataSourceFlyoutS3PermissionsCallout');
+
+      expect(callout).toHaveTextContent('Grant access to the data you plan to query');
+      expect(getByTestId('createDataSourceFlyoutS3PermissionsLearnMore')).toHaveAttribute(
+        'href',
+        'https://example.com/data-federation-grant-read-access'
+      );
+
+      // The manual steps already create the read policy, so the callout would be redundant.
+      fireEvent.click(
+        within(getByTestId('createDataSourceFlyoutS3FederatedSetupMethod-manual')).getByRole(
+          'radio'
+        )
+      );
+
+      expect(queryByTestId('createDataSourceFlyoutS3PermissionsCallout')).not.toBeInTheDocument();
+    });
+
+    it('does not show the data permissions callout without federated identity setup info', () => {
+      const { queryByTestId } = renderCreateFlyout();
+
+      expect(queryByTestId('createDataSourceFlyoutS3PermissionsCallout')).not.toBeInTheDocument();
     });
 
     describe('role ARN', () => {
@@ -332,6 +380,88 @@ describe('CreateDataSourceFlyout', () => {
     });
   });
 
+  describe('test connection', () => {
+    let randomSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0.1);
+    });
+
+    afterEach(() => {
+      randomSpy.mockRestore();
+    });
+
+    it('validates the form and does not run the test when required fields are empty', async () => {
+      const { getByTestId, queryByTestId, findByTestId, findByText } = renderCreateFlyout();
+
+      fireEvent.click(getByTestId('createDataSourceFlyoutTestConnection'));
+
+      expect(
+        await findByTestId('createDataSourceFlyoutTestConnectionCallout-validation')
+      ).toBeInTheDocument();
+      expect(await findByText('Name is required.')).toBeInTheDocument();
+      expect(await findByText('Access key is required.')).toBeInTheDocument();
+      expect(await findByText('Secret key is required.')).toBeInTheDocument();
+      expect(
+        queryByTestId('createDataSourceFlyoutTestConnectionCallout-success')
+      ).not.toBeInTheDocument();
+      expect(
+        queryByTestId('createDataSourceFlyoutTestConnectionCallout-error')
+      ).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(getByTestId('createDataSourceFlyoutName')).toHaveFocus();
+      });
+    });
+
+    it('runs the test when the required fields are valid, without requiring a description', async () => {
+      const onSave = jest.fn().mockResolvedValue(null);
+      const { getByTestId, queryByTestId, findByTestId } = renderCreateFlyout(undefined, onSave);
+
+      fireEvent.change(getByTestId('createDataSourceFlyoutName'), { target: { value: 'my-ds' } });
+      fireEvent.change(getByTestId('createDataSourceFlyoutS3AccessKey'), {
+        target: { value: 'key' },
+      });
+      fireEvent.change(getByTestId('createDataSourceFlyoutS3SecretKey'), {
+        target: { value: 'secret' },
+      });
+      fireEvent.click(getByTestId('createDataSourceFlyoutTestConnection'));
+
+      expect(
+        await findByTestId('createDataSourceFlyoutTestConnectionCallout-success')
+      ).toBeInTheDocument();
+      expect(
+        queryByTestId('createDataSourceFlyoutTestConnectionCallout-validation')
+      ).not.toBeInTheDocument();
+      expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it('replaces a previous success result when validation fails', async () => {
+      const { getByTestId, queryByTestId, findByTestId } = renderCreateFlyout();
+
+      fireEvent.change(getByTestId('createDataSourceFlyoutName'), { target: { value: 'my-ds' } });
+      fireEvent.change(getByTestId('createDataSourceFlyoutS3AccessKey'), {
+        target: { value: 'key' },
+      });
+      fireEvent.change(getByTestId('createDataSourceFlyoutS3SecretKey'), {
+        target: { value: 'secret' },
+      });
+      fireEvent.click(getByTestId('createDataSourceFlyoutTestConnection'));
+      await findByTestId('createDataSourceFlyoutTestConnectionCallout-success');
+
+      fireEvent.change(getByTestId('createDataSourceFlyoutS3SecretKey'), {
+        target: { value: '' },
+      });
+      fireEvent.click(getByTestId('createDataSourceFlyoutTestConnection'));
+
+      expect(
+        await findByTestId('createDataSourceFlyoutTestConnectionCallout-validation')
+      ).toBeInTheDocument();
+      expect(
+        queryByTestId('createDataSourceFlyoutTestConnectionCallout-success')
+      ).not.toBeInTheDocument();
+    });
+  });
+
   it('renders core actions and disables save while saving', async () => {
     const toasts = createToastsMock();
     const client = createClientMock();
@@ -341,6 +471,8 @@ describe('CreateDataSourceFlyout', () => {
       serviceRegistry: createServiceRegistry(),
       toasts,
       docLinks: createDocLinksMock(),
+      data: dataPluginMock.createStartContract(),
+      http: coreMock.createStart().http,
       featureFlags: {},
     };
     let resolveSave: (value: string | null) => void;
@@ -396,6 +528,8 @@ describe('CreateDataSourceFlyout', () => {
       serviceRegistry: createServiceRegistry(),
       toasts,
       docLinks: createDocLinksMock(),
+      data: dataPluginMock.createStartContract(),
+      http: coreMock.createStart().http,
       featureFlags: {},
     };
     const onSave = jest.fn().mockResolvedValue(null);
@@ -440,6 +574,8 @@ describe('CreateDataSourceFlyout', () => {
       serviceRegistry: createServiceRegistry(),
       toasts: createToastsMock(),
       docLinks: createDocLinksMock(),
+      data: dataPluginMock.createStartContract(),
+      http: coreMock.createStart().http,
       featureFlags: {},
     };
     const onSave = jest.fn().mockResolvedValue('validation_exception: something went wrong');
@@ -481,6 +617,8 @@ describe('CreateDataSourceFlyout', () => {
       serviceRegistry: createServiceRegistry(),
       toasts: createToastsMock(),
       docLinks: createDocLinksMock(),
+      data: dataPluginMock.createStartContract(),
+      http: coreMock.createStart().http,
       featureFlags: {},
     };
     const onSave = jest.fn().mockResolvedValue(null);
@@ -665,6 +803,8 @@ describe('CreateDataSourceFlyout', () => {
         serviceRegistry: createServiceRegistry(),
         toasts: createToastsMock(),
         docLinks: createDocLinksMock(),
+        data: dataPluginMock.createStartContract(),
+        http: coreMock.createStart().http,
         featureFlags: {},
         cloudInfo: {
           jwtIssuer: 'https://issuer.example.com',

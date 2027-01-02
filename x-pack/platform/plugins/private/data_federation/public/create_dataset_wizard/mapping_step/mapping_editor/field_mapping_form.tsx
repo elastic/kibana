@@ -87,7 +87,6 @@ const CancelButton = ({ onClick }: { onClick: () => void }) => {
 const UpdateButton = ({ onClick }: { onClick: () => void }) => {
   return (
     <EuiButton
-      size="s"
       color="primary"
       fill
       onClick={onClick}

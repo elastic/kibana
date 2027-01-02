@@ -18,10 +18,16 @@ import { mainTranslations } from './main_i18n';
 import { Main } from './main';
 import type { DataSetWithName, DataSource } from '../common';
 import { docLinksMock } from './doc_links_mock';
-import { getCloneDatasetPath, getEditDatasetPath } from './app_paths';
+import {
+  getCloneDatasetPath,
+  getDatasetsPathForDataSource,
+  getEditDatasetPath,
+} from './app_paths';
 
 jest.mock('./datasets_tab_content', () => ({
-  DatasetsTabContent: () => <div data-test-subj="datasetsTabContent" />,
+  DatasetsTabContent: ({ initialDataSource }: { initialDataSource?: string }) => (
+    <div data-test-subj="datasetsTabContent" data-initial-data-source={initialDataSource} />
+  ),
 }));
 
 jest.mock('./data_sources_tab_content', () => ({
@@ -344,5 +350,66 @@ describe('Main', () => {
 
     expect(await findByTestId('datasetsTabContent')).toBeInTheDocument();
     expect(queryByTestId('createDatasetWizard')).toBeNull();
+  });
+
+  it('does not filter the datasets tab by default', async () => {
+    const services = createServicesMock({ dataSources: [], dataSets: [] });
+
+    const { getByTestId } = render(
+      <EuiProvider>
+        <MockAppHeaderProvider>
+          <KibanaContextProvider services={services}>
+            <MemoryRouter initialEntries={['/datasets']}>
+              <Main />
+            </MemoryRouter>
+          </KibanaContextProvider>
+        </MockAppHeaderProvider>
+      </EuiProvider>
+    );
+
+    expect(getByTestId('datasetsTabContent')).not.toHaveAttribute('data-initial-data-source');
+  });
+
+  it('passes the dataSource query param to the datasets tab as the initial filter', async () => {
+    const services = createServicesMock({ dataSources: [], dataSets: [] });
+
+    const { getByTestId } = render(
+      <EuiProvider>
+        <MockAppHeaderProvider>
+          <KibanaContextProvider services={services}>
+            <MemoryRouter initialEntries={[getDatasetsPathForDataSource('my source&1')]}>
+              <Main />
+            </MemoryRouter>
+          </KibanaContextProvider>
+        </MockAppHeaderProvider>
+      </EuiProvider>
+    );
+
+    expect(getByTestId('datasetsTabContent')).toHaveAttribute(
+      'data-initial-data-source',
+      'my source&1'
+    );
+  });
+
+  it('clears the filter when the datasets tab is clicked again', async () => {
+    const services = createServicesMock({ dataSources: [], dataSets: [] });
+
+    const { getByRole, getByTestId } = render(
+      <EuiProvider>
+        <MockAppHeaderProvider>
+          <KibanaContextProvider services={services}>
+            <MemoryRouter initialEntries={[getDatasetsPathForDataSource('ds1')]}>
+              <Main />
+            </MemoryRouter>
+          </KibanaContextProvider>
+        </MockAppHeaderProvider>
+      </EuiProvider>
+    );
+
+    expect(getByTestId('datasetsTabContent')).toHaveAttribute('data-initial-data-source', 'ds1');
+
+    fireEvent.click(getByRole('tab', { name: mainTranslations.tabs.sets }));
+
+    expect(getByTestId('datasetsTabContent')).not.toHaveAttribute('data-initial-data-source');
   });
 });
