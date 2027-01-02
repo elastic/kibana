@@ -496,17 +496,21 @@ function buildXYLayerAPI(
   for (const visLayer of visualization.layers) {
     if (visLayer.layerType === 'referenceLine') {
       const datasourceLayer = layers[visLayer.layerId];
-      if (isTextBasedLayer(datasourceLayer) || isFormBasedLayer(datasourceLayer)) {
-        apiLayers.push(
-          buildAPIReferenceLinesLayer(
-            visLayer,
-            datasourceLayer,
-            adHocDataViews,
-            resolveAxisId,
-            references,
-            adhocReferences
-          )
+      if (
+        datasourceLayer &&
+        (isTextBasedLayer(datasourceLayer) || isFormBasedLayer(datasourceLayer))
+      ) {
+        const referenceLayer = buildAPIReferenceLinesLayer(
+          visLayer,
+          datasourceLayer,
+          adHocDataViews,
+          resolveAxisId,
+          references,
+          adhocReferences
         );
+        if (referenceLayer) {
+          apiLayers.push(referenceLayer);
+        }
       }
     }
     if (isLensStateDataLayer(visLayer)) {
@@ -528,9 +532,15 @@ function buildXYLayerAPI(
       }
     }
     if (visLayer.layerType === 'annotations') {
-      apiLayers.push(
-        buildAPIAnnotationsLayer(visLayer, adHocDataViews, references, adhocReferences)
+      const annotationLayer = buildAPIAnnotationsLayer(
+        visLayer,
+        adHocDataViews,
+        references,
+        adhocReferences
       );
+      if (annotationLayer) {
+        apiLayers.push(annotationLayer);
+      }
     }
   }
   return apiLayers;

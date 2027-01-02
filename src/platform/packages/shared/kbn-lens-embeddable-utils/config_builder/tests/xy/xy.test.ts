@@ -7,7 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { XYDataLayerConfig, XYVisualizationState } from '@kbn/lens-common';
+import { cloneDeep } from 'lodash';
+import type {
+  StaticValueIndexPatternColumn,
+  XYDataLayerConfig,
+  XYVisualizationState,
+} from '@kbn/lens-common';
 import {
   xyConfigSchema,
   type DataLayerType,
@@ -168,6 +173,39 @@ describe('XY', () => {
     });
 
     describe('Reference lines', () => {
+      it('omits a reference line layer with no accessors', () => {
+        const builder = new LensConfigBuilder(undefined, true);
+        const attributes = cloneDeep(referenceLineXY);
+        const { layers } = attributes.state.visualization as XYVisualizationState;
+        const reference = layers[1];
+        if (reference.layerType !== 'referenceLine') {
+          throw new Error('Expected a reference line layer');
+        }
+        reference.accessors = [];
+
+        const api = xyConfigSchema.parse(builder.toAPIFormat(attributes));
+        expect(api.layers).toHaveLength(1);
+        expect(api.layers[0].type).toBe('line');
+      });
+
+      it('omits a blank static reference line and preserves an explicit zero', () => {
+        const builder = new LensConfigBuilder(undefined, true);
+        const attributes = cloneDeep(esqlChartWithReferenceLineLayer);
+        const [layer] = Object.values(attributes.state.datasourceStates.formBased?.layers ?? {});
+        const column = layer.columns[layer.columnOrder[0]] as StaticValueIndexPatternColumn;
+
+        column.params.value = '';
+        const blank = xyConfigSchema.parse(builder.toAPIFormat(attributes));
+        expect(blank.layers).toHaveLength(1);
+
+        column.params.value = '0';
+        const zero = xyConfigSchema.parse(builder.toAPIFormat(attributes));
+        expect(zero.layers[1]).toMatchObject({
+          type: 'reference_lines',
+          thresholds: [{ operation: 'static_value', value: 0 }],
+        });
+      });
+
       for (const type of ['bar', 'line', 'area'] as const) {
         it(`should work for a reference line with a ${type} chart`, () => {
           validator.xy.fromState(setSeriesType(referenceLineXY, type));
@@ -191,6 +229,22 @@ describe('XY', () => {
           validator.xy.fromState(setSeriesType(byRefAnnotationXY, type));
         });
       }
+
+      it('omits an empty by-value annotation layer from the serialized chart', () => {
+        const builder = new LensConfigBuilder(undefined, true);
+        const attributes = cloneDeep(annotationXY);
+        const { layers } = attributes.state.visualization as XYVisualizationState;
+        const layer = layers.find(({ layerType }) => layerType === 'annotations');
+        if (!layer || !('annotations' in layer) || !layer.annotations?.length) {
+          throw new Error('Expected a populated by-value annotation layer');
+        }
+        layer.annotations.splice(0);
+
+        const api = builder.toAPIFormat(attributes);
+        expect(api).toHaveProperty('layers.length', layers.length - 1);
+        const parsed = xyConfigSchema.parse(api);
+        expect(parsed.layers.some(({ type }) => type === 'annotations')).toBe(false);
+      });
 
       // Regression test for https://github.com/elastic/kibana/issues/268821
       // A by-value annotation layer must round-trip its data view reference under
