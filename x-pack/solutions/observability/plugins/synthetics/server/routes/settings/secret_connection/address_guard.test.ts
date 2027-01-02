@@ -12,6 +12,7 @@ import {
   isAddressHostAllowed,
   isBlockedAddress,
   isLoopbackHost,
+  isTlsSkipVerifyAllowed,
   validateVaultAddress,
 } from './address_guard';
 import type { UptimeConfig } from '../../../config';
@@ -70,6 +71,27 @@ describe('isLoopbackHost', () => {
     'does not treat %s as loopback',
     (host) => {
       expect(isLoopbackHost(host)).toBe(false);
+    }
+  );
+});
+
+describe('isTlsSkipVerifyAllowed', () => {
+  it('allows any address when tlsSkipVerify is false or unset', () => {
+    expect(isTlsSkipVerifyAllowed('https://vault.example.com', false)).toBe(true);
+    expect(isTlsSkipVerifyAllowed('https://vault.example.com', undefined)).toBe(true);
+  });
+
+  it.each(['https://localhost:8200', 'https://127.0.0.1:8200', 'https://[::1]:8200'])(
+    'allows tlsSkipVerify for loopback address %s',
+    (address) => {
+      expect(isTlsSkipVerifyAllowed(address, true)).toBe(true);
+    }
+  );
+
+  it.each(['https://vault.example.com:8200', 'https://10.0.0.5:8200', 'not a url'])(
+    'rejects tlsSkipVerify for non-loopback address %s',
+    (address) => {
+      expect(isTlsSkipVerifyAllowed(address, true)).toBe(false);
     }
   );
 });

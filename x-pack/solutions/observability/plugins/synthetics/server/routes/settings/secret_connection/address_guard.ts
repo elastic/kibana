@@ -68,6 +68,19 @@ export const validateVaultAddress = (value: string): string | undefined => {
 export const LOOPBACK_NOT_TESTABLE_MESSAGE =
   'A loopback address refers to the host the agent runs on, so it cannot be tested from Kibana. Save the connection and check it from the agent.';
 
+export const TLS_SKIP_VERIFY_NON_LOOPBACK_MESSAGE =
+  'Skipping TLS verification is only allowed for loopback Vault addresses.';
+
+/** Heartbeat rejects `ssl.verification_mode: none` unless the Vault host is loopback. */
+export const isTlsSkipVerifyAllowed = (address: string, tlsSkipVerify?: boolean): boolean => {
+  if (!tlsSkipVerify) return true;
+  try {
+    return isLoopbackHost(new URL(address).hostname);
+  } catch {
+    return false;
+  }
+};
+
 const ALLOW_ANY_HOST = '*';
 
 export const getAllowedHosts = (config: UptimeConfig): readonly string[] =>

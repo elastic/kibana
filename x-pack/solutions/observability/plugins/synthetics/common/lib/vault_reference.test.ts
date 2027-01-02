@@ -7,6 +7,7 @@
 
 import {
   buildVaultReference,
+  isLoopbackVaultAddress,
   isValidVaultField,
   isValidVaultPath,
   parseVaultReference,
@@ -53,5 +54,18 @@ describe('vault reference', () => {
     ['', false],
   ])('validates the field %j as %s', (field, expected) => {
     expect(isValidVaultField(field)).toBe(expected);
+  });
+
+  it.each([
+    ['https://localhost:8200', true],
+    ['http://127.0.0.1:8200', true],
+    ['https://127.1.2.3:8200', true],
+    ['https://[::1]:8200', true],
+    ['https://vault.example.com:8200', false],
+    ['https://10.0.0.5:8200', false],
+    ['not a url', false],
+    ['', false],
+  ])('checks whether %j is a loopback Vault address (%s)', (address, expected) => {
+    expect(isLoopbackVaultAddress(address)).toBe(expected);
   });
 });

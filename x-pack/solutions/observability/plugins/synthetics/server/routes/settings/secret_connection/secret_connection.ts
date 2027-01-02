@@ -40,7 +40,9 @@ import {
   hostNotAllowedMessage,
   isAddressHostAllowed,
   isLoopbackHost,
+  isTlsSkipVerifyAllowed,
   LOOPBACK_NOT_TESTABLE_MESSAGE,
+  TLS_SKIP_VERIFY_NON_LOOPBACK_MESSAGE,
 } from './address_guard';
 import type { AffectedMonitorsBody, SaveBody, TestBody } from './schemas';
 import { AffectedMonitorsBodySchema, SaveBodySchema, TestBodySchema } from './schemas';
@@ -114,6 +116,11 @@ export const saveSecretConnectionRoute: SyntheticsRestApiRouteFactory<
       if (!isAddressHostAllowed(body.config.address, getAllowedHosts(server.config))) {
         return response.badRequest({
           body: { message: hostNotAllowedMessage(body.config.address) },
+        });
+      }
+      if (!isTlsSkipVerifyAllowed(body.config.address, body.config.tlsSkipVerify)) {
+        return response.badRequest({
+          body: { message: TLS_SKIP_VERIFY_NON_LOOPBACK_MESSAGE },
         });
       }
       const type: SecretProviderType = body.type ?? SECRET_PROVIDER_HASHICORP_VAULT;
@@ -243,6 +250,9 @@ export const testSecretConnectionRoute: SyntheticsRestApiRouteFactory<
     // service on that host.
     if (isLoopbackHost(new URL(address).hostname)) {
       return { ok: false, message: LOOPBACK_NOT_TESTABLE_MESSAGE };
+    }
+    if (!isTlsSkipVerifyAllowed(address, tlsSkipVerify)) {
+      return { ok: false, message: TLS_SKIP_VERIFY_NON_LOOPBACK_MESSAGE };
     }
 
     // Fall back to the stored secret when the client submits a blank (editing), but never

@@ -35,6 +35,7 @@ import {
   validateMonitorPrivateLocationSpaces,
 } from './monitor_locations_utils';
 import { isSecretConnectionsEnabled } from '../../config';
+import { SecretConnectionError } from '../../synthetics_service/get_secret_connection';
 
 export const addSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () => ({
   method: 'POST',
@@ -203,7 +204,8 @@ export const addSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () => ({
         error instanceof InvalidLocationError ||
         error instanceof InvalidScheduleError ||
         error instanceof InvalidMaintenanceWindowError ||
-        error instanceof InvalidNamespaceError
+        error instanceof InvalidNamespaceError ||
+        error instanceof SecretConnectionError
       ) {
         return response.badRequest({ body: { message: error.message } });
       }
