@@ -23,6 +23,7 @@ import type {
   RuleAiSearchUnavailableReason,
 } from '../../../../../../../common/api/detection_engine/rule_management';
 import type { ProductFeaturesService } from '../../../../../product_features_service';
+import type { RuleAlertType } from '../../../../rule_schema';
 import { RuleAiSearchError } from './errors';
 import {
   RULE_SEARCH_EMBEDDING_MODEL,
@@ -36,6 +37,8 @@ import {
   ruleSearchSyncTaskId,
   scheduleRuleSearchSyncTask,
 } from './rule_search_sync_task';
+import { searchRulesWithAi } from './search_rules_with_ai';
+import type { SearchRulesWithAiParams } from './search_rules_with_ai';
 
 // "Use AI features: off" writes a different value on each settings page.
 const AI_OFF_CONNECTORS = new Set(['NO_DEFAULT_MODEL', 'NO_DEFAULT_CONNECTOR']);
@@ -50,6 +53,10 @@ interface RuleAiSearchStartDeps {
   licensing: LicensingPluginStart;
   taskManager: TaskManagerStartContract | undefined;
 }
+
+type RuleAiSearchParams = Omit<SearchRulesWithAiParams, 'esClient' | 'logger'> & {
+  request: KibanaRequest;
+};
 
 export class RuleAiSearchService {
   private startDeps?: RuleAiSearchStartDeps;
@@ -81,7 +88,8 @@ export class RuleAiSearchService {
   }
 
   private async getUnavailableReason(
-    request: KibanaRequest
+    request: KibanaRequest,
+    checkModels = true
   ): Promise<RuleAiSearchUnavailableReason | undefined> {
     const { core, licensing } = this.deps;
     // Enterprise on stateful. On Serverless the license is always Enterprise, and the product
@@ -101,11 +109,24 @@ export class RuleAiSearchService {
     if (defaultOnly === true && AI_OFF_CONNECTORS.has(connector)) {
       return 'ai_features_off';
     }
+    if (!checkModels) {
+      return undefined;
+    }
     const [embedding, rerank] = await Promise.all([
       this.endpointExists(RULE_SEARCH_EMBEDDING_MODEL),
       this.endpointExists(RULE_SEARCH_RERANK_MODEL),
     ]);
     return embedding && rerank ? undefined : 'models_missing';
+  }
+
+  private async assertAvailable(
+    request: KibanaRequest,
+    { checkModels }: { checkModels: boolean }
+  ): Promise<void> {
+    const reason = await this.getUnavailableReason(request, checkModels);
+    if (reason) {
+      throw new RuleAiSearchError('unavailable', `AI search is not available: ${reason}`);
+    }
   }
 
   private async endpointExists(inferenceId: string): Promise<boolean> {
@@ -173,10 +194,7 @@ export class RuleAiSearchService {
   }
 
   public async enable(request: KibanaRequest): Promise<void> {
-    const reason = await this.getUnavailableReason(request);
-    if (reason) {
-      throw new RuleAiSearchError('unavailable', `AI search is not available: ${reason}`);
-    }
+    await this.assertAvailable(request, { checkModels: true });
     const task = await this.getTask(request.spaceId);
     if (!task) {
       await scheduleRuleSearchSyncTask(this.taskManager, request);
@@ -251,5 +269,17 @@ export class RuleAiSearchService {
   public async disable(spaceId: string): Promise<void> {
     await this.taskManager.removeIfExists(ruleSearchSyncTaskId(spaceId));
     await deleteRuleSearchDocumentsNotIn(this.esClient, spaceId, []);
+  }
+
+  public async search({ request, ...params }: RuleAiSearchParams): Promise<RuleAlertType[]> {
+    await this.assertAvailable(request, { checkModels: false });
+    const task = await this.getTask(params.spaceId);
+    if (!(task?.state as RuleSearchSyncState | undefined)?.firstSyncComplete) {
+      throw new RuleAiSearchError(
+        'unavailable',
+        'AI search is off in this space or its first sync has not finished yet.'
+      );
+    }
+    return searchRulesWithAi({ ...params, esClient: this.esClient, logger: this.setupDeps.logger });
   }
 }

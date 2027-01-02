@@ -46,6 +46,8 @@ export const useRulesTableContextMock = {
       loadingRulesAction: null,
       selectedRuleIds: [],
       isDefault: true,
+      isAiSearchAvailable: false,
+      isAiSearch: false,
     },
     actions: {
       reFetchRules: jest.fn(),

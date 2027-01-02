@@ -90,11 +90,6 @@ export const validateSearchRulesRequestBody = (body: SearchRulesRequestBodyInput
   errors.push(...validateAggregationsCountsUnique(body.aggregations));
   errors.push(...validateSearchRulesFields(body.fields));
 
-  const searchMode = body.search?.mode;
-  if (searchMode != null && searchMode !== 'legacy') {
-    errors.push(`unsupported search.mode "${searchMode}"`);
-  }
-
   const hasGapFilters = Array.isArray(body.gap_fill_statuses) && body.gap_fill_statuses.length > 0;
   const hasGapRangeStart = Boolean(body.gaps_range_start);
   const hasGapRangeEnd = Boolean(body.gaps_range_end);

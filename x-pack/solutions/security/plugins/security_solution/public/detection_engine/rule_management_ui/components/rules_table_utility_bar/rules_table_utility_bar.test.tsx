@@ -44,6 +44,26 @@ describe('RulesTableUtilityBar', () => {
     );
   });
 
+  it('offers manual refresh and individual selection for AI results', () => {
+    const rulesTableContext = useRulesTableContextMock.create();
+    rulesTableContext.state.isAiSearch = true;
+    rulesTableContext.state.pagination.total = 2;
+    jest.mocked(useRulesTableContext).mockReturnValue(rulesTableContext);
+
+    const wrapper = mount(
+      <TestProviders>
+        <RulesTableUtilityBar canBulkEdit onToggleSelectAll={jest.fn()} />
+      </TestProviders>
+    );
+
+    expect(wrapper.find('[data-test-subj="showingRules"]').first().text()).toBe(
+      'Showing 2 best matches'
+    );
+    expect(wrapper.find('[data-test-subj="selectAllRules"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test-subj="autoRefreshButton"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test-subj="refreshRulesAction"]').exists()).toBe(true);
+  });
+
   it('renders utility actions if user has permissions', () => {
     const wrapper = mount(
       <TestProviders>

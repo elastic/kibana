@@ -29,7 +29,7 @@ import type {
   SearchRulesAggregations,
   SearchRulesResponse,
   SearchRulesSearchAfterItem,
-  GranularRulesSearch,
+  SearchRulesSearch,
   PatchRuleRequestBody,
 } from '../../../../common/api/detection_engine/rule_management';
 import { FindRulesSortField } from '../../../../common/api/detection_engine/rule_management';
@@ -104,6 +104,7 @@ export const SortingOptions = lazySchema(() =>
 );
 
 export interface FilterOptions {
+  aiSearch?: boolean;
   filter: string;
   showCustomRules: boolean;
   showElasticRules: boolean;
@@ -128,7 +129,7 @@ export interface FetchSearchRulesProps {
   pagination?: Pick<PaginationOptions, 'page' | 'perPage'>;
   fields?: string[];
   filter?: GranularRulesFilter;
-  search?: GranularRulesSearch;
+  search?: SearchRulesSearch;
   sort_field?: z.infer<typeof FindRulesSortField>;
   sort_order?: z.infer<typeof SortOrder>;
   aggregations?: SearchRulesAggregations;
