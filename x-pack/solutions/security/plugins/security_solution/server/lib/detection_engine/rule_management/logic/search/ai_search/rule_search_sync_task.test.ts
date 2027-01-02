@@ -25,6 +25,7 @@ import {
 import { getQueryRuleParams } from '../../../../rule_schema/mocks';
 import type { RuleAlertType } from '../../../../rule_schema';
 import { RULE_SEARCH_FORMAT_VERSION } from './rule_search_document';
+import { syncPrebuiltRuleSearch } from './prebuilt_rule_search_sync';
 import { SYNC_CHUNK_SIZE } from './rule_search_sync';
 import type { RuleSearchSyncState } from './rule_search_sync_task';
 import {
@@ -33,6 +34,17 @@ import {
   scheduleRuleSearchSyncTask,
   stateSchemaByVersion,
 } from './rule_search_sync_task';
+
+jest.mock('./prebuilt_rule_search_sync', () => ({
+  syncPrebuiltRuleSearch: jest.fn().mockResolvedValue({
+    rulesCompared: 0,
+    documentsWritten: 0,
+    documentsVersionUpdated: 0,
+    documentsDeleted: 0,
+    modelCalls: 0,
+    catalogHash: 'catalog-hash',
+  }),
+}));
 
 const SPACE_ID = 'space-a';
 const T0 = Date.parse('2026-12-01T00:00:00.000Z');
@@ -74,7 +86,7 @@ const bulkResponse = (count: number, failedIndex?: number): BulkResponse => ({
 });
 
 const initialState = (state: Partial<RuleSearchSyncState> = {}): RuleSearchSyncState => ({
-  ...(stateSchemaByVersion[1].up({}) as RuleSearchSyncState),
+  ...(stateSchemaByVersion[2].up(stateSchemaByVersion[1].up({})) as RuleSearchSyncState),
   ...state,
 });
 
@@ -267,6 +279,32 @@ describe('rule search sync task', () => {
     expect(state.since).toBe(iso(T0 - 1));
     expect(state.resume).toEqual({ updatedAt: iso(T0 - 1) });
     expect(runAt).toEqual(new Date(NOW + delayMs));
+  });
+
+  it('schedules the next run for now when the catalog copy is incomplete', async () => {
+    const { run } = setup([]);
+    jest.mocked(syncPrebuiltRuleSearch).mockResolvedValueOnce({
+      rulesCompared: 0,
+      documentsWritten: 0,
+      documentsVersionUpdated: 0,
+      documentsDeleted: 0,
+      modelCalls: 0,
+    });
+
+    const { runAt, state } = await run(syncedState({ catalogHash: 'old-hash' }));
+
+    expect(runAt).toEqual(new Date(NOW));
+    expect(state.catalogHash).toBeUndefined();
+  });
+
+  it('passes no previous catalog hash on a full walk', async () => {
+    const { run } = setup([]);
+
+    await run(initialState({ catalogHash: 'old-hash' }));
+
+    expect(syncPrebuiltRuleSearch).toHaveBeenLastCalledWith(
+      expect.objectContaining({ previousHash: undefined })
+    );
   });
 
   it('resets errors after an incremental walk without deleting documents', async () => {
