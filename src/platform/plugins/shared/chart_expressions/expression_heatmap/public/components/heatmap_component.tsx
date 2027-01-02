@@ -950,7 +950,7 @@ export const HeatmapComponent: FC<HeatmapRenderProps> = memo(
                     ]
                   : undefined
               }
-              type={args.showTooltip ? TooltipType.Follow : TooltipType.None}
+              type={args.showTooltip ? TooltipType.VerticalCursor : TooltipType.None}
             />
             <Settings
               onRenderChange={onRenderChange}

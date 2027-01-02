@@ -470,12 +470,19 @@ describe('HeatmapComponent', function () {
     expect(component.find(Settings).prop('showLegend')).toEqual(false);
   });
 
-  it('defaults on displaying the tooltip', () => {
+  it('uses a vertical cursor and shares pointer updates when cursor sync is enabled', () => {
     const component = shallowWithIntl(<HeatmapComponent {...wrapperProps} />);
-    expect(component.find(Tooltip).prop('type')).toBe(TooltipType.Follow);
+    expect(component.find(Tooltip).prop('type')).toBe(TooltipType.VerticalCursor);
+    expect(component.find(Settings).prop('onPointerUpdate')).toEqual(expect.any(Function));
   });
 
-  it('hides the legend if the showTooltip is false', async () => {
+  it('keeps the local vertical cursor when cursor sync is disabled', () => {
+    const component = shallowWithIntl(<HeatmapComponent {...wrapperProps} syncCursor={false} />);
+    expect(component.find(Tooltip).prop('type')).toBe(TooltipType.VerticalCursor);
+    expect(component.find(Settings).prop('onPointerUpdate')).toBeUndefined();
+  });
+
+  it('hides the tooltip when showTooltip is false', async () => {
     const newProps = {
       ...wrapperProps,
       args: { ...wrapperProps.args, showTooltip: false },
