@@ -170,4 +170,27 @@ describe('LightweightParamFormatter', () => {
     );
     expect(result).toEqual('${missing}');
   });
+  describe('non-string param values', () => {
+    const parse = (value: string) => variableParser.parse(value);
+
+    it('resolves numeric values', () => {
+      expect(replaceVarsWithParams(parse('v${version}'), { version: 2 })).toEqual('v2');
+    });
+    it('keeps a numeric 0 instead of falling back to the default', () => {
+      expect(replaceVarsWithParams(parse('${retries:3}'), { retries: 0 })).toEqual('0');
+    });
+    it('resolves boolean values, including false', () => {
+      expect(replaceVarsWithParams(parse('${on}'), { on: true })).toEqual('true');
+      expect(replaceVarsWithParams(parse('${on:true}'), { on: false })).toEqual('false');
+    });
+    it('still trims string values and falls back for empty strings', () => {
+      expect(replaceVarsWithParams(parse('${a}'), { a: '  x  ' })).toEqual('x');
+      expect(replaceVarsWithParams(parse('${a:fallback}'), { a: '   ' })).toEqual('fallback');
+      expect(replaceVarsWithParams(parse('${a}'), { a: '' })).toEqual('${a}');
+    });
+    it('falls back for null and undefined values', () => {
+      expect(replaceVarsWithParams(parse('${a:d}'), { a: null })).toEqual('d');
+      expect(replaceVarsWithParams(parse('${a}'), { a: undefined })).toEqual('${a}');
+    });
+  });
 });
