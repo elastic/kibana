@@ -30,7 +30,7 @@ import {
   createStaleWriteConflictError,
   getCurrentTime,
   getSavedObjectFromSource,
-  mergeForUpdate,
+  mergeAndEncryptForUpdate,
 } from './utils';
 import { runInAuditScope, type RepositoryAuditScope } from './helpers';
 import type { ApiExecutionContext } from './types';
@@ -323,22 +323,16 @@ export const executeUpdate = async <T>(
     // therefor we can safely process with the "standard" update sequence.
 
     const mergeAttributes = options.mergeAttributes ?? true;
-    const encryptedUpdatedAttributes = await encryptionHelper.optionallyEncryptAttributes(
+    const updatedAttributes = await mergeAndEncryptForUpdate({
+      encryptionHelper,
       type,
       id,
       namespace,
-      attributes
-    );
-
-    const updatedAttributes = mergeAttributes
-      ? mergeForUpdate({
-          targetAttributes: {
-            ...(migrated!.attributes as Record<string, unknown>),
-          },
-          updatedAttributes: encryptedUpdatedAttributes,
-          typeMappings: typeDefinition.mappings,
-        })
-      : encryptedUpdatedAttributes;
+      storedAttributes: migrated!.attributes as Record<string, unknown>,
+      updatedAttributes: attributes,
+      typeMappings: typeDefinition.mappings,
+      mergeAttributes,
+    });
 
     const migratedUpdatedSavedObjectDoc = migrationHelper.migrateInputDocument({
       ...migrated!,

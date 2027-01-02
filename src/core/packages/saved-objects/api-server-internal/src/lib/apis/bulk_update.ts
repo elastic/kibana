@@ -45,7 +45,7 @@ import {
   isMgetDoc,
   rawDocExistsInNamespace,
   getSavedObjectFromSource,
-  mergeForUpdate,
+  mergeAndEncryptForUpdate,
 } from './utils';
 import type { OlsHelperObject, RepositoryAuditScope } from './helpers';
 import type { ApiExecutionContext } from './types';
@@ -373,22 +373,26 @@ export const performBulkUpdate = async <T>(
 
       const typeDefinition = registry.getType(type)!;
 
-      const encryptedUpdatedAttributes = await encryptionHelper.optionallyEncryptAttributes(
-        type,
-        id,
-        objectNamespace || namespace,
-        documentToSave[type]
-      );
-
-      const updatedAttributes = mergeAttributes
-        ? mergeForUpdate({
-            targetAttributes: {
-              ...(migrated!.attributes as Record<string, unknown>),
-            },
-            updatedAttributes: encryptedUpdatedAttributes,
-            typeMappings: typeDefinition.mappings,
-          })
-        : encryptedUpdatedAttributes;
+      let updatedAttributes: unknown;
+      try {
+        updatedAttributes = await mergeAndEncryptForUpdate({
+          encryptionHelper,
+          type,
+          id,
+          namespace: objectNamespace || namespace,
+          storedAttributes: migrated!.attributes as Record<string, unknown>,
+          updatedAttributes: documentToSave[type],
+          typeMappings: typeDefinition.mappings,
+          mergeAttributes,
+        });
+      } catch (error) {
+        // The update keeps stored encrypted attributes that cannot be decrypted. Only this object
+        // fails. Any other error fails the whole call.
+        if (SavedObjectsErrorHelpers.isBadRequestError(error)) {
+          return left({ id, type, error: errorContent(error) });
+        }
+        throw error;
+      }
 
       const migratedUpdatedSavedObjectDoc = migrationHelper.migrateInputDocument({
         ...migrated!,

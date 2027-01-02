@@ -15,6 +15,7 @@ import type { AuthenticatedUser } from '@kbn/core-security-common';
 
 import { getDescriptorNamespace } from './get_descriptor_namespace';
 import type { EncryptedSavedObjectsService } from '../crypto';
+import { EncryptionError } from '../crypto';
 
 /**
  * @internal Only exported for unit testing.
@@ -93,5 +94,45 @@ export class SavedObjectsEncryptionExtension implements ISavedObjectsEncryptionE
     };
     const user = await this._getCurrentUser();
     return this._service.encryptAttributes(normalizedDescriptor, attributes, { user });
+  }
+
+  hasSameAAD(
+    type: string,
+    attributes: Record<string, unknown>,
+    otherAttributes: Record<string, unknown>
+  ): boolean {
+    return this._service.hasSameAAD(type, attributes, otherAttributes);
+  }
+
+  async decryptAttributes<T extends Record<string, unknown>>(
+    descriptor: EncryptedObjectDescriptor,
+    attributes: T
+  ): Promise<{ attributes: T; error?: Error }> {
+    if (!this._service.isRegistered(descriptor.type)) {
+      return { attributes };
+    }
+
+    const { type, id, namespace } = descriptor;
+
+    const normalizedDescriptor = {
+      type,
+      id,
+      namespace: getDescriptorNamespace(this._baseTypeRegistry, type, namespace),
+    };
+    const user = await this._getCurrentUser();
+    try {
+      return {
+        attributes: await this._service.decryptAttributes(normalizedDescriptor, attributes, {
+          user,
+        }),
+      };
+    } catch (error) {
+      // Only a failed decryption is returned to the caller. Any other error is unexpected, and the
+      // caller must not handle it like an object that cannot be decrypted.
+      if (error instanceof EncryptionError) {
+        return { attributes, error };
+      }
+      throw error;
+    }
   }
 }
