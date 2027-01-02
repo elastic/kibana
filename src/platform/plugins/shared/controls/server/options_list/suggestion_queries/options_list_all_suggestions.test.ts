@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { FieldSpec } from '@kbn/data-views-plugin/common';
 import type { OptionsListRequestBody } from '../../../common/options_list/types';
 import { getAllSuggestionsAggregationBuilder } from './options_list_all_suggestions';
@@ -45,6 +46,35 @@ describe('options list fetch all suggestions query', () => {
             field: 'bytes',
           },
         },
+      });
+    });
+
+    describe('sorting', () => {
+      const buildAggregation = (sort?: OptionsListRequestBody['sort']) => {
+        const request: OptionsListRequestBody = {
+          size: 10,
+          fieldName: 'sound.keyword',
+          fieldSpec: { type: 'string' } as unknown as FieldSpec,
+          sort,
+        };
+        return getAllSuggestionsAggregationBuilder().buildAggregation(request);
+      };
+
+      test('defaults to document count descending when no sort is provided', () => {
+        expect(buildAggregation()).toMatchObject({
+          suggestions: { terms: { order: { _count: 'desc' } } },
+        });
+      });
+
+      test.each([
+        { by: '_key', direction: 'asc' },
+        { by: '_key', direction: 'desc' },
+        { by: '_count', direction: 'asc' },
+        { by: '_count', direction: 'desc' },
+      ] as const)('string field sorted by $by $direction', ({ by, direction }) => {
+        expect(buildAggregation({ by, direction })).toMatchObject({
+          suggestions: { terms: { order: { [by]: direction } } },
+        });
       });
     });
 
@@ -89,6 +119,63 @@ describe('options list fetch all suggestions query', () => {
   });
 
   describe('suggestion parsing', () => {
+    test('test parsing for string field', () => {
+      const request: OptionsListRequestBody = {
+        size: 10,
+        fieldName: 'sound.keyword',
+        fieldSpec: { type: 'string' } as unknown as FieldSpec,
+        sort: { by: '_count', direction: 'desc' },
+      };
+      const parsed = getAllSuggestionsAggregationBuilder().parse(
+        {
+          aggregations: {
+            suggestions: {
+              buckets: [
+                { doc_count: 7, key: 'growl' },
+                { doc_count: 2, key: 'meow' },
+              ],
+            },
+            unique_terms: { value: 2 },
+          },
+        } as unknown as SearchResponse,
+        request
+      );
+      // the order of the buckets returned by Elasticsearch is preserved
+      expect(parsed).toEqual({
+        suggestions: [
+          { value: 'growl', docCount: 7 },
+          { value: 'meow', docCount: 2 },
+        ],
+        totalCardinality: 2,
+      });
+    });
+
+    test('test parsing for nested string field', () => {
+      const request: OptionsListRequestBody = {
+        size: 10,
+        fieldName: 'testField',
+        fieldSpec: {
+          type: 'string',
+          subType: { nested: { path: 'path.to.nested' } },
+        } as unknown as FieldSpec,
+      };
+      const parsed = getAllSuggestionsAggregationBuilder().parse(
+        {
+          aggregations: {
+            nestedSuggestions: {
+              suggestions: { buckets: [{ doc_count: 3, key: 'cool' }] },
+              unique_terms: { value: 1 },
+            },
+          },
+        } as unknown as SearchResponse,
+        request
+      );
+      expect(parsed).toEqual({
+        suggestions: [{ value: 'cool', docCount: 3 }],
+        totalCardinality: 1,
+      });
+    });
+
     test('test parsing for number field', () => {
       const optionsListRequestBodyMock: OptionsListRequestBody = {
         size: 10,
