@@ -177,9 +177,9 @@ export class TheHiveConnector extends CaseConnector<
   public async createAlert(
     alert: ExecutorSubActionCreateAlertParams,
     connectorUsageCollector: ConnectorUsageCollector
-  ) {
+  ): Promise<z.infer<typeof TheHiveCreateAlertResponseSchema>> {
     const mergedAlertBody = this.formatAlertBody(alert);
-    await this.request(
+    const res = await this.request(
       {
         method: 'post',
         url: `${this.url}/api/${API_VERSION}/alert`,
@@ -189,5 +189,7 @@ export class TheHiveConnector extends CaseConnector<
       },
       connectorUsageCollector
     );
+
+    return res.data;
   }
 }

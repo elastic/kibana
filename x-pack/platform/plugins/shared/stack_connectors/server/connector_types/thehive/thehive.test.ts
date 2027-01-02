@@ -459,6 +459,11 @@ describe('TheHiveConnector', () => {
       );
     });
 
+    it('returns the created alert', async () => {
+      const response = await connector.createAlert(alert, connectorUsageCollector);
+      expect(response).toEqual(mockResponse.data);
+    });
+
     it('errors during API calls are properly handled', async () => {
       // @ts-ignore
       connector.request = mockError;
