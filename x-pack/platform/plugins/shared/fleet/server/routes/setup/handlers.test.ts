@@ -19,7 +19,7 @@ import {
 } from '../../mocks';
 import { agentServiceMock } from '../../services/agents/agent_service.mock';
 import { appContextService } from '../../services/app_context';
-import { setupFleet } from '../../services/setup';
+import { getLastSetupResult, setupFleet } from '../../services/setup';
 import type { FleetRequestHandlerContext } from '../../types';
 import { hasFleetServers } from '../../services/fleet_server';
 import { createFleetAuthzMock } from '../../../common/mocks';
@@ -35,6 +35,7 @@ jest.mock('../../services/setup', () => {
   return {
     ...jest.requireActual('../../services/setup'),
     setupFleet: jest.fn(),
+    getLastSetupResult: jest.fn(),
   };
 });
 
@@ -46,6 +47,7 @@ jest.mock('../../services/secrets', () => ({
 }));
 
 const mockSetupFleet = setupFleet as jest.MockedFunction<typeof setupFleet>;
+const mockGetLastSetupResult = getLastSetupResult as jest.MockedFunction<typeof getLastSetupResult>;
 
 describe('FleetSetupHandler', () => {
   let context: AwaitedProperties<Omit<FleetRequestHandlerContext, 'resolve'>>;
@@ -184,11 +186,45 @@ describe('FleetStatusHandler', () => {
     });
     // prevents `Logger not set.` and other appContext errors
     appContextService.start(createAppContextStartContractMock());
+    mockGetLastSetupResult.mockReturnValue({ status: 'in_progress', nonFatalErrors: [] });
   });
 
   afterEach(async () => {
     jest.clearAllMocks();
     appContextService.stop();
+  });
+
+  it('GET /status w/200 and the result of the last setup run', async () => {
+    jest
+      .mocked(appContextService.getSecurity().authc.apiKeys.areAPIKeysEnabled)
+      .mockResolvedValue(true);
+    jest.mocked(hasFleetServers).mockResolvedValue(true);
+    mockGetLastSetupResult.mockReturnValue({
+      status: 'completed',
+      nonFatalErrors: [{ name: 'Error', message: 'Failed installing package' }],
+    });
+    await getFleetStatusWithErrorHandler(
+      coreMock.createCustomRequestHandlerContext(context),
+      request,
+      response
+    );
+
+    const expectedBody = {
+      isReady: true,
+      setup: {
+        status: 'completed',
+        non_fatal_errors: [{ name: 'Error', message: 'Failed installing package' }],
+      },
+      is_secrets_storage_enabled: true,
+      is_space_awareness_enabled: false,
+      is_ssl_secrets_storage_enabled: true,
+      is_fips_enabled: false,
+      missing_optional_features: [],
+      missing_requirements: [],
+      is_action_secrets_storage_enabled: true,
+    };
+    expect(response.ok).toHaveBeenCalledWith({ body: expectedBody });
+    expect(GetAgentsSetupResponseSchema.validate(expectedBody)).toEqual(expectedBody);
   });
 
   it('POST /status w/200 and body without missing requirements', async () => {
@@ -204,6 +240,7 @@ describe('FleetStatusHandler', () => {
 
     const expectedBody = {
       isReady: true,
+      setup: { status: 'in_progress', non_fatal_errors: [] },
       is_secrets_storage_enabled: true,
       is_space_awareness_enabled: false,
       is_ssl_secrets_storage_enabled: true,
@@ -229,6 +266,7 @@ describe('FleetStatusHandler', () => {
 
     const expectedBody = {
       isReady: false,
+      setup: { status: 'in_progress', non_fatal_errors: [] },
       is_secrets_storage_enabled: true,
       is_space_awareness_enabled: false,
       is_ssl_secrets_storage_enabled: true,
@@ -263,6 +301,7 @@ describe('FleetStatusHandler', () => {
 
     const expectedBody = {
       isReady: true,
+      setup: { status: 'in_progress', non_fatal_errors: [] },
       is_secrets_storage_enabled: true,
       is_space_awareness_enabled: false,
       is_ssl_secrets_storage_enabled: true,

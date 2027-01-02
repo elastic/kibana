@@ -6,16 +6,18 @@
  */
 
 import { useQuery } from '@kbn/react-query';
+import type { SendRequestResponse } from '@kbn/es-ui-shared-plugin/public';
 
 import { setupRouteService, fleetSetupRouteService } from '../../services';
-import type { GetFleetStatusResponse } from '../../types';
+
+import type { GetFleetStatusResponse, PostFleetSetupResponse } from '../../types';
 import { API_VERSIONS } from '../../../common/constants';
 
 import type { RequestError } from './use_request';
 import { sendRequest, sendRequestForRq } from './use_request';
 
 export const sendSetup = () => {
-  return sendRequest({
+  return sendRequest<PostFleetSetupResponse>({
     path: setupRouteService.getSetupPath(),
     method: 'post',
     version: API_VERSIONS.public.v1,
@@ -28,6 +30,29 @@ export const sendGetFleetStatus = () => {
     method: 'get',
     version: API_VERSIONS.public.v1,
   });
+};
+
+/**
+ * Returns whether Fleet setup must run: unless the last setup run on the Kibana instance
+ * completed without non-fatal errors. Non-fatal errors can be temporary, so they're retried.
+ */
+export const isFleetSetupNeeded = (fleetStatus?: GetFleetStatusResponse | null): boolean => {
+  const setup = fleetStatus?.setup;
+  return !(setup?.status === 'completed' && setup.non_fatal_errors.length === 0);
+};
+
+/**
+ * Runs Fleet setup only when the last setup run on the Kibana instance needs to be retried.
+ */
+export const sendSetupIfNeeded = async (): Promise<
+  SendRequestResponse<PostFleetSetupResponse, RequestError>
+> => {
+  // The status route doesn't exist when agents are disabled: fall back to running setup
+  const { data: statusData } = await sendGetFleetStatus();
+  if (!isFleetSetupNeeded(statusData)) {
+    return { data: { isInitialized: true, nonFatalErrors: [] }, error: null };
+  }
+  return sendSetup();
 };
 
 export const useGetFleetStatusQuery = () => {

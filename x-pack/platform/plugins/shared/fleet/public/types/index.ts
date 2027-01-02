@@ -32,6 +32,7 @@ export type {
   ActionStatus,
   CurrentUpgrade,
   GetFleetStatusResponse,
+  PostFleetSetupResponse,
   GetAgentPoliciesRequest,
   GetAgentPoliciesResponse,
   GetAgentPoliciesResponseItem,

@@ -151,6 +151,7 @@ import { AutoInstallContentPackagesTask } from './tasks/auto_install_content_pac
 import { AgentStatusChangeTask } from './tasks/agent_status_change_task';
 import { FleetPolicyRevisionsCleanupTask } from './tasks/fleet_policy_revisions_cleanup/fleet_policy_revisions_cleanup_task';
 import { registerSetupTasks } from './tasks/setup';
+import { registerUpgradeLatestPackagesTask } from './tasks/upgrade_latest_packages';
 import {
   registerAgentlessDeploymentSyncTask,
   scheduleAgentlessDeploymentSyncTask,
@@ -709,6 +710,7 @@ export class FleetPlugin implements Plugin<
     registerBumpAgentPoliciesByIdTask(deps.taskManager);
     registerPackagesBulkOperationTask(deps.taskManager);
     registerSetupTasks(deps.taskManager);
+    registerUpgradeLatestPackagesTask(deps.taskManager);
     registerAgentlessDeploymentSyncTask(deps.taskManager, this.configInitialValue);
     registerVerifyPermissionsTask(deps.taskManager);
     registerVerifierPolicyCleanupTask(deps.taskManager);

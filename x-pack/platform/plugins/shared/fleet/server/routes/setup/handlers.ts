@@ -7,7 +7,7 @@
 
 import { appContextService } from '../../services';
 import type { GetFleetStatusResponse, PostFleetSetupResponse } from '../../../common/types';
-import { formatNonFatalErrors, setupFleet } from '../../services/setup';
+import { formatNonFatalErrors, getLastSetupResult, setupFleet } from '../../services/setup';
 import { hasFleetServers } from '../../services/fleet_server';
 import type { FleetRequestHandler } from '../../types';
 import { getGpgKeyIdOrUndefined } from '../../services/epm/packages/package_verification';
@@ -59,8 +59,14 @@ export const getFleetStatusHandler: FleetRequestHandler = async (context, reques
     missingOptionalFeatures.push('encrypted_saved_object_encryption_key_required');
   }
 
+  const { status: setupStatus, nonFatalErrors: setupNonFatalErrors } = getLastSetupResult();
+
   const body: GetFleetStatusResponse = {
     isReady: missingRequirements.length === 0,
+    setup: {
+      status: setupStatus,
+      non_fatal_errors: setupNonFatalErrors,
+    },
     missing_requirements: missingRequirements,
     missing_optional_features: missingOptionalFeatures,
     is_secrets_storage_enabled: useSecretsStorage,

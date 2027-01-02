@@ -71,6 +71,15 @@ export default function (providerContext: FtrProviderContext) {
       expect(installedPackages).to.eql(['endpoint']);
     });
 
+    it('should report the completed setup run in the Fleet status', async () => {
+      await supertest.post(`/api/fleet/setup`).set('kbn-xsrf', 'xxxx').expect(200);
+
+      const { body: apiResponse } = await supertest.get(`/api/fleet/agents/setup`).expect(200);
+
+      expect(apiResponse.setup.status).to.eql('completed');
+      expect(apiResponse.setup.non_fatal_errors).to.be.an('array');
+    });
+
     describe('default enrollment API key reconciliation', () => {
       before(async () => {
         await supertest.post(`/api/fleet/setup`).set('kbn-xsrf', 'xxxx').expect(200);

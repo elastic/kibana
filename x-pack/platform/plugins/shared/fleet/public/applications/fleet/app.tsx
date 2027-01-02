@@ -35,7 +35,7 @@ import {
   FleetStatusProvider,
   KibanaVersionContext,
   sendGetPermissionsCheck,
-  sendSetup,
+  sendSetupIfNeeded,
   useBreadcrumbs,
   useStartServices,
   UIExtensionsContext,
@@ -101,7 +101,7 @@ export const WithPermissionsAndSetup = memo<{ children?: React.ReactNode }>(({ c
         setIsPermissionsLoading(false);
         if (permissionsResponse.data?.success) {
           try {
-            const setupResponse = await sendSetup();
+            const setupResponse = await sendSetupIfNeeded();
             if (setupResponse.error) {
               setInitializationError(setupResponse.error);
             }
