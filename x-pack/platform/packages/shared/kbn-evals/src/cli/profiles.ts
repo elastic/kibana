@@ -161,6 +161,7 @@ export const isExportProfileImplicitLocal = (
 };
 
 interface VaultConfig {
+  llmGateway?: { baseUrl?: string; models?: string[] };
   evaluationConnectorId?: string;
   evaluationsKbn?: { url?: string; apiKey?: string };
   tracingEs?: { url?: string; apiKey?: string };

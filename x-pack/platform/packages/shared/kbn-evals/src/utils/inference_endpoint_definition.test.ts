@@ -73,16 +73,16 @@ describe('loadInferenceEndpoints', () => {
     expect(loadInferenceEndpoints()[0].type).toBe('inference_endpoint');
   });
 
-  it('loads OpenRouter definitions from raw JSON', () => {
+  it('loads LLM Gateway definitions from raw JSON', () => {
     const defs = {
-      'openrouter-openai-gpt-5-4': {
-        name: 'OpenRouter openai/gpt-5.4',
-        inferenceId: 'openrouter-openai-gpt-5-4',
+      'llm-gateway-openai-gpt-5-4': {
+        name: 'LLM Gateway openai/gpt-5.4',
+        inferenceId: 'llm-gateway-openai-gpt-5-4',
         provider: 'openai',
         taskType: 'chat_completion',
         providerConfig: {
           model_id: 'openai/gpt-5.4',
-          url: 'https://openrouter.ai/api/v1/chat/completions',
+          url: 'https://llm-gateway.example/v1/chat/completions',
         },
         secrets: { providerSecrets: { api_key: 'sk-test' } },
       },
@@ -92,9 +92,9 @@ describe('loadInferenceEndpoints', () => {
     const result = loadInferenceEndpoints();
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({
-      id: 'openrouter-openai-gpt-5-4',
+      id: 'llm-gateway-openai-gpt-5-4',
       provider: 'openai',
-      inferenceId: 'openrouter-openai-gpt-5-4',
+      inferenceId: 'llm-gateway-openai-gpt-5-4',
     });
   });
 
