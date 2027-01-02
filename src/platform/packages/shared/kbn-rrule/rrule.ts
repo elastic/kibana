@@ -35,6 +35,7 @@ const MAX_CONSECUTIVE_EMPTY_PERIODS = 48;
 
 export class RRule {
   private options: Options;
+  private anchorUnit: AnchorUnit | null;
 
   constructor(options: ConstructorOptions) {
     this.options = sanitizeOptions(options as Options);
@@ -47,6 +48,7 @@ export class RRule {
       this.options.byweekday = weekdayParseResult[0];
       this.options.bysetpos = weekdayParseResult[1];
     }
+    this.anchorUnit = getDtstartAnchorUnit(this.options);
   }
 
   private *dateset(start?: Date, end?: Date): Generator<Date, null> {
@@ -59,6 +61,17 @@ export class RRule {
     };
 
     const { dtstart, tzid, count, until } = this.options;
+    const anchor = moment(dtstart).tz(tzid);
+    let anchorSteps = 0;
+    const maxConsecutiveEmptyPeriods = this.anchorUnit
+      ? Math.max(
+          MAX_CONSECUTIVE_EMPTY_PERIODS,
+          getCyclePeriods(
+            getCalendarCycle(anchor, this.anchorUnit, this.options),
+            this.options.interval ?? 1
+          )
+        )
+      : MAX_CONSECUTIVE_EMPTY_PERIODS;
     let isFirstIteration = true;
     let yieldedRecurrenceCount = 0;
     let current: Date = moment(dtstart ?? new Date())
@@ -96,19 +109,25 @@ export class RRule {
         const refDT = moment(current).tz(tzid);
         // The first iteration examines the dtstart period itself, so no interval is applied.
         const appliedInterval = isFirstIteration ? 0 : (this.options.interval ?? 1);
-        getNextRecurrences({
-          refDT,
-          ...this.options,
-          interval: appliedInterval,
-          wkst: this.options.wkst ? (this.options.wkst as Weekday) : Weekday.MO,
-        }).forEach((r) => nextRecurrences.push(r));
+        // Rules pinned to dtstart count each period from dtstart instead of the previous
+        // occurrence, so a day or time that moment clamped or shifted in one period doesn't carry on.
+        anchorSteps += appliedInterval;
+        const recurrences = this.anchorUnit
+          ? getAnchoredRecurrences(anchor, anchorSteps, this.anchorUnit, this.options)
+          : getNextRecurrences({
+              refDT,
+              ...this.options,
+              interval: appliedInterval,
+              wkst: this.options.wkst ? (this.options.wkst as Weekday) : Weekday.MO,
+            });
+        recurrences.forEach((r) => nextRecurrences.push(r));
         isFirstIteration = false;
 
         if (nextRecurrences.length === 0) {
           // A period can legitimately contain no recurrence, e.g. bymonthday 31 in February. Step
           // over it instead of ending the series, but give up once too many are empty in a row so
           // that rules which can never match (e.g. bymonth 2 with bymonthday 30) still terminate.
-          if (++consecutiveEmptyPeriods > MAX_CONSECUTIVE_EMPTY_PERIODS) {
+          if (++consecutiveEmptyPeriods > maxConsecutiveEmptyPeriods) {
             return null;
           }
           const freq = getDerivedFrequency({
@@ -185,6 +204,112 @@ const parseByWeekdayPos = function (byweekday: ConstructorOptions['byweekday']) 
     });
     return [newByweekday, pos];
   } else return null;
+};
+
+type AnchorUnit = 'M' | 'y';
+
+const isInClockRange = (values: readonly number[] | null | undefined, max: number): boolean =>
+  !values || values.every((value) => Number.isInteger(value) && value >= 0 && value <= max);
+
+/**
+ * Returns the period unit for a MONTHLY rule, or a YEARLY rule without bymonth, that sets no day:
+ * RFC 5545 takes its day (and month) from dtstart in tzid, so it is stepped from dtstart. Otherwise
+ * each period would fall back to the previous occurrence, which moment clamps in short months
+ * (January 31 + 1 month is February 28 or 29), and the rule would drift to that day. Rules with
+ * a time selector outside RFC 5545's ranges (hour 0-23, minute 0-59, second 0-60), which can roll
+ * a candidate past the next period's occurrences, keep the existing path. Second 60 rolls at most
+ * to the next local midnight, before any occurrence of a later period.
+ */
+const getDtstartAnchorUnit = function ({
+  freq = Frequency.YEARLY,
+  bymonth,
+  bymonthday,
+  byweekday,
+  byyearday,
+  bysetpos,
+  byhour,
+  byminute,
+  bysecond,
+}: Options): AnchorUnit | null {
+  if (bymonthday || byweekday || byyearday || bysetpos) return null;
+  if (
+    !isInClockRange(byhour, 23) ||
+    !isInClockRange(byminute, 59) ||
+    !isInClockRange(bysecond, 60)
+  ) {
+    return null;
+  }
+  if (freq === Frequency.MONTHLY) return 'M';
+  if (freq === Frequency.YEARLY && !bymonth) return 'y';
+  return null;
+};
+
+/**
+ * Length in `unit`s of the calendar cycle a rule stepped from dtstart repeats in: a day of month
+ * recurs every year, except February 29 for a rule that can reach February, which needs the
+ * 400-year Gregorian cycle (2096 to 2104 skips 2100). A rule that matches nothing in a whole cycle
+ * of its periods never will.
+ */
+const getCalendarCycle = (
+  anchor: Moment,
+  unit: AnchorUnit,
+  { interval = 1, bymonth }: Options
+): number => {
+  if (unit === 'y') return anchor.date() === 29 && anchor.month() === 1 ? 400 : 1;
+  const reachesFebruary =
+    (!bymonth || bymonth.includes(2)) &&
+    (!Number.isInteger(interval) ||
+      (1 - anchor.month() + 12) % greatestCommonDivisor(interval, 12) === 0);
+  return anchor.date() === 29 && reachesFebruary ? 4800 : 12;
+};
+
+const greatestCommonDivisor = (a: number, b: number): number =>
+  b === 0 ? a : greatestCommonDivisor(b, a % b);
+
+/** Number of periods of `interval` units after which the steps repeat within a calendar cycle. */
+const getCyclePeriods = (cycle: number, interval: number): number =>
+  Number.isInteger(interval) ? cycle / greatestCommonDivisor(cycle, interval) : cycle;
+
+const WALL_TIME_FORMAT = 'YYYY-MM-DDTHH:mm:ss.SSS';
+
+/**
+ * Builds the occurrences of the period `steps` units after dtstart for a rule stepped from dtstart,
+ * on dtstart's day of the month. The selected times are expanded on the local date as before, then
+ * each is resolved in tzid at once, so a time in a DST gap moves forward and a repeated time takes
+ * its first instant (RFC 5545 3.3.5), unless it is dtstart itself. A day that doesn't exist locally
+ * (December 30, 2011 in Pacific/Apia) has none.
+ */
+const getAnchoredRecurrences = function (
+  anchor: Moment,
+  steps: number,
+  unit: AnchorUnit,
+  { tzid, bymonth, byhour, byminute, bysecond }: Options
+): Moment[] {
+  const period = moment.utc([anchor.year(), anchor.month(), 1]).add(steps, unit);
+  const day = anchor.date();
+  if (bymonth && !bymonth.includes(period.month() + 1)) return [];
+  if (day > period.daysInMonth()) return [];
+  if (moment.tz([period.year(), period.month(), day], tzid).date() !== day) return [];
+
+  const localDate = moment.utc([
+    period.year(),
+    period.month(),
+    day,
+    anchor.hour(),
+    anchor.minute(),
+    anchor.second(),
+    anchor.millisecond(),
+  ]);
+  const anchorWallTime = anchor.format(WALL_TIME_FORMAT);
+  return getDayOfRecurrences({ refDT: localDate, byhour, byminute, bysecond })
+    .map((local) =>
+      local.format(WALL_TIME_FORMAT) === anchorWallTime
+        ? moment(anchor)
+        : moment.tz(local.toArray(), tzid)
+    )
+    .filter((candidate) => candidate.isValid())
+    .sort((a, b) => a.valueOf() - b.valueOf())
+    .filter((candidate, i, sorted) => i === 0 || candidate.valueOf() !== sorted[i - 1].valueOf());
 };
 
 /**

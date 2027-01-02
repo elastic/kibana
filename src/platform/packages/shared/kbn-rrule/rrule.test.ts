@@ -988,6 +988,460 @@ describe('RRule', () => {
     });
   });
 
+  describe('day of month derived from dtstart', () => {
+    it('keeps a monthly rule starting on the 31st on the 31st', () => {
+      const rule = new RRule({
+        dtstart: new Date('2024-01-31T00:00:00.000Z'),
+        freq: Frequency.MONTHLY,
+        interval: 1,
+        tzid: 'UTC',
+      });
+      expect(rule.all(8)).toMatchInlineSnapshot(`
+        Array [
+          2024-01-31T00:00:00.000Z,
+          2024-03-31T00:00:00.000Z,
+          2024-05-31T00:00:00.000Z,
+          2024-07-31T00:00:00.000Z,
+          2024-08-31T00:00:00.000Z,
+          2024-10-31T00:00:00.000Z,
+          2024-12-31T00:00:00.000Z,
+          2025-01-31T00:00:00.000Z,
+        ]
+      `);
+    });
+
+    it('keeps a monthly rule starting on the 30th on the 30th in leap and non-leap years', () => {
+      const rule = new RRule({
+        dtstart: new Date('2024-01-30T00:00:00.000Z'),
+        freq: Frequency.MONTHLY,
+        interval: 1,
+        tzid: 'UTC',
+      });
+      const dates = rule.all(14);
+      expect(dates).toHaveLength(14);
+      // February has no 30th, leap year or not.
+      expect(dates.filter((date) => date.getUTCMonth() === 1)).toEqual([]);
+      expect(dates.every((date) => date.getUTCDate() === 30)).toBe(true);
+      expect(dates[dates.length - 1]).toEqual(new Date('2025-04-30T00:00:00.000Z'));
+    });
+
+    it('keeps a monthly rule starting on the 29th on the 29th, including February in leap years', () => {
+      const rule = new RRule({
+        dtstart: new Date('2023-01-29T00:00:00.000Z'),
+        freq: Frequency.MONTHLY,
+        interval: 1,
+        tzid: 'UTC',
+      });
+      expect(rule.all(14)).toMatchInlineSnapshot(`
+        Array [
+          2023-01-29T00:00:00.000Z,
+          2023-03-29T00:00:00.000Z,
+          2023-04-29T00:00:00.000Z,
+          2023-05-29T00:00:00.000Z,
+          2023-06-29T00:00:00.000Z,
+          2023-07-29T00:00:00.000Z,
+          2023-08-29T00:00:00.000Z,
+          2023-09-29T00:00:00.000Z,
+          2023-10-29T00:00:00.000Z,
+          2023-11-29T00:00:00.000Z,
+          2023-12-29T00:00:00.000Z,
+          2024-01-29T00:00:00.000Z,
+          2024-02-29T00:00:00.000Z,
+          2024-03-29T00:00:00.000Z,
+        ]
+      `);
+    });
+
+    it('honours interval for a monthly rule starting on the 31st', () => {
+      const rule = new RRule({
+        dtstart: new Date('2024-01-31T00:00:00.000Z'),
+        freq: Frequency.MONTHLY,
+        interval: 2,
+        tzid: 'UTC',
+      });
+      // September and November 2024 have no 31st.
+      expect(rule.all(5)).toMatchInlineSnapshot(`
+        Array [
+          2024-01-31T00:00:00.000Z,
+          2024-03-31T00:00:00.000Z,
+          2024-05-31T00:00:00.000Z,
+          2024-07-31T00:00:00.000Z,
+          2025-01-31T00:00:00.000Z,
+        ]
+      `);
+    });
+
+    it('keeps a monthly rule limited by bymonth on the 31st', () => {
+      const rule = new RRule({
+        dtstart: new Date('2024-01-31T00:00:00.000Z'),
+        freq: Frequency.MONTHLY,
+        interval: 1,
+        tzid: 'UTC',
+        bymonth: [1, 3],
+      });
+      expect(rule.all(3)).toMatchInlineSnapshot(`
+        Array [
+          2024-01-31T00:00:00.000Z,
+          2024-03-31T00:00:00.000Z,
+          2025-01-31T00:00:00.000Z,
+        ]
+      `);
+    });
+
+    it('reaches the next February 29 across a century that is not a leap year', () => {
+      const rule = new RRule({
+        dtstart: new Date('2096-02-29T00:00:00.000Z'),
+        freq: Frequency.MONTHLY,
+        interval: 1,
+        tzid: 'UTC',
+        bymonth: [2],
+      });
+      // 2100 is not a leap year, so the next February 29 is 8 years later.
+      expect(rule.all(2)).toMatchInlineSnapshot(`
+        Array [
+          2096-02-29T00:00:00.000Z,
+          2104-02-29T00:00:00.000Z,
+        ]
+      `);
+    });
+
+    it('reaches a February 29 that only a long interval lands on', () => {
+      const rule = new RRule({
+        dtstart: new Date('2000-02-29T00:00:00.000Z'),
+        freq: Frequency.MONTHLY,
+        interval: 25,
+        tzid: 'UTC',
+        bymonth: [2],
+      });
+      // Every 25 months reaches February only every 25 years, and 2100, 2200 and 2300 are not
+      // leap years.
+      expect(rule.all(2)).toMatchInlineSnapshot(`
+        Array [
+          2000-02-29T00:00:00.000Z,
+          2400-02-29T00:00:00.000Z,
+        ]
+      `);
+    });
+
+    it('keeps the interval after a day that does not exist in tzid at the end of a month', () => {
+      // Kiribati skipped December 31, 1994 when it moved across the date line.
+      const rule = new RRule({
+        dtstart: new Date('1994-10-31T20:00:00.000Z'),
+        freq: Frequency.MONTHLY,
+        interval: 2,
+        tzid: 'Pacific/Kiritimati',
+      });
+      // Every other month from October: December 31 is missing, and February, April and June
+      // have no 31st, so the next one is August 31.
+      expect(rule.all(2)).toMatchInlineSnapshot(`
+        Array [
+          1994-10-31T20:00:00.000Z,
+          1995-08-30T20:00:00.000Z,
+        ]
+      `);
+    });
+
+    it('resolves a time in a half-hour DST gap forward and keeps the time afterwards', () => {
+      // August 31, 2004, 02:10 at Lord Howe Island. On October 31, 2004 clocks went from 02:00 to
+      // 02:30, so 02:10 becomes 02:40 (+11:00); December 31 is back at 02:10.
+      const options = {
+        dtstart: new Date('2004-08-30T15:40:00.000Z'),
+        freq: Frequency.MONTHLY,
+        interval: 2,
+        tzid: 'Australia/Lord_Howe',
+      };
+      const expected = [
+        '2004-08-30T15:40:00.000Z',
+        '2004-10-30T15:40:00.000Z',
+        '2004-12-30T15:10:00.000Z',
+      ];
+      expect(new RRule(options).all(3).map((date) => date.toISOString())).toEqual(expected);
+      expect(
+        new RRule({ ...options, byhour: [2] }).all(3).map((date) => date.toISOString())
+      ).toEqual(expected);
+    });
+
+    it('keeps a selected time on a day whose dtstart time does not exist', () => {
+      // December 31, 1980, 23:45 in Singapore (+07:30). On December 31, 1981 clocks went from 23:30
+      // to midnight (+08:00), so 23:45 doesn't exist that day, but the selected 22:45 does.
+      const rule = new RRule({
+        dtstart: new Date('1980-12-31T16:15:00.000Z'),
+        freq: Frequency.YEARLY,
+        interval: 1,
+        tzid: 'Asia/Singapore',
+        byhour: [22],
+      });
+      expect(rule.all(2)).toMatchInlineSnapshot(`
+        Array [
+          1981-12-31T15:15:00.000Z,
+          1982-12-31T14:45:00.000Z,
+        ]
+      `);
+    });
+
+    it('takes the first instant of a repeated local time', () => {
+      // January 31, 2021, 02:30 in Paris. On October 31, 2021 clocks went back from 03:00 to
+      // 02:00, so 02:30 happened twice; the first is 02:30+02:00.
+      const rule = new RRule({
+        dtstart: new Date('2021-01-31T01:30:00.000Z'),
+        freq: Frequency.MONTHLY,
+        interval: 1,
+        tzid: 'Europe/Paris',
+      });
+      expect(rule.all(6)[5]).toEqual(new Date('2021-10-31T00:30:00.000Z'));
+    });
+
+    it('keeps dtstart when it is the second instant of a repeated local time', () => {
+      // 2021-10-31T01:30Z is the second 02:30 in Paris that day (+01:00).
+      const dtstart = new Date('2021-10-31T01:30:00.000Z');
+      const monthly = new RRule({
+        dtstart,
+        freq: Frequency.MONTHLY,
+        tzid: 'Europe/Paris',
+        count: 1,
+      });
+      const yearly = new RRule({ dtstart, freq: Frequency.YEARLY, tzid: 'Europe/Paris', count: 1 });
+      expect(monthly.all()).toEqual([dtstart]);
+      expect(yearly.all()).toEqual([dtstart]);
+    });
+
+    it('orders and deduplicates selected times that a DST gap moves', () => {
+      // At Lord Howe Island on October 31, 2004 clocks went from 02:00 to 02:30 (+11:00), so 02:15
+      // becomes 02:45: after 02:30, and the same instant as a selected 02:45.
+      const options = {
+        dtstart: new Date('2003-10-30T14:00:00.000Z'),
+        freq: Frequency.YEARLY,
+        tzid: 'Australia/Lord_Howe',
+        byhour: [2, 3],
+      };
+      const inOrder = new RRule({ ...options, byminute: [15, 30] });
+      expect(inOrder.after(new Date('2004-10-30T15:30:00.000Z'))).toEqual(
+        new Date('2004-10-30T15:30:00.000Z')
+      );
+      expect(
+        inOrder.between(new Date('2004-10-30T15:30:00.000Z'), new Date('2004-10-30T15:40:00.000Z'))
+      ).toEqual([new Date('2004-10-30T15:30:00.000Z')]);
+
+      const sameInstant = new RRule({ ...options, byminute: [15, 45] });
+      expect(
+        sameInstant.between(
+          new Date('2004-10-30T15:00:00.000Z'),
+          new Date('2004-10-30T17:00:00.000Z')
+        )
+      ).toEqual([
+        new Date('2004-10-30T15:45:00.000Z'),
+        new Date('2004-10-30T16:15:00.000Z'),
+        new Date('2004-10-30T16:45:00.000Z'),
+      ]);
+    });
+
+    it('rolls over out-of-range time selectors as before', () => {
+      const rule = new RRule({
+        dtstart: new Date('2024-01-20T00:30:00.000Z'),
+        freq: Frequency.MONTHLY,
+        tzid: 'UTC',
+        byhour: [0],
+        byminute: [60],
+        count: 2,
+      });
+      expect(rule.all()).toEqual([
+        new Date('2024-01-20T01:00:00.000Z'),
+        new Date('2024-02-20T01:00:00.000Z'),
+      ]);
+    });
+
+    it('keeps the existing sequence when a time selector rolls into a later period', () => {
+      // Hour 744 rolls January 20 into February 20, which is also the next period's occurrence.
+      const rule = new RRule({
+        dtstart: new Date('2024-01-20T00:00:00.000Z'),
+        freq: Frequency.MONTHLY,
+        tzid: 'UTC',
+        byhour: [0, 744],
+        count: 6,
+      });
+      expect(rule.all()).toEqual([
+        new Date('2024-01-20T00:00:00.000Z'),
+        new Date('2024-02-20T00:00:00.000Z'),
+        new Date('2024-03-20T00:00:00.000Z'),
+        new Date('2024-04-20T00:00:00.000Z'),
+        new Date('2024-05-20T00:00:00.000Z'),
+        new Date('2024-06-20T00:00:00.000Z'),
+      ]);
+    });
+
+    it('keeps the 31st for a monthly rule with second 60', () => {
+      // RFC 5545 allows BYSECOND=60; the existing expansion rolls it into the next minute.
+      const rule = new RRule({
+        dtstart: new Date('2024-01-31T00:00:00.000Z'),
+        freq: Frequency.MONTHLY,
+        tzid: 'UTC',
+        byhour: [0],
+        byminute: [0],
+        bysecond: [60],
+        count: 3,
+      });
+      expect(rule.all()).toEqual([
+        new Date('2024-01-31T00:01:00.000Z'),
+        new Date('2024-03-31T00:01:00.000Z'),
+        new Date('2024-05-31T00:01:00.000Z'),
+      ]);
+    });
+
+    it('keeps February 29 for a yearly rule with second 60', () => {
+      const rule = new RRule({
+        dtstart: new Date('2024-02-29T00:00:00.000Z'),
+        freq: Frequency.YEARLY,
+        tzid: 'UTC',
+        byhour: [0],
+        byminute: [0],
+        bysecond: [60],
+        count: 2,
+      });
+      expect(rule.all()).toEqual([
+        new Date('2024-02-29T00:01:00.000Z'),
+        new Date('2028-02-29T00:01:00.000Z'),
+      ]);
+    });
+
+    it('keeps the local time of day after a DST gap', () => {
+      // January 31, 02:30 in Paris. March 31, 2024 is the spring-forward day, so 02:30 does not
+      // exist and becomes 03:30; May 31 is back at 02:30.
+      const rule = new RRule({
+        dtstart: new Date('2024-01-31T01:30:00.000Z'),
+        freq: Frequency.MONTHLY,
+        interval: 1,
+        tzid: 'Europe/Paris',
+      });
+      expect(rule.all(3)).toMatchInlineSnapshot(`
+        Array [
+          2024-01-31T01:30:00.000Z,
+          2024-03-31T01:30:00.000Z,
+          2024-05-31T00:30:00.000Z,
+        ]
+      `);
+    });
+
+    it('keeps the local time of day when an empty month ends in a DST gap', () => {
+      // January 31, 02:30 in Paris. In 2027 the spring-forward day is March 28, which the rule
+      // passes on its way from February to March 31, where 02:30 exists.
+      const rule = new RRule({
+        dtstart: new Date('2027-01-31T01:30:00.000Z'),
+        freq: Frequency.MONTHLY,
+        interval: 1,
+        tzid: 'Europe/Paris',
+      });
+      expect(rule.all(2)).toMatchInlineSnapshot(`
+        Array [
+          2027-01-31T01:30:00.000Z,
+          2027-03-31T00:30:00.000Z,
+        ]
+      `);
+    });
+
+    it('skips a day that does not exist in tzid', () => {
+      // Samoa skipped December 30, 2011 when it moved across the date line.
+      const rule = new RRule({
+        dtstart: new Date('2011-10-30T10:00:00.000Z'),
+        freq: Frequency.MONTHLY,
+        interval: 1,
+        tzid: 'Pacific/Apia',
+      });
+      expect(rule.all(3)).toMatchInlineSnapshot(`
+        Array [
+          2011-10-30T10:00:00.000Z,
+          2011-11-30T10:00:00.000Z,
+          2012-01-29T10:00:00.000Z,
+        ]
+      `);
+    });
+
+    it('takes the monthly day from dtstart in tzid', () => {
+      // 2024-01-30T12:00Z is January 31, 01:00 in Auckland.
+      const rule = new RRule({
+        dtstart: new Date('2024-01-30T12:00:00.000Z'),
+        freq: Frequency.MONTHLY,
+        interval: 1,
+        tzid: 'Pacific/Auckland',
+      });
+      // March 31 is still daylight saving time (+13), May 31 is not (+12). April has no 31st.
+      expect(rule.all(3)).toMatchInlineSnapshot(`
+        Array [
+          2024-01-30T12:00:00.000Z,
+          2024-03-30T12:00:00.000Z,
+          2024-05-30T13:00:00.000Z,
+        ]
+      `);
+    });
+
+    it('keeps a yearly rule starting on February 29 in leap years', () => {
+      const rule = new RRule({
+        dtstart: new Date('2024-02-29T00:00:00.000Z'),
+        freq: Frequency.YEARLY,
+        interval: 1,
+        tzid: 'UTC',
+      });
+      expect(rule.all(3)).toMatchInlineSnapshot(`
+        Array [
+          2024-02-29T00:00:00.000Z,
+          2028-02-29T00:00:00.000Z,
+          2032-02-29T00:00:00.000Z,
+        ]
+      `);
+      expect(
+        rule.between(new Date('2025-01-01T00:00:00.000Z'), new Date('2027-12-31T00:00:00.000Z'))
+      ).toEqual([]);
+    });
+
+    it('treats a rule without freq as yearly when starting on February 29', () => {
+      const rule = new RRule({
+        dtstart: new Date('2024-02-29T00:00:00.000Z'),
+        tzid: 'UTC',
+      });
+      expect(rule.all(2)).toMatchInlineSnapshot(`
+        Array [
+          2024-02-29T00:00:00.000Z,
+          2028-02-29T00:00:00.000Z,
+        ]
+      `);
+    });
+
+    it('leaves yearly rules with an explicit bysetpos unchanged', () => {
+      const withPosition = new RRule({
+        dtstart: new Date('2024-01-31T00:00:00.000Z'),
+        freq: Frequency.YEARLY,
+        interval: 1,
+        tzid: 'UTC',
+        bysetpos: [1],
+      });
+      const withEmptyPosition = new RRule({
+        dtstart: new Date('2024-01-31T00:00:00.000Z'),
+        freq: Frequency.YEARLY,
+        interval: 1,
+        tzid: 'UTC',
+        bysetpos: [],
+      });
+      const expected = ['2024-01-31T00:00:00.000Z', '2025-01-31T00:00:00.000Z'];
+      expect(withPosition.all(2).map((date) => date.toISOString())).toEqual(expected);
+      expect(withEmptyPosition.all(2).map((date) => date.toISOString())).toEqual(expected);
+    });
+
+    it('takes the yearly month and day from dtstart in tzid', () => {
+      // 2024-02-28T15:00Z is February 29, 00:00 in Tokyo.
+      const rule = new RRule({
+        dtstart: new Date('2024-02-28T15:00:00.000Z'),
+        freq: Frequency.YEARLY,
+        interval: 1,
+        tzid: 'Asia/Tokyo',
+      });
+      expect(rule.all(2)).toMatchInlineSnapshot(`
+        Array [
+          2024-02-28T15:00:00.000Z,
+          2028-02-28T15:00:00.000Z,
+        ]
+      `);
+    });
+  });
+
   describe('negative bymonthday', () => {
     it('recurs on the last day of every month, whatever its length', () => {
       const rule = new RRule({
