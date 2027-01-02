@@ -50,6 +50,7 @@ export default async function ({ readConfigFile }: FtrConfigProviderContext) {
         // task type is registered, matching the `check_registered_task_types` guard
         // list regardless of the plugin default.
         '--xpack.cases.templates.enabled=true',
+        '--xpack.securitySolution.enableExperimental=["rulesAiSearchEnabled"]',
         `--xpack.stack_connectors.enableExperimental=${JSON.stringify([
           'crowdstrikeConnectorOn',
           'microsoftDefenderEndpointOn',

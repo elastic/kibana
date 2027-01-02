@@ -8,8 +8,9 @@
 import { chunk, sum, uniqBy } from 'lodash';
 import pMap from 'p-map';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import type { RulesClient } from '@kbn/alerting-plugin/server';
+import type { FindResult, RulesClient } from '@kbn/alerting-plugin/server';
 import type { RuleAlertType, RuleParams } from '../../../../rule_schema';
+import { convertRuleIdsToKQL } from '../enrich_filter_with_rule_ids';
 import { enrichFilterWithRuleTypeMapping } from '../enrich_filter_with_rule_type_mappings';
 import { RULE_SEARCH_FORMAT_VERSION, buildRuleSearchDocument } from './rule_search_document';
 import { RULE_SEARCH_INDEX, ruleSearchDocumentId } from './rule_search_index';
@@ -21,12 +22,12 @@ const TEXTS_PER_MODEL_CALL = 16;
 /** More calls at once slowed the UI node in the size tests. */
 const MAX_MODEL_CALLS = 2;
 
-interface WalkPosition {
+export interface WalkPosition {
   updatedAt: string;
   exclusive?: boolean;
 }
 
-interface FailedRule {
+export interface FailedRule {
   id: string;
   error: string;
 }
@@ -39,7 +40,7 @@ interface WalkChunk {
 
 type SyncCounts = ReturnType<typeof emptySyncCounts>;
 
-const emptySyncCounts = () => ({
+export const emptySyncCounts = () => ({
   read: 0,
   skipped: 0,
   timeUpdated: 0,
@@ -47,7 +48,7 @@ const emptySyncCounts = () => ({
   modelCalls: 0,
 });
 
-const addSyncCounts = (total: SyncCounts, part: SyncCounts): SyncCounts => ({
+export const addSyncCounts = (total: SyncCounts, part: SyncCounts): SyncCounts => ({
   read: total.read + part.read,
   skipped: total.skipped + part.skipped,
   timeUpdated: total.timeUpdated + part.timeUpdated,
@@ -55,11 +56,16 @@ const addSyncCounts = (total: SyncCounts, part: SyncCounts): SyncCounts => ({
   modelCalls: total.modelCalls + part.modelCalls,
 });
 
+const toFailedRules = (errors: FindResult<RuleParams>['errors'] = []): FailedRule[] =>
+  errors.map(({ message, rule }) => ({ id: rule.id, error: message }));
+
 export const createRulesReader =
-  (rulesClient: RulesClient) => async (filter: string | undefined, perPage: number) => {
+  (rulesClient: RulesClient, fields?: string[]) =>
+  async (filter: string | undefined, perPage: number) => {
     const { data, errors, total, searchAfter } = await rulesClient.find<RuleParams>({
       options: {
         filter: enrichFilterWithRuleTypeMapping(filter),
+        fields,
         sortField: 'updatedAt',
         sortOrder: 'asc',
         page: 1,
@@ -69,7 +75,7 @@ export const createRulesReader =
     });
     return {
       rules: data,
-      failed: (errors ?? []).map(({ message, rule }) => ({ id: rule.id, error: message })),
+      failed: toFailedRules(errors),
       total,
       // The last rule can fail to transform, but it still has a sort value.
       lastUpdatedAt: searchAfter ? new Date(searchAfter[0] as number).toISOString() : undefined,
@@ -78,17 +84,33 @@ export const createRulesReader =
 
 type ReadRules = ReturnType<typeof createRulesReader>;
 
+export const readRulesByIds = async (
+  rulesClient: RulesClient,
+  ids: string[]
+): Promise<{ rules: RuleAlertType[]; failed: FailedRule[] }> => {
+  const { data, errors } = await rulesClient.find<RuleParams>({
+    options: {
+      filter: enrichFilterWithRuleTypeMapping(convertRuleIdsToKQL(ids)),
+      page: 1,
+      perPage: ids.length,
+    },
+    allowPartialResults: true,
+  });
+  return { rules: data, failed: toFailedRules(errors) };
+};
+
 /** The sort has no tiebreaker, so the next page must include the last timestamp. */
 export async function* walkRules(
   readRules: ReadRules,
-  start?: WalkPosition
+  start?: WalkPosition,
+  chunkSize = SYNC_CHUNK_SIZE
 ): AsyncGenerator<WalkChunk> {
   let from = start;
   while (true) {
     const filter =
       from && `alert.attributes.updatedAt ${from.exclusive ? '>' : '>='} "${from.updatedAt}"`;
-    const { rules, failed, lastUpdatedAt } = await readRules(filter, SYNC_CHUNK_SIZE);
-    if (rules.length + failed.length < SYNC_CHUNK_SIZE || !lastUpdatedAt) {
+    const { rules, failed, lastUpdatedAt } = await readRules(filter, chunkSize);
+    if (rules.length + failed.length < chunkSize || !lastUpdatedAt) {
       yield { rules, failed };
       return;
     }
@@ -210,7 +232,7 @@ export const syncRuleChunk = async ({
   };
 };
 
-interface SyncWalkResult {
+export interface SyncWalkResult {
   position?: WalkPosition;
   counts: SyncCounts;
   failed: FailedRule[];

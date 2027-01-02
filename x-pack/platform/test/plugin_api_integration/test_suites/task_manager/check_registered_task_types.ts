@@ -274,6 +274,7 @@ export default function ({ getService }: FtrProviderContext) {
         'security:health-diagnostic',
         'security:indices-metadata-telemetry',
         'security:ingest-pipelines-stats-telemetry',
+        'security:rule-search-sync',
         'security:telemetry-configuration',
         'security:telemetry-detection-rules',
         'security:telemetry-diagnostic-timelines',

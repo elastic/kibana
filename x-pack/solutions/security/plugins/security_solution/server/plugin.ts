@@ -189,6 +189,7 @@ import type { TrialCompanionRoutesDeps } from './lib/trial_companion/types';
 import { setupAlertsCapabilitiesSwitcher } from './lib/capabilities/alerts_capabilities_switcher';
 import { securityAlertsProfileInitializer } from './lib/anonymization';
 import { registerWorkflowSteps } from './workflows/step_types';
+import { registerRuleSearchSyncTask } from './lib/detection_engine/rule_management/logic/search/ai_search/rule_search_sync_task';
 import { registerEndpointWorkflowSteps } from './workflows/step_types/endpoint/register_workflow_steps';
 import { registerResponseActionWorkflowSteps } from './workflows/step_types/endpoint/response_actions/register_response_action_steps';
 import { setFingerprintCreateAllowed } from './workflows/step_types/match_attack_fingerprints/match_attack_fingerprints';
@@ -472,6 +473,14 @@ export class Plugin implements ISecuritySolutionPlugin {
       config: this.config,
       ml: plugins.ml,
     });
+
+    if (experimentalFeatures.rulesAiSearchEnabled && plugins.taskManager) {
+      registerRuleSearchSyncTask({
+        taskManager: plugins.taskManager,
+        getStartServices: core.getStartServices,
+        logger: this.logger.get('ruleAiSearch'),
+      });
+    }
 
     if (plugins.searchInferenceEndpoints) {
       // The `SECURITY_INFERENCE_PARENT_FEATURE_ID` parent is registered by
