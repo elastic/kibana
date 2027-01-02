@@ -91,3 +91,13 @@ steps:
     with:
       window: 30
       size: 100
+
+  - name: create_easyvista_ticket
+    type: easyvista_service_manager.createTicket
+    connector-id: __EASYVISTA_SERVICE_MANAGER_CONNECTOR_ID__
+    with:
+      catalogCode: "46"
+      title: "Alert"
+      description: "Created from an alert"
+      urgencyId: 2
+      externalReference: "alert-123"

@@ -2770,6 +2770,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/crowdstrike2/** @elas
 src/platform/packages/shared/kbn-connector-specs/src/specs/cortex_xdr/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/databricks/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/dropbox/** @elastic/workchat-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/easyvista_service_manager/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/elasticsearch/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/f5_big_ip/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/figma/** @elastic/workchat-eng

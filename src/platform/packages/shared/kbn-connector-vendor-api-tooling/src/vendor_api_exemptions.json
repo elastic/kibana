@@ -40,6 +40,11 @@
     "apiType": "no_public_spec",
     "reason": "Dynatrace publishes the Environment API v2 spec only per tenant, behind authentication (https://{env}.live.dynatrace.com/rest/v2/spec.json returns 401 without a token). There is no public copy on docs.dynatrace.com, in the Dynatrace GitHub org or on APIs.guru; the only downloadable files are community dumps of tenant specs, which are not vendor-published."
   },
+  ".easyvista_service_manager": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "No copy of EasyVista's spec is committed because of the license terms it names: the general terms V2.5, article 9.2, allow copies of the documentation only to train a customer's authorized users. By our reading, that applies to a captured snapshot too. The spec can't be followed at its URL either: the OpenAPI 3.1 file (Service Manager REST API 1.9.4) is only linked through a signed URL that expires after an hour, and docs.easyvista.com/robots.txt disallows automated access."
+  },
   ".f5_big_ip": {
     "category": "permanent",
     "apiType": "no_public_spec",

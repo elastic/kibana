@@ -731,4 +731,14 @@ export const ConnectorIconsMap: Map<
         import(/* webpackChunkName: "connectorIconproofpointtap" */ './specs/proofpoint_tap/icon')
     ),
   ],
+
+  [
+    '.easyvista_service_manager',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconEasyVistaServiceManager" */ './specs/easyvista_service_manager/icon'
+        )
+    ),
+  ],
 ]);

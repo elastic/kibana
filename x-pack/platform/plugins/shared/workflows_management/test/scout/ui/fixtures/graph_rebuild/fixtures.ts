@@ -206,6 +206,14 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         // Creating a connector does not call out, so TAP is never reached.
         secrets: { authType: 'basic', username: 'scout', password: 'scout' },
       },
+      {
+        placeholder: '__EASYVISTA_SERVICE_MANAGER_CONNECTOR_ID__',
+        name: 'scout-rebuild-easyvista-service-manager',
+        connectorTypeId: '.easyvista_service_manager',
+        config: { url: 'https://ev.example.com', accountId: '50004' },
+        // Creating a connector does not call out, so the server is never reached.
+        secrets: { authType: 'bearer_with_tls', token: 'scout' },
+      },
     ],
     knownGaps: [],
   },
