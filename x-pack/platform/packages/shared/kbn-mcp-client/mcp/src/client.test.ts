@@ -297,14 +297,16 @@ describe('McpClient', () => {
       const error = new StreamableHTTPError(500, 'Connection failed');
       mockClient.connect.mockRejectedValue(error);
 
-      // The SDK formats the message as "Streamable HTTP error: Connection failed"
-      // Our client just passes through the message without adding a prefix
-      await expect(client.connect()).rejects.toThrow('Streamable HTTP error: Connection failed');
+      // The SDK formats the message as "Streamable HTTP error: Connection failed";
+      // include the HTTP status so callers can tell auth, routing and outage failures apart.
+      await expect(client.connect()).rejects.toThrow(
+        'Streamable HTTP error (HTTP 500): Connection failed'
+      );
       expect(mockLogger.debug).toHaveBeenCalledWith(
         'Attempting to connect to MCP server test-client, 1.0.0'
       );
       expect(mockLogger.error).toHaveBeenCalledWith(
-        'Error connecting to MCP server test-client, 1.0.0: Streamable HTTP error: Connection failed'
+        'Error connecting to MCP server test-client, 1.0.0: Streamable HTTP error (HTTP 500): Connection failed'
       );
     });
 
