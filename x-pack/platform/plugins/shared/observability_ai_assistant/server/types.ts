@@ -25,8 +25,8 @@ import type { RuleRegistryPluginStartContract } from '@kbn/rule-registry-plugin/
 import type { AlertingServerSetup, AlertingServerStart } from '@kbn/alerting-plugin/server';
 import type { InferenceServerSetup, InferenceServerStart } from '@kbn/inference-plugin/server';
 import type {
-  SearchInferenceEndpointsPluginSetup,
-  SearchInferenceEndpointsPluginStart,
+  InferenceManagementPluginSetup,
+  InferenceManagementPluginStart,
 } from '@kbn/search-inference-endpoints/server';
 import type { LlmTasksPluginStart } from '@kbn/llm-tasks-plugin/server';
 import type { ProductDocBaseStartContract } from '@kbn/product-doc-base-plugin/server';
@@ -60,7 +60,7 @@ export interface ObservabilityAIAssistantPluginSetupDependencies {
   inference: InferenceServerSetup;
   productDocBase: ProductDocBaseStartContract;
   usageCollection?: UsageCollectionSetup;
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginSetup;
+  searchInferenceEndpoints: InferenceManagementPluginSetup;
 }
 
 export interface ObservabilityAIAssistantPluginStartDependencies {
@@ -77,5 +77,5 @@ export interface ObservabilityAIAssistantPluginStartDependencies {
   inference: InferenceServerStart;
   llmTasks: LlmTasksPluginStart;
   productDocBase: ProductDocBaseStartContract;
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints: InferenceManagementPluginStart;
 }

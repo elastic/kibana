@@ -38,8 +38,8 @@ import type { LlmTasksPluginStart, LlmTasksPluginSetup } from '@kbn/llm-tasks-pl
 import type { SpacesPluginStart, SpacesPluginSetup } from '@kbn/spaces-plugin/server';
 import type { ProductDocBaseStartContract } from '@kbn/product-doc-base-plugin/server';
 import type {
-  SearchInferenceEndpointsPluginSetup,
-  SearchInferenceEndpointsPluginStart,
+  InferenceManagementPluginSetup,
+  InferenceManagementPluginStart,
 } from '@kbn/search-inference-endpoints/server';
 
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
@@ -64,7 +64,7 @@ export interface ObservabilityAIAssistantAppPluginStartDependencies {
   spaces: SpacesPluginStart;
   llmTasks: LlmTasksPluginStart;
   productDocBase: ProductDocBaseStartContract;
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints: InferenceManagementPluginStart;
 }
 
 export interface ObservabilityAIAssistantAppPluginSetupDependencies {
@@ -84,5 +84,5 @@ export interface ObservabilityAIAssistantAppPluginSetupDependencies {
   spaces: SpacesPluginSetup;
   llmTasks: LlmTasksPluginSetup;
   productDocBase: ProductDocBaseStartContract;
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginSetup;
+  searchInferenceEndpoints: InferenceManagementPluginSetup;
 }

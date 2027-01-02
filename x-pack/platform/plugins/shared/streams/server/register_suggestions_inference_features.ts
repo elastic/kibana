@@ -6,7 +6,7 @@
  */
 
 import type { Logger } from '@kbn/core/server';
-import type { SearchInferenceEndpointsPluginSetup } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginSetup } from '@kbn/search-inference-endpoints/server';
 import { i18n } from '@kbn/i18n';
 import {
   STREAMS_INFERENCE_PARENT_FEATURE_ID,
@@ -19,7 +19,7 @@ import {
  * No-op when the searchInferenceEndpoints plugin is unavailable.
  */
 export function registerSuggestionsInferenceFeatures(
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginSetup | undefined,
+  searchInferenceEndpoints: InferenceManagementPluginSetup | undefined,
   logger: Logger
 ): void {
   if (!searchInferenceEndpoints) {
