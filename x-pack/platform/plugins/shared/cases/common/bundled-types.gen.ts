@@ -2483,11 +2483,11 @@ export const Rule = lazySchema(() =>
     /**
      * The rule identifier.
      */
-    id: z.string().optional().describe('The rule identifier.'),
+    id: z.string().nullable().optional().describe('The rule identifier.'),
     /**
      * The rule name.
      */
-    name: z.string().optional().describe('The rule name.'),
+    name: z.string().nullable().optional().describe('The rule name.'),
   })
 );
 export type Rule = z.infer<typeof Rule>;

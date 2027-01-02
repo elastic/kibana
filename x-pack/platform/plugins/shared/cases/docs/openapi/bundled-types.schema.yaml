@@ -2771,7 +2771,8 @@ components:
     tags:
       in: query
       name: tags
-      description: Filters the returned cases by tags.
+      description: |
+        Filters the returned cases by tags. A case matches only when one of its tags is exactly the same as one of the specified values, including uppercase and lowercase letters.
       schema:
         oneOf:
           - $ref: '#/components/schemas/string'
@@ -5429,10 +5430,12 @@ components:
         id:
           description: The rule identifier.
           type: string
+          nullable: true
           example: 94d80550-aaf4-11ec-985f-97e55adae8b9
         name:
           description: The rule name.
           type: string
+          nullable: true
           example: security_rule
     add_alert_comment_request_properties:
       title: Add case comment request properties for alerts
