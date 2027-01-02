@@ -34,8 +34,15 @@ import { withoutRejectedOutputSchemasTransport } from './without_rejected_output
  * the opaque "fetch failed" message from Node.js.
  */
 function formatConnectionErrorMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
+  let message = error instanceof Error ? error.message : String(error);
   const cause = error instanceof Error ? error.cause : undefined;
+
+  if (error instanceof StreamableHTTPError && typeof error.code === 'number') {
+    const status = `HTTP ${error.code}`;
+    message = message.startsWith('Streamable HTTP error:')
+      ? message.replace('Streamable HTTP error:', `Streamable HTTP error (${status}):`)
+      : `${message} (${status})`;
+  }
 
   if (cause instanceof Error) {
     return `${message} (cause: ${cause.message})`;
