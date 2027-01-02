@@ -9,16 +9,24 @@ import type { KibanaRequest, ElasticsearchClient } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { InferenceChatModel } from '@kbn/inference-langchain';
-import { generateEsql, GenerateEsqlNoDataError } from '@kbn/agent-builder-genai-utils';
+import {
+  generateEsql,
+  GenerateEsqlNoDataError,
+  indexExplorer,
+} from '@kbn/agent-builder-genai-utils';
+import { EsResourceType } from '@kbn/agent-builder-common';
 import type { RuleCreationState } from '../../../state';
 import { generateEsqlQueryNode } from './generate_esql_query';
 
 jest.mock('@kbn/agent-builder-genai-utils', () => {
   const actual = jest.requireActual('@kbn/agent-builder-genai-utils');
-  return { ...actual, generateEsql: jest.fn() };
+  return { ...actual, generateEsql: jest.fn(), indexExplorer: jest.fn() };
 });
 
 const generateEsqlMock = generateEsql as jest.MockedFunction<typeof generateEsql>;
+const indexExplorerMock = indexExplorer as jest.MockedFunction<typeof indexExplorer>;
+
+const resource = (name: string) => ({ type: EsResourceType.dataStream, name, reason: 'matches' });
 
 const createState = (): RuleCreationState => ({
   userQuery: 'detect Langflow refresh requests with cross-origin credentials',
@@ -44,6 +52,38 @@ const createNode = () =>
 describe('generateEsqlQueryNode', () => {
   beforeEach(() => {
     generateEsqlMock.mockReset();
+    indexExplorerMock.mockReset();
+    indexExplorerMock.mockResolvedValue({ resources: [resource('logs-windows-default')] });
+  });
+
+  it.each([
+    ['a local pick', 'logs-windows-default'],
+    ['a remote pick', 'remote_lab:logs-windows-default'],
+  ])('searches %s on every cluster', async (_, picked) => {
+    indexExplorerMock.mockResolvedValue({ resources: [resource(picked)] });
+    generateEsqlMock.mockResolvedValue({ query: 'FROM logs-windows-default' });
+
+    const node = await createNode();
+    await node(createState());
+
+    expect(indexExplorerMock).toHaveBeenCalledWith(
+      expect.objectContaining({ indexPattern: '*,*:*', limit: 1 })
+    );
+    expect(generateEsqlMock).toHaveBeenCalledWith(
+      expect.objectContaining({ index: 'logs-windows-default,*:logs-windows-default' })
+    );
+  });
+
+  it('rejects with NO_DATA when no index matches', async () => {
+    indexExplorerMock.mockResolvedValue({ resources: [] });
+
+    const node = await createNode();
+    const result = await node(createState());
+
+    expect(result).toEqual({
+      rejectionReason: { code: 'NO_DATA', message: 'No index matches the request' },
+    });
+    expect(generateEsqlMock).not.toHaveBeenCalled();
   });
 
   it('sets the generated query on the rule when it reads from an index', async () => {
