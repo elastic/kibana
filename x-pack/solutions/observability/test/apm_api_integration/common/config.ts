@@ -226,7 +226,10 @@ export function createTestConfig(
         serverArgs: [
           ...xPackAPITestsConfig.get('kbnTestServer.serverArgs'),
           ...(dockerRegistryPort
-            ? [`--xpack.fleet.registryUrl=http://localhost:${dockerRegistryPort}`]
+            ? [
+                `--xpack.fleet.registryUrl=http://localhost:${dockerRegistryPort}`,
+                `--xpack.fleet.packageVerification.mode=warn`,
+              ]
             : []),
           ...(kibanaConfig
             ? Object.entries(kibanaConfig).map(([key, value]) =>

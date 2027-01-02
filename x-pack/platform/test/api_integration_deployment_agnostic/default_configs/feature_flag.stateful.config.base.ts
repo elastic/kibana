@@ -140,7 +140,10 @@ export function createStatefulFeatureFlagTestConfig<T extends DeploymentAgnostic
           '--xpack.synthetics.service.manifestUrl=mockDevUrl',
           '--xpack.observabilityAIAssistant.disableKbSemanticTextMigration=true',
           ...(dockerRegistryPort
-            ? [`--xpack.fleet.registryUrl=http://localhost:${dockerRegistryPort}`]
+            ? [
+                `--xpack.fleet.registryUrl=http://localhost:${dockerRegistryPort}`,
+                `--xpack.fleet.packageVerification.mode=warn`,
+              ]
             : []),
           ...kbnServerArgs,
         ],

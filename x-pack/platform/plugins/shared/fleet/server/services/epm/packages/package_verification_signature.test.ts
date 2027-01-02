@@ -12,7 +12,10 @@ import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 
 import * as Registry from '../registry';
 
-import { verifyPackageArchiveSignature } from './package_verification';
+import {
+  isPackageVerificationBlocking,
+  verifyPackageArchiveSignature,
+} from './package_verification';
 
 const mockLogger = loggingSystemMock.create().get('mock logger');
 const mockGetConfig = jest.fn();
@@ -109,4 +112,76 @@ describe('verifyPackageArchiveSignature', () => {
 
     expect(result).toEqual({ verificationStatus: 'unverified', verificationKeyId: keyId });
   });
+
+  it('should return unverified if the package has no signature', async () => {
+    mockedGetSignature.mockResolvedValue(undefined);
+
+    const result = await verifyPackageArchiveSignature({
+      pkgName: 'test',
+      pkgVersion: '1.0.0',
+      pkgArchiveBuffer,
+      logger: mockLogger,
+    });
+
+    expect(result).toEqual({
+      verificationStatus: 'unverified',
+      verificationKeyId: keyId,
+      signatureUnavailable: true,
+    });
+  });
+
+  it('should return unverified if the signature cannot be retrieved', async () => {
+    mockedGetSignature.mockRejectedValue(new Error('Not found'));
+
+    const result = await verifyPackageArchiveSignature({
+      pkgName: 'test',
+      pkgVersion: '1.0.0',
+      pkgArchiveBuffer,
+      logger: mockLogger,
+    });
+
+    expect(result).toEqual({
+      verificationStatus: 'unverified',
+      verificationKeyId: keyId,
+      signatureUnavailable: true,
+    });
+  });
+
+  it('should return unknown without retrieving the signature if verification is off', async () => {
+    mockGetConfig.mockReturnValue({
+      packageVerification: { gpgKeyPath: 'somePath', mode: 'off' },
+    });
+
+    const result = await verifyPackageArchiveSignature({
+      pkgName: 'test',
+      pkgVersion: '1.0.0',
+      pkgArchiveBuffer,
+      logger: mockLogger,
+    });
+
+    expect(result).toEqual({ verificationStatus: 'unknown' });
+    expect(mockedGetSignature).not.toHaveBeenCalled();
+  });
+});
+
+describe('isPackageVerificationBlocking', () => {
+  it.each`
+    mode         | verificationStatus | signatureUnavailable | expected
+    ${'enforce'} | ${'verified'}      | ${undefined}         | ${false}
+    ${'enforce'} | ${'unknown'}       | ${undefined}         | ${false}
+    ${'enforce'} | ${'unverified'}    | ${undefined}         | ${true}
+    ${'enforce'} | ${'unverified'}    | ${true}              | ${true}
+    ${undefined} | ${'unverified'}    | ${true}              | ${true}
+    ${'warn'}    | ${'unverified'}    | ${undefined}         | ${true}
+    ${'warn'}    | ${'unverified'}    | ${true}              | ${false}
+  `(
+    'returns $expected for a $verificationStatus package in $mode mode (signature unavailable: $signatureUnavailable)',
+    ({ mode, verificationStatus, signatureUnavailable, expected }) => {
+      mockGetConfig.mockReturnValue({ packageVerification: { gpgKeyPath: 'somePath', mode } });
+
+      expect(isPackageVerificationBlocking({ verificationStatus, signatureUnavailable })).toBe(
+        expected
+      );
+    }
+  );
 });

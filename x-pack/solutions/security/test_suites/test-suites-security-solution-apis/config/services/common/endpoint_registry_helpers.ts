@@ -82,7 +82,9 @@ export function SecuritySolutionEndpointRegistryHelpers() {
 
     getRegistryUrlAsArray(): string[] {
       const registryUrl: string | undefined = getRegistryUrlFromTestEnv();
-      return registryUrl !== undefined ? [registryUrl] : [];
+      return registryUrl !== undefined
+        ? [registryUrl, `--xpack.fleet.packageVerification.mode=warn`]
+        : [];
     },
 
     isRegistryEnabled,

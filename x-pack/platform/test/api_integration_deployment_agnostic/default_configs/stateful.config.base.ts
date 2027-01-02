@@ -148,7 +148,10 @@ export function createStatefulTestConfig<T extends DeploymentAgnosticCommonServi
           '--xpack.synthetics.service.manifestUrl=mockDevUrl',
           '--xpack.observabilityAIAssistant.disableKbSemanticTextMigration=true',
           ...(dockerRegistryPort
-            ? [`--xpack.fleet.registryUrl=http://localhost:${dockerRegistryPort}`]
+            ? [
+                `--xpack.fleet.registryUrl=http://localhost:${dockerRegistryPort}`,
+                `--xpack.fleet.packageVerification.mode=warn`,
+              ]
             : []),
           // @ts-expect-error
           ...(options?.kbnTestServer?.serverArgs ?? []),

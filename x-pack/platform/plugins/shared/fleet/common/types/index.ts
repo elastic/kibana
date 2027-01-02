@@ -89,6 +89,7 @@ export interface FleetConfigType {
   enableManagedLogsAndMetricsDataviews?: boolean;
   packageVerification?: {
     gpgKeyPath?: string;
+    mode?: 'enforce' | 'warn' | 'off';
   };
   setup?: {
     agentPolicySchemaUpgradeBatchSize?: number;

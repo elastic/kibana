@@ -80,7 +80,12 @@ export default async function ({ readConfigFile, log }: FtrConfigProviderContext
         // always install Endpoint package by default when Fleet sets up
         `--xpack.fleet.packages.0.name=endpoint`,
         `--xpack.fleet.packages.0.version=latest`,
-        ...(registryPort ? [`--xpack.fleet.registryUrl=http://localhost:${registryPort}`] : []),
+        ...(registryPort
+          ? [
+              `--xpack.fleet.registryUrl=http://localhost:${registryPort}`,
+              `--xpack.fleet.packageVerification.mode=warn`,
+            ]
+          : []),
         `--xpack.fleet.developer.bundledPackageLocation=${BUNDLED_PACKAGE_DIR}`,
         `--xpack.fleet.developer.disableBundledPackagesCache=true`,
         `--xpack.fleet.productVersionsApiTimeoutMs=2000`,

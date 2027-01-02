@@ -125,7 +125,10 @@ export function createServerlessTestConfig<T extends DeploymentAgnosticCommonSer
               ]
             : []),
           ...(dockerRegistryPort
-            ? [`--xpack.fleet.registryUrl=http://localhost:${dockerRegistryPort}`]
+            ? [
+                `--xpack.fleet.registryUrl=http://localhost:${dockerRegistryPort}`,
+                `--xpack.fleet.packageVerification.mode=warn`,
+              ]
             : []),
           ...(options.tier && options.tier === 'oblt_logs_essentials'
             ? [

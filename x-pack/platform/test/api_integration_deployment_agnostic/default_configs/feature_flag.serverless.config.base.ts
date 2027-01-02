@@ -106,7 +106,10 @@ export function createServerlessFeatureFlagTestConfig<T extends DeploymentAgnost
               ]
             : []),
           ...(dockerRegistryPort
-            ? [`--xpack.fleet.registryUrl=http://localhost:${dockerRegistryPort}`]
+            ? [
+                `--xpack.fleet.registryUrl=http://localhost:${dockerRegistryPort}`,
+                `--xpack.fleet.packageVerification.mode=warn`,
+              ]
             : []),
           ...kbnServerArgs,
         ],
