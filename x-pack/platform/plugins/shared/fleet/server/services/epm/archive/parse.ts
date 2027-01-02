@@ -54,6 +54,19 @@ export const TAGS_NAME = 'tags.yml';
 
 const DEFAULT_RELEASE_VALUE = 'ga';
 
+// Characters a data stream type or dataset must not contain, as they end up in index template and
+// data stream names. This is looser than the upload validation: custom integrations can be created
+// with hyphenated dataset names, and store the package type `integration` as data stream type.
+const INVALID_DATA_STREAM_NAME_CHARACTERS = /[*?\\/"<>|\s,#:@]/;
+
+const isValidDataStreamNamePart = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  value.length > 0 &&
+  value === value.toLowerCase() &&
+  !value.startsWith('_') &&
+  !value.startsWith('.') &&
+  !INVALID_DATA_STREAM_NAME_CHARACTERS.test(value);
+
 // Ingest pipelines are specified in a `data_stream/<name>/elasticsearch/ingest_pipeline/` directory where a `default`
 // ingest pipeline should be specified by one of these filenames.
 const DEFAULT_INGEST_PIPELINE_VALUE = 'default';
@@ -460,6 +473,19 @@ export function parseAndVerifyDataStreams(opts: {
       );
     }
 
+    if (!isValidDataStreamNamePart(type) || type.includes('-')) {
+      throw new PackageInvalidArchiveError(
+        `Invalid manifest for data stream '${dataStreamPath}': invalid type '${type}'`
+      );
+    }
+
+    const resolvedDataset = dataset || `${pkgName}.${dataStreamPath}`;
+    if (!isValidDataStreamNamePart(resolvedDataset)) {
+      throw new PackageInvalidArchiveError(
+        `Invalid manifest for data stream '${dataStreamPath}': invalid dataset '${resolvedDataset}'`
+      );
+    }
+
     const ingestPipeline = parseDefaultIngestPipeline(fullDataStreamPath, paths);
     const streams = parseAndVerifyStreams(manifestStreams, dataStreamPath);
     const parsedElasticsearchEntry = parseDataStreamElasticsearchEntry(
@@ -474,7 +500,7 @@ export function parseAndVerifyDataStreams(opts: {
       release,
       type,
       package: pkgName,
-      dataset: dataset || `${pkgName}.${dataStreamPath}`,
+      dataset: resolvedDataset,
       path: dataStreamPath,
       elasticsearch: parsedElasticsearchEntry,
     };
