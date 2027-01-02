@@ -98,8 +98,45 @@ describe('Partition', () => {
   });
 
   describe('api transform validation', () => {
-    for (const config of esqlCharts) {
-      it(`should convert an API ${config.title} chart`, () => {
+    const referenceCharts = [
+      {
+        type: 'pie',
+        metrics: [{ operation: 'counter_rate', field: 'bytes' }, { operation: 'count' }],
+      },
+      { type: 'treemap', metrics: [{ operation: 'cumulative_sum', field: 'bytes' }] },
+      {
+        type: 'waffle',
+        metrics: [{ operation: 'differences', of: { operation: 'max', field: 'bytes' } }],
+      },
+      {
+        type: 'mosaic',
+        metric: {
+          operation: 'moving_average',
+          window: 3,
+          of: { operation: 'max', field: 'bytes' },
+        },
+      },
+    ].map((chart) =>
+      partitionConfigSchema.parse({
+        ...chart,
+        data_source: { type: 'data_view_reference', ref_id: 'logs' },
+        group_by: [{ operation: 'date_histogram', field: '@timestamp' }],
+      })
+    );
+
+    const mosaicWithBreakdown = mosaicConfigSchema.parse({
+      type: 'mosaic',
+      data_source: {
+        type: 'esql',
+        query: 'FROM logs | STATS count = COUNT(*) BY os, extension',
+      },
+      metric: { column: 'count' },
+      group_by: [{ column: 'os' }],
+      group_breakdown_by: [{ column: 'extension' }],
+    });
+
+    for (const config of [...esqlCharts, ...referenceCharts, mosaicWithBreakdown]) {
+      it(`should convert an API ${config.title ?? config.type} chart`, () => {
         validator[config.type].fromApi(
           config as any, // TODO fix test types here'
           ['ignore_global_filters', 'sampling']
