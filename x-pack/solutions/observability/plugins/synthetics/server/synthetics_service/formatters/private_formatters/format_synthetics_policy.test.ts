@@ -613,6 +613,47 @@ describe('formatSyntheticsPolicy', () => {
     );
   });
 
+  it('passes custom processors through and keeps Kibana metadata last', () => {
+    const processors = [
+      {
+        add_fields: {
+          target: '',
+          fields: {
+            message: '${message}',
+            config_id: 'user-config-id',
+            meta: { space_id: 'user-space' },
+          },
+        },
+      },
+    ];
+    const message = 'say "hello"\nand goodbye';
+    const { formattedPolicy } = formatSyntheticsPolicy(
+      makeApiPolicyV110(),
+      MonitorTypeEnum.API,
+      {
+        type: 'api',
+        enabled: true,
+        name: 'API monitor',
+        schedule: { number: '1', unit: 'm' },
+        config_id: 'kibana-config-id',
+        space_id: 'default',
+        location_name: 'Private',
+        [ConfigKey.PROCESSORS]: processors,
+      } as any,
+      { message },
+      testMW
+    );
+
+    const apiStream = formattedPolicy.inputs
+      .find((input) => input.type === 'synthetics/api')
+      ?.streams.find((stream) => stream.data_stream.dataset === 'api');
+    const formattedProcessors = JSON.parse(apiStream?.vars?.processors?.value ?? '[]');
+
+    expect(formattedProcessors[0].add_fields.fields.message).toBe(message);
+    expect(formattedProcessors[1].add_fields.fields.config_id).toBe('kibana-config-id');
+    expect(formattedProcessors[1].add_fields.fields.meta.space_id).toBe('default');
+  });
+
   it('reports hasInput false when the installed package has no synthetics/api input', () => {
     const { hasInput, hasDataStream } = formatSyntheticsPolicy(
       {

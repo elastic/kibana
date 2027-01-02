@@ -56,3 +56,17 @@ describe('FORM_CONFIG parameters placement', () => {
     }
   );
 });
+
+describe('FORM_CONFIG processors placement', () => {
+  it.each(Object.values(FormMonitorType))(
+    'shows processors once, in advanced options, for %s',
+    (type) => {
+      const config = FORM_CONFIG(false)[type];
+      const advancedFields = (config.advanced ?? []).flatMap((group) =>
+        group.components.filter((field) => field.fieldKey === ConfigKey.PROCESSORS)
+      );
+
+      expect(advancedFields).toHaveLength(1);
+    }
+  );
+});

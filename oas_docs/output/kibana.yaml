@@ -146044,7 +146044,7 @@ paths:
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
         Create a new monitor with the specified attributes.
-        A monitor can be one of the following types: HTTP, TCP, ICMP, or Browser.
+        A monitor can be one of the following types: HTTP, TCP, ICMP, Browser, or API.
         The required and default fields may vary based on the monitor type.
 
         You must have `all` privileges for the Synthetics feature in the Observability section of the Kibana feature privileges.<br/><br/>[Required authorization] Route required privileges: uptime-read AND uptime-write.
@@ -167901,6 +167901,13 @@ components:
                 type: object
           maxItems: 1000
           type: array
+        processors:
+          description: 'Heartbeat processors that filter or enhance monitor events, one per array item, for example `{ "add_fields": { "target": "", "fields": { "env": "prod" } } }`. Custom processors require private locations. String values can reference parameters as `${name}`. To learn more, refer to [Define processors](https://www.elastic.co/docs/reference/beats/heartbeat/defining-processors).'
+          items:
+            $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsProcessor'
+          maxItems: 1000
+          type: array
+          x-state: Generally available; added in 9.7.0
         retest_on_failure:
           description: Turn retesting for when a monitor fails on or off. By default, monitors are automatically retested if the monitor goes from "up" to "down". If the result of the retest is also "down", an error is created and, if configured, an alert is sent. Using `retest_on_failure` can reduce noise related to transient problems.
           type: boolean
@@ -169025,6 +169032,13 @@ components:
                 type: object
           maxItems: 1000
           type: array
+        processors:
+          description: 'Heartbeat processors that filter or enhance monitor events, one per array item, for example `{ "add_fields": { "target": "", "fields": { "env": "prod" } } }`. Custom processors require private locations. String values can reference parameters as `${name}`. To learn more, refer to [Define processors](https://www.elastic.co/docs/reference/beats/heartbeat/defining-processors).'
+          items:
+            $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsProcessor'
+          maxItems: 1000
+          type: array
+          x-state: Generally available; added in 9.7.0
         retest_on_failure:
           description: Turn retesting for when a monitor fails on or off. By default, monitors are automatically retested if the monitor goes from "up" to "down". If the result of the retest is also "down", an error is created and, if configured, an alert is sent. Using `retest_on_failure` can reduce noise related to transient problems.
           type: boolean
@@ -173074,6 +173088,13 @@ components:
                 type: object
           maxItems: 1000
           type: array
+        processors:
+          description: 'Heartbeat processors that filter or enhance monitor events, one per array item, for example `{ "add_fields": { "target": "", "fields": { "env": "prod" } } }`. Custom processors require private locations. String values can reference parameters as `${name}`. To learn more, refer to [Define processors](https://www.elastic.co/docs/reference/beats/heartbeat/defining-processors).'
+          items:
+            $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsProcessor'
+          maxItems: 1000
+          type: array
+          x-state: Generally available; added in 9.7.0
         proxy_headers:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsJsonValue'
           description: Additional headers to send to proxies during CONNECT requests.
@@ -175757,6 +175778,13 @@ components:
                 type: object
           maxItems: 1000
           type: array
+        processors:
+          description: 'Heartbeat processors that filter or enhance monitor events, one per array item, for example `{ "add_fields": { "target": "", "fields": { "env": "prod" } } }`. Custom processors require private locations. String values can reference parameters as `${name}`. To learn more, refer to [Define processors](https://www.elastic.co/docs/reference/beats/heartbeat/defining-processors).'
+          items:
+            $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsProcessor'
+          maxItems: 1000
+          type: array
+          x-state: Generally available; added in 9.7.0
         proxy_headers:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsJsonValue'
           description: Additional headers to send to proxies during CONNECT requests.
@@ -176015,6 +176043,13 @@ components:
                 type: object
           maxItems: 1000
           type: array
+        processors:
+          description: 'Heartbeat processors that filter or enhance monitor events, one per array item, for example `{ "add_fields": { "target": "", "fields": { "env": "prod" } } }`. Custom processors require private locations. String values can reference parameters as `${name}`. To learn more, refer to [Define processors](https://www.elastic.co/docs/reference/beats/heartbeat/defining-processors).'
+          items:
+            $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsProcessor'
+          maxItems: 1000
+          type: array
+          x-state: Generally available; added in 9.7.0
         retest_on_failure:
           description: Turn retesting for when a monitor fails on or off. By default, monitors are automatically retested if the monitor goes from "up" to "down". If the result of the retest is also "down", an error is created and, if configured, an alert is sent. Using `retest_on_failure` can reduce noise related to transient problems.
           type: boolean
@@ -196759,6 +196794,9 @@ components:
         - $ref: '#/components/schemas/Kibana_HTTP_APIs_ClassicStreamUpsertRequest'
     Kibana_HTTP_APIs_syntheticsJsonValue:
       description: Any JSON value.
+    Kibana_HTTP_APIs_syntheticsProcessor:
+      additionalProperties: true
+      type: object
     Kibana_HTTP_APIs_tagcloudLibItemNoESQL:
       additionalProperties: false
       properties:
@@ -196982,6 +197020,13 @@ components:
                 type: object
           maxItems: 1000
           type: array
+        processors:
+          description: 'Heartbeat processors that filter or enhance monitor events, one per array item, for example `{ "add_fields": { "target": "", "fields": { "env": "prod" } } }`. Custom processors require private locations. String values can reference parameters as `${name}`. To learn more, refer to [Define processors](https://www.elastic.co/docs/reference/beats/heartbeat/defining-processors).'
+          items:
+            $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsProcessor'
+          maxItems: 1000
+          type: array
+          x-state: Generally available; added in 9.7.0
         proxy_url:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsJsonValue'
           description: The URL of the SOCKS5 proxy to use when connecting to the server. The value must be a URL with a scheme of `socks5://`. If the SOCKS5 proxy server requires client authentication, a username and password can be embedded in the URL. When using a proxy, hostnames are resolved on the proxy server instead of on the client, unless `proxy_use_local_resolver` is set.

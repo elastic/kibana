@@ -6,7 +6,8 @@
  */
 
 import { format, ALLOWED_FIELDS } from './formatter';
-import { MonitorTypeEnum } from '../../../../../../common/runtime_types';
+import type { MonitorFields } from '../../../../../../common/runtime_types';
+import { ConfigKey, MonitorTypeEnum } from '../../../../../../common/runtime_types';
 import {
   DEFAULT_FIELDS,
   PROFILE_VALUES_ENUM,
@@ -405,5 +406,32 @@ describe('format', () => {
     expect(format(formValues)).toEqual(
       expect.objectContaining({ schedule: { number: '3', unit: 'm' } })
     );
+  });
+
+  it('parses processors JSON string to an array and sends [] when cleared', () => {
+    const processors = [{ add_fields: { target: '', fields: { env: 'prod' } } }];
+    expect(
+      (
+        format({
+          ...formValues,
+          [ConfigKey.PROCESSORS]: JSON.stringify(processors),
+        }) as MonitorFields
+      )[ConfigKey.PROCESSORS]
+    ).toEqual(processors);
+
+    expect(
+      (format({ ...formValues, [ConfigKey.PROCESSORS]: '' }) as MonitorFields)[ConfigKey.PROCESSORS]
+    ).toEqual([]);
+    expect(
+      (format({ ...formValues, [ConfigKey.PROCESSORS]: '[]' }) as MonitorFields)[
+        ConfigKey.PROCESSORS
+      ]
+    ).toEqual([]);
+    expect((format(formValues) as MonitorFields)[ConfigKey.PROCESSORS]).toBeUndefined();
+    expect(
+      (format({ ...formValues, [ConfigKey.PROCESSORS]: '{invalid' }) as MonitorFields)[
+        ConfigKey.PROCESSORS
+      ]
+    ).toBeUndefined();
   });
 });

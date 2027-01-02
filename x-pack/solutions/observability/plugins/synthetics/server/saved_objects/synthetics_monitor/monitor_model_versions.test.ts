@@ -38,16 +38,33 @@ describe.each([
   });
 
   it('rejects an unknown attribute on create', () => {
-    expect(() =>
-      validate(schemas?.create, { ...fullHttpMonitor(), schedule_interval_seconds: 10 })
-    ).toThrow(/schedule_interval_seconds/);
+    const { processors: _processors, ...monitor } = fullHttpMonitor();
+    expect(() => validate(schemas?.create, { ...monitor, schedule_interval_seconds: 10 })).toThrow(
+      /schedule_interval_seconds/
+    );
   });
 
   it('strips an unknown attribute when a newer document is read', () => {
-    const monitor = fullHttpMonitor();
+    const { processors: _processors, ...monitor } = fullHttpMonitor();
 
     expect(
       validate(schemas?.forwardCompatibility, { ...monitor, schedule_interval_seconds: 10 })
     ).toEqual(monitor);
+  });
+});
+
+describe.each([
+  ['synthetics-monitor-multi-space', multiSpaceType, '2', '3'],
+  ['synthetics-monitor (legacy)', legacyType, '4', '5'],
+])('%s processors model version', (_name, type, previousVersion, currentVersion) => {
+  const modelVersions = type.modelVersions as unknown as ModelVersions;
+  const previousSchemas = modelVersions[previousVersion].schemas;
+  const currentSchemas = modelVersions[currentVersion].schemas;
+
+  it('stores processors and drops them on a rollback', () => {
+    const processors = [{ add_fields: { target: 'host', fields: { environment: 'test' } } }];
+    expect(validate(currentSchemas?.create, { processors })).toEqual({ processors });
+    expect(() => validate(previousSchemas?.create, { processors })).toThrow(/processors/);
+    expect(validate(previousSchemas?.forwardCompatibility, { processors })).toEqual({});
   });
 });

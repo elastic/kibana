@@ -247,6 +247,20 @@ describe('monitorUsesGlobalParams', () => {
     expect(monitorUsesGlobalParams(monitor)).toBe(false);
   });
 
+  it('detects params in processors that are skipped by the whole-object formatter', () => {
+    const monitor = {
+      ...baseMonitor,
+      [ConfigKey.URLS]: 'https://example.com',
+      [ConfigKey.PROCESSORS]: [
+        { add_fields: { target: 'host', fields: { environment: '${environment}' } } },
+      ],
+    } as SyntheticsMonitor;
+
+    expect(monitorUsesGlobalParams(monitor)).toBe(true);
+    expect(monitorUsesGlobalParams(monitor, ['environment'])).toBe(true);
+    expect(monitorUsesGlobalParams(monitor, ['unrelated'])).toBe(false);
+  });
+
   it('detects params inside Kerberos/NTLM despite formatter skip list', () => {
     const kerberosMonitor = {
       ...baseMonitor,

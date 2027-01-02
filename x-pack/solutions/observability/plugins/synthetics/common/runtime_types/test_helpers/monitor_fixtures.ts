@@ -96,6 +96,7 @@ const commonFields = {
     tls: { enabled: false },
   },
   [ConfigKey.PARAMS]: '{"token":"fixture"}',
+  [ConfigKey.PROCESSORS]: [{ add_fields: { target: 'host', fields: { environment: 'test' } } }],
   [ConfigKey.LABELS]: { env: 'test', team: 'obs' },
   [ConfigKey.MAINTENANCE_WINDOWS]: ['mw-1', 'mw-2'],
   [ConfigKey.KIBANA_SPACES]: ['default'],
@@ -199,6 +200,7 @@ export const commonFieldTypeViolations: Array<[string, unknown]> = [
   [ConfigKey.LOCATIONS, [{ label: 'no id' }]],
   [ConfigKey.MAX_ATTEMPTS, '3'],
   [ConfigKey.LABELS, { env: 1 }], // Record<string, string>
+  [ConfigKey.PROCESSORS, 'add_fields'], // Must be an array of JSON processor objects.
   [ConfigKey.MAINTENANCE_WINDOWS, 'mw-1'],
   [ConfigKey.ALERT_CONFIG, { status: { enabled: 'true' } }],
   [ConfigKey.MONITOR_SOURCE_TYPE, 'cli'], // outside SourceType

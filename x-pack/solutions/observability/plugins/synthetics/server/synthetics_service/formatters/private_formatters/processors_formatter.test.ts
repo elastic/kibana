@@ -91,4 +91,23 @@ describe('processorsFormatter', () => {
     const result = JSON.parse(processorsFormatter(config));
     expect(result[0].add_fields.fields.meta.space_id).toEqual(['default', 'space-a', 'space-b']);
   });
+
+  it('runs custom processors before Kibana metadata processors', () => {
+    const customProcessor = {
+      add_fields: {
+        target: '',
+        fields: { config_id: 'user-config-id', meta: { space_id: 'user-space' } },
+      },
+    };
+    const result = JSON.parse(
+      processorsFormatter({
+        ...baseConfig,
+        [ConfigKey.PROCESSORS]: [customProcessor],
+      })
+    );
+
+    expect(result[0]).toEqual(customProcessor);
+    expect(result[1].add_fields.fields.config_id).toBe('test-config-id');
+    expect(result[1].add_fields.fields.meta.space_id).toBe('default');
+  });
 });

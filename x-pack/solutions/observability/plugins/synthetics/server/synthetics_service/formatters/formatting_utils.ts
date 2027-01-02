@@ -65,6 +65,29 @@ export const replaceStringWithParams = (
   return value as string | null;
 };
 
+/** Resolves params inside JSON values without serializing the full value. */
+export const resolveJsonValueParams = (
+  value: unknown,
+  params: Record<string, string>,
+  logger?: Logger
+): unknown => {
+  if (typeof value === 'string') {
+    return replaceStringWithParams(value, params, logger);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => resolveJsonValueParams(item, params, logger));
+  }
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        resolveJsonValueParams(item, params, logger),
+      ])
+    );
+  }
+  return value;
+};
+
 /**
  * Resolve `${params}` on each Kerberos/NTLM string field individually so
  * values with quotes/newlines stay valid when the object is later serialized.

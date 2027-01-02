@@ -18,6 +18,7 @@ import {
   handleMultilineStringFormatter,
   replaceStringWithParams,
   resolveHttpAuthParams,
+  resolveJsonValueParams,
 } from '../formatting_utils';
 import {
   findMalformedVaultReferences,
@@ -216,9 +217,23 @@ export const formatSyntheticsPolicy = (
     }
   }
 
-  const processorItem = dataStream?.vars?.processors;
+  const processorItem = dataStream?.vars?.[ConfigKey.PROCESSORS];
+  if (resolvedConfig[ConfigKey.PROCESSORS]?.length && !processorItem) {
+    throw new Error(
+      'The Synthetics integration does not expose a processors setting for this monitor. Upgrade the Synthetics integration in Fleet and try again.'
+    );
+  }
   if (processorItem) {
-    processorItem.value = processorsFormatter(resolvedConfig as MonitorFields & ProcessorFields);
+    const configWithResolvedProcessors = {
+      ...resolvedConfig,
+      [ConfigKey.PROCESSORS]: resolveJsonValueParams(
+        resolvedConfig[ConfigKey.PROCESSORS] ?? [],
+        params
+      ),
+    };
+    processorItem.value = processorsFormatter(
+      configWithResolvedProcessors as MonitorFields & ProcessorFields
+    );
   }
 
   const mwItem = dataStream?.vars?.[ConfigKey.MAINTENANCE_WINDOWS];

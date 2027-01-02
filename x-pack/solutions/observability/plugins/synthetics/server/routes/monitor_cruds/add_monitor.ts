@@ -42,7 +42,7 @@ export const addSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () => ({
   options: {
     summary: 'Create a monitor',
     description:
-      'Create a new monitor with the specified attributes.\nA monitor can be one of the following types: HTTP, TCP, ICMP, or Browser.\nThe required and default fields may vary based on the monitor type.\n\nYou must have `all` privileges for the Synthetics feature in the Observability section of the Kibana feature privileges.',
+      'Create a new monitor with the specified attributes.\nA monitor can be one of the following types: HTTP, TCP, ICMP, Browser, or API.\nThe required and default fields may vary based on the monitor type.\n\nYou must have `all` privileges for the Synthetics feature in the Observability section of the Kibana feature privileges.',
     operationId: 'post-synthetic-monitors',
     oasOperationObject: () => path.join(__dirname, 'examples/post_monitor.yaml'),
   },

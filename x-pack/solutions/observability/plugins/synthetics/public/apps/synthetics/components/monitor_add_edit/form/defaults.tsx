@@ -95,6 +95,16 @@ export const formatDefaultFormValues = (monitor?: SyntheticsMonitor) => {
       // ignore
     }
   }
+
+  const processors = monitor[ConfigKey.PROCESSORS];
+  if (Array.isArray(processors)) {
+    try {
+      (monitorWithFormMonitorType as Record<string, unknown>)[ConfigKey.PROCESSORS] =
+        processors.length > 0 ? JSON.stringify(processors, null, 2) : '';
+    } catch (e) {
+      // ignore
+    }
+  }
   const browserMonitor = monitor as BrowserFields;
 
   const pwOptions = browserMonitor[ConfigKey.PLAYWRIGHT_OPTIONS];

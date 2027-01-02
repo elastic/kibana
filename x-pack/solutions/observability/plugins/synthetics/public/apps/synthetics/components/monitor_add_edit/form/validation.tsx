@@ -7,6 +7,7 @@
 import type { MonitorFields, Validator, Validation } from '../types';
 import { ConfigKey, MonitorTypeEnum, ScheduleUnit } from '../types';
 import { isJsonObjectString } from '../../../../../../common/utils/is_json_object_string';
+import { ProcessorsCodec } from '../../../../../../common/runtime_types/schemas/common';
 
 export const DIGITS_ONLY = /^[0-9]*$/g;
 export const INCLUDES_VALID_PORT = /[^\:]+:[0-9]{1,5}$/g;
@@ -66,6 +67,48 @@ export const validJSONFormat = (value: string) => {
 
   return true;
 };
+
+export type ProcessorsParseResult =
+  | { kind: 'empty' }
+  | { kind: 'valid'; value: Array<Record<string, unknown>> }
+  | { kind: 'invalid_json' }
+  | { kind: 'invalid_shape' };
+
+/** Parses and validates the processors JSON editor value against the server schema. */
+export const parseProcessorsJSON = (value: unknown): ProcessorsParseResult => {
+  if (value === undefined || value === null) {
+    return { kind: 'empty' };
+  }
+  if (Array.isArray(value)) {
+    const parsed = ProcessorsCodec.safeParse(value);
+    if (!parsed.success) {
+      return { kind: 'invalid_shape' };
+    }
+    return parsed.data.length === 0 ? { kind: 'empty' } : { kind: 'valid', value: parsed.data };
+  }
+  if (typeof value !== 'string') {
+    return { kind: 'invalid_shape' };
+  }
+  if (value.trim() === '') {
+    return { kind: 'empty' };
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(value);
+  } catch {
+    return { kind: 'invalid_json' };
+  }
+
+  const parsed = ProcessorsCodec.safeParse(raw);
+  if (!parsed.success) {
+    return { kind: 'invalid_shape' };
+  }
+  return parsed.data.length === 0 ? { kind: 'empty' } : { kind: 'valid', value: parsed.data };
+};
+
+export const hasConfiguredProcessors = (value: unknown): boolean =>
+  parseProcessorsJSON(value).kind === 'valid';
 
 // validation functions return true when invalid
 const validateCommon: ValidationLibrary = {

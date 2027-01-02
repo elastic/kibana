@@ -422,7 +422,12 @@ export class ProjectMonitorFormatter {
           (m) => m.previousMonitor[ConfigKey.CONFIG_ID] === decryptedPreviousMonitor.id
         );
         if (monitor) {
-          const normalizedMonitor = monitor?.monitor;
+          const normalizedMonitor = {
+            ...monitor.monitor,
+            ...(decryptedPreviousMonitor.attributes[ConfigKey.PROCESSORS] && {
+              [ConfigKey.PROCESSORS]: monitor.monitor[ConfigKey.PROCESSORS] ?? [],
+            }),
+          };
           const {
             attributes: { [ConfigKey.REVISION]: _, ...normalizedPrevMonitorAttr },
           } = normalizeSecrets(decryptedPreviousMonitor);

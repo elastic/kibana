@@ -12,6 +12,7 @@ export const PARAMS_KEYS_TO_SKIP = [
   'secrets',
   'fields',
   ConfigKey.PARAMS,
+  ConfigKey.PROCESSORS,
   ConfigKey.PROJECT_ID,
   ConfigKey.JOURNEY_ID,
   ConfigKey.CONFIG_HASH,
@@ -30,9 +31,9 @@ export const PARAMS_KEYS_TO_SKIP = [
 
 /**
  * Keys skipped when scanning monitors for `${param}` references.
- * Unlike PARAMS_KEYS_TO_SKIP, Kerberos/NTLM stay so a credential-only param
- * still triggers private-location redeploy on param update.
+ * Keep Kerberos, NTLM, and processors so parameter changes update their values
+ * on private locations.
  */
 export const PARAMS_REFERENCE_SCAN_SKIP = PARAMS_KEYS_TO_SKIP.filter(
-  (key) => key !== ConfigKey.KERBEROS && key !== ConfigKey.NTLM
+  (key) => key !== ConfigKey.KERBEROS && key !== ConfigKey.NTLM && key !== ConfigKey.PROCESSORS
 );

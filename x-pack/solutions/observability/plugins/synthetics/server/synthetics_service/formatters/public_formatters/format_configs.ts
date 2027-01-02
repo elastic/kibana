@@ -57,6 +57,9 @@ export const formatMonitorConfigFields = (
   const formattedMonitor = {} as Record<ConfigKey, any>;
 
   configKeys.forEach((key) => {
+    if (key === ConfigKey.PROCESSORS) {
+      return;
+    }
     if (!UI_KEYS_TO_SKIP.includes(key)) {
       const value = resolvedConfig[key] ?? null;
 
@@ -163,7 +166,7 @@ export const mixParamsWithGlobalParams = (
   globalParams: Record<string, string>,
   monitor: SyntheticsMonitor
 ) => {
-  let params: Record<string, string> = { ...(globalParams ?? {}) };
+  let params: Record<string, string> = { ...globalParams };
 
   const paramsString = '';
 
@@ -238,7 +241,7 @@ export const formatSavedMonitors = ({
     const params = paramsBySpace[monitorSpace] ?? {};
 
     return {
-      params: { ...params, ...(paramsBySpace?.[ALL_SPACES_ID] ?? {}) },
+      params: { ...params, ...paramsBySpace?.[ALL_SPACES_ID] },
       monitor: normalizeSecrets(monitor).attributes,
       configId: monitor.id,
       heartbeatId: attributes[ConfigKey.MONITOR_QUERY_ID],
