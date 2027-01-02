@@ -145,12 +145,18 @@ function mapImportFailureToRetryObject({
 export async function resolveImportErrors({
   http,
   getConflictResolutions,
+  getSkippedOverwrites,
   state,
 }: {
   http: HttpStart;
   getConflictResolutions: (
     objects: FailedImportConflict[]
   ) => Promise<Record<string, RetryDecision>>;
+  /**
+   * Called with the conflicts that "Automatically overwrite conflicts" is about to overwrite.
+   * Resolves with the keys ("type:id") of the objects to skip instead.
+   */
+  getSkippedOverwrites?: (objects: FailedImportConflict[]) => Promise<Set<string>>;
   state: {
     importCount: number;
     unmatchedReferences?: ProcessedImportResponse['unmatchedReferences'];
@@ -193,17 +199,28 @@ export async function resolveImportErrors({
 
     // Resolve regular conflicts
     if (isOverwriteAllChecked) {
-      filteredFailures
+      const conflictsToOverwrite = filteredFailures
         .filter(isConflict)
-        .forEach(({ obj: { type, id }, error: { destinationId } }) =>
-          retryDecisionCache.set(`${type}:${id}`, {
-            retry: true,
-            options: {
-              overwrite: true,
-              ...(destinationId && { destinationId }),
-            },
-          })
+        .filter(doesntHaveRetryDecision);
+      const skippedOverwrites =
+        conflictsToOverwrite.length > 0 && getSkippedOverwrites
+          ? await getSkippedOverwrites(conflictsToOverwrite)
+          : new Set<string>();
+      conflictsToOverwrite.forEach(({ obj: { type, id }, error: { destinationId } }) => {
+        const key = `${type}:${id}`;
+        retryDecisionCache.set(
+          key,
+          skippedOverwrites.has(key)
+            ? { retry: false, options: { overwrite: false } }
+            : {
+                retry: true,
+                options: {
+                  overwrite: true,
+                  ...(destinationId && { destinationId }),
+                },
+              }
         );
+      });
     }
 
     // prompt the user for each conflict

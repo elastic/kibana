@@ -12,6 +12,11 @@ jest.doMock('../../../lib/import_file', () => ({
   importFile: importFileMock,
 }));
 
+export const getSharedConflictsMock = jest.fn();
+jest.doMock('../../../lib/get_shared_conflicts', () => ({
+  getSharedConflicts: getSharedConflictsMock,
+}));
+
 export const resolveImportErrorsMock = jest.fn();
 jest.doMock('../../../lib/resolve_import_errors', () => ({
   resolveImportErrors: resolveImportErrorsMock,

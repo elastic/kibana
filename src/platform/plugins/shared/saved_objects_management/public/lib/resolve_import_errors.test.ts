@@ -282,4 +282,88 @@ describe('resolveImportErrors', () => {
       }
     `);
   });
+
+  describe('with "Automatically overwrite conflicts"', () => {
+    const getSkippedOverwrites = jest.fn();
+    const overwriteAllState = {
+      importCount: 0,
+      failedImports: [
+        { obj: { type: 'a', id: '1', meta: {} }, error: { type: 'conflict' as const } },
+        {
+          obj: { type: 'a', id: '2', meta: {} },
+          error: { type: 'conflict' as const, destinationId: 'x' },
+        },
+      ],
+      importMode: { createNewCopies: false, overwrite: true },
+    };
+
+    beforeEach(() => {
+      getConflictResolutions.mockResolvedValue({});
+    });
+
+    test('overwrites all conflicts when none are skipped', async () => {
+      getSkippedOverwrites.mockResolvedValueOnce(new Set());
+      httpMock.post.mockResolvedValueOnce({ success: true, successCount: 2 });
+
+      await resolveImportErrors({
+        http: httpMock,
+        getConflictResolutions,
+        getSkippedOverwrites,
+        state: overwriteAllState,
+      });
+
+      expect(getSkippedOverwrites).toHaveBeenCalledTimes(1);
+      expect(getSkippedOverwrites).toHaveBeenCalledWith(overwriteAllState.failedImports);
+      expect(getFormData(extractBodyFromCall(0)).retries).toEqual([
+        { type: 'a', id: '1', overwrite: true },
+        { type: 'a', id: '2', overwrite: true, destinationId: 'x' },
+      ]);
+    });
+
+    test('does not retry the conflicts that are skipped', async () => {
+      getSkippedOverwrites.mockResolvedValueOnce(new Set(['a:2']));
+      httpMock.post.mockResolvedValueOnce({ success: true, successCount: 1 });
+
+      const result = await resolveImportErrors({
+        http: httpMock,
+        getConflictResolutions,
+        getSkippedOverwrites,
+        state: overwriteAllState,
+      });
+
+      expect(getFormData(extractBodyFromCall(0)).retries).toEqual([
+        { type: 'a', id: '1', overwrite: true },
+      ]);
+      expect(result.failedImports).toEqual([]);
+    });
+
+    test('does not call the API when every conflict is skipped', async () => {
+      getSkippedOverwrites.mockResolvedValueOnce(new Set(['a:1', 'a:2']));
+
+      const result = await resolveImportErrors({
+        http: httpMock,
+        getConflictResolutions,
+        getSkippedOverwrites,
+        state: overwriteAllState,
+      });
+
+      expect(httpMock.post).not.toHaveBeenCalled();
+      expect(result.failedImports).toEqual([]);
+    });
+
+    test('overwrites all conflicts when getSkippedOverwrites is not provided', async () => {
+      httpMock.post.mockResolvedValueOnce({ success: true, successCount: 2 });
+
+      await resolveImportErrors({
+        http: httpMock,
+        getConflictResolutions,
+        state: overwriteAllState,
+      });
+
+      expect(getFormData(extractBodyFromCall(0)).retries).toEqual([
+        { type: 'a', id: '1', overwrite: true },
+        { type: 'a', id: '2', overwrite: true, destinationId: 'x' },
+      ]);
+    });
+  });
 });

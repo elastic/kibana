@@ -7,11 +7,16 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { importFileMock, resolveImportErrorsMock } from './flyout.test.mocks';
+import {
+  getSharedConflictsMock,
+  importFileMock,
+  resolveImportErrorsMock,
+} from './flyout.test.mocks';
 
 import React from 'react';
 import { shallowWithI18nProvider } from '@kbn/test-jest-helpers';
 import { coreMock, httpServiceMock } from '@kbn/core/public/mocks';
+import type { FailedImportConflict } from '../../../lib/resolve_import_errors';
 import type { FlyoutProps, FlyoutState } from './flyout';
 import { FlyoutClass as Flyout } from './flyout';
 import type { ShallowWrapper } from 'enzyme';
@@ -186,10 +191,12 @@ describe('Flyout', () => {
       component.setState({ file: mockFile });
       await component.instance().import();
 
+      // "Automatically overwrite conflicts" is the default, but the first import never overwrites
       expect(importFileMock).toHaveBeenCalledWith(defaultProps.http, mockFile, {
         createNewCopies: false,
-        overwrite: true,
+        overwrite: false,
       });
+      expect(component.state('importMode')).toEqual({ createNewCopies: false, overwrite: true });
       expect(component.state()).toMatchObject({
         importCount: 0,
         status: 'idle',
@@ -236,6 +243,69 @@ describe('Flyout', () => {
       // Ensure all promises resolve
       await new Promise((resolve) => process.nextTick(resolve));
       expect(resolveImportErrorsMock).toMatchSnapshot();
+    });
+  });
+
+  describe('shared object overwrites', () => {
+    const conflicts: FailedImportConflict[] = [
+      {
+        obj: { type: 'index-pattern', id: '1', meta: { title: 'logs-*' } },
+        error: { type: 'conflict' },
+      },
+      {
+        obj: { type: 'dashboard', id: '2', meta: { title: 'My dashboard' } },
+        error: { type: 'conflict' },
+      },
+    ];
+    const sharedConflicts = [conflicts[0]];
+
+    const renderFlyout = async () => {
+      const component = shallowRender(defaultProps);
+      await new Promise((resolve) => process.nextTick(resolve));
+      component.update();
+      return component;
+    };
+
+    it('skips nothing and shows no warning when no conflicting object is shared', async () => {
+      getSharedConflictsMock.mockResolvedValueOnce([]);
+      const component = await renderFlyout();
+
+      const skipped = await component.instance().getSkippedOverwrites(conflicts);
+
+      expect(getSharedConflictsMock).toHaveBeenCalledWith(defaultProps.http, conflicts);
+      expect(skipped).toEqual(new Set());
+      expect(component.state('sharedOverwriteRecord')).toBeUndefined();
+    });
+
+    it('shows the warning and skips nothing when the user chooses to overwrite', async () => {
+      getSharedConflictsMock.mockResolvedValueOnce(sharedConflicts);
+      const component = await renderFlyout();
+
+      const skippedPromise = component.instance().getSkippedOverwrites(conflicts);
+      await new Promise((resolve) => process.nextTick(resolve));
+      component.update();
+
+      const modal = component.find('SharedOverwriteModal');
+      expect(modal.prop('conflicts')).toEqual(sharedConflicts);
+      (modal.prop('onFinish') as (overwrite: boolean) => void)(true);
+
+      expect(await skippedPromise).toEqual(new Set());
+      expect(component.state('sharedOverwriteRecord')).toBeUndefined();
+    });
+
+    it('skips the shared objects when the user chooses to skip them', async () => {
+      getSharedConflictsMock.mockResolvedValueOnce(sharedConflicts);
+      const component = await renderFlyout();
+
+      const skippedPromise = component.instance().getSkippedOverwrites(conflicts);
+      await new Promise((resolve) => process.nextTick(resolve));
+      component.update();
+
+      (component.find('SharedOverwriteModal').prop('onFinish') as (overwrite: boolean) => void)(
+        false
+      );
+
+      expect(await skippedPromise).toEqual(new Set(['index-pattern:1']));
     });
   });
 
