@@ -292,6 +292,7 @@ function DefaultEditorSideBarComponent({
           defaultMessage: 'Toggle sidebar',
         })}
         disableScreenReaderOutput
+        anchorProps={{ css: defaultEditorSideBarStyles.collapsibleSideBarButton }}
       >
         <EuiButtonIcon
           aria-expanded={!isCollapsed}
@@ -303,7 +304,6 @@ function DefaultEditorSideBarComponent({
           color="text"
           iconType={isCollapsed ? 'menuLeft' : 'menuRight'}
           onClick={onClickCollapse}
-          css={defaultEditorSideBarStyles.collapsibleSideBarButton}
         />
       </EuiToolTip>
     </>
