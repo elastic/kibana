@@ -417,7 +417,14 @@ describe('getViewInAppUrl', () => {
             },
           },
           {
-            meta: {},
+            meta: {
+              index: 'mockedDataViewId',
+              type: 'phrase',
+              key: 'host.name',
+              params: { query: 'host-1' },
+              disabled: false,
+              negate: false,
+            },
             query: {
               match_phrase: {
                 'host.name': 'host-1',

@@ -6,6 +6,7 @@
  */
 
 import {
+  FILTERS,
   FilterStateStore,
   buildCustomFilter,
   fromKueryExpression,
@@ -18,7 +19,6 @@ import type { LocatorPublic } from '@kbn/share-plugin/common';
 import type { DiscoverAppLocatorParams } from '@kbn/discover-plugin/common';
 import type { DataViewSpec } from '@kbn/data-views-plugin/common';
 import { isEmpty } from 'lodash';
-import { getGroupFilters } from './helpers/get_group';
 import type { SearchConfigurationWithExtractedReferenceType } from './types';
 import type { BaseMetricExpressionParams, CustomThresholdExpressionMetric } from './types';
 import type { Group } from '../typings';
@@ -79,7 +79,7 @@ export interface GetViewInAppUrlArgs {
 export const getViewInAppLocatorParams = ({
   dataViewId,
   endedAt,
-  groups,
+  groups = [],
   metrics = [],
   searchConfiguration,
   startedAt = new Date().toISOString(),
@@ -88,7 +88,17 @@ export const getViewInAppLocatorParams = ({
 }: GetViewInAppUrlArgs) => {
   const searchConfigurationQuery = searchConfiguration?.query.query;
   const searchConfigurationFilters = searchConfiguration?.filter || [];
-  const groupFilters = getGroupFilters(groups);
+  const groupFilters = groups.map<Filter>(({ field, value }) => ({
+    meta: {
+      index: dataViewId,
+      type: FILTERS.PHRASE,
+      key: field,
+      params: { query: value },
+      disabled: false,
+      negate: false,
+    },
+    query: { match_phrase: { [field]: value } },
+  }));
   const lookBackWindow =
     timeSize !== undefined && timeUnit ? { size: timeSize, unit: timeUnit } : undefined;
   const timeRange: TimeRange | undefined = getPaddedAlertTimeRange(

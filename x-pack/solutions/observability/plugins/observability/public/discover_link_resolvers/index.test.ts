@@ -70,13 +70,52 @@ describe('OBSERVABILITY_DISCOVER_LINK_RESOLVERS', () => {
           query: alertQuery,
           filters: [
             savedFilter,
-            { meta: {}, query: { match_phrase: { 'host.name': 'host-0' } } },
+            {
+              meta: expect.objectContaining({
+                index: 'logs-data-view',
+                type: 'phrase',
+                key: 'host.name',
+                params: { query: 'host-0' },
+              }),
+              query: { match_phrase: { 'host.name': 'host-0' } },
+            },
             expect.objectContaining({
               bool: { minimum_should_match: 1, should: [{ match: { 'service.name': 'test' } }] },
             }),
             expect.objectContaining({
               bool: { minimum_should_match: 1, should: [{ match: { 'host.name': 'host-1' } }] },
             }),
+          ],
+        },
+      });
+    });
+
+    it('binds group and metric filters to the ad-hoc data view ID', () => {
+      const index = { id: 'adhoc-id', title: 'logs-*' };
+
+      expect(
+        resolve(OBSERVABILITY_THRESHOLD_RULE_TYPE_ID, {
+          [ALERT_RULE_PARAMETERS]: {
+            searchConfiguration: { index, query: alertQuery },
+            criteria: [{ metrics: [{ filter: 'service.name:test' }, { aggType: 'count' }] }],
+          },
+          [ALERT_GROUPING]: { host: { name: 'web-01' } },
+        })
+      ).toMatchObject({
+        locatorParams: {
+          dataViewId: index.id,
+          dataViewSpec: index,
+          filters: [
+            {
+              meta: {
+                index: index.id,
+                type: 'phrase',
+                key: 'host.name',
+                params: { query: 'web-01' },
+              },
+              query: { match_phrase: { 'host.name': 'web-01' } },
+            },
+            { meta: { index: index.id, disabled: true } },
           ],
         },
       });
