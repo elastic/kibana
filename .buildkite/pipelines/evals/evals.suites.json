@@ -722,6 +722,25 @@
       "serverConfigSet": "evals_hunt_watch"
     },
     {
+      "id": "hunt-watch-seeded-recall",
+      "name": "Hunt Watch seeded recall",
+      "slackChannel": "#security-generative-ai-evals",
+      "configPath": "x-pack/solutions/security/packages/kbn-evals-suite-hunt-watch/seeded_recall.playwright.config.ts",
+      "tags": [
+        "security",
+        "hunt-watch"
+      ],
+      "ciLabels": [
+        "evals:hunt-watch-seeded-recall"
+      ],
+      "serverConfigSet": "evals_hunt_watch",
+      "stepTimeoutInMinutes": 120,
+      "excludeFromEvalsAll": true,
+      "weeklyEisModelGroups": [
+        "eis/openai-gpt-6.2-sol"
+      ]
+    },
+    {
       "id": "hunt-watch-match-validation",
       "name": "Hunt Watch Match Validation",
       "slackChannel": "#security-generative-ai-evals",

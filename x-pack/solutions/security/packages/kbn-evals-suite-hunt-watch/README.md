@@ -206,8 +206,96 @@ node scripts/evals start --suite hunt-watch --profile local --skip-server --grep
   --judge eis-google-gemini-3-1-pro --model eis-google-gemini-3-1-pro
 ```
 
-A full run takes about 26 minutes with the judges on. The suite is pinned to one worker and
-`concurrency: 1` because the Worker's per-space
+The seeded-recall sweep runs 57 hunts and is the most expensive part of the suite, so it is its
+own suite, `hunt-watch-seeded-recall` (`seeded_recall.playwright.config.ts`). `hunt-watch`
+(`playwright.config.ts`) runs every other spec. The sweep fails when any planned hunt has no valid
+result, after recording the scores; recall and false-hit values have no threshold.
+
+`HUNT_WATCH_CHAINS` limits it to the reports of the named attack chains, for example 9 hunts for
+one chain. It leaves out the decoys and writes to its own dataset, so use it to check that a sweep
+completes, not to compare models. Every chain has a Tier 1 and a Tier 2 recall score.
+Tier 1, behaviour-match, false-hit and clean-data averages can't be compared with runs from before the
+added attack events and the reports that name one indicator.
+
+```bash
+HUNT_WATCH_CHAINS=encoded-powershell node scripts/evals start --suite hunt-watch-seeded-recall \
+  --profile local --skip-server --judge <connector> --model <connector>
+```
+
+`HUNT_WATCH_SPACE_ID` runs the sweep in another space; without it, it uses the default space. The
+space must already exist. On stateful, the sweep switches it to the Security solution view and
+restores the previous view afterwards.
+
+Each chain also has a report with the same behaviour text and one indicator that, in the fields
+Tier 1 searches, only attack data carries, so a match can be a confirmed hit. Two clean documents
+name an indicator in other fields: an mshta command line identical to the attack one (not counted as
+a false hit) and the threat-intel entry for the encoded-powershell domain (a match on it counts as a
+false hit). Its Tier 2 recall counts only the planted behaviours the product can confirm: an attack
+document that carries the indicator, or that is on the host (without a host, the user) of a document
+that does. As for untied matches, the score is N/A when such a behaviour is missed and a related hit
+lists only some of its rows. It is also N/A when the product's second look at a related untied match
+failed and that match lists only some of its rows or lists the behaviour's attack document.
+
+Behaviour reports carry no indicator, so the product never counts their matches as hits. Those
+matches are scored apart, as `HuntWatchUntiedBehaviourMatchRecall` (E+) and
+`HuntWatchUntiedBehaviourMatchOnCleanData` (E0 and E-); neither means a confirmed hit. Tier 2
+recall is N/A for these reports, so read the untied evaluators instead. Clean validity is also
+N/A when an otherwise clean hunt has such a match. An untied match lists only some of its rows, so
+when a planted behaviour is not recalled and a related match leaves rows out, the recall is N/A. A document the suite did
+not seed counts as a false hit even in a seeded stream, so run it on a stack without other data.
+A Tier 2 hit on an attack document whose sample names no technique is neither true nor false, and
+is left out of the false-hit rate, as recall leaves it out. In E-, an untied match only on retained
+twins is not a match on clean data; when the sampled rows do not cover the whole match and show only
+twins, that score is N/A.
+The sweep pins the Efficient and Frontier tiers and the Cyber domain models row to the model under
+test, and restores them afterwards.
+
+The sweep waits for any running Worker sweep (such as the scheduled one) to finish before it
+triggers, and triggers again if its own sweep is dropped. All sweeps share one slot-wait budget
+and one time budget; hunts that could not run are recorded as invalid and fail the run at the end.
+A sweep that runs out of time is cancelled, so the next one can start. Its hunts are recorded as
+invalid. Hunts already started still run to the end, including their remaining model calls, because
+the product has no way to stop them.
+A hunt that needs Tier 2 and reports `catalog_unavailable` is recorded as invalid unless it has a
+confirmed hit; with a hit it is scored, and the techniques the catalog could not verify are left
+out of recall.
+A hunt that needs Tier 1 also fails the run when Tier 1 reports `search_partial` or
+`index_unavailable` and finds no hit. Scores that rest on something found (a hit, a match, a recall
+above 0, the false-hit rate) are still recorded; misses and clean results are not scored. A recall
+kept this way is a lower bound.
+When all or part of Tier 2 did not run on a report that does not need it, and nothing else was
+lost, the hunt stays measured but has no clean-validity score. `catalog_disabled` is the exception:
+it is a fixed configuration, so clean validity scores 0.
+Known limit: on a report that needs Tier 2, `generation_failed`, `execute_failed` and
+`query_ungrounded` on single behaviours are still scored.
+On CI, the seeded recall config turns off Scout's 30 minute run limit unless
+`PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS` is set. A run that hangs outside the test itself is then stopped
+only by the Buildkite step's own timeout.
+
+Other known limits of the sweep:
+
+- Turn off the "default AI connector only" setting in the suite's space before a sweep. While it is on,
+  the hunt uses the default model instead of the pinned one, and the sweep does not check for it.
+- If Elasticsearch returns partial results, the hunt does not report it, so an untied match can look
+  smaller than it was.
+- If the run is killed, the pinned model settings stay in place and must be reset by hand.
+- The indicator reports use the hashes of an empty file, so real empty files on the stack can match them.
+- The benign background is small (a few events per stream), so a low false-hit rate here does not
+  show precision on a busy environment.
+- Planted events sit within seconds of each other while most benign ones do not. A hunt that relies on
+  that could tell the two apart.
+- A broad cron query may match the benign `logrotate` event, which counts as a false hit.
+- The behaviour report of `encoded-powershell` names the C2 domain it asks about, so an untied match
+  on that step is found from the domain, not from behaviour alone.
+- Scores from before the benign background, the named domain, the added parent-process fields, the
+  filled process ids, the corrected event actions and the fuller background events spread in time are
+  not comparable with later runs.
+- Indicator-report scores from before the hash indicators were searchable are not comparable with later
+  runs.
+- Cleanup deletes the ingested reports, but not the investigations and pending proposals they led to.
+
+A full run of `hunt-watch` (every spec except the seeded-recall sweep) takes about 26 minutes with
+the judges on. The suite is pinned to one worker and `concurrency: 1` because the Worker's per-space
 `concurrency: { strategy: drop, max: 1 }` silently drops a trigger that races another sweep.
 Before each trigger, `HuntWatchClient.run` cancels any Worker execution that still holds the
 slot and waits for it to free. That covers a run abandoned by a failed or retried test, and a
@@ -227,7 +315,9 @@ stack is the only Kibana running, point it at `localhost:5620` in
 
 In CI the `Evals: Hunt Watch` step in `.buildkite/pipelines/evals/llm_evals.yml` runs weekly
 over `weekly_eis_core_models` with `EVAL_SERVER_CONFIG_SET: 'evals_hunt_watch'`, and sets
-`FTR_EIS_CCM: '1'`, which does the same provisioning as `node scripts/eis`. The judge comes from
+`FTR_EIS_CCM: '1'`, which does the same provisioning as `node scripts/eis`. The
+`Evals: Hunt Watch Seeded Recall` step runs the sweep the same way on `eis/openai-gpt-6.2-sol`
+only. The judge comes from
 the `models:judge:<id>` PR label, resolved by `normalizeEvaluationConnectorId`.
 
 ## Match validation
