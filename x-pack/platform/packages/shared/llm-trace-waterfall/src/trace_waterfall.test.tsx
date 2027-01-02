@@ -51,6 +51,51 @@ const noiseSpan = (id = 'noise-1') => makeSpan({ span_id: id, name: 'security.au
 
 const LEGEND_TEST_ID = 'traceWaterfallLegend';
 
+describe('TraceWaterfall – bar positions', () => {
+  const getBarLeft = (name: RegExp) => {
+    const row = screen.getByRole('button', { name });
+    return within(row).getByTestId('traceWaterfallBar').style.left;
+  };
+
+  it('positions a delayed child within the same millisecond using the supplied duration', () => {
+    const root = makeSpan({
+      span_id: 'root',
+      name: 'task',
+      start_time: '2025-06-01T00:00:00.960108000Z',
+      duration_ms: 1,
+    });
+    const child = makeSpan({
+      parent_span_id: root.span_id,
+      name: 'invoke',
+      start_time: '2025-06-01T00:00:00.960219001Z',
+      duration_ms: 1,
+    });
+
+    render(<TraceWaterfall spans={[child, root]} durationMs={1.111001} />);
+
+    expect(getBarLeft(/task/)).toBe('0%');
+    expect(parseFloat(getBarLeft(/invoke/))).toBeCloseTo((0.111001 / 1.111001) * 100, 6);
+  });
+
+  it('excludes invalid starts from both bounds when calculating the timeline', () => {
+    const invalid = makeSpan({ name: 'missing', start_time: '', duration_ms: 1000 });
+    const root = makeSpan({ name: 'task', duration_ms: 0.5 });
+    const child = makeSpan({
+      parent_span_id: root.span_id,
+      name: 'invoke',
+      start_time: '2025-06-01T00:00:00.000250000Z',
+      duration_ms: 0.75,
+    });
+
+    render(<TraceWaterfall spans={[invalid, root, child]} />);
+
+    const row = screen.getByRole('button', { name: /missing/ });
+    expect(within(row).queryByTestId('traceWaterfallBar')).toBeNull();
+    expect(getBarLeft(/task/)).toBe('0%');
+    expect(getBarLeft(/invoke/)).toBe('25%');
+  });
+});
+
 describe('TraceWaterfall – legend and noise switch visibility', () => {
   it('only shows legend items for categories present in visible spans', () => {
     const spans = [llmSpan(), toolSpan()];

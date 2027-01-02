@@ -97,6 +97,8 @@ The plugin reads from the following indices:
 
 Run evaluation suites via the `@kbn/evals` CLI to populate the scores and traces indices. See the [`@kbn/evals` README](../../packages/shared/kbn-evals/README.md) for details.
 
+`GET /internal/evals/traces/{traceId}` preserves ISO start times and converts EDOT epoch milliseconds to ISO strings with up to nanosecond precision. Spans with missing or invalid timestamps have an empty `start_time` and do not contribute to `duration_ms`. The total is zero when no valid start times exist.
+
 ## Score ingestion
 
 The `@kbn/evals` CLI sends scores via `POST /internal/evals/scores` rather than writing directly to Elasticsearch. The plugin validates the payload and persists documents to the `.evaluation-scores` data stream.

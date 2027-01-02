@@ -54,7 +54,34 @@ const isNoiseSpan = (span: TraceSpan): boolean => {
   return false;
 };
 
-const buildSpanTree = (spans: TraceSpan[]): SpanNode[] => {
+const computeTimeline = (spans: TraceSpan[]) => {
+  const offsets = new Map<string, number>();
+  let origin: number | undefined;
+  let minStart = Infinity;
+  let maxEnd = -Infinity;
+
+  for (const span of spans) {
+    const milliseconds = Date.parse(span.start_time);
+    if (!Number.isFinite(milliseconds)) continue;
+
+    // Subtract whole milliseconds before adding the sub-millisecond digits lost by Date.parse.
+    origin ??= milliseconds;
+    const fraction = /\.\d{3}(\d{1,6})/.exec(span.start_time)?.[1];
+    const start = milliseconds - origin + (fraction ? Number(`0.${fraction}`) : 0);
+    offsets.set(span.span_id, start);
+    minStart = Math.min(minStart, start);
+    maxEnd = Math.max(maxEnd, start + span.duration_ms);
+  }
+
+  for (const [id, start] of offsets) {
+    offsets.set(id, start - minStart);
+  }
+  return { offsets, duration: offsets.size ? maxEnd - minStart : 0 };
+};
+
+const buildSpanTree = (spans: TraceSpan[], offsets: ReadonlyMap<string, number>): SpanNode[] => {
+  const byStart = (a: SpanNode, b: SpanNode) =>
+    (offsets.get(a.span_id) ?? 0) - (offsets.get(b.span_id) ?? 0);
   const spanMap = new Map<string, SpanNode>();
   const roots: SpanNode[] = [];
 
@@ -72,15 +99,13 @@ const buildSpanTree = (spans: TraceSpan[]): SpanNode[] => {
 
   const setDepths = (node: SpanNode, depth: number) => {
     node.depth = depth;
-    node.children.sort(
-      (a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime()
-    );
+    node.children.sort(byStart);
     for (const child of node.children) {
       setDepths(child, depth + 1);
     }
   };
 
-  roots.sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime());
+  roots.sort(byStart);
   for (const root of roots) {
     setDepths(root, 0);
   }
@@ -156,33 +181,17 @@ export const TraceWaterfall: React.FC<TraceWaterfallProps> = ({
 
   const {
     flatSpans,
-    traceStartMs,
+    offsets,
     traceDurationMs,
     noiseCount,
     presentCategories,
     tickPercents,
     tickLabels,
   } = useMemo(() => {
-    if (!spans.length) {
-      return {
-        flatSpans: [],
-        traceStartMs: 0,
-        traceDurationMs: 0,
-        noiseCount: 0,
-        presentCategories: new Set<SpanCategory>(),
-        tickPercents: [],
-        tickLabels: [],
-      };
-    }
-
-    const tree = buildSpanTree(spans);
+    const timeline = computeTimeline(spans);
+    const tree = buildSpanTree(spans, timeline.offsets);
     const flat = flattenTree(tree, hideNoise);
-
-    const startTimes = spans.map((s) => new Date(s.start_time).getTime());
-    const minStart = Math.min(...startTimes);
-    const maxEnd = Math.max(...spans.map((s) => new Date(s.start_time).getTime() + s.duration_ms));
-    const calculatedDurationMs = maxEnd - minStart;
-    const resolvedDurationMs = durationMs ?? calculatedDurationMs;
+    const resolvedDurationMs = durationMs ?? timeline.duration;
     const noise = spans.filter((s) => isNoiseSpan(s)).length;
     const categories = new Set<SpanCategory>(flat.map(getSpanCategory));
 
@@ -194,7 +203,7 @@ export const TraceWaterfall: React.FC<TraceWaterfallProps> = ({
 
     return {
       flatSpans: flat,
-      traceStartMs: minStart,
+      offsets: timeline.offsets,
       traceDurationMs: resolvedDurationMs,
       noiseCount: noise,
       presentCategories: categories,
@@ -324,7 +333,7 @@ export const TraceWaterfall: React.FC<TraceWaterfallProps> = ({
         <WaterfallItem
           key={span.span_id}
           span={span}
-          traceStartMs={traceStartMs}
+          offsetMs={offsets.get(span.span_id)}
           traceDurationMs={traceDurationMs}
           isSelected={span.span_id === selectedSpanId}
           isFocused={idx === focusedIndex}

@@ -17,7 +17,7 @@ interface SpanWithDepth extends TraceSpan {
 
 interface WaterfallItemProps {
   span: SpanWithDepth;
-  traceStartMs: number;
+  offsetMs: number | undefined;
   traceDurationMs: number;
   isSelected: boolean;
   isFocused: boolean;
@@ -44,7 +44,7 @@ const getTokenSummary = (span: TraceSpan): string | null => {
 
 export const WaterfallItem: React.FC<WaterfallItemProps> = ({
   span,
-  traceStartMs,
+  offsetMs,
   traceDurationMs,
   isSelected,
   isFocused,
@@ -53,9 +53,7 @@ export const WaterfallItem: React.FC<WaterfallItemProps> = ({
 }) => {
   const { euiTheme } = useEuiTheme();
 
-  const spanStartMs = new Date(span.start_time).getTime();
-  const offsetPercent =
-    traceDurationMs > 0 ? ((spanStartMs - traceStartMs) / traceDurationMs) * 100 : 0;
+  const offsetPercent = traceDurationMs > 0 ? ((offsetMs ?? 0) / traceDurationMs) * 100 : 0;
   const widthPercent = traceDurationMs > 0 ? (span.duration_ms / traceDurationMs) * 100 : 100;
 
   const category = getSpanCategory(span);
@@ -131,7 +129,6 @@ export const WaterfallItem: React.FC<WaterfallItemProps> = ({
   const barStyle = css`
     position: absolute;
     top: 0;
-    left: ${offsetPercent}%;
     width: max(${widthPercent}%, ${BAR_MIN_WIDTH}px);
     height: 100%;
     background-color: ${barColor};
@@ -200,37 +197,45 @@ export const WaterfallItem: React.FC<WaterfallItemProps> = ({
         )}
       </div>
       <div className={barContainerStyle}>
-        <div className={barStyle}>
-          {labelInside && (
-            <span
-              style={{
-                color: '#fff',
-                fontWeight: 500,
-                whiteSpace: 'nowrap',
-                textShadow: '0 0 2px rgba(0,0,0,0.3)',
-                fontSize: 10,
-                lineHeight: `${BAR_HEIGHT}px`,
-              }}
+        {offsetMs !== undefined && (
+          <>
+            <div
+              className={barStyle}
+              data-test-subj="traceWaterfallBar"
+              style={{ left: `${offsetPercent}%` }}
             >
-              {durationLabel}
-            </span>
-          )}
-        </div>
-        {!labelInside && (
-          <span
-            style={{
-              position: 'absolute',
-              left: `calc(${offsetPercent}% + max(${widthPercent}%, ${BAR_MIN_WIDTH}px) + 4px)`,
-              top: 0,
-              fontSize: 10,
-              fontWeight: 500,
-              whiteSpace: 'nowrap',
-              lineHeight: `${BAR_HEIGHT}px`,
-              color: euiTheme.colors.mediumShade,
-            }}
-          >
-            {durationLabel}
-          </span>
+              {labelInside && (
+                <span
+                  style={{
+                    color: '#fff',
+                    fontWeight: 500,
+                    whiteSpace: 'nowrap',
+                    textShadow: '0 0 2px rgba(0,0,0,0.3)',
+                    fontSize: 10,
+                    lineHeight: `${BAR_HEIGHT}px`,
+                  }}
+                >
+                  {durationLabel}
+                </span>
+              )}
+            </div>
+            {!labelInside && (
+              <span
+                style={{
+                  position: 'absolute',
+                  left: `calc(${offsetPercent}% + max(${widthPercent}%, ${BAR_MIN_WIDTH}px) + 4px)`,
+                  top: 0,
+                  fontSize: 10,
+                  fontWeight: 500,
+                  whiteSpace: 'nowrap',
+                  lineHeight: `${BAR_HEIGHT}px`,
+                  color: euiTheme.colors.mediumShade,
+                }}
+              >
+                {durationLabel}
+              </span>
+            )}
+          </>
         )}
       </div>
     </div>
