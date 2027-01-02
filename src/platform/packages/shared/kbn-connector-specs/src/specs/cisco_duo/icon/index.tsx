@@ -7,25 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React from 'react';
-import { createBrandIcon } from '../../../brand_icon';
-
 /**
- * Cisco Duo mark: two overlapping circles forming the "Duo" symbol.
- * Brand colour: #6DC04B (Duo green). Reversed to white on dark surfaces
- * by createBrandIcon.
- *
- * Source: Cisco Duo brand guidelines. The paths represent the stylised
- * two-circle mark (symbol only, no wordmark) in a square viewBox.
+ * Cisco Duo uses the same Cisco wordmark as the other Cisco connectors
+ * (e.g. cisco_ftd, cisco_umbrella) for a consistent look in the connector
+ * catalogue.
  */
-const CiscoDuoIcon = (props: React.SVGProps<SVGSVGElement>) => (
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" {...props}>
-    <path d="M8.5 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 12.8a4.8 4.8 0 1 1 0-9.6 4.8 4.8 0 0 1 0 9.6Z" />
-    <path
-      d="M15.5 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 12.8a4.8 4.8 0 1 1 0-9.6 4.8 4.8 0 0 1 0 9.6Z"
-      opacity=".6"
-    />
-  </svg>
-);
-
-export default createBrandIcon(CiscoDuoIcon, '#6DC04B');
+export { default } from '../../cisco_ftd/icon';
