@@ -32,6 +32,10 @@ interface CreateAttackDiscoveryAlerts {
   createAttackDiscoveryAlertsParams: CreateAttackDiscoveryAlertsParams;
   esClient: ElasticsearchClient;
   logger: Logger;
+  /** `server.publicBaseUrl`, used to store absolute attack links (`kibana.alert.url`) */
+  publicBaseUrl?: string;
+  /** `server.basePath`, prefixed to the relative attack link (`kibana.alert.url`) when `publicBaseUrl` is not set */
+  serverBasePath?: string;
   spaceId: string;
 }
 
@@ -43,6 +47,8 @@ export const createAttackDiscoveryAlerts = async ({
   createAttackDiscoveryAlertsParams,
   esClient,
   logger,
+  publicBaseUrl,
+  serverBasePath,
   spaceId,
 }: CreateAttackDiscoveryAlerts): Promise<AttackDiscoveryApiAlert[]> => {
   const traceId = `[trace: ${createAttackDiscoveryAlertsParams.generationUuid}]`;
@@ -64,6 +70,8 @@ export const createAttackDiscoveryAlerts = async ({
     createAttackDiscoveryAlertsParams,
     index: attackDiscoveryAlertsIndex,
     now,
+    publicBaseUrl,
+    serverBasePath,
     spaceId,
   });
 

@@ -107,7 +107,11 @@ export const transformToBaseAlertDocument = ({
   generationSource?: string;
   /** The index the attack document is written to, used to build the attack details URL */
   index: string;
-  /** `server.publicBaseUrl`: `kibana.alert.url` is only set when it is configured */
+  /**
+   * `server.publicBaseUrl`: `kibana.alert.url` is only set when it is configured. Scheduled attacks
+   * store no link without it on purpose: the link is read by actions that send it outside Kibana
+   * (e.g. an email or Slack message via `context.attack.detailsUrl`), where a relative path is not usable.
+   */
   publicBaseUrl?: string;
   spaceId: string;
   /** The `@timestamp` of the attack document, used to build the attack details URL */

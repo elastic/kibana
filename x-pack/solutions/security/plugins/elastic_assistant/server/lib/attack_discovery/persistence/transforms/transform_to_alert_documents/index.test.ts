@@ -26,6 +26,7 @@ import {
   ALERT_RULE_NAME,
   ALERT_RULE_TYPE_ID,
   ALERT_RULE_UUID,
+  ALERT_URL,
   ALERT_UUID,
 } from '@kbn/rule-data-utils';
 
@@ -267,6 +268,43 @@ describe('Transform attack discoveries to alert documents', () => {
           replacements: params.replacements ?? {},
         })
       );
+    });
+
+    describe(`${ALERT_URL}`, () => {
+      const getUrlQuery = `?index=${encodeURIComponent(
+        defaultProps.index
+      )}&timestamp=${encodeURIComponent(mockNow.toISOString())}`;
+      const getAttackId = (doc: Record<string, unknown>) => doc[ALERT_UUID];
+
+      it('is a path that keeps the server base path when only `serverBasePath` is provided', () => {
+        const [doc] = transformToAlertDocuments({ ...defaultProps, serverBasePath: '/kbn' });
+
+        expect(doc[ALERT_URL]).toBe(
+          `/kbn/s/test-space-1/app/security/attacks/redirect/${getAttackId(doc)}${getUrlQuery}`
+        );
+      });
+
+      it('is a path without a base path when `serverBasePath` is empty', () => {
+        const [doc] = transformToAlertDocuments({ ...defaultProps, serverBasePath: '' });
+
+        expect(doc[ALERT_URL]).toBe(
+          `/s/test-space-1/app/security/attacks/redirect/${getAttackId(doc)}${getUrlQuery}`
+        );
+      });
+
+      it('is an absolute URL when `publicBaseUrl` is provided', () => {
+        const [doc] = transformToAlertDocuments({
+          ...defaultProps,
+          publicBaseUrl: 'https://example.com/kbn',
+          serverBasePath: '/kbn',
+        });
+
+        expect(doc[ALERT_URL]).toBe(
+          `https://example.com/kbn/s/test-space-1/app/security/attacks/redirect/${getAttackId(
+            doc
+          )}${getUrlQuery}`
+        );
+      });
     });
   });
 });

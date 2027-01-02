@@ -454,12 +454,13 @@ describe(`transformToAlertDocuments ${ALERT_URL}`, () => {
     with_replacements: false,
   };
 
-  const transform = (spaceId = 'default', publicBaseUrl?: string) =>
+  const transform = (spaceId = 'default', publicBaseUrl?: string, serverBasePath?: string) =>
     transformToAlertDocuments({
       authenticatedUser,
       index: `.adhoc.alerts-security.attack.discovery.alerts-${spaceId}`,
       now: new Date('2025-12-15T18:39:20.762Z'),
       publicBaseUrl,
+      serverBasePath,
       spaceId,
       validateRequestBody,
     })[0];
@@ -490,6 +491,34 @@ describe(`transformToAlertDocuments ${ALERT_URL}`, () => {
     expect(url).toContain(
       `index=${encodeURIComponent('.adhoc.alerts-security.attack.discovery.alerts-my-space')}`
     );
+  });
+
+  describe('with `serverBasePath` and without `publicBaseUrl`', () => {
+    it('keeps the server base path, so the link resolves when `server.basePath` is set', () => {
+      const doc = transform('default', undefined, '/kbn');
+
+      expect(doc[ALERT_URL]).toBe(
+        `/kbn/app/security/attacks/redirect/${doc[ALERT_UUID]}${getQuery('default')}`
+      );
+    });
+
+    it('keeps the server base path in front of the space of a non-default space', () => {
+      const doc = transform('my-space', undefined, '/kbn');
+
+      expect(doc[ALERT_URL]).toBe(
+        `/kbn/s/my-space/app/security/attacks/redirect/${doc[ALERT_UUID]}${getQuery('my-space')}`
+      );
+    });
+
+    it('does not add the server base path to an absolute URL built from `publicBaseUrl`', () => {
+      const doc = transform('default', 'https://example.com/kbn', '/kbn');
+
+      expect(doc[ALERT_URL]).toBe(
+        `https://example.com/kbn/app/security/attacks/redirect/${doc[ALERT_UUID]}${getQuery(
+          'default'
+        )}`
+      );
+    });
   });
 
   describe('with `publicBaseUrl`', () => {

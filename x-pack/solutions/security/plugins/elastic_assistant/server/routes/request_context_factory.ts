@@ -151,6 +151,8 @@ export class RequestContextFactory implements IRequestContextFactory {
           logger: this.logger,
           currentUser,
           adhocAttackDiscoveryDataClient: this.adhocAttackDiscoveryDataClient,
+          publicBaseUrl: core.http.basePath.publicBaseUrl,
+          serverBasePath: core.http.basePath.serverBasePath,
         });
       }),
 
