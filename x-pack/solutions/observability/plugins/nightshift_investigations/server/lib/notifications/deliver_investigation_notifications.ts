@@ -8,6 +8,7 @@
 import { randomUUID } from 'crypto';
 import { MAX_TEXT_LENGTH } from '@kbn/significant-events-schema';
 import type { Logger } from '@kbn/core/server';
+import type { JsonObject } from '@kbn/utility-types';
 import type { KibanaIsomerRuntime } from '@kbn/isomer-plugin/server';
 import type { InvestigationNotificationDestination } from '../../../common';
 import { notificationPhaseSchema } from '../../../common';
@@ -202,23 +203,23 @@ const executeDestinationDelivery = async (
       signal,
       params: delivery.params,
     });
+    const retryWith = async (params: JsonObject) => {
+      response = await execute({ actionId: destination.connector_id, signal, params });
+    };
+    // Slack is likeliest to refuse a native block, such as a chart, so resend without it first.
+    if (!signal.aborted && isBlockRejection(response) && delivery.fallbackParams) {
+      await retryWith(delivery.fallbackParams);
+    }
     const subActionParams = delivery.params.subActionParams;
     if (
       !signal.aborted &&
-      response.status !== 'ok' &&
+      isBlockRejection(response) &&
       subActionParams &&
       typeof subActionParams === 'object' &&
-      'blocks' in subActionParams &&
-      /invalid_blocks|msg_blocks_too_long|failed to post outbound message/i.test(
-        response.serviceMessage || response.message || ''
-      )
+      'blocks' in subActionParams
     ) {
       const { blocks, ...textOnlyParams } = subActionParams;
-      response = await execute({
-        actionId: destination.connector_id,
-        signal,
-        params: { ...delivery.params, subActionParams: textOnlyParams },
-      });
+      await retryWith({ ...delivery.params, subActionParams: textOnlyParams });
     }
     return signal.aborted
       ? { status: 'unconfirmed', error: 'Cancelled during notification delivery' }
@@ -230,6 +231,12 @@ const executeDestinationDelivery = async (
     };
   }
 };
+
+const isBlockRejection = (response: Awaited<ReturnType<ExecuteConnector>>): boolean =>
+  response.status !== 'ok' &&
+  /invalid_blocks|msg_blocks_too_long|failed to post outbound message/i.test(
+    response.serviceMessage || response.message || ''
+  );
 
 const recordDeliveryOutcome = async (
   { routingClient, logger }: DeliverInvestigationNotificationsParams,

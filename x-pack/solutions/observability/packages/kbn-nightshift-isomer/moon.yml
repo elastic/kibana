@@ -17,12 +17,14 @@ project:
   owner: '@elastic/nightshift'
   sourceRoot: x-pack/solutions/observability/packages/kbn-nightshift-isomer
 dependsOn:
+  - '@kbn/agentic-investigations-impact'
   - '@kbn/i18n'
   - '@kbn/isomer'
   - '@kbn/isomer-components'
   - '@kbn/nightshift-shared'
   - '@kbn/proposals-common'
   - '@kbn/significant-events-schema'
+  - '@kbn/ui-theme'
   - '@kbn/utility-types'
 tags:
   - shared-common

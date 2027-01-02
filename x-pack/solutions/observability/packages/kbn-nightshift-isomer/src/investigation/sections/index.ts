@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+export { renderCharts } from './charts';
 export { renderContext } from './context';
 export { renderDetails } from './details';
 export { renderFailure } from './failure';

@@ -3547,13 +3547,28 @@ describe('NightshiftInvestigationsClient notification destinations', () => {
         status: ExecutionStatus.COMPLETED,
         context: { inputs },
       });
+    const latencyChart = (title: string) => ({
+      type: 'line',
+      title,
+      x_axis: { type: 'time' },
+      y_axis: { unit: 'ms' },
+      series: [{ name: 'P95', points: [{ x: '2026-10-09T12:00:00.000Z', y: 890 }] }],
+    });
     const sharedInvestigation = (overrides: Record<string, unknown> = {}) => ({
       id: 'inv-1',
       title: 'Checkout latency regression',
       title_pending: false,
       metadata: { status: 'open', severity: 'high', summary: 'p99 latency doubled.' },
       impact: {
-        entities: [{ id: 'checkout', name: 'checkout' }, { id: 'payments' }],
+        evidence: { chart: latencyChart('Overall P95 latency') },
+        entities: [
+          {
+            id: 'checkout',
+            name: 'checkout',
+            evidence: { chart: latencyChart('checkout P95 latency') },
+          },
+          { id: 'payments' },
+        ],
         created_at: '2026-10-09T12:00:00.000Z',
       },
       proposals: [
@@ -3575,7 +3590,13 @@ describe('NightshiftInvestigationsClient notification destinations', () => {
           title: 'Checkout latency regression',
           severity: 'high',
           summary: 'p99 latency doubled.',
-          impact: { entities: [{ name: 'checkout' }, { name: 'payments' }] },
+          impact: {
+            chart: latencyChart('Overall P95 latency'),
+            entities: [
+              { name: 'checkout', chart: latencyChart('checkout P95 latency') },
+              { name: 'payments' },
+            ],
+          },
           recommendations: [{ title: 'Scale out checkout' }],
         },
         conversationId: 'inv-1',
