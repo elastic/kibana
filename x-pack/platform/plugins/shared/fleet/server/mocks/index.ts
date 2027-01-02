@@ -19,6 +19,7 @@ import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { cloudMock } from '@kbn/cloud-plugin/public/mocks';
+import { cloudIacProvisionerMock } from '@kbn/cloud-iac-provisioner-plugin/server/mocks';
 import { SPACES_EXTENSION_ID } from '@kbn/core-saved-objects-server';
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
@@ -207,6 +208,7 @@ export const createAppContextStartContractMock = (
     } as any,
     reportingStart: reportingMock.createStart(),
     featureFlags: coreMock.createStart().featureFlags,
+    cloudIacProvisioner: cloudIacProvisionerMock.createStart(),
     lockManagerService: {
       withLock: jest
         .fn()

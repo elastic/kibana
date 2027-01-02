@@ -29,6 +29,7 @@ dependsOn:
   - '@kbn/security-plugin'
   - '@kbn/features-plugin'
   - '@kbn/cloud-plugin'
+  - '@kbn/cloud-iac-provisioner-plugin'
   - '@kbn/usage-collection-plugin'
   - '@kbn/home-plugin'
   - '@kbn/kibana-react-plugin'

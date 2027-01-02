@@ -6,6 +6,7 @@
  */
 
 import type { SavedObjectsClientContract } from '@kbn/core/server';
+import type { IacProvisionerIntegration } from '@kbn/cloud-iac-provisioner-plugin/common';
 
 import type { RegistryPolicyTemplate } from '../../common/types/models/epm';
 import type {
@@ -14,10 +15,9 @@ import type {
 } from '../../common/types/rest_spec/iac_provisioner';
 
 import { getPackageInfo } from './epm/packages';
-import type { IacProvisionerRenderIntegration } from './iac_provisioner';
 
 export interface IacProvisionerIntegrations {
-  integrations: IacProvisionerRenderIntegration[];
+  integrations: IacProvisionerIntegration[];
 }
 
 /**
@@ -32,7 +32,7 @@ export const isBuildError = (
   result: IacProvisionerIntegrations | IacProvisionerIntegrationsBuildError
 ): result is IacProvisionerIntegrationsBuildError => 'errorMessage' in result;
 
-type PackageResolution = IacProvisionerRenderIntegration | IacProvisionerIntegrationsBuildError;
+type PackageResolution = IacProvisionerIntegration | IacProvisionerIntegrationsBuildError;
 
 const isPackageBuildError = (
   resolution: PackageResolution
@@ -136,8 +136,7 @@ export const buildIacProvisionerIntegrations = async ({
 
   return {
     integrations: resolved.filter(
-      (resolution): resolution is IacProvisionerRenderIntegration =>
-        !isPackageBuildError(resolution)
+      (resolution): resolution is IacProvisionerIntegration => !isPackageBuildError(resolution)
     ),
   };
 };

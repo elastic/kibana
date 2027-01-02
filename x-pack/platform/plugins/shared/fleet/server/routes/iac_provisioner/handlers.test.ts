@@ -12,10 +12,10 @@ import type { AuthenticatedUser } from '@kbn/core/server';
 import {
   IacProvisionerRequestError,
   IacProvisionerUnavailableError,
-  PackageNotFoundError,
-} from '../../errors';
+} from '@kbn/cloud-iac-provisioner-plugin/server';
+
+import { PackageNotFoundError } from '../../errors';
 import { appContextService } from '../../services/app_context';
-import { iacProvisionerService } from '../../services';
 import { provisioningCallbackService } from '../../services/provisioning_callback';
 import { getPackageInfo } from '../../services/epm/packages';
 import { isIacProvisionerEnabled } from '../../services/utils/iac_provisioner';
@@ -40,9 +40,6 @@ import {
 } from './handlers';
 
 jest.mock('../../services/app_context');
-jest.mock('../../services', () => ({
-  iacProvisionerService: { renderTemplate: jest.fn() },
-}));
 jest.mock('../../services/epm/packages');
 jest.mock('../../services/utils/iac_provisioner');
 jest.mock('../../services/utils/aws_identity_federation');
@@ -58,7 +55,7 @@ jest.mock('../../services/provisioning_callback', () => ({
   },
 }));
 
-const mockedRenderTemplate = jest.mocked(iacProvisionerService.renderTemplate);
+const mockedRenderTemplate = jest.fn();
 const mockedGetPackageInfo = jest.mocked(getPackageInfo);
 const mockedIsEnabled = jest.mocked(isIacProvisionerEnabled);
 const mockedIsAwsIdentityFederationEnabled = jest.mocked(isAwsIdentityFederationEnabled);
@@ -128,6 +125,9 @@ describe('renderIacTemplateHandler', () => {
     const logger = { info: jest.fn(), error: jest.fn(), get: jest.fn() };
     logger.get.mockReturnValue(logger);
     jest.spyOn(appContextService, 'getLogger').mockReturnValue(logger as any);
+    jest
+      .spyOn(appContextService, 'getCloudIacProvisioner')
+      .mockReturnValue({ isConfigured: () => true, renderTemplate: mockedRenderTemplate });
   });
 
   it('returns 404 when the IaC Provisioner is not enabled', async () => {

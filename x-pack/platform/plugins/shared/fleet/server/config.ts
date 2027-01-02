@@ -278,22 +278,6 @@ export const config: PluginConfigDescriptor = {
           ),
         })
       ),
-      iacProvisioner: schema.maybe(
-        schema.object({
-          api: schema.maybe(
-            schema.object({
-              url: schema.maybe(schema.uri({ scheme: ['http', 'https'] })),
-              tls: schema.maybe(
-                schema.object({
-                  certificate: schema.maybe(schema.string()),
-                  key: schema.maybe(schema.string()),
-                  ca: schema.maybe(schema.string()),
-                })
-              ),
-            })
-          ),
-        })
-      ),
       packages: PreconfiguredPackagesSchema,
       agentPolicies: PreconfiguredAgentPoliciesSchema,
       outputs: PreconfiguredOutputsSchema,

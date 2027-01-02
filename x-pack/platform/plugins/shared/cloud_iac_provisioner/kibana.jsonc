@@ -1,0 +1,14 @@
+{
+  "type": "plugin",
+  "id": "@kbn/cloud-iac-provisioner-plugin",
+  "owner": ["@elastic/siem-conduit"],
+  "group": "platform",
+  "visibility": "shared",
+  "description": "Client for the Cloud IaC Provisioner, the Elastic Cloud service that renders infrastructure templates for cloud onboarding.",
+  "plugin": {
+    "id": "cloudIacProvisioner",
+    "browser": false,
+    "server": true,
+    "configPath": ["xpack", "cloudIacProvisioner"]
+  }
+}

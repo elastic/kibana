@@ -28,7 +28,8 @@
       "logsDataAccess",
       "embeddable",
       "savedSearch",
-      "spaces"
+      "spaces",
+      "cloudIacProvisioner"
     ],
     "optionalPlugins": [
       "features",

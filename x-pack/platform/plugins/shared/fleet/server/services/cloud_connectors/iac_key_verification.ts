@@ -6,6 +6,10 @@
  */
 
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
+import {
+  IacProvisionerRequestError,
+  IacProvisionerUnavailableError,
+} from '@kbn/cloud-iac-provisioner-plugin/server';
 
 import { CLOUD_CONNECTOR_SAVED_OBJECT_TYPE } from '../../../common/constants';
 import { parseAwsRegionFromArn } from '../../../common/services/cloud_connectors';
@@ -23,14 +27,9 @@ import {
   MAX_IAC_RENDER_INTEGRATIONS,
 } from '../../../common/types/rest_spec/iac_provisioner';
 import type { CloudConnectorSOAttributes } from '../../types/so_attributes';
-import {
-  IacProvisionerRequestError,
-  IacProvisionerUnavailableError,
-  PackageNotFoundError,
-} from '../../errors';
+import { PackageNotFoundError } from '../../errors';
 import { getErrorMessage } from '../../errors/utils';
 import { appContextService } from '../app_context';
-import { iacProvisionerService } from '../iac_provisioner';
 import { buildIacProvisionerIntegrations, isBuildError } from '../iac_provisioner_integrations';
 import {
   reportIacProvisionerKeyVerificationCompleted,
@@ -185,12 +184,14 @@ export const getIacKeyOutcome = async (
     // so a resolved response always carries the verdict. A keyless connector is sent without a
     // key only to learn that IaCP can render: the Update the callout offers needs it, and an
     // unreachable provisioner (not deployed in the region) must not raise an upgrade callout.
-    const { render, templateSha } = await iacProvisionerService.renderTemplate({
-      provider: cloudProvider,
-      workflow: IAC_FEDERATED_IDENTITY_WORKFLOW,
-      integrations,
-      ...(storedSha ? { templateSha: storedSha } : {}),
-    });
+    const { render, templateSha } = await appContextService
+      .getCloudIacProvisioner()
+      .renderTemplate({
+        provider: cloudProvider,
+        workflow: IAC_FEDERATED_IDENTITY_WORKFLOW,
+        integrations,
+        ...(storedSha ? { templateSha: storedSha } : {}),
+      });
     reportIacProvisionerRenderCompleted({
       flow,
       success: true,

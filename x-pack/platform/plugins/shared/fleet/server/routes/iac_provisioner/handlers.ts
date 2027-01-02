@@ -9,8 +9,11 @@ import type { TypeOf } from '@kbn/config-schema';
 import type { KibanaResponseFactory, SavedObjectsClientContract } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
+import {
+  IacProvisionerRequestError,
+  IacProvisionerUnavailableError,
+} from '@kbn/cloud-iac-provisioner-plugin/server';
 
-import { iacProvisionerService } from '../../services';
 import { provisioningCallbackService } from '../../services/provisioning_callback';
 import {
   buildIacProvisionerIntegrations,
@@ -25,11 +28,7 @@ import {
   reportIacProvisionerRenderCompleted,
   reportIacProvisionerRenderRequested,
 } from '../../services/telemetry/iac_provisioner_telemetry';
-import {
-  IacProvisionerRequestError,
-  IacProvisionerUnavailableError,
-  PackageNotFoundError,
-} from '../../errors';
+import { PackageNotFoundError } from '../../errors';
 import { getErrorMessage } from '../../errors/utils';
 import type { FleetRequestHandler } from '../../types';
 import type { RenderIacTemplateRequestSchema } from '../../types/rest_spec/iac_provisioner';
@@ -85,7 +84,7 @@ export const renderIacTemplateHandler: FleetRequestHandler<
       integrationCount: integrations.length,
     });
 
-    const rendered = await iacProvisionerService.renderTemplate({
+    const rendered = await appContextService.getCloudIacProvisioner().renderTemplate({
       provider,
       workflow,
       integrations,
