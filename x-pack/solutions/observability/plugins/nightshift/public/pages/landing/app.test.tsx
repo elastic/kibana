@@ -471,6 +471,63 @@ describe('NightshiftApp', () => {
     renderApp();
 
     expect(screen.queryByTestId('nightshiftInvestigationModelBanner')).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('nightshiftInvestigationModelUnavailableBanner')
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows an error when the recommended investigation model is not available, linking to Feature settings', () => {
+    mockUseInvestigationModelBanner.mockReturnValue({
+      isVisible: true,
+      unavailableReason: 'recommendedModelUnavailable',
+      recommendedModelName: '.anthropic-claude-5.5-sonnet-chat_completion',
+      dismiss: dismissInvestigationModelBanner,
+    });
+
+    renderApp();
+
+    const banner = screen.getByTestId('nightshiftInvestigationModelUnavailableBanner');
+    expect(banner).toHaveTextContent('Investigations have no available model');
+    expect(banner).toHaveTextContent(
+      '.anthropic-claude-5.5-sonnet-chat_completion, the model Nightshift investigations are tuned for, is not available'
+    );
+    expect(screen.queryByTestId('nightshiftInvestigationModelBanner')).not.toBeInTheDocument();
+    expect(
+      screen.getByTestId('nightshiftInvestigationModelUnavailableBannerOpenSettingsButton')
+    ).toHaveAttribute('href', '/app/management/modelManagement/model_settings');
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss this callout' }));
+    expect(dismissInvestigationModelBanner).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows an error when none of the configured investigation models exist', () => {
+    mockUseInvestigationModelBanner.mockReturnValue({
+      isVisible: true,
+      unavailableReason: 'configuredModelUnavailable',
+      recommendedModelName: 'Claude Sonnet 5.5',
+      dismiss: dismissInvestigationModelBanner,
+    });
+
+    renderApp();
+
+    expect(screen.getByTestId('nightshiftInvestigationModelUnavailableBanner')).toHaveTextContent(
+      'None of the models picked for the Nightshift investigation step in Feature settings exist'
+    );
+  });
+
+  it('shows an error naming the configured investigation model the region policy blocks', () => {
+    mockUseInvestigationModelBanner.mockReturnValue({
+      isVisible: true,
+      unavailableReason: 'configuredModelUnavailable',
+      configuredModelName: 'GPT-5.4',
+      recommendedModelName: 'Claude Sonnet 5.5',
+      dismiss: dismissInvestigationModelBanner,
+    });
+
+    renderApp();
+
+    expect(screen.getByTestId('nightshiftInvestigationModelUnavailableBanner')).toHaveTextContent(
+      'The region policy of this deployment blocks GPT-5.4'
+    );
   });
 
   it('shows the unavailable callout and reports ready when the optional plugin is absent', () => {
