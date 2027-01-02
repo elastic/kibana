@@ -53,7 +53,7 @@ describe('buildEpisodeQuery', () => {
     expect(queryString).toContain('reason = LAST(reason, @timestamp) WHERE reason IS NOT NULL');
     expect(queryString).toContain('BY `episode.id`');
     expect(queryString).toContain(
-      'EVAL @timestamp = last_timestamp, duration = DATE_DIFF("ms", first_timestamp, last_timestamp)'
+      'EVAL @timestamp = last_timestamp, duration = DATE_DIFF("ms", first_timestamp, CASE(`episode.status` == "inactive", last_timestamp, NOW()))'
     );
   });
 

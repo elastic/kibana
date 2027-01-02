@@ -18,7 +18,7 @@ import {
   type EpisodesSortState,
 } from '@kbn/alerting-v2-common-queries';
 import { executeEsqlQuery } from '../utils/execute_esql_query';
-import { buildAlertEventsTimeRangeFilter } from '../utils/build_alert_events_time_range_filter';
+import { buildAlertEventsTimeRange } from '../utils/build_alert_events_time_range_filter';
 
 export interface FetchAlertingEpisodesOptions {
   spaceId: string;
@@ -43,7 +43,8 @@ export const fetchAlertingEpisodes = ({
   sortState = { sortField: '@timestamp', sortDirection: 'desc' },
   timeRange,
 }: FetchAlertingEpisodesOptions): Promise<AlertEpisodeEsqlRow[]> => {
-  const query = buildEpisodesQuery(spaceId, sortState, filterState);
+  const { filter: timeRangeFilter, end } = buildAlertEventsTimeRange(timeRange);
+  const query = buildEpisodesQuery(spaceId, sortState, filterState, end);
 
   const input: {
     type: 'kibana_context';
@@ -56,7 +57,6 @@ export const fetchAlertingEpisodes = ({
     ],
   };
 
-  const timeRangeFilter = buildAlertEventsTimeRangeFilter(timeRange);
   if (timeRangeFilter) {
     input.filters = [timeRangeFilter];
   }

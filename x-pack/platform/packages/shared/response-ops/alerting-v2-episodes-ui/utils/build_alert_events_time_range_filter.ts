@@ -23,14 +23,18 @@ import { DEFAULT_TIME_FIELD } from '@kbn/alerting-v2-constants';
  */
 export const buildAlertEventsTimeRangeFilter = (
   timeRange?: TimeRange | null
-): Filter | undefined => {
+): Filter | undefined => buildAlertEventsTimeRange(timeRange).filter;
+
+export const buildAlertEventsTimeRange = (
+  timeRange?: TimeRange | null
+): { filter?: Filter; end?: string } => {
   const rangeFilter = timeRange
     ? getTime(undefined, timeRange, { fieldName: DEFAULT_TIME_FIELD })
     : undefined;
   if (!rangeFilter) {
-    return undefined;
+    return {};
   }
-  return {
+  const filter: Filter = {
     meta: { alias: null, disabled: false, negate: false },
     query: {
       bool: {
@@ -42,4 +46,6 @@ export const buildAlertEventsTimeRangeFilter = (
       },
     },
   };
+  const end = rangeFilter.query?.range?.[DEFAULT_TIME_FIELD]?.lte;
+  return { filter, end: typeof end === 'string' ? end : undefined };
 };

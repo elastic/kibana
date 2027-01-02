@@ -134,6 +134,9 @@ describe('fetchAlertingEpisodes', () => {
       input: { timeRange?: unknown; filters?: Filter[] };
       timeField?: string;
     };
+    expect(mockExecuteEsqlQuery.mock.calls[0][0].query).toContain(
+      'LEAST(NOW(), TO_DATETIME("2026-09-10T12:00:00.000Z"))'
+    );
     expect(timeField).toBeUndefined();
     expect(input.timeRange).toBeUndefined();
     expect(input.filters).toHaveLength(1);
